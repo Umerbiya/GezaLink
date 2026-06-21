@@ -1,0 +1,384 @@
+'use server';
+import { err, appError } from './errors';
+
+import { createServerClient } from '@supabase/ssr';
+import { prisma } from '@kiraylink/database';
+import { getMyProfile } from './profile';
+import { revalidatePath } from 'next/cache';
+import type { PortalRole } from './types';
+
+// ---------------------------------------------------------------------------
+// Service-role Supabase client (server-only, never exposed to client)
+// ---------------------------------------------------------------------------
+function createServiceClient() {
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {
+      cookies: { getAll: () => [], setAll: () => {} },
+    }
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Scoping helpers
+// ---------------------------------------------------------------------------
+
+// Roles a given actor is allowed to create
+const CREATABLE_ROLES: Record<string, PortalRole[]> = {
+  super_admin: ['super_admin', 'city_admin', 'subcity_admin'],
+  city_admin: ['subcity_admin'],
+};
+
+async function ensureCanManageUsers() {
+  const { data: profile, error } = await getMyProfile();
+  if (error || !profile) throw new Error('Unauthorized');
+  if (!['super_admin', 'city_admin'].includes(profile.role)) {
+    throw new Error('Forbidden: insufficient role');
+  }
+  return profile;
+}
+
+// ---------------------------------------------------------------------------
+// List users
+// ---------------------------------------------------------------------------
+
+export interface UserListItem {
+  id: string;
+  full_name: string;
+  phone_number: string;
+  role: PortalRole;
+  identity_verification_status: string;
+  identity_verified_at: Date | null;
+  deleted_at: Date | null;
+  created_at: Date;
+  subcity_admin?: {
+    is_active: boolean;
+    assigned_sub_city: { name: string; city: { name: string } };
+  } | null;
+}
+
+export async function listUsers(filters?: {
+  role?: PortalRole;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}) {
+  const actor = await ensureCanManageUsers().catch(() => null);
+  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized'), total: 0 };
+
+  const page = filters?.page ?? 1;
+  const pageSize = filters?.pageSize ?? 20;
+  const skip = (page - 1) * pageSize;
+
+  // Scope city_admin: they can only see subcity_admins in their city
+  // (We resolve city from SubCityAdminProfile → city_id)
+  let cityFilter: string | undefined;
+  if (actor.role === 'city_admin') {
+    const adminProfile = await (prisma as any).subCityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_sub_city: { select: { city_id: true } } },
+    });
+    cityFilter = adminProfile?.assigned_sub_city?.city_id;
+  }
+
+  try {
+    const where: any = {
+      deleted_at: null,
+      ...(filters?.role && { role: filters.role }),
+      ...(filters?.search && {
+        OR: [
+          { full_name: { contains: filters.search, mode: 'insensitive' } },
+          { phone_number: { contains: filters.search } },
+        ],
+      }),
+      // For city_admin scoping — only show subcity_admins in their city
+      ...(cityFilter && {
+        subcity_admin: {
+          assigned_sub_city: { city_id: cityFilter },
+        },
+      }),
+    };
+
+    const [users, total] = await Promise.all([
+      prisma.profile.findMany({
+        where,
+        skip,
+        take: pageSize,
+        orderBy: { created_at: 'desc' },
+        select: {
+          id: true,
+          full_name: true,
+          phone_number: true,
+          role: true,
+          identity_verification_status: true,
+          identity_verified_at: true,
+          deleted_at: true,
+          created_at: true,
+          subcity_admin: {
+            select: {
+              is_active: true,
+              assigned_sub_city: {
+                select: { name: true, city: { select: { name: true } } },
+              },
+            },
+          },
+        },
+      }),
+      prisma.profile.count({ where }),
+    ]);
+
+    return { data: users as UserListItem[], error: null, total };
+  } catch (e: any) {
+    return { data: null, error: appError('INTERNAL', 'An unexpected error occurred'), total: 0 };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Get single profile with audit trail
+// ---------------------------------------------------------------------------
+
+export async function getUserDetail(profileId: string) {
+  await ensureCanManageUsers();
+
+  try {
+    const [profile, auditLogs] = await Promise.all([
+      prisma.profile.findUnique({
+        where: { id: profileId },
+        select: {
+          id: true,
+          full_name: true,
+          phone_number: true,
+          role: true,
+          identity_verification_status: true,
+          identity_verified_at: true,
+          deleted_at: true,
+          created_at: true,
+          updated_at: true,
+          subcity_admin: {
+            select: {
+              is_active: true,
+              subcity_phone_number: true,
+              assigned_sub_city: {
+                select: { id: true, name: true, city: { select: { id: true, name: true } } },
+              },
+            },
+          },
+        },
+      }),
+      prisma.auditLog.findMany({
+        where: { actor_id: profileId },
+        orderBy: { created_at: 'desc' },
+        take: 20,
+      }),
+    ]);
+
+    if (!profile) return { data: null, error: appError('NOT_FOUND', 'Profile not found') };
+    return { data: { profile, auditLogs }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Create user — invite flow (service role, server-only)
+// ---------------------------------------------------------------------------
+
+export interface CreateUserInput {
+  full_name: string;
+  phone_number: string;
+  email: string;
+  role: PortalRole;
+  /** Required when role = subcity_admin */
+  sub_city_id?: string;
+  /** Optional temporary password — if provided, sets password directly */
+  temp_password?: string;
+}
+
+export async function createUser(input: CreateUserInput) {
+  try {
+    const actor = await ensureCanManageUsers();
+
+    // Enforce scoping rules
+    const allowed = CREATABLE_ROLES[actor.role] ?? [];
+    if (!allowed.includes(input.role)) {
+      return { data: null, error: `Your role cannot create a ${input.role} user.` };
+    }
+
+    if (input.role === 'subcity_admin' && !input.sub_city_id) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city assignment is required for subcity_admin.') };
+    }
+
+    // Duplicate phone check
+    const existing = await prisma.profile.findUnique({
+      where: { phone_number: input.phone_number },
+    });
+    if (existing) {
+      return { data: null, error: appError('CONFLICT', 'A user with this phone number already exists.') };
+    }
+
+    const supabase = createServiceClient();
+
+    // Use invite or createUser depending on whether temp_password was supplied
+    let authUserId: string;
+
+    if (input.temp_password) {
+      const { data, error } = await supabase.auth.admin.createUser({
+        email: input.email,
+        password: input.temp_password,
+        email_confirm: true,
+        user_metadata: { full_name: input.full_name },
+      });
+      if (error || !data.user) return { data: null, error: appError('INTERNAL', 'Auth creation failed') };
+      authUserId = data.user.id;
+    } else {
+      const { data, error } = await supabase.auth.admin.inviteUserByEmail(input.email, {
+        data: { full_name: input.full_name },
+      });
+      if (error || !data.user) return { data: null, error: appError('INTERNAL', 'Invite failed') };
+      authUserId = data.user.id;
+    }
+
+    // Create profile + optional sub-profile in one transaction
+    await prisma.$transaction(async (tx) => {
+      await tx.profile.create({
+        data: {
+          id: authUserId,
+          full_name: input.full_name,
+          phone_number: input.phone_number,
+          role: input.role as any,
+        },
+      });
+
+      if (input.role === 'subcity_admin' && input.sub_city_id) {
+        await (tx as any).subCityAdminProfile.create({
+          data: {
+            id: authUserId,
+            assigned_sub_city_id: input.sub_city_id,
+          },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'profile',
+          entity_id: authUserId,
+          actor_id: actor.id,
+          new_value: { role: input.role, full_name: input.full_name } as any,
+          note: `User created with role ${input.role} by ${actor.role}`,
+        },
+      });
+    });
+
+    revalidatePath('/dashboard/users');
+    return { data: { id: authUserId }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Update role
+// ---------------------------------------------------------------------------
+
+export async function updateUserRole(profileId: string, newRole: PortalRole) {
+  try {
+    const actor = await ensureCanManageUsers();
+    const allowed = CREATABLE_ROLES[actor.role] ?? [];
+    if (!allowed.includes(newRole)) {
+      return { data: null, error: `Your role cannot assign the role: ${newRole}` };
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const old = await tx.profile.findUniqueOrThrow({ where: { id: profileId } });
+      const result = await tx.profile.update({
+        where: { id: profileId },
+        data: { role: newRole as any },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'profile',
+          entity_id: profileId,
+          actor_id: actor.id,
+          old_value: { role: old.role } as any,
+          new_value: { role: newRole } as any,
+          note: `Role changed from ${old.role} to ${newRole}`,
+        },
+      });
+      return result;
+    });
+
+    revalidatePath('/dashboard/users');
+    revalidatePath(`/dashboard/users/${profileId}`);
+    return { data: updated, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Deactivate / reactivate
+// ---------------------------------------------------------------------------
+
+export async function deactivateUser(profileId: string) {
+  try {
+    const actor = await ensureCanManageUsers();
+
+    await prisma.$transaction(async (tx) => {
+      await tx.profile.update({
+        where: { id: profileId },
+        data: { deleted_at: new Date() },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'profile',
+          entity_id: profileId,
+          actor_id: actor.id,
+          note: 'User deactivated (soft delete)',
+        },
+      });
+    });
+
+    revalidatePath('/dashboard/users');
+    revalidatePath(`/dashboard/users/${profileId}`);
+    return { data: true, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+export async function reactivateUser(profileId: string) {
+  try {
+    const actor = await ensureCanManageUsers();
+
+    await prisma.$transaction(async (tx) => {
+      await tx.profile.update({
+        where: { id: profileId },
+        data: { deleted_at: null },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'profile',
+          entity_id: profileId,
+          actor_id: actor.id,
+          note: 'User reactivated',
+        },
+      });
+    });
+
+    revalidatePath('/dashboard/users');
+    revalidatePath(`/dashboard/users/${profileId}`);
+    return { data: true, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}

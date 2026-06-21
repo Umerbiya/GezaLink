@@ -1,0 +1,86 @@
+import { getListing, getMyProfile } from '@kiraylink/api';
+import { prisma } from '@kiraylink/database';
+import { ListingForm } from '@/components/listings/ListingForm';
+import { notFound, redirect } from 'next/navigation';
+
+interface PageProps {
+  params: { listingId: string };
+}
+
+export async function generateMetadata({ params }: PageProps) {
+  const { listingId } = await params;
+  return { title: `Edit Listing | KirayLink Portal` };
+}
+
+export default async function EditListingPage({ params }: PageProps) {
+  const { listingId } = await params;
+  const [{ data: actor }, { data: listing, error }] = await Promise.all([
+    getMyProfile(),
+    getListing(listingId),
+  ]);
+
+  if (!actor) redirect('/auth/login');
+  if (error || !listing) notFound();
+
+  let assignedSubCityId: string | undefined;
+  if (actor.role === 'subcity_admin') {
+    const ap = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+    assignedSubCityId = ap?.assigned_sub_city_id;
+  }
+
+  const [subCities, brokers] = await Promise.all([
+    prisma.subCity.findMany({
+      orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
+      select: { id: true, name: true, city: { select: { name: true } } },
+    }),
+    actor.role !== 'local_broker'
+      ? (prisma as any).localBrokerProfile.findMany({
+          where: { is_active: true, compliance_flag: false },
+          include: { profile: { select: { full_name: true } } },
+          orderBy: { profile: { full_name: 'asc' } },
+        })
+      : [],
+  ]);
+
+  // Map DB record back to form shape
+  const initialData = {
+    title: listing.title,
+    description: listing.description ?? '',
+    price: listing.price,
+
+    property_type: listing.property_type,
+    purpose: listing.purpose,
+    sub_city_id: listing.sub_city_id,
+    listing_source: listing.listing_source,
+    lat: listing.lat ?? '',
+    lng: listing.lng ?? '',
+    karta_id: listing.property_metadata?.karta_id ?? '',
+    woreda: listing.property_metadata?.woreda ?? '',
+    bedrooms: listing.property_metadata?.bedrooms ?? 0,
+    bathrooms: listing.property_metadata?.bathrooms ?? 0,
+    area_sqm: listing.property_metadata?.area_sqm ?? '',
+    floor_count: listing.property_metadata?.floor_count ?? 0,
+    is_furnished: listing.property_metadata?.is_furnished ?? false,
+    has_parking: listing.property_metadata?.has_parking ?? false,
+    has_generator: listing.property_metadata?.has_generator ?? false,
+    has_water_tank: listing.property_metadata?.has_water_tank ?? false,
+    has_elevator: listing.property_metadata?.has_elevator ?? false,
+    has_security_guard: listing.property_metadata?.has_security_guard ?? false,
+    has_balcony_terrace: listing.property_metadata?.has_balcony_terrace ?? false,
+    local_broker_id: listing.local_broker_id ?? '',
+  };
+
+  return (
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+      <ListingForm
+        mode="edit"
+        listingId={listingId}
+        initialData={initialData as any}
+        subCities={subCities}
+        brokers={brokers}
+        actorRole={actor.role}
+        assignedSubCityId={assignedSubCityId}
+      />
+    </div>
+  );
+}

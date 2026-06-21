@@ -1,0 +1,36 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": ["./*"],
+      "@kiraylink/core-sdk": ["../../packages/core-sdk/src"],
+      "@kiraylink/core-sdk/*": ["../../packages/core-sdk/src/*"],
+      "@kiraylink/database": ["../../packages/database/src"],
+      "@kiraylink/database/*": ["../../packages/database/src/*"],
+      "@kiraylink/ui-web": ["../../packages/ui-web/src"],
+      "@kiraylink/ui-web/*": ["../../packages/ui-web/src/*"]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    "**/*.mts",
+    "../../packages/core-sdk/src/**/*.ts",
+    "../../packages/database/src/**/*.ts",
+    "../../packages/ui-web/src/**/*.ts",
+    "../../packages/ui-web/src/**/*.tsx"
+  ],
+  "exclude": ["node_modules"]
+}

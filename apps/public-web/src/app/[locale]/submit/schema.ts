@@ -1,0 +1,29 @@
+import { z } from 'zod';
+
+export const publicListingSchema = z.object({
+  // Profile / Owner mapping
+  ownerPhone: z.string().regex(/^(\+251|0)[97]\d{8}$/, 'Invalid Ethiopian phone number.'),
+  ownerName: z.string().min(2, 'Name must be at least 2 characters.'),
+  
+  // Core
+  category: z.literal('real_estate'),
+  title: z.string().min(10, 'Title must be at least 10 characters.'),
+  description: z.string().min(20, 'Description must be at least 20 characters.'),
+  price: z.number().positive('Price must be positive.'),
+  subCity: z.string().min(1, 'Please select a sub-city.'),
+
+  // Real Estate Specifics
+  floorCount: z.number().min(0).optional(),
+  bedrooms: z.number().min(0).optional(),
+  bathrooms: z.number().min(0).optional(),
+  isFurnished: z.boolean().optional(),
+  woreda: z.string().optional(),
+
+
+  // Verification Documents & Media (Array of S3/R2 URLs)
+  mediaUrls: z.array(z.string().url()).min(1, 'At least one media image is required.'),
+  kartaId: z.string().min(3, 'Required for verification.'),
+  documentUrls: z.array(z.string().url()).min(1, 'Proof of ownership document required.'),
+});
+
+export type PublicListingPayload = z.infer<typeof publicListingSchema>;

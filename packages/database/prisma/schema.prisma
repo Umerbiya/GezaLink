@@ -1,0 +1,1180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["public"]
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserRole {
+  super_admin
+  city_admin
+  subcity_admin
+  local_broker
+  tenant
+  direct_owner
+
+  @@schema("public")
+}
+
+
+
+enum PropertyType {
+  house
+  apartment
+  condo
+  commercial
+  land
+
+  @@schema("public")
+}
+
+enum ListingPurpose {
+  sale
+  rent
+
+  @@schema("public")
+}
+
+enum ListingStatus {
+  draft
+  active
+  pending_verification
+  expired
+  closed
+
+  @@schema("public")
+}
+
+enum ListingTier {
+  tier_1_free
+  tier_2_premium
+
+  @@schema("public")
+}
+
+enum BrokerTier {
+  standard
+  verified
+  premium
+
+  @@schema("public")
+}
+
+enum ShowingStatus {
+  requested
+  dispatched
+  confirmed
+  completed
+  cancelled
+  bypassed // client contacted owner directly — triggers commission dispute
+
+  @@schema("public")
+}
+
+enum MediaUploadSource {
+  company_photographer
+  owner_upload
+  salesperson_mobile
+
+  @@schema("public")
+}
+
+enum WatermarkStatus {
+  pending
+  applied
+  failed
+
+  @@schema("public")
+}
+
+enum DisputeResolution {
+  pending
+  refunded_to_tenant
+  released_to_platform
+  split
+
+  @@schema("public")
+}
+
+enum RenewalStatus {
+  upcoming
+  notified
+  renewed
+  lapsed
+
+  @@schema("public")
+}
+
+// Financial ledger entry types — covers every money movement post-close
+enum LedgerEntryType {
+  commission_credit // initial split credit to a party
+  payout_debit // cash actually disbursed
+  adjustment // admin correction with a note
+  dispute_hold // funds frozen during a dispute
+  dispute_release // frozen funds released
+  refund
+
+  @@schema("public")
+}
+
+enum LeadStatus {
+  new
+  unlocked
+  contacted
+  converted
+  archived
+
+  @@schema("public")
+}
+
+enum AuditAction {
+  status_change
+  payout_edit
+  listing_edit
+  admin_override
+  bypass_flagged
+  verification_approved
+  verification_rejected
+  lead_generated
+  lead_premium_unlocked
+  listing_closeout_committed
+  payout_requested
+  payout_settled
+  dispute_initiated
+  dispute_resolved
+  broker_tier_changed
+  identity_verified
+  showing_unlock
+  waas_approval
+
+  @@schema("public")
+}
+
+// Payment channels available in Ethiopia today + near-future
+enum PaymentChannel {
+  bank_transfer
+  cash // for manual/field payments tracked by admin
+  telebirr
+  cbe_birr
+  chapa
+  santimpay
+
+  @@schema("public")
+}
+
+enum PaymentStatus {
+  pending
+  confirmed
+  failed
+  refunded
+
+  @@schema("public")
+}
+
+// Notification channels
+enum NotificationChannel {
+  sms
+  telegram
+  whatsapp
+  in_app
+
+  @@schema("public")
+}
+
+enum NotificationStatus {
+  queued
+  sent
+  delivered
+  failed
+
+  @@schema("public")
+}
+
+// Legal document types in scope for this platform
+enum LegalDocumentType {
+  owner_authorization // owner authorises platform to act
+  lease_agreement // signed rental contract
+  title_deed
+  exclusivity_agreement
+  vehicle_transfer_auth
+
+  @@schema("public")
+}
+
+// Tracks how a listing entered the platform.
+// Stored at creation time — before any transaction exists.
+// Drives commission split selection and fraud pattern detection.
+enum ListingSource {
+  owner_self_listed // owner created listing directly via the app
+  subcity_admin_sourced // subcity admin logged it (no broker involved)
+  standard_broker_sourced // came via a standard broker
+  premium_broker_sourced // came via a premium broker
+  salesperson_sourced
+  local_broker_sourced
+
+  @@schema("public")
+}
+
+// Ownership/identity verification lifecycle.
+// Applied to both Profile (identity) and Listing (asset ownership).
+// Fake owners, copied listings, and fraudulent Libre uploads are
+// real operational risks in the Ethiopian property market.
+enum VerificationStatus {
+  unverified // default — no documents submitted yet
+  pending // documents submitted, awaiting admin review
+  verified // admin confirmed ownership/identity
+  rejected // documents rejected — reason stored in verification record
+
+  @@schema("public")
+}
+
+// ============================================================================
+// PROFILES & ROLES
+// ============================================================================
+
+// id is a manual FK to auth.users.id — enforced via SQL migration, not Prisma.
+// Never add an auth.users model stub; Prisma will attempt to drop unmanaged
+// auth schema tables on the next migration run.
+model Profile {
+  id String @id @db.Uuid
+
+  full_name    String
+  phone_number String   @unique(map: "uq_profiles_phone_number")
+  role         UserRole @default(tenant)
+
+  // Identity verification — gates Tier 2 listing creation for owners.
+  // Reviewed by admin against national ID or business registration.
+  identity_verification_status VerificationStatus @default(unverified)
+  identity_verified_at         DateTime?          @db.Timestamptz(6)
+
+  // Soft delete — for GDPR-adjacent anonymisation flows.
+  // Do NOT hard-delete profiles; anonymise by nulling PII and setting deleted_at.
+  deleted_at DateTime? @db.Timestamptz(6)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  city_admin       CityAdminProfile?
+  subcity_admin    SubCityAdminProfile?
+  local_broker     LocalBrokerProfile?
+  owned_listings   Listing[]
+  showing_requests ShowingRequest[]
+  boost_requests   ListingBoostRecord[]
+  identity_documents IdentityVerification[]
+
+  listing_transactions_executed ListingTransaction[]
+  ledger_entries_received       TransactionLedgerEntry[]
+  commission_settings_updated   CommissionSetting[]
+  payout_requests               PayoutRequest[]          @relation("PayeePayouts")
+  resolved_payouts              PayoutRequest[]          @relation("ResolvedPayouts")
+
+  @@index([deleted_at])
+  @@map("profiles")
+  @@schema("public")
+}
+
+model City {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String   @unique
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  sub_cities  SubCity[]
+  city_admins CityAdminProfile[]
+
+  @@map("cities")
+  @@schema("public")
+}
+
+model CityAdminProfile {
+  id      String  @id @db.Uuid
+  profile Profile @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_city_admin_profile_id")
+
+  assigned_city_id String @db.Uuid
+  assigned_city    City   @relation(fields: [assigned_city_id], references: [id])
+
+  bank_account_number String?
+  bank_name           String?
+
+  is_active Boolean @default(true)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("city_admin_profiles")
+  @@schema("public")
+}
+
+model SubCity {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  city_id    String   @db.Uuid
+  city       City     @relation(fields: [city_id], references: [id], onDelete: Restrict)
+  name       String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  subcity_admins SubCityAdminProfile[]
+  local_brokers  LocalBrokerProfile[]
+  listings       Listing[]
+
+  @@unique([city_id, name])
+  @@map("sub_cities")
+  @@schema("public")
+}
+
+model SubCityAdminProfile {
+  id      String  @id @db.Uuid
+  profile Profile @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_subcity_admin_profile_id")
+
+  assigned_sub_city_id String  @db.Uuid
+  assigned_sub_city    SubCity @relation(fields: [assigned_sub_city_id], references: [id])
+
+  // SubCity routing — tenant WhatsApp/Telegram click-to-chat links
+  // are dynamically routed to this phone number.
+  subcity_phone_number String?
+
+  is_active Boolean @default(true)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  local_brokers    LocalBrokerProfile[]
+  sourced_listings Listing[]
+  showings         ShowingRequest[]
+  assigned_leads   Lead[]
+
+  lease_contracts LeaseContract[]
+
+  @@map("subcity_admin_profiles")
+  @@schema("public")
+}
+
+model LocalBrokerProfile {
+  id      String  @id @db.Uuid
+  profile Profile @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_local_broker_profile_id")
+
+  primary_sub_city_id String  @db.Uuid
+  primary_sub_city    SubCity @relation(fields: [primary_sub_city_id], references: [id])
+
+  managed_by_subcity_admin_id String              @db.Uuid
+  managed_by_subcity_admin    SubCityAdminProfile @relation(fields: [managed_by_subcity_admin_id], references: [id], onDelete: Restrict, map: "fk_local_broker_subcity_admin_id")
+
+  tier BrokerTier @default(standard)
+
+  // 1.00–5.00; updated by application logic after each closed deal
+  performance_rating Decimal @default(5.00) @db.Decimal(3, 2)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  is_active       Boolean @default(true)
+  compliance_flag Boolean @default(false)
+
+  listings Listing[]
+
+  @@map("local_broker_profiles")
+  @@schema("public")
+}
+
+// ============================================================================
+// LISTINGS
+// ============================================================================
+model Listing {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // ==========================================================================
+  // CORE DISPLAY DATA
+  // ==========================================================================
+
+  // Public-facing title.
+  // Validate at application layer:
+  //   min length: 10
+  //   max length: 200
+  title String
+
+  // Rich listing description.
+  // Nullable during draft stage.
+  description String?
+
+  // Canonical listing price in ETB.
+  // Multi-currency support can be added later if diaspora flows emerge.
+  price Decimal @db.Decimal(15, 2)
+
+  property_type PropertyType
+  purpose       ListingPurpose
+
+  // Denormalized for dispatch + public search performance.
+  sub_city_id String  @db.Uuid
+  sub_city    SubCity @relation(fields: [sub_city_id], references: [id])
+
+  // ==========================================================================
+  // PUBLIC VISIBILITY & LIFECYCLE
+  // ==========================================================================
+
+  status       ListingStatus @default(draft)
+  listing_tier ListingTier   @default(tier_1_free)
+
+  // Explicit visibility switch.
+  is_public Boolean @default(false)
+
+  // Tracks when listing became publicly active.
+  activated_at DateTime? @db.Timestamptz(6)
+
+  // ==========================================================================
+  // BOOST / FEATURED LISTINGS
+  // ==========================================================================
+
+  // When true, listing appears in the "Featured Listings" section.
+  // Brokers and Direct Owners can boost their listings for higher visibility.
+  is_boosted Boolean   @default(false)
+  boosted_at DateTime? @db.Timestamptz(6)
+
+  // ==========================================================================
+  // LISTING ORIGIN & COMMISSION ATTRIBUTION
+  // ==========================================================================
+
+  // Immutable origin source.
+  // Drives:
+  // - commission split selection
+  // - fraud analysis
+  // - sourcing analytics
+  // - payout pre-validation
+  //
+  // MUST NEVER CHANGE after creation.
+  listing_source ListingSource
+
+  // ==========================================================================
+  // OWNERSHIP & TRUST VERIFICATION
+  // ==========================================================================
+
+  // Asset ownership verification state.
+  // Independent from identity verification.
+  //
+  // Tier 2 activation should require:
+  // ownership_verification_status = verified
+  ownership_verification_status VerificationStatus @default(unverified)
+
+  ownership_verified_at DateTime? @db.Timestamptz(6)
+
+  // ==========================================================================
+  // LIFECYCLE ENGINE — 30/60 Day Rule
+  // ==========================================================================
+
+  // Public listing expiration timestamp.
+  // Typically: activated_at + 30 days
+  expires_at DateTime? @db.Timestamptz(6)
+
+  // Updated when owner/broker actively renews the listing.
+  // Cron: WHERE last_renewed_at < NOW() - INTERVAL '30 days' → demote
+  //       WHERE last_renewed_at < NOW() - INTERVAL '60 days' → soft-delete
+  last_renewed_at DateTime? @db.Timestamptz(6)
+
+  // When true, listing is pushed to the bottom of search results.
+  // Set by the 30-day demotion cron job.
+  is_demoted Boolean @default(false)
+
+  // Updated when owner confirms listing still exists.
+  last_verified_at DateTime? @db.Timestamptz(6)
+
+  // Detects zombie listings with no operational activity.
+  last_owner_contact_at DateTime? @db.Timestamptz(6)
+
+  // ==========================================================================
+  // GEOLOCATION
+  // ==========================================================================
+
+  // WGS84 coordinates.
+  // Nullable until verified.
+  //
+  // Enables:
+  // - map rendering
+  // - geofence dispatch
+  // - bounding-box search
+  //
+  // DB CHECK constraints recommended:
+  // lat BETWEEN -90 AND 90
+  // lng BETWEEN -180 AND 180
+  lat Decimal? @db.Decimal(10, 7)
+  lng Decimal? @db.Decimal(10, 7)
+
+  // ==========================================================================
+  // ==========================================================================
+  // RETENTION / SOFT DELETE
+  // ==========================================================================
+
+  // Soft delete.
+  // Used only for deliberate administrative removal.
+  //
+  // Never hard-delete production listings directly.
+  deleted_at DateTime? @db.Timestamptz(6)
+
+  // Long-term cold archival timestamp.
+  // Separate from deleted_at.
+  //
+  // Example:
+  // expired > 90 days → archive cron
+  archived_at DateTime? @db.Timestamptz(6)
+
+  // ==========================================================================
+  // RELATIONS
+  // ==========================================================================
+
+  owner_id String  @db.Uuid
+  owner    Profile @relation(fields: [owner_id], references: [id], onDelete: Restrict, map: "fk_listings_owner")
+
+  sourcing_admin_id String?              @db.Uuid
+  sourcing_admin    SubCityAdminProfile? @relation(fields: [sourcing_admin_id], references: [id], onDelete: SetNull, map: "fk_listings_sourcing_admin")
+
+  local_broker_id String?             @db.Uuid
+  local_broker    LocalBrokerProfile? @relation(fields: [local_broker_id], references: [id], onDelete: SetNull, map: "fk_listings_local_broker")
+
+  leads Lead[]
+
+  // ==========================================================================
+  // TIMESTAMPS
+  // ==========================================================================
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  // ==========================================================================
+  // CHILD RELATIONS
+  // ==========================================================================
+
+  property_metadata PropertyMetadata?
+
+  media ListingMedia[]
+
+  showing_requests ShowingRequest[]
+
+  listing_transaction ListingTransaction?
+
+  lease_contracts LeaseContract[]
+
+  ownership_documents OwnershipVerification[]
+  boost_records       ListingBoostRecord[]
+  legal_documents     LegalDocument[]
+
+  // ==========================================================================
+  // INDEXES
+  // ==========================================================================
+
+  @@index([status, listing_tier])
+  @@index([sub_city_id, status])
+  @@index([property_type, purpose])
+  @@index([expires_at])
+  @@index([listing_source])
+  @@index([ownership_verification_status])
+  @@index([deleted_at])
+  @@index([archived_at])
+  @@index([lat, lng])
+  @@index([is_public, status])
+  @@index([activated_at])
+  @@index([last_owner_contact_at])
+  @@index([last_renewed_at])
+  @@index([is_boosted, status])
+  @@index([is_demoted])
+  @@map("listings")
+  @@schema("public")
+}
+
+model PropertyMetadata {
+  id      String  @id @db.Uuid
+  listing Listing @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_property_metadata_listing")
+
+  karta_id String?
+  woreda   String?
+
+  bedrooms     Int     @default(0)
+  bathrooms    Int     @default(0)
+  area_sqm     Decimal? @db.Decimal(10, 2)
+  floor_count  Int     @default(0)
+  is_furnished Boolean @default(false)
+
+  has_parking          Boolean @default(false)
+  has_generator        Boolean @default(false)
+  has_water_tank       Boolean @default(false)
+  has_elevator         Boolean @default(false)
+  has_security_guard   Boolean @default(false)
+  has_balcony_terrace  Boolean @default(false)
+
+  // Flexible utility flags, e.g. { "water": true, "electricity": true, "internet": false }
+  utilities_status Json @default("{}")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([bedrooms, bathrooms])
+  @@index([area_sqm])
+  @@map("property_metadata")
+  @@schema("public")
+}
+
+// ============================================================================
+// OWNERSHIP VERIFICATION
+// ============================================================================
+
+// Records the admin review lifecycle for asset ownership claims.
+// One row per verification attempt — a listing may have multiple attempts
+// if the owner resubmits after rejection.
+// The current status is always the row with the latest created_at.
+//
+// For real estate: reviewer checks Karta ID, title deed photos, or Woreda records.
+//
+// This is the audit trail that proves due diligence if a fraudulent listing
+// is later disputed.
+model OwnershipVerification {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_ownership_verification_listing")
+
+  status        VerificationStatus @default(pending)
+  // Document uploaded by the owner as proof of ownership
+  document_url  String // Supabase Storage path
+  document_hash String? // SHA-256 hash — tamper detection and duplicate check
+
+  // Admin review
+  reviewed_by_id   String?   @db.Uuid // FK to profiles.id (admin) — enforced via SQL
+  reviewed_at      DateTime? @db.Timestamptz(6)
+  rejection_reason String? // required when status = rejected; surfaces to owner
+
+  submitted_at DateTime @default(now()) @db.Timestamptz(6)
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([listing_id, status])
+  @@index([status])
+  @@map("ownership_verifications")
+  @@schema("public")
+}
+
+model IdentityVerification {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id String  @db.Uuid
+  profile    Profile @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+
+  status        VerificationStatus @default(pending)
+  document_url  String
+  document_hash String?
+
+  reviewed_by_id   String?   @db.Uuid
+  reviewed_at      DateTime? @db.Timestamptz(6)
+  rejection_reason String?
+
+  submitted_at DateTime @default(now()) @db.Timestamptz(6)
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([profile_id, status])
+  @@index([status])
+  @@map("identity_verifications")
+  @@schema("public")
+}
+
+// ============================================================================
+// LISTING MEDIA
+// ============================================================================
+
+model ListingMedia {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_listing_media_listing")
+
+  storage_url      String // Supabase Storage object path
+  watermark_status WatermarkStatus   @default(pending)
+  watermarked_url  String? // populated by the watermark background job
+  upload_source    MediaUploadSource
+  is_primary       Boolean           @default(false)
+
+  // FK to profiles.id — salesperson or admin; enforced via SQL
+  uploaded_by_id String @db.Uuid
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([listing_id])
+  @@map("listing_media")
+  @@schema("public")
+}
+
+// ============================================================================
+// MARKETPLACE LEADS (Phase 7.1)
+// ============================================================================
+
+model Lead {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_lead_listing")
+
+  prospect_name    String
+  prospect_contact String
+  message          String @db.Text
+
+  // Optional linkage if the prospect is logged in
+  authenticated_prospect_id String? @db.Uuid
+
+  // Automated Tenancy Resolution stamp - Explicitly routed to SubCity Admin dashboard
+  assigned_subcity_admin_id String @db.Uuid
+  assigned_subcity_admin    SubCityAdminProfile @relation(fields: [assigned_subcity_admin_id], references: [id], onDelete: Restrict, map: "fk_lead_assigned_subcity_admin")
+
+  status      LeadStatus @default(new)
+  unlocked_at DateTime?  @db.Timestamptz(6)
+
+  // 2-Hour SLA Tracking
+  sla_due_at   DateTime? @db.Timestamptz(6)
+  sla_breached Boolean   @default(false)
+  escalated_at DateTime? @db.Timestamptz(6)
+
+  // Mandatory T&C acceptance — required before lead submission.
+  // Tracks when the prospect accepted the Terms & Conditions outlining
+  // legal repercussions of bypassing the platform (Anti-Leak Protocol).
+  tc_accepted_at DateTime @db.Timestamptz(6)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  showing_requests ShowingRequest[]
+
+  @@index([listing_id, created_at])
+  @@index([assigned_subcity_admin_id])
+  @@index([prospect_contact]) // Crucial for velocity filter (anti-spam)
+  @@map("leads")
+  @@schema("public")
+}
+
+// ============================================================================
+// SHOWING REQUESTS  (Tier 2 operational pipeline)
+// ============================================================================
+
+// Created the moment a Tier 2 client hits "Schedule a Showing".
+// This record is the legal anchor that establishes the platform's right
+// to commission — commission_claim_sent_at is the automated ping timestamp.
+model ShowingRequest {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_showing_listing")
+
+  client_id String  @db.Uuid
+  client    Profile @relation(fields: [client_id], references: [id], onDelete: Restrict, map: "fk_showing_client")
+
+  assigned_subcity_admin_id String?              @db.Uuid
+  assigned_subcity_admin    SubCityAdminProfile? @relation(fields: [assigned_subcity_admin_id], references: [id], onDelete: SetNull, map: "fk_showing_subcity_admin")
+
+  status ShowingStatus @default(requested)
+
+  owner_confirmed  Boolean @default(false)
+  client_confirmed Boolean @default(false)
+
+  // Bypass fraud detection
+  is_suspicious_bypass Boolean @default(false)
+  bypass_note          String? // admin note when bypass is flagged
+
+  // Stale lead detection — updated on every client action (confirmation,
+  // verification code entry, reschedule). If no interaction in 48h on a
+  // dispatched showing, CRM flags it for salesperson follow-up.
+  last_client_interaction_at DateTime? @db.Timestamptz(6)
+
+  // Automated ping to owner + client establishing commission right
+  commission_claim_sent_at DateTime? @db.Timestamptz(6)
+
+  scheduled_at DateTime? @db.Timestamptz(6)
+  tenant_note  String?
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  lead_id String? @db.Uuid
+  lead    Lead?   @relation(fields: [lead_id], references: [id], onDelete: SetNull, map: "fk_showing_lead")
+
+  listing_transaction  ListingTransaction? @relation(fields: [listing_transaction_id], references: [id])
+  listing_transaction_id String?             @db.Uuid
+  dispute              Dispute?
+
+  @@index([listing_id, status])
+  @@index([assigned_subcity_admin_id, status])
+  @@index([last_client_interaction_at])
+  @@map("showing_requests")
+  @@schema("public")
+}
+
+model Dispute {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  showing_request_id String @unique @db.Uuid
+  showing_request    ShowingRequest @relation(fields: [showing_request_id], references: [id], onDelete: Restrict)
+
+  frozen_amount Decimal @db.Decimal(15, 2)
+  reason String @db.Text
+  status DisputeResolution @default(pending)
+  resolution_note String? @db.Text
+
+  resolved_by_id String? @db.Uuid
+  resolved_at    DateTime? @db.Timestamptz(6)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("disputes")
+  @@schema("public")
+}
+
+// ============================================================================
+// TRANSACTIONS & COMMISSION LEDGER
+// ============================================================================
+
+// One record per closed deal. Split amounts are stored as absolute ETB values
+// (not percentages) so the ledger is self-contained and auditable without
+// re-running business logic.
+// Once status = paid_out, treat this record as immutable.
+model ListingTransaction {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id     String   @unique @db.Uuid
+  listing        Listing  @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_listing")
+  closing_price  Decimal  @db.Decimal(15, 2)
+  closed_at      DateTime @db.Timestamptz(6)
+  executed_by_id String   @db.Uuid
+  executed_by    Profile  @relation(fields: [executed_by_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_executor")
+  listing_source ListingSource
+
+  ledger_entries  TransactionLedgerEntry[]
+  payments        Payment[]
+  showingRequests ShowingRequest[]
+  payout_requests PayoutRequest[]
+
+  @@map("listing_transactions")
+  @@schema("public")
+}
+
+// ============================================================================
+// FINANCIAL LEDGER
+// ============================================================================
+
+// Append-only. One row per money movement.
+// Transaction holds the totals; this table records the history of events.
+// Never updated, never deleted — treat as immutable once inserted.
+model TransactionLedgerEntry {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  transaction_id String?             @db.Uuid
+  transaction    ListingTransaction? @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_ledger_transaction")
+
+  recipient_id String  @db.Uuid
+  recipient    Profile @relation(fields: [recipient_id], references: [id], onDelete: Restrict, map: "fk_ledger_recipient")
+
+  amount     Decimal         @db.Decimal(15, 2)
+  entry_type LedgerEntryType
+  note       String?
+  created_at DateTime        @default(now()) @db.Timestamptz(6)
+
+  @@index([transaction_id])
+  @@index([recipient_id])
+  @@map("transaction_ledger_entries")
+  @@schema("public")
+}
+
+// ============================================================================
+// PAYMENTS
+// ============================================================================
+
+// One row per payment attempt. Channel-agnostic.
+// idempotency_key prevents duplicate Telebirr/webhook credits — a duplicate
+// insert will fail at the DB layer before any business logic runs.
+model Payment {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  transaction_id String             @db.Uuid
+  transaction    ListingTransaction @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_payment_transaction")
+
+  channel  PaymentChannel
+  status   PaymentStatus  @default(pending)
+  amount   Decimal        @db.Decimal(15, 2)
+  currency String         @default("ETB")
+
+  // Idempotency — set by caller before initiating; prevents double-credit on retry.
+  // Recommended format: "{transaction_id}:{channel}:{amount_in_cents}"
+  idempotency_key String? @unique(map: "uq_payments_idempotency_key")
+
+  // External reference from the payment provider (Telebirr txn ID, bank ref, etc.)
+
+  // FK to profiles.id — enforced via SQL
+  paid_by_id   String?   @db.Uuid
+  confirmed_at DateTime? @db.Timestamptz(6)
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([transaction_id])
+  @@index([status])
+  @@map("payments")
+  @@schema("public")
+}
+
+// ============================================================================
+// PAYOUT REQUESTS
+// ============================================================================
+
+enum PayoutStatus {
+  pending
+  approved
+  rejected
+  settled
+
+  @@schema("public")
+}
+
+enum PayoutType {
+  broker
+  subcity_admin
+  city_admin
+  company
+
+  @@schema("public")
+}
+
+model PayoutRequest {
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  payee_id          String             @db.Uuid
+  payee             Profile            @relation("PayeePayouts", fields: [payee_id], references: [id], onDelete: Restrict, map: "fk_payout_payee")
+  transaction_id    String             @db.Uuid
+  transaction       ListingTransaction @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_payout_transaction")
+  amount            Decimal            @db.Decimal(15, 2)
+  status            PayoutStatus       @default(pending)
+  payout_type       PayoutType
+  bank_reference_id String?
+
+  created_at     DateTime  @default(now()) @db.Timestamptz(6)
+  resolved_at    DateTime? @db.Timestamptz(6)
+  resolved_by_id String?   @db.Uuid
+  resolved_by    Profile?  @relation("ResolvedPayouts", fields: [resolved_by_id], references: [id], onDelete: Restrict, map: "fk_payout_resolver")
+
+  @@index([payee_id])
+  @@index([transaction_id])
+  @@index([status])
+  @@map("payout_requests")
+  @@schema("public")
+}
+
+// ============================================================================
+// LEASE CONTRACTS & RENEWAL ENGINE
+// ============================================================================
+
+// Created automatically when a rental Transaction closes.
+// renewal_due_at is set to (lease_end - 60 days) on creation.
+// Renewal cron: WHERE renewal_due_at <= now() AND renewal_status = 'upcoming'
+model LeaseContract {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_lease_listing")
+  is_active  Boolean @default(true)
+
+  closing_subcity_admin_id String?              @db.Uuid
+  closing_subcity_admin    SubCityAdminProfile? @relation(fields: [closing_subcity_admin_id], references: [id], onDelete: SetNull, map: "fk_lease_closing_subcity_admin")
+
+  lease_start DateTime @db.Timestamptz(6)
+  lease_end   DateTime @db.Timestamptz(6)
+
+  renewal_due_at      DateTime?     @db.Timestamptz(6)
+  renewal_notified_at DateTime?     @db.Timestamptz(6)
+  renewal_status      RenewalStatus @default(upcoming)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  legal_documents LegalDocument[]
+
+  @@index([renewal_due_at, renewal_status])
+  @@map("lease_contracts")
+  @@schema("public")
+}
+
+// ============================================================================
+// AUDIT LOG
+// ============================================================================
+
+// Generic append-only audit trail.
+// entity_type + entity_id is a soft polymorphic reference — one table covers
+// all models without requiring a FK to every possible table.
+// actor_id is null for system/cron actions.
+model AuditLog {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  action      AuditAction
+  entity_type String // "listing", "showing_request", "transaction", "profile", etc.
+  entity_id   String      @db.Uuid
+  actor_id    String?     @db.Uuid // FK to profiles.id; null = system action
+  old_value   Json? // snapshot of relevant fields before change
+  new_value   Json? // snapshot of relevant fields after change
+  ip_address  String? // captured for admin actions
+  note        String?
+  created_at  DateTime    @default(now()) @db.Timestamptz(6)
+  // No updated_at — append-only
+
+  @@index([entity_type, entity_id])
+  @@index([actor_id])
+  @@index([created_at])
+  @@map("audit_logs")
+  @@schema("public")
+}
+
+// ============================================================================
+// NOTIFICATION LOG
+// ============================================================================
+
+// Every outbound message is recorded before dispatch.
+// Status updated by delivery webhook or polling job.
+// Covers: Day-27 pings, commission claim pings, renewal reminders,
+//         showing confirmations, OTP codes, bypass alerts.
+model NotificationLog {
+  id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channel   NotificationChannel
+  status    NotificationStatus  @default(queued)
+  recipient String // phone number or Telegram chat_id
+  template  String // e.g. "showing_commission_claim", "renewal_reminder"
+  payload   Json // rendered message content + template variables
+
+  // Soft FK to the record that triggered this notification
+  entity_type String? // "showing_request", "lease_contract", "listing", etc.
+  entity_id   String? @db.Uuid
+
+  // Provider response
+  provider_message_id String?
+  sent_at             DateTime? @db.Timestamptz(6)
+  delivered_at        DateTime? @db.Timestamptz(6)
+  failed_at           DateTime? @db.Timestamptz(6)
+  failure_reason      String?
+
+  // Retry machinery — max 3 attempts; after 3 failures alert Super Admin
+  retry_count Int     @default(0)
+  alert_sent  Boolean @default(false)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([entity_type, entity_id])
+  @@index([status, channel])
+  @@index([recipient])
+  @@index([status, retry_count]) // used by retry cron
+  @@map("notification_logs")
+  @@schema("public")
+}
+
+model InAppNotification {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipient_id String    @db.Uuid
+  template_id  String
+  payload      Json
+  title        String    @default("")
+  body         String    @default("")
+  deep_link    String?   // e.g. "/dashboard/listings/<id>"
+  is_read      Boolean   @default(false)
+  read_at      DateTime? @db.Timestamptz(6)
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([recipient_id, is_read])
+  @@index([created_at])
+  @@map("in_app_notifications")
+  @@schema("public")
+}
+
+// ============================================================================
+// LEGAL DOCUMENTS
+// ============================================================================
+
+// Metadata + storage reference only — file bytes live in Supabase Storage.
+// file_hash (SHA-256) is computed before upload and stored here.
+// At dispute time: recompute hash from stored file and compare.
+// If they differ, the file was replaced after signing — fraud evidence.
+model LegalDocument {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  doc_type    LegalDocumentType
+  
+  listing_id String? @db.Uuid
+  listing Listing? @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+  
+  lease_contract_id String? @db.Uuid
+  lease_contract LeaseContract? @relation(fields: [lease_contract_id], references: [id], onDelete: Cascade)
+
+  storage_url String // Supabase Storage object path
+  file_hash   String? // SHA-256; nullable for legacy uploads; required for new ones
+
+  // FK to profiles.id — enforced via SQL
+  signed_by_id String?   @db.Uuid
+  signed_at    DateTime? @db.Timestamptz(6)
+  expires_at   DateTime? @db.Timestamptz(6) // for exclusivity agreements (14 days)
+  is_active    Boolean   @default(true)
+
+  // FK to profiles.id — enforced via SQL
+  uploaded_by_id String   @db.Uuid
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([listing_id])
+  @@index([lease_contract_id])
+  @@index([doc_type])
+  @@index([expires_at])
+  @@map("legal_documents")
+  @@schema("public")
+}
+
+// ============================================================================
+// COMMISSION SETTINGS
+// ============================================================================
+
+model CommissionSetting {
+  id                          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_source              ListingSource @unique
+  broker_share_percentage        Decimal      @db.Decimal(5, 2)
+  subcity_admin_share_percentage Decimal      @db.Decimal(5, 2)
+  city_admin_share_percentage    Decimal      @db.Decimal(5, 2)
+  company_share_percentage       Decimal      @db.Decimal(5, 2)
+
+  updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  updated_by_id String   @db.Uuid
+  updated_by    Profile  @relation(fields: [updated_by_id], references: [id], onDelete: Restrict)
+
+  @@map("commission_settings")
+  @@schema("public")
+}
+
+// ============================================================================
+// PAYMENT INTENTS
+// ============================================================================
+
+model ListingBoostRecord {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String @db.Uuid
+  listing Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+  
+  requested_by_id String @db.Uuid
+  requested_by Profile @relation(fields: [requested_by_id], references: [id])
+  
+  amount Decimal? @db.Decimal(15, 2)
+  duration_days Int @default(7)
+  status PaymentStatus @default(pending)
+  
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  expires_at DateTime? @db.Timestamptz(6)
+  
+  @@index([listing_id])
+  @@index([expires_at])
+  @@index([status])
+  @@map("listing_boost_records")
+  @@schema("public")
+}
+
+// ============================================================================
+// SYSTEM CONFIGURATION — singleton row keyed to 'GLOBAL_SETTINGS'
+// Provides runtime-configurable platform knobs without a redeployment.
+// Only admins may mutate this row (enforced at the server action layer).
+// ============================================================================
+
+model SystemConfiguration {
+  id String @id @default("GLOBAL_SETTINGS")
+
+  /// Platform commission percentage applied to all closed transactions.
+  company_commission_percentage Decimal @default(20.0) @db.Decimal(5, 2)
+
+  /// Minimum Threshold Amount used to trigger the anti-leakage form block
+  anti_leakage_threshold_etb Decimal @default(30000) @db.Decimal(15, 2)
+
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("system_configuration")
+  @@schema("public")
+}

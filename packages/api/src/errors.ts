@@ -1,0 +1,58 @@
+export type AppErrorCode =
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'VALIDATION_ERROR'
+  | 'CONFLICT'
+  | 'INTERNAL'
+  | 'COMMISSION_SPLIT_INVALID'
+  | 'OWNERSHIP_NOT_VERIFIED'
+  | 'LEAD_VELOCITY_EXCEEDED'
+  | 'LISTING_NOT_ACTIVE'
+  | 'TRANSACTION_EXISTS'
+  | 'PAYOUT_SELF_APPROVAL'
+  | 'BROKER_COMPLIANCE_BLOCKED'
+  | 'SUBCITY_MISMATCH';
+
+export interface AppError {
+  code: AppErrorCode;
+  message: string;
+  status: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500;
+}
+
+export type ServerActionResult<T> = 
+  | { data: T; error: null }
+  | { data: null; error: AppError };
+
+const STATUS_MAP: Record<AppErrorCode, AppError['status']> = {
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  VALIDATION_ERROR: 422,
+  CONFLICT: 409,
+  INTERNAL: 500,
+  COMMISSION_SPLIT_INVALID: 422,
+  OWNERSHIP_NOT_VERIFIED: 422,
+  LEAD_VELOCITY_EXCEEDED: 429,
+  LISTING_NOT_ACTIVE: 409,
+  TRANSACTION_EXISTS: 409,
+  PAYOUT_SELF_APPROVAL: 403,
+  BROKER_COMPLIANCE_BLOCKED: 403,
+  SUBCITY_MISMATCH: 403,
+};
+
+export function appError(code: AppErrorCode, message?: string): AppError {
+  return {
+    code,
+    message: message ?? code.toLowerCase().replace(/_/g, ' '),
+    status: STATUS_MAP[code],
+  };
+}
+
+export function ok<T>(data: T): ServerActionResult<T> {
+  return { data, error: null };
+}
+
+export function err(code: AppErrorCode, message?: string): ServerActionResult<never> {
+  return { data: null, error: appError(code, message) };
+}

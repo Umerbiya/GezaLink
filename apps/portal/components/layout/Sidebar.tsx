@@ -1,0 +1,145 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { 
+  LayoutDashboard, 
+  Users, 
+  Map,
+  Building2, 
+  CreditCard,
+  Settings,
+  Shield,
+  FileText,
+  CalendarDays,
+  LogOut,
+  Bell,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+
+export interface SidebarProps {
+  role: string;
+  profileName: string;
+  profileInitial: string;
+}
+
+export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
+  const pathname = usePathname();
+
+  const navSections = [
+    {
+      label: 'Overview',
+      items: [
+        { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+      ],
+    },
+    {
+      label: 'Administration',
+      items: [
+        { name: 'Geography', href: '/dashboard/geography', icon: Map, allowedRoles: ['super_admin'] },
+        { name: 'Users', href: '/dashboard/users', icon: Users, allowedRoles: ['super_admin', 'city_admin'] },
+      ],
+    },
+    {
+      label: 'Marketplace',
+      items: [
+        { name: 'Brokers', href: '/dashboard/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        { name: 'Listings', href: '/dashboard/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        { name: 'Leads', href: '/dashboard/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin'] },
+        { name: 'Transactions', href: '/dashboard/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        { name: 'My Ledger', href: '/dashboard/finance/my-ledger', icon: CreditCard, allowedRoles: ['city_admin', 'subcity_admin'] },
+        { name: 'Lease Contracts', href: '/dashboard/lease-contracts', icon: FileText, allowedRoles: ['city_admin', 'subcity_admin'] },
+        { name: 'Payouts', href: '/dashboard/payouts', icon: CreditCard, allowedRoles: ['city_admin'] },
+        { name: 'Disputes', href: '/dashboard/disputes', icon: FileText, allowedRoles: ['super_admin', 'city_admin'] },
+      ],
+    },
+    {
+      label: 'System',
+      items: [
+        { name: 'Commission Settings', href: '/dashboard/commission', icon: Settings, allowedRoles: ['super_admin'] },
+        { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText, allowedRoles: ['super_admin', 'city_admin'] },
+        { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, allowedRoles: ['super_admin', 'city_admin'] },
+        { name: 'System Config', href: '/dashboard/system-config', icon: Settings, allowedRoles: ['super_admin'] },
+        { name: 'Settings', href: '/dashboard/settings', icon: Settings, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+      ],
+    },
+  ];
+
+  return (
+    <aside className="w-64 flex-shrink-0 bg-zinc-950 border-r border-zinc-800 hidden md:flex flex-col h-full">
+      {/* Logo */}
+      <div className="h-16 flex items-center px-6 border-b border-zinc-800">
+        <div className="flex items-center gap-2">
+          <div className="h-8 w-8 rounded-lg bg-indigo-500 flex items-center justify-center text-white font-bold">
+            K
+          </div>
+          <span className="text-xl font-bold bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">
+            KirayLink
+          </span>
+        </div>
+      </div>
+
+      {/* Nav sections */}
+      <div className="flex-1 overflow-y-auto py-4 px-3 space-y-5">
+        {navSections.map((section) => {
+          const visibleItems = section.items.filter((item) => item.allowedRoles.includes(role));
+          if (visibleItems.length === 0) return null;
+
+          return (
+            <div key={section.label}>
+              <p className="text-[11px] font-semibold text-zinc-600 uppercase tracking-wider px-3 mb-1.5">
+                {section.label}
+              </p>
+              <div className="space-y-0.5">
+                {visibleItems.map((item) => {
+                  const isActive =
+                    pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const Icon = item.icon;
+                  return (
+                    <Link key={item.name} href={item.href}>
+                      <span
+                        className={cn(
+                          'flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors cursor-pointer',
+                          isActive
+                            ? 'bg-indigo-500/10 text-indigo-400'
+                            : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/50'
+                        )}
+                      >
+                        <Icon
+                          className={cn(
+                            'h-4 w-4 shrink-0',
+                            isActive ? 'text-indigo-400' : 'text-zinc-500'
+                          )}
+                        />
+                        {item.name}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* User footer */}
+      <div className="p-4 border-t border-zinc-800">
+        <div className="flex items-center gap-3 px-3 py-3 rounded-lg bg-zinc-900 border border-zinc-800">
+          <div className="h-9 w-9 rounded-full bg-zinc-800 flex items-center justify-center text-zinc-300 font-medium shrink-0">
+            {profileInitial}
+          </div>
+          <div className="flex flex-col flex-1 overflow-hidden">
+            <span className="text-sm font-medium text-zinc-200 truncate">{profileName}</span>
+            <span className="text-xs text-zinc-500 capitalize truncate">
+              {role.replace(/_/g, ' ')}
+            </span>
+          </div>
+          <LogOut className="h-4 w-4 text-zinc-600 hover:text-zinc-400 cursor-pointer shrink-0" />
+        </div>
+      </div>
+    </aside>
+  );
+}

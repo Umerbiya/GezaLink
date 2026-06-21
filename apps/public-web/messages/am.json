@@ -1,0 +1,118 @@
+{
+  "nav": {
+    "buy": "ግዛ",
+    "rent": "ተከራይ",
+    "sell": "ሽጥ",
+    "mortgage": "ሞርጌጅ",
+    "findBrokers": "ደላላ ፈልግ",
+    "savedHomes": "የተቀመጡ ቤቶች",
+    "savedSearches": "የተቀመጡ ፍለጋዎች",
+    "signUpLogin": "ይመዝገቡ / ይግቡ",
+    "agentPortal": "የወኪል ፖርታል",
+    "downloadApp": "መተግበሪያ አውርድ",
+    "home": "ዋና ገጽ",
+    "search": "ፈልግ",
+    "saved": "የተቀመጡ",
+    "account": "አካውንት"
+  },
+  "footer": {
+    "description": "በኢትዮጵያ ታማኝ የሆነ የንብረት ገበያ። እያንዳንዱ ንብረት ወደ ገበያ ከመውጣቱ በፊት በካርታ የተረጋገጠ ነው።",
+    "subcities": "በክፍለ ከተማ ፈልግ",
+    "company": "ድርጅት",
+    "legal": "ህጋዊ",
+    "contact": "ያግኙን",
+    "about": "ስለ ኪራይ ሊንክ",
+    "careers": "ስራዎች",
+    "press": "ዜና",
+    "privacy": "የግላዊነት ፖሊሲ",
+    "terms": "የአገልግሎት ውሎች",
+    "cookies": "የኩኪ ፖሊሲ",
+    "rights": "መብቱ በህግ የተጠበቀ ነው።"
+  },
+  "home": {
+    "heroTitle": "የሚቀጥለውን ቤትዎን ያግኙ።",
+    "heroSubtitle": "በአዲስ አበባ ውስጥ ከተረጋገጡ ንብረቶች ጋር ይገናኙ - እያንዳንዱ ንብረት ከመውጣቱ በፊት በካርታ የተረጋገጠ ነው።",
+    "trustedBadge": "የኢትዮጵያ በጣም የታመነ የንብረት ገበያ",
+    "searchPlaceholder": "በክፍለ ከተማ፣ ሰፈር ወይም የንብረት መለያ ፈልግ...",
+    "searchButton": "ፈልግ",
+    "featuredPremiumHomes": "ተመራጭ የፕሪሚየም ቤቶች",
+    "featuredSubtitle": "በካርታ የተረጋገጡ ንብረቶች ከወኪል አጃቢ ጋር",
+    "viewAll": "ሁሉንም እይ",
+    "howItWorks": "ኪራይ ሊንክ እንዴት እንደሚሰራ",
+    "howItWorksSubtitle": "ሁለት ደህንነታቸው የተጠበቀ መስመሮች — አንዱ ለገዢዎች፣ አንዱ ለባለቤቶች — ሁለቱም በማረጋገጫ ንብርብር የተጠበቁ።",
+    "readyToList": "ንብረትዎን ለማስገባት ዝግጁ ነዎት?",
+    "readyToListSubtitle": "ከታመኑ እና ከተረጋገጡ ገዢዎች ጋር ለመገናኘት ኪራይ ሊንክን የሚያምኑ ከ500+ በላይ ባለቤቶችን ይቀላቀሉ።",
+    "listForFree": "በነጻ ያስገቡ",
+    "browseInventory": "ንብረቶችን ያስሱ"
+  },
+  "listings": {
+    "title": "ንብረቶችን ፈልግ",
+    "noResults": "ለፍለጋዎ ምንም ንብረት አልተገኘም።",
+    "filterBy": "አጣራ",
+    "sortBy": "ቀደምትነት",
+    "priceAsc": "ዋጋ: ከዝቅተኛ ወደ ከፍተኛ",
+    "priceDesc": "ዋጋ: ከከፍተኛ ወደ ዝቅተኛ",
+    "newest": "አዲስ መጀመሪያ"
+  },
+  "listingDetail": {
+    "title": "የንብረት ዝርዝሮች",
+    "requestShowing": "ጉብኝት ይጠይቁ",
+    "contactOwner": "ባለቤቱን ያግኙ",
+    "share": "አጋራ",
+    "save": "አስቀምጥ",
+    "verifiedBadge": "በካርታ የተረጋገጠ",
+    "premiumBadge": "ፕሪሚየም ንብረት"
+  },
+  "auth": {
+    "login": "ግባ",
+    "loginSubtitle": "የአንድ ጊዜ ኮድ ለመቀበል የስልክ ቁጥርዎን ያስገቡ።",
+    "phoneLabel": "ስልክ ቁጥር",
+    "phonePlaceholder": "+251 9XX XXX XXX",
+    "sendOtp": "ኮድ ላክ",
+    "verify": "ኮዱን አረጋግጥ",
+    "verifySubtitle": "ወደ ስልክዎ የተላከውን ባለ 6 አሃዝ ኮድ ያስገቡ።",
+    "otpLabel": "የአንድ ጊዜ ኮድ",
+    "resend": "ኮዱን እንደገና ላክ",
+    "register": "አካውንት ፍጠር",
+    "registerSubtitle": "ንብረቶችን ማስገባት ለመጀመር መገለጫዎን ያጠናቅቁ።",
+    "fullName": "ሙሉ ስም",
+    "email": "የኢሜል አድራሻ",
+    "continue": "ቀጥል"
+  },
+  "account": {
+    "title": "የእኔ አካውንት",
+    "leads": "የእኔ ጥያቄዎች",
+    "showings": "የእኔ ጉብኝቶች",
+    "settings": "ቅንብሮች",
+    "signOut": "ውጣ"
+  },
+  "owner": {
+    "title": "የባለቤት ፖርታል",
+    "listings": "የእኔ ንብረቶች",
+    "newListing": "አዲስ ንብረት",
+    "editListing": "ንብረት አስተካክል"
+  },
+  "broker": {
+    "title": "የደላላ ዳሽቦርድ",
+    "listings": "ንብረቶች",
+    "commissions": "ኮሚሽኖች"
+  },
+  "map": {
+    "title": "በካርታ እይ",
+    "searchArea": "ይህን አካባቢ ፈልግ"
+  },
+  "errors": {
+    "notFound": "ገጹ አልተገኘም",
+    "notFoundMessage": "የሚፈልጉት ገጽ የለም ወይም ተንቀሳቅሷል።",
+    "notFoundAmharic": "የፈለጉት ገጽ አልተገኘም",
+    "searchSuggestion": "ከዚህ ይልቅ ንብረት ለመፈለግ ይሞክሩ:",
+    "globalError": "ችግር አጋጥሟል",
+    "globalErrorMessage": "ያልተጠበቀ ስህተት ተከስቷል። እባክዎ እንደገና ይሞክሩ።",
+    "globalErrorAmharic": "ያልተጠበቀ ስህተት ተከስቷል። እባክዎ እንደገና ይሞክሩ።",
+    "retry": "እንደገና ይሞክሩ",
+    "goHome": "ወደ ዋና ገጽ ይመለሱ"
+  },
+  "loading": {
+    "default": "እየጫነ ነው…"
+  }
+}

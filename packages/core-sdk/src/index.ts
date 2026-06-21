@@ -1,0 +1,67 @@
+/**
+ * @kiraylink/core-sdk
+ *
+ * Shared internal TypeScript library for the KirayLink monorepo.
+ * Contains backend validation rules, API type definitions,
+ * cryptographic utilities, and payload sanitizers.
+ *
+ * This package has ZERO runtime dependencies on Next.js or React,
+ * making it consumable by all frontends including React Native.
+ */
+
+// ── Validators ──────────────────────────────────────────────────────────────
+export {
+  // Base schemas
+  listingSourceSchema,
+  listingStatusSchema,
+  listingTierSchema,
+  priceSchema,
+  baseListingSchema,
+  // Listing intake
+  propertyListingSchema,
+  unifiedListingIntakeSchema,
+  // Lead ingestion
+  leadIngestionSchema,
+  ethiopianPhoneSchema,
+  // Utility
+  safeParseBody,
+} from './validators';
+
+export type {
+  PropertyIntakeDTO,
+  UnifiedIntakeDTO,
+  LeadIngestionDTO,
+} from './validators';
+
+// ── Types ───────────────────────────────────────────────────────────────────
+export { ValidationError, UnauthorizedError, DuplicateDocumentAssetError } from './types';
+export type { AuthSession } from './types';
+
+// ── Crypto ──────────────────────────────────────────────────────────────────
+export { generateFileChecksum } from './crypto';
+
+// ── Sanitizers ──────────────────────────────────────────────────────────────
+export {
+  sanitizeListingPayload,
+  sanitizeListingsArray,
+} from './sanitizers';
+
+// ── Network Client ──────────────────────────────────────────────────────────
+export {
+  createApiClient,
+  ApiClientError,
+} from './network';
+
+// ── Telemetry Engine ────────────────────────────────────────────────────────
+export {
+  createTelemetryClient,
+} from './telemetry';
+
+export type {
+  TelemetryConfig,
+  SystemEvent,
+  EnvironmentStatus,
+  PlatformSource,
+  SeverityLevel,
+} from './telemetry';
+

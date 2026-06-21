@@ -1,0 +1,69 @@
+import type { NextConfig } from "next";
+
+const supabaseRef = process.env.SUPABASE_PROJECT_REF ?? 'MISSING_SUPABASE_PROJECT_REF';
+
+const nextConfig: NextConfig = {
+  transpilePackages: ['@kiraylink/api'],
+  images: {
+    // Lock down to the Supabase CDN — prevent open-proxy SSRF via /_next/image
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: `${supabaseRef}.supabase.co`,
+        pathname: '/storage/v1/**',
+      },
+      {
+        protocol: 'https',
+        hostname: `${supabaseRef}.supabase.co`,
+        pathname: '/render/image/**',
+      },
+    ],
+    formats: ['image/webp', 'image/avif'],
+  },
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            // unsafe-eval REMOVED — not required by Next.js or any portal dependency.
+            // blob: retained for react-dropzone object URLs (file previews).
+            value: [
+              "default-src 'self'",
+              `img-src 'self' blob: data: https://${supabaseRef}.supabase.co`,
+              `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
+              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+              "font-src 'self' https://fonts.gstatic.com data:",
+              `connect-src 'self' https://${supabaseRef}.supabase.co wss://${supabaseRef}.supabase.co`,
+              "frame-ancestors 'none'",
+              "worker-src blob:",  // required by react-dropzone and leaflet
+            ].join('; '),
+          },
+          {
+            key: 'X-Frame-Options',
+            value: 'DENY',
+          },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff',
+          },
+          {
+            key: 'Referrer-Policy',
+            value: 'strict-origin-when-cross-origin',
+          },
+          {
+            key: 'Strict-Transport-Security',
+            value: 'max-age=31536000; includeSubDomains',
+          },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=(self)',
+          },
+        ],
+      },
+    ];
+  },
+};
+
+export default nextConfig;

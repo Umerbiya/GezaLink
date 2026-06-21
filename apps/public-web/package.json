@@ -1,0 +1,51 @@
+{
+  "name": "@kiraylink/public-web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3001",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "analyze": "cross-env ANALYZE=true next build",
+    "type-check": "tsc --noEmit",
+    "clean": "rm -rf .next .turbo node_modules"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^5.4.0",
+    "@kiraylink/core-sdk": "workspace:*",
+    "@kiraylink/database": "workspace:*",
+    "@kiraylink/ui-web": "workspace:*",
+    "@prisma/client": "^7.8.0",
+    "@radix-ui/react-slot": "^1.1.0",
+    "@react-pdf/renderer": "^4.5.1",
+    "@sentry/nextjs": "^8.47.0",
+    "@supabase/ssr": "^0.10.3",
+    "@supabase/supabase-js": "^2.106.2",
+    "@vercel/analytics": "^2.0.1",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.468.0",
+    "next": "16.2.6",
+    "next-intl": "^4.13.0",
+    "posthog-js": "^1.391.2",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "react-hook-form": "^7.77.0",
+    "server-only": "^0.0.1",
+    "tailwind-merge": "^2.5.5",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@next/bundle-analyzer": "16.2.6",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "cross-env": "^7.0.3",
+    "eslint": "^9",
+    "eslint-config-next": "16.2.6",
+    "tailwindcss": "^4",
+    "typescript": "^5.8.0"
+  }
+}

@@ -1,0 +1,399 @@
+'use server';
+
+import { prisma } from '@kiraylink/database';
+import { getServerSession } from '../auth';
+import { dispatchNotification } from '../notifications';
+import { createClient } from '@supabase/supabase-js';
+
+export type Result<T = void> = { data?: T; error?: string };
+
+const supabaseAdmin = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+);
+
+// ─────────────────────────────────────────────
+// Guards & Helpers
+// ─────────────────────────────────────────────
+
+async function assertBrokerSession() {
+  const { data: { user }, error } = await getServerSession();
+  if (error || !user) return { user: null, broker: null, error: 'UNAUTHENTICATED' as const };
+
+  const profile = await prisma.profile.findUnique({
+    where: { id: user.id },
+    select: { id: true, role: true },
+  });
+  if (!profile || profile.role !== 'local_broker') {
+    return { user: null, broker: null, error: 'UNAUTHORIZED' as const };
+  }
+
+  const broker = await prisma.localBrokerProfile.findUnique({
+    where: { id: user.id },
+  });
+  if (!broker) return { user: null, broker: null, error: 'BROKER_NOT_FOUND' as const };
+
+  return { user, broker, error: null };
+}
+
+function assertNotFlagged(complianceFlag: boolean): { error: string } | null {
+  if (complianceFlag) return { error: 'COMPLIANCE_FLAGGED' };
+  return null;
+}
+
+function getListingSourceForBroker(tier: string): string {
+  return tier === 'premium' ? 'premium_broker_sourced' : 'standard_broker_sourced';
+}
+
+async function resolveOwnerFromPhone(phone: string): Promise<string> {
+  const existing = await prisma.profile.findUnique({
+    where: { phone_number: phone },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+
+  // Create stub direct_owner profile via service-role admin API
+  const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+    phone,
+    phone_confirm: true,
+  });
+  if (authError || !authData.user) throw new Error('Failed to create stub owner auth user');
+
+  const newProfile = await prisma.profile.create({
+    data: {
+      id: authData.user.id,
+      full_name: 'Property Owner',
+      phone_number: phone,
+      role: 'direct_owner',
+    },
+  });
+  return newProfile.id;
+}
+
+// ─────────────────────────────────────────────
+// Dashboard
+// ─────────────────────────────────────────────
+
+export type BrokerDashboard = {
+  full_name: string;
+  tier: string;
+  subcity_name: string;
+  performance_rating: string;
+  compliance_flag: boolean;
+  stats: {
+    active_listings: number;
+    pending_listings: number;
+    closed_deals: number;
+    total_commission_earned: string;
+    pending_payout: string;
+  };
+};
+
+export async function getBrokerDashboard(): Promise<Result<BrokerDashboard>> {
+  const { user, broker, error } = await assertBrokerSession();
+  if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };
+
+  const brokerFull = await prisma.localBrokerProfile.findUnique({
+    where: { id: broker.id },
+    include: {
+      profile: { select: { full_name: true } },
+      primary_sub_city: { select: { name: true } },
+    },
+  });
+  if (!brokerFull) return { error: 'BROKER_NOT_FOUND' };
+
+  const [
+    activeCount,
+    pendingCount,
+    dealCount,
+    commissionTotal,
+    pendingPayoutTotal,
+  ] = await Promise.all([
+    prisma.listing.count({
+      where: { local_broker_id: broker.id, status: 'active', deleted_at: null },
+    }),
+    prisma.listing.count({
+      where: { local_broker_id: broker.id, status: 'pending_verification', deleted_at: null },
+    }),
+    prisma.listingTransaction.count({
+      where: { listing: { local_broker_id: broker.id } },
+    }),
+    prisma.transactionLedgerEntry.aggregate({
+      where: { recipient_id: broker.id, entry_type: 'commission_credit' },
+      _sum: { amount: true },
+    }),
+    prisma.payoutRequest.aggregate({
+      where: {
+        payee_id: broker.id,
+        payout_type: 'broker',
+        status: { in: ['pending', 'approved'] },
+      },
+      _sum: { amount: true },
+    }),
+  ]);
+
+  return {
+    data: {
+      full_name: brokerFull.profile.full_name,
+      tier: brokerFull.tier,
+      subcity_name: brokerFull.primary_sub_city.name,
+      performance_rating: brokerFull.performance_rating.toFixed(2),
+      compliance_flag: brokerFull.compliance_flag,
+      stats: {
+        active_listings: activeCount,
+        pending_listings: pendingCount,
+        closed_deals: dealCount,
+        total_commission_earned: commissionTotal._sum.amount?.toString() ?? '0.00',
+        pending_payout: pendingPayoutTotal._sum.amount?.toString() ?? '0.00',
+      },
+    },
+  };
+}
+
+// ─────────────────────────────────────────────
+// Listings
+// ─────────────────────────────────────────────
+
+export async function getBrokerListings(): Promise<Result<any[]>> {
+  const { user, broker, error } = await assertBrokerSession();
+  if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };
+
+  try {
+    const listings = await prisma.listing.findMany({
+      where: { local_broker_id: broker.id, deleted_at: null },
+      orderBy: { created_at: 'desc' },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        listing_tier: true,
+        price: true,
+        activated_at: true,
+        listing_source: true,
+        last_renewed_at: true,
+        expires_at: true,
+        is_demoted: true,
+        is_boosted: true,
+        boosted_at: true,
+      },
+    });
+    return { data: listings as any[] };
+  } catch (err) {
+    console.error('getBrokerListings error:', err);
+    return { error: 'INTERNAL_SERVER_ERROR' };
+  }
+}
+
+// ─────────────────────────────────────────────
+// Create draft
+// ─────────────────────────────────────────────
+
+export type BrokerCreateListingInput = {
+  title: string;
+  description?: string;
+  price?: string;
+  property_type?: string;
+  purpose?: string;
+  sub_city_id?: string;
+  owner_phone: string; // broker supplies the owner's phone
+};
+
+export async function createBrokerListingDraft(
+  input: BrokerCreateListingInput,
+): Promise<Result<{ id: string }>> {
+  const { user, broker, error } = await assertBrokerSession();
+  if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };
+
+  const flagged = assertNotFlagged(broker.compliance_flag);
+  if (flagged) return flagged;
+
+  try {
+    const ownerId = await resolveOwnerFromPhone(input.owner_phone);
+    const listingSource = getListingSourceForBroker(broker.tier);
+
+    const { Prisma } = await import('@kiraylink/database');
+    const listing = await prisma.listing.create({
+      data: {
+        title: input.title,
+        description: input.description,
+        price: input.price ? new Prisma.Decimal(input.price) : new Prisma.Decimal(0),
+        property_type: (input.property_type as any) || 'apartment',
+        purpose: (input.purpose as any) || 'rent',
+        sub_city_id: input.sub_city_id || '',
+        listing_source: listingSource as any,
+        owner_id: ownerId,
+        local_broker_id: broker.id,
+        status: 'draft',
+        listing_tier: 'tier_1_free',
+        is_public: false,
+      },
+    });
+
+    return { data: { id: listing.id } };
+  } catch (err: any) {
+    console.error('createBrokerListingDraft error:', err);
+    return { error: 'INTERNAL_SERVER_ERROR' };
+  }
+}
+
+// ─────────────────────────────────────────────
+// Update listing
+// ─────────────────────────────────────────────
+
+export type BrokerUpdateListingInput = {
+  title?: string;
+  description?: string;
+  price?: string;
+  property_type?: string;
+  purpose?: string;
+  sub_city_id?: string;
+  lat?: number;
+  lng?: number;
+  listing_tier?: string;
+  property_metadata?: {
+    bedrooms: number;
+    bathrooms: number;
+    area_sqm: string | null;
+    floor_count: number;
+    is_furnished: boolean;
+    woreda: string | null;
+    karta_id: string | null;
+    has_parking: boolean;
+    has_generator: boolean;
+    has_water_tank: boolean;
+    has_elevator: boolean;
+    has_security_guard: boolean;
+    has_balcony_terrace: boolean;
+  };
+};
+
+export async function updateBrokerListing(
+  listingId: string,
+  input: BrokerUpdateListingInput,
+): Promise<Result> {
+  const { user, broker, error } = await assertBrokerSession();
+  if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };
+
+  const flagged = assertNotFlagged(broker.compliance_flag);
+  if (flagged) return flagged;
+
+  const listing = await prisma.listing.findUnique({ where: { id: listingId } });
+  if (!listing) return { error: 'NOT_FOUND' };
+  if (listing.local_broker_id !== broker.id) return { error: 'UNAUTHORIZED' };
+  if (listing.status === 'closed') return { error: 'CANNOT_EDIT_CLOSED_LISTING' };
+
+  const isDraft = listing.status === 'draft';
+
+  try {
+    const { Prisma } = await import('@kiraylink/database');
+
+    const dataToUpdate: any = {};
+    if (isDraft) {
+      if (input.title !== undefined) dataToUpdate.title = input.title;
+      if (input.sub_city_id !== undefined) dataToUpdate.sub_city_id = input.sub_city_id;
+      if (input.purpose !== undefined) dataToUpdate.purpose = input.purpose;
+      if (input.property_type !== undefined) dataToUpdate.property_type = input.property_type;
+      if (input.listing_tier !== undefined) dataToUpdate.listing_tier = input.listing_tier;
+    }
+    if (input.description !== undefined) dataToUpdate.description = input.description;
+    if (input.price !== undefined) dataToUpdate.price = new Prisma.Decimal(input.price);
+    if (input.lat !== undefined) dataToUpdate.lat = input.lat;
+    if (input.lng !== undefined) dataToUpdate.lng = input.lng;
+
+    await prisma.$transaction(async (tx) => {
+      if (Object.keys(dataToUpdate).length > 0) {
+        await tx.listing.update({ where: { id: listingId }, data: dataToUpdate });
+      }
+
+      if (input.property_metadata) {
+        const areaSqm = input.property_metadata.area_sqm
+          ? new Prisma.Decimal(input.property_metadata.area_sqm)
+          : null;
+        const metaData = { ...input.property_metadata, area_sqm: areaSqm };
+        const existing = await tx.propertyMetadata.findUnique({ where: { id: listingId } });
+        if (existing) {
+          await tx.propertyMetadata.update({ where: { id: listingId }, data: metaData });
+        } else {
+          await tx.propertyMetadata.create({ data: { ...metaData, id: listingId } });
+        }
+      }
+    });
+
+    return { data: undefined };
+  } catch (err) {
+    console.error('updateBrokerListing error:', err);
+    return { error: 'INTERNAL_SERVER_ERROR' };
+  }
+}
+
+// ─────────────────────────────────────────────
+// Submit for review / auto-approve
+// ─────────────────────────────────────────────
+
+export async function submitBrokerListingForReview(listingId: string): Promise<Result> {
+  const { user, broker, error } = await assertBrokerSession();
+  if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };
+
+  const flagged = assertNotFlagged(broker.compliance_flag);
+  if (flagged) return flagged;
+
+  const listing = await prisma.listing.findUnique({ where: { id: listingId } });
+  if (!listing) return { error: 'NOT_FOUND' };
+  if (listing.local_broker_id !== broker.id) return { error: 'UNAUTHORIZED' };
+  if (listing.status !== 'draft') return { error: 'INVALID_STATUS' };
+
+  const autoApprove = broker.tier === 'verified' || broker.tier === 'premium';
+
+  try {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+    await prisma.$transaction([
+      prisma.listing.update({
+        where: { id: listingId },
+        data: autoApprove
+          ? {
+              status: 'active',
+              is_public: true,
+              activated_at: now,
+              last_renewed_at: now,
+              expires_at: expiresAt,
+            }
+          : { status: 'pending_verification' },
+      }),
+      prisma.auditLog.create({
+        data: {
+          action: 'status_change',
+          entity_type: 'listing',
+          entity_id: listingId,
+          actor_id: user.id,
+          note: autoApprove ? 'broker_auto_approved' : 'broker_submitted_for_review',
+        },
+      }),
+    ]);
+
+    // Notify subcity admin only for non-auto-approve
+    if (!autoApprove) {
+      const admin = await prisma.subCityAdminProfile.findFirst({
+        where: { assigned_sub_city_id: listing.sub_city_id, is_active: true },
+        orderBy: { created_at: 'asc' },
+      });
+      if (admin) {
+        await dispatchNotification({
+          channel: 'in_app',
+          template: 'listing_approved',
+          recipient: '',
+          recipient_id: admin.id,
+          entity_type: 'listing',
+          entity_id: listingId,
+          vars: { listing_title: listing.title },
+        }).catch((e) => console.error('Notify error:', e));
+      }
+    }
+
+    return { data: undefined };
+  } catch (err) {
+    console.error('submitBrokerListingForReview error:', err);
+    return { error: 'INTERNAL_SERVER_ERROR' };
+  }
+}

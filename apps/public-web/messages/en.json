@@ -1,0 +1,118 @@
+{
+  "nav": {
+    "buy": "Buy",
+    "rent": "Rent",
+    "sell": "Sell",
+    "mortgage": "Mortgage",
+    "findBrokers": "Find Brokers",
+    "savedHomes": "Saved Homes",
+    "savedSearches": "Saved Searches",
+    "signUpLogin": "Sign Up / Log In",
+    "agentPortal": "Agent Portal",
+    "downloadApp": "Download App",
+    "home": "Home",
+    "search": "Search",
+    "saved": "Saved",
+    "account": "Account"
+  },
+  "footer": {
+    "description": "Ethiopia's most trusted property marketplace. Every listing Karta-verified before it goes live.",
+    "subcities": "Explore by Sub-City",
+    "company": "Company",
+    "legal": "Legal",
+    "contact": "Contact",
+    "about": "About KirayLink",
+    "careers": "Careers",
+    "press": "Press",
+    "privacy": "Privacy Policy",
+    "terms": "Terms of Service",
+    "cookies": "Cookie Policy",
+    "rights": "All rights reserved."
+  },
+  "home": {
+    "heroTitle": "Find your way home.",
+    "heroSubtitle": "Match with verified properties in Addis Ababa — every listing Karta checked before it goes live.",
+    "trustedBadge": "Ethiopia's Most Trusted Property Marketplace",
+    "searchPlaceholder": "Search by sub-city, neighbourhood or listing ID…",
+    "searchButton": "Search",
+    "featuredPremiumHomes": "Featured Premium Homes",
+    "featuredSubtitle": "Karta-verified properties with agent-accompanied showings",
+    "viewAll": "View all",
+    "howItWorks": "How KirayLink Works",
+    "howItWorksSubtitle": "Two secure channels — one for buyers, one for owners — both protected by our verification layer.",
+    "readyToList": "Ready to list your property?",
+    "readyToListSubtitle": "Join 500+ owners who trust KirayLink to connect them with verified, pre-screened buyers.",
+    "listForFree": "List for Free",
+    "browseInventory": "Browse Inventory"
+  },
+  "listings": {
+    "title": "Search Listings",
+    "noResults": "No listings found for your search.",
+    "filterBy": "Filter by",
+    "sortBy": "Sort by",
+    "priceAsc": "Price: Low to High",
+    "priceDesc": "Price: High to Low",
+    "newest": "Newest First"
+  },
+  "listingDetail": {
+    "title": "Listing Details",
+    "requestShowing": "Request a Showing",
+    "contactOwner": "Contact Owner",
+    "share": "Share",
+    "save": "Save",
+    "verifiedBadge": "Karta Verified",
+    "premiumBadge": "Premium Listing"
+  },
+  "auth": {
+    "login": "Sign In",
+    "loginSubtitle": "Enter your phone number to receive a one-time code.",
+    "phoneLabel": "Phone Number",
+    "phonePlaceholder": "+251 9XX XXX XXX",
+    "sendOtp": "Send Code",
+    "verify": "Verify Code",
+    "verifySubtitle": "Enter the 6-digit code sent to your phone.",
+    "otpLabel": "One-Time Code",
+    "resend": "Resend Code",
+    "register": "Create Account",
+    "registerSubtitle": "Complete your profile to start listing properties.",
+    "fullName": "Full Name",
+    "email": "Email Address",
+    "continue": "Continue"
+  },
+  "account": {
+    "title": "My Account",
+    "leads": "My Leads",
+    "showings": "My Showings",
+    "settings": "Settings",
+    "signOut": "Sign Out"
+  },
+  "owner": {
+    "title": "Owner Portal",
+    "listings": "My Listings",
+    "newListing": "New Listing",
+    "editListing": "Edit Listing"
+  },
+  "broker": {
+    "title": "Broker Dashboard",
+    "listings": "Listings",
+    "commissions": "Commissions"
+  },
+  "map": {
+    "title": "Map View",
+    "searchArea": "Search this area"
+  },
+  "errors": {
+    "notFound": "Page Not Found",
+    "notFoundMessage": "The page you're looking for doesn't exist or has been moved.",
+    "notFoundAmharic": "የፈለጉት ገጽ አልተገኘም",
+    "searchSuggestion": "Try searching for a property instead:",
+    "globalError": "Something went wrong",
+    "globalErrorMessage": "An unexpected error occurred. Please try again.",
+    "globalErrorAmharic": "ያልተጠበቀ ስህተት ተከስቷል። እባክዎ እንደገና ይሞክሩ።",
+    "retry": "Try Again",
+    "goHome": "Go Home"
+  },
+  "loading": {
+    "default": "Loading…"
+  }
+}

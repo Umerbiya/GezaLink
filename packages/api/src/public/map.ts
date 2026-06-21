@@ -1,0 +1,72 @@
+import 'server-only';
+import { prisma } from '@kiraylink/database';
+import { Prisma } from '@kiraylink/database';
+import type { SearchFilters } from './search';
+import { buildWhere } from './search';
+
+export type LatLng = { lat: number; lng: number };
+
+export type MapPin = {
+  id: string;
+  lat: number;
+  lng: number;
+  price: string;
+  property_type: string;
+  listing_tier: string;
+  is_boosted: boolean;
+  title: string;
+  primary_image_url: string | null;
+};
+
+export async function getListingsInBounds(
+  bounds: { sw: LatLng; ne: LatLng },
+  filters: SearchFilters
+): Promise<MapPin[]> {
+  // Reuse the core filters (we include demoted to show on map if they match filters)
+  const baseWhere = buildWhere(filters, true);
+
+  // Add bounding box
+  const where: Prisma.ListingWhereInput = {
+    ...baseWhere,
+    lat: {
+      gte: bounds.sw.lat,
+      lte: bounds.ne.lat,
+    },
+    lng: {
+      gte: bounds.sw.lng,
+      lte: bounds.ne.lng,
+    },
+  };
+
+  const rows = await prisma.listing.findMany({
+    where,
+    select: {
+      id: true,
+      lat: true,
+      lng: true,
+      price: true,
+      property_type: true,
+      listing_tier: true,
+      is_boosted: true,
+      title: true,
+      media: {
+        select: { watermarked_url: true },
+        orderBy: { created_at: 'asc' },
+        take: 1,
+      },
+    },
+    take: 200,
+  });
+
+  return rows.map((row) => ({
+    id: row.id,
+    lat: Number(row.lat!.toString()), // Parse Decimal safely
+    lng: Number(row.lng!.toString()),
+    price: row.price.toString(),
+    property_type: row.property_type,
+    listing_tier: row.listing_tier,
+    is_boosted: row.is_boosted,
+    title: row.title,
+    primary_image_url: row.media[0]?.watermarked_url ?? null,
+  }));
+}

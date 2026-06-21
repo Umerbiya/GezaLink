@@ -1,0 +1,100 @@
+import type { NextConfig } from 'next';
+import createNextIntlPlugin from 'next-intl/plugin';
+import withBundleAnalyzer from '@next/bundle-analyzer';
+import { withSentryConfig } from '@sentry/nextjs';
+
+const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
+
+const nextConfig: NextConfig = {
+  // Automatically transpile workspace packages that ship raw TypeScript.
+  transpilePackages: [
+    '@kiraylink/core-sdk',
+    '@kiraylink/database',
+    '@kiraylink/ui-web',
+    '@kiraylink/api',
+  ],
+  serverExternalPackages: ['@prisma/client'],
+  images: {
+    // Lock down to the Supabase CDN only — prevents the Next.js image
+    // optimization proxy from being used as an open SSRF relay.
+    remotePatterns: [
+      {
+        protocol: 'https',
+        // Set SUPABASE_PROJECT_REF in your environment (e.g. in Vercel).
+        // Falls back to a safe placeholder that blocks all external images
+        // if the variable is missing — fail-closed, not fail-open.
+        hostname: `${process.env.SUPABASE_PROJECT_REF ?? 'MISSING_SUPABASE_PROJECT_REF'}.supabase.co`,
+        pathname: '/storage/v1/**',
+      },
+      {
+        // Allow the Next.js image CDN transform path as well
+        protocol: 'https',
+        hostname: `${process.env.SUPABASE_PROJECT_REF ?? 'MISSING_SUPABASE_PROJECT_REF'}.supabase.co`,
+        pathname: '/render/image/**',
+      },
+    ],
+    formats: ['image/webp', 'image/avif'],
+  },
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            // unsafe-eval REMOVED — Next.js does not require it.
+            // unsafe-inline is still required for Next.js inline scripts.
+            // connect-src includes wss:// for Supabase Realtime.
+            value: [
+              "default-src 'self'",
+              `img-src 'self' data: https://${process.env.SUPABASE_PROJECT_REF}.supabase.co https://tile.openstreetmap.org`,
+              `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
+              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+              "font-src 'self' https://fonts.gstatic.com",
+              `connect-src 'self' https://${process.env.SUPABASE_PROJECT_REF}.supabase.co wss://${process.env.SUPABASE_PROJECT_REF}.supabase.co`,
+              "frame-ancestors 'none'",
+            ].join('; '),
+          },
+          {
+            key: 'X-Frame-Options',
+            value: 'DENY',
+          },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff',
+          },
+          {
+            key: 'Referrer-Policy',
+            value: 'strict-origin-when-cross-origin',
+          },
+          {
+            key: 'Permissions-Policy',
+            value: 'geolocation=(self), camera=(), microphone=()',
+          },
+          {
+            key: 'Strict-Transport-Security',
+            value: 'max-age=31536000; includeSubDomains',
+          },
+        ],
+      },
+    ];
+  },
+};
+
+const withAnalyzer = withBundleAnalyzer({
+  enabled: process.env.ANALYZE === 'true',
+});
+
+const configWithAnalyzerAndIntl = withAnalyzer(withNextIntl(nextConfig));
+
+export default withSentryConfig(configWithAnalyzerAndIntl, {
+  org: 'kiraylink',
+  project: 'kiraylink-web',
+  silent: true,
+  widenClientFileUpload: true,
+  reactComponentAnnotation: {
+    enabled: true,
+  },
+  hideSourceMaps: true,
+  disableLogger: true,
+});

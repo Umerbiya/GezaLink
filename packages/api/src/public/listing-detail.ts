@@ -1,0 +1,323 @@
+import 'server-only';
+import { prisma } from '@kiraylink/database';
+import { Prisma } from '@kiraylink/database';
+import { unstable_cache } from 'next/cache';
+import { z } from 'zod';
+import { logger } from '../logger';
+import * as Sentry from '@sentry/nextjs';
+
+export interface PublicListingDetail {
+  id: string;
+  title: string;
+  description: string | null;
+  price: string;
+  property_type: string;
+  purpose: string;
+  listing_tier: string;
+  is_boosted: boolean;
+  sub_city: { id: string; name: string };
+  city_name: string;
+  lat: number | null;
+  lng: number | null;
+  activated_at: string | null;
+  
+  property_metadata: {
+    bedrooms: number;
+    bathrooms: number;
+    area_sqm: string | null;
+    floor_count: number;
+    is_furnished: boolean;
+    woreda: string | null;
+    karta_id: string | null;
+    has_parking: boolean;
+    has_generator: boolean;
+    has_water_tank: boolean;
+    has_elevator: boolean;
+    has_security_guard: boolean;
+    has_balcony_terrace: boolean;
+  } | null;
+
+  media: {
+    id: string;
+    watermarked_url: string | null;
+    is_primary: boolean;
+  }[];
+
+  show_direct_contact: boolean;
+  whatsapp_link: string | null;
+  telegram_link: string | null;
+  existing_lead_id: string | null; // For State C client-side re-unlock
+  has_active_showing: boolean;
+}
+
+export interface SimilarListing {
+  id: string;
+  title: string;
+  price: string;
+  property_type: string;
+  purpose: string;
+  listing_tier: string;
+  is_boosted: boolean;
+  sub_city: { id: string; name: string };
+  primary_image_url: string | null;
+  bedrooms: number;
+  bathrooms: number;
+  area_sqm: string | null;
+  is_furnished: boolean;
+}
+
+import { getServerSession } from '../auth';
+
+export async function getListingDetail(id: string): Promise<PublicListingDetail | null> {
+  const startTime = Date.now();
+  
+  if (!z.string().uuid().safeParse(id).success) {
+    return null;
+  }
+
+  return Sentry.startSpan({ name: 'getListingDetail', op: 'function' }, async () => {
+    try {
+      const { data: { user } } = await getServerSession();
+
+  const [listing, config, existingLead, existingShowing] = await Promise.all([
+    prisma.listing.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        price: true,
+        property_type: true,
+        purpose: true,
+        listing_tier: true,
+        is_boosted: true,
+        status: true,
+        is_public: true,
+        deleted_at: true,
+        lat: true,
+        lng: true,
+        activated_at: true,
+        sub_city_id: true,
+        sub_city: {
+          select: {
+            id: true,
+            name: true,
+            city: { select: { name: true } },
+          }
+        },
+        property_metadata: {
+          select: {
+            bedrooms: true,
+            bathrooms: true,
+            area_sqm: true,
+            floor_count: true,
+            is_furnished: true,
+            woreda: true,
+            karta_id: true,
+            has_parking: true,
+            has_generator: true,
+            has_water_tank: true,
+            has_elevator: true,
+            has_security_guard: true,
+            has_balcony_terrace: true,
+          }
+        },
+        media: {
+          select: {
+            id: true,
+            watermarked_url: true,
+            is_primary: true,
+          },
+          orderBy: { created_at: 'asc' }
+        }
+      }
+    }),
+    prisma.systemConfiguration.findUnique({
+      where: { id: 'GLOBAL_SETTINGS' },
+      select: { anti_leakage_threshold_etb: true }
+    }),
+    user ? prisma.lead.findFirst({
+      where: {
+        listing_id: id,
+        authenticated_prospect_id: user.id
+      },
+      select: { id: true, assigned_subcity_admin_id: true }
+    }) : Promise.resolve(null),
+    user ? prisma.showingRequest.findFirst({
+      where: {
+        listing_id: id,
+        client_id: user.id,
+        status: { in: ['requested', 'dispatched', 'confirmed'] }
+      },
+      select: { id: true }
+    }) : Promise.resolve(null)
+  ]);
+
+  if (!listing || listing.status !== 'active' || !listing.is_public || listing.deleted_at !== null) {
+    return null;
+  }
+
+  const threshold = config?.anti_leakage_threshold_etb ? Number(config.anti_leakage_threshold_etb) : 30000;
+  const listingPrice = Number(listing.price);
+  const show_direct_contact = listingPrice < threshold;
+
+  let whatsapp_link = null;
+  let telegram_link = null;
+
+  if (show_direct_contact) {
+    const subcityAdmin = await prisma.subCityAdminProfile.findFirst({
+      where: {
+        assigned_sub_city_id: listing.sub_city_id,
+        is_active: true
+      },
+      orderBy: { created_at: 'asc' },
+      select: { subcity_phone_number: true }
+    });
+
+    if (subcityAdmin?.subcity_phone_number) {
+      const cleanPhone = subcityAdmin.subcity_phone_number.replace(/[^0-9]/g, '');
+      const encodedTitle = encodeURIComponent(`I'm interested in: ${listing.title}`);
+      whatsapp_link = `https://wa.me/${cleanPhone}?text=${encodedTitle}`;
+      telegram_link = `https://t.me/${cleanPhone}`;
+    }
+  }
+
+  // Mask Karta ID if not premium
+  const isPremium = listing.listing_tier === 'tier_2_premium';
+  let maskedKartaId = null;
+  
+  if (listing.property_metadata?.karta_id) {
+    maskedKartaId = isPremium 
+      ? listing.property_metadata.karta_id 
+      : `K${'•'.repeat(5)}`;
+  }
+
+  // Geolocation masking
+  const isFree = listing.listing_tier === 'tier_1_free';
+  const lat = isFree && listing.lat ? Number(listing.lat) : null;
+  const lng = isFree && listing.lng ? Number(listing.lng) : null;
+
+    logger.info({ 
+      action: 'getListingDetail', 
+      duration_ms: Date.now() - startTime, 
+      success: true,
+      listing_id: listing.id
+    });
+
+    return {
+      id: listing.id,
+      title: listing.title,
+      description: listing.description,
+      price: listing.price.toString(),
+      property_type: listing.property_type,
+      purpose: listing.purpose,
+      listing_tier: listing.listing_tier,
+      is_boosted: listing.is_boosted,
+      sub_city: { id: listing.sub_city.id, name: listing.sub_city.name },
+      city_name: listing.sub_city.city.name,
+      lat,
+      lng,
+      activated_at: listing.activated_at?.toISOString() ?? null,
+      
+      property_metadata: listing.property_metadata ? {
+        ...listing.property_metadata,
+        area_sqm: listing.property_metadata.area_sqm?.toString() ?? null,
+        karta_id: maskedKartaId,
+      } : null,
+      
+      media: listing.media,
+      
+      show_direct_contact,
+      whatsapp_link,
+      telegram_link,
+      existing_lead_id: existingLead?.id ?? null,
+      has_active_showing: !!existingShowing,
+    };
+   } catch (err: any) {
+      logger.error({ 
+        action: 'getListingDetail', 
+        error_type: err.name, 
+        stack_truncated: err.stack?.slice(0, 500) 
+      });
+      Sentry.captureException(err);
+      throw err;
+   }
+  });
+}
+
+export async function getSimilarListings(listingId: string): Promise<SimilarListing[]> {
+  if (!z.string().uuid().safeParse(listingId).success) {
+    return [];
+  }
+
+  const currentListing = await prisma.listing.findUnique({
+    where: { id: listingId },
+    select: { property_type: true, purpose: true, sub_city_id: true }
+  });
+
+  if (!currentListing) return [];
+
+  const similarRows = await prisma.listing.findMany({
+    where: {
+      id: { not: listingId },
+      property_type: currentListing.property_type,
+      purpose: currentListing.purpose,
+      sub_city_id: currentListing.sub_city_id,
+      status: 'active',
+      is_public: true,
+      deleted_at: null,
+      is_demoted: false, // Don't show demoted listings in similar
+    },
+    select: {
+      id: true,
+      title: true,
+      price: true,
+      property_type: true,
+      purpose: true,
+      listing_tier: true,
+      is_boosted: true,
+      sub_city: { select: { id: true, name: true } },
+      media: {
+        select: { watermarked_url: true },
+        orderBy: { created_at: 'asc' },
+        take: 1,
+      },
+      property_metadata: {
+        select: {
+          bedrooms: true,
+          bathrooms: true,
+          area_sqm: true,
+          is_furnished: true,
+        }
+      }
+    },
+    orderBy: [
+      { is_boosted: 'desc' },
+      { activated_at: 'desc' }
+    ],
+    take: 6,
+  });
+
+  return similarRows.map(row => ({
+    id: row.id,
+    title: row.title,
+    price: row.price.toString(),
+    property_type: row.property_type,
+    purpose: row.purpose,
+    listing_tier: row.listing_tier,
+    is_boosted: row.is_boosted,
+    sub_city: row.sub_city,
+    primary_image_url: row.media[0]?.watermarked_url ?? null,
+    bedrooms: row.property_metadata?.bedrooms ?? 0,
+    bathrooms: row.property_metadata?.bathrooms ?? 0,
+    area_sqm: row.property_metadata?.area_sqm?.toString() ?? null,
+    is_furnished: row.property_metadata?.is_furnished ?? false,
+  }));
+}
+
+export async function getAllActiveListingIds() {
+  return await prisma.listing.findMany({
+    where: { status: 'active', is_public: true, deleted_at: null },
+    select: { id: true, updated_at: true, is_boosted: true },
+  });
+}

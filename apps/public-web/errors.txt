@@ -1,0 +1,4 @@
+src/app/[locale]/listings/[id]/page.tsx(362,46): error TS2339: Property 'role' does not exist on type '{ id: string; full_name: string; phone_number: string; }'.
+../../packages/api/src/public/listing-detail.ts(136,9): error TS2353: Object literal may only specify known properties, and 'client_id' does not exist in type 'LeadWhereInput'.
+../../packages/api/src/public/showings.ts(51,42): error TS2353: Object literal may only specify known properties, and 'client_id' does not exist in type 'LeadWhereInput'.
+../../packages/api/src/public/showings.ts(78,11): error TS2353: Object literal may only specify known properties, and 'tenant_note' does not exist in type 'Without<ShowingRequestCreateInput, ShowingRequestUncheckedCreateInput> & ShowingRequestUncheckedCreateInput'.

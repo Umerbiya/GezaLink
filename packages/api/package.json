@@ -1,0 +1,45 @@
+{
+  "name": "@kiraylink/api",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./auth": "./src/auth.ts",
+    "./public/search": "./src/public/search.ts",
+    "./public/search-actions": "./src/public/search-actions.ts",
+    "./public/submit-property": "./src/public/submit-property.ts",
+    "./public/images": "./src/public/images.ts",
+    "./public/notifications": "./src/public/notifications.ts",
+    "./public/listing-detail": "./src/public/listing-detail.ts",
+    "./public/map": "./src/public/map.ts",
+    "./public/auth": "./src/public/auth.ts",
+    "./public/leads": "./src/public/leads.ts",
+    "./public/owner-auth": "./src/public/owner-auth.ts",
+    "./public/owner-listings": "./src/public/owner-listings.ts",
+    "./public/owner-verification": "./src/public/owner-verification.ts",
+    "./public/owner-media": "./src/public/owner-media.ts",
+    "./public/owner-lifecycle": "./src/public/owner-lifecycle.ts",
+    "./public/broker": "./src/public/broker.ts",
+    "./public/broker-finance": "./src/public/broker-finance.ts",
+    "./public/showings": "./src/public/showings.ts",
+    "./public/tenant-account": "./src/public/tenant-account.ts",
+    "./sanitize": "./src/sanitize.ts",
+    "./public/rate-limit": "./src/public/rate-limit.ts",
+    "./logger": "./src/logger.ts"
+  },
+  "dependencies": {
+    "@kiraylink/database": "workspace:*",
+    "@supabase/ssr": "^0.10.3",
+    "@supabase/supabase-js": "^2.106.2",
+    "@sentry/nextjs": "^8.47.0",
+    "@upstash/ratelimit": "^2.0.8",
+    "@upstash/redis": "^1.38.0",
+    "decimal.js": "^10.6.0",
+    "libphonenumber-js": "^1.13.6",
+    "pino": "^9.5.0"
+  },
+  "peerDependencies": {
+    "next": ">=15.0.0"
+  }
+}

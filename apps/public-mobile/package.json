@@ -1,0 +1,30 @@
+{
+  "name": "@kiraylink/public-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/App.tsx",
+  "scripts": {
+    "dev": "expo start",
+    "build": "echo 'Mobile builds are handled via EAS Build'",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src/",
+    "clean": "rm -rf node_modules .turbo .expo"
+  },
+  "dependencies": {
+    "@kiraylink/core-sdk": "workspace:*",
+    "expo": "~53.0.0",
+    "expo-image-manipulator": "~13.1.7",
+    "expo-image-picker": "~16.1.4",
+    "expo-location": "~18.1.6",
+    "expo-status-bar": "~2.2.0",
+    "expo-task-manager": "~13.1.6",
+    "react": "19.0.0",
+    "react-native": "0.79.6",
+    "react-native-maps": "1.20.1",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.0.0",
+    "typescript": "~5.8.3"
+  }
+}

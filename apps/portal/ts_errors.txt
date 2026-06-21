@@ -1,0 +1,9 @@
+components/brokers/BrokerDetail.tsx(16,24): error TS2307: Cannot find module '@/components/ui/switch' or its corresponding type declarations.
+components/brokers/BrokersTable.tsx(144,83): error TS2322: Type '{ className: string; title: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'title' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+components/brokers/NewBrokerForm.tsx(129,90): error TS2345: Argument of type '(f: { full_name: string; phone_number: string; email: string; temp_password: string; primary_sub_city_id: string; }) => { primary_sub_city_id: string | null; full_name: string; phone_number: string; email: string; temp_password: string; }' is not assignable to parameter of type 'SetStateAction<{ full_name: string; phone_number: string; email: string; temp_password: string; primary_sub_city_id: string; }>'.
+  Type '(f: { full_name: string; phone_number: string; email: string; temp_password: string; primary_sub_city_id: string; }) => { primary_sub_city_id: string | null; full_name: string; phone_number: string; email: string; temp_password: string; }' is not assignable to type '(prevState: { full_name: string; phone_number: string; email: string; temp_password: string; primary_sub_city_id: string; }) => { full_name: string; phone_number: string; email: string; temp_password: string; primary_sub_city_id: string; }'.
+    Call signature return types '{ primary_sub_city_id: string | null; full_name: string; phone_number: string; email: string; temp_password: string; }' and '{ full_name: string; phone_number: string; email: string; temp_password: string; primary_sub_city_id: string; }' are incompatible.
+      The types of 'primary_sub_city_id' are incompatible between these types.
+        Type 'string | null' is not assignable to type 'string'.
+          Type 'null' is not assignable to type 'string'.

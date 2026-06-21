@@ -1,0 +1,27 @@
+{
+  "name": "kiraylink",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "dev:portal": "turbo run dev --filter=@kiraylink/portal",
+    "dev:public-web": "turbo run dev --filter=@kiraylink/public-web",
+    "lint": "turbo run lint",
+    "type-check": "turbo run type-check",
+    "test": "turbo run test",
+    "db:generate": "turbo run db:generate",
+    "db:migrate": "pnpm --filter @kiraylink/database db:migrate",
+    "db:seed": "pnpm --filter @kiraylink/database db:seed",
+    "db:studio": "pnpm --filter @kiraylink/database db:studio",
+    "clean": "turbo run clean && rm -rf node_modules .turbo"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.0"
+  },
+  "dependencies": {
+    "@tailwindcss/oxide-linux-x64-gnu": "4.3.0"
+  }
+}
