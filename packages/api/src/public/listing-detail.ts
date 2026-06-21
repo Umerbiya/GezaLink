@@ -298,7 +298,7 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
     take: 6,
   });
 
-  return similarRows.map(row => ({
+  return similarRows.map((row: (typeof similarRows)[number]) => ({
     id: row.id,
     title: row.title,
     price: row.price.toString(),
