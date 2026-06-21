@@ -214,7 +214,7 @@ export default async function ListingsPage({ searchParams }: ListingsPageProps) 
                   {filters.purpose}
                 </span>
               )}
-              {filters.property_type?.map((pt) => (
+              {filters.property_type?.map((pt: string) => (
                 <span key={pt} className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 capitalize">
                   {pt}
                 </span>

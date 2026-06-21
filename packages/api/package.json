@@ -30,14 +30,15 @@
   },
   "dependencies": {
     "@kiraylink/database": "workspace:*",
+    "@sentry/nextjs": "^8.47.0",
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.106.2",
-    "@sentry/nextjs": "^8.47.0",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.38.0",
     "decimal.js": "^10.6.0",
     "libphonenumber-js": "^1.13.6",
-    "pino": "^9.5.0"
+    "pino": "^9.5.0",
+    "zod": "^3.25.0"
   },
   "peerDependencies": {
     "next": ">=15.0.0"

@@ -4,7 +4,7 @@ import { err, appError } from './errors';
 import { prisma } from '@kiraylink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '@kiraylink/database';
 
 // ---------------------------------------------------------------------------
 // Types

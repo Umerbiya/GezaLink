@@ -5,7 +5,7 @@ import { createServerClient } from '@supabase/ssr';
 import { prisma } from '@kiraylink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
-import { BrokerTier } from '@prisma/client';
+import { BrokerTier } from '@kiraylink/database';
 
 // ---------------------------------------------------------------------------
 // Service-role Supabase client

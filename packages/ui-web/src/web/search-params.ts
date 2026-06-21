@@ -111,7 +111,7 @@ export function filtersToParams(filters: SearchFilters, cursor?: string): URLSea
   if (filters.q)                    p.set(PARAM.q, filters.q);
   if (filters.purpose)              p.set(PARAM.purpose, filters.purpose);
   if (filters.property_type?.length) {
-    filters.property_type.forEach((t) => p.append(PARAM.property_type, t));
+    filters.property_type.forEach((t: string) => p.append(PARAM.property_type, t));
   }
   if (filters.sub_city_id)          p.set(PARAM.sub_city_id, filters.sub_city_id);
   if (filters.min_price !== undefined) p.set(PARAM.min_price, String(filters.min_price));

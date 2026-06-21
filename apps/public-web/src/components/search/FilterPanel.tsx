@@ -174,7 +174,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
   const togglePropertyType = useCallback((pt: SearchPropertyType) => {
     const current = filters.property_type ?? [];
     const next = current.includes(pt)
-      ? current.filter((v) => v !== pt)
+      ? current.filter((v: string) => v !== pt)
       : [...current, pt];
     updateFilters({ property_type: next.length ? next : undefined });
   }, [filters.property_type, updateFilters]);
