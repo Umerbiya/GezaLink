@@ -1,12 +1,7 @@
 import { getBrokerCommissions } from '@kiraylink/api/public/broker-finance';
 import { Wallet, CheckCircle2, AlertCircle, Calendar, ChevronRight, FileText } from 'lucide-react';
 import Link from 'next/link';
-import dynamic from 'next/dynamic';
-
-const InvoiceDownloadButton = dynamic(
-  () => import('@/src/components/broker/invoice-download').then(mod => mod.InvoiceDownloadButton),
-  { ssr: false, loading: () => <span className="text-xs text-slate-400">Loading invoice...</span> }
-);
+import { InvoiceDownloadButton } from '@/src/components/broker/invoice-download';
 
 export default async function BrokerCommissionsPage() {
   const { data: commissions, error } = await getBrokerCommissions();

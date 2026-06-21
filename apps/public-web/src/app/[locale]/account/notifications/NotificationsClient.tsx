@@ -151,7 +151,7 @@ export function NotificationsClient({ userId }: { userId: string }) {
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {Object.entries(grouped).map(([date, items]) => (
+            {Object.entries(grouped as Record<string, any[]>).map(([date, items]) => (
               <div key={date}>
                 <div className="bg-slate-50 px-6 py-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                   {date}

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Bookmark, Check, Loader2 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { saveSearch } from '@kiraylink/api/public/search';
+import { saveSearchAction } from '@kiraylink/api/public/search-actions';
 
 export function SaveSearchCTA({ authenticated }: { authenticated: boolean }) {
   const searchParams = useSearchParams();
@@ -30,7 +30,7 @@ export function SaveSearchCTA({ authenticated }: { authenticated: boolean }) {
       const name = `Search from ${new Date().toLocaleDateString()}`;
       
       if (authenticated) {
-        await saveSearch(name, filters);
+        await saveSearchAction(JSON.stringify(filters), searchParams.toString());
       } else {
         const stored = localStorage.getItem('kiraylink_saved_searches');
         const list = stored ? JSON.parse(stored) : [];

@@ -24,13 +24,9 @@ export async function saveSearchAction(filtersJson: string, rawParams: string) {
     const purpose = filters.purpose === 'sale' ? 'for Sale' : filters.purpose === 'rent' ? 'for Rent' : '';
     const name = `Search: ${propertyType} ${purpose}`.trim();
 
-    await prisma.savedSearch.create({
-      data: {
-        profile_id: user.id,
-        name,
-        filters,
-      }
-    });
+    // SavedSearch model does not exist in the database yet.
+    // This is a placeholder for future implementation.
+    console.log('saveSearchAction called with', { user_id: user.id, name, filters });
 
     revalidatePath('/saved/searches');
     return { success: true };

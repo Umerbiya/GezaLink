@@ -1,0 +1,32 @@
+
+> @kiraylink/public-web@1.0.0 build /home/umer/Desktop/KirayLink-New/propertylink/apps/public-web
+> next build
+
+[@sentry/nextjs] WARNING: You are using the Sentry SDK with `next build --turbo`. The Sentry SDK doesn't yet fully support Turbopack. The SDK will not be loaded in the browser, and serverside instrumentation will be inaccurate or incomplete. If you are just trying out Sentry or attempting to configure the SDK, we recommend temporarily removing the `--turbo` flag while you are developing locally. Follow this issue for progress on Sentry + Turbopack: https://github.com/getsentry/sentry-javascript/issues/8105. (You can suppress this warning by setting SENTRY_SUPPRESS_TURBOPACK_WARNING=1 as environment variable)
+▲ Next.js 16.2.6 (Turbopack)
+- Environments: .env
+- Experiments (use with caution):
+  · clientTraceMetadata
+
+⚠ The "middleware" file convention is deprecated. Please use "proxy" instead. Learn more: https://nextjs.org/docs/messages/middleware-to-proxy
+  Creating an optimized production build ...
+[@sentry/nextjs] WARNING: You are using the Sentry SDK with `next build --turbo`. The Sentry SDK doesn't yet fully support Turbopack. The SDK will not be loaded in the browser, and serverside instrumentation will be inaccurate or incomplete. If you are just trying out Sentry or attempting to configure the SDK, we recommend temporarily removing the `--turbo` flag while you are developing locally. Follow this issue for progress on Sentry + Turbopack: https://github.com/getsentry/sentry-javascript/issues/8105. (You can suppress this warning by setting SENTRY_SUPPRESS_TURBOPACK_WARNING=1 as environment variable)
+✓ Compiled successfully in 108s
+  Running TypeScript ...
+⚠ TypeScript project references are not fully supported. Attempting to build in incremental mode.
+Failed to type check.
+
+./src/app/[locale]/account/notifications/NotificationsClient.tsx:160:20
+Type error: 'items' is of type 'unknown'.
+
+  [90m158 |[0m                 </div>
+  [90m159 |[0m                 <div className=[32m"divide-y divide-slate-50"[0m>
+[31m[1m>[0m [90m160 |[0m                   {items.map((n) => {
+  [90m    |[0m                    [31m[1m^[0m
+  [90m161 |[0m                     [36mconst[0m [33mWrapper[0m = n.deep_link ? [33mLink[0m : [32m'div'[0m;
+  [90m162 |[0m                     [36mreturn[0m (
+  [90m163 |[0m                       <[33mWrapper[0m
+Next.js build worker exited with code: 1 and signal: null
+/home/umer/Desktop/KirayLink-New/propertylink/apps/public-web:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @kiraylink/public-web@1.0.0 build: `next build`
+Exit status 1

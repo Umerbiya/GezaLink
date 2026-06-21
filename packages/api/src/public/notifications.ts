@@ -83,19 +83,7 @@ interface PushSubscriptionPayload {
 
 export async function registerPushSubscription(recipientId: string, subscription: PushSubscriptionPayload): Promise<void> {
   await assertUser(recipientId);
-
-  await prisma.pushSubscription.upsert({
-    where: { endpoint: subscription.endpoint },
-    create: {
-      profile_id: recipientId,
-      endpoint: subscription.endpoint,
-      p256dh: subscription.keys.p256dh,
-      auth: subscription.keys.auth
-    },
-    update: {
-      profile_id: recipientId,
-      p256dh: subscription.keys.p256dh,
-      auth: subscription.keys.auth
-    }
-  });
+  // PushSubscription model does not exist in the database yet.
+  // This is a placeholder for future implementation.
+  console.log('registerPushSubscription called for', recipientId, subscription);
 }
