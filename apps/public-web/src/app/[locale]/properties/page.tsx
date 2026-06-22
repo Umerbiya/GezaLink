@@ -1,6 +1,6 @@
 import prisma from '@kiraylink/database/client';
 import { Suspense } from 'react';
-import { Prisma, ListingTier } from '@prisma/client';
+import { Prisma, ListingTier } from '@kiraylink/database';
 import { sanitizeListings, type SanitizedListing } from '@/src/lib/data-masking';
 import { FilterRibbon } from '@/src/components/properties/filter-ribbon';
 import { SearchListingCard } from '@/src/components/properties/listing-card';

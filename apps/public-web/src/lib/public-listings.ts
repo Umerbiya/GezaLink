@@ -20,7 +20,7 @@ import 'server-only';
 
 import prisma from '@kiraylink/database/client';
 import { unstable_cache } from 'next/cache';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '@kiraylink/database';
 
 // Re-export types from zero-dep file so page.tsx has a single import
 export type {
