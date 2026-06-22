@@ -15,7 +15,8 @@
     "db:migrate": "pnpm --filter @kiraylink/database db:migrate",
     "db:seed": "pnpm --filter @kiraylink/database db:seed",
     "db:studio": "pnpm --filter @kiraylink/database db:studio",
-    "clean": "turbo run clean && rm -rf node_modules .turbo"
+    "clean": "turbo run clean && rm -rf node_modules .turbo",
+    "postinstall": "turbo run db:generate"
   },
   "devDependencies": {
     "turbo": "^2.5.0",

@@ -35,7 +35,7 @@ export async function getSavedListings(ids: string[]) {
     }
   });
 
-  return listings.map((row: (typeof listings)[number]) => ({
+  return listings.map((row) => ({
     id: row.id,
     title: row.title,
     price: row.price.toString(),
