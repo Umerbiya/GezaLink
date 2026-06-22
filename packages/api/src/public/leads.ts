@@ -5,7 +5,7 @@ import { getServerSession } from '../auth';
 import { Decimal } from 'decimal.js';
 import { dispatchNotification } from '../notifications';
 import { sanitizeText } from '../sanitize';
-import { checkRateLimit, searchApiLimit } from './rate-limit';
+import { checkRateLimit, getSearchApiLimit } from './rate-limit';
 import { logger } from '../logger';
 import * as Sentry from '@sentry/nextjs';
 

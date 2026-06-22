@@ -4,7 +4,7 @@ import { prisma } from '@kiraylink/database';
 import { getServerSession } from '../auth';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
-import { checkRateLimit, fileUploadLimit } from './rate-limit';
+import { checkRateLimit, getFileUploadLimit } from './rate-limit';
 import { isAllowedImageMimeType } from '../sanitize';
 
 export type Result<T = void> = { data?: T; error?: string };
@@ -22,7 +22,7 @@ export async function generateOwnerMediaUploadUrl(listingId: string, mimeType: s
 
   // Rate limit: 10 upload URL requests per hour per session user
   try {
-    await checkRateLimit(fileUploadLimit, user.id);
+    await checkRateLimit(getFileUploadLimit(), user.id);
   } catch {
     return { error: 'RATE_LIMIT_EXCEEDED' };
   }

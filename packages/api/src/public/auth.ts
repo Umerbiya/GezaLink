@@ -2,7 +2,7 @@
 
 import { prisma } from '@kiraylink/database';
 import { getServerSession, createClient } from '../auth';
-import { checkRateLimit, otpRequestLimit, otpVerifyLimit, accountCreateLimit } from './rate-limit';
+import { checkRateLimit, getOtpRequestLimit, getOtpVerifyLimit, getAccountCreateLimit } from './rate-limit';
 import { sanitizeText } from '../sanitize';
 
 export type Result = { success: boolean; error?: string };
@@ -16,7 +16,7 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
 
   // Rate limit account creation: 2 per hour per IP
   try {
-    await checkRateLimit(accountCreateLimit);
+    await checkRateLimit(getAccountCreateLimit());
   } catch {
     return { success: false, error: 'Too many requests. Please try again later.' };
   }
@@ -52,7 +52,7 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
 
 export async function requestOtpAction(phone: string): Promise<Result> {
   try {
-    await checkRateLimit(otpRequestLimit);
+    await checkRateLimit(getOtpRequestLimit());
     
     const supabase = await createClient();
     const { error } = await supabase.auth.signInWithOtp({
@@ -72,7 +72,7 @@ export async function requestOtpAction(phone: string): Promise<Result> {
 
 export async function verifyOtpAction(phone: string, token: string): Promise<Result & { user?: any }> {
   try {
-    await checkRateLimit(otpVerifyLimit, phone);
+    await checkRateLimit(getOtpVerifyLimit(), phone);
     
     const supabase = await createClient();
     const { data, error } = await supabase.auth.verifyOtp({

@@ -2,7 +2,7 @@ import 'server-only';
 import { prisma } from '@kiraylink/database';
 import { Prisma } from '@kiraylink/database';
 import { unstable_cache } from 'next/cache';
-import { checkRateLimit, searchApiLimit } from './rate-limit';
+import { checkRateLimit, getSearchApiLimit } from './rate-limit';
 import { sanitizeText } from '../sanitize';
 import { logger } from '../logger';
 import * as Sentry from '@sentry/nextjs';
@@ -247,7 +247,7 @@ export async function searchListings(
   return Sentry.startSpan({ name: 'searchListings', op: 'function' }, async () => {
     // Rate limit search requests — 60 per minute per IP (best-effort; falls back gracefully)
     try {
-      await checkRateLimit(searchApiLimit);
+      await checkRateLimit(getSearchApiLimit());
     } catch {
       logger.warn({ action: 'searchListings', error_type: 'RATE_LIMIT' }, 'Search API rate limited');
       return { items: [], nextCursor: null, total: 0, hadDemoted: false };

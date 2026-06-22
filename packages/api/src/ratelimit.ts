@@ -1,14 +1,19 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 
-// Create a new ratelimiter that allows 10 requests per 10 seconds
-export const ratelimit = new Ratelimit({
-  redis: Redis.fromEnv(),
-  limiter: Ratelimit.slidingWindow(10, '10 s'),
-  analytics: true,
-  // Optional prefix for the keys
-  prefix: '@upstash/ratelimit',
-});
+let _ratelimit: Ratelimit | null = null;
+
+function getRatelimit() {
+  if (!_ratelimit) {
+    _ratelimit = new Ratelimit({
+      redis: Redis.fromEnv(),
+      limiter: Ratelimit.slidingWindow(10, '10 s'),
+      analytics: true,
+      prefix: '@upstash/ratelimit',
+    });
+  }
+  return _ratelimit;
+}
 
 /**
  * Validates a request against the ratelimiter.
@@ -21,7 +26,7 @@ export async function enforceRatelimit(identifier: string) {
     return;
   }
 
-  const { success } = await ratelimit.limit(identifier);
+  const { success } = await getRatelimit().limit(identifier);
 
   if (!success) {
     throw new Error('Rate limit exceeded. Please try again later.');
