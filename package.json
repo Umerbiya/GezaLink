@@ -11,6 +11,7 @@
     "lint": "turbo run lint",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
+    "postinstall": "turbo run db:generate",
     "db:generate": "turbo run db:generate",
     "db:migrate": "pnpm --filter @kiraylink/database db:migrate",
     "db:seed": "pnpm --filter @kiraylink/database db:seed",

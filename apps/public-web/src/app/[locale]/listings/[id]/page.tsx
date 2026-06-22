@@ -65,7 +65,7 @@ export async function generateStaticParams() {
     take: 100,
   });
 
-  return topListings.map((l: (typeof topListings)[number]) => ({ id: l.id }));
+  return topListings.map((l) => ({ id: l.id }));
 }
 
 // ============================================================================

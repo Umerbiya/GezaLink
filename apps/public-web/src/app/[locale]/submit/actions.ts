@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import prisma from '@kiraylink/database/client';
 import type { MediaUploadSource } from '@kiraylink/database';
+import { Prisma } from '@kiraylink/database';
 
 import { publicListingSchema, PublicListingPayload } from './schema';
 
