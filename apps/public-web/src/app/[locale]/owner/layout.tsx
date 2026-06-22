@@ -3,6 +3,8 @@ import { getServerSession } from '@kiraylink/api/auth';
 import { prisma } from '@kiraylink/database';
 import Link from 'next/link';
 
+export const dynamic = 'force-dynamic';
+
 export default async function OwnerLayout({
   children,
   params,

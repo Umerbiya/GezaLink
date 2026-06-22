@@ -3,6 +3,8 @@ import { getServerSession } from '@kiraylink/api/auth';
 import { prisma } from '@kiraylink/database';
 import { redirect } from 'next/navigation';
 
+export const dynamic = 'force-dynamic';
+
 export default async function NewOwnerListingPage() {
   const { data: { user }, error } = await getServerSession();
 

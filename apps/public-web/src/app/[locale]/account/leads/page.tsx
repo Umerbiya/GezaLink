@@ -5,6 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Building2, MessageSquare, Phone } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
+
 const statusColors: Record<string, string> = {
   new: 'bg-blue-100 text-blue-800 border-blue-200',
   unlocked: 'bg-indigo-100 text-indigo-800 border-indigo-200',

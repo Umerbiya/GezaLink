@@ -2,6 +2,8 @@ import { getServerSession } from '@kiraylink/api/auth';
 import { redirect } from 'next/navigation';
 import { NotificationsClient } from './NotificationsClient';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata = {
   title: 'Notifications | KirayLink',
 };
