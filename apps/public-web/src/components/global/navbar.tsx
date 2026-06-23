@@ -4,20 +4,16 @@ import Link from 'next/link';
 import { useState, useRef, useEffect } from 'react';
 import {
   Heart,
-  Search,
   LogIn,
   Menu,
   X,
   ChevronDown,
   Home,
   Key,
-  BarChart2,
   Briefcase,
-  Users,
   Smartphone,
   Building2,
-  BookOpen,
-  MapPin,
+  PlusCircle,
   User,
   LogOut,
 } from 'lucide-react';
@@ -43,6 +39,8 @@ interface NavItem {
 }
 
 /* ── Nav data ───────────────────────────────────────────────────────────────── */
+/* "List a Property" is intentionally excluded here — it is the primary CTA
+   and rendered as a standalone button, not a nav link with a dropdown. */
 
 const NAV_ITEMS: NavItem[] = [
   {
@@ -97,18 +95,6 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Map View',
     href: '/map',
   },
-  {
-    label: 'List a Property',
-    href: '/submit',
-    dropdown: [
-      {
-        label: 'Submit Your Property',
-        href: '/submit',
-        icon: <Building2 size={16} />,
-        description: 'Reach thousands of verified buyers',
-      },
-    ],
-  },
 ];
 
 /* ── Dropdown Menu ──────────────────────────────────────────────────────────── */
@@ -121,26 +107,29 @@ interface DropdownMenuProps {
 function DropdownMenu({ items, isOpen }: DropdownMenuProps) {
   return (
     <div
+      role="menu"
       className={`
         absolute left-1/2 top-full z-50 mt-2 w-72 -translate-x-1/2
-        rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-200/60
-        transition-all duration-200
-        ${isOpen ? 'pointer-events-auto translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0'}
+        rounded-xl border border-slate-200/80 bg-white shadow-lg shadow-slate-900/[0.06]
+        ring-1 ring-slate-900/[0.02]
+        transition-all duration-150 ease-out
+        ${isOpen ? 'pointer-events-auto translate-y-0 opacity-100' : 'pointer-events-none -translate-y-1 opacity-0'}
       `}
     >
-      <div className="p-2">
+      <div className="p-1.5">
         {items.map((item) => (
           <Link
             key={item.href}
             href={item.href}
-            className="flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-slate-50"
+            role="menuitem"
+            className="group flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-slate-50"
           >
-            <span className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md bg-indigo-50 text-indigo-600">
+            <span className="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
               {item.icon}
             </span>
-            <div>
-              <p className="text-sm font-semibold text-slate-900">{item.label}</p>
-              <p className="text-xs text-slate-500">{item.description}</p>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold leading-tight text-slate-900">{item.label}</p>
+              <p className="mt-0.5 text-xs leading-snug text-slate-500">{item.description}</p>
             </div>
           </Link>
         ))}
@@ -171,6 +160,19 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
 
+  // Close on Escape
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setOpenDropdown(null);
+        setUserDropdownOpen(false);
+        setMobileOpen(false);
+      }
+    }
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, []);
+
   // Lock scroll when mobile menu is open
   useEffect(() => {
     document.body.style.overflow = mobileOpen ? 'hidden' : '';
@@ -195,7 +197,7 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
   return (
     <header ref={navRef} className="sticky top-0 z-50 w-full">
       {/* ── Utility Bar ──────────────────────────────────────────────────── */}
-      <div className="hidden h-8 items-center justify-end border-b border-slate-100 bg-slate-50 px-6 md:flex">
+      <div className="hidden h-9 items-center justify-end border-b border-slate-200/70 bg-slate-50 px-6 md:flex">
         <div className="mx-auto flex w-full max-w-screen-xl items-center justify-end gap-6">
           <Link
             href="https://portal.kiraylink.com"
@@ -203,41 +205,42 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-indigo-600"
           >
-            <LogIn size={12} />
-            Agent Portal Login
+            <LogIn size={12} strokeWidth={2.25} />
+            Agent Portal
           </Link>
+          <span className="h-3 w-px bg-slate-200" aria-hidden="true" />
           <Link
             href="#download"
             className="flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-indigo-600"
           >
-            <Smartphone size={12} />
-            Download App
+            <Smartphone size={12} strokeWidth={2.25} />
+            Download the App
           </Link>
+          <span className="h-3 w-px bg-slate-200" aria-hidden="true" />
           <LanguageSwitcher />
         </div>
       </div>
 
       {/* ── Main Nav ─────────────────────────────────────────────────────── */}
-      <div className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-16 w-full max-w-screen-xl items-center justify-between px-4 md:px-6">
+      <div className="border-b border-slate-200 bg-white/95 backdrop-blur-sm supports-[backdrop-filter]:bg-white/80">
+        <div className="mx-auto flex h-16 w-full max-w-screen-xl items-center gap-4 px-4 md:px-6">
 
           {/* Brand Logo */}
           <Link
             href="/"
-            className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-slate-900"
+            className="flex shrink-0 items-center gap-2 text-xl font-extrabold tracking-tight text-slate-900"
             aria-label="KirayLink Home"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-black text-white">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-black text-white shadow-sm shadow-indigo-600/30">
               K
             </span>
-            kiraylink
-            <span className="text-indigo-600">.</span>
+            <span className="hidden sm:inline">
+              kiraylink<span className="text-indigo-600">.</span>
+            </span>
           </Link>
 
-          <NavbarSearchBar />
-
           {/* Desktop Nav Links */}
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+          <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main navigation">
             {NAV_ITEMS.map((item) => (
               <div key={item.label} className="relative">
                 {item.dropdown ? (
@@ -257,6 +260,7 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
                     {item.label}
                     <ChevronDown
                       size={14}
+                      strokeWidth={2.5}
                       className={`transition-transform duration-200 ${openDropdown === item.label ? 'rotate-180' : ''}`}
                     />
                   </button>
@@ -284,61 +288,76 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
             ))}
           </nav>
 
+          {/* Search — grows to fill available space */}
+          <div className="hidden flex-1 justify-center px-2 md:flex lg:px-4">
+            <div className="w-full max-w-md">
+              <NavbarSearchBar />
+            </div>
+          </div>
+
           {/* Desktop Right Actions */}
-          <div className="hidden items-center gap-2 md:flex">
-            {/* <Link
-              href="/saved"
-              id="nav-saved-homes"
-              className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-            >
-              <Heart size={17} />
-              <span className="hidden lg:inline">Saved Homes</span>
-            </Link>
+          <div className="hidden shrink-0 items-center gap-2 md:flex">
             <Link
-              href="/saved/searches"
-              id="nav-saved-searches"
-              className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+              href="/saved"
+              aria-label="Saved homes"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-50 hover:text-indigo-600"
             >
-              <Search size={17} />
-              <span className="hidden lg:inline">Saved Searches</span>
-            </Link> */}
+              <Heart size={19} strokeWidth={2.1} />
+            </Link>
+
+            {/* Primary CTA — List a Property */}
+            <Link
+              href="/submit"
+              id="nav-cta-list-property"
+              className="ml-1 hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-800 shadow-sm transition-all hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 xl:inline-flex"
+            >
+              <PlusCircle size={16} strokeWidth={2.25} />
+              List a Property
+            </Link>
 
             {user ? (
               <>
                 <NotificationBell userId={user.id} />
-                <div className="relative ml-2">
+                <div className="relative ml-1">
                   <button
                     onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                    aria-expanded={userDropdownOpen}
+                    aria-haspopup="true"
                     className="flex items-center gap-2 rounded-full border border-slate-200 bg-white p-1 pl-1 pr-3 transition-colors hover:bg-slate-50"
                   >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white">
                       {user.full_name?.charAt(0).toUpperCase() || 'U'}
                     </div>
                     <span className="max-w-[100px] truncate text-sm font-bold text-slate-700">
                       {user.full_name?.split(' ')[0] || 'User'}
                     </span>
-                    <ChevronDown size={14} className="text-slate-400" />
+                    <ChevronDown size={14} strokeWidth={2.5} className="text-slate-400" />
                   </button>
 
                   {userDropdownOpen && (
-                    <div className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-xl border border-slate-100 bg-white shadow-lg">
+                    <div
+                      role="menu"
+                      className="absolute right-0 top-full mt-2 w-52 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-lg shadow-slate-900/[0.06] ring-1 ring-slate-900/[0.02]"
+                    >
                       <div className="border-b border-slate-100 px-4 py-3">
                         <p className="truncate text-sm font-bold text-slate-900">{user.full_name}</p>
-                        <p className="truncate text-xs text-slate-500 capitalize">{user.role}</p>
+                        <p className="truncate text-xs font-medium text-slate-500 capitalize">{user.role}</p>
                       </div>
-                      <div className="p-1">
+                      <div className="p-1.5">
                         <Link
                           href="/account"
+                          role="menuitem"
                           onClick={() => setUserDropdownOpen(false)}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600"
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-600"
                         >
-                          <User size={16} /> My Account
+                          <User size={16} strokeWidth={2.1} /> My Account
                         </Link>
                         <button
+                          role="menuitem"
                           onClick={handleSignOut}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
                         >
-                          <LogOut size={16} /> Sign out
+                          <LogOut size={16} strokeWidth={2.1} /> Sign out
                         </button>
                       </div>
                     </div>
@@ -349,31 +368,38 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
               <Link
                 href="/auth/login"
                 id="nav-cta-login"
-                className="ml-1 inline-flex items-center gap-2 rounded-full bg-indigo-600 px-5 py-2 text-sm font-bold text-white shadow-sm transition-all hover:bg-indigo-700 hover:shadow-md active:scale-95"
+                className="ml-1 inline-flex items-center gap-2 rounded-full bg-indigo-600 px-5 py-2 text-sm font-bold text-white shadow-sm shadow-indigo-600/20 transition-all hover:bg-indigo-700 hover:shadow-md active:scale-[0.97]"
               >
-                <LogIn size={15} />
+                <LogIn size={15} strokeWidth={2.25} />
                 Sign Up / Log In
               </Link>
             )}
           </div>
 
-          {/* Mobile Hamburger */}
-          <button
-            type="button"
-            id="nav-mobile-toggle"
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100 md:hidden"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            aria-expanded={mobileOpen}
-            aria-label="Toggle navigation menu"
-          >
-            {mobileOpen ? <X size={22} /> : <Menu size={22} />}
-          </button>
+          {/* Mobile search trigger + hamburger */}
+          <div className="ml-auto flex items-center gap-1 md:hidden">
+            <button
+              type="button"
+              id="nav-mobile-toggle"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100"
+              onClick={() => setMobileOpen((prev) => !prev)}
+              aria-expanded={mobileOpen}
+              aria-label="Toggle navigation menu"
+            >
+              {mobileOpen ? <X size={22} /> : <Menu size={22} />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile search bar — full width below header row */}
+        <div className="border-t border-slate-100 px-4 py-2.5 md:hidden">
+          <NavbarSearchBar />
         </div>
       </div>
 
       {/* ── Mobile Drawer ────────────────────────────────────────────────── */}
       <div
-        className={`fixed inset-0 top-[calc(2rem+4rem)] z-40 flex flex-col bg-white transition-transform duration-300 md:hidden ${mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed inset-0 top-[7.25rem] z-40 flex flex-col bg-white transition-transform duration-300 md:hidden ${mobileOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         aria-hidden={!mobileOpen}
       >
@@ -396,6 +422,9 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
             >
               <Smartphone size={12} /> Download App
             </Link>
+            <div className="ml-auto">
+              <LanguageSwitcher />
+            </div>
           </div>
 
           {/* Mobile nav items */}
@@ -448,8 +477,16 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
             ))}
           </nav>
 
-          {/* Mobile CTA */}
+          {/* Mobile actions */}
           <div className="mt-6 space-y-3">
+            <Link
+              href="/submit"
+              className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-sm shadow-indigo-600/20 transition-colors hover:bg-indigo-700"
+              onClick={() => setMobileOpen(false)}
+            >
+              <PlusCircle size={17} /> List a Property
+            </Link>
+
             <Link
               href="/saved"
               className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
@@ -477,7 +514,7 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
             ) : (
               <Link
                 href="/auth/login"
-                className="flex items-center justify-center gap-2 rounded-full bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700"
+                className="flex items-center justify-center gap-2 rounded-full border border-slate-300 px-5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50"
                 onClick={() => setMobileOpen(false)}
               >
                 <LogIn size={15} /> Sign Up / Log In

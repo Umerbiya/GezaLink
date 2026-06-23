@@ -65,10 +65,10 @@ function isAuthRoute(pathname: string) {
 }
 
 // ============================================================================
-// MAIN MIDDLEWARE
+// MAIN PROXY
 // ============================================================================
 
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (
@@ -88,6 +88,11 @@ export async function middleware(req: NextRequest) {
   }
 
   let intlResponse = intlMiddleware(req);
+
+  // Guard: skip auth if Supabase isn't configured (e.g. missing env vars)
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return intlResponse;
+  }
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -131,4 +136,3 @@ export const config = {
     '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf)).*)',
   ],
 };
-

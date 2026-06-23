@@ -47,11 +47,11 @@ const nextConfig: NextConfig = {
             // connect-src includes wss:// for Supabase Realtime.
             value: [
               "default-src 'self'",
-              `img-src 'self' data: https://${process.env.SUPABASE_PROJECT_REF}.supabase.co https://tile.openstreetmap.org`,
-              `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
+              `img-src 'self' data: https://${process.env.SUPABASE_PROJECT_REF}.supabase.co https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com`,
+              `script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://us-assets.i.posthog.com${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com",
-              `connect-src 'self' https://${process.env.SUPABASE_PROJECT_REF}.supabase.co wss://${process.env.SUPABASE_PROJECT_REF}.supabase.co`,
+              `connect-src 'self' https://${process.env.SUPABASE_PROJECT_REF}.supabase.co wss://${process.env.SUPABASE_PROJECT_REF}.supabase.co https://us.i.posthog.com https://us-assets.i.posthog.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org`,
               "frame-ancestors 'none'",
             ].join('; '),
           },

@@ -8,14 +8,14 @@ export const logger = pino({
     env: process.env.NEXT_PUBLIC_ENV || 'development',
   },
   // We use pino-pretty in development (if installed), otherwise raw JSON
-  ...(process.env.NODE_ENV !== 'production' && {
-    transport: {
-      target: 'pino-pretty',
-      options: {
-        colorize: true,
-      },
-    },
-  }),
+  // ...(process.env.NODE_ENV !== 'production' && {
+  //   transport: {
+  //     target: 'pino-pretty',
+  //     options: {
+  //       colorize: true,
+  //     },
+  //   },
+  // }),
 });
 
 /**

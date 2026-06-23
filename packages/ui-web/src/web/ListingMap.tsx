@@ -6,6 +6,7 @@ import MarkerClusterGroup from 'react-leaflet-cluster';
 import L from 'leaflet';
 import Link from 'next/link';
 import { Building2, Navigation, Crosshair } from 'lucide-react';
+import 'leaflet/dist/leaflet.css';
 
 import type { MapPin } from '@kiraylink/api/public/map';
 
@@ -49,30 +50,22 @@ interface MapEventsProps {
 }
 
 function MapEvents({ onBoundsChange }: MapEventsProps) {
+  const updateBounds = useCallback((map: L.Map) => {
+    const b = map.getBounds();
+    onBoundsChange({
+      sw: { lat: b.getSouthWest().lat, lng: b.getSouthWest().lng },
+      ne: { lat: b.getNorthEast().lat, lng: b.getNorthEast().lng },
+    });
+  }, [onBoundsChange]);
+
   const map = useMapEvents({
-    moveend: () => {
-      const bounds = map.getBounds();
-      onBoundsChange({
-        sw: { lat: bounds.getSouthWest().lat, lng: bounds.getSouthWest().lng },
-        ne: { lat: bounds.getNorthEast().lat, lng: bounds.getNorthEast().lng },
-      });
-    },
-    zoomend: () => {
-      const bounds = map.getBounds();
-      onBoundsChange({
-        sw: { lat: bounds.getSouthWest().lat, lng: bounds.getSouthWest().lng },
-        ne: { lat: bounds.getNorthEast().lat, lng: bounds.getNorthEast().lng },
-      });
-    },
+    moveend: () => updateBounds(map),
+    zoomend: () => updateBounds(map),
   });
 
-  // Initial trigger
+  // Initial trigger only on mount
   useEffect(() => {
-    const bounds = map.getBounds();
-    onBoundsChange({
-      sw: { lat: bounds.getSouthWest().lat, lng: bounds.getSouthWest().lng },
-      ne: { lat: bounds.getNorthEast().lat, lng: bounds.getNorthEast().lng },
-    });
+    updateBounds(map);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -87,7 +80,7 @@ function GeolocationControl() {
     setIsLocating(true);
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
-        (position) => {
+        (position: GeolocationPosition) => {
           map.flyTo([position.coords.latitude, position.coords.longitude], 14, { duration: 1.5 });
           setIsLocating(false);
         },

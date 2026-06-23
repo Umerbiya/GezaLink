@@ -2,19 +2,8 @@
 
 import { prisma } from '@kiraylink/database';
 import { getServerSession } from '../auth';
-import { createClient } from '@supabase/supabase-js';
-import crypto from 'crypto';
-import { checkRateLimit, getFileUploadLimit } from './rate-limit';
+import { getSupabaseAdmin } from '../supabase-admin';
 import { isAllowedImageMimeType } from '../sanitize';
-
-export type Result<T = void> = { data?: T; error?: string };
-
-const BUCKET_NAME = 'listings'; // Or whatever bucket handles media. I will assume 'listings' for property images.
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 export async function generateOwnerMediaUploadUrl(listingId: string, mimeType: string): Promise<Result<{ signedUrl: string, storagePath: string }>> {
   const { data: { user }, error: sessionError } = await getServerSession();
@@ -41,7 +30,7 @@ export async function generateOwnerMediaUploadUrl(listingId: string, mimeType: s
   const storagePath = `media/${listingId}/${uuid}.${ext}`;
 
   try {
-    const { data, error } = await supabaseAdmin.storage
+    const { data, error } = await getSupabaseAdmin().storage
       .from(BUCKET_NAME)
       .createSignedUploadUrl(storagePath);
 
@@ -135,7 +124,7 @@ export async function deleteOwnerMedia(mediaId: string, listingId: string): Prom
     }
 
     // Delete from Supabase
-    await supabaseAdmin.storage.from(BUCKET_NAME).remove([media.storage_url]);
+    await getSupabaseAdmin().storage.from(BUCKET_NAME).remove([media.storage_url]);
 
     // Delete from DB
     await prisma.listingMedia.delete({ where: { id: mediaId } });
@@ -177,7 +166,7 @@ export async function getOwnerListingMedia(listingId: string): Promise<Result<an
     // Generate signed URLs for preview
     const mediaWithPreviews = await Promise.all(media.map(async (m) => {
       // Create short lived 1-hour URL for previewing since storage_url is not public
-      const { data } = await supabaseAdmin.storage
+      const { data } = await getSupabaseAdmin().storage
         .from(BUCKET_NAME)
         .createSignedUrl(m.watermarked_url || m.storage_url, 3600);
       

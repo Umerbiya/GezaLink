@@ -2,13 +2,7 @@
 
 import { prisma } from '@kiraylink/database';
 import { getServerSession } from '../auth';
-import { createClient } from '@supabase/supabase-js';
-
-// Initialize admin Supabase client for storage signed URLs
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+import { getSupabaseAdmin } from '../supabase-admin';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -64,7 +58,7 @@ export async function generateIdentityUploadUrl(input: {
   const storagePath = `identity-docs/${user.id}/${uuid}.${ext}`;
 
   try {
-    const { data, error } = await supabaseAdmin.storage
+    const { data, error } = await getSupabaseAdmin().storage
       .from('verifications')
       .createSignedUploadUrl(storagePath);
 

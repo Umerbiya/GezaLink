@@ -82,11 +82,20 @@ function Chip({
 // ============================================================================
 
 function FilterSection({
-  title, children, defaultOpen = true,
+  title, children, defaultOpen = true, compact = false,
 }: {
-  title: string; children: React.ReactNode; defaultOpen?: boolean;
+  title: string; children: React.ReactNode; defaultOpen?: boolean; compact?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  if (compact) {
+    // In compact mode: always open, no collapse toggle, minimal padding
+    return (
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{title}</span>
+        <div>{children}</div>
+      </div>
+    );
+  }
   return (
     <div className="border-b border-slate-100 py-4 last:border-b-0">
       <button
@@ -136,9 +145,10 @@ function PriceInput({
 // INNER FILTER FORM — shared between sidebar & bottom sheet
 // ============================================================================
 
-function FilterForm({ subCities }: { subCities: SubCity[] }) {
+function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; variant?: 'default' | 'compact-grid' }) {
   const uid = useId();
   const { filters, updateFilters, resetFilters, activeFilterCount } = useSearchFilters();
+  const compact = variant === 'compact-grid';
 
   // Local state for price / area inputs (commit on blur)
   const [minPrice, setMinPrice] = useState(filters.min_price?.toString() ?? '');
@@ -147,7 +157,6 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
   const [maxArea, setMaxArea]   = useState(filters.max_area?.toString() ?? '');
 
   // Sync local input state when URL filters change externally (e.g. "Clear all", browser back)
-  // Grouped into one effect to avoid 4 separate cascading renders
   useEffect(() => {
     setMinPrice(filters.min_price?.toString() ?? '');
     setMaxPrice(filters.max_price?.toString() ?? '');
@@ -170,7 +179,6 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
     });
   };
 
-  // Toggle property type in multi-select array
   const togglePropertyType = useCallback((pt: SearchPropertyType) => {
     const current = filters.property_type ?? [];
     const next = current.includes(pt)
@@ -182,27 +190,40 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
   const isPremium = filters.tier === 'premium';
   const isFree    = filters.tier === 'free';
 
+  // Compact grid: wrap all filter cells in a 2-column responsive grid
+  const Wrapper = compact
+    ? ({ children }: { children: React.ReactNode }) => (
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4">{children}</div>
+      )
+    : ({ children }: { children: React.ReactNode }) => (
+        <div className="flex flex-col gap-0">{children}</div>
+      );
+
   return (
     <div className="flex flex-col gap-0">
+      {compact && activeFilterCount > 0 && (
+        <div className="flex items-center justify-end pb-2">
+          <button type="button" onClick={resetFilters} className="flex items-center gap-1 text-[11px] font-semibold text-rose-500 hover:text-rose-700 transition-colors">
+            <X size={11} /> Clear all ({activeFilterCount})
+          </button>
+        </div>
+      )}
+      <Wrapper>
 
-      {/* ── Clear all ──────────────────────────────────────────────── */}
-      {activeFilterCount > 0 && (
+      {/* ── Clear all — only shown in default (non-compact) mode ────── */}
+      {!compact && activeFilterCount > 0 && (
         <div className="flex items-center justify-between pb-3">
           <span className="text-xs text-slate-500">
             <span className="font-bold text-indigo-600">{activeFilterCount}</span> filter{activeFilterCount > 1 ? 's' : ''} active
           </span>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="flex items-center gap-1 text-xs font-semibold text-rose-500 hover:text-rose-700 transition-colors"
-          >
+          <button type="button" onClick={resetFilters} className="flex items-center gap-1 text-xs font-semibold text-rose-500 hover:text-rose-700 transition-colors">
             <X size={12} /> Clear all
           </button>
         </div>
       )}
 
       {/* ── Sort ───────────────────────────────────────────────────── */}
-      <FilterSection title="Sort By">
+      <FilterSection title="Sort By" compact={compact}>
         <select
           id={`${uid}-sort`}
           value={filters.sort ?? 'newest'}
@@ -216,7 +237,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
       </FilterSection>
 
       {/* ── Purpose ────────────────────────────────────────────────── */}
-      <FilterSection title="Purpose">
+      <FilterSection title="Purpose" compact={compact}>
         <div className="flex gap-2">
           {(['rent', 'sale'] as const).map((p) => (
             <button
@@ -241,8 +262,8 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
       </FilterSection>
 
       {/* ── Property Type ───────────────────────────────────────────── */}
-      <FilterSection title="Property Type">
-        <div className="flex flex-wrap gap-2">
+      <FilterSection title="Property Type" compact={compact}>
+        <div className="flex flex-wrap gap-1.5">
           {PROPERTY_TYPES.map((pt) => (
             <Chip
               key={pt.value}
@@ -257,7 +278,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
       </FilterSection>
 
       {/* ── Sub-City ────────────────────────────────────────────────── */}
-      <FilterSection title="Sub-City">
+      <FilterSection title="Sub-City" compact={compact}>
         <select
           id={`${uid}-subcity`}
           value={filters.sub_city_id ?? ''}
@@ -272,7 +293,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
       </FilterSection>
 
       {/* ── Price Range ─────────────────────────────────────────────── */}
-      <FilterSection title="Price Range (ETB)">
+      <FilterSection title="Price Range (ETB)" compact={compact}>
         <div className="grid grid-cols-2 gap-2">
           <PriceInput
             id={`${uid}-min-price`}
@@ -337,7 +358,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
       </FilterSection>
 
       {/* ── Bedrooms ────────────────────────────────────────────────── */}
-      <FilterSection title="Bedrooms">
+      <FilterSection title="Bedrooms" compact={compact}>
         <div className="flex flex-wrap gap-2">
           {[{ v: 1, l: '1' }, { v: 2, l: '2' }, { v: 3, l: '3' }, { v: 4, l: '4+' }].map(({ v, l }) => (
             <Chip
@@ -360,7 +381,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
       </FilterSection>
 
       {/* ── Bathrooms ───────────────────────────────────────────────── */}
-      <FilterSection title="Bathrooms">
+      <FilterSection title="Bathrooms" compact={compact}>
         <div className="flex flex-wrap gap-2">
           {[{ v: 1, l: '1' }, { v: 2, l: '2' }, { v: 3, l: '3+' }].map(({ v, l }) => (
             <Chip
@@ -376,7 +397,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
       </FilterSection>
 
       {/* ── Area (sqm) ──────────────────────────────────────────────── */}
-      <FilterSection title="Area (sqm)" defaultOpen={false}>
+      <FilterSection title="Area (sqm)" defaultOpen={!compact} compact={compact}>
         <div className="grid grid-cols-2 gap-2">
           <div className="flex flex-col gap-1">
             <label htmlFor={`${uid}-min-area`} className="text-[11px] font-medium text-slate-500">Min sqm</label>
@@ -406,7 +427,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
       </FilterSection>
 
       {/* ── Amenities ───────────────────────────────────────────────── */}
-      <FilterSection title="Amenities" defaultOpen={false}>
+      <FilterSection title="Amenities" defaultOpen={!compact} compact={compact}>
         <div className="grid grid-cols-2 gap-2">
           {AMENITY_OPTIONS.map(({ key, label, icon }) => {
             const isActive = !!filters[key];
@@ -433,7 +454,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
       </FilterSection>
 
       {/* ── Furnished ───────────────────────────────────────────────── */}
-      <FilterSection title="Furnished">
+      <FilterSection title="Furnished" compact={compact}>
         <button
           id={`${uid}-furnished`}
           type="button"
@@ -454,7 +475,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
       </FilterSection>
 
       {/* ── Listing Tier ────────────────────────────────────────────── */}
-      <FilterSection title="Listing Type" defaultOpen={false}>
+      <FilterSection title="Listing Type" defaultOpen={!compact} compact={compact}>
         <div className="flex gap-2">
           <button
             id={`${uid}-tier-free`}
@@ -478,6 +499,7 @@ function FilterForm({ subCities }: { subCities: SubCity[] }) {
           </button>
         </div>
       </FilterSection>
+      </Wrapper>
     </div>
   );
 }
@@ -498,6 +520,14 @@ export function FilterSidebar({ subCities }: { subCities: SubCity[] }) {
       </div>
     </aside>
   );
+}
+
+/**
+ * Compact 2-column grid variant for use inside the narrow map page sidebar.
+ * All sections are always-open and laid out in a 2-col grid to minimise height.
+ */
+export function CompactFilterSidebar({ subCities }: { subCities: SubCity[] }) {
+  return <FilterForm subCities={subCities} variant="compact-grid" />;
 }
 
 // ============================================================================

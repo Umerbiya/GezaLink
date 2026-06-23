@@ -27,8 +27,22 @@ const ensurePoolerUrl = () => {
 
 const prismaClientSingleton = () => {
   if (!process.env.DATABASE_URL) {
+    const noop = () => Promise.resolve(undefined);
+    const arrayOp = () => Promise.resolve([]);
+    const countOp = () => Promise.resolve(0);
+    const modelProxy = new Proxy({}, {
+      get: (_t, method: string) => {
+        if (method === 'count') return countOp;
+        if (method === 'findMany' || method === 'findUnique' || method === 'findFirst') return arrayOp;
+        return noop;
+      }
+    });
     return new Proxy({}, {
-      get: () => new Proxy({}, { get: () => () => Promise.resolve() })
+      get: (_t, prop: string) => {
+        if (prop === '$queryRaw' || prop === '$executeRaw') return arrayOp;
+        if (prop === '$transaction') return (fns: any[]) => Promise.all(fns.map((f: any) => typeof f === 'function' ? f() : Promise.resolve(f)));
+        return modelProxy;
+      }
     }) as unknown as PrismaClient;
   }
   ensurePoolerUrl();
@@ -37,8 +51,10 @@ const prismaClientSingleton = () => {
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     min: isCron ? 1 : 2,
-    max: isCron ? 5 : 10,
+    max: isCron ? 2 : 5,
     idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+    allowExitOnIdle: true,
   });
   const adapter = new PrismaPg(pool);
 

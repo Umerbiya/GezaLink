@@ -29,6 +29,7 @@ import { ShareListingButton } from '@/src/components/listings/ShareListingButton
 import Image from 'next/image';
 import { getPublicImageUrl } from '@kiraylink/api/public/images';
 import { ListingDetailSkeleton } from '@/src/components/listings/listing-detail-skeleton';
+import { ListingMapWrapper } from '@/src/components/listings/listing-map-wrapper';
 
 export const revalidate = 300; // 5-minute ISR
 
@@ -355,16 +356,17 @@ async function ListingDetailContent({ id }: { id: string }) {
               <h2 id="map-heading" className="mb-5 flex items-center gap-2 text-xl font-bold text-slate-900">
                 <MapPin size={20} className="text-indigo-500" /> Location Map
               </h2>
-              <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-sm flex h-48 items-center justify-center">
+              <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 shadow-sm" style={{ height: '300px' }}>
                 {listing.lat && listing.lng ? (
-                  <div className="text-center">
-                    <p className="text-sm font-semibold text-slate-700">Map rendering disabled (Phase 5)</p>
-                    <Link href={`/map?listing=${listing.id}`} className="mt-2 text-indigo-600 font-medium hover:underline text-sm">
-                      Open in full map
-                    </Link>
-                  </div>
+                  <ListingMapWrapper
+                    lat={listing.lat}
+                    lng={listing.lng}
+                    title={listing.title}
+                  />
                 ) : (
-                  <p className="text-slate-500 text-sm font-medium">Exact location available after contact</p>
+                  <div className="flex h-full items-center justify-center bg-slate-100">
+                    <p className="text-slate-500 text-sm font-medium">Exact location available after contact</p>
+                  </div>
                 )}
               </div>
             </section>

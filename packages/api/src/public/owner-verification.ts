@@ -3,17 +3,12 @@
 import { prisma } from '@kiraylink/database';
 import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '../supabase-admin';
 import crypto from 'crypto';
 
 export type Result<T = void> = { data?: T; error?: string };
 
 const BUCKET_NAME = 'ownership-docs';
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 export async function generateOwnershipUploadUrl(listingId: string, mimeType: string): Promise<Result<{ signedUrl: string, storagePath: string }>> {
   const { data: { user }, error: sessionError } = await getServerSession();
@@ -32,7 +27,7 @@ export async function generateOwnershipUploadUrl(listingId: string, mimeType: st
   const storagePath = `${listingId}/${uuid}.${ext}`;
 
   try {
-    const { data, error } = await supabaseAdmin.storage
+    const { data, error } = await getSupabaseAdmin().storage
       .from(BUCKET_NAME)
       .createSignedUploadUrl(storagePath); // Signed upload URLs default to 60s in Supabase unless options are provided, or we can just rely on the default short lived token.
 
@@ -63,7 +58,7 @@ export async function submitOwnershipDocument(listingId: string, storagePath: st
 
   try {
     // 1. Download file from storage to compute hash server-side
-    const { data: fileData, error: downloadError } = await supabaseAdmin.storage
+    const { data: fileData, error: downloadError } = await getSupabaseAdmin().storage
       .from(BUCKET_NAME)
       .download(storagePath);
 

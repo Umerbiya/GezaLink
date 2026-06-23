@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect, useTransition } from 'react';
+import { useState, useEffect, useTransition, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchFilters } from '@kiraylink/ui-web/web/useSearchFilters';
-import { FilterSidebar, MobileFilterSheet } from '@/src/components/search/FilterPanel';
+import { FilterSidebar, MobileFilterSheet, CompactFilterSidebar } from '@/src/components/search/FilterPanel';
 import { fetchMapPins } from './actions';
 import type { MapPin, LatLng } from '@kiraylink/api/public/map';
 import { MapPin as MapPinIcon, List as ListIcon, Filter, X } from 'lucide-react';
@@ -13,13 +13,13 @@ import Image from 'next/image';
 import { getPublicImageUrl } from '@kiraylink/api/public/images';
 import { useLocale } from 'next-intl';
 
-const ListingMap = dynamic(() => import('@kiraylink/ui-web/web/ListingMap'), { 
+const ListingMap = dynamic(() => import('@kiraylink/ui-web/web/ListingMap'), {
   ssr: false,
   loading: () => (
     <div className="relative flex h-full w-full items-center justify-center bg-slate-100 overflow-hidden">
-      <Image 
-        src="https://tile.openstreetmap.org/12/2455/2056.png" 
-        alt="Addis Ababa Map Area" 
+      <Image
+        src="https://tile.openstreetmap.org/12/2455/2056.png"
+        alt="Addis Ababa Map Area"
         fill
         className="object-cover opacity-50 grayscale"
         unoptimized
@@ -42,20 +42,42 @@ export function MapPageClient({ initialNoCoordsCount, subCities }: { initialNoCo
   const locale = useLocale();
   const { filters, activeFilterCount } = useSearchFilters();
   const [isPending, startTransition] = useTransition();
-  
+
   const [pins, setPins] = useState<MapPin[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  
-  const [bounds, setBounds] = useState<{ sw: LatLng; ne: LatLng } | null>(null);
-  
+
+  const [bounds, setBoundsRaw] = useState<{ sw: LatLng; ne: LatLng } | null>(null);
+
+  // Stable bounds updater — only triggers state change when coordinates actually differ
+  const setBounds = useCallback((next: { sw: LatLng; ne: LatLng }) => {
+    setBoundsRaw(prev => {
+      if (
+        prev &&
+        Math.abs(prev.sw.lat - next.sw.lat) < 1e-6 &&
+        Math.abs(prev.sw.lng - next.sw.lng) < 1e-6 &&
+        Math.abs(prev.ne.lat - next.ne.lat) < 1e-6 &&
+        Math.abs(prev.ne.lng - next.ne.lng) < 1e-6
+      ) {
+        return prev; // same reference → no re-render
+      }
+      return next;
+    });
+  }, []);
+
   // Mobile View Toggle
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
-  // Debounced fetch
+  // Stable string keys — only changes when values actually differ, not on object identity change
+  const boundsKey = bounds
+    ? `${bounds.sw.lat.toFixed(5)},${bounds.sw.lng.toFixed(5)},${bounds.ne.lat.toFixed(5)},${bounds.ne.lng.toFixed(5)}`
+    : '';
+  const filtersKey = JSON.stringify(filters);
+
+  // Debounced fetch — deps are primitive strings, not objects, so no spurious re-triggers
   useEffect(() => {
     if (!bounds) return;
-    
+
     const timer = setTimeout(() => {
       setIsLoading(true);
       startTransition(async () => {
@@ -63,19 +85,20 @@ export function MapPageClient({ initialNoCoordsCount, subCities }: { initialNoCo
           const newPins = await fetchMapPins(bounds, filters);
           setPins(newPins);
         } catch (error) {
-          console.error("Failed to fetch pins:", error);
+          console.error('Failed to fetch pins:', error);
         } finally {
           setIsLoading(false);
         }
       });
-    }, 400);
+    }, 600);
 
     return () => clearTimeout(timer);
-  }, [bounds, filters]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boundsKey, filtersKey]);
 
   return (
     <div className="flex h-[calc(100vh-64px)] w-full flex-col overflow-hidden bg-slate-50">
-      
+
       {/* Mobile Top Bar */}
       <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 md:hidden">
         <div className="flex rounded-lg bg-slate-100 p-1">
@@ -92,7 +115,7 @@ export function MapPageClient({ initialNoCoordsCount, subCities }: { initialNoCo
             <MapPinIcon size={16} /> Map
           </button>
         </div>
-        
+
         <button
           onClick={() => setIsMobileFilterOpen(true)}
           className="relative flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm"
@@ -107,19 +130,20 @@ export function MapPageClient({ initialNoCoordsCount, subCities }: { initialNoCo
       </div>
 
       <div className="flex flex-1 overflow-hidden">
-        
+
         {/* Left Panel: Desktop Sidebar + List */}
         <div className={`${viewMode === 'list' ? 'flex' : 'hidden'} w-full flex-col border-r border-slate-200 bg-white md:flex md:w-[40%] lg:w-[35%]`}>
-          
+
           <div className="flex h-full flex-col overflow-hidden">
-            <div className="border-b border-slate-100 p-4 pb-0 hidden md:block">
-              <h1 className="text-lg font-bold text-slate-900 mb-2">Filters</h1>
-              <div className="max-h-[30vh] overflow-y-auto pb-4">
-                {/* We just render the filter sidebar here for desktop */}
-                <FilterSidebar subCities={subCities} />
+            {/* Filters — 2-col compact grid, capped so listings remain visible */}
+            <div className="hidden md:block border-b border-slate-100 shrink-0 overflow-y-auto px-4 py-4" style={{ maxHeight: '45%' }}>
+              <div className="flex items-center justify-between mb-3">
+                <h1 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Filters</h1>
               </div>
+              <CompactFilterSidebar subCities={subCities} />
             </div>
-            
+
+            {/* Listings — takes all remaining height, scrollable */}
             <div className="flex-1 overflow-y-auto p-4">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-bold text-slate-900">
@@ -132,7 +156,13 @@ export function MapPageClient({ initialNoCoordsCount, subCities }: { initialNoCo
                 )}
               </div>
 
-              {pins.length === 0 && !isLoading ? (
+              {isLoading ? (
+                <div className="flex flex-col gap-3">
+                  {[1, 2, 3].map(i => (
+                    <div key={i} className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+                  ))}
+                </div>
+              ) : pins.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
                   <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
                     <MapPinIcon size={24} className="text-slate-400" />
@@ -141,34 +171,32 @@ export function MapPageClient({ initialNoCoordsCount, subCities }: { initialNoCo
                   <p className="mt-1 text-xs text-slate-500">Try zooming out or panning to a different location.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4">
                   {pins.map((pin) => (
-                    <Link href={`/listings/${pin.id}`} key={pin.id} className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-md transition-all">
-                      <div className="relative aspect-video w-full bg-slate-100">
+                    <Link href={`/listings/${pin.id}`} key={pin.id} className="group flex flex-row overflow-hidden rounded-xl border border-slate-200 bg-white hover:border-indigo-300 hover:shadow-md transition-all">
+                      <div className="relative w-[120px] shrink-0 bg-slate-100">
                         {pin.primary_image_url ? (
-                          <Image 
-                            src={getPublicImageUrl(pin.primary_image_url, 'card')} 
-                            alt={pin.title} 
-                            fill 
-                            className="object-cover" 
-                            sizes="(max-width: 768px) 100vw, 35vw" 
+                          <Image
+                            src={getPublicImageUrl(pin.primary_image_url, 'card')}
+                            alt={pin.title}
+                            fill
+                            className="object-cover"
+                            sizes="120px"
                             placeholder="blur"
                             blurDataURL={getPublicImageUrl(pin.primary_image_url, 'blur')}
                           />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center text-slate-400 text-xs">No Image</div>
                         )}
-                        <div className="absolute top-2 left-2 flex gap-1">
-                          {pin.is_boosted && <span className="rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-widest">Featured</span>}
-                          {pin.listing_tier === 'tier_2_premium' && <span className="rounded bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-widest">Premium</span>}
-                        </div>
-                        <div className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 backdrop-blur-sm">
-                          <p className="text-sm font-bold text-white">{locale === 'am' ? 'ብር' : 'ETB'} {parseFloat(pin.price).toLocaleString('en-US')}</p>
+                        <div className="absolute top-1 left-1 flex flex-col gap-1">
+                          {pin.is_boosted && <span className="rounded bg-indigo-600 px-1 py-0.5 text-[8px] font-bold text-white uppercase tracking-widest">Featured</span>}
+                          {pin.listing_tier === 'tier_2_premium' && <span className="rounded bg-amber-500 px-1 py-0.5 text-[8px] font-bold text-white uppercase tracking-widest">Premium</span>}
                         </div>
                       </div>
-                      <div className="p-3">
-                        <h3 className="line-clamp-1 text-sm font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors">{pin.title}</h3>
-                        <p className="mt-1 text-xs text-slate-500 uppercase tracking-widest">{pin.property_type}</p>
+                      <div className="flex flex-1 flex-col justify-center p-3">
+                        <p className="mb-0.5 text-[9px] font-bold text-slate-400 uppercase tracking-widest">{pin.property_type}</p>
+                        <h3 className="line-clamp-2 text-sm font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors">{pin.title}</h3>
+                        <p className="mt-1.5 text-sm font-extrabold text-emerald-600">{locale === 'am' ? 'ብር' : 'ETB'} {parseFloat(pin.price).toLocaleString('en-US')}</p>
                       </div>
                     </Link>
                   ))}
@@ -180,18 +208,18 @@ export function MapPageClient({ initialNoCoordsCount, subCities }: { initialNoCo
 
         {/* Right Panel: Map */}
         <div className={`${viewMode === 'map' ? 'flex' : 'hidden'} relative w-full flex-1 md:flex`}>
-          <ListingMap 
-            pins={pins} 
-            onBoundsChange={setBounds} 
-            isLoading={isLoading || isPending} 
+          <ListingMap
+            pins={pins}
+            onBoundsChange={setBounds}
+            isLoading={isLoading || isPending}
             locale={locale as 'en' | 'am'}
           />
         </div>
       </div>
-      
+
       {/* Mobile Filter Sheet */}
       {isMobileFilterOpen && (
-        <div className="fixed inset-0 z-[2000] flex flex-col bg-white">
+        <div className="fixed inset-0 z-2000 flex flex-col bg-white">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
             <h2 className="text-lg font-bold text-slate-900">Filters</h2>
             <button onClick={() => setIsMobileFilterOpen(false)} className="rounded-full p-2 text-slate-500 hover:bg-slate-100">

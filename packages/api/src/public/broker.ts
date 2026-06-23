@@ -3,14 +3,9 @@
 import { prisma } from '@kiraylink/database';
 import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '../supabase-admin';
 
 export type Result<T = void> = { data?: T; error?: string };
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 // ─────────────────────────────────────────────
 // Guards & Helpers
@@ -53,7 +48,7 @@ async function resolveOwnerFromPhone(phone: string): Promise<string> {
   if (existing) return existing.id;
 
   // Create stub direct_owner profile via service-role admin API
-  const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+  const { data: authData, error: authError } = await getSupabaseAdmin().auth.admin.createUser({
     phone,
     phone_confirm: true,
   });
