@@ -4,6 +4,11 @@ import { prisma } from '@kiraylink/database';
 import { getServerSession } from '../auth';
 import { getSupabaseAdmin } from '../supabase-admin';
 import { isAllowedImageMimeType } from '../sanitize';
+import { checkRateLimit, getFileUploadLimit } from './rate-limit';
+
+export type Result<T = void> = { data?: T; error?: string };
+
+const BUCKET_NAME = 'media';
 
 export async function generateOwnerMediaUploadUrl(listingId: string, mimeType: string): Promise<Result<{ signedUrl: string, storagePath: string }>> {
   const { data: { user }, error: sessionError } = await getServerSession();
