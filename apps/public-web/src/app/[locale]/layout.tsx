@@ -14,6 +14,7 @@ import { getServerSession } from '@kiraylink/api/auth';
 import { prisma } from '@kiraylink/database';
 import { Providers } from '../../components/global/providers';
 import { GuestFavoritesSync } from '../../components/auth/GuestFavoritesSync';
+import { Analytics } from '@vercel/analytics/react';
 
 /* ── Fonts ────────────────────────────────────────────────────────────────── */
 
@@ -102,6 +103,7 @@ export default async function RootLayout({
             <main id="main-content" className="flex-1 pb-16 md:pb-0">{children}</main>
             <Footer />
             <MobileBottomNav />
+            <Analytics />
           </Providers>
         </NextIntlClientProvider>
       </body>
