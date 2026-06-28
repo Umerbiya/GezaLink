@@ -133,8 +133,8 @@ export async function closeListingDeal(input: {
     const closedAt = input.closedAt ?? new Date();
     const newStatus: ListingStatus = listing.purpose === 'rent' ? 'rented' : 'sold';
 
-    const fomoExpiresAt = new Date();
-    fomoExpiresAt.setDate(fomoExpiresAt.getDate() + 7);
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
 
     // ── Atomic transaction ───────────────────────────────────────────────────
     const result = await prisma.$transaction(async (tx) => {
@@ -266,7 +266,7 @@ export async function closeListingDeal(input: {
         data: {
           status: newStatus,
           is_public: true,
-          fomo_expires_at: fomoExpiresAt,
+          expires_at: expiresAt,
         },
       });
 

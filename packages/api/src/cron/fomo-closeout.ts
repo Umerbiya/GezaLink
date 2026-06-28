@@ -12,7 +12,7 @@ export async function processFomoCloseoutCron(): Promise<FomoCloseoutResult> {
   const expiredListings = await prisma.listing.findMany({
     where: {
       status: { in: ['rented', 'sold'] },
-      fomo_expires_at: { lte: now },
+      expires_at: { lte: now },
       deleted_at: null,
     },
     select: { id: true, status: true },
@@ -27,7 +27,7 @@ export async function processFomoCloseoutCron(): Promise<FomoCloseoutResult> {
           data: {
             status: 'closed',
             is_public: false,
-            fomo_expires_at: null,
+            expires_at: null,
           },
         });
 
