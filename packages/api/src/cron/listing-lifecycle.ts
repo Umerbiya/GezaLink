@@ -37,6 +37,77 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
   const sixtyDaysAgo = new Date(now);
   sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
 
+  // ── Step 0: Warning Notifications (Day 27 & Day 57) ──────────────────────
+  const [day27Listings, day57Listings] = await Promise.all([
+    prisma.listing.findMany({
+      where: {
+        status: 'active',
+        deleted_at: null,
+        is_demoted: false,
+        last_renewed_at: {
+          lt: new Date(now.getTime() - 27 * 24 * 60 * 60 * 1000),
+          gte: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000),
+        }
+      },
+      include: {
+        owner: { select: { phone_number: true } },
+        local_broker: { select: { profile: { select: { phone_number: true } } } },
+      }
+    }),
+    prisma.listing.findMany({
+      where: {
+        status: 'active',
+        deleted_at: null,
+        last_renewed_at: {
+          lt: new Date(now.getTime() - 57 * 24 * 60 * 60 * 1000),
+          gte: new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000),
+        }
+      },
+      include: {
+        owner: { select: { phone_number: true } },
+        local_broker: { select: { profile: { select: { phone_number: true } } } },
+      }
+    })
+  ]);
+
+  const notificationsToCreate: any[] = [];
+
+  for (const listing of day27Listings) {
+    const phone = listing.local_broker?.profile?.phone_number || listing.owner?.phone_number;
+    if (phone) {
+      notificationsToCreate.push({
+        channel: 'in_app',
+        status: 'queued',
+        recipient: phone,
+        template: 'listing_demotion_warning',
+        entity_type: 'listing',
+        entity_id: listing.id,
+        payload: { listing_title: listing.title, days_remaining: 3 },
+      });
+    }
+  }
+
+  for (const listing of day57Listings) {
+    const phone = listing.local_broker?.profile?.phone_number || listing.owner?.phone_number;
+    if (phone) {
+      notificationsToCreate.push({
+        channel: 'in_app',
+        status: 'queued',
+        recipient: phone,
+        template: 'listing_deletion_warning',
+        entity_type: 'listing',
+        entity_id: listing.id,
+        payload: { listing_title: listing.title, days_remaining: 3 },
+      });
+    }
+  }
+
+  if (notificationsToCreate.length > 0) {
+    await prisma.notificationLog.createMany({
+      data: notificationsToCreate,
+    });
+  }
+
   // ── Step 1: Soft-delete listings stale for 60+ days ────────────────────────
   // Must run BEFORE the 30-day demotion step so a newly soft-deleted listing
   // isn't also counted in the demotion batch.

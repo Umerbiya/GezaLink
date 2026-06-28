@@ -1,6 +1,7 @@
 import { getMyProfile, getTransactions } from '@kiraylink/api';
 import { redirect } from 'next/navigation';
 import { PendingDealsPanel } from '@/components/finance/PendingDealsPanel';
+import { AwaitingPayoutsPanel } from '@/components/finance/AwaitingPayoutsPanel';
 import { Banknote } from 'lucide-react';
 
 export const metadata = { title: 'Pending Deals | KirayLink Portal' };
@@ -21,6 +22,11 @@ export default async function PendingDealsPage() {
     t.payout_requests?.some((p: any) => p.status === 'pending')
   );
 
+  // Flatten and filter to find all 'approved' payout requests across all deals
+  const approvedPayouts = (transactions ?? [])
+    .flatMap((t: any) => t.payout_requests?.map((p: any) => ({ ...p, transaction: t })) ?? [])
+    .filter((p: any) => p.status === 'approved');
+
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <div className="flex items-start justify-between gap-4">
@@ -40,6 +46,7 @@ export default async function PendingDealsPage() {
       </div>
 
       <PendingDealsPanel deals={pendingDeals as any} />
+      <AwaitingPayoutsPanel payouts={approvedPayouts as any} />
     </div>
   );
 }

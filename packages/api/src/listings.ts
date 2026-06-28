@@ -22,7 +22,7 @@ export interface ListingListItem {
   created_at: Date;
   sub_city: { name: string; city: { name: string } };
   sourcing_admin: { profile: { full_name: string } } | null;
-  local_broker: { profile: { full_name: string } } | null;
+  local_broker: { profile: { full_name: string }; tier: string } | null;
   is_boosted: boolean;
   is_demoted: boolean;
   ownership_verification_status: string;
@@ -153,7 +153,7 @@ export async function listListings(filters?: {
           ownership_verification_status: true,
           sub_city: { select: { name: true, city: { select: { name: true } } } },
           sourcing_admin: { select: { profile: { select: { full_name: true } } } },
-          local_broker: { select: { profile: { select: { full_name: true } } } },
+          local_broker: { select: { profile: { select: { full_name: true } }, tier: true } },
         },
       }),
       prisma.listing.count({ where }),
@@ -493,11 +493,18 @@ export async function approveListing(listingId: string) {
     }
 
     await prisma.$transaction(async (tx) => {
-      const existing = await tx.listing.findUnique({ 
+      const existing = await tx.listing.findUnique({
         where: { id: listingId },
-        include: { owner: true }
+        include: {
+          owner: true,
+          local_broker: { select: { profile: { select: { phone_number: true } } } },
+        },
       });
       if (!existing || existing.status !== 'pending_verification') throw new Error('Listing is not pending verification');
+
+      // Broker phone takes precedence; fallback to owner phone
+      const submitterPhone =
+        existing.local_broker?.profile?.phone_number ?? existing.owner?.phone_number ?? '';
 
       if (existing.listing_tier === 'tier_2_premium') {
         if (existing.ownership_verification_status !== 'verified') {
@@ -525,11 +532,27 @@ export async function approveListing(listingId: string) {
           entity_type: 'listing',
           entity_id: listingId,
           actor_id: actor.id,
-          old_value: { status: existing.status } as any,
-          new_value: { status: 'active' } as any,
+          old_value: { status: existing.status } as Prisma.InputJsonValue,
+          new_value: { status: 'active' } as Prisma.InputJsonValue,
           note: 'verification_approved',
         },
       });
+
+      if (submitterPhone) {
+        await tx.notificationLog.create({
+          data: {
+            channel: 'in_app',
+            status: 'queued',
+            recipient: submitterPhone,
+            template: 'listing_approved',
+            entity_type: 'listing',
+            entity_id: listingId,
+            payload: {
+              listing_title: existing.title,
+            } as Prisma.InputJsonValue,
+          },
+        });
+      }
     });
 
     revalidatePath('/dashboard/listings');
@@ -548,8 +571,18 @@ export async function rejectListing(listingId: string, reason: string) {
     }
 
     await prisma.$transaction(async (tx) => {
-      const existing = await tx.listing.findUnique({ where: { id: listingId } });
+      const existing = await tx.listing.findUnique({
+        where: { id: listingId },
+        include: {
+          local_broker: { select: { profile: { select: { phone_number: true } } } },
+          owner: { select: { phone_number: true } },
+        },
+      });
       if (!existing || existing.status !== 'pending_verification') throw new Error('Listing is not pending verification');
+
+      // Broker phone takes precedence; fallback to owner phone
+      const submitterPhone =
+        existing.local_broker?.profile?.phone_number ?? existing.owner?.phone_number ?? '';
 
       await tx.listing.update({
         where: { id: listingId },
@@ -562,11 +595,28 @@ export async function rejectListing(listingId: string, reason: string) {
           entity_type: 'listing',
           entity_id: listingId,
           actor_id: actor.id,
-          old_value: { status: existing.status } as any,
-          new_value: { status: 'draft' } as any,
+          old_value: { status: existing.status } as Prisma.InputJsonValue,
+          new_value: { status: 'draft' } as Prisma.InputJsonValue,
           note: `verification_rejected: ${reason}`,
         },
       });
+
+      if (submitterPhone) {
+        await tx.notificationLog.create({
+          data: {
+            channel: 'in_app',
+            status: 'queued',
+            recipient: submitterPhone,
+            template: 'listing_rejected',
+            entity_type: 'listing',
+            entity_id: listingId,
+            payload: {
+              listing_title: existing.title,
+              reason,
+            } as Prisma.InputJsonValue,
+          },
+        });
+      }
     });
 
     revalidatePath('/dashboard/listings');

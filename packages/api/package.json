@@ -31,7 +31,8 @@
     "./public/favorites": "./src/public/favorites.ts",
     "./cron/listing-lifecycle": "./src/cron/listing-lifecycle.ts",
     "./cron/boost-expiry": "./src/cron/boost-expiry.ts",
-    "./cron/lease-renewal": "./src/cron/lease-renewal.ts"
+    "./cron/lease-renewal": "./src/cron/lease-renewal.ts",
+    "./cron/fomo-closeout": "./src/cron/fomo-closeout.ts"
   },
   "dependencies": {
     "@kiraylink/database": "workspace:*",

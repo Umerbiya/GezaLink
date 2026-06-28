@@ -75,7 +75,7 @@ export async function closeListingDeal(input: {
     if (!listing) return err('NOT_FOUND', 'Listing not found');
 
     if (listing.status !== 'active') {
-      return { data: null, error: appError('LISTING_NOT_ACTIVE', 'Only active listings can be closed') };
+      throw new Error(`Listing must be 'active' to close. Current status is '${listing.status}'. Double submissions are not allowed.`);
     }
 
     if (listing.listing_transaction) {
@@ -132,6 +132,15 @@ export async function closeListingDeal(input: {
 
     const closedAt = input.closedAt ?? new Date();
     const newStatus: ListingStatus = listing.purpose === 'rent' ? 'rented' : 'sold';
+
+    const sysConfig = await prisma.systemConfiguration.findUnique({
+      where: { id: 'GLOBAL_SETTINGS' },
+      select: { fomo_duration_days: true },
+    });
+    if (!sysConfig) return err('NOT_FOUND', 'System configuration not found');
+
+    const fomoExpiresAt = new Date();
+    fomoExpiresAt.setDate(fomoExpiresAt.getDate() + sysConfig.fomo_duration_days);
 
     // ── Atomic transaction ───────────────────────────────────────────────────
     const result = await prisma.$transaction(async (tx) => {
@@ -262,7 +271,8 @@ export async function closeListingDeal(input: {
         where: { id: input.listingId },
         data: {
           status: newStatus,
-          is_public: false,
+          is_public: true,
+          fomo_expires_at: fomoExpiresAt,
         },
       });
 

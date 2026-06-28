@@ -130,6 +130,35 @@ export async function approveOwnership(listingId: string, documentId: string) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized') };
     }
 
+    // ── Storage existence check — must run BEFORE the $transaction ──────────
+    // A broken document_url is a legal issue: do not approve a verification
+    // whose underlying file cannot be confirmed to exist in storage.
+    const verification = await prisma.ownershipVerification.findUnique({
+      where: { id: documentId },
+      select: { document_url: true },
+    });
+
+    if (!verification) {
+      return { data: null, error: appError('NOT_FOUND', 'Verification document record not found') };
+    }
+
+    const supabase = getAdminSupabase();
+    const urlParts = verification.document_url.split('/');
+    const fileName = urlParts.pop()!;
+    const folderPath = urlParts.join('/');
+
+    const { data: storageFiles, error: storageError } = await supabase.storage
+      .from('media')
+      .list(folderPath, { search: fileName });
+
+    if (storageError || !storageFiles?.length) {
+      return {
+        data: null,
+        error: appError('VALIDATION_ERROR', 'Document not found in storage. Cannot approve verification.'),
+      };
+    }
+    // ────────────────────────────────────────────────────────────────────────
+
     await prisma.$transaction(async (tx) => {
       await tx.ownershipVerification.update({
         where: { id: documentId },

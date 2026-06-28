@@ -145,8 +145,10 @@ export async function submitLead(input: {
 
     try {
       // ── Persist lead + audit log in a single transaction ──────────────────
-      const [lead] = await prisma.$transaction([
-        prisma.lead.create({
+      // Use callback form so lead.id is available for the audit write —
+      // AuditLog is append-only: never use updateMany to patch entity_id.
+      const lead = await prisma.$transaction(async (tx) => {
+        const newLead = await tx.lead.create({
           data: {
             listing_id: input.listingId,
             prospect_name: prospectName,
@@ -158,24 +160,20 @@ export async function submitLead(input: {
             assigned_subcity_admin_id: assignedAdmin.id,
             tc_accepted_at: new Date(),
             sla_due_at: new Date(Date.now() + 2 * 60 * 60 * 1000),
-            // Start as 'new'; transitioned to 'unlocked' below after links are revealed
             status: 'new',
           },
-        }),
-        prisma.auditLog.create({
+        });
+
+        await tx.auditLog.create({
           data: {
             action: 'lead_generated',
             entity_type: 'lead',
-            entity_id: 'pending',
+            entity_id: newLead.id,  // real PK — no patch needed
             actor_id: authenticatedProspectId ?? undefined,
           },
-        }),
-      ]);
+        });
 
-      // Patch audit log with the real lead ID (two-step because we need the lead PK)
-      await prisma.auditLog.updateMany({
-        where: { action: 'lead_generated', entity_id: 'pending', actor_id: authenticatedProspectId ?? undefined },
-        data: { entity_id: lead.id },
+        return newLead;
       });
 
       // ── Transition status: new → unlocked ────────────────────────────────

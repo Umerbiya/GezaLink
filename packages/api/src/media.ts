@@ -22,7 +22,6 @@ export async function getListingMedia(listingId: string) {
       orderBy: [{ is_primary: 'desc' }, { created_at: 'asc' }],
       select: {
         id: true,
-        storage_url: true,
         watermarked_url: true,
         is_primary: true,
         watermark_status: true,

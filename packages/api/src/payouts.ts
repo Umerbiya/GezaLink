@@ -74,9 +74,23 @@ export async function confirmDealPayment(input: {
       return ok({ alreadyConfirmed: true, paymentId: existingPayment.id });
     }
 
+    // Enforce City Admin is responsible for this transaction's city
+    const cityAdmin = await prisma.cityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_city_id: true },
+    });
+    if (!cityAdmin) return err('FORBIDDEN', 'City Admin profile not found');
+
     // ── Load transaction and its payout requests ─────────────────────────────
-    const transaction = await prisma.listingTransaction.findUnique({
-      where: { id: transactionId },
+    const transaction = await prisma.listingTransaction.findFirst({
+      where: {
+        id: transactionId,
+        listing: {
+          sub_city: {
+            city_id: cityAdmin.assigned_city_id,
+          },
+        },
+      },
       include: {
         payout_requests: {
           select: { id: true, status: true, payee_id: true, payout_type: true, amount: true },
@@ -87,16 +101,7 @@ export async function confirmDealPayment(input: {
       },
     });
 
-    if (!transaction) return err('NOT_FOUND', 'Transaction not found');
-
-    // Enforce City Admin is responsible for this transaction's city
-    const cityAdmin = await prisma.cityAdminProfile.findUnique({
-      where: { id: actor.id },
-      select: { assigned_city_id: true },
-    });
-    if (!cityAdmin || cityAdmin.assigned_city_id !== transaction.listing.sub_city.city_id) {
-      return err('FORBIDDEN', 'You are not authorized to approve deals in this city');
-    }
+    if (!transaction) return err('NOT_FOUND', 'Transaction not found or you are not authorized to approve deals in this city');
 
     const payouts = transaction.payout_requests;
 
@@ -214,6 +219,12 @@ export async function settlePayout(payoutId: string, bankReferenceId: string) {
       return err('VALIDATION_ERROR', 'Bank reference ID is required');
     }
 
+    const cityAdmin = await prisma.cityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_city_id: true },
+    });
+    if (!cityAdmin) return err('FORBIDDEN', 'City Admin profile not found');
+
     await prisma.$transaction(async (tx) => {
       // Read current status inside tx (prevents TOCTOU race)
       const payout = await tx.payoutRequest.findUnique({
@@ -226,10 +237,25 @@ export async function settlePayout(payoutId: string, bankReferenceId: string) {
           amount: true,
           payout_type: true,
           payee: { select: { phone_number: true } },
+          transaction: {
+            select: {
+              listing: {
+                select: {
+                  sub_city: {
+                    select: { city_id: true }
+                  }
+                }
+              }
+            }
+          }
         },
       });
 
       if (!payout) throw new Error('PAYOUT_NOT_FOUND');
+
+      if (payout.transaction.listing.sub_city.city_id !== cityAdmin.assigned_city_id) {
+        throw new Error('Forbidden: this payout does not belong to your city');
+      }
 
       // Idempotency: already settled — return silently
       if (payout.status === 'settled') return;

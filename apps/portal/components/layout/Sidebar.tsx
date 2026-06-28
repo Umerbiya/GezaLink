@@ -11,6 +11,7 @@ import {
   CreditCard,
   Settings,
   Shield,
+  ShieldAlert,
   FileText,
   CalendarDays,
   LogOut,
@@ -55,7 +56,7 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
         { name: 'My Ledger', href: '/dashboard/finance/my-ledger', icon: CreditCard, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Lease Contracts', href: '/dashboard/lease-contracts', icon: FileText, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Payouts', href: '/dashboard/payouts', icon: CreditCard, allowedRoles: ['city_admin'] },
-        { name: 'Disputes', href: '/dashboard/disputes', icon: FileText, allowedRoles: ['super_admin', 'city_admin'] },
+        { name: 'Disputes', href: '/dashboard/disputes', icon: ShieldAlert, allowedRoles: ['subcity_admin', 'city_admin', 'super_admin'] },
       ],
     },
     {
