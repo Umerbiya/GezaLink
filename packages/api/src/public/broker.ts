@@ -392,3 +392,26 @@ export async function submitBrokerListingForReview(listingId: string): Promise<R
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
 }
+
+export async function getBrokerListing(listingId: string): Promise<Result<any>> {
+  const { user, broker, error } = await assertBrokerSession();
+  if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };
+
+  try {
+    const listing = await prisma.listing.findUnique({
+      where: { id: listingId },
+      include: {
+        property_metadata: true,
+      },
+    });
+
+    if (!listing) return { error: 'NOT_FOUND' };
+    if (listing.local_broker_id !== broker.id) return { error: 'UNAUTHORIZED' };
+    if (listing.deleted_at) return { error: 'NOT_FOUND' };
+
+    return { data: listing };
+  } catch (err) {
+    console.error('getBrokerListing error:', err);
+    return { error: 'INTERNAL_SERVER_ERROR' };
+  }
+}

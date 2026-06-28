@@ -43,6 +43,8 @@ enum ListingStatus {
   draft
   active
   pending_verification
+  rented
+  sold
   expired
   closed
 

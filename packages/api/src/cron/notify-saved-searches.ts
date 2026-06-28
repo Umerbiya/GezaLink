@@ -42,14 +42,15 @@ export async function processSavedSearchesCron() {
 
         await prisma.inAppNotification.create({
           data: {
-            recipient_profile_id: search.profile_id,
+            recipient_id: search.profile_id,
             title: `New properties matching "${search.name}"`,
             body: `We found ${newMatchCount} new propert${newMatchCount === 1 ? 'y' : 'ies'} that match your saved search.`,
-            status: 'unread',
+            is_read: false,
+            template_id: 'saved_search_alert',
+            deep_link: deepLink,
             payload: {
               type: 'saved_search_alert',
               saved_search_id: search.id,
-              deep_link: deepLink,
             }
           }
         });

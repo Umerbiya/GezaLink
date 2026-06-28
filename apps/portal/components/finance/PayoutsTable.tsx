@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MoreHorizontal, CheckCircle, XCircle, Building, AlertTriangle } from 'lucide-react';
@@ -31,6 +31,11 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
   const [settleOpen, setSettleOpen] = useState(false);
   const [activePayoutId, setActivePayoutId] = useState<string | null>(null);
   const [bankRef, setBankRef] = useState('');
+
+  // Rejection Dialog State
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectPayoutId, setRejectPayoutId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   const updateFilter = (value: string | null) => {
     setStatusFilter(value ?? '');
@@ -71,12 +76,23 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
     });
   };
 
-  const handleReject = (id: string) => {
-    const reason = prompt('Rejection Reason (required):');
-    if (!reason) return;
+  const openRejectDialog = (id: string) => {
+    setRejectPayoutId(id);
+    setRejectReason('');
+    setRejectOpen(true);
+  };
+
+  const submitRejection = () => {
+    if (!rejectPayoutId || !rejectReason.trim()) return;
     startTransition(async () => {
-      const res = await rejectPayout(id, reason);
-      if (res?.error) alert(res.error);
+      const res = await rejectPayout(rejectPayoutId, rejectReason.trim());
+      if (res?.error) alert(res.error.message);
+      else {
+        setRejectOpen(false);
+        setRejectPayoutId(null);
+        setRejectReason('');
+        router.refresh();
+      }
     });
   };
 
@@ -208,7 +224,7 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
                                 <DropdownMenuItem onClick={() => handleApprove(payout.id)} className="focus:bg-indigo-500/20 focus:text-indigo-400 cursor-pointer">
                                   <CheckCircle className="mr-2 h-4 w-4" /> Approve Payout
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => handleReject(payout.id)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
+                                <DropdownMenuItem onClick={() => openRejectDialog(payout.id)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
                                   <XCircle className="mr-2 h-4 w-4" /> Reject
                                 </DropdownMenuItem>
                               </>
@@ -240,29 +256,69 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
         </CardContent>
       </Card>
 
+      {/* Settle Payout Dialog */}
       <Dialog open={settleOpen} onOpenChange={setSettleOpen}>
         <DialogContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
           <DialogHeader>
-            <DialogTitle>Settle Payout</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <Building className="h-5 w-5 text-emerald-400" /> Settle Payout
+            </DialogTitle>
             <DialogDescription className="text-zinc-400">
-              Record the manual bank transfer for this payout. This will generate a debit entry in the ledger.
+              Record the manual bank transfer for this payout. A <strong className="text-zinc-200">payout_debit</strong> ledger entry will be created. <strong className="text-zinc-200">This is irreversible.</strong>
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
+            <div className="flex items-start gap-2 rounded border border-amber-500/20 bg-amber-500/10 p-3">
+              <AlertTriangle className="h-4 w-4 text-amber-400 mt-0.5 shrink-0" />
+              <p className="text-sm text-amber-300">Only mark as settled after you have physically transferred the funds to the payee&#39;s bank account.</p>
+            </div>
             <div className="space-y-2">
               <label className="text-sm font-medium text-zinc-300">Bank Reference ID / Tx Hash</label>
-              <Input 
+              <Input
                 value={bankRef}
                 onChange={(e) => setBankRef(e.target.value)}
                 placeholder="e.g. FT1234567890"
-                className="bg-zinc-950 border-zinc-800 text-zinc-100"
+                className="bg-zinc-950 border-zinc-800 text-zinc-100 font-mono"
+                autoFocus
               />
             </div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setSettleOpen(false)} className="text-zinc-400 hover:text-white">Cancel</Button>
-            <Button onClick={submitSettlement} disabled={isPending || !bankRef} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-              {isPending ? 'Processing...' : 'Confirm Settlement'}
+            <Button onClick={submitSettlement} disabled={isPending || !bankRef.trim()} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+              {isPending ? 'Processing…' : 'Confirm Settlement'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reject Payout Dialog */}
+      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+        <DialogContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-400">
+              <XCircle className="h-5 w-5" /> Reject Payout
+            </DialogTitle>
+            <DialogDescription className="text-zinc-400">
+              A rejection reason is required and will be logged in the Audit Log. The payee will be notified.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-zinc-300">Rejection Reason <span className="text-red-400">*</span></label>
+              <Input
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="e.g. Broker has active compliance flag"
+                className="bg-zinc-950 border-zinc-800 text-zinc-100"
+                autoFocus
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRejectOpen(false)} className="text-zinc-400 hover:text-white">Cancel</Button>
+            <Button onClick={submitRejection} disabled={isPending || !rejectReason.trim()} className="bg-red-600 hover:bg-red-700 text-white">
+              {isPending ? 'Processing…' : 'Reject Payout'}
             </Button>
           </DialogFooter>
         </DialogContent>

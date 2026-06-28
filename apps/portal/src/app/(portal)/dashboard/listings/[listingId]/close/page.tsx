@@ -1,20 +1,31 @@
+import { getMyProfile } from '@kiraylink/api';
 import { getListing, getCompletedShowings } from '@kiraylink/api';
 import { notFound, redirect } from 'next/navigation';
 import { DealClosedForm } from '@/components/transactions/DealClosedForm';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
+import { prisma } from '@kiraylink/database';
 
 interface PageProps {
-  params: { listingId: string };
+  params: Promise<{ listingId: string }>;
 }
 
 export async function generateMetadata({ params }: PageProps) {
   return { title: `Close Deal | KirayLink Portal` };
 }
 
+const NO_BROKER_SOURCES = new Set(['owner_self_listed', 'subcity_admin_sourced']);
+
 export default async function CloseDealPage({ params }: PageProps) {
   const resolved = await params;
+
+  // RBAC: only subcity_admin can close deals
+  const { data: actor } = await getMyProfile();
+  if (!actor || actor.role !== 'subcity_admin') {
+    redirect('/dashboard');
+  }
+
   const { data: listing, error } = await getListing(resolved.listingId);
   const { data: showings } = await getCompletedShowings(resolved.listingId);
 
@@ -31,6 +42,30 @@ export default async function CloseDealPage({ params }: PageProps) {
     );
   }
 
+  // Load commission setting for this listing's source so we can preview splits
+  const commissionSetting = await prisma.commissionSetting.findUnique({
+    where: { listing_source: listing.listing_source as any },
+    select: {
+      broker_share_percentage: true,
+      subcity_admin_share_percentage: true,
+      city_admin_share_percentage: true,
+      company_share_percentage: true,
+    },
+  });
+
+  // Serialise Decimals to strings for the client component
+  const serialisedSetting = commissionSetting
+    ? {
+        broker_share_percentage: commissionSetting.broker_share_percentage.toString(),
+        subcity_admin_share_percentage: commissionSetting.subcity_admin_share_percentage.toString(),
+        city_admin_share_percentage: commissionSetting.city_admin_share_percentage.toString(),
+        company_share_percentage: commissionSetting.company_share_percentage.toString(),
+      }
+    : null;
+
+  const hasBroker =
+    !NO_BROKER_SOURCES.has(listing.listing_source) && !!listing.local_broker_id;
+
   return (
     <div className="max-w-2xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <div className="flex items-center gap-4">
@@ -41,14 +76,17 @@ export default async function CloseDealPage({ params }: PageProps) {
         </Link>
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Close Deal</h1>
-          <p className="text-sm text-zinc-400">
-            {listing.title}
-          </p>
+          <p className="text-sm text-zinc-400">{listing.title}</p>
         </div>
       </div>
 
       <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-6">
-        <DealClosedForm listing={listing} completedShowings={showings || []} />
+        <DealClosedForm
+          listing={listing}
+          completedShowings={showings || []}
+          commissionSetting={serialisedSetting}
+          hasBroker={hasBroker}
+        />
       </div>
     </div>
   );

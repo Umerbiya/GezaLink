@@ -2,6 +2,7 @@ import { getBrokerListings } from '@kiraylink/api/public/broker';
 import Link from 'next/link';
 import { Plus, Edit2, ExternalLink, Shield, Image as ImageIcon, Zap } from 'lucide-react';
 import { computeLifecycleStatus } from '@/src/lib/listing-lifecycle';
+import { RenewButton } from '@/src/components/owner/renew-button';
 
 export default async function BrokerListingsPage() {
   const { data: listings, error } = await getBrokerListings();
@@ -78,10 +79,18 @@ export default async function BrokerListingsPage() {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-3">
+                          {lifecycle.showRenew && (
+                            <RenewButton listingId={listing.id} listingTitle={listing.title || 'this listing'} />
+                          )}
                           {listing.status === 'active' && (
-                            <Link href={`/listings/${listing.id}`} target="_blank" className="text-slate-400 hover:text-indigo-600 transition-colors" title="View on site">
-                              <ExternalLink size={18} />
-                            </Link>
+                            <>
+                              <Link href={`/listings/${listing.id}`} target="_blank" className="text-slate-400 hover:text-indigo-600 transition-colors" title="View on site">
+                                <ExternalLink size={18} />
+                              </Link>
+                              <Link href={`/broker/listings/${listing.id}/boost`} className="text-slate-400 hover:text-amber-500 transition-colors" title="Boost listing">
+                                <Zap size={18} />
+                              </Link>
+                            </>
                           )}
                           <Link href={`/broker/listings/${listing.id}/verify`} className="text-slate-400 hover:text-indigo-600 transition-colors" title="Verify Ownership">
                             <Shield size={18} />

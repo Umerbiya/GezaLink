@@ -138,8 +138,18 @@ export async function resolveDispute(disputeId: string, resolution: string, note
             transaction_id: dispute.showing_request.listing_transaction_id || undefined,
             recipient_id: dispute.showing_request.client_id,
             amount: dispute.frozen_amount,
-            entry_type: 'payout_debit',
+            entry_type: 'dispute_release',
             note: `Refund to tenant. Dispute ID: ${dispute.id}`,
+          }
+        });
+      } else if (resolution === 'released_to_platform') {
+        await tx.transactionLedgerEntry.create({
+          data: {
+            transaction_id: dispute.showing_request.listing_transaction_id || undefined,
+            recipient_id: actor.id,
+            amount: dispute.frozen_amount,
+            entry_type: 'dispute_release',
+            note: `Released to platform. Dispute ID: ${dispute.id}`,
           }
         });
       } else if (resolution === 'split' && splits) {
@@ -149,8 +159,19 @@ export async function resolveDispute(disputeId: string, resolution: string, note
               transaction_id: dispute.showing_request.listing_transaction_id || undefined,
               recipient_id: dispute.showing_request.client_id,
               amount: splits.tenant,
-              entry_type: 'payout_debit',
+              entry_type: 'dispute_release',
               note: `Split refund to tenant. Dispute ID: ${dispute.id}`,
+            }
+          });
+        }
+        if (splits.platform && splits.platform > 0) {
+          await tx.transactionLedgerEntry.create({
+            data: {
+              transaction_id: dispute.showing_request.listing_transaction_id || undefined,
+              recipient_id: actor.id,
+              amount: splits.platform,
+              entry_type: 'dispute_release',
+              note: `Split release to platform. Dispute ID: ${dispute.id}`,
             }
           });
         }

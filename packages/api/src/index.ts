@@ -13,7 +13,7 @@ export * from './showings';
 export * from './transactions';
 export * from './commission';
 export * from './ledger';
-export * from './payouts';
+export * from './payouts'; // confirmDealPayment, settlePayout, rejectPayout, approvePayout, getPayouts
 export * from './commission-settings';
 export * from './leases';
 export * from './disputes';

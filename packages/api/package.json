@@ -28,6 +28,7 @@
     "./public/rate-limit": "./src/public/rate-limit.ts",
     "./logger": "./src/logger.ts",
     "./public/adoption-sync": "./src/public/adoption-sync.ts",
+    "./public/favorites": "./src/public/favorites.ts",
     "./cron/listing-lifecycle": "./src/cron/listing-lifecycle.ts",
     "./cron/boost-expiry": "./src/cron/boost-expiry.ts",
     "./cron/lease-renewal": "./src/cron/lease-renewal.ts"

@@ -95,12 +95,17 @@ function UnlockedState({
   isGuest,
   listingId,
   allowDirectCall,
+  phone,
+  email,
 }: {
   links: { whatsapp: string; telegram: string | null };
   isGuest: boolean;
   listingId: string;
   allowDirectCall: boolean;
+  phone: string;
+  email: string;
 }) {
+  const isEthiopianPhone = /^(\+251|0)[97]\d{8}$/.test(phone.trim());
   return (
     <div className="space-y-3">
       {/* Success banner */}
@@ -152,21 +157,25 @@ function UnlockedState({
             </p>
           </div>
           {/* Path A — Phone OTP (local Ethiopian market) */}
-          <Link
-            href={`/auth/login?redirect=/listings/${listingId}`}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 transition-colors"
-          >
-            <Phone size={13} /> Sign in with Phone (OTP)
-            <ChevronRight size={13} />
-          </Link>
-          {/* Path B — Email / Magic Link (diaspora) */}
-          <Link
-            href={`/auth/login?method=email&redirect=/listings/${listingId}`}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-300 bg-white px-4 py-2.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50 transition-colors"
-          >
-            <Mail size={13} /> Sign in with Email
-            <ChevronRight size={13} />
-          </Link>
+          {isEthiopianPhone && (
+            <Link
+              href={`/auth/login?redirect=/listings/${listingId}`}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 transition-colors"
+            >
+              <Phone size={13} /> Sign in with Phone (OTP)
+              <ChevronRight size={13} />
+            </Link>
+          )}
+          {/* Path B — Email / Magic Link (diaspora or non-Ethiopian numbers) */}
+          {(!isEthiopianPhone || !!email) && (
+            <Link
+              href={`/auth/login?method=email&redirect=/listings/${listingId}`}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-300 bg-white px-4 py-2.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50 transition-colors"
+            >
+              <Mail size={13} /> Sign in with Email
+              <ChevronRight size={13} />
+            </Link>
+          )}
         </div>
       )}
     </div>
@@ -306,6 +315,8 @@ export function ContactAgentCTA({
         isGuest={submittedAsGuest}
         listingId={listingId}
         allowDirectCall={submittedAllowDirectCall}
+        phone={phone}
+        email={email}
       />
     );
   }

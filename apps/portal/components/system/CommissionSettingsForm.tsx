@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { updateCommissionSetting } from '@kiraylink/api';
+import { updateCommissionSetting, logFailedCommissionAttempt } from '@kiraylink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,6 +42,14 @@ export function CommissionSettingCard({
   const isValid = Math.abs(total - 100) < 0.001;
 
   const handleSave = () => {
+    if (!isValid) {
+      startTransition(async () => {
+        // Log the failed attempt to AuditLog as per spec
+        await logFailedCommissionAttempt(source, values);
+      });
+      return;
+    }
+    
     startTransition(async () => {
       const res = await updateCommissionSetting(source, values);
       if (res?.error) alert(res.error);
@@ -132,20 +140,31 @@ export function CommissionSettingCard({
           </div>
         </div>
 
-        <div className="pt-4 flex items-center justify-between border-t border-zinc-800">
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-zinc-400">Total Sum:</span>
-            <Badge variant="outline" className={`font-mono text-base px-3 py-1 ${isValid ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20 animate-pulse'}`}>
-              {total.toFixed(2)}%
-            </Badge>
+        <div className="pt-4 flex flex-col items-end gap-3 border-t border-zinc-800">
+          {!isValid && (
+            <div className="w-full text-right">
+              <p className="text-sm text-red-400 font-medium">
+                Percentages must sum to 100%. Current sum: {total.toFixed(2)}%.
+              </p>
+            </div>
+          )}
+          <div className="flex w-full items-center justify-between">
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-zinc-400">Total Sum:</span>
+              <Badge variant="outline" className={`font-mono text-base px-3 py-1 ${isValid ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20 animate-pulse'}`}>
+                {total.toFixed(2)}%
+              </Badge>
+            </div>
+            <Button 
+              onClick={handleSave} 
+              disabled={isPending}
+              className={isValid 
+                ? "bg-indigo-600 hover:bg-indigo-700 text-white" 
+                : "bg-red-600/20 text-red-400 hover:bg-red-600/30"}
+            >
+              {isPending ? 'Saving...' : <><Save className="h-4 w-4 mr-2" /> Save Settings</>}
+            </Button>
           </div>
-          <Button 
-            onClick={handleSave} 
-            disabled={!isValid || isPending}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white"
-          >
-            {isPending ? 'Saving...' : <><Save className="h-4 w-4 mr-2" /> Save Settings</>}
-          </Button>
         </div>
       </CardContent>
     </Card>

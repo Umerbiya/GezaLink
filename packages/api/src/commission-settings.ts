@@ -148,3 +148,27 @@ export async function getCommissionAuditLogs(listingSource: string) {
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }
+
+export async function logFailedCommissionAttempt(listingSource: any, attemptValues: any) {
+  try {
+    const { data: actor } = await getMyProfile();
+    if (!actor || actor.role !== 'super_admin') return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+    // Record the failure to the audit log as an admin_override attempt that failed validation
+    await prisma.auditLog.create({
+      data: {
+        action: 'admin_override',
+        entity_type: 'commission_setting',
+        entity_id: `failed_attempt_${listingSource}`,
+        actor_id: actor.id,
+        new_value: attemptValues as any,
+        note: `Validation failed for commission split on ${listingSource}. Attempted values did not sum to 100.`
+      }
+    });
+
+    return { data: { success: true }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}

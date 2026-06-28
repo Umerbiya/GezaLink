@@ -13,6 +13,7 @@ import { MobileBottomNav } from '../../components/global/mobile-bottom-nav';
 import { getServerSession } from '@kiraylink/api/auth';
 import { prisma } from '@kiraylink/database';
 import { Providers } from '../../components/global/providers';
+import { GuestFavoritesSync } from '../../components/auth/GuestFavoritesSync';
 
 /* ── Fonts ────────────────────────────────────────────────────────────────── */
 
@@ -93,6 +94,7 @@ export default async function RootLayout({
       <body className="flex min-h-screen flex-col bg-slate-50 text-slate-900 antialiased">
         <NextIntlClientProvider messages={messages}>
           <Providers>
+            <GuestFavoritesSync isAuthenticated={!!session?.user} />
             <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-[9999] focus:p-4 focus:bg-white focus:text-indigo-600 focus:font-bold">
               Skip to content
             </a>

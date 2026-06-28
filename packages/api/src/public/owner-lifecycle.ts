@@ -9,10 +9,12 @@ export type Result<T = void> = { data?: T; error?: string };
 const RENEWAL_WINDOW_DAYS = 30;
 const ARCHIVE_WINDOW_DAYS = 90;
 
-async function assertOwnership(listingId: string, userId: string) {
+async function assertListingManager(listingId: string, userId: string) {
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing) return { listing: null, error: 'NOT_FOUND' as const };
-  if (listing.owner_id !== userId) return { listing: null, error: 'UNAUTHORIZED' as const };
+  if (listing.owner_id !== userId && listing.local_broker_id !== userId) {
+    return { listing: null, error: 'UNAUTHORIZED' as const };
+  }
   return { listing, error: null };
 }
 
@@ -20,7 +22,7 @@ export async function renewListing(listingId: string): Promise<Result> {
   const { data: { user }, error: sessionError } = await getServerSession();
   if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
 
-  const { listing, error } = await assertOwnership(listingId, user.id);
+  const { listing, error } = await assertListingManager(listingId, user.id);
   if (error || !listing) return { error: error || 'NOT_FOUND' };
 
   // Renewal is valid for active listings or expired ones within the 90-day archive window
@@ -71,7 +73,7 @@ export async function requestBoost(listingId: string, durationDays: number): Pro
   const { data: { user }, error: sessionError } = await getServerSession();
   if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
 
-  const { listing, error } = await assertOwnership(listingId, user.id);
+  const { listing, error } = await assertListingManager(listingId, user.id);
   if (error || !listing) return { error: error || 'NOT_FOUND' };
 
   if (listing.status !== 'active') return { error: 'LISTING_NOT_ACTIVE' };
@@ -132,7 +134,7 @@ export async function getBoostStatus(listingId: string): Promise<Result<{
   const { data: { user }, error: sessionError } = await getServerSession();
   if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
 
-  const { listing, error } = await assertOwnership(listingId, user.id);
+  const { listing, error } = await assertListingManager(listingId, user.id);
   if (error || !listing) return { error: error || 'NOT_FOUND' };
 
   try {

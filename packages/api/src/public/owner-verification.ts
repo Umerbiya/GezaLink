@@ -16,7 +16,7 @@ export async function generateOwnershipUploadUrl(listingId: string, mimeType: st
 
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
+  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
 
   if (!['image/jpeg', 'image/png', 'application/pdf'].includes(mimeType)) {
     return { error: 'INVALID_FILE_TYPE' };
@@ -54,7 +54,7 @@ export async function submitOwnershipDocument(listingId: string, storagePath: st
 
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
+  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
 
   try {
     // 1. Download file from storage to compute hash server-side
@@ -142,11 +142,11 @@ export async function getVerificationStatus(listingId: string): Promise<Result<{
 
   const listing = await prisma.listing.findUnique({
     where: { id: listingId },
-    select: { owner_id: true, ownership_verification_status: true },
+    select: { owner_id: true, local_broker_id: true, ownership_verification_status: true },
   });
 
   if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
+  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
 
   try {
     const history = await prisma.ownershipVerification.findMany({

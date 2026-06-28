@@ -15,6 +15,7 @@ import {
   CalendarDays,
   LogOut,
   Bell,
+  Banknote,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -50,6 +51,7 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
         { name: 'Leads', href: '/dashboard/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Transactions', href: '/dashboard/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        { name: 'Pending Deals', href: '/dashboard/pending-deals', icon: Banknote, allowedRoles: ['city_admin'] },
         { name: 'My Ledger', href: '/dashboard/finance/my-ledger', icon: CreditCard, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Lease Contracts', href: '/dashboard/lease-contracts', icon: FileText, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Payouts', href: '/dashboard/payouts', icon: CreditCard, allowedRoles: ['city_admin'] },

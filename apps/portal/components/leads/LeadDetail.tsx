@@ -6,7 +6,7 @@ import { updateLeadStatus } from '@kiraylink/api';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { ArrowLeft, User, Phone, MapPin, Building2, CheckCircle, Clock, AlertTriangle, ShieldCheck, PhoneCall } from 'lucide-react';
+import { ArrowLeft, User, Phone, MapPin, Building2, CheckCircle, Clock, AlertTriangle, ShieldCheck, PhoneCall, Mail } from 'lucide-react';
 
 export function LeadDetail({ lead }: { lead: any }) {
   const [isPending, startTransition] = useTransition();
@@ -122,6 +122,12 @@ export function LeadDetail({ lead }: { lead: any }) {
                     <Phone className="h-3 w-3" />
                     {lead.status === 'new' ? 'Unlock to view contact' : lead.prospect_contact}
                   </div>
+                  {lead.status !== 'new' && lead.prospect_email && (
+                    <div className="flex items-center gap-1.5 mt-0.5 text-xs text-zinc-400">
+                      <Mail className="h-3 w-3" />
+                      {lead.prospect_email}
+                    </div>
+                  )}
                 </div>
               </div>
             </CardContent>

@@ -319,6 +319,16 @@ export async function flagBypass(showingId: string, note: string) {
             note: 'Dispute auto-created from bypass',
           }
         });
+
+        await tx.transactionLedgerEntry.create({
+          data: {
+            transaction_id: showing.listing_transaction_id || undefined,
+            recipient_id: showing.client_id,
+            amount: frozenAmount,
+            entry_type: 'dispute_hold',
+            note: `Funds frozen for bypass dispute on showing ${showingId}`,
+          }
+        });
       }
     });
 

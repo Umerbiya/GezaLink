@@ -1,182 +1,284 @@
 'use server';
-import { err, appError } from './errors';
 
+/**
+ * Commission & Invoice Lifecycle — Phase 1: Deal Submission
+ *
+ * Every function here wraps its DB mutations in a Prisma $transaction.
+ * Every transition writes an AuditLog entry.
+ * All ETB amounts use decimal.js — never native JS number arithmetic.
+ */
+
+import { err, ok, appError } from './errors';
 import { prisma, Prisma } from '@kiraylink/database';
+import { type ListingStatus } from '@kiraylink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { computeCommissionSplit } from './commission';
+import Decimal from 'decimal.js';
 
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+/**
+ * Listing sources that have no broker payee.
+ * When one of these sources closes a deal, we must NOT create a broker
+ * PayoutRequest row, regardless of CommissionSetting.broker_share_percentage.
+ */
+const NO_BROKER_SOURCES = new Set([
+  'owner_self_listed',
+  'subcity_admin_sourced',
+]);
+
+// ── Phase 1 — Deal Submission ─────────────────────────────────────────────────
+
+/**
+ * SubCity Admin closes a deal for a listing.
+ *
+ * State machine:
+ *   Listing.status = 'active' → 'rented' | 'sold'
+ *   PayoutRequest.status (all) → 'pending'
+ *
+ * Atomic — everything lives in a single $transaction.
+ */
 export async function closeListingDeal(input: {
   listingId: string;
-  closingPrice: number;
-  closedAt: Date;
+  /** Pass as a string from your form to avoid float precision loss. */
+  closingPrice: string;
+  closedAt?: Date;
   showingRequestId?: string;
   leaseStart?: Date;
   leaseEnd?: Date;
 }) {
   try {
     const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
+    if (actor.role !== 'subcity_admin') {
+      return err('FORBIDDEN', 'Only SubCity Admins can close deals');
+    }
+
+    // ── Validate closing price ───────────────────────────────────────────────
+    const closingPriceDec = new Decimal(input.closingPrice);
+    if (closingPriceDec.lte(0)) {
+      return err('VALIDATION_ERROR', 'Closing price must be greater than zero');
+    }
+
+    // ── Load listing (outside tx — read only) ────────────────────────────────
     const listing = await prisma.listing.findUnique({
       where: { id: input.listingId },
       include: {
-        listing_transaction: true,
-        local_broker: true,
-      }
+        listing_transaction: { select: { id: true } },
+        local_broker: { select: { id: true, profile: { select: { phone_number: true, full_name: true } } } },
+        sub_city: { include: { city: true } },
+      },
     });
 
-    if (!listing) return { data: null, error: appError('NOT_FOUND', 'Listing not found.') };
+    if (!listing) return err('NOT_FOUND', 'Listing not found');
 
     if (listing.status !== 'active') {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Only active listings can be closed.') };
+      return { data: null, error: appError('LISTING_NOT_ACTIVE', 'Only active listings can be closed') };
     }
 
     if (listing.listing_transaction) {
-      return { data: null, error: appError('CONFLICT', 'Listing transaction already exists.') };
+      return { data: null, error: appError('TRANSACTION_EXISTS', 'A transaction already exists for this listing') };
+    }
+
+    // Validate the closing SubCity Admin belongs to the listing's SubCity
+    const actorSubcityProfile = await prisma.subCityAdminProfile.findUnique({
+      where: { id: actor.id },
+    });
+    if (!actorSubcityProfile || actorSubcityProfile.assigned_sub_city_id !== listing.sub_city_id) {
+      return { data: null, error: appError('SUBCITY_MISMATCH', 'You are not assigned to this listing\'s sub-city') };
     }
 
     if (input.showingRequestId) {
-      const showing = await prisma.showingRequest.findUnique({ where: { id: input.showingRequestId } });
-      if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing request not found.') };
-      if (showing.status !== 'completed') return { data: null, error: appError('VALIDATION_ERROR', 'Attached showing request must be completed.') };
+      const showing = await prisma.showingRequest.findUnique({
+        where: { id: input.showingRequestId },
+        select: { status: true },
+      });
+      if (!showing) return err('NOT_FOUND', 'Showing request not found');
+      if (showing.status !== 'completed') {
+        return err('VALIDATION_ERROR', 'Attached showing request must be in completed status');
+      }
     }
 
+    // ── Load CommissionSetting — use listing_source frozen at create time ────
+    const listingSource = listing.listing_source;
     const commissionSetting = await prisma.commissionSetting.findUnique({
-      where: { listing_source: listing.listing_source }
+      where: { listing_source: listingSource },
     });
 
     if (!commissionSetting) {
-      return { data: null, error: appError('NOT_FOUND', 'Commission setting not found for listing source.') };
+      return err('NOT_FOUND', `No CommissionSetting found for source: ${listingSource}`);
     }
 
-    const sysConfig = await prisma.systemConfiguration.findUnique({ where: { id: 'GLOBAL_SETTINGS' } });
-    const platformCommissionRate = sysConfig ? new Prisma.Decimal(sysConfig.company_commission_percentage.toString()).dividedBy(100) : new Prisma.Decimal('0.20');
-    
-    let commissionCalc;
+    // Validate sum = 100% BEFORE entering the transaction (abort early).
+    let split: ReturnType<typeof computeCommissionSplit>;
     try {
-      commissionCalc = computeCommissionSplit(input.closingPrice, commissionSetting, platformCommissionRate);
-    } catch (err: any) {
-      return { data: null, error: appError('COMMISSION_SPLIT_INVALID', 'Invalid commission split') };
+      split = computeCommissionSplit(closingPriceDec, commissionSetting);
+    } catch {
+      return { data: null, error: appError('COMMISSION_SPLIT_INVALID', 'Commission shares do not sum to 100%') };
     }
 
-    const { amounts } = commissionCalc;
-
-    // Find profiles for all actors to log ledger entries
-    const superAdmin = await prisma.profile.findFirst({ where: { role: 'super_admin' } });
-    // Assuming SubCity admin's supervisor city admin can be derived, or we get city admin of the subcity
-    const subcity = await prisma.subCity.findUnique({ 
-      where: { id: listing.sub_city_id },
-      include: { city: true } 
+    // ── Resolve payee profile IDs (outside tx — read only) ──────────────────
+    const cityAdminProfile = await prisma.cityAdminProfile.findFirst({
+      where: { assigned_city_id: listing.sub_city.city_id },
+      select: { id: true },
     });
-    
-    // Attempt to find City Admin for this city
-    const cityAdminProfile = subcity ? await prisma.cityAdminProfile.findFirst({ where: { assigned_city_id: subcity.city_id } }) : null;
 
-    await prisma.$transaction(async (tx) => {
-      // 4. Create ListingTransaction
+    const superAdmin = await prisma.profile.findFirst({
+      where: { role: 'super_admin' },
+      select: { id: true, phone_number: true },
+    });
+
+    const closedAt = input.closedAt ?? new Date();
+    const newStatus: ListingStatus = listing.purpose === 'rent' ? 'rented' : 'sold';
+
+    // ── Atomic transaction ───────────────────────────────────────────────────
+    const result = await prisma.$transaction(async (tx) => {
+      // 1 — Create ListingTransaction (snapshot listing_source at close time)
       const transaction = await tx.listingTransaction.create({
         data: {
           listing_id: input.listingId,
-          closing_price: input.closingPrice,
-          closed_at: input.closedAt,
+          closing_price: closingPriceDec.toFixed(2),
+          closed_at: closedAt,
           executed_by_id: actor.id,
-          listing_source: listing.listing_source,
-        }
+          listing_source: listingSource,   // immutable copy — per spec
+        },
       });
 
-      // 5. Create TransactionLedgerEntry & 6. Auto-create PayoutRequest
-      if (amounts.broker.greaterThan(0) && listing.local_broker_id) {
+      const hasBroker =
+        !NO_BROKER_SOURCES.has(listingSource) &&
+        !!listing.local_broker_id &&
+        split.amounts.broker.greaterThan(0);
+
+      // 2 — Broker: ledger entry + PayoutRequest (only if applicable)
+      if (hasBroker) {
         await tx.transactionLedgerEntry.create({
           data: {
             transaction_id: transaction.id,
-            recipient_id: listing.local_broker_id,
-            amount: amounts.broker,
+            recipient_id: listing.local_broker_id!,
+            amount: split.amounts.broker.toFixed(2),
             entry_type: 'commission_credit',
-            note: 'Broker commission split'
-          }
+            note: `Broker commission (${commissionSetting.broker_share_percentage}% of ETB ${closingPriceDec.toFixed(2)})`,
+          },
         });
 
         await tx.payoutRequest.create({
           data: {
-            payee_id: listing.local_broker_id,
             transaction_id: transaction.id,
-            amount: amounts.broker,
-            status: 'pending',
+            payee_id: listing.local_broker_id!,
+            amount: split.amounts.broker.toFixed(2),
             payout_type: 'broker',
-          }
+            status: 'pending',
+          },
         });
+
+        // Update Broker Performance Rating (capped at 5.00)
+        const brokerProfile = await tx.localBrokerProfile.findUnique({
+          where: { id: listing.local_broker_id! },
+          select: { performance_rating: true },
+        });
+        if (brokerProfile) {
+          const currentRating = parseFloat(brokerProfile.performance_rating.toString());
+          const newRating = Math.min(5.00, currentRating + 0.1);
+          await tx.localBrokerProfile.update({
+            where: { id: listing.local_broker_id! },
+            data: { performance_rating: new Prisma.Decimal(newRating.toFixed(2)) },
+          });
+        }
       }
 
-      if (amounts.subcity_admin.greaterThan(0)) {
+      // 3 — SubCity Admin: ledger entry + PayoutRequest
+      if (split.amounts.subcity_admin.greaterThan(0)) {
         await tx.transactionLedgerEntry.create({
           data: {
             transaction_id: transaction.id,
-            recipient_id: actor.id, // The executor gets the subcity share
-            amount: amounts.subcity_admin,
+            recipient_id: actor.id,
+            amount: split.amounts.subcity_admin.toFixed(2),
             entry_type: 'commission_credit',
-            note: 'SubCity Admin commission split'
-          }
+            note: `SubCity Admin commission (${commissionSetting.subcity_admin_share_percentage}% of ETB ${closingPriceDec.toFixed(2)})`,
+          },
         });
 
         await tx.payoutRequest.create({
           data: {
-            payee_id: actor.id,
             transaction_id: transaction.id,
-            amount: amounts.subcity_admin,
-            status: 'pending',
+            payee_id: actor.id,
+            amount: split.amounts.subcity_admin.toFixed(2),
             payout_type: 'subcity_admin',
-          }
+            status: 'pending',
+          },
         });
       }
 
-      if (amounts.city_admin.greaterThan(0) && cityAdminProfile) {
+      // 4 — City Admin: ledger entry + PayoutRequest
+      if (split.amounts.city_admin.greaterThan(0) && cityAdminProfile) {
         await tx.transactionLedgerEntry.create({
           data: {
             transaction_id: transaction.id,
             recipient_id: cityAdminProfile.id,
-            amount: amounts.city_admin,
+            amount: split.amounts.city_admin.toFixed(2),
             entry_type: 'commission_credit',
-            note: 'City Admin commission split'
-          }
+            note: `City Admin commission (${commissionSetting.city_admin_share_percentage}% of ETB ${closingPriceDec.toFixed(2)})`,
+          },
+        });
+
+        await tx.payoutRequest.create({
+          data: {
+            transaction_id: transaction.id,
+            payee_id: cityAdminProfile.id,
+            amount: split.amounts.city_admin.toFixed(2),
+            payout_type: 'city_admin',
+            status: 'pending',
+          },
         });
       }
 
-      if (amounts.company.greaterThan(0) && superAdmin) {
+      // 5 — Company: ledger entry + PayoutRequest
+      if (split.amounts.company.greaterThan(0) && superAdmin) {
         await tx.transactionLedgerEntry.create({
           data: {
             transaction_id: transaction.id,
             recipient_id: superAdmin.id,
-            amount: amounts.company,
+            amount: split.amounts.company.toFixed(2),
             entry_type: 'commission_credit',
-            note: 'Company commission split'
-          }
+            note: `Company commission (${commissionSetting.company_share_percentage}% of ETB ${closingPriceDec.toFixed(2)})`,
+          },
+        });
+
+        await tx.payoutRequest.create({
+          data: {
+            transaction_id: transaction.id,
+            payee_id: superAdmin.id,
+            amount: split.amounts.company.toFixed(2),
+            payout_type: 'company',
+            status: 'pending',
+          },
         });
       }
 
-      // 7. Update listing
+      // 6 — Transition Listing status (rented | sold per spec §1.7)
       await tx.listing.update({
         where: { id: input.listingId },
         data: {
-          status: 'closed',
+          status: newStatus,
           is_public: false,
-        }
+        },
       });
 
-      // 8. Update showing_request
+      // 7 — Link showing request if provided
       if (input.showingRequestId) {
         await tx.showingRequest.update({
           where: { id: input.showingRequestId },
-          data: {
-            listing_transaction_id: transaction.id,
-          }
+          data: { listing_transaction_id: transaction.id },
         });
       }
 
-      // 9. If purpose=rent: create LeaseContract
+      // 8 — Create LeaseContract for rental deals
       if (listing.purpose === 'rent' && input.leaseStart && input.leaseEnd) {
-        // Renewal is 60 days before lease end
-        const renewalDueAt = new Date(input.leaseEnd.getTime() - 60 * 24 * 60 * 60 * 1000);
+        const renewalDueAt = new Date(
+          input.leaseEnd.getTime() - 60 * 24 * 60 * 60 * 1000,
+        );
         await tx.leaseContract.create({
           data: {
             listing_id: input.listingId,
@@ -184,120 +286,103 @@ export async function closeListingDeal(input: {
             lease_start: input.leaseStart,
             lease_end: input.leaseEnd,
             renewal_due_at: renewalDueAt,
-          }
+          },
         });
       }
 
-      // 10. Write AuditLog
+      // 9 — AuditLog (mandatory per spec §5)
       await tx.auditLog.create({
         data: {
           action: 'listing_closeout_committed',
-          entity_type: 'listing',
-          entity_id: input.listingId,
+          entity_type: 'listing_transaction',
+          entity_id: transaction.id,
           actor_id: actor.id,
-          new_value: { closing_price: input.closingPrice } as any,
-        }
+          new_value: {
+            listing_id: input.listingId,
+            closing_price: closingPriceDec.toFixed(2),
+            listing_source: listingSource,
+            new_status: newStatus,
+            has_broker: hasBroker,
+          } as Prisma.InputJsonValue,
+          note: `Deal closed by SubCity Admin. Price: ETB ${closingPriceDec.toFixed(2)}`,
+        },
       });
 
-      // Post-Close Broker Rating
-      if (listing.local_broker_id && listing.local_broker) {
-        const oldRating = new Prisma.Decimal(listing.local_broker.performance_rating.toString());
-        let newRating = oldRating.times(0.8).plus(new Prisma.Decimal(5.0).times(0.2));
-        if (newRating.greaterThan(5.0)) newRating = new Prisma.Decimal(5.0);
-        
-        await tx.localBrokerProfile.update({
-          where: { id: listing.local_broker_id },
-          data: {
-            performance_rating: newRating
-          }
-        });
-
-        await tx.auditLog.create({
-          data: {
-            action: 'admin_override',
-            entity_type: 'local_broker_profile',
-            entity_id: listing.local_broker_id,
-            note: 'Automated deal close rating bump (20% weight of 5.0)'
-          }
-        });
-      }
-
-      // 11. Write NotificationLog
-      if (amounts.broker.greaterThan(0) && listing.local_broker_id) {
-        // Find broker profile to get phone
-        const brokerProfile = await tx.profile.findUnique({ where: { id: listing.local_broker_id } });
-        if (brokerProfile) {
-          await tx.notificationLog.create({
-            data: {
-              recipient: brokerProfile.phone_number,
-              channel: 'in_app',
-              template: 'payout_approved',
-              status: 'queued',
-              payload: { transactionId: transaction.id, amount: amounts.broker } as any
-            }
-          });
-        }
-      }
-
-      const adminProfile = await tx.profile.findUnique({ where: { id: actor.id } });
-      if (amounts.subcity_admin.greaterThan(0) && adminProfile) {
+      // 10 — Notify broker (queued, non-blocking)
+      if (hasBroker && listing.local_broker?.profile?.phone_number) {
         await tx.notificationLog.create({
           data: {
-            recipient: adminProfile.phone_number,
+            recipient: listing.local_broker.profile.phone_number,
             channel: 'in_app',
-            template: 'payout_approved',
+            template: 'commission_credit',
             status: 'queued',
-            payload: { transactionId: transaction.id, amount: amounts.subcity_admin } as any
-          }
+            entity_type: 'listing_transaction',
+            entity_id: transaction.id,
+            payload: {
+              amount: split.amounts.broker.toFixed(2),
+              listing_id: input.listingId,
+              transaction_id: transaction.id,
+            } as Prisma.InputJsonValue,
+          },
         });
       }
+
+      return { transactionId: transaction.id };
     });
 
     revalidatePath('/dashboard/listings');
     revalidatePath(`/dashboard/listings/${input.listingId}`);
-    return { data: { success: true }, error: null };
+    revalidatePath('/dashboard/payouts');
+    return ok({ transactionId: result.transactionId });
   } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    console.error('[closeListingDeal]', e);
+    return err('INTERNAL', 'An unexpected error occurred while closing the deal');
   }
 }
 
-export async function getTransactions() {
+// ── Read: Transactions ────────────────────────────────────────────────────────
+
+export async function getTransactions(filters?: { listingId?: string }) {
   try {
     const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
-    // Super admin sees all, others might see based on their roles
-    // For now, if you are a city_admin, see transactions in your city
-    // if subcity_admin, see in your subcity
     let whereClause: Prisma.ListingTransactionWhereInput = {};
+
+    if (filters?.listingId) {
+      whereClause.listing_id = filters.listingId;
+    }
 
     if (actor.role === 'city_admin') {
       const cityAdmin = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
       if (cityAdmin) {
-        const subcities = await prisma.subCity.findMany({ where: { city_id: cityAdmin.assigned_city_id } });
-        const subcityIds = subcities.map(sc => sc.id);
+        const subcities = await prisma.subCity.findMany({
+          where: { city_id: cityAdmin.assigned_city_id },
+          select: { id: true },
+        });
+        const subcityIds = subcities.map((sc) => sc.id);
         whereClause = {
-          listing: { sub_city_id: { in: subcityIds } }
+          ...whereClause,
+          listing: { sub_city_id: { in: subcityIds } },
         };
       }
     } else if (actor.role === 'subcity_admin') {
       const subCityAdmin = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
       if (subCityAdmin) {
         whereClause = {
-          listing: { sub_city_id: subCityAdmin.assigned_sub_city_id }
+          ...whereClause,
+          listing: { sub_city_id: subCityAdmin.assigned_sub_city_id },
         };
       }
-    } else if (actor.role === 'super_admin') {
-      whereClause = {};
-    } else {
-      // Local broker or tenant might only see their own listing transactions
+    } else if (actor.role !== 'super_admin') {
+      // Brokers / owners see their own listing transactions only
       whereClause = {
+        ...whereClause,
         OR: [
           { listing: { owner_id: actor.id } },
           { listing: { local_broker_id: actor.id } },
-          { executed_by_id: actor.id }
-        ]
+          { executed_by_id: actor.id },
+        ],
       };
     }
 
@@ -306,33 +391,108 @@ export async function getTransactions() {
       include: {
         listing: {
           select: {
+            id: true,
             title: true,
             property_type: true,
             purpose: true,
+            status: true,
+            sub_city: { select: { name: true } },
             local_broker: { select: { profile: { select: { full_name: true } } } },
-            owner: { select: { full_name: true } }
-          }
+            owner: { select: { full_name: true } },
+          },
         },
-        executed_by: {
-          select: {
-            full_name: true,
-            role: true
-          }
-        }
+        executed_by: { select: { full_name: true, role: true } },
+        payout_requests: {
+          select: { 
+            id: true, 
+            payout_type: true, 
+            status: true, 
+            amount: true,
+            payee: { select: { full_name: true, role: true } }
+          },
+        },
+        payments: {
+          select: { id: true, status: true, amount: true, confirmed_at: true },
+        },
       },
       orderBy: { closed_at: 'desc' },
-      take: 200 // reasonable limit for now
+      take: 200,
     });
 
-    const serialized = transactions.map(t => ({
+    const serialized = transactions.map((t) => ({
       ...t,
       closing_price: t.closing_price.toString(),
+      payout_requests: t.payout_requests.map((p) => ({
+        ...p,
+        amount: p.amount.toString(),
+      })),
+      payments: t.payments.map((p) => ({
+        ...p,
+        amount: p.amount.toString(),
+      })),
     }));
 
-    return { data: serialized, error: null };
+    return ok(serialized);
   } catch (e: any) {
-    console.error('[Error getTransactions]', e);
+    console.error('[getTransactions]', e);
     return err('INTERNAL', 'Failed to fetch transactions');
   }
 }
 
+export async function getTransaction(transactionId: string) {
+  try {
+    const { data: actor } = await getMyProfile();
+    if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
+
+    const tx = await prisma.listingTransaction.findUnique({
+      where: { id: transactionId },
+      include: {
+        listing: {
+          select: {
+            title: true,
+            property_type: true,
+            purpose: true,
+            status: true,
+            sub_city: { select: { name: true } },
+            owner: { select: { full_name: true } },
+            local_broker: { select: { profile: { select: { full_name: true } } } },
+          },
+        },
+        executed_by: { select: { full_name: true, role: true } },
+        payout_requests: {
+          include: { payee: { select: { full_name: true, role: true } } },
+          orderBy: { created_at: 'asc' },
+        },
+        ledger_entries: {
+          include: { recipient: { select: { full_name: true, role: true } } },
+          orderBy: { created_at: 'asc' },
+        },
+        payments: { orderBy: { created_at: 'desc' } },
+      },
+    });
+
+    if (!tx) return err('NOT_FOUND', 'Transaction not found');
+
+    const serialized = {
+      ...tx,
+      closing_price: tx.closing_price.toString(),
+      payout_requests: tx.payout_requests.map((p) => ({
+        ...p,
+        amount: p.amount.toString(),
+      })),
+      ledger_entries: tx.ledger_entries.map((e) => ({
+        ...e,
+        amount: e.amount.toString(),
+      })),
+      payments: tx.payments.map((p) => ({
+        ...p,
+        amount: p.amount.toString(),
+      })),
+    };
+
+    return ok(serialized);
+  } catch (e: any) {
+    console.error('[getTransaction]', e);
+    return err('INTERNAL', 'Failed to fetch transaction');
+  }
+}

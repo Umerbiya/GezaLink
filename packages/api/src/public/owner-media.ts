@@ -23,7 +23,7 @@ export async function generateOwnerMediaUploadUrl(listingId: string, mimeType: s
 
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
+  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
 
   // Validate MIME type against whitelist (not just extension)
   if (!isAllowedImageMimeType(mimeType)) {
@@ -62,7 +62,7 @@ export async function createOwnerListingMedia(listingId: string, storagePath: st
 
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
+  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
 
   try {
     // Check if this is the first media, make it primary if so
@@ -94,7 +94,7 @@ export async function setOwnerPrimaryMedia(mediaId: string, listingId: string): 
 
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
+  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
 
   try {
     await prisma.$transaction([
@@ -120,7 +120,7 @@ export async function deleteOwnerMedia(mediaId: string, listingId: string): Prom
 
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
+  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
 
   try {
     const media = await prisma.listingMedia.findUnique({ where: { id: mediaId } });
@@ -160,7 +160,7 @@ export async function getOwnerListingMedia(listingId: string): Promise<Result<an
 
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
+  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
 
   try {
     const media = await prisma.listingMedia.findMany({

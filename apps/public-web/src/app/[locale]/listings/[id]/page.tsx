@@ -24,6 +24,7 @@ import { getListingDetail, getSimilarListings } from '@kiraylink/api/public/list
 import { getServerSession } from '@kiraylink/api/auth';
 import { MasonryGallery, type GalleryImage } from '@/src/components/listings/masonry-gallery';
 import { ContactAgentCTA } from '@/src/components/listings/contact-agent-cta';
+import { FavoriteButton } from '@/src/components/listings/FavoriteButton';
 import { ScheduleShowingCTA } from '@/src/components/listings/schedule-showing-cta';
 import { ShareListingButton } from '@/src/components/listings/ShareListingButton';
 import Image from 'next/image';
@@ -174,11 +175,20 @@ async function ListingDetailContent({ id }: { id: string }) {
   const isAuthenticated = !!session.user;
 
   let userProfile = null;
+  let isFavorite = false;
+
   if (isAuthenticated) {
     userProfile = await prisma.profile.findUnique({
       where: { id: session.user!.id },
       select: { id: true, full_name: true, phone_number: true, role: true },
     });
+
+    const fav = await prisma.userFavorite.findUnique({
+      where: {
+        profile_id_listing_id: { profile_id: session.user!.id, listing_id: id }
+      }
+    });
+    isFavorite = !!fav;
   }
 
   const sysConfig = await prisma.systemConfiguration.findUnique({
@@ -254,10 +264,11 @@ async function ListingDetailContent({ id }: { id: string }) {
               price={formatCurrency(listing.price)}
               url={`https://kiraylink.com/en/listings/${listing.id}`}
             />
-            <button type="button" id="listing-save-btn" aria-label="Save to favorites"
-              className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 shadow-sm transition-colors hover:border-rose-300 hover:text-rose-600">
-              <Heart size={15} /> Save
-            </button>
+            <FavoriteButton 
+              listingId={listing.id} 
+              isAuthenticated={isAuthenticated} 
+              initialIsFavorite={isFavorite} 
+            />
           </div>
         </div>
 
