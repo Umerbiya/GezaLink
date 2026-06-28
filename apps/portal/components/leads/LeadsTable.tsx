@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { createBrowserClient } from '@supabase/ssr';
+import { getLeadDetail } from '@kiraylink/api';
 import {
   Table,
   TableBody,
@@ -15,7 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowRight, Clock, MapPin, User, AlertTriangle } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, User, AlertTriangle, PhoneCall } from 'lucide-react';
 
 const STATUS_COLORS: Record<string, string> = {
   new: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
@@ -33,9 +35,59 @@ function formatTimeRemaining(dueAt: string) {
   return `${hours}h ${mins}m`;
 }
 
-export function LeadsTable({ leads }: { leads: any[] }) {
+export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: any[]; adminProfileId: string }) {
   const router = useRouter();
   const [statusFilter, setStatusFilter] = useState('');
+  const [leads, setLeads] = useState(initialLeads);
+  
+  // Keep local state in sync with server state changes (e.g. status filter)
+  React.useEffect(() => {
+    setLeads(initialLeads);
+  }, [initialLeads]);
+
+  React.useEffect(() => {
+    const supabase = createBrowserClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
+
+    const channel = supabase.channel('subcity_leads')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'leads',
+          filter: `assigned_subcity_admin_id=eq.${adminProfileId}`
+        },
+        async (payload) => {
+          const { data: fullLead } = await getLeadDetail(payload.new.id);
+          if (fullLead) {
+            setLeads((prev) => [fullLead, ...prev]);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'leads',
+          filter: `assigned_subcity_admin_id=eq.${adminProfileId}`
+        },
+        async (payload) => {
+          const { data: fullLead } = await getLeadDetail(payload.new.id);
+          if (fullLead) {
+            setLeads((prev) => prev.map(l => l.id === payload.new.id ? fullLead : l));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [adminProfileId]);
 
   const updateFilter = (value: string | null) => {
     setStatusFilter(value ?? '');
@@ -99,6 +151,11 @@ export function LeadsTable({ leads }: { leads: any[] }) {
                         <div className="flex items-center gap-2">
                           <User className="h-4 w-4 text-zinc-500" />
                           <span className="text-sm font-medium text-zinc-200">{lead.prospect_name}</span>
+                          {lead.allow_direct_call && (
+                            <Badge variant="outline" className="bg-rose-500/10 text-rose-400 border-rose-500/20 text-[10px] px-1.5 py-0 uppercase">
+                              Call Now
+                            </Badge>
+                          )}
                         </div>
                         <p className="text-xs text-zinc-500 mt-1">{new Date(lead.created_at).toLocaleDateString()}</p>
                       </TableCell>

@@ -96,6 +96,7 @@ export interface SanitizedListing {
   lng: number | null;
   locationHint: string | null; // Landmark descriptor for premium-masked listings
   activatedAt: string | null;
+  status: string;
   owner: SanitizedOwner;
   propertyMeta: SanitizedPropertyMeta | null;
   primaryImageUrl: string | null;
@@ -181,6 +182,7 @@ function sanitizeListing(raw: RawListingPayload): SanitizedListing {
     lng,
     locationHint,
     activatedAt: raw.activated_at?.toISOString() ?? null,
+    status: raw.status,
     owner,
     propertyMeta,
     primaryImageUrl,

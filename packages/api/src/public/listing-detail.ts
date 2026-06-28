@@ -14,6 +14,7 @@ export interface PublicListingDetail {
   property_type: string;
   purpose: string;
   listing_tier: string;
+  status: string;
   is_boosted: boolean;
   sub_city: { id: string; name: string };
   city_name: string;
@@ -153,7 +154,7 @@ export async function getListingDetail(id: string): Promise<PublicListingDetail 
     }) : Promise.resolve(null)
   ]);
 
-  if (!listing || listing.status !== 'active' || !listing.is_public || listing.deleted_at !== null) {
+  if (!listing || !['active', 'rented', 'sold'].includes(listing.status) || !listing.is_public || listing.deleted_at !== null) {
     return null;
   }
 
@@ -212,6 +213,7 @@ export async function getListingDetail(id: string): Promise<PublicListingDetail 
       property_type: listing.property_type,
       purpose: listing.purpose,
       listing_tier: listing.listing_tier,
+      status: listing.status,
       is_boosted: listing.is_boosted,
       sub_city: { id: listing.sub_city.id, name: listing.sub_city.name },
       city_name: listing.sub_city.city.name,

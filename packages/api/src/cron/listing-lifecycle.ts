@@ -1,0 +1,87 @@
+import prisma from '@kiraylink/database/client';
+
+// ============================================================================
+// LISTING LIFECYCLE CRON SERVICE
+// ============================================================================
+//
+// Implements the 30/60-day renewal rule from 02_schema.md §6:
+//
+//  30-day demotion:
+//    WHERE last_renewed_at < NOW() - 30 days
+//    AND   deleted_at IS NULL
+//    AND   status = 'active'
+//    SET   is_demoted = true
+//    (does NOT change ListingStatus)
+//
+//  60-day soft-delete:
+//    WHERE last_renewed_at < NOW() - 60 days
+//    AND   deleted_at IS NULL
+//    SET   deleted_at = NOW()
+//    (is_demoted stays true — irrelevant, listing is gone from public view)
+//
+// Advisory lock ID: 2001
+// Schedule: daily at 02:00 UTC  ("0 2 * * *")
+
+export interface ListingLifecycleResult {
+  demoted: number;
+  softDeleted: number;
+  timestamp: string;
+}
+
+export async function processListingLifecycleCron(): Promise<ListingLifecycleResult> {
+  const now = new Date();
+
+  const thirtyDaysAgo = new Date(now);
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+  const sixtyDaysAgo = new Date(now);
+  sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
+
+  // ── Step 1: Soft-delete listings stale for 60+ days ────────────────────────
+  // Must run BEFORE the 30-day demotion step so a newly soft-deleted listing
+  // isn't also counted in the demotion batch.
+  //
+  // SAFETY: status = 'active' filter is mandatory — rented and sold listings
+  // must never be soft-deleted by this cron. They have a separate FOMO lifecycle
+  // managed by the fomo-closeout cron.
+  const softDeleteBatch = await prisma.listing.updateMany({
+    where: {
+      deleted_at: null,
+      status: 'active',          // ← REQUIRED: never touch rented or sold listings
+      last_renewed_at: {
+        lt: sixtyDaysAgo,
+      },
+    },
+    data: {
+      deleted_at: now,
+      is_demoted: true, // belt-and-suspenders — it was already demoted at day 30
+    },
+  });
+
+  // ── Step 2: Demote listings stale for 30–59 days ───────────────────────────
+  // Only target active, not-yet-demoted listings to avoid unnecessary DB writes.
+  const demoteBatch = await prisma.listing.updateMany({
+    where: {
+      deleted_at: null,        // still alive
+      is_demoted: false,       // not yet demoted
+      status: 'active',
+      last_renewed_at: {
+        lt: thirtyDaysAgo,
+        gte: sixtyDaysAgo,     // avoid double-hitting the just-soft-deleted batch
+      },
+    },
+    data: {
+      is_demoted: true,
+    },
+  });
+
+  console.log(
+    `[cron/listing-lifecycle] demoted=${demoteBatch.count} soft-deleted=${softDeleteBatch.count}`,
+  );
+
+  return {
+    demoted: demoteBatch.count,
+    softDeleted: softDeleteBatch.count,
+    timestamp: now.toISOString(),
+  };
+}

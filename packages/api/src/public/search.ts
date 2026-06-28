@@ -57,6 +57,7 @@ export interface SearchListingResult {
   area_sqm: string | null;
   is_furnished: boolean;
   activated_at: string | null;
+  status: string;
 }
 
 export interface SearchResult {
@@ -80,6 +81,7 @@ const SEARCH_SELECT = {
   is_boosted: true,
   is_demoted: true,
   activated_at: true,
+  status: true,
   sub_city: { select: { id: true, name: true } },
   media: {
     select: { watermarked_url: true },
@@ -119,6 +121,7 @@ function serialize(raw: RawSearchListing): SearchListingResult {
     area_sqm: raw.property_metadata?.area_sqm?.toString() ?? null,
     is_furnished: raw.property_metadata?.is_furnished ?? false,
     activated_at: raw.activated_at?.toISOString() ?? null,
+    status: raw.status,
   };
 }
 

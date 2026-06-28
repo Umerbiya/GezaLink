@@ -53,10 +53,14 @@ export function SearchListingCard({ listing }: { listing: SearchListingResult })
   const locale = useLocale();
   const isPremium = listing.listing_tier === 'tier_2_premium';
   const href = `/listings/${listing.id}`;
+  const isLocked = listing.status === 'rented' || listing.status === 'sold';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const Wrapper = (isLocked ? 'div' : Link) as any;
+  const wrapperProps = isLocked ? {} : { href };
 
   return (
-    <Link
-      href={href}
+    <Wrapper
+      {...wrapperProps}
       id={`listing-card-${listing.id}`}
       className={`
         group flex flex-col overflow-hidden rounded-xl border bg-white shadow-sm
@@ -85,6 +89,15 @@ export function SearchListingCard({ listing }: { listing: SearchListingResult })
 
         {/* Gradient overlay */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
+
+        {/* FOMO Overlay */}
+        {isLocked && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-[2px]">
+            <span className="text-xl font-black tracking-widest text-white uppercase drop-shadow-md">
+              {listing.status === 'rented' ? 'RENTED' : 'SOLD'}
+            </span>
+          </div>
+        )}
 
         {/* Demoted overlay */}
         {listing.is_demoted && <DemotedBadge />}
@@ -180,7 +193,7 @@ export function SearchListingCard({ listing }: { listing: SearchListingResult })
           <ArrowRight size={14} className="transition-transform duration-200 group-hover:translate-x-0.5" />
         </div>
       </div>
-    </Link>
+    </Wrapper>
   );
 }
 
@@ -192,10 +205,14 @@ export function SearchListingListCard({ listing }: { listing: SearchListingResul
   const locale = useLocale();
   const isPremium = listing.listing_tier === 'tier_2_premium';
   const href = `/listings/${listing.id}`;
+  const isLocked = listing.status === 'rented' || listing.status === 'sold';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const Wrapper = (isLocked ? 'div' : Link) as any;
+  const wrapperProps = isLocked ? {} : { href };
 
   return (
-    <Link
-      href={href}
+    <Wrapper
+      {...wrapperProps}
       id={`listing-list-${listing.id}`}
       className={`
         group flex overflow-hidden rounded-xl border bg-white shadow-sm
@@ -225,6 +242,13 @@ export function SearchListingListCard({ listing }: { listing: SearchListingResul
           <div className="absolute inset-0 flex items-center justify-center bg-black/30">
             <span className="rounded-full bg-amber-500/90 px-2.5 py-1 text-[10px] font-semibold text-white">
               Pending Renewal
+            </span>
+          </div>
+        )}
+        {isLocked && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-[2px]">
+            <span className="text-xl font-black tracking-widest text-white uppercase drop-shadow-md">
+              {listing.status === 'rented' ? 'RENTED' : 'SOLD'}
             </span>
           </div>
         )}
@@ -306,6 +330,6 @@ export function SearchListingListCard({ listing }: { listing: SearchListingResul
           </div>
         </div>
       </div>
-    </Link>
+    </Wrapper>
   );
 }

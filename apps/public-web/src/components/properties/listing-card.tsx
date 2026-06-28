@@ -159,14 +159,27 @@ export function SearchListingCard({ listing }: { listing: SanitizedListing }) {
     }
   }
 
+  const isLocked = listing.status === 'rented' || listing.status === 'sold';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const Wrapper = (isLocked ? 'div' : Link) as any;
+  const wrapperProps = isLocked ? {} : { href: detailHref };
+
   return (
-    <Link
-      href={detailHref}
+    <Wrapper
+      {...wrapperProps}
       id={`listing-card-${listing.id}`}
       className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
     >
       {/* ── Image Canvas (16:10) ─────────────────────────────────────────── */}
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+        {/* FOMO Overlay */}
+        {isLocked && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-[2px]">
+            <span className="text-xl font-black tracking-widest text-white uppercase drop-shadow-md">
+              {listing.status === 'rented' ? 'RENTED' : 'SOLD'}
+            </span>
+          </div>
+        )}
         {listing.primaryImageUrl ? (
           <Image
             src={getPublicImageUrl(listing.primaryImageUrl, 'card')}
@@ -251,6 +264,6 @@ export function SearchListingCard({ listing }: { listing: SanitizedListing }) {
           />
         </div>
       </div>
-    </Link>
+    </Wrapper>
   );
 }

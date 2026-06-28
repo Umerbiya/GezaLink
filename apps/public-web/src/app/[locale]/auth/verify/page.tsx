@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import { useTranslations } from 'next-intl';
 import { requestOtpAction, verifyOtpAction } from '@kiraylink/api/public/auth';
+import { runHistoricalAdoptionSync } from '@kiraylink/api/public/adoption-sync';
 
 function VerifyOTPClient() {
   const [otp, setOtp] = useState<string[]>(Array(6).fill(''));
@@ -117,6 +118,11 @@ function VerifyOTPClient() {
         .select('id, role')
         .eq('id', result.user?.id)
         .single();
+
+      // §2.6.5 Historical Adoption Sync — backfill any guest leads/showings
+      // that were submitted before this tenant authenticated. Fire-and-forget:
+      // we don't await the result so it doesn't delay the redirect.
+      runHistoricalAdoptionSync().catch(() => {/* non-fatal */});
 
       const registrationRole = searchParams.get('registration_role');
 

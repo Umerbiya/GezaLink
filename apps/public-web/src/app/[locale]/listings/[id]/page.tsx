@@ -160,7 +160,7 @@ function Breadcrumbs({ subCity, subCityId, id }: { subCity: string; subCityId: s
 function SpecCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4">
-      <span className="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
         {icon}
       </span>
       <div>
@@ -192,6 +192,12 @@ async function ListingDetailContent({ id }: { id: string }) {
       select: { id: true, full_name: true, phone_number: true, role: true },
     });
   }
+
+  const sysConfig = await prisma.systemConfiguration.findUnique({
+    where: { id: 'GLOBAL_SETTINGS' },
+    select: { anti_leakage_threshold_etb: true },
+  });
+  const thresholdEtb = sysConfig?.anti_leakage_threshold_etb?.toString() || '0';
 
   const isPremium = listing.listing_tier === 'tier_2_premium';
 
@@ -253,7 +259,7 @@ async function ListingDetailContent({ id }: { id: string }) {
               {listing.title}
             </h1>
           </div>
-          <div className="flex flex-shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <ShareListingButton
               title={listing.title}
               subcity={listing.sub_city.name}
@@ -342,7 +348,7 @@ async function ListingDetailContent({ id }: { id: string }) {
                   meta?.is_furnished && 'Fully Furnished',
                 ].filter(Boolean).map((f) => (
                   <li key={f as string} className="flex items-center gap-2.5 text-sm text-slate-700">
-                    <BadgeCheck size={16} className="flex-shrink-0 text-emerald-500" /> {f}
+                    <BadgeCheck size={16} className="shrink-0 text-emerald-500" /> {f}
                   </li>
                 ))}
               </ul>
@@ -408,6 +414,9 @@ async function ListingDetailContent({ id }: { id: string }) {
                         listingId={listing.id}
                         existingLeadId={listing.existing_lead_id}
                         userProfile={userProfile}
+                        listingPrice={listing.price.toString()}
+                        thresholdEtb={thresholdEtb}
+                        listingStatus={listing.status}
                       />
                     )}
 
@@ -423,7 +432,7 @@ async function ListingDetailContent({ id }: { id: string }) {
 
                   <div className="mt-6 border-t border-slate-100 pt-5">
                     <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                      <ShieldCheck size={20} className="flex-shrink-0 text-emerald-600" />
+                      <ShieldCheck size={20} className="shrink-0 text-emerald-600" />
                       <div>
                         <p className="text-xs font-bold text-emerald-700">KirayLink Platform Guarantee</p>
                         <p className="text-[11px] text-emerald-600">Verified listing · No scams</p>
@@ -458,8 +467,8 @@ async function SimilarListingsSection({ listingId }: { listingId: string }) {
       <h2 className="mb-6 text-2xl font-bold text-slate-900">Similar Properties Nearby</h2>
       <div className="flex snap-x snap-mandatory overflow-x-auto pb-6 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-2 md:grid-cols-3 gap-6">
         {similar.map(item => (
-          <Link href={`/listings/${item.id}`} key={item.id} className="group relative flex-shrink-0 w-[280px] sm:w-auto snap-center rounded-2xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow-md transition-all">
-            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-slate-100">
+          <Link href={`/listings/${item.id}`} key={item.id} className="group relative shrink-0 w-[280px] sm:w-auto snap-center rounded-2xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow-md transition-all">
+            <div className="relative aspect-4/3 w-full overflow-hidden rounded-xl bg-slate-100">
               {item.primary_image_url ? (
                 <Image
                   src={getPublicImageUrl(item.primary_image_url, 'card')}

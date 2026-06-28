@@ -22,8 +22,6 @@ enum UserRole {
   @@schema("public")
 }
 
-
-
 enum PropertyType {
   house
   apartment
@@ -80,7 +78,6 @@ enum ShowingStatus {
 enum MediaUploadSource {
   company_photographer
   owner_upload
-  salesperson_mobile
 
   @@schema("public")
 }
@@ -118,7 +115,6 @@ enum LedgerEntryType {
   adjustment // admin correction with a note
   dispute_hold // funds frozen during a dispute
   dispute_release // frozen funds released
-  refund
 
   @@schema("public")
 }
@@ -150,8 +146,6 @@ enum AuditAction {
   dispute_resolved
   broker_tier_changed
   identity_verified
-  showing_unlock
-  waas_approval
 
   @@schema("public")
 }
@@ -160,10 +154,6 @@ enum AuditAction {
 enum PaymentChannel {
   bank_transfer
   cash // for manual/field payments tracked by admin
-  telebirr
-  cbe_birr
-  chapa
-  santimpay
 
   @@schema("public")
 }
@@ -201,8 +191,6 @@ enum LegalDocumentType {
   owner_authorization // owner authorises platform to act
   lease_agreement // signed rental contract
   title_deed
-  exclusivity_agreement
-  vehicle_transfer_auth
 
   @@schema("public")
 }
@@ -215,8 +203,6 @@ enum ListingSource {
   subcity_admin_sourced // subcity admin logged it (no broker involved)
   standard_broker_sourced // came via a standard broker
   premium_broker_sourced // came via a premium broker
-  salesperson_sourced
-  local_broker_sourced
 
   @@schema("public")
 }
@@ -260,12 +246,12 @@ model Profile {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
-  city_admin       CityAdminProfile?
-  subcity_admin    SubCityAdminProfile?
-  local_broker     LocalBrokerProfile?
-  owned_listings   Listing[]
-  showing_requests ShowingRequest[]
-  boost_requests   ListingBoostRecord[]
+  city_admin         CityAdminProfile?
+  subcity_admin      SubCityAdminProfile?
+  local_broker       LocalBrokerProfile?
+  owned_listings     Listing[]
+  showing_requests   ShowingRequest[]
+  boost_requests     ListingBoostRecord[]
   identity_documents IdentityVerification[]
 
   listing_transactions_executed ListingTransaction[]
@@ -273,6 +259,7 @@ model Profile {
   commission_settings_updated   CommissionSetting[]
   payout_requests               PayoutRequest[]          @relation("PayeePayouts")
   resolved_payouts              PayoutRequest[]          @relation("ResolvedPayouts")
+  user_favorites                UserFavorite[]
 
   @@index([deleted_at])
   @@map("profiles")
@@ -338,6 +325,10 @@ model SubCityAdminProfile {
   // SubCity routing — tenant WhatsApp/Telegram click-to-chat links
   // are dynamically routed to this phone number.
   subcity_phone_number String?
+
+  bank_account_name   String?
+  bank_account_number String?
+  bank_name           String?
 
   is_active Boolean @default(true)
 
@@ -561,6 +552,7 @@ model Listing {
   ownership_documents OwnershipVerification[]
   boost_records       ListingBoostRecord[]
   legal_documents     LegalDocument[]
+  user_favorites      UserFavorite[]
 
   // ==========================================================================
   // INDEXES
@@ -592,18 +584,18 @@ model PropertyMetadata {
   karta_id String?
   woreda   String?
 
-  bedrooms     Int     @default(0)
-  bathrooms    Int     @default(0)
+  bedrooms     Int      @default(0)
+  bathrooms    Int      @default(0)
   area_sqm     Decimal? @db.Decimal(10, 2)
-  floor_count  Int     @default(0)
-  is_furnished Boolean @default(false)
+  floor_count  Int      @default(0)
+  is_furnished Boolean  @default(false)
 
-  has_parking          Boolean @default(false)
-  has_generator        Boolean @default(false)
-  has_water_tank       Boolean @default(false)
-  has_elevator         Boolean @default(false)
-  has_security_guard   Boolean @default(false)
-  has_balcony_terrace  Boolean @default(false)
+  has_parking         Boolean @default(false)
+  has_generator       Boolean @default(false)
+  has_water_tank      Boolean @default(false)
+  has_elevator        Boolean @default(false)
+  has_security_guard  Boolean @default(false)
+  has_balcony_terrace Boolean @default(false)
 
   // Flexible utility flags, e.g. { "water": true, "electricity": true, "internet": false }
   utilities_status Json @default("{}")
@@ -712,13 +704,18 @@ model Lead {
 
   prospect_name    String
   prospect_contact String
+  prospect_email   String? // optional — collected when prospect provides it
   message          String @db.Text
+
+  // When true, the subcity admin may share the owner's direct phone number
+  // with the prospect after lead verification. Defaults to false (platform-mediated only).
+  allow_direct_call Boolean @default(false)
 
   // Optional linkage if the prospect is logged in
   authenticated_prospect_id String? @db.Uuid
 
   // Automated Tenancy Resolution stamp - Explicitly routed to SubCity Admin dashboard
-  assigned_subcity_admin_id String @db.Uuid
+  assigned_subcity_admin_id String              @db.Uuid
   assigned_subcity_admin    SubCityAdminProfile @relation(fields: [assigned_subcity_admin_id], references: [id], onDelete: Restrict, map: "fk_lead_assigned_subcity_admin")
 
   status      LeadStatus @default(new)
@@ -789,9 +786,9 @@ model ShowingRequest {
   lead_id String? @db.Uuid
   lead    Lead?   @relation(fields: [lead_id], references: [id], onDelete: SetNull, map: "fk_showing_lead")
 
-  listing_transaction  ListingTransaction? @relation(fields: [listing_transaction_id], references: [id])
+  listing_transaction    ListingTransaction? @relation(fields: [listing_transaction_id], references: [id])
   listing_transaction_id String?             @db.Uuid
-  dispute              Dispute?
+  dispute                Dispute?
 
   @@index([listing_id, status])
   @@index([assigned_subcity_admin_id, status])
@@ -801,16 +798,16 @@ model ShowingRequest {
 }
 
 model Dispute {
-  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  showing_request_id String @unique @db.Uuid
+  id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  showing_request_id String         @unique @db.Uuid
   showing_request    ShowingRequest @relation(fields: [showing_request_id], references: [id], onDelete: Restrict)
 
-  frozen_amount Decimal @db.Decimal(15, 2)
-  reason String @db.Text
-  status DisputeResolution @default(pending)
-  resolution_note String? @db.Text
+  frozen_amount   Decimal           @db.Decimal(15, 2)
+  reason          String            @db.Text
+  status          DisputeResolution @default(pending)
+  resolution_note String?           @db.Text
 
-  resolved_by_id String? @db.Uuid
+  resolved_by_id String?   @db.Uuid
   resolved_at    DateTime? @db.Timestamptz(6)
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
@@ -829,13 +826,13 @@ model Dispute {
 // re-running business logic.
 // Once status = paid_out, treat this record as immutable.
 model ListingTransaction {
-  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id     String   @unique @db.Uuid
-  listing        Listing  @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_listing")
-  closing_price  Decimal  @db.Decimal(15, 2)
-  closed_at      DateTime @db.Timestamptz(6)
-  executed_by_id String   @db.Uuid
-  executed_by    Profile  @relation(fields: [executed_by_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_executor")
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id     String        @unique @db.Uuid
+  listing        Listing       @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_listing")
+  closing_price  Decimal       @db.Decimal(15, 2)
+  closed_at      DateTime      @db.Timestamptz(6)
+  executed_by_id String        @db.Uuid
+  executed_by    Profile       @relation(fields: [executed_by_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_executor")
   listing_source ListingSource
 
   ledger_entries  TransactionLedgerEntry[]
@@ -982,6 +979,7 @@ model LeaseContract {
   legal_documents LegalDocument[]
 
   @@index([renewal_due_at, renewal_status])
+  @@index([listing_id, is_active])
   @@map("lease_contracts")
   @@schema("public")
 }
@@ -1073,6 +1071,19 @@ model InAppNotification {
   @@schema("public")
 }
 
+model PushSubscription {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id   String   @db.Uuid
+  endpoint     String   @unique
+  p256dh       String
+  auth         String
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([profile_id])
+  @@map("push_subscriptions")
+  @@schema("public")
+}
+
 // ============================================================================
 // LEGAL DOCUMENTS
 // ============================================================================
@@ -1082,14 +1093,14 @@ model InAppNotification {
 // At dispute time: recompute hash from stored file and compare.
 // If they differ, the file was replaced after signing — fraud evidence.
 model LegalDocument {
-  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  doc_type    LegalDocumentType
-  
-  listing_id String? @db.Uuid
-  listing Listing? @relation(fields: [listing_id], references: [id], onDelete: Cascade)
-  
-  lease_contract_id String? @db.Uuid
-  lease_contract LeaseContract? @relation(fields: [lease_contract_id], references: [id], onDelete: Cascade)
+  id       String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  doc_type LegalDocumentType
+
+  listing_id String?  @db.Uuid
+  listing    Listing? @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+
+  lease_contract_id String?        @db.Uuid
+  lease_contract    LeaseContract? @relation(fields: [lease_contract_id], references: [id], onDelete: Cascade)
 
   storage_url String // Supabase Storage object path
   file_hash   String? // SHA-256; nullable for legacy uploads; required for new ones
@@ -1117,12 +1128,12 @@ model LegalDocument {
 // ============================================================================
 
 model CommissionSetting {
-  id                          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_source              ListingSource @unique
-  broker_share_percentage        Decimal      @db.Decimal(5, 2)
-  subcity_admin_share_percentage Decimal      @db.Decimal(5, 2)
-  city_admin_share_percentage    Decimal      @db.Decimal(5, 2)
-  company_share_percentage       Decimal      @db.Decimal(5, 2)
+  id                             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_source                 ListingSource @unique
+  broker_share_percentage        Decimal       @db.Decimal(5, 2)
+  subcity_admin_share_percentage Decimal       @db.Decimal(5, 2)
+  city_admin_share_percentage    Decimal       @db.Decimal(5, 2)
+  company_share_percentage       Decimal       @db.Decimal(5, 2)
 
   updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
   updated_by_id String   @db.Uuid
@@ -1137,20 +1148,20 @@ model CommissionSetting {
 // ============================================================================
 
 model ListingBoostRecord {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id String @db.Uuid
-  listing Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade)
-  
-  requested_by_id String @db.Uuid
-  requested_by Profile @relation(fields: [requested_by_id], references: [id])
-  
-  amount Decimal? @db.Decimal(15, 2)
-  duration_days Int @default(7)
-  status PaymentStatus @default(pending)
-  
-  created_at DateTime @default(now()) @db.Timestamptz(6)
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+
+  requested_by_id String  @db.Uuid
+  requested_by    Profile @relation(fields: [requested_by_id], references: [id])
+
+  amount        Decimal?      @db.Decimal(15, 2)
+  duration_days Int           @default(7)
+  status        PaymentStatus @default(pending)
+
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
   expires_at DateTime? @db.Timestamptz(6)
-  
+
   @@index([listing_id])
   @@index([expires_at])
   @@index([status])
@@ -1176,5 +1187,45 @@ model SystemConfiguration {
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@map("system_configuration")
+  @@schema("public")
+}
+
+model SavedSearch {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id String   @db.Uuid
+  name       String
+  filters    Json     // serialized SearchFilters
+  last_notified_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([profile_id])
+  @@map("saved_searches")
+  @@schema("public")
+}
+
+// ============================================================================
+// USER FAVORITES (§4.8 — Lazy Auth favorites flow)
+// ============================================================================
+
+// One row per saved listing per tenant profile.
+// Cascade-deleted when either the Profile or the Listing is removed.
+// The sync event (§2.6.8.A): on sign-in, frontend bulk-inserts guest
+// localStorage favorites here then clears local cache.
+model UserFavorite {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  profile_id String   @db.Uuid
+  profile    Profile  @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+
+  listing_id String   @db.Uuid
+  listing    Listing  @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  // A profile may favourite a given listing only once.
+  @@unique([profile_id, listing_id])
+  @@index([profile_id])
+  @@index([listing_id])
+  @@map("user_favorites")
   @@schema("public")
 }

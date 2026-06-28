@@ -72,6 +72,19 @@ export function getAccountCreateLimit() {
   return _accountCreateLimit;
 }
 
+// Max 5 lead submissions per IP per hour.
+// Independent of the per-phone velocity check in submitLead (which is DB-level).
+// Together they enforce both IP-level and phone-level abuse prevention (§6.2).
+let _leadSubmitLimit: Ratelimit | null = null;
+export function getLeadSubmitLimit() {
+  const r = getRedis();
+  if (!r) return null;
+  if (!_leadSubmitLimit) {
+    _leadSubmitLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(5, '1 h'), analytics: true });
+  }
+  return _leadSubmitLimit;
+}
+
 export async function checkRateLimit(limit: Ratelimit | null, identifier: string | undefined = undefined) {
   if (!limit) return; // bypass if not configured
   

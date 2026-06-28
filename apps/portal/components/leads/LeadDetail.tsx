@@ -6,7 +6,7 @@ import { updateLeadStatus } from '@kiraylink/api';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { ArrowLeft, User, Phone, MapPin, Building2, CheckCircle, Clock, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, User, Phone, MapPin, Building2, CheckCircle, Clock, AlertTriangle, ShieldCheck, PhoneCall } from 'lucide-react';
 
 export function LeadDetail({ lead }: { lead: any }) {
   const [isPending, startTransition] = useTransition();
@@ -42,7 +42,14 @@ export function LeadDetail({ lead }: { lead: any }) {
           <Card className="bg-zinc-900 border-zinc-800 shadow-none">
             <CardHeader className="border-b border-zinc-800 pb-4">
               <div className="flex items-center justify-between">
-                <CardTitle className="text-lg font-medium text-zinc-100">Prospect Message</CardTitle>
+                <div className="flex items-center gap-3">
+                  <CardTitle className="text-lg font-medium text-zinc-100">Prospect Message</CardTitle>
+                  {lead.allow_direct_call && (
+                    <Badge variant="outline" className="bg-rose-500/10 text-rose-400 border-rose-500/20 text-xs gap-1 py-1">
+                      <PhoneCall className="h-3 w-3" /> Call Now Priority
+                    </Badge>
+                  )}
+                </div>
                 <Badge variant="outline" className="bg-zinc-950 border-zinc-800 text-zinc-400">
                   Received {new Date(lead.created_at).toLocaleString()}
                 </Badge>

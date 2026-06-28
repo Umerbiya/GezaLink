@@ -154,7 +154,8 @@ async function SearchResults({
 
   // ── Build Prisma where clause — fully typed ────────────────────────────────
   const whereClause: Prisma.ListingWhereInput = {
-    status: 'active',
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    status: { in: ['active', 'rented', 'sold'] as any[] },
     is_public: true,
     ...(subCity ? { sub_city: { name: { equals: subCity, mode: 'insensitive' } } } : {}),
     ...(tier ? { listing_tier: tier } : {}),

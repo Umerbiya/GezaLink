@@ -43,6 +43,8 @@ enum ListingStatus {
   draft
   active
   pending_verification
+  rented
+  sold
   expired
   closed
 
@@ -259,6 +261,7 @@ model Profile {
   commission_settings_updated   CommissionSetting[]
   payout_requests               PayoutRequest[]          @relation("PayeePayouts")
   resolved_payouts              PayoutRequest[]          @relation("ResolvedPayouts")
+  user_favorites                UserFavorite[]
 
   @@index([deleted_at])
   @@map("profiles")
@@ -460,6 +463,9 @@ model Listing {
   // Typically: activated_at + 30 days
   expires_at DateTime? @db.Timestamptz(6)
 
+  // Timestamp when a rented/sold listing fully closes and leaves public view
+  fomo_expires_at DateTime? @db.Timestamptz(6)
+
   // Updated when owner/broker actively renews the listing.
   // Cron: WHERE last_renewed_at < NOW() - INTERVAL '30 days' → demote
   //       WHERE last_renewed_at < NOW() - INTERVAL '60 days' → soft-delete
@@ -551,6 +557,7 @@ model Listing {
   ownership_documents OwnershipVerification[]
   boost_records       ListingBoostRecord[]
   legal_documents     LegalDocument[]
+  user_favorites      UserFavorite[]
 
   // ==========================================================================
   // INDEXES
@@ -702,7 +709,12 @@ model Lead {
 
   prospect_name    String
   prospect_contact String
+  prospect_email   String? // optional — collected when prospect provides it
   message          String @db.Text
+
+  // When true, the subcity admin may share the owner's direct phone number
+  // with the prospect after lead verification. Defaults to false (platform-mediated only).
+  allow_direct_call Boolean @default(false)
 
   // Optional linkage if the prospect is logged in
   authenticated_prospect_id String? @db.Uuid
@@ -1177,6 +1189,9 @@ model SystemConfiguration {
   /// Minimum Threshold Amount used to trigger the anti-leakage form block
   anti_leakage_threshold_etb Decimal @default(30000) @db.Decimal(15, 2)
 
+  /// Number of days a rented/sold listing remains visible (FOMO window) before auto-closing.
+  fomo_duration_days Int @default(5)
+
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@map("system_configuration")
@@ -1193,5 +1208,32 @@ model SavedSearch {
 
   @@index([profile_id])
   @@map("saved_searches")
+  @@schema("public")
+}
+
+// ============================================================================
+// USER FAVORITES (§4.8 — Lazy Auth favorites flow)
+// ============================================================================
+
+// One row per saved listing per tenant profile.
+// Cascade-deleted when either the Profile or the Listing is removed.
+// The sync event (§2.6.8.A): on sign-in, frontend bulk-inserts guest
+// localStorage favorites here then clears local cache.
+model UserFavorite {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  profile_id String   @db.Uuid
+  profile    Profile  @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+
+  listing_id String   @db.Uuid
+  listing    Listing  @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  // A profile may favourite a given listing only once.
+  @@unique([profile_id, listing_id])
+  @@index([profile_id])
+  @@index([listing_id])
+  @@map("user_favorites")
   @@schema("public")
 }
