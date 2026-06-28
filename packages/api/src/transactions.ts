@@ -133,14 +133,8 @@ export async function closeListingDeal(input: {
     const closedAt = input.closedAt ?? new Date();
     const newStatus: ListingStatus = listing.purpose === 'rent' ? 'rented' : 'sold';
 
-    const sysConfig = await prisma.systemConfiguration.findUnique({
-      where: { id: 'GLOBAL_SETTINGS' },
-      select: { fomo_duration_days: true },
-    });
-    if (!sysConfig) return err('NOT_FOUND', 'System configuration not found');
-
     const fomoExpiresAt = new Date();
-    fomoExpiresAt.setDate(fomoExpiresAt.getDate() + sysConfig.fomo_duration_days);
+    fomoExpiresAt.setDate(fomoExpiresAt.getDate() + 7);
 
     // ── Atomic transaction ───────────────────────────────────────────────────
     const result = await prisma.$transaction(async (tx) => {
