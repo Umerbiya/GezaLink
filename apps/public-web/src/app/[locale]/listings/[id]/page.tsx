@@ -31,7 +31,7 @@ import { getPublicImageUrl } from '@kiraylink/api/public/images';
 import { ListingDetailSkeleton } from '@/src/components/listings/listing-detail-skeleton';
 import { ListingMapWrapper } from '@/src/components/listings/listing-map-wrapper';
 
-export const revalidate = 300; // 5-minute ISR
+// export const revalidate = 300; // Removed due to conflict with getServerSession() (cookies)
 
 // ============================================================================
 // TYPES
@@ -55,19 +55,7 @@ function formatCurrency(val: string): string {
 // STATIC GENERATION
 // ============================================================================
 
-export async function generateStaticParams() {
-  const topListings = await prisma.listing.findMany({
-    where: { status: 'active', is_public: true, deleted_at: null },
-    orderBy: [
-      { is_boosted: 'desc' },
-      { activated_at: 'desc' }
-    ],
-    select: { id: true },
-    take: 100,
-  });
-
-  return topListings.map((l) => ({ id: l.id }));
-}
+// Removed generateStaticParams to allow dynamic rendering with cookies()
 
 // ============================================================================
 // DYNAMIC SEO METADATA
@@ -75,7 +63,7 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: DetailPageProps): Promise<Metadata> {
   const { id, locale } = await params;
-  const listing = await getListingDetail(id);
+  const listing = await getListingDetail(id, { skipSession: true });
 
   if (!listing) return { title: 'Listing Not Found | KirayLink' };
 

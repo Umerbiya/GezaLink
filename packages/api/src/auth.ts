@@ -40,6 +40,9 @@ export async function getServerSession() {
     } = await supabase.auth.getUser();
     return { data: { user }, error };
   } catch (error: any) {
+    if (error?.digest === 'DYNAMIC_SERVER_USAGE' || error?.message?.includes('DYNAMIC_SERVER_USAGE')) {
+      throw error;
+    }
     // Graceful fallback: missing env vars or network error → unauthenticated
     return { data: { user: null }, error };
   }

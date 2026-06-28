@@ -69,7 +69,7 @@ export interface SimilarListing {
 
 import { getServerSession } from '../auth';
 
-export async function getListingDetail(id: string): Promise<PublicListingDetail | null> {
+export async function getListingDetail(id: string, options?: { skipSession?: boolean }): Promise<PublicListingDetail | null> {
   const startTime = Date.now();
   
   if (!z.string().uuid().safeParse(id).success) {
@@ -78,7 +78,11 @@ export async function getListingDetail(id: string): Promise<PublicListingDetail 
 
   return Sentry.startSpan({ name: 'getListingDetail', op: 'function' }, async () => {
     try {
-      const { data: { user } } = await getServerSession();
+      let user = null;
+      if (!options?.skipSession) {
+        const sessionResult = await getServerSession();
+        user = sessionResult.data.user;
+      }
 
   const [listing, config, existingLead, existingShowing] = await Promise.all([
     prisma.listing.findUnique({
