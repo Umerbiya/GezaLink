@@ -1,6 +1,6 @@
 import { setRequestLocale } from 'next-intl/server';
 
-export default async function ApplyPage({ params }) {
+export default async function BrokersApplyPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
 
