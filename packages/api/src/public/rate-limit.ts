@@ -89,8 +89,18 @@ export async function checkRateLimit(limit: Ratelimit | null, identifier: string
   if (!limit) return; // bypass if not configured
   
   const id = identifier ?? await getIp();
-  const { success } = await limit.limit(id);
+  let success = true;
+  try {
+    const result = await limit.limit(id);
+    success = result.success;
+  } catch (error) {
+    console.warn('Rate limit check failed (infrastructure error), bypassing rate limiting:', error);
+    return; // fail open
+  }
+
   if (!success) {
-    throw new Error('Too many requests. Please try again later.');
+    const error = new Error('Too many requests. Please try again later.');
+    error.name = 'RateLimitError';
+    throw error;
   }
 }
