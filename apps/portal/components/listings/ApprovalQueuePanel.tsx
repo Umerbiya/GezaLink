@@ -126,13 +126,14 @@ function ApprovalCard({ listing, onRemove }: { listing: ListingListItem; onRemov
     startTransition(async () => {
       const res = await approveListing(listing.id);
       if (res?.error) {
-        const code = (res.error as any)?.code ?? res.error;
+        const errObj = res.error as any;
+        const code = errObj?.code ?? errObj;
         if (code === 'OWNERSHIP_NOT_VERIFIED') {
           setCardError('Tier 2 listing: ownership document must be verified before approving.');
         } else if (code === 'IDENTITY_NOT_VERIFIED') {
           setCardError('Tier 2 listing: owner identity must be verified before approving.');
         } else {
-          setCardError(typeof res.error === 'string' ? res.error : 'Approval failed — try again.');
+          setCardError(errObj?.message || (typeof errObj === 'string' ? errObj : 'Approval failed — try again.'));
         }
       } else {
         onRemove(listing.id);
@@ -146,7 +147,8 @@ function ApprovalCard({ listing, onRemove }: { listing: ListingListItem; onRemov
     startTransition(async () => {
       const res = await rejectListing(listing.id, reason);
       if (res?.error) {
-        setCardError(typeof res.error === 'string' ? res.error : 'Rejection failed — try again.');
+        const errObj = res.error as any;
+        setCardError(errObj?.message || (typeof errObj === 'string' ? errObj : 'Rejection failed — try again.'));
         setShowRejectDialog(false);
       } else {
         onRemove(listing.id);
