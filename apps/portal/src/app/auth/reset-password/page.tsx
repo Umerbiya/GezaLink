@@ -1,67 +1,490 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import {
+  Eye, EyeOff, Lock, Loader2, AlertCircle, CheckCircle2,
+  ShieldCheck, ArrowLeft, Check, X,
+} from 'lucide-react';
 import { createBrowserClient } from '@supabase/ssr';
 
-export default function ResetPasswordPage() {
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-  const [loading, setLoading] = useState(false);
-  const router = useRouter();
+// ── Password strength ────────────────────────────────────────────────────────
 
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+interface StrengthRule {
+  label: string;
+  test: (p: string) => boolean;
+}
+
+const RULES: StrengthRule[] = [
+  { label: 'At least 8 characters', test: (p) => p.length >= 8 },
+  { label: 'At least one uppercase letter', test: (p) => /[A-Z]/.test(p) },
+  { label: 'At least one number', test: (p) => /\d/.test(p) },
+  { label: 'At least one special character', test: (p) => /[^A-Za-z0-9]/.test(p) },
+];
+
+function getStrength(password: string): number {
+  return RULES.filter((r) => r.test(password)).length;
+}
+
+const STRENGTH_LABELS = ['', 'Weak', 'Fair', 'Good', 'Strong'];
+const STRENGTH_COLORS = [
+  '',
+  'hsl(0 80% 55%)',
+  'hsl(35 90% 55%)',
+  'hsl(50 90% 50%)',
+  'hsl(142 60% 50%)',
+];
+
+// ── Validation ───────────────────────────────────────────────────────────────
+
+interface FieldErrors {
+  password?: string;
+  confirm?: string;
+}
+
+function validate(password: string, confirm: string): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!password) {
+    errors.password = 'New password is required.';
+  } else if (password.length < 8) {
+    errors.password = 'Password must be at least 8 characters.';
+  }
+  if (!confirm) {
+    errors.confirm = 'Please confirm your new password.';
+  } else if (password !== confirm) {
+    errors.confirm = 'Passwords do not match.';
+  }
+  return errors;
+}
+
+// ── Sub-components ──────────────────────────────────────────────────────────
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p
+      role="alert"
+      className="mt-1.5 flex items-center gap-1.5 text-xs font-medium"
+      style={{ color: 'hsl(0 80% 65%)' }}
+    >
+      <AlertCircle className="size-3 shrink-0" aria-hidden />
+      {message}
+    </p>
   );
+}
 
-  const handleUpdate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
+function StrengthMeter({ password }: { password: string }) {
+  if (!password) return null;
+  const score = getStrength(password);
 
-    const { error: updateError } = await supabase.auth.updateUser({
-      password,
+  return (
+    <div className="mt-3 space-y-2">
+      {/* Bar */}
+      <div className="flex gap-1">
+        {[1, 2, 3, 4].map((i) => (
+          <div
+            key={i}
+            className="h-1 flex-1 rounded-full transition-all duration-300"
+            style={{
+              background: i <= score ? STRENGTH_COLORS[score] : 'hsl(0 0% 100% / 0.08)',
+            }}
+          />
+        ))}
+      </div>
+      {/* Label */}
+      <div className="flex items-center justify-between">
+        <span
+          className="text-xs font-medium transition-colors"
+          style={{ color: score > 0 ? STRENGTH_COLORS[score] : 'transparent' }}
+        >
+          {STRENGTH_LABELS[score]}
+        </span>
+      </div>
+      {/* Rules checklist */}
+      <ul className="space-y-1">
+        {RULES.map((rule) => {
+          const pass = rule.test(password);
+          return (
+            <li
+              key={rule.label}
+              className="flex items-center gap-1.5 text-xs transition-colors"
+              style={{ color: pass ? 'hsl(142 50% 55%)' : 'hsl(0 0% 100% / 0.35)' }}
+            >
+              {pass ? <Check className="size-3 shrink-0" /> : <X className="size-3 shrink-0" />}
+              {rule.label}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+// ── Page ─────────────────────────────────────────────────────────────────────
+
+type PageState = 'loading_session' | 'no_session' | 'form' | 'success';
+
+export default function ResetPasswordPage() {
+  const router = useRouter();
+  const [pageState, setPageState] = useState<PageState>('loading_session');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [serverError, setServerError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const supabaseRef = useRef<ReturnType<typeof createBrowserClient> | null>(null);
+
+  const getSupabase = useCallback(() => {
+    if (!supabaseRef.current) {
+      supabaseRef.current = createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      );
+    }
+    return supabaseRef.current;
+  }, []);
+
+  // On mount: check if Supabase has embedded an access token in the URL hash
+  // (the recovery flow sets #access_token=...&type=recovery)
+  useEffect(() => {
+    const supabase = getSupabase();
+
+    // Listen for AUTH_CHANGE — Supabase processes the hash and fires PASSWORD_RECOVERY
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event: string) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setPageState('form');
+      }
     });
 
-    if (updateError) {
-      setError(updateError.message);
-      setLoading(false);
-    } else {
-      setMessage('Password updated successfully! Redirecting...');
-      setTimeout(() => {
-        router.push('/auth/login');
-      }, 2000);
+    // Also check if we already have an active session from a previous PASSWORD_RECOVERY
+    supabase.auth.getSession().then(({ data }: { data: { session: unknown } }) => {
+      if (data.session) {
+        setPageState('form');
+      } else {
+        // Give Supabase a moment to parse the URL hash
+        setTimeout(() => {
+          supabase.auth.getSession().then(({ data: d }: { data: { session: unknown } }) => {
+            if (!d.session) setPageState('no_session');
+          });
+        }, 1500);
+      }
+    });
+
+    return () => { subscription.unsubscribe(); };
+  }, [getSupabase]);
+
+  const handleBlur = useCallback(
+    (field: 'password' | 'confirm') => {
+      setTouched((prev) => ({ ...prev, [field]: true }));
+      const errs = validate(password, confirm);
+      setFieldErrors((prev) => ({ ...prev, [field]: errs[field] }));
+    },
+    [password, confirm]
+  );
+
+  const handlePasswordChange = (v: string) => {
+    setPassword(v);
+    if (touched.password) {
+      const errs = validate(v, confirm);
+      setFieldErrors((prev) => ({ ...prev, password: errs.password }));
+    }
+    if (touched.confirm && confirm) {
+      const errs = validate(v, confirm);
+      setFieldErrors((prev) => ({ ...prev, confirm: errs.confirm }));
     }
   };
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-900 text-white">
-      <div className="max-w-md w-full p-8 bg-gray-800 rounded shadow-md">
-        <h2 className="text-2xl font-bold mb-6 text-center">Set New Password</h2>
-        {error && <div className="mb-4 text-red-500 text-sm">{error as any}</div>}
-        {message && <div className="mb-4 text-green-500 text-sm">{message}</div>}
-        <form onSubmit={handleUpdate} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-1">New Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white"
-              required
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded disabled:opacity-50"
-          >
-            {loading ? 'Updating...' : 'Update Password'}
-          </button>
-        </form>
+  const handleConfirmChange = (v: string) => {
+    setConfirm(v);
+    if (touched.confirm) {
+      const errs = validate(password, v);
+      setFieldErrors((prev) => ({ ...prev, confirm: errs.confirm }));
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setServerError('');
+    setTouched({ password: true, confirm: true });
+
+    const errs = validate(password, confirm);
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    const score = getStrength(password);
+    if (score < 2) {
+      setFieldErrors({ password: 'Please choose a stronger password.' });
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const supabase = getSupabase();
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+
+      if (updateError) {
+        setServerError(updateError.message);
+        setLoading(false);
+        return;
+      }
+
+      setPageState('success');
+    } catch {
+      setServerError('A network error occurred. Please try again.');
+      setLoading(false);
+    }
+  };
+
+  const hasPwErr = touched.password && !!fieldErrors.password;
+  const hasConfirmErr = touched.confirm && !!fieldErrors.confirm;
+
+  // ── Loading state ──
+  if (pageState === 'loading_session') {
+    return (
+      <div className="flex flex-col items-center justify-center gap-5 py-16 text-center">
+        <Loader2 className="size-8 animate-spin" style={{ color: 'hsl(258 60% 70%)' }} />
+        <div>
+          <p className="text-sm font-medium text-slate-300">Verifying your reset link…</p>
+          <p className="text-xs text-slate-500 mt-1">This will only take a moment.</p>
+        </div>
       </div>
+    );
+  }
+
+  // ── Invalid/expired link state ──
+  if (pageState === 'no_session') {
+    return (
+      <div className="text-center">
+        <div
+          className="mx-auto mb-6 flex size-16 items-center justify-center rounded-2xl border"
+          style={{
+            background: 'hsl(0 80% 50% / 0.08)',
+            borderColor: 'hsl(0 80% 55% / 0.25)',
+          }}
+        >
+          <AlertCircle className="size-8" style={{ color: 'hsl(0 70% 65%)' }} />
+        </div>
+        <h2 className="text-2xl font-bold text-slate-100 tracking-tight mb-3">Link expired</h2>
+        <p className="text-sm text-slate-400 leading-relaxed mb-8">
+          This password reset link is invalid or has expired. Reset links are valid for <strong className="text-slate-300">60 minutes</strong>. Please request a new one.
+        </p>
+        <Link href="/auth/forgot-password" className="auth-btn-primary flex items-center justify-center gap-2 w-full">
+          Request a new link
+        </Link>
+        <Link
+          href="/auth/login"
+          className="mt-4 flex items-center justify-center gap-2 text-sm transition-colors"
+          style={{ color: 'hsl(0 0% 100% / 0.3)' }}
+        >
+          <ArrowLeft className="size-3.5" aria-hidden />
+          Back to sign in
+        </Link>
+      </div>
+    );
+  }
+
+  // ── Success state ──
+  if (pageState === 'success') {
+    return (
+      <div className="text-center">
+        <div
+          className="mx-auto mb-6 flex size-16 items-center justify-center rounded-2xl border"
+          style={{
+            background: 'hsl(142 70% 45% / 0.1)',
+            borderColor: 'hsl(142 70% 45% / 0.25)',
+          }}
+        >
+          <CheckCircle2 className="size-8" style={{ color: 'hsl(142 60% 55%)' }} />
+        </div>
+        <h2 className="text-2xl font-bold text-slate-100 tracking-tight mb-3">Password updated!</h2>
+        <p className="text-sm text-slate-400 leading-relaxed mb-8">
+          Your password has been changed successfully. You can now sign in with your new password.
+        </p>
+        <button
+          type="button"
+          onClick={() => router.push('/auth/login')}
+          className="auth-btn-primary w-full"
+        >
+          <ShieldCheck className="size-4" aria-hidden />
+          Go to Sign In
+        </button>
+      </div>
+    );
+  }
+
+  // ── Form state ──
+  return (
+    <div>
+      {/* ── Header ── */}
+      <div className="mb-8">
+        <div className="flex lg:hidden items-center gap-2 mb-6">
+          <div
+            className="w-8 h-8 rounded-lg flex items-center justify-center"
+            style={{ background: 'linear-gradient(135deg, hsl(258 80% 60%), hsl(220 80% 55%))' }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="text-white">
+              <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="9,22 9,12 15,12 15,22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+          <span className="text-sm font-semibold text-slate-200">KirayLink Portal</span>
+        </div>
+
+        <div
+          className="mb-5 flex size-12 items-center justify-center rounded-xl border"
+          style={{
+            background: 'hsl(258 80% 55% / 0.1)',
+            borderColor: 'hsl(258 80% 60% / 0.2)',
+          }}
+        >
+          <Lock className="size-5" style={{ color: 'hsl(258 60% 70%)' }} />
+        </div>
+
+        <h2 className="text-2xl font-bold text-slate-100 tracking-tight">Set a new password</h2>
+        <p className="mt-1.5 text-sm text-slate-400">
+          Choose a strong password that you haven't used before.
+        </p>
+      </div>
+
+      {/* ── Server error ── */}
+      {serverError && (
+        <div
+          role="alert"
+          className="mb-5 flex items-start gap-3 rounded-xl border p-4 text-sm"
+          style={{
+            background: 'hsl(0 80% 50% / 0.08)',
+            borderColor: 'hsl(0 80% 55% / 0.25)',
+            color: 'hsl(0 70% 70%)',
+          }}
+        >
+          <AlertCircle className="size-4 mt-0.5 shrink-0" aria-hidden />
+          <span>{serverError}</span>
+        </div>
+      )}
+
+      {/* ── Form ── */}
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        {/* New password */}
+        <div>
+          <label htmlFor="reset-password" className="block mb-1.5 text-sm font-medium text-slate-300">
+            New password
+          </label>
+          <div className="relative">
+            <Lock
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4"
+              style={{ color: hasPwErr ? 'hsl(0 80% 65%)' : 'hsl(0 0% 100% / 0.3)' }}
+              aria-hidden
+            />
+            <input
+              id="reset-password"
+              name="password"
+              type={showPw ? 'text' : 'password'}
+              autoComplete="new-password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => handlePasswordChange(e.target.value)}
+              onBlur={() => handleBlur('password')}
+              aria-invalid={hasPwErr}
+              aria-describedby={hasPwErr ? 'reset-password-error' : undefined}
+              disabled={loading}
+              className="auth-input pl-9 pr-10"
+              style={
+                hasPwErr
+                  ? { borderColor: 'hsl(0 80% 55% / 0.6)', boxShadow: '0 0 0 3px hsl(0 80% 55% / 0.12)' }
+                  : undefined
+              }
+            />
+            <button
+              type="button"
+              aria-label={showPw ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPw((v) => !v)}
+              disabled={loading}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors disabled:pointer-events-none"
+            >
+              {showPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+          {hasPwErr && <FieldError message={fieldErrors.password} />}
+          <StrengthMeter password={password} />
+        </div>
+
+        {/* Confirm password */}
+        <div>
+          <label htmlFor="reset-confirm" className="block mb-1.5 text-sm font-medium text-slate-300">
+            Confirm new password
+          </label>
+          <div className="relative">
+            <Lock
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4"
+              style={{ color: hasConfirmErr ? 'hsl(0 80% 65%)' : 'hsl(0 0% 100% / 0.3)' }}
+              aria-hidden
+            />
+            <input
+              id="reset-confirm"
+              name="confirm"
+              type={showConfirm ? 'text' : 'password'}
+              autoComplete="new-password"
+              placeholder="••••••••"
+              value={confirm}
+              onChange={(e) => handleConfirmChange(e.target.value)}
+              onBlur={() => handleBlur('confirm')}
+              aria-invalid={hasConfirmErr}
+              aria-describedby={hasConfirmErr ? 'reset-confirm-error' : undefined}
+              disabled={loading}
+              className="auth-input pl-9 pr-10"
+              style={
+                hasConfirmErr
+                  ? { borderColor: 'hsl(0 80% 55% / 0.6)', boxShadow: '0 0 0 3px hsl(0 80% 55% / 0.12)' }
+                  : undefined
+              }
+            />
+            <button
+              type="button"
+              aria-label={showConfirm ? 'Hide password' : 'Show password'}
+              onClick={() => setShowConfirm((v) => !v)}
+              disabled={loading}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors disabled:pointer-events-none"
+            >
+              {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+          {hasConfirmErr && <FieldError message={fieldErrors.confirm} />}
+          {/* Match indicator */}
+          {confirm && !hasConfirmErr && password === confirm && (
+            <p
+              className="mt-1.5 flex items-center gap-1.5 text-xs font-medium"
+              style={{ color: 'hsl(142 50% 55%)' }}
+            >
+              <Check className="size-3" aria-hidden />
+              Passwords match
+            </p>
+          )}
+        </div>
+
+        <button
+          id="reset-submit"
+          type="submit"
+          disabled={loading}
+          className="auth-btn-primary"
+        >
+          {loading ? (
+            <>
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+              Updating password…
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="size-4" aria-hidden />
+              Update password
+            </>
+          )}
+        </button>
+      </form>
     </div>
   );
 }

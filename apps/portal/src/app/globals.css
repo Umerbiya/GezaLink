@@ -152,3 +152,125 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
 }
+
+/* ── Auth form utilities ──────────────────────────────────────────────────── */
+/* Used exclusively by the auth pages (login, forgot-password, reset-password) */
+
+.auth-input {
+  display: block;
+  width: 100%;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid hsl(0 0% 100% / 0.1);
+  background: hsl(0 0% 100% / 0.05);
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-right: 0.75rem;
+  font-size: 0.875rem;
+  color: hsl(214 32% 91%);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.auth-input::placeholder {
+  color: hsl(0 0% 100% / 0.25);
+}
+
+.auth-input:hover:not(:disabled) {
+  border-color: hsl(0 0% 100% / 0.18);
+  background: hsl(0 0% 100% / 0.07);
+}
+
+.auth-input:focus {
+  border-color: hsl(258 70% 60% / 0.7);
+  box-shadow: 0 0 0 3px hsl(258 70% 60% / 0.15);
+  background: hsl(0 0% 100% / 0.07);
+}
+
+.auth-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.auth-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  border: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s, box-shadow 0.15s;
+  background: linear-gradient(135deg, hsl(258 80% 58%), hsl(220 80% 52%));
+  box-shadow: 0 4px 20px hsl(258 80% 50% / 0.3), 0 1px 3px hsl(0 0% 0% / 0.3);
+}
+
+.auth-btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 28px hsl(258 80% 50% / 0.4), 0 2px 6px hsl(0 0% 0% / 0.25);
+}
+
+.auth-btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.auth-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.auth-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid hsl(0 0% 100% / 0.12);
+  background: hsl(0 0% 100% / 0.05);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: hsl(214 32% 80%);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.auth-btn-secondary:hover:not(:disabled) {
+  background: hsl(0 0% 100% / 0.09);
+  border-color: hsl(0 0% 100% / 0.18);
+}
+
+.auth-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.auth-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.5rem;
+  padding: 0 1rem;
+  border-radius: 0.75rem;
+  border: none;
+  background: transparent;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: hsl(0 0% 100% / 0.35);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+  text-decoration: none;
+}
+
+.auth-btn-ghost:hover {
+  color: hsl(214 32% 80%);
+  background: hsl(0 0% 100% / 0.05);
+}
