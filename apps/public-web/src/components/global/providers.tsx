@@ -1,7 +1,7 @@
 'use client';
 
 import posthog from 'posthog-js';
-import { Analytics } from '@vercel/analytics/react';
+
 import { useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { usePostHog, PostHogProvider } from 'posthog-js/react';
@@ -37,7 +37,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <PostHogProvider client={posthog}>
       <PostHogPageView />
       {children}
-      <Analytics />
     </PostHogProvider>
   );
 }
