@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
-const supabaseRef = process.env.SUPABASE_PROJECT_REF ?? 'MISSING_SUPABASE_PROJECT_REF';
+// Derive the project ref from the URL that IS always set in .env.
+// NEXT_PUBLIC_SUPABASE_URL is e.g. "https://axsprpztosatvolqnyvm.supabase.co"
+// We just need the subdomain portion before ".supabase.co".
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+const supabaseRef =
+  supabaseUrl.match(/https?:\/\/([^.]+)\.supabase\.co/)?.[1] ??
+  process.env.SUPABASE_PROJECT_REF ??
+  '';
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@kiraylink/api'],

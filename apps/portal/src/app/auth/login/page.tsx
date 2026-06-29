@@ -108,10 +108,13 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        // Map common Supabase error messages to friendlier copy
         const raw: string = data.error ?? 'Sign in failed. Please try again.';
-        if (raw.toLowerCase().includes('invalid login')) {
+
+        if (res.status === 401 || raw.toLowerCase().includes('invalid login')) {
           setServerError('Incorrect email or password. Please check your credentials and try again.');
+        } else if (res.status === 403) {
+          // Profile not found or wrong role — show the exact message from the server
+          setServerError(raw);
         } else if (res.status === 429) {
           setServerError('Too many sign-in attempts. Please wait a few minutes and try again.');
         } else {
@@ -121,8 +124,10 @@ export default function LoginPage() {
         return;
       }
 
-      // Hard redirect — forces middleware to pick up the new session cookie
-      window.location.href = '/dashboard?t=' + Date.now();
+      // Success — hard redirect so the middleware picks up the new session cookies.
+      // Use replace() so the back-button doesn't return to the login page.
+      window.location.replace('/dashboard');
+
     } catch {
       setServerError('A network error occurred. Please check your connection and try again.');
       setLoading(false);
