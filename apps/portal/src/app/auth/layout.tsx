@@ -74,8 +74,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <span className="text-xs font-medium text-slate-500 ml-1 mt-0.5">Portal</span>
           </div>
 
-          {/* Hero content */}
-          <div className="max-w-sm">
+          {/* Hero content — centred both axes */}
+          <div className="flex flex-col items-center text-center">
             <div className="mb-6">
               <span
                 className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border"
@@ -103,12 +103,12 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
               with precision.
             </h1>
 
-            <p className="text-slate-400 text-sm leading-relaxed">
+            <p className="text-slate-400 text-sm leading-relaxed max-w-xs">
               Full-stack administration for listings, leases, brokers, and compliance — built for KirayLink operations teams.
             </p>
 
             {/* Stats */}
-            <div className="mt-8 grid grid-cols-3 gap-4">
+            <div className="mt-8 grid grid-cols-3 gap-4 w-full max-w-sm">
               {[
                 { label: 'Active Listings', value: '2.4K+' },
                 { label: 'Verified Brokers', value: '380+' },
@@ -130,10 +130,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </div>
 
           {/* Footer */}
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-slate-600 text-center">
             © {new Date().getFullYear()} KirayLink. Restricted access — authorised personnel only.
           </p>
         </div>
+
       </div>
 
       {/* ── Right auth panel ─────────────────────────────────────────── */}
