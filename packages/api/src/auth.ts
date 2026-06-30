@@ -47,3 +47,12 @@ export async function getServerSession() {
     return { data: { user: null }, error };
   }
 }
+
+export async function signOut() {
+  try {
+    const supabase = await createClient();
+    await supabase.auth.signOut();
+  } catch (error) {
+    console.error('Failed to sign out:', error);
+  }
+}

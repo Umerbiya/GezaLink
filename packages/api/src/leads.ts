@@ -230,3 +230,37 @@ export async function getSystemConfig() {
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }
+
+export async function updateSystemConfig(input: {
+  anti_leakage_threshold_etb: string;
+  company_commission_percentage: string;
+}) {
+  try {
+    const { data: actor } = await getMyProfile();
+    if (!actor || actor.role !== 'super_admin') {
+      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    }
+
+    const updated = await prisma.systemConfiguration.update({
+      where: { id: 'GLOBAL_SETTINGS' },
+      data: {
+        anti_leakage_threshold_etb: input.anti_leakage_threshold_etb,
+        company_commission_percentage: input.company_commission_percentage,
+      }
+    });
+
+    revalidatePath('/dashboard/system-config');
+    
+    return {
+      data: {
+        ...updated,
+        company_commission_percentage: updated.company_commission_percentage.toString(),
+        anti_leakage_threshold_etb: updated.anti_leakage_threshold_etb.toString()
+      },
+      error: null
+    };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}

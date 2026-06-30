@@ -16,6 +16,9 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { useRouter } from 'next/navigation';
+import { createBrowserClient } from '@supabase/ssr';
+import Link from 'next/link';
 
 type InAppNotification = {
   id: string;
@@ -33,6 +36,17 @@ interface TopBarProps {
 }
 
 export function TopBar({ recipientId, initialNotifications }: TopBarProps) {
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    const supabase = createBrowserClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
+    await supabase.auth.signOut();
+    router.push('/auth/login');
+  };
+
   return (
     <header className="h-16 flex-shrink-0 bg-zinc-950/80 backdrop-blur-md border-b border-zinc-800 flex items-center justify-between px-4 sm:px-6 z-10">
       <div className="flex items-center flex-1 gap-4">
@@ -76,16 +90,16 @@ export function TopBar({ recipientId, initialNotifications }: TopBarProps) {
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="bg-zinc-800" />
-              <DropdownMenuItem className="text-zinc-300 focus:bg-zinc-900 focus:text-zinc-100 cursor-pointer">
+              <DropdownMenuItem onClick={() => router.push('/dashboard/settings/profile')} className="text-zinc-300 focus:bg-zinc-900 focus:text-zinc-100 cursor-pointer">
                 <User className="mr-2 h-4 w-4" />
                 <span>Profile</span>
               </DropdownMenuItem>
-              <DropdownMenuItem className="text-zinc-300 focus:bg-zinc-900 focus:text-zinc-100 cursor-pointer">
+              <DropdownMenuItem onClick={() => router.push('/dashboard/settings')} className="text-zinc-300 focus:bg-zinc-900 focus:text-zinc-100 cursor-pointer">
                 Settings
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator className="bg-zinc-800" />
-            <DropdownMenuItem className="text-red-400 focus:bg-red-500/10 focus:text-red-400 cursor-pointer">
+            <DropdownMenuItem onClick={handleLogout} className="text-red-400 focus:bg-red-500/10 focus:text-red-400 cursor-pointer">
               Log out
             </DropdownMenuItem>
           </DropdownMenuContent>

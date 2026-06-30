@@ -2,7 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { createBrowserClient } from '@supabase/ssr';
 import { 
   LayoutDashboard, 
   Users, 
@@ -29,6 +30,16 @@ export interface SidebarProps {
 
 export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    const supabase = createBrowserClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
+    await supabase.auth.signOut();
+    router.push('/auth/login');
+  };
 
   const navSections = [
     {
@@ -140,7 +151,10 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
               {role.replace(/_/g, ' ')}
             </span>
           </div>
-          <LogOut className="h-4 w-4 text-zinc-600 hover:text-zinc-400 cursor-pointer shrink-0" />
+          <LogOut 
+            onClick={handleLogout} 
+            className="h-4 w-4 text-zinc-600 hover:text-zinc-400 cursor-pointer shrink-0" 
+          />
         </div>
       </div>
     </aside>
