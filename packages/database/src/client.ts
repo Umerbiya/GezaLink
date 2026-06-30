@@ -47,12 +47,11 @@ const prismaClientSingleton = () => {
   }
   ensurePoolerUrl();
 
-  const isCron = process.env.IS_CRON_JOB === 'true';
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    min: isCron ? 1 : 2,
-    max: isCron ? 2 : 5,
-    idleTimeoutMillis: 30000,
+    min: 0,
+    max: 1,
+    idleTimeoutMillis: 0,          // release immediately — critical for pgbouncer txn mode
     connectionTimeoutMillis: 10000,
     allowExitOnIdle: true,
   });
