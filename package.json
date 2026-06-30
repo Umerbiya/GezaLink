@@ -18,6 +18,10 @@
     "db:studio": "pnpm --filter @kiraylink/database db:studio",
     "clean": "turbo run clean && rm -rf node_modules .turbo"
   },
+  "engines": {
+    "node": ">=20.9.0",
+    "pnpm": ">=9"
+  },
   "devDependencies": {
     "@types/node": "20",
     "turbo": "^2.5.0",

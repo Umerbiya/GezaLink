@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextRequest, NextResponse } from 'next/server';
 import { enforceRatelimit } from '@kiraylink/api';
+import { prisma } from '@kiraylink/database';
 
 const PORTAL_ROLES = new Set(['super_admin', 'city_admin', 'subcity_admin']);
 
@@ -54,11 +55,10 @@ export async function POST(request: NextRequest) {
     // This prevents a silent redirect loop:
     //   login succeeds → /dashboard → middleware/layout can't find profile → back to /auth/login
     // By catching it here we can show a clear, actionable error message.
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', authData.user.id)
-      .single();
+    const profile = await prisma.profile.findUnique({
+      where: { id: authData.user.id },
+      select: { role: true },
+    });
 
     if (!profile) {
       return NextResponse.json(
