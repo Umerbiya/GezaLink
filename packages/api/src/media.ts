@@ -19,12 +19,14 @@ export async function getListingMedia(listingId: string) {
   try {
     const media = await prisma.listingMedia.findMany({
       where: { listing_id: listingId },
-      orderBy: [{ is_primary: 'desc' }, { created_at: 'asc' }],
+      orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }],
       select: {
         id: true,
+        storage_url: true,
         watermarked_url: true,
         is_primary: true,
         watermark_status: true,
+        sort_order: true,
       }
     });
     return { data: media, error: null };
@@ -107,11 +109,75 @@ export async function confirmMediaUpload(listingId: string, storagePath: string)
         upload_source: uploadSource,
         uploaded_by_id: actor.id,
         is_primary: existingMediaCount === 0,
+        sort_order: existingMediaCount,
       }
     });
 
     revalidatePath(`/dashboard/listings/${listingId}/media`);
     return { data: media, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// Best-effort cleanup for a file that was uploaded to storage but never confirmed
+// (e.g. confirmMediaUpload failed after the browser's PUT succeeded). Safe to call
+// even if the object was never actually written — storage.remove() no-ops on misses.
+export async function deleteOrphanedUpload(listingId: string, storagePath: string) {
+  try {
+    const actor = await ensureListingActor();
+
+    const listing = await prisma.listing.findUnique({ where: { id: listingId } });
+    if (!listing) throw new Error('Listing not found');
+
+    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
+      throw new Error('Not authorized');
+    }
+
+    // Only allow cleanup of paths scoped to this listing to prevent cross-listing deletes
+    if (!storagePath.startsWith(`listings/${listingId}/`)) {
+      throw new Error('Invalid storage path');
+    }
+
+    const supabase = getAdminSupabase();
+    await supabase.storage.from('media').remove([storagePath]);
+
+    return { data: { success: true }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+export async function reorderMedia(listingId: string, orderedMediaIds: string[]) {
+  try {
+    const actor = await ensureListingActor();
+
+    const listing = await prisma.listing.findUnique({ where: { id: listingId } });
+    if (!listing) throw new Error('Listing not found');
+
+    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
+      throw new Error('Not authorized');
+    }
+
+    const existing = await prisma.listingMedia.findMany({
+      where: { listing_id: listingId },
+      select: { id: true },
+    });
+    const existingIds = new Set(existing.map((m) => m.id));
+    if (orderedMediaIds.length !== existingIds.size || orderedMediaIds.some((id) => !existingIds.has(id))) {
+      throw new Error('Media list does not match listing');
+    }
+
+    await prisma.$transaction(
+      orderedMediaIds.map((id, index) =>
+        prisma.listingMedia.update({ where: { id }, data: { sort_order: index } })
+      )
+    );
+
+    revalidatePath(`/dashboard/listings/${listingId}/media`);
+    return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

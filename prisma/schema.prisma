@@ -687,6 +687,7 @@ model ListingMedia {
   watermarked_url  String? // populated by the watermark background job
   upload_source    MediaUploadSource
   is_primary       Boolean           @default(false)
+  sort_order       Int               @default(0)
 
   // FK to profiles.id — salesperson or admin; enforced via SQL
   uploaded_by_id String @db.Uuid
@@ -694,6 +695,7 @@ model ListingMedia {
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([listing_id])
+  @@index([listing_id, sort_order])
   @@map("listing_media")
   @@schema("public")
 }

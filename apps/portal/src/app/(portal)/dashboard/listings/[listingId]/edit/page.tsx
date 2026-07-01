@@ -1,4 +1,4 @@
-import { getListing, getMyProfile } from '@kiraylink/api';
+import { getListing, getListingMedia, getMyProfile } from '@kiraylink/api';
 import { prisma } from '@kiraylink/database';
 import { ListingForm } from '@/components/listings/ListingForm';
 import { notFound, redirect } from 'next/navigation';
@@ -14,9 +14,10 @@ export async function generateMetadata({ params }: PageProps) {
 
 export default async function EditListingPage({ params }: PageProps) {
   const { listingId } = await params;
-  const [{ data: actor }, { data: listing, error }] = await Promise.all([
+  const [{ data: actor }, { data: listing, error }, { data: media }] = await Promise.all([
     getMyProfile(),
     getListing(listingId),
+    getListingMedia(listingId),
   ]);
 
   if (!actor) redirect('/auth/login');
@@ -76,6 +77,7 @@ export default async function EditListingPage({ params }: PageProps) {
         mode="edit"
         listingId={listingId}
         initialData={initialData as any}
+        initialMedia={(media ?? []) as any}
         subCities={subCities}
         brokers={brokers}
         actorRole={actor.role}

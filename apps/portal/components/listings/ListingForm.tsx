@@ -4,6 +4,7 @@ import React, { useState, useTransition, useCallback, useRef, useEffect } from '
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { TiptapEditor } from './TiptapEditor';
+import { MediaUploader, type MediaItem } from './MediaUploader';
 import {
   createListing, updateListing, submitListingForReview,
   type CreateListingInput,
@@ -22,7 +23,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import {
   ChevronRight, ChevronLeft, Loader2, MapPin,
-  Building2, Info, Tag, Send, CheckCircle2, AlertTriangle,
+  Building2, Info, Tag, Send, CheckCircle2, AlertTriangle, Images,
 } from 'lucide-react';
 
 const ListingMapPicker = dynamic(() => import('./ListingMapPicker'), {
@@ -41,6 +42,7 @@ const STEPS = [
   { label: 'Core Details', icon: Building2 },
   { label: 'Property Info', icon: Info },
   { label: 'Location', icon: MapPin },
+  { label: 'Photos', icon: Images },
   { label: 'Attribution', icon: Tag },
   { label: 'Review', icon: Send },
 ] as const;
@@ -240,7 +242,28 @@ function Step3({ form, set }: {
   );
 }
 
-function Step4({ form, set, brokers, actorRole, savedId }: { 
+function StepPhotos({ listingId, media, setMedia, onSaveDraft, saving }: {
+  listingId?: string;
+  media: MediaItem[];
+  setMedia: (m: MediaItem[]) => void;
+  onSaveDraft: () => void;
+  saving: boolean;
+}) {
+  if (!listingId) {
+    return (
+      <div className="p-6 border border-zinc-800 rounded-lg bg-zinc-900/50 text-center space-y-3">
+        <p className="text-sm text-amber-400">Save this listing as a draft first to enable photo uploads.</p>
+        <Button onClick={onSaveDraft} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+          {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+          {saving ? 'Saving…' : 'Save Draft'}
+        </Button>
+      </div>
+    );
+  }
+  return <MediaUploader listingId={listingId} media={media} onMediaChange={setMedia} />;
+}
+
+function Step4({ form, set, brokers, actorRole, savedId }: {
   form: Partial<CreateListingInput>, 
   set: (k: keyof CreateListingInput, v: any) => void, 
   brokers: Broker[], 
@@ -349,6 +372,7 @@ interface ListingFormProps {
   mode: 'create' | 'edit';
   listingId?: string;
   initialData?: Partial<CreateListingInput>;
+  initialMedia?: MediaItem[];
   subCities: SubCity[];
   brokers: Broker[];
   actorRole: string;
@@ -356,7 +380,7 @@ interface ListingFormProps {
 }
 
 export function ListingForm({
-  mode, listingId, initialData, subCities, brokers, actorRole, assignedSubCityId
+  mode, listingId, initialData, initialMedia, subCities, brokers, actorRole, assignedSubCityId
 }: ListingFormProps) {
   const router = useRouter();
   const [step, setStep] = useState(0);
@@ -364,6 +388,7 @@ export function ListingForm({
 
     ...(actorRole === 'subcity_admin' && assignedSubCityId ? { sub_city_id: assignedSubCityId } : {}),
   });
+  const [media, setMedia] = useState<MediaItem[]>(initialMedia ?? []);
   const [saving, startSave] = useTransition();
   const [submitting, startSubmit] = useTransition();
   const [savedId, setSavedId] = useState<string | undefined>(listingId);
@@ -385,7 +410,7 @@ export function ListingForm({
     if (step === 0) {
       return (form.title?.length ?? 0) >= 10 && form.price && form.property_type && form.purpose && form.sub_city_id;
     }
-    if (step === 3) return !!form.listing_source;
+    if (step === 4) return !!form.listing_source;
     return true;
   };
 
@@ -396,7 +421,7 @@ export function ListingForm({
         ? await updateListing(savedId, form as any)
         : await createListing(form as CreateListingInput);
       if (res.error) {
-        setError(res.error as any);
+        setError(res.error.message);
       } else {
         if (!savedId && res.data) setSavedId(res.data.id);
         setSaved(true);
@@ -416,7 +441,7 @@ export function ListingForm({
       if ((res as any).complianceBlocked) {
         setComplianceBlock(true);
       } else if (res.error) {
-        setError(res.error as any);
+        setError(res.error.message);
       } else {
         setSubmitSuccess(true);
         setTimeout(() => router.push('/dashboard/listings'), 1500);
@@ -438,6 +463,7 @@ export function ListingForm({
     <Step1 key="s1" form={form} set={set} subCities={subCities} actorRole={actorRole} assignedSubCityId={assignedSubCityId} />,
     <Step2 key="s2" form={form} set={set} toggle={toggle} />,
     <Step3 key="s3" form={form} set={set} />,
+    <StepPhotos key="s-photos" listingId={savedId} media={media} setMedia={setMedia} onSaveDraft={handleSaveDraft} saving={saving} />,
     <Step4 key="s4" form={form} set={set} brokers={brokers} actorRole={actorRole} savedId={savedId} />,
     <Step5 key="s5" form={form} />,
   ];
@@ -450,7 +476,7 @@ export function ListingForm({
           {mode === 'create' ? 'Create New Listing' : 'Edit Listing'}
         </h1>
         <p className="text-sm text-zinc-400">
-          {mode === 'create' ? 'Complete all 4 steps then submit for review.' : 'Update listing details and save.'}
+          {mode === 'create' ? `Complete all ${STEPS.length} steps then submit for review.` : 'Update listing details and save.'}
         </p>
       </div>
 
@@ -501,7 +527,7 @@ export function ListingForm({
           {stepContent[step]}
           {error && (
             <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-md text-sm text-red-400">
-              {error as any}
+              {error}
             </div>
           )}
         </CardContent>

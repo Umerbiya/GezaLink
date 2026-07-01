@@ -1,6 +1,6 @@
 import { getListing, getListingMedia, getMyProfile } from '@kiraylink/api';
 import { notFound, redirect } from 'next/navigation';
-import { MediaUploader } from '@/components/listings/MediaUploader';
+import { MediaManager } from '@/components/listings/MediaManager';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
@@ -47,7 +47,7 @@ export default async function ListingMediaPage({ params }: PageProps) {
       </div>
 
       <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-6">
-        <MediaUploader listingId={listingId} initialMedia={media as any} />
+        <MediaManager listingId={listingId} initialMedia={media as any} />
       </div>
     </div>
   );
