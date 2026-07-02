@@ -38,12 +38,16 @@ const ListingMapPicker = dynamic(() => import('./ListingMapPicker'), {
 interface SubCity { id: string; name: string; city: { name: string } }
 interface Broker { id: string; profile: { full_name: string } }
 
+// NOTE: Attribution must precede Photos. `listing_source` (collected in the
+// Attribution step) is a required, defaultless column on Listing, so a draft
+// cannot be persisted — and therefore photo uploads cannot be unlocked —
+// until it is set.
 const STEPS = [
   { label: 'Core Details', icon: Building2 },
   { label: 'Property Info', icon: Info },
   { label: 'Location', icon: MapPin },
-  { label: 'Photos', icon: Images },
   { label: 'Attribution', icon: Tag },
+  { label: 'Photos', icon: Images },
   { label: 'Review', icon: Send },
 ] as const;
 
@@ -405,17 +409,33 @@ export function ListingForm({
     setForm(f => ({ ...f, [k]: !f[k] }));
   }, []);
 
-  // Step 1 validation
+  // Step validation
   const canProceed = () => {
     if (step === 0) {
       return (form.title?.length ?? 0) >= 10 && form.price && form.property_type && form.purpose && form.sub_city_id;
     }
-    if (step === 4) return !!form.listing_source;
+    // Attribution step (index 3) — listing_source is required before it can be persisted
+    if (step === 3) return !!form.listing_source;
     return true;
   };
 
+  // The initial `createListing` writes every non-nullable Listing column
+  // (title, price, property_type, purpose, sub_city_id, listing_source). A draft
+  // cannot be created until all of them exist — otherwise Prisma throws and the
+  // save surfaces as a generic "unexpected error". Once a draft exists, partial
+  // `updateListing` calls are safe.
+  const priceNum = Number(form.price);
+  const hasRequiredForDraft =
+    (form.title?.length ?? 0) >= 10 &&
+    !!form.price && !Number.isNaN(priceNum) && priceNum > 0 &&
+    !!form.property_type && !!form.purpose && !!form.sub_city_id && !!form.listing_source;
+
   const handleSaveDraft = () => {
     setError(null);
+    if (!savedId && !hasRequiredForDraft) {
+      setError('Complete the Core Details and Attribution steps before saving a draft.');
+      return;
+    }
     startSave(async () => {
       const res = savedId
         ? await updateListing(savedId, form as any)
@@ -449,22 +469,25 @@ export function ListingForm({
     });
   };
 
-  // Auto-save draft every 30 seconds
+  // Auto-save draft every 30 seconds — only once a save can actually succeed
+  // (a draft already exists, or all required fields are present). This prevents
+  // the autosave from calling createListing with a missing listing_source.
   useEffect(() => {
-    if (step > 0 && !submitting && !submitSuccess) {
+    if (step > 0 && !submitting && !submitSuccess && (savedId || hasRequiredForDraft)) {
       const timer = setTimeout(() => {
         handleSaveDraft();
       }, 30000);
       return () => clearTimeout(timer);
     }
-  }, [form, step, submitting, submitSuccess]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form, step, submitting, submitSuccess, savedId, hasRequiredForDraft]);
 
   const stepContent = [
     <Step1 key="s1" form={form} set={set} subCities={subCities} actorRole={actorRole} assignedSubCityId={assignedSubCityId} />,
     <Step2 key="s2" form={form} set={set} toggle={toggle} />,
     <Step3 key="s3" form={form} set={set} />,
-    <StepPhotos key="s-photos" listingId={savedId} media={media} setMedia={setMedia} onSaveDraft={handleSaveDraft} saving={saving} />,
     <Step4 key="s4" form={form} set={set} brokers={brokers} actorRole={actorRole} savedId={savedId} />,
+    <StepPhotos key="s-photos" listingId={savedId} media={media} setMedia={setMedia} onSaveDraft={handleSaveDraft} saving={saving} />,
     <Step5 key="s5" form={form} />,
   ];
 

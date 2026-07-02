@@ -51,8 +51,8 @@ export async function submitPublicListing(payload: PublicListingPayload) {
           title: data.title,
           description: data.description,
           price: data.price,
-          property_type: 'house',       // Default; form will pass this in Phase 5
-          purpose: 'sale',              // Default; form will pass this in Phase 5
+          property_type: data.propertyType,
+          purpose: data.purpose,
           sub_city_id: subCity.id,
           owner_id: owner.id,
           listing_source: 'owner_self_listed',
@@ -65,22 +65,22 @@ export async function submitPublicListing(payload: PublicListingPayload) {
           id: listing.id,
           karta_id: data.kartaId,
           woreda: data.woreda,
-          floor_count: data.floorCount || 0,
-          is_furnished: data.isFurnished || false,
-          // Assuming default unmapped specifics as per prompt requirements
+          bedrooms: data.bedrooms ?? 0,
+          bathrooms: data.bathrooms ?? 0,
+          floor_count: data.floorCount ?? 0,
+          is_furnished: data.isFurnished ?? false,
         },
       });
 
-      // 4. Attach Media
+      // 4. Attach Media — storage_url holds the Supabase Storage object path.
+      // watermark_status defaults to `pending` so the watermark pipeline picks it up.
       if (data.mediaUrls.length > 0) {
-        const mediaRecords = data.mediaUrls.map((url, idx) => ({
+        const mediaRecords = data.mediaUrls.map((storagePath, idx) => ({
           listing_id: listing.id,
-          storage_url: url,
+          storage_url: storagePath,
           is_primary: idx === 0,
           upload_source: 'owner_upload' as MediaUploadSource,
           uploaded_by_id: owner.id,
-          created_at: new Date(),
-          updated_at: new Date(),
         }));
         await tx.listingMedia.createMany({
           data: mediaRecords,
@@ -112,21 +112,4 @@ export async function submitPublicListing(payload: PublicListingPayload) {
       message: error.message || 'An unexpected error occurred during submission.',
     };
   }
-}
-
-// ============================================================================
-// MOCK PRESIGNED URL GENERATION FOR MEDIA UPLOAD
-// ============================================================================
-
-export async function generatePresignedUrl(filename: string, contentType: string) {
-  // In production, this would use @aws-sdk/client-s3 to generate a PutObject command
-  // For now, we mock the pre-signed URL response to simulate direct-to-S3 uploads
-  const mockKey = `uploads/${crypto.randomUUID()}-${filename.replace(/\s+/g, '-')}`;
-  
-  // Return a mock URL that the client will "upload" to
-  return {
-    success: true,
-    uploadUrl: `https://mock-s3-bucket.kiraylink.com/${mockKey}?signature=mock`,
-    publicUrl: `https://cdn.kiraylink.com/${mockKey}`,
-  };
 }

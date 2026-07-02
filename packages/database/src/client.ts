@@ -47,11 +47,22 @@ const prismaClientSingleton = () => {
   }
   ensurePoolerUrl();
 
+  // In serverless production, many function instances each run this process, so
+  // every instance must hold at most one pooled connection and release it
+  // immediately (pgBouncer transaction mode) to avoid exhausting the pool.
+  //
+  // Locally there is a single long-running process. A one-connection pool that
+  // is torn down on every release cannot service the concurrent queries a page
+  // fires (e.g. the homepage's parallel Promise.all + unstable_cache calls),
+  // so connection acquisition exceeds connectionTimeoutMillis and Prisma throws
+  // "timeout exceeded when trying to connect". Give dev a normal pool instead.
+  const isProduction = process.env.NODE_ENV === 'production';
+
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     min: 0,
-    max: 1,
-    idleTimeoutMillis: 0,          // release immediately — critical for pgbouncer txn mode
+    max: isProduction ? 1 : 10,
+    idleTimeoutMillis: isProduction ? 0 : 10_000, // prod: release immediately (pgbouncer txn mode)
     connectionTimeoutMillis: 10000,
     allowExitOnIdle: true,
   });

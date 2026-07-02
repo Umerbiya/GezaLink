@@ -19,6 +19,7 @@
     "./public/owner-listings": "./src/public/owner-listings.ts",
     "./public/owner-verification": "./src/public/owner-verification.ts",
     "./public/owner-media": "./src/public/owner-media.ts",
+    "./public/submit-media": "./src/public/submit-media.ts",
     "./public/owner-lifecycle": "./src/public/owner-lifecycle.ts",
     "./public/broker": "./src/public/broker.ts",
     "./public/broker-finance": "./src/public/broker-finance.ts",
