@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+// Force Vercel redeployment after lockfile update
 import createNextIntlPlugin from 'next-intl/plugin';
 import withBundleAnalyzer from '@next/bundle-analyzer';
 import { withSentryConfig } from '@sentry/nextjs';

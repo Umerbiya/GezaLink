@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+// Force Vercel redeployment after lockfile update
 import { loadEnvConfig } from '@next/env';
 
 const projectDir = process.cwd();
