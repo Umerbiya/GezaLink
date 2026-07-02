@@ -2,6 +2,16 @@ import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 import withBundleAnalyzer from '@next/bundle-analyzer';
 import { withSentryConfig } from '@sentry/nextjs';
+import { loadEnvConfig } from '@next/env';
+
+const projectDir = process.cwd();
+loadEnvConfig(projectDir);
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+const supabaseRef =
+  supabaseUrl.match(/https?:\/\/([^.]+)\.supabase\.co/)?.[1] ??
+  process.env.SUPABASE_PROJECT_REF ??
+  'axsprpztosatvolqnyvm';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
@@ -23,13 +33,13 @@ const nextConfig: NextConfig = {
         // Set SUPABASE_PROJECT_REF in your environment (e.g. in Vercel).
         // Falls back to a safe placeholder that blocks all external images
         // if the variable is missing — fail-closed, not fail-open.
-        hostname: `${process.env.SUPABASE_PROJECT_REF ?? 'MISSING_SUPABASE_PROJECT_REF'}.supabase.co`,
+        hostname: `${supabaseRef}.supabase.co`,
         pathname: '/storage/v1/**',
       },
       {
         // Allow the Next.js image CDN transform path as well
         protocol: 'https',
-        hostname: `${process.env.SUPABASE_PROJECT_REF ?? 'MISSING_SUPABASE_PROJECT_REF'}.supabase.co`,
+        hostname: `${supabaseRef}.supabase.co`,
         pathname: '/render/image/**',
       },
     ],
@@ -47,11 +57,11 @@ const nextConfig: NextConfig = {
             // connect-src includes wss:// for Supabase Realtime.
             value: [
               "default-src 'self'",
-              `img-src 'self' data: https://${process.env.SUPABASE_PROJECT_REF}.supabase.co https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com`,
+              `img-src 'self' data: https://${supabaseRef}.supabase.co https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com`,
               `script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://us-assets.i.posthog.com${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com",
-              `connect-src 'self' https://${process.env.SUPABASE_PROJECT_REF}.supabase.co wss://${process.env.SUPABASE_PROJECT_REF}.supabase.co https://us.i.posthog.com https://us-assets.i.posthog.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org`,
+              `connect-src 'self' https://${supabaseRef}.supabase.co wss://${supabaseRef}.supabase.co https://us.i.posthog.com https://us-assets.i.posthog.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org`,
               "frame-ancestors 'none'",
             ].join('; '),
           },

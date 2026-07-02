@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { loadEnvConfig } from '@next/env';
+
+const projectDir = process.cwd();
+loadEnvConfig(projectDir);
 
 // Derive the project ref from the URL that IS always set in .env.
 // NEXT_PUBLIC_SUPABASE_URL is e.g. "https://axsprpztosatvolqnyvm.supabase.co"
@@ -7,7 +11,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const supabaseRef =
   supabaseUrl.match(/https?:\/\/([^.]+)\.supabase\.co/)?.[1] ??
   process.env.SUPABASE_PROJECT_REF ??
-  '';
+  'axsprpztosatvolqnyvm';
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@kiraylink/api'],
@@ -38,7 +42,7 @@ const nextConfig: NextConfig = {
             // blob: retained for react-dropzone object URLs (file previews).
             value: [
               "default-src 'self'",
-              `img-src 'self' blob: data: https://${supabaseRef}.supabase.co`,
+              `img-src 'self' blob: data: https://${supabaseRef}.supabase.co https://*.tile.openstreetmap.org`,
               `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",
