@@ -494,38 +494,57 @@ export function ListingForm({
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-100">
-          {mode === 'create' ? 'Create New Listing' : 'Edit Listing'}
-        </h1>
-        <p className="text-sm text-zinc-400">
-          {mode === 'create' ? `Complete all ${STEPS.length} steps then submit for review.` : 'Update listing details and save.'}
-        </p>
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">
+            {mode === 'create' ? 'Create New Listing' : 'Edit Listing'}
+          </h1>
+          <p className="text-sm text-zinc-400">
+            {mode === 'create' ? `Complete all ${STEPS.length} steps then submit for review.` : 'Update listing details and save.'}
+          </p>
+        </div>
+        <span className="shrink-0 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1 text-xs font-semibold text-zinc-400">
+          Step {step + 1} of {STEPS.length}
+        </span>
       </div>
 
-      {/* Step indicator */}
-      <div className="flex items-center gap-2">
+      {/* Step indicator — numbered circles connected by a progress line */}
+      <div className="flex items-center">
         {STEPS.map((s, i) => {
           const Icon = s.icon;
           const isActive = i === step;
           const isDone = i < step;
+          const reachable = i <= step;
           return (
             <React.Fragment key={s.label}>
               <button
-                onClick={() => i <= step && setStep(i)}
-                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                  isActive
-                    ? 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/30'
-                    : isDone
-                    ? 'text-emerald-400 hover:bg-zinc-800 cursor-pointer'
-                    : 'text-zinc-600 cursor-default'
-                }`}
+                type="button"
+                onClick={() => reachable && setStep(i)}
+                disabled={!reachable}
+                aria-current={isActive ? 'step' : undefined}
+                className={`group flex flex-col items-center gap-1.5 ${reachable ? 'cursor-pointer' : 'cursor-default'}`}
               >
-                {isDone ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
-                <span className="hidden sm:inline">{s.label}</span>
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors ${
+                    isActive
+                      ? 'border-indigo-500 bg-indigo-500 text-white shadow-lg shadow-indigo-500/20'
+                      : isDone
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400 group-hover:bg-emerald-500/25'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-600'
+                  }`}
+                >
+                  {isDone ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+                </span>
+                <span
+                  className={`hidden text-[11px] font-medium sm:block ${
+                    isActive ? 'text-indigo-400' : isDone ? 'text-zinc-300' : 'text-zinc-600'
+                  }`}
+                >
+                  {s.label}
+                </span>
               </button>
               {i < STEPS.length - 1 && (
-                <div className={`flex-1 h-px ${i < step ? 'bg-emerald-500/30' : 'bg-zinc-800'}`} />
+                <div className={`mx-1 mb-5 h-0.5 flex-1 rounded-full transition-colors sm:mx-2 ${i < step ? 'bg-emerald-500/50' : 'bg-zinc-800'}`} />
               )}
             </React.Fragment>
           );
