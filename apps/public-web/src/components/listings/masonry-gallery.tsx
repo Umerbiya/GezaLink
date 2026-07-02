@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
+import useEmblaCarousel from 'embla-carousel-react';
 import { Home, Car, Images, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getPublicImageUrl } from '@kiraylink/api/public/images';
 
@@ -32,14 +33,20 @@ function Lightbox({
   startIndex: number;
   onClose: () => void;
 }) {
+  const [emblaRef, emblaApi] = useEmblaCarousel({ loop: true, startIndex });
   const [current, setCurrent] = useState(startIndex);
 
-  function prev() {
-    setCurrent((i) => (i === 0 ? images.length - 1 : i - 1));
-  }
-  function next() {
-    setCurrent((i) => (i === images.length - 1 ? 0 : i + 1));
-  }
+  useEffect(() => {
+    if (!emblaApi) return;
+    const onSelect = () => setCurrent(emblaApi.selectedScrollSnap());
+    emblaApi.on('select', onSelect);
+    return () => {
+      emblaApi.off('select', onSelect);
+    };
+  }, [emblaApi]);
+
+  const prev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
+  const next = useCallback(() => emblaApi?.scrollNext(), [emblaApi]);
 
   // Close on backdrop click
   function handleBackdrop(e: React.MouseEvent<HTMLDivElement>) {
@@ -74,22 +81,33 @@ function Lightbox({
         <button
           type="button"
           onClick={prev}
-          className="absolute left-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+          className="absolute left-4 z-10 flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
           aria-label="Previous image"
         >
           <ChevronLeft size={24} />
         </button>
       )}
 
-      {/* Image */}
-      <div className="mx-16 max-h-[85vh] max-w-[90vw] relative h-[85vh] w-full">
-        <Image
-          src={getPublicImageUrl(images[current]?.url, 'original')}
-          alt={images[current]?.alt || 'Gallery image'}
-          fill
-          className="object-contain"
-          unoptimized
-        />
+      {/* Swipeable image viewport */}
+      <div
+        className="mx-16 h-[85vh] max-h-[85vh] w-full max-w-[90vw] overflow-hidden"
+        ref={emblaRef}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex h-full">
+          {images.map((img, idx) => (
+            <div key={idx} className="relative h-full w-full flex-shrink-0">
+              <Image
+                src={getPublicImageUrl(img.url, 'original')}
+                alt={img.alt || 'Gallery image'}
+                fill
+                className="object-contain"
+                unoptimized
+                loading={idx === startIndex ? 'eager' : 'lazy'}
+              />
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Next */}
@@ -97,7 +115,7 @@ function Lightbox({
         <button
           type="button"
           onClick={next}
-          className="absolute right-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+          className="absolute right-4 z-10 flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
           aria-label="Next image"
         >
           <ChevronRight size={24} />
@@ -150,6 +168,72 @@ function GalleryPlaceholder({ isRealEstate }: { isRealEstate: boolean }) {
 }
 
 // ============================================================================
+// MOBILE SWIPEABLE CAROUSEL
+// ============================================================================
+
+function MobileGalleryCarousel({
+  images,
+  onOpen,
+}: {
+  images: GalleryImage[];
+  onOpen: (idx: number) => void;
+}) {
+  const [emblaRef, emblaApi] = useEmblaCarousel({ loop: false, align: 'start', containScroll: 'trimSnaps' });
+  const [selectedIndex, setSelectedIndex] = useState(0);
+
+  useEffect(() => {
+    if (!emblaApi) return;
+    const onSelect = () => setSelectedIndex(emblaApi.selectedScrollSnap());
+    emblaApi.on('select', onSelect);
+    onSelect();
+    return () => {
+      emblaApi.off('select', onSelect);
+    };
+  }, [emblaApi]);
+
+  return (
+    <div className="md:hidden">
+      <div className="overflow-hidden" ref={emblaRef}>
+        <div className="flex gap-1">
+          {images.map((img, idx) => (
+            <button
+              key={idx}
+              type="button"
+              className="relative aspect-[4/3] w-[85vw] flex-shrink-0 overflow-hidden focus:outline-none"
+              onClick={() => onOpen(idx)}
+              aria-label={`Open image ${idx + 1} of ${images.length}`}
+            >
+              <Image
+                src={getPublicImageUrl(img.url, 'card')}
+                alt={img.alt}
+                fill
+                className="object-cover"
+                sizes="85vw"
+                priority={idx === 0}
+                placeholder="blur"
+                blurDataURL={getPublicImageUrl(img.url, 'blur')}
+              />
+            </button>
+          ))}
+        </div>
+      </div>
+      {images.length > 1 && (
+        <div className="mt-2 flex justify-center gap-1.5">
+          {images.map((_, idx) => (
+            <span
+              key={idx}
+              className={`h-1.5 rounded-full transition-all ${
+                idx === selectedIndex ? 'w-4 bg-zinc-900' : 'w-1.5 bg-zinc-300'
+              }`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
 // MAIN GALLERY
 // ============================================================================
 
@@ -182,7 +266,7 @@ export function MasonryGallery({ images, isRealEstate }: MasonryGalleryProps) {
           {/* Hero image */}
           <button
             type="button"
-            className="relative h-full w-full overflow-hidden focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="relative h-full w-full overflow-hidden focus:outline-none focus:ring-2 focus:ring-zinc-900"
             onClick={() => setLightboxIndex(0)}
             aria-label={`Open image 1 of ${images.length}`}
           >
@@ -212,7 +296,7 @@ export function MasonryGallery({ images, isRealEstate }: MasonryGalleryProps) {
                 <button
                   key={idx}
                   type="button"
-                  className="relative overflow-hidden focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="relative overflow-hidden focus:outline-none focus:ring-2 focus:ring-zinc-900"
                   onClick={() => setLightboxIndex(idx + 1)}
                   aria-label={`Open image ${idx + 2} of ${images.length}`}
                 >
@@ -239,29 +323,8 @@ export function MasonryGallery({ images, isRealEstate }: MasonryGalleryProps) {
           )}
         </div>
 
-        {/* Mobile: horizontal snapping carousel */}
-        <div className="flex snap-x snap-mandatory gap-1 overflow-x-auto md:hidden no-scrollbar">
-          {images.map((img, idx) => (
-            <button
-              key={idx}
-              type="button"
-              className="relative aspect-[4/3] w-[85vw] flex-shrink-0 snap-center overflow-hidden focus:outline-none"
-              onClick={() => setLightboxIndex(idx)}
-              aria-label={`Open image ${idx + 1} of ${images.length}`}
-            >
-              <Image
-                src={getPublicImageUrl(img.url, 'card')}
-                alt={img.alt}
-                fill
-                className="object-cover"
-                sizes="85vw"
-                priority={idx === 0}
-                placeholder="blur"
-                blurDataURL={getPublicImageUrl(img.url, 'blur')}
-              />
-            </button>
-          ))}
-        </div>
+        {/* Mobile: swipeable carousel */}
+        <MobileGalleryCarousel images={images} onOpen={setLightboxIndex} />
       </div>
 
       {/* ── Lightbox ──────────────────────────────────────────────────── */}

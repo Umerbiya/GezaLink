@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useTransition, useCallback } from 'react';
 import dynamic from 'next/dynamic';
+import { Drawer } from 'vaul';
 import { useSearchFilters } from '@kiraylink/ui-web/web/useSearchFilters';
-import { FilterSidebar, MobileFilterSheet, CompactFilterSidebar } from '@/src/components/search/FilterPanel';
+import { FilterForm, MobileFilterSheet, CompactFilterSidebar } from '@/src/components/search/FilterPanel';
 import { fetchMapPins } from './actions';
 import type { MapPin, LatLng } from '@kiraylink/api/public/map';
 import { MapPin as MapPinIcon, List as ListIcon, Filter, X } from 'lucide-react';
@@ -218,27 +219,38 @@ export function MapPageClient({ initialNoCoordsCount, subCities }: { initialNoCo
       </div>
 
       {/* Mobile Filter Sheet */}
-      {isMobileFilterOpen && (
-        <div className="fixed inset-0 z-2000 flex flex-col bg-white">
-          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-            <h2 className="text-lg font-bold text-slate-900">Filters</h2>
-            <button onClick={() => setIsMobileFilterOpen(false)} className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
-              <X size={20} />
-            </button>
-          </div>
-          <div className="flex-1 overflow-y-auto p-4">
-            <FilterSidebar subCities={subCities} />
-          </div>
-          <div className="border-t border-slate-200 p-4">
-            <button
-              onClick={() => setIsMobileFilterOpen(false)}
-              className="w-full rounded-xl bg-indigo-600 py-3.5 text-center font-bold text-white shadow-sm hover:bg-indigo-700"
-            >
-              Show Results
-            </button>
-          </div>
-        </div>
-      )}
+      <Drawer.Root open={isMobileFilterOpen} onOpenChange={setIsMobileFilterOpen}>
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm" />
+          <Drawer.Content
+            aria-describedby={undefined}
+            className="fixed bottom-0 left-0 right-0 z-50 flex flex-col rounded-t-2xl bg-white shadow-2xl outline-none"
+            style={{ maxHeight: '85dvh' }}
+          >
+            <div className="flex justify-center pt-3 pb-1">
+              <div className="h-1 w-10 rounded-full bg-slate-200" />
+            </div>
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+              <Drawer.Title className="text-lg font-bold text-slate-900">Filters</Drawer.Title>
+              <Drawer.Close asChild>
+                <button className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
+                  <X size={20} />
+                </button>
+              </Drawer.Close>
+            </div>
+            <div className="overflow-y-auto p-4">
+              <FilterForm subCities={subCities} />
+            </div>
+            <div className="border-t border-slate-200 p-4">
+              <Drawer.Close asChild>
+                <button className="w-full rounded-xl bg-indigo-600 py-3.5 text-center font-bold text-white shadow-sm hover:bg-indigo-700">
+                  Show Results
+                </button>
+              </Drawer.Close>
+            </div>
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
     </div>
   );
 }

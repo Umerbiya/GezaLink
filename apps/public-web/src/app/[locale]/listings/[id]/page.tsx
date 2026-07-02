@@ -27,10 +27,11 @@ import { ContactAgentCTA } from '@/src/components/listings/contact-agent-cta';
 import { FavoriteButton } from '@/src/components/listings/FavoriteButton';
 import { ScheduleShowingCTA } from '@/src/components/listings/schedule-showing-cta';
 import { ShareListingButton } from '@/src/components/listings/ShareListingButton';
-import Image from 'next/image';
-import { getPublicImageUrl } from '@kiraylink/api/public/images';
 import { ListingDetailSkeleton } from '@/src/components/listings/listing-detail-skeleton';
 import { ListingMapWrapper } from '@/src/components/listings/listing-map-wrapper';
+import { FadeInUp } from '@/src/components/listings/motion-wrappers';
+import { MobileStickyCTA } from '@/src/components/listings/mobile-sticky-cta';
+import { SimilarListingsCarousel } from '@/src/components/listings/similar-listings-carousel';
 
 // export const revalidate = 300; // Removed due to conflict with getServerSession() (cookies)
 
@@ -125,13 +126,13 @@ export default async function ListingDetailPage({ params }: DetailPageProps) {
 function Breadcrumbs({ subCity, subCityId, id }: { subCity: string; subCityId: string; id: string }) {
   return (
     <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
-      <Link href="/" className="flex items-center gap-1 hover:text-indigo-600 transition-colors">
+      <Link href="/" className="flex items-center gap-1 hover:text-zinc-900 transition-colors">
         <Home size={14} /> Home
       </Link>
       <ChevronRight size={12} className="text-slate-300" />
-      <Link href="/listings" className="hover:text-indigo-600 transition-colors">Listings</Link>
+      <Link href="/listings" className="hover:text-zinc-900 transition-colors">Listings</Link>
       <ChevronRight size={12} className="text-slate-300" />
-      <Link href={`/listings?subcity=${subCityId}`} className="capitalize hover:text-indigo-600 transition-colors">
+      <Link href={`/listings?subcity=${subCityId}`} className="capitalize hover:text-zinc-900 transition-colors">
         {subCity}
       </Link>
       <ChevronRight size={12} className="text-slate-300" />
@@ -149,7 +150,7 @@ function Breadcrumbs({ subCity, subCityId, id }: { subCity: string; subCityId: s
 function SpecCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4">
-      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-700">
         {icon}
       </span>
       <div>
@@ -281,7 +282,7 @@ async function ListingDetailContent({ id }: { id: string }) {
             </span>
           </p>
           <span className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-600">
-            <MapPin size={13} className="text-indigo-500" /> {listing.sub_city.name}
+            <MapPin size={13} className="text-zinc-500" /> {listing.sub_city.name}
             {meta?.woreda ? `, ${meta.woreda}` : ''}
           </span>
           <span className="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-700">
@@ -316,7 +317,7 @@ async function ListingDetailContent({ id }: { id: string }) {
 
             <section aria-labelledby="specs-heading" className="border-t border-slate-200 pt-8">
               <h2 id="specs-heading" className="mb-5 flex items-center gap-2 text-xl font-bold text-slate-900">
-                <Building2 size={20} className="text-indigo-500" /> Property Details
+                <Building2 size={20} className="text-zinc-500" /> Property Details
               </h2>
               {meta ? (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -359,7 +360,7 @@ async function ListingDetailContent({ id }: { id: string }) {
 
             <section aria-labelledby="map-heading" className="border-t border-slate-200 pt-8">
               <h2 id="map-heading" className="mb-5 flex items-center gap-2 text-xl font-bold text-slate-900">
-                <MapPin size={20} className="text-indigo-500" /> Location Map
+                <MapPin size={20} className="text-zinc-500" /> Location Map
               </h2>
               <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 shadow-sm" style={{ height: '300px' }}>
                 {listing.lat && listing.lng ? (
@@ -381,7 +382,7 @@ async function ListingDetailContent({ id }: { id: string }) {
           {/* Right: sticky conversion rail */}
           <div className="lg:col-span-1">
             <div className="sticky top-24 space-y-4">
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+              <FadeInUp className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
                 <div className="p-6">
                   <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Asking Price</p>
                   <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900">
@@ -439,7 +440,7 @@ async function ListingDetailContent({ id }: { id: string }) {
                     </div>
                   </div>
                 </div>
-              </div>
+              </FadeInUp>
             </div>
           </div>
         </div>
@@ -448,6 +449,15 @@ async function ListingDetailContent({ id }: { id: string }) {
         <SimilarListingsSection listingId={listing.id} />
 
       </div>
+
+      {/* Mobile sticky CTA — replaces MobileBottomNav on this route */}
+      <MobileStickyCTA
+        price={formatCurrency(listing.price)}
+        pricePeriod={listing.purpose === 'rent' ? '/ month' : 'total'}
+        showDirectContact={listing.show_direct_contact}
+        whatsappLink={listing.whatsapp_link}
+        disabled={listing.status === 'rented' || listing.status === 'sold'}
+      />
     </div>
   );
 }
@@ -464,53 +474,7 @@ async function SimilarListingsSection({ listingId }: { listingId: string }) {
   return (
     <section className="mt-16 border-t border-slate-200 pt-12">
       <h2 className="mb-6 text-2xl font-bold text-slate-900">Similar Properties Nearby</h2>
-      <div className="flex snap-x snap-mandatory overflow-x-auto pb-6 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-2 md:grid-cols-3 gap-6">
-        {similar.map(item => (
-          <Link href={`/listings/${item.id}`} key={item.id} className="group relative shrink-0 w-[280px] sm:w-auto snap-center rounded-2xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow-md transition-all">
-            <div className="relative aspect-4/3 w-full overflow-hidden rounded-xl bg-slate-100">
-              {item.primary_image_url ? (
-                <Image
-                  src={getPublicImageUrl(item.primary_image_url, 'card')}
-                  alt={item.title}
-                  fill
-                  className="object-cover transition-transform duration-300 group-hover:scale-105"
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  placeholder="blur"
-                  blurDataURL={getPublicImageUrl(item.primary_image_url, 'blur')}
-                />
-              ) : (
-                <div className="flex h-full items-center justify-center text-slate-400">No Image</div>
-              )}
-              <div className="absolute top-2 left-2 flex flex-col gap-1.5">
-                {item.is_boosted && (
-                  <span className="rounded bg-yellow-400 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-yellow-900 shadow-sm">
-                    Featured
-                  </span>
-                )}
-                {item.listing_tier === 'tier_2_premium' && (
-                  <span className="rounded bg-amber-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-white shadow-sm">
-                    Premium
-                  </span>
-                )}
-              </div>
-              <div className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 backdrop-blur-sm">
-                <p className="text-sm font-bold text-white">{formatCurrency(item.price)}</p>
-              </div>
-            </div>
-            <div className="mt-3">
-              <h3 className="truncate text-base font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors">{item.title}</h3>
-              <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
-                <MapPin size={12} /> {item.sub_city.name}
-              </p>
-              <div className="mt-3 flex items-center gap-3 text-xs font-medium text-slate-600">
-                {item.bedrooms > 0 && <span className="flex items-center gap-1"><Building2 size={14} /> {item.bedrooms} Beds</span>}
-                {item.bathrooms > 0 && <span className="flex items-center gap-1"><Sofa size={14} /> {item.bathrooms} Baths</span>}
-                {item.area_sqm && <span className="flex items-center gap-1"><Layers size={14} /> {item.area_sqm} m²</span>}
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
+      <SimilarListingsCarousel items={similar} />
     </section>
   );
 }

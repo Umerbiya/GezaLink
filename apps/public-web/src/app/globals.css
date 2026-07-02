@@ -15,18 +15,18 @@
   --color-brand-muted:   #a5b4fc;
 
   /* ── Neutral canvas ───────────────────────────────────────────────────── */
-  --color-canvas:        #f8fafc;   /* slate-50  */
+  --color-canvas:        #fafafa;   /* zinc-50  */
   --color-surface:       #ffffff;
-  --color-surface-muted: #f1f5f9;   /* slate-100 */
+  --color-surface-muted: #f4f4f5;   /* zinc-100 */
 
   /* ── Text ─────────────────────────────────────────────────────────────── */
-  --color-text-primary:  #0f172a;   /* slate-900 */
-  --color-text-secondary:#475569;   /* slate-600 */
-  --color-text-muted:    #94a3b8;   /* slate-400 */
+  --color-text-primary:  #18181b;   /* zinc-900 */
+  --color-text-secondary:#52525b;   /* zinc-600 */
+  --color-text-muted:    #a1a1aa;   /* zinc-400 */
 
   /* ── Borders ──────────────────────────────────────────────────────────── */
-  --color-border:        #e2e8f0;   /* slate-200 */
-  --color-border-subtle: #f1f5f9;   /* slate-100 */
+  --color-border:        #e4e4e7;   /* zinc-200 */
+  --color-border-subtle: #f4f4f5;   /* zinc-100 */
 }
 
 /* ============================================================================
@@ -58,25 +58,25 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;       /* slate-300 */
+  background: #d4d4d8;       /* zinc-300 */
   border-radius: 99px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;       /* slate-400 */
+  background: #a1a1aa;       /* zinc-400 */
 }
 
 /* ── Selection ─────────────────────────────────────────────────────────────── */
 
 ::selection {
-  background-color: #c7d2fe;  /* indigo-200 */
-  color: #1e1b4b;             /* indigo-950 */
+  background-color: #e4e4e7;  /* zinc-200 */
+  color: #18181b;              /* zinc-900 */
 }
 
 /* ── Focus ring ────────────────────────────────────────────────────────────── */
 
 :focus-visible {
-  outline: 2px solid #6366f1;  /* indigo-500 */
+  outline: 2px solid #18181b;  /* zinc-900 — CTA/active elements override locally with indigo */
   outline-offset: 2px;
 }
 
@@ -84,7 +84,7 @@ body {
 
 select option {
   background-color: #ffffff;
-  color: #0f172a;
+  color: #18181b;
 }
 
 /* ── Utility: no-scrollbar ──────────────────────────────────────────────────── */

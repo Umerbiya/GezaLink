@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { Drawer } from 'vaul';
 import {
   MessageSquare, Check, X, ShieldCheck, MessageCircle,
   Send, Phone, PhoneCall, User, Mail, ChevronRight, LogIn,
@@ -149,10 +150,10 @@ function UnlockedState({
 
       {/* §2.6.5 — Post-submission auth intercept: two separate CTAs per spec */}
       {isGuest && (
-        <div className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm space-y-3">
+        <div className="mt-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm space-y-3">
           <div>
-            <p className="font-semibold text-indigo-800">Want to track this application?</p>
-            <p className="mt-1 text-indigo-700 text-xs">
+            <p className="font-semibold text-zinc-900">Want to track this application?</p>
+            <p className="mt-1 text-zinc-600 text-xs">
               Sign in to save your info and follow up on this lead from any device.
             </p>
           </div>
@@ -170,7 +171,7 @@ function UnlockedState({
           {(!isEthiopianPhone || !!email) && (
             <Link
               href={`/auth/login?method=email&redirect=/listings/${listingId}`}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-300 bg-white px-4 py-2.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50 transition-colors"
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50 transition-colors"
             >
               <Mail size={13} /> Sign in with Email
               <ChevronRight size={13} />
@@ -332,37 +333,36 @@ export function ContactAgentCTA({
 
   // ── Render: CTA button + modal ─────────────────────────────────────────────
   return (
-    <>
-      <button
-        id="contact-agent-btn"
-        onClick={() => setIsModalOpen(true)}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3.5 text-center text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50 transition-all"
-      >
-        <MessageSquare size={16} />
-        Contact Agent
-      </button>
-
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="contact-modal-title"
+    <Drawer.Root open={isModalOpen} onOpenChange={setIsModalOpen}>
+      <Drawer.Trigger asChild>
+        <button
+          id="contact-agent-btn"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3.5 text-center text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50 transition-all"
         >
-          <div className="relative w-full max-h-[90vh] overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:max-w-lg sm:rounded-2xl">
+          <MessageSquare size={16} />
+          Contact Agent
+        </button>
+      </Drawer.Trigger>
 
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+        <Drawer.Content
+          aria-describedby={undefined}
+          className="fixed inset-x-0 bottom-0 z-50 max-h-[90vh] overflow-y-auto rounded-t-2xl bg-white shadow-2xl outline-none sm:mx-auto sm:max-w-lg sm:rounded-2xl"
+        >
             {/* Header */}
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-4">
-              <h3 id="contact-modal-title" className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <ShieldCheck size={20} className="text-indigo-600" /> Secure Contact Request
-              </h3>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                aria-label="Close"
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X size={20} />
-              </button>
+              <Drawer.Title className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <ShieldCheck size={20} className="text-zinc-700" /> Secure Contact Request
+              </Drawer.Title>
+              <Drawer.Close asChild>
+                <button
+                  aria-label="Close"
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <X size={20} />
+                </button>
+              </Drawer.Close>
             </div>
 
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
@@ -401,7 +401,7 @@ export function ContactAgentCTA({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="e.g. Abebe Bikila"
-                      className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"
+                      className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500"
                     />
                   </div>
                 )}
@@ -433,7 +433,7 @@ export function ContactAgentCTA({
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+251 9XX XXX XXX or 09XXXXXXXX"
-                      className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none font-mono focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"
+                      className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none font-mono focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500"
                     />
                   </div>
                 )}
@@ -452,7 +452,7 @@ export function ContactAgentCTA({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="your@email.com"
-                    className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"
+                    className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500"
                   />
                 </div>
               </div>
@@ -470,7 +470,7 @@ export function ContactAgentCTA({
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   rows={4}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 resize-none"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 resize-none"
                   placeholder="I am interested in this property..."
                 />
                 <div className="mt-1 flex justify-between text-xs text-slate-400">
@@ -483,7 +483,7 @@ export function ContactAgentCTA({
               <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div className="flex-1">
                   <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
-                    <PhoneCall size={15} className="text-indigo-500" />
+                    <PhoneCall size={15} className="text-zinc-500" />
                     Allow Direct Call
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500">
@@ -548,7 +548,7 @@ export function ContactAgentCTA({
                   Have an account?{' '}
                   <Link
                     href={`/auth/login?redirect=/listings/${listingId}`}
-                    className="text-indigo-600 font-medium hover:underline"
+                    className="text-zinc-900 font-medium hover:underline"
                   >
                     Sign in
                   </Link>
@@ -556,9 +556,8 @@ export function ContactAgentCTA({
                 </p>
               )}
             </form>
-          </div>
-        </div>
-      )}
-    </>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
   );
 }

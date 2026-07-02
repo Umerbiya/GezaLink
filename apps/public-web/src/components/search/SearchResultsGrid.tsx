@@ -27,7 +27,7 @@ function ViewToggle({
         aria-pressed={view === 'grid'}
         className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
           view === 'grid'
-            ? 'bg-slate-800 text-white shadow'
+            ? 'bg-zinc-900 text-white shadow'
             : 'text-slate-500 hover:text-slate-800'
         }`}
       >
@@ -40,7 +40,7 @@ function ViewToggle({
         aria-pressed={view === 'list'}
         className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
           view === 'list'
-            ? 'bg-slate-800 text-white shadow'
+            ? 'bg-zinc-900 text-white shadow'
             : 'text-slate-500 hover:text-slate-800'
         }`}
       >
@@ -64,8 +64,13 @@ function SearchTopBar({
   const { filters, updateFilters, isPending } = useSearchFilters();
   const [localQ, setLocalQ] = React.useState(filters.q ?? '');
 
-  // Sync local search box value when filters.q changes externally (clear, back nav)
-  React.useEffect(() => { setLocalQ(filters.q ?? ''); }, [filters.q]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Resync local search box value when filters.q changes externally (clear, back nav).
+  // Adjusted during render (not an effect) to avoid a cascading-render lint violation.
+  const [prevQ, setPrevQ] = React.useState(filters.q);
+  if (filters.q !== prevQ) {
+    setPrevQ(filters.q);
+    setLocalQ(filters.q ?? '');
+  }
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -92,7 +97,7 @@ function SearchTopBar({
             placeholder="Search by title or keyword…"
             value={localQ}
             onChange={(e) => setLocalQ(e.target.value)}
-            className="h-11 w-full rounded-full border border-slate-200 bg-white pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
+            className="h-11 w-full rounded-full border border-slate-200 bg-white pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:border-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-500/20 transition-all"
           />
           {localQ && (
             <button
@@ -164,11 +169,11 @@ function EmptyState({ hasFilters }: { hasFilters: boolean }) {
       )}
 
       {/* Lead capture CTA — Phase 7 */}
-      <div className="mt-8 w-full max-w-sm rounded-xl border border-indigo-100 bg-indigo-50 px-6 py-5 text-left">
-        <p className="text-sm font-semibold text-indigo-800">
+      <div className="mt-8 w-full max-w-sm rounded-xl border border-zinc-200 bg-zinc-50 px-6 py-5 text-left">
+        <p className="text-sm font-semibold text-zinc-900">
           Can&apos;t find what you&apos;re looking for?
         </p>
-        <p className="mt-1 text-xs text-indigo-600">
+        <p className="mt-1 text-xs text-zinc-600">
           Submit a property requirement and our team will match you with the right listing.
         </p>
         <Link

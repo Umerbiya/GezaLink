@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Drawer } from 'vaul';
 import { Calendar, Clock, CheckCircle, Loader2 } from 'lucide-react';
 import { requestShowing } from '@kiraylink/api/public/showings';
 
@@ -40,7 +41,7 @@ export function ScheduleShowingCTA({
 
   if (hasActiveShowing || success) {
     return (
-      <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3.5 text-center text-sm font-bold text-indigo-700 shadow-sm">
+      <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3.5 text-center text-sm font-bold text-zinc-800 shadow-sm">
         <CheckCircle size={18} /> Showing Requested
       </div>
     );
@@ -90,22 +91,28 @@ export function ScheduleShowingCTA({
   };
 
   return (
-    <>
-      <button
-        onClick={() => setIsOpen(true)}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3.5 text-center text-sm font-bold text-white shadow-sm transition-colors hover:bg-indigo-700"
-      >
-        <Calendar size={18} /> Schedule a Showing
-      </button>
+    <Drawer.Root open={isOpen} onOpenChange={setIsOpen}>
+      <Drawer.Trigger asChild>
+        <button
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3.5 text-center text-sm font-bold text-white shadow-sm transition-colors hover:bg-indigo-700"
+        >
+          <Calendar size={18} /> Schedule a Showing
+        </button>
+      </Drawer.Trigger>
 
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl">
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm" />
+        <Drawer.Content
+          aria-describedby={undefined}
+          className="fixed inset-x-0 bottom-0 z-50 overflow-hidden rounded-t-2xl bg-white shadow-xl outline-none sm:mx-auto sm:max-w-md sm:rounded-2xl"
+        >
             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-              <h3 className="text-lg font-bold text-slate-900">Schedule Showing</h3>
-              <button onClick={() => setIsOpen(false)} className="text-slate-400 hover:text-slate-600">&times;</button>
+              <Drawer.Title className="text-lg font-bold text-slate-900">Schedule Showing</Drawer.Title>
+              <Drawer.Close asChild>
+                <button className="text-slate-400 hover:text-slate-600">&times;</button>
+              </Drawer.Close>
             </div>
-            
+
             <form onSubmit={handleSubmit} className="p-6">
               {error && (
                 <div className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-600">
@@ -119,7 +126,7 @@ export function ScheduleShowingCTA({
                   <select 
                     value={dateStr}
                     onChange={e => setDateStr(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
                     required
                   >
                     <option value="" disabled>Choose a date...</option>
@@ -156,19 +163,20 @@ export function ScheduleShowingCTA({
                     onChange={e => setNote(e.target.value)}
                     rows={2}
                     placeholder="E.g., I want to check the water pressure."
-                    className="w-full resize-none rounded-xl border border-slate-200 px-4 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    className="w-full resize-none rounded-xl border border-slate-200 px-4 py-2 text-sm focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
                   />
                 </div>
               </div>
 
               <div className="mt-6 flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsOpen(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
+                <Drawer.Close asChild>
+                  <button
+                    type="button"
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                </Drawer.Close>
                 <button
                   type="submit"
                   disabled={isLoading}
@@ -179,9 +187,8 @@ export function ScheduleShowingCTA({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-    </>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
   );
 }

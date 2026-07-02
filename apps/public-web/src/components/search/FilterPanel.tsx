@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState, useId, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useId, useCallback } from 'react';
+import { Drawer } from 'vaul';
 import {
   SlidersHorizontal, X, ChevronDown, ChevronUp,
   Home, Building2, Layers, Briefcase, TreePine,
   Car, Zap, Droplets, MoveVertical, ShieldCheck, Flower2,
 } from 'lucide-react';
 import { useSearchFilters } from '@kiraylink/ui-web/web/useSearchFilters';
-import type { SearchPropertyType } from '@kiraylink/api/public/search';
+import type { SearchPropertyType, SearchSort } from '@kiraylink/api/public/search';
 
 // ============================================================================
 // TYPES
@@ -68,7 +69,7 @@ function Chip({
         transition-all duration-150 select-none
         ${active
           ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm shadow-indigo-500/30'
-          : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700'
+          : 'border-slate-200 bg-white text-slate-600 hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900'
         }
       `}
     >
@@ -134,7 +135,7 @@ function PriceInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
         />
       </div>
     </div>
@@ -142,10 +143,22 @@ function PriceInput({
 }
 
 // ============================================================================
+// FILTER FORM WRAPPERS — hoisted so identity is stable across renders
+// ============================================================================
+
+function CompactGridWrapper({ children }: { children: React.ReactNode }) {
+  return <div className="grid grid-cols-2 gap-x-3 gap-y-4">{children}</div>;
+}
+
+function DefaultStackWrapper({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-col gap-0">{children}</div>;
+}
+
+// ============================================================================
 // INNER FILTER FORM — shared between sidebar & bottom sheet
 // ============================================================================
 
-function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; variant?: 'default' | 'compact-grid' }) {
+export function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; variant?: 'default' | 'compact-grid' }) {
   const uid = useId();
   const { filters, updateFilters, resetFilters, activeFilterCount } = useSearchFilters();
   const compact = variant === 'compact-grid';
@@ -156,14 +169,17 @@ function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; 
   const [minArea, setMinArea]   = useState(filters.min_area?.toString() ?? '');
   const [maxArea, setMaxArea]   = useState(filters.max_area?.toString() ?? '');
 
-  // Sync local input state when URL filters change externally (e.g. "Clear all", browser back)
-  useEffect(() => {
+  // Resync local input state when URL filters change externally (e.g. "Clear all", browser back).
+  // Adjusted during render (not an effect) to avoid a cascading-render lint violation.
+  const rangeKey = `${filters.min_price ?? ''}|${filters.max_price ?? ''}|${filters.min_area ?? ''}|${filters.max_area ?? ''}`;
+  const [prevRangeKey, setPrevRangeKey] = useState(rangeKey);
+  if (rangeKey !== prevRangeKey) {
+    setPrevRangeKey(rangeKey);
     setMinPrice(filters.min_price?.toString() ?? '');
     setMaxPrice(filters.max_price?.toString() ?? '');
     setMinArea(filters.min_area?.toString() ?? '');
     setMaxArea(filters.max_area?.toString() ?? '');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.min_price, filters.max_price, filters.min_area, filters.max_area]);
+  }
 
   const commitPrice = () => {
     updateFilters({
@@ -191,13 +207,7 @@ function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; 
   const isFree    = filters.tier === 'free';
 
   // Compact grid: wrap all filter cells in a 2-column responsive grid
-  const Wrapper = compact
-    ? ({ children }: { children: React.ReactNode }) => (
-        <div className="grid grid-cols-2 gap-x-3 gap-y-4">{children}</div>
-      )
-    : ({ children }: { children: React.ReactNode }) => (
-        <div className="flex flex-col gap-0">{children}</div>
-      );
+  const Wrapper = compact ? CompactGridWrapper : DefaultStackWrapper;
 
   return (
     <div className="flex flex-col gap-0">
@@ -214,7 +224,7 @@ function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; 
       {!compact && activeFilterCount > 0 && (
         <div className="flex items-center justify-between pb-3">
           <span className="text-xs text-slate-500">
-            <span className="font-bold text-indigo-600">{activeFilterCount}</span> filter{activeFilterCount > 1 ? 's' : ''} active
+            <span className="font-bold text-zinc-900">{activeFilterCount}</span> filter{activeFilterCount > 1 ? 's' : ''} active
           </span>
           <button type="button" onClick={resetFilters} className="flex items-center gap-1 text-xs font-semibold text-rose-500 hover:text-rose-700 transition-colors">
             <X size={12} /> Clear all
@@ -227,8 +237,8 @@ function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; 
         <select
           id={`${uid}-sort`}
           value={filters.sort ?? 'newest'}
-          onChange={(e) => updateFilters({ sort: e.target.value as any })}
-          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          onChange={(e) => updateFilters({ sort: e.target.value as SearchSort })}
+          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
         >
           {SORT_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
@@ -283,7 +293,7 @@ function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; 
           id={`${uid}-subcity`}
           value={filters.sub_city_id ?? ''}
           onChange={(e) => updateFilters({ sub_city_id: e.target.value || undefined })}
-          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
         >
           <option value="">All Sub-Cities</option>
           {subCities.map((sc) => (
@@ -313,7 +323,7 @@ function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; 
         <button
           type="button"
           onClick={commitPrice}
-          className="mt-2 w-full rounded-lg bg-slate-100 py-1.5 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
+          className="mt-2 w-full rounded-lg bg-slate-100 py-1.5 text-xs font-semibold text-slate-700 hover:bg-zinc-200 hover:text-zinc-900 transition-colors"
         >
           Apply Price Range
         </button>
@@ -347,7 +357,7 @@ function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; 
                 className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
                   isActive
                     ? 'border-indigo-500 bg-indigo-100 text-indigo-700'
-                    : 'border-slate-200 text-slate-500 hover:border-indigo-300 hover:text-indigo-600'
+                    : 'border-slate-200 text-slate-500 hover:border-zinc-300 hover:text-zinc-900'
                 }`}
               >
                 {preset.label}
@@ -408,7 +418,7 @@ function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; 
               onChange={(e) => setMinArea(e.target.value)}
               onBlur={commitArea}
               placeholder="e.g. 40"
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -420,7 +430,7 @@ function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; 
               onChange={(e) => setMaxArea(e.target.value)}
               onBlur={commitArea}
               placeholder="e.g. 300"
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
             />
           </div>
         </div>
@@ -441,7 +451,7 @@ function FilterForm({ subCities, variant = 'default' }: { subCities: SubCity[]; 
                   flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all
                   ${isActive
                     ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:bg-slate-50'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-zinc-300 hover:bg-slate-50'
                   }
                 `}
               >
@@ -513,7 +523,7 @@ export function FilterSidebar({ subCities }: { subCities: SubCity[] }) {
     <aside className="hidden lg:block w-64 xl:w-72 flex-shrink-0">
       <div className="sticky top-[4.5rem] max-h-[calc(100vh-5rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center gap-2">
-          <SlidersHorizontal size={15} className="text-indigo-500" />
+          <SlidersHorizontal size={15} className="text-zinc-500" />
           <h2 className="text-sm font-bold text-slate-800">Filters</h2>
         </div>
         <FilterForm subCities={subCities} />
@@ -537,151 +547,78 @@ export function CompactFilterSidebar({ subCities }: { subCities: SubCity[] }) {
 export function MobileFilterSheet({ subCities }: { subCities: SubCity[] }) {
   const [open, setOpen] = useState(false);
   const { activeFilterCount } = useSearchFilters();
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  // Close on outside click
-  useEffect(() => {
-    if (!open) return;
-    function handle(e: MouseEvent) {
-      if (sheetRef.current && !sheetRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handle);
-    return () => document.removeEventListener('mousedown', handle);
-  }, [open]);
-
-  // Prevent body scroll when open
-  useEffect(() => {
-    document.body.style.overflow = open ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
-  }, [open]);
-
-  // Focus Trap & Restore
-  useEffect(() => {
-    if (open) {
-      const focusableElements = sheetRef.current?.querySelectorAll(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      if (focusableElements && focusableElements.length > 0) {
-        // Focus first element, e.g. close button
-        (focusableElements[0] as HTMLElement).focus();
-      }
-
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          setOpen(false);
-          triggerRef.current?.focus();
-        }
-        if (e.key === 'Tab') {
-          if (!focusableElements || focusableElements.length === 0) return;
-          const firstElement = focusableElements[0] as HTMLElement;
-          const lastElement = focusableElements[focusableElements.length - 1] as HTMLElement;
-          if (e.shiftKey) {
-            if (document.activeElement === firstElement) {
-              e.preventDefault();
-              lastElement.focus();
-            }
-          } else {
-            if (document.activeElement === lastElement) {
-              e.preventDefault();
-              firstElement.focus();
-            }
-          }
-        }
-      };
-      document.addEventListener('keydown', handleKeyDown);
-      return () => document.removeEventListener('keydown', handleKeyDown);
-    } else {
-      // Focus restored to trigger button on close
-      triggerRef.current?.focus();
-    }
-  }, [open]);
 
   return (
-    <>
-      {/* Trigger button */}
-      <button
-        ref={triggerRef}
-        id="mobile-filter-trigger"
-        type="button"
-        onClick={() => setOpen(true)}
-        className={`
-          flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-sm transition-all
-          ${activeFilterCount > 0
-            ? 'border-indigo-500 bg-indigo-600 text-white'
-            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-          }
-        `}
-      >
-        <SlidersHorizontal size={15} />
-        Filters
-        {activeFilterCount > 0 && (
-          <span className="ml-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px] font-bold text-indigo-600">
-            {activeFilterCount}
-          </span>
-        )}
-      </button>
+    <Drawer.Root open={open} onOpenChange={setOpen}>
+      <Drawer.Trigger asChild>
+        <button
+          id="mobile-filter-trigger"
+          type="button"
+          className={`
+            flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-sm transition-all
+            ${activeFilterCount > 0
+              ? 'border-zinc-900 bg-zinc-900 text-white'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }
+          `}
+        >
+          <SlidersHorizontal size={15} />
+          Filters
+          {activeFilterCount > 0 && (
+            <span className="ml-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px] font-bold text-zinc-900">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
+      </Drawer.Trigger>
 
-      {/* Backdrop */}
-      {open && (
-        <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm"
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Sheet */}
-      <div
-        ref={sheetRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Search Filters"
-        className={`
-          fixed bottom-0 left-0 right-0 z-50 rounded-t-2xl bg-white shadow-2xl
-          transition-transform duration-300 ease-out
-          ${open ? 'translate-y-0' : 'translate-y-full'}
-        `}
-        style={{ maxHeight: '85dvh' }}
-      >
-        {/* Handle */}
-        <div className="flex justify-center pt-3 pb-1">
-          <div className="h-1 w-10 rounded-full bg-slate-200" />
-        </div>
-
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal size={15} className="text-indigo-500" />
-            <h2 className="text-sm font-bold text-slate-800">Filters</h2>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm" />
+        <Drawer.Content
+          aria-describedby={undefined}
+          className="fixed bottom-0 left-0 right-0 z-50 flex flex-col rounded-t-2xl bg-white shadow-2xl outline-none"
+          style={{ maxHeight: '85dvh' }}
+        >
+          {/* Handle */}
+          <div className="flex justify-center pt-3 pb-1">
+            <div className="h-1 w-10 rounded-full bg-slate-200" />
           </div>
-          <button
-            type="button"
-            aria-label="Close filters"
-            onClick={() => { setOpen(false); triggerRef.current?.focus(); }}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
-          >
-            <X size={16} />
-          </button>
-        </div>
 
-        {/* Scrollable content */}
-        <div className="overflow-y-auto px-5 pb-24" style={{ maxHeight: 'calc(85dvh - 4rem)' }}>
-          <FilterForm subCities={subCities} />
-        </div>
+          {/* Header */}
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal size={15} className="text-zinc-500" />
+              <Drawer.Title className="text-sm font-bold text-slate-800">Filters</Drawer.Title>
+            </div>
+            <Drawer.Close asChild>
+              <button
+                type="button"
+                aria-label="Close filters"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+              >
+                <X size={16} />
+              </button>
+            </Drawer.Close>
+          </div>
 
-        {/* Done button */}
-        <div className="absolute bottom-0 left-0 right-0 border-t border-slate-100 bg-white px-5 py-4">
-          <button
-            type="button"
-            onClick={() => { setOpen(false); triggerRef.current?.focus(); }}
-            className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white shadow-sm shadow-indigo-500/30 hover:bg-indigo-700 transition-colors"
-          >
-            Show Results
-          </button>
-        </div>
-      </div>
-    </>
+          {/* Scrollable content */}
+          <div className="overflow-y-auto px-5 py-4">
+            <FilterForm subCities={subCities} />
+          </div>
+
+          {/* Done button */}
+          <div className="border-t border-slate-100 bg-white px-5 py-4">
+            <Drawer.Close asChild>
+              <button
+                type="button"
+                className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white shadow-sm shadow-indigo-500/30 hover:bg-indigo-700 transition-colors"
+              >
+                Show Results
+              </button>
+            </Drawer.Close>
+          </div>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
   );
 }

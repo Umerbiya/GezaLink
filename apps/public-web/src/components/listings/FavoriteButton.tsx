@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { Heart } from 'lucide-react';
 import { toggleFavorite } from '@kiraylink/api/public/favorites';
 
@@ -93,7 +94,15 @@ export function FavoriteButton({ listingId, isAuthenticated, initialIsFavorite =
           : 'border-slate-200 bg-white text-slate-600 hover:border-rose-300 hover:text-rose-600'
       }`}
     >
-      <Heart size={15} className={isFav ? 'fill-current' : ''} /> 
+      <motion.span
+        key={isFav ? 'filled' : 'empty'}
+        initial={{ scale: 0.6 }}
+        animate={{ scale: 1 }}
+        transition={{ type: 'spring', stiffness: 400, damping: 15 }}
+        className="inline-flex"
+      >
+        <Heart size={15} className={isFav ? 'fill-current' : ''} />
+      </motion.span>
       {isFav ? 'Saved' : 'Save'}
     </button>
   );

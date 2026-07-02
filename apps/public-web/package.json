@@ -29,6 +29,8 @@
     "@vercel/analytics": "^2.0.1",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
+    "embla-carousel-react": "^8.6.0",
+    "framer-motion": "^12.42.2",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "next": "16.2.6",
@@ -40,6 +42,7 @@
     "react-leaflet": "^5.0.0",
     "server-only": "^0.0.1",
     "tailwind-merge": "^2.5.5",
+    "vaul": "^1.1.2",
     "zod": "^3.25.0"
   },
   "devDependencies": {

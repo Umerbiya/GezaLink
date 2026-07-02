@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import {
   MapPin, Star, Images, BedDouble, Bath,
   Maximize2, Sofa, ArrowRight, Clock,
@@ -63,12 +64,17 @@ export function SearchListingCard({ listing }: { listing: SearchListingResult })
       {...wrapperProps}
       id={`listing-card-${listing.id}`}
       className={`
-        group flex flex-col overflow-hidden rounded-xl border bg-white shadow-sm
-        transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md
-        focus:outline-none focus:ring-2 focus:ring-indigo-500/40
+        group block overflow-hidden rounded-xl border bg-white shadow-sm
+        transition-shadow duration-300 hover:shadow-md
+        focus:outline-none focus:ring-2 focus:ring-zinc-900/30
         ${listing.is_demoted ? 'opacity-70 hover:opacity-90 border-amber-200' : 'border-slate-200'}
       `}
     >
+      <motion.div
+        className="flex h-full flex-col"
+        whileHover={{ y: -2 }}
+        transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+      >
       {/* ── Image ─────────────────────────────────────────────────── */}
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
         {listing.primary_image_url ? (
@@ -116,7 +122,7 @@ export function SearchListingCard({ listing }: { listing: SearchListingResult })
           <span className={`
             inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold
             ${listing.purpose === 'rent'
-              ? 'bg-indigo-500/90 text-white'
+              ? 'bg-zinc-800/90 text-white'
               : 'bg-emerald-500/90 text-white'
             }
           `}>
@@ -176,7 +182,7 @@ export function SearchListingCard({ listing }: { listing: SearchListingResult })
 
         {/* Location */}
         <div className="flex items-center gap-1 text-xs text-slate-500">
-          <MapPin size={11} className="flex-shrink-0 text-indigo-500" />
+          <MapPin size={11} className="flex-shrink-0 text-zinc-500" />
           <span className="truncate">{listing.sub_city.name}</span>
           {listing.activated_at && (
             <span className="ml-auto flex-shrink-0 text-slate-400">
@@ -193,6 +199,7 @@ export function SearchListingCard({ listing }: { listing: SearchListingResult })
           <ArrowRight size={14} className="transition-transform duration-200 group-hover:translate-x-0.5" />
         </div>
       </div>
+      </motion.div>
     </Wrapper>
   );
 }
@@ -217,7 +224,7 @@ export function SearchListingListCard({ listing }: { listing: SearchListingResul
       className={`
         group flex overflow-hidden rounded-xl border bg-white shadow-sm
         transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md
-        focus:outline-none focus:ring-2 focus:ring-indigo-500/40
+        focus:outline-none focus:ring-2 focus:ring-zinc-900/30
         ${listing.is_demoted ? 'opacity-70 border-amber-200' : 'border-slate-200'}
       `}
     >
@@ -266,7 +273,7 @@ export function SearchListingListCard({ listing }: { listing: SearchListingResul
               </span>
             )}
             <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-              listing.purpose === 'rent' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'
+              listing.purpose === 'rent' ? 'bg-zinc-200 text-zinc-800' : 'bg-emerald-100 text-emerald-700'
             }`}>
               {PURPOSE_LABEL[listing.purpose]}
             </span>
@@ -275,7 +282,7 @@ export function SearchListingListCard({ listing }: { listing: SearchListingResul
             </span>
           </div>
 
-          <h3 className="line-clamp-2 text-[15px] font-semibold tracking-tight text-slate-900 group-hover:text-indigo-700 transition-colors">
+          <h3 className="line-clamp-2 text-[15px] font-semibold tracking-tight text-slate-900 group-hover:text-zinc-900 transition-colors">
             {listing.title}
           </h3>
 
@@ -317,7 +324,7 @@ export function SearchListingListCard({ listing }: { listing: SearchListingResul
               )}
             </p>
             <div className="flex items-center gap-1 text-xs text-slate-500">
-              <MapPin size={11} className="text-indigo-500" />
+              <MapPin size={11} className="text-zinc-500" />
               <span>{listing.sub_city.name}</span>
               {listing.activated_at && (
                 <span className="ml-2 text-slate-400">{timeAgo(listing.activated_at)}</span>

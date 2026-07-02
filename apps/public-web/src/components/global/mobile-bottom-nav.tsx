@@ -9,6 +9,9 @@ export function MobileBottomNav() {
   const pathname = usePathname();
   const t = useTranslations('nav');
 
+  // Listing detail pages render their own mobile sticky CTA bar in this space.
+  if (/\/listings\/[^/]+\/?$/.test(pathname)) return null;
+
   const navItems = [
     { label: t('home'), href: '/', icon: Home },
     { label: t('search'), href: '/listings', icon: Search },
