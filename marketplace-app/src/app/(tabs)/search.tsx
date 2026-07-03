@@ -1,0 +1,216 @@
+import { FlashList } from '@shopify/flash-list';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  Bookmark,
+  BookmarkPlus,
+  Building,
+  Building2,
+  House,
+  SearchX,
+  SlidersHorizontal,
+  Store,
+  Trees,
+} from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, RefreshControl, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { FiltersSheet } from '@/components/filters-sheet';
+import { PropertyCard } from '@/components/property-card';
+import { SaveSearchSheet } from '@/components/save-search-sheet';
+import { type ChipOption, FilterChips } from '@/components/ui/filter-chips';
+import { IconButton } from '@/components/ui/icon-button';
+import { SearchBar } from '@/components/ui/search-bar';
+import { Body, Caption, Heading } from '@/components/ui/typography';
+import { useFavorites } from '@/providers/favorites-provider';
+import { useListings } from '@/providers/listings-provider';
+import { useThemeColors } from '@/theme/use-theme-colors';
+import type { PropertyType } from '@/types/property';
+import { countActiveFilters, filtersAreEmpty, type SearchFilters } from '@/types/search';
+
+const propertyTypes: ChipOption[] = [
+  { label: 'House', value: 'House', icon: House },
+  { label: 'Apartment', value: 'Apartment', icon: Building2 },
+  { label: 'Condo', value: 'Condo', icon: Building },
+  { label: 'Land', value: 'Land', icon: Trees },
+  { label: 'Commercial', value: 'Commercial', icon: Store },
+];
+
+type AdvancedFilters = Omit<SearchFilters, 'text' | 'types'>;
+
+/** Inclusive integer min/max of a numeric column (empty -> a zero range). */
+function boundsOf(values: number[]): { min: number; max: number } {
+  if (values.length === 0) return { min: 0, max: 0 };
+  return { min: Math.floor(Math.min(...values)), max: Math.ceil(Math.max(...values)) };
+}
+
+function pickAdvanced(f: SearchFilters): AdvancedFilters {
+  return {
+    purpose: f.purpose,
+    priceMin: f.priceMin,
+    priceMax: f.priceMax,
+    areaMin: f.areaMin,
+    areaMax: f.areaMax,
+    minBeds: f.minBeds,
+    minBaths: f.minBaths,
+    subcity: f.subcity,
+  };
+}
+
+function parseFiltersParam(raw: string | string[] | undefined): SearchFilters | null {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const f = JSON.parse(raw) as Partial<SearchFilters>;
+    return {
+      text: typeof f.text === 'string' ? f.text : '',
+      types: Array.isArray(f.types) ? (f.types as PropertyType[]) : [],
+      purpose: f.purpose,
+      priceMin: f.priceMin,
+      priceMax: f.priceMax,
+      areaMin: f.areaMin,
+      areaMax: f.areaMax,
+      minBeds: f.minBeds,
+      minBaths: f.minBaths,
+      subcity: f.subcity,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export default function SearchScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ filters?: string }>();
+  const { isFavorite, toggleFavorite } = useFavorites();
+  const { query, listings, reload } = useListings();
+  const colors = useThemeColors();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  };
+
+  const initial = parseFiltersParam(params.filters);
+  const [text, setText] = useState(initial?.text ?? '');
+  const [types, setTypes] = useState<string[]>(initial?.types ?? []);
+  const [advanced, setAdvanced] = useState<AdvancedFilters>(initial ? pickAdvanced(initial) : {});
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
+
+  // Re-apply a saved search when navigated to with a serialized filter set.
+  useEffect(() => {
+    const f = parseFiltersParam(params.filters);
+    if (!f) return;
+    const apply = async () => {
+      setText(f.text);
+      setTypes(f.types);
+      setAdvanced(pickAdvanced(f));
+    };
+    void apply();
+  }, [params.filters]);
+
+  const filters: SearchFilters = { text, types: types as PropertyType[], ...advanced };
+  const results = query(filters);
+  const activeCount = countActiveFilters(filters);
+  const canSave = !filtersAreEmpty(filters);
+  const subcities = useMemo(
+    () => Array.from(new Set(listings.map((l) => l.subcity))).sort(),
+    [listings],
+  );
+  // Slider domains derived from the live data (floored/ceiled to whole units).
+  const priceBounds = useMemo(() => boundsOf(listings.map((l) => l.price)), [listings]);
+  const areaBounds = useMemo(() => boundsOf(listings.map((l) => l.areaSqm)), [listings]);
+
+  const openListing = (id: string) => router.push({ pathname: '/listing/[id]', params: { id } });
+
+  return (
+    <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
+      <View className="gap-3 px-5 pb-2 pt-3">
+        <View className="flex-row items-center justify-between">
+          <Heading level="h2">Search</Heading>
+          <IconButton
+            accessibilityLabel="Saved searches"
+            onPress={() => router.push('/saved-searches')}
+            icon={<Bookmark size={20} color={colors.ink.secondary} strokeWidth={2} />}
+          />
+        </View>
+        <SearchBar value={text} onChangeText={setText} autoFocus />
+      </View>
+
+      <View className="mt-1">
+        <FilterChips options={propertyTypes} value={types} onChange={setTypes} />
+      </View>
+
+      <View className="flex-row items-center justify-between px-5 pb-1 pt-3">
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setFiltersOpen(true)}
+          className="flex-row items-center gap-1.5 rounded-pill border border-card-border bg-card-bg px-3.5 py-2"
+          style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
+        >
+          <SlidersHorizontal size={15} color={colors.ink.secondary} strokeWidth={2} />
+          <Caption className="font-semibold text-ink-secondary">
+            Filters{activeCount > 0 ? ` · ${activeCount}` : ''}
+          </Caption>
+        </Pressable>
+        {canSave ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setSaveOpen(true)}
+            className="flex-row items-center gap-1.5 rounded-pill bg-brand-tint px-3.5 py-2"
+            style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
+          >
+            <BookmarkPlus size={15} color={colors.brand.primary} strokeWidth={2} />
+            <Caption className="font-semibold text-brand-dark">Save search</Caption>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <FlashList
+        data={results}
+        keyExtractor={(item) => item.id}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        // FlashList v2 recycles rows, so container `gap` isn't applied — a separator gives the
+        // 16px card rhythm and `ListHeaderComponentStyle` restores the header/first-card gap.
+        contentContainerStyle={{ padding: 20, paddingTop: 8 }}
+        ItemSeparatorComponent={() => <View className="h-4" />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />
+        }
+        ListHeaderComponent={<Caption>{results.length} results</Caption>}
+        ListHeaderComponentStyle={{ marginBottom: 16 }}
+        ListEmptyComponent={
+          <View className="items-center gap-2 rounded-card border border-card-border bg-card-bg py-16">
+            <SearchX size={28} color={colors.ink.muted} strokeWidth={1.75} />
+            <Body className="font-semibold">No results found</Body>
+            <Caption>Try widening your filters or keyword.</Caption>
+          </View>
+        }
+        renderItem={({ item, index }) => (
+          <PropertyCard
+            index={index}
+            property={item}
+            favorite={isFavorite(item.id)}
+            onToggleFavorite={() => toggleFavorite(item.id)}
+            onPress={() => openListing(item.id)}
+          />
+        )}
+      />
+
+      {filtersOpen ? (
+        <FiltersSheet
+          filters={filters}
+          subcities={subcities}
+          priceBounds={priceBounds}
+          areaBounds={areaBounds}
+          onClose={() => setFiltersOpen(false)}
+          onApply={(next) => setAdvanced(pickAdvanced(next))}
+        />
+      ) : null}
+      {saveOpen ? <SaveSearchSheet filters={filters} onClose={() => setSaveOpen(false)} /> : null}
+    </SafeAreaView>
+  );
+}

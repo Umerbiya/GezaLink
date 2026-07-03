@@ -749,6 +749,40 @@ model Lead {
   @@schema("public")
 }
 
+// Lead velocity / anti-spam accounting for the mobile submit_lead RPC (project.md §6.2).
+// Written only by the SECURITY DEFINER function; RLS is on with no policies so the
+// definer/service_role bypass is the only access path. See the consolidated migration
+// 20260702120000_kiraylink_mobile_backend.
+model LeadSubmissionLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ip         String?
+  device_id  String?
+  phone      String
+  listing_id String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([phone, created_at])
+  @@index([ip, created_at])
+  @@index([device_id, created_at])
+  @@map("lead_submission_log")
+  @@schema("public")
+}
+
+// Mobile Expo push tokens (distinct from the web-push PushSubscription model).
+// See the consolidated migration 20260702120000_kiraylink_mobile_backend.
+model DevicePushToken {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id String   @db.Uuid
+  expo_token String   @unique
+  platform   String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([profile_id])
+  @@map("device_push_tokens")
+  @@schema("public")
+}
+
 // ============================================================================
 // SHOWING REQUESTS  (Tier 2 operational pipeline)
 // ============================================================================

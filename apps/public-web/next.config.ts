@@ -43,6 +43,13 @@ const nextConfig: NextConfig = {
         hostname: `${supabaseRef}.supabase.co`,
         pathname: '/render/image/**',
       },
+      {
+        // Demo/seed listing imagery is hosted on Unsplash (see the listings seed).
+        // Real uploads land on the Supabase CDN above; this keeps seed photos rendering.
+        protocol: 'https',
+        hostname: 'images.unsplash.com',
+        pathname: '/**',
+      },
     ],
     formats: ['image/webp', 'image/avif'],
   },
@@ -58,7 +65,7 @@ const nextConfig: NextConfig = {
             // connect-src includes wss:// for Supabase Realtime.
             value: [
               "default-src 'self'",
-              `img-src 'self' data: https://${supabaseRef}.supabase.co https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com`,
+              `img-src 'self' data: https://${supabaseRef}.supabase.co https://images.unsplash.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com`,
               `script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://us-assets.i.posthog.com${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com",

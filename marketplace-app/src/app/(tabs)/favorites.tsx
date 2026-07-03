@@ -1,0 +1,79 @@
+import { FlashList } from '@shopify/flash-list';
+import { useRouter } from 'expo-router';
+import { Heart } from 'lucide-react-native';
+import { useState } from 'react';
+import { RefreshControl, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { PropertyCard } from '@/components/property-card';
+import { Button } from '@/components/ui/button';
+import { Body, Caption, Heading } from '@/components/ui/typography';
+import { useFavorites } from '@/providers/favorites-provider';
+import { useListings } from '@/providers/listings-provider';
+import { useThemeColors } from '@/theme/use-theme-colors';
+
+export default function FavoritesScreen() {
+  const colors = useThemeColors();
+  const router = useRouter();
+  const { favorites, isFavorite, toggleFavorite, hydrated } = useFavorites();
+  const { getById, reload } = useListings();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  };
+
+  const listings = favorites
+    .map((id) => getById(id))
+    .filter((p): p is NonNullable<typeof p> => p !== undefined);
+
+  const openListing = (id: string) => router.push({ pathname: '/listing/[id]', params: { id } });
+
+  return (
+    <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
+      <View className="px-5 pb-1 pt-3">
+        <Heading level="h2">Saved</Heading>
+        <Caption className="mt-1">
+          {listings.length} {listings.length === 1 ? 'property' : 'properties'} saved on this device
+        </Caption>
+      </View>
+
+      {hydrated && listings.length === 0 ? (
+        <View className="flex-1 items-center justify-center gap-3 px-10">
+          <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
+            <Heart size={26} color={colors.brand.primary} strokeWidth={2} />
+          </View>
+          <Body className="text-center font-semibold">No saved properties yet</Body>
+          <Caption className="text-center leading-[17px]">
+            Tap the heart on any listing to save it here. Sign in later to sync across devices.
+          </Caption>
+          <Button label="Browse listings" className="mt-1" onPress={() => router.push('/')} />
+        </View>
+      ) : (
+        <FlashList
+          data={listings}
+          keyExtractor={(item) => item.id}
+          showsVerticalScrollIndicator={false}
+          // FlashList v2 recycles rows, so container `gap` isn't applied between them — use a
+          // separator for the 16px rhythm (contentContainerStyle keeps the outer padding).
+          contentContainerStyle={{ padding: 20 }}
+          ItemSeparatorComponent={() => <View className="h-4" />}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />
+          }
+          renderItem={({ item, index }) => (
+            <PropertyCard
+              index={index}
+              property={item}
+              favorite={isFavorite(item.id)}
+              onToggleFavorite={() => toggleFavorite(item.id)}
+              onPress={() => openListing(item.id)}
+            />
+          )}
+        />
+      )}
+    </SafeAreaView>
+  );
+}

@@ -69,6 +69,12 @@ export async function submitPublicListing(payload: PublicListingPayload) {
           bathrooms: data.bathrooms ?? 0,
           floor_count: data.floorCount ?? 0,
           is_furnished: data.isFurnished ?? false,
+          has_parking: data.hasParking ?? false,
+          has_generator: data.hasGenerator ?? false,
+          has_water_tank: data.hasWaterTank ?? false,
+          has_elevator: data.hasElevator ?? false,
+          has_security_guard: data.hasSecurityGuard ?? false,
+          has_balcony_terrace: data.hasBalconyTerrace ?? false,
         },
       });
 

@@ -1,0 +1,146 @@
+import { supabase } from '@/lib/supabase';
+import type { Property, PropertyType } from '@/types/property';
+
+/**
+ * Reads listings from the public read-only views `mobile_listings` /
+ * `mobile_listing_media` (postgres-owned, filtered to public+active rows) and
+ * maps them to the app's `Property` shape. See db/2026-07-02-listings-*.sql.
+ */
+
+interface ListingRow {
+  id: string;
+  title: string;
+  description: string | null;
+  price: string | number;
+  property_type: string;
+  purpose: string;
+  is_boosted: boolean;
+  ownership_verification_status: string;
+  subcity_name: string;
+  city_name: string;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  area_sqm: string | number | null;
+  has_parking: boolean | null;
+  has_generator: boolean | null;
+  has_water_tank: boolean | null;
+  has_elevator: boolean | null;
+  has_security_guard: boolean | null;
+  has_balcony_terrace: boolean | null;
+  is_furnished: boolean | null;
+  owner_name: string | null;
+  owner_phone: string | null;
+  is_demoted: boolean | null;
+  lat: string | number | null;
+  lng: string | number | null;
+}
+
+interface MediaRow {
+  listing_id: string;
+  storage_url: string;
+  is_primary: boolean;
+}
+
+const FALLBACK_IMAGE =
+  'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=70';
+
+// Cloudflare R2 / CDN base (project.md §5.6). Absolute URLs pass through; bare
+// object keys are prefixed with the CDN base when configured.
+const MEDIA_CDN_BASE = process.env.EXPO_PUBLIC_MEDIA_CDN_BASE;
+
+function resolveMediaUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  if (!MEDIA_CDN_BASE) return url;
+  return `${MEDIA_CDN_BASE.replace(/\/+$/, '')}/${url.replace(/^\/+/, '')}`;
+}
+
+const TYPE_MAP: Record<string, PropertyType> = {
+  house: 'House',
+  apartment: 'Apartment',
+  condo: 'Condo',
+  commercial: 'Commercial',
+  land: 'Land',
+};
+
+function amenitiesOf(r: ListingRow): string[] {
+  const out: string[] = [];
+  if (r.has_parking) out.push('Parking');
+  if (r.has_generator) out.push('Generator');
+  if (r.has_water_tank) out.push('Water Tank');
+  if (r.has_elevator) out.push('Elevator');
+  if (r.has_security_guard) out.push('Security');
+  if (r.has_balcony_terrace) out.push('Balcony');
+  if (r.is_furnished) out.push('Furnished');
+  return out;
+}
+
+function normalizeWhatsapp(phone: string | null): string | undefined {
+  if (!phone) return undefined;
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return undefined;
+  return digits.startsWith('0') ? `251${digits.slice(1)}` : digits;
+}
+
+function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Property {
+  const media = (mediaByListing.get(r.id) ?? [])
+    .slice()
+    .sort((a, b) => (a.is_primary === b.is_primary ? 0 : a.is_primary ? -1 : 1));
+  const images = media.map((m) => resolveMediaUrl(m.storage_url));
+  const cover = images[0] ?? FALLBACK_IMAGE;
+
+  return {
+    id: r.id,
+    title: r.title,
+    price: Number(r.price),
+    priceUnit: r.purpose === 'sale' ? 'sale' : 'month',
+    type: TYPE_MAP[r.property_type] ?? 'House',
+    beds: r.bedrooms ?? 0,
+    baths: r.bathrooms ?? 0,
+    areaSqm: r.area_sqm != null ? Number(r.area_sqm) : 0,
+    subcity: r.subcity_name,
+    city: r.city_name,
+    coverImage: cover,
+    images: images.length ? images : [cover],
+    description: r.description ?? undefined,
+    amenities: amenitiesOf(r),
+    verified: r.ownership_verification_status === 'verified',
+    boosted: !!r.is_boosted,
+    isDemoted: !!r.is_demoted,
+    lat: r.lat != null ? Number(r.lat) : undefined,
+    lng: r.lng != null ? Number(r.lng) : undefined,
+    listedBy: r.owner_name
+      ? {
+          name: r.owner_name,
+          role: 'Owner',
+          phone: r.owner_phone ?? '',
+          whatsapp: normalizeWhatsapp(r.owner_phone),
+        }
+      : undefined,
+  };
+}
+
+export async function fetchSupabaseListings(): Promise<Property[]> {
+  const [listingsRes, mediaRes] = await Promise.all([
+    supabase
+      .from('mobile_listings')
+      .select('*')
+      .order('is_demoted', { ascending: true }) // demoted listings sorted last (§5.3)
+      .order('is_boosted', { ascending: false })
+      .order('created_at', { ascending: false }),
+    supabase.from('mobile_listing_media').select('listing_id,storage_url,is_primary'),
+  ]);
+
+  if (listingsRes.error) throw listingsRes.error;
+
+  const rows = (listingsRes.data as ListingRow[]) ?? [];
+  const media = (mediaRes.data as MediaRow[]) ?? [];
+
+  const mediaByListing = new Map<string, MediaRow[]>();
+  for (const m of media) {
+    const list = mediaByListing.get(m.listing_id) ?? [];
+    list.push(m);
+    mediaByListing.set(m.listing_id, list);
+  }
+
+  return rows.map((r) => toProperty(r, mediaByListing));
+}

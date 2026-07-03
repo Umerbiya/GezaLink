@@ -21,8 +21,16 @@ export const publicListingSchema = z.object({
   floorCount: z.number().min(0).optional(),
   bedrooms: z.number().min(0).optional(),
   bathrooms: z.number().min(0).optional(),
-  isFurnished: z.boolean().optional(),
   woreda: z.string().optional(),
+
+  // Amenities & Features
+  isFurnished: z.boolean().optional(),
+  hasParking: z.boolean().optional(),
+  hasGenerator: z.boolean().optional(),
+  hasWaterTank: z.boolean().optional(),
+  hasElevator: z.boolean().optional(),
+  hasSecurityGuard: z.boolean().optional(),
+  hasBalconyTerrace: z.boolean().optional(),
 
   // Verification Documents & Media — Supabase Storage object paths (not public URLs)
   mediaUrls: z.array(z.string().min(1)).min(1, 'At least one listing photo is required.'),

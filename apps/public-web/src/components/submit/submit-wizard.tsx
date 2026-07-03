@@ -23,6 +23,16 @@ const PROPERTY_TYPE_LABELS: Record<(typeof PROPERTY_TYPES)[number], string> = {
   land: 'Land',
 };
 
+const AMENITIES: { key: keyof PublicListingPayload; label: string }[] = [
+  { key: 'isFurnished', label: 'Furnished' },
+  { key: 'hasParking', label: 'Parking' },
+  { key: 'hasGenerator', label: 'Generator' },
+  { key: 'hasWaterTank', label: 'Water Tank' },
+  { key: 'hasElevator', label: 'Elevator' },
+  { key: 'hasSecurityGuard', label: 'Security Guard' },
+  { key: 'hasBalconyTerrace', label: 'Balcony / Terrace' },
+];
+
 const inputCls =
   'block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 outline-none transition-all focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/10';
 
@@ -42,6 +52,13 @@ export function SubmitListingWizard({ subCities }: { subCities: { id: string; na
       subCity: '',
       propertyType: 'apartment',
       purpose: 'rent',
+      isFurnished: false,
+      hasParking: false,
+      hasGenerator: false,
+      hasWaterTank: false,
+      hasElevator: false,
+      hasSecurityGuard: false,
+      hasBalconyTerrace: false,
       ownerName: '',
       ownerPhone: '',
       mediaUrls: [],
@@ -210,10 +227,24 @@ export function SubmitListingWizard({ subCities }: { subCities: { id: string; na
                     </div>
                   </div>
 
-                  <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 hover:border-indigo-300">
-                    <input type="checkbox" {...register('isFurnished')} className="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-                    <span className="text-sm font-semibold text-slate-800">Fully Furnished</span>
-                  </label>
+                  <div>
+                    <p className="mb-3 text-sm font-semibold text-slate-700">Amenities &amp; Features</p>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {AMENITIES.map(({ key, label }) => (
+                        <label
+                          key={key}
+                          className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 transition-colors hover:border-indigo-300 hover:bg-white"
+                        >
+                          <input
+                            type="checkbox"
+                            {...register(key)}
+                            className="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                          />
+                          <span className="text-sm font-medium text-slate-800">{label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
 

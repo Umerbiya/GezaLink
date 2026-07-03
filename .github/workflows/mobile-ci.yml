@@ -1,0 +1,41 @@
+name: Mobile CI
+
+on:
+  push:
+    branches: [main]
+    paths: ['marketplace-app/**']
+  pull_request:
+    paths: ['marketplace-app/**']
+
+jobs:
+  quality:
+    name: Type-check, lint & test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: marketplace-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: marketplace-app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Generates .expo/types (expo-router typed routes) so tsc can resolve Href types,
+      # and doubles as a bundle smoke test. Public env vars aren't needed to bundle.
+      - name: Generate router types (bundle smoke test)
+        run: npx expo export --platform android --output-dir .expo-export
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npx eslint .
+
+      - name: Unit tests
+        run: npm test
