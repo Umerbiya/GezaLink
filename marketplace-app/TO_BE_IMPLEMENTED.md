@@ -250,7 +250,8 @@ real **listing data/media pipeline**, search **filters/map**, notifications, i18
 - [x] ✅ **H3. Dark Mode.** Full light/dark system. `tailwind.config.js` gets `darkMode: 'class'`
       and every color resolves from CSS vars (`rgb(var(--x) / <alpha>)`); `theme/tokens.ts` is the
       single source (`lightHex`/`darkHex` → `lightVars`/`darkVars` for classes + `lightColors`/
-      `darkColors` for runtime Lucide/gradient/native props via `useThemeColors()`). `ThemeProvider`
+      `darkColors` for runtime Lucide/gradient/native props via `useThemeCo
+      lors()`). `ThemeProvider`
       restores the persisted preference (AsyncStorage, mirrors `LocaleProvider`), injects the active
       var set at the root with NativeWind `vars()`, and flips the `StatusBar`; Account has a
       system/light/dark segmented toggle (en+am). `global.css` seeds the light vars as `:root`
