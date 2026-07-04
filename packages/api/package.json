@@ -26,6 +26,7 @@
     "./public/showings": "./src/public/showings.ts",
     "./public/tenant-account": "./src/public/tenant-account.ts",
     "./sanitize": "./src/sanitize.ts",
+    "./cache-tags": "./src/cache-tags.ts",
     "./public/rate-limit": "./src/public/rate-limit.ts",
     "./logger": "./src/logger.ts",
     "./public/adoption-sync": "./src/public/adoption-sync.ts",
@@ -33,7 +34,17 @@
     "./cron/listing-lifecycle": "./src/cron/listing-lifecycle.ts",
     "./cron/boost-expiry": "./src/cron/boost-expiry.ts",
     "./cron/lease-renewal": "./src/cron/lease-renewal.ts",
-    "./cron/fomo-closeout": "./src/cron/fomo-closeout.ts"
+    "./cron/fomo-closeout": "./src/cron/fomo-closeout.ts",
+    "./cron/sla-breach": "./src/cron/sla-breach.ts",
+    "./cron/notify-saved-searches": "./src/cron/notify-saved-searches.ts",
+    "./cron/media-reconcile": "./src/cron/media-reconcile.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.4"
   },
   "dependencies": {
     "@kiraylink/database": "workspace:*",

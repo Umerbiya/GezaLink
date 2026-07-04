@@ -10,6 +10,7 @@ export interface SystemConfigFormProps {
   initialConfig: {
     anti_leakage_threshold_etb: string;
     company_commission_percentage: string;
+    boost_cap_per_subcity: number;
   };
 }
 
@@ -19,6 +20,7 @@ export function SystemConfigForm({ initialConfig }: SystemConfigFormProps) {
   
   const [antiLeakage, setAntiLeakage] = useState(initialConfig.anti_leakage_threshold_etb);
   const [companyCommission, setCompanyCommission] = useState(initialConfig.company_commission_percentage);
+  const [boostCap, setBoostCap] = useState(String(initialConfig.boost_cap_per_subcity));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,6 +31,7 @@ export function SystemConfigForm({ initialConfig }: SystemConfigFormProps) {
       const { error } = await updateSystemConfig({
         anti_leakage_threshold_etb: antiLeakage,
         company_commission_percentage: companyCommission,
+        boost_cap_per_subcity: Number(boostCap),
       });
 
       if (error) {
@@ -86,6 +89,23 @@ export function SystemConfigForm({ initialConfig }: SystemConfigFormProps) {
           </div>
           <p className="text-xs text-zinc-500">
             The base platform commission percentage applied to closed deals.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="boost_cap" className="block text-sm font-medium text-zinc-300">Featured Boost Cap (per subcity)</label>
+          <Input
+            id="boost_cap"
+            type="number"
+            step="1"
+            min="0"
+            required
+            value={boostCap}
+            onChange={(e) => setBoostCap(e.target.value)}
+            className="bg-zinc-950 border-zinc-800 text-zinc-200 focus-visible:ring-indigo-500"
+          />
+          <p className="text-xs text-zinc-500">
+            Maximum number of concurrently boosted listings allowed in a single subcity&apos;s Featured section. Set to 0 to disable boosting entirely.
           </p>
         </div>
       </div>

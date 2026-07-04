@@ -806,6 +806,16 @@ model ShowingRequest {
   owner_confirmed  Boolean @default(false)
   client_confirmed Boolean @default(false)
 
+  // Showing-confirmation OTP handshake (§4.3). A 6-digit code is minted when the
+  // showing is dispatched and delivered to the client (SMS + mobile app). At the
+  // physical visit the client reads the code aloud and the agent enters it in the
+  // portal; a match sets client_confirmed=true and stamps code_verified_at. This is
+  // the tamper-resistant proof that anchors the platform's commission claim, versus a
+  // booleans-only toggle an admin could flip without the client ever showing up.
+  verification_code  String?   @db.VarChar(6)
+  code_generated_at  DateTime? @db.Timestamptz(6)
+  code_verified_at   DateTime? @db.Timestamptz(6)
+
   // Bypass fraud detection
   is_suspicious_bypass Boolean @default(false)
   bypass_note          String? // admin note when bypass is flagged
@@ -1227,6 +1237,11 @@ model SystemConfiguration {
 
   /// Number of days a rented/sold listing remains visible (FOMO window) before auto-closing.
   fomo_duration_days Int @default(5)
+
+  /// Max number of concurrently-boosted (Featured) listings allowed per subcity (§6.6).
+  /// Enforced at boost activation so no single spender can dominate a subcity's
+  /// Featured section. 0 disables boosting entirely for every subcity.
+  boost_cap_per_subcity Int @default(10)
 
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 

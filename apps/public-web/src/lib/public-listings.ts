@@ -21,6 +21,7 @@ import 'server-only';
 import prisma from '@kiraylink/database/client';
 import { unstable_cache } from 'next/cache';
 import { Prisma } from '@kiraylink/database';
+import { PUBLIC_CACHE_TAGS } from '@kiraylink/api/cache-tags';
 
 // Re-export types from zero-dep file so page.tsx has a single import
 export type {
@@ -131,7 +132,7 @@ export const getFeaturedListings = unstable_cache(
     return rows.map(serialize);
   },
   ['public-featured-listings'],
-  { revalidate: 300 }
+  { revalidate: 300, tags: [PUBLIC_CACHE_TAGS.listings, PUBLIC_CACHE_TAGS.featured] }
 );
 
 /**
@@ -193,7 +194,7 @@ export const getSubCityListingCounts = unstable_cache(
     }));
   },
   ['public-subcity-listing-counts'],
-  { revalidate: 600 }
+  { revalidate: 600, tags: [PUBLIC_CACHE_TAGS.listings] }
 );
 
 /**
@@ -214,7 +215,7 @@ export const getPlatformStats = unstable_cache(
     };
   },
   ['public-platform-stats'],
-  { revalidate: 3600 }
+  { revalidate: 3600, tags: [PUBLIC_CACHE_TAGS.listings] }
 );
 
 /**
@@ -233,5 +234,5 @@ export const getSystemConfig = unstable_cache(
     };
   },
   ['public-system-config'],
-  { revalidate: 600 }
+  { revalidate: 600, tags: [PUBLIC_CACHE_TAGS.config] }
 );

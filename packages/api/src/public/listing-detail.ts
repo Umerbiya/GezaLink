@@ -299,6 +299,7 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
     },
     orderBy: [
       { is_boosted: 'desc' },
+      { boosted_at: 'desc' }, // §6.6 Featured tie-break by boost recency
       { activated_at: 'desc' }
     ],
     take: 6,

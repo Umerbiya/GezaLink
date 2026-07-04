@@ -7,6 +7,7 @@ import { getMyProfile } from './profile';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
+import { storageObjectExists } from './storage';
 
 const getAdminSupabase = () => {
   return createClient(
@@ -142,16 +143,7 @@ export async function approveOwnership(listingId: string, documentId: string) {
       return { data: null, error: appError('NOT_FOUND', 'Verification document record not found') };
     }
 
-    const supabase = getAdminSupabase();
-    const urlParts = verification.document_url.split('/');
-    const fileName = urlParts.pop()!;
-    const folderPath = urlParts.join('/');
-
-    const { data: storageFiles, error: storageError } = await supabase.storage
-      .from('media')
-      .list(folderPath, { search: fileName });
-
-    if (storageError || !storageFiles?.length) {
+    if (!(await storageObjectExists(verification.document_url))) {
       return {
         data: null,
         error: appError('VALIDATION_ERROR', 'Document not found in storage. Cannot approve verification.'),

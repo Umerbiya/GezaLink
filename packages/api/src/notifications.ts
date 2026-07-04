@@ -4,6 +4,7 @@ import { err, appError } from './errors';
 import { prisma } from '@kiraylink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
+import { reportAlert } from './observability';
 
 // ============================================================================
 // TEMPLATE REGISTRY
@@ -25,7 +26,8 @@ export type NotificationTemplate =
   | 'document_expiring'
   | 'ownership_submitted'
   | 'boost_requested'
-  | 'showing_requested';
+  | 'showing_requested'
+  | 'showing_verification_code';
 
 type TemplateMeta = {
   title: string;
@@ -36,6 +38,13 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
   showing_requested: {
     title: 'Showing Requested',
     body: (v) => `A new showing has been requested for listing "${v.listing_title}". Please review it.`,
+  },
+  showing_verification_code: {
+    title: 'Showing Verification Code',
+    body: (v) =>
+      `KirayLink: Your showing code for "${v.listing_title}" is ${v.code}. ` +
+      `Give this code to the KirayLink agent at the property to confirm your visit. ` +
+      `Do not share it before the showing.`,
   },
   showing_commission_claim: {
     title: 'Showing Commission Claim',
@@ -131,15 +140,101 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
 // Africa's Talking → SMS | Telegram Bot API → Telegram | WhatsApp Business API
 // ============================================================================
 
-async function _sendSms(
-  phone: string,
-  text: string,
-): Promise<{ messageId: string }> {
-  // Production: use africastalking npm package
-  // const AT = require('africastalking')({ apiKey: process.env.AT_API_KEY, username: process.env.AT_USERNAME });
-  // const result = await AT.SMS.send({ to: [phone], message: text, from: process.env.AT_SENDER_ID });
-  console.log(`[AfricasTalking SMS] → ${phone}: ${text.slice(0, 80)}...`);
-  return { messageId: `AT-${Date.now()}-${Math.random().toString(36).slice(2, 7)}` };
+// ── Ethiopian phone normalization (shared by the SMS providers below) ─────────
+const _digits = (s: string): string => s.replace(/\D/g, '');
+/** Bare international MSISDN, e.g. "2519XXXXXXXX" (SMS Ethiopia). */
+function _toMsisdn(phone: string): string {
+  const d = _digits(phone);
+  if (d.startsWith('251')) return d;
+  if (d.startsWith('0')) return `251${d.slice(1)}`;
+  return `251${d}`;
+}
+/** E.164, e.g. "+2519XXXXXXXX" (Africa's Talking / generic gateway). */
+const _toE164 = (phone: string): string => `+${_toMsisdn(phone)}`;
+
+/**
+ * When a provider's credentials are absent: fail-closed in production (so the retry/alert
+ * machinery engages), but no-op in dev — mirroring `enforceRatelimit`'s dev behavior so local
+ * work isn't buried in failed-notification noise.
+ */
+function _smsUnconfigured(provider: string, phone: string, text: string): { messageId: string } {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(`SMS provider '${provider}' is not configured (missing credentials)`);
+  }
+  console.warn(`[sms:dev-noop] provider=${provider} → ${phone}: ${text.slice(0, 80)}`);
+  return { messageId: `SMS-DEV-${Date.now()}` };
+}
+
+async function _smsViaAfricasTalking(phone: string, text: string): Promise<{ messageId: string }> {
+  const apiKey = process.env.AT_API_KEY;
+  const username = process.env.AT_USERNAME;
+  const sender = process.env.AT_SENDER;
+  if (!apiKey || !username) return _smsUnconfigured('africastalking', phone, text);
+
+  const params = new URLSearchParams({ username, to: _toE164(phone), message: text });
+  if (sender) params.set('from', sender);
+
+  const res = await fetch('https://api.africastalking.com/version1/messaging', {
+    method: 'POST',
+    headers: { apiKey, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body: params.toString(),
+  });
+  const body = await res.text();
+  if (!res.ok) throw new Error(`Africa's Talking ${res.status}: ${body}`);
+  if (/"status"\s*:\s*"Failed"/i.test(body)) throw new Error(`Africa's Talking delivery failed: ${body}`);
+  let messageId = `AT-${Date.now()}`;
+  try {
+    messageId = JSON.parse(body)?.SMSMessageData?.Recipients?.[0]?.messageId ?? messageId;
+  } catch { /* keep fallback id */ }
+  return { messageId };
+}
+
+async function _smsViaSmsEthiopia(phone: string, text: string): Promise<{ messageId: string }> {
+  const endpoint = process.env.SMS_ETHIOPIA_API_URL ?? 'https://smsethiopia.et/api/sms/send';
+  const apiKey = process.env.SMS_ETHIOPIA_API_KEY;
+  if (!apiKey) return _smsUnconfigured('smsethiopia', phone, text);
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', KEY: apiKey },
+    body: JSON.stringify({ msisdn: _toMsisdn(phone), text }),
+  });
+  const raw = await res.text();
+  if (!res.ok) throw new Error(`SMS Ethiopia ${res.status}: ${raw}`);
+  let parsed: { status?: string; message?: string; message_id?: string };
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`SMS Ethiopia returned a non-JSON response: ${raw}`);
+  }
+  if (parsed.status !== 'success') throw new Error(`SMS Ethiopia delivery failed: ${parsed.message ?? raw}`);
+  return { messageId: parsed.message_id ?? `SE-${Date.now()}` };
+}
+
+async function _smsViaHttpGateway(phone: string, text: string): Promise<{ messageId: string }> {
+  const url = process.env.SMS_GATEWAY_URL;
+  const token = process.env.SMS_GATEWAY_TOKEN;
+  if (!url) return _smsUnconfigured('http', phone, text);
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ to: _toE164(phone), message: text }),
+  });
+  if (!res.ok) throw new Error(`SMS gateway ${res.status}: ${await res.text()}`);
+  return { messageId: `HTTP-${Date.now()}` };
+}
+
+/**
+ * Real SMS dispatch via a local Ethiopian gateway — same provider set + env contract as the
+ * Supabase `send-sms-hook` (SMS_PROVIDER = africastalking | smsethiopia | http). Throws on a
+ * hard failure so the dispatcher marks the NotificationLog failed and the retry cron re-fires.
+ */
+async function _sendSms(phone: string, text: string): Promise<{ messageId: string }> {
+  const provider = process.env.SMS_PROVIDER ?? 'africastalking';
+  if (provider === 'smsethiopia') return _smsViaSmsEthiopia(phone, text);
+  if (provider === 'http') return _smsViaHttpGateway(phone, text);
+  return _smsViaAfricasTalking(phone, text);
 }
 
 async function _sendTelegram(
@@ -380,6 +475,19 @@ export async function processNotificationRetries(): Promise<{
         await Promise.allSettled(
           superAdmins.map((sa) => _sendTelegram(sa.phone_number, alertText)),
         );
+
+        // §6.3 — surface retry-exhaustion to Sentry too (the Telegram fan-out can
+        // itself fail, and dashboards/alert rules shouldn't depend on it).
+        reportAlert('Notification delivery failed after max retries', {
+          area: 'notifications',
+          action: 'processNotificationRetries',
+          log_id: log.id,
+          template: log.template,
+          channel: log.channel,
+          recipient: log.recipient, // scrubbed by reportAlert
+          attempts: newCount,
+          reason: err?.message ?? 'Unknown',
+        });
 
         alerted++;
       }

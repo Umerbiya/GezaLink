@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { processNotificationRetries } from '@kiraylink/api';
 import { prisma } from '@kiraylink/database';
+import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/notifications
 //
@@ -11,14 +12,7 @@ import { prisma } from '@kiraylink/database';
 // external scheduler (e.g. cron-job.org) to fire every 15 minutes:
 //   {"path": "/api/cron/notifications", "schedule": "*/15 * * * *"}
 export async function GET(request: NextRequest) {
-  const secret = request.headers.get('x-cron-secret');
-
-  // In production, enforce the secret. Skip the check if not configured
-  // (allows local dev runs without secrets).
-  if (
-    process.env.CRON_SECRET &&
-    secret !== process.env.CRON_SECRET
-  ) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

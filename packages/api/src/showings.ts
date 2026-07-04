@@ -3,7 +3,14 @@ import { err, appError } from './errors';
 
 import { prisma, Prisma } from '@kiraylink/database';
 import { getMyProfile } from './profile';
+import { dispatchNotification } from './notifications';
 import { revalidatePath } from 'next/cache';
+import { randomInt } from 'node:crypto';
+
+/** Mint a 6-digit numeric OTP for the showing handshake (§4.3), zero-padded. */
+function _generateShowingCode(): string {
+  return String(randomInt(0, 1_000_000)).padStart(6, '0');
+}
 
 export async function getShowings(filters?: { status?: string }) {
   try {
@@ -85,9 +92,12 @@ export async function dispatchShowing(showingId: string) {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
 
-    const showing = await prisma.showingRequest.findUnique({ 
+    const showing = await prisma.showingRequest.findUnique({
       where: { id: showingId },
-      include: { client: { select: { phone_number: true } } }
+      include: {
+        client: { select: { phone_number: true } },
+        listing: { select: { title: true } },
+      }
     });
     if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
 
@@ -101,6 +111,10 @@ export async function dispatchShowing(showingId: string) {
 
     const assignedId = actor.role === 'subcity_admin' ? actor.id : showing.assigned_subcity_admin_id;
 
+    // Mint the proof-of-showing OTP (§4.3): delivered to the client below and later read
+    // back to the agent at the physical visit via verifyShowingCode.
+    const code = _generateShowingCode();
+
     await prisma.$transaction(async (tx) => {
       await tx.showingRequest.update({
         where: { id: showingId },
@@ -108,6 +122,8 @@ export async function dispatchShowing(showingId: string) {
           status: 'dispatched',
           assigned_subcity_admin_id: assignedId,
           commission_claim_sent_at: new Date(),
+          verification_code: code,
+          code_generated_at: new Date(),
         }
       });
 
@@ -118,17 +134,71 @@ export async function dispatchShowing(showingId: string) {
           entity_id: showingId,
           actor_id: actor.id,
           old_value: { status: showing.status } as any,
-          new_value: { status: 'dispatched' } as any,
+          // Never log the code itself — only that one was issued.
+          new_value: { status: 'dispatched', verification_code_issued: true } as any,
+        }
+      });
+    });
+
+    // Deliver the code to the client over SMS (best-effort; NotificationLog + retry cron
+    // owns delivery guarantees). Failure here must not roll back the dispatch.
+    await dispatchNotification({
+      channel: 'sms',
+      template: 'showing_verification_code',
+      recipient: showing.client.phone_number,
+      recipient_id: showing.client_id,
+      entity_type: 'showing_request',
+      entity_id: showingId,
+      vars: { listing_title: showing.listing.title, code },
+    }).catch((e) => console.error('[dispatchShowing] code SMS failed', e));
+
+    revalidatePath('/dashboard/showings');
+    revalidatePath(`/dashboard/showings/${showingId}`);
+    return { data: { success: true }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+/**
+ * Owner/agent-side confirmation (boolean). The client side is NOT confirmable here —
+ * it goes through the OTP handshake in `verifyShowingCode` so client_confirmed always
+ * carries proof the client physically showed up. A showing reaches `confirmed` only once
+ * both this flag and the code-verified client flag are set.
+ */
+export async function confirmShowing(showingId: string, party: 'owner' = 'owner') {
+  try {
+    const { data: actor } = await getMyProfile();
+    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+    if (party !== 'owner') {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Client confirmation requires the showing verification code') };
+    }
+
+    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
+    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
+    if (showing.status !== 'dispatched') return { data: null, error: appError('VALIDATION_ERROR', 'Showing must be dispatched to confirm') };
+
+    const willBeConfirmed = showing.client_confirmed;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.showingRequest.update({
+        where: { id: showingId },
+        data: {
+          owner_confirmed: true,
+          ...(willBeConfirmed ? { status: 'confirmed' } : {}),
         }
       });
 
-      await tx.notificationLog.create({
+      await tx.auditLog.create({
         data: {
-          recipient: showing.client.phone_number,
-          channel: 'in_app',
-          template: 'showing_commission_claim',
-          status: 'queued',
-          payload: { showingId } as any
+          action: 'status_change',
+          entity_type: 'showing_request',
+          entity_id: showingId,
+          actor_id: actor.id,
+          old_value: { status: showing.status, owner_confirmed: showing.owner_confirmed } as any,
+          new_value: { status: willBeConfirmed ? 'confirmed' : showing.status, owner_confirmed: true } as any,
         }
       });
     });
@@ -142,43 +212,61 @@ export async function dispatchShowing(showingId: string) {
   }
 }
 
-export async function confirmShowing(showingId: string, party: 'owner' | 'client') {
+/**
+ * OTP handshake (§4.3). The agent enters the 6-digit code the client received at dispatch.
+ * A match is tamper-resistant proof the client physically attended, so it sets
+ * client_confirmed=true and stamps code_verified_at. If the owner already confirmed, the
+ * showing transitions to `confirmed` in the same atomic step.
+ */
+export async function verifyShowingCode(showingId: string, code: string) {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
 
-    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-    if (showing.status !== 'dispatched') return { data: null, error: appError('VALIDATION_ERROR', 'Showing must be dispatched to confirm') };
-
-    const updateData: any = {};
-    if (party === 'owner') updateData.owner_confirmed = true;
-    if (party === 'client') {
-      updateData.client_confirmed = true;
-      updateData.last_client_interaction_at = new Date();
+    const entered = (code ?? '').trim();
+    if (!/^\d{6}$/.test(entered)) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Enter the 6-digit code from the client') };
     }
 
-    const willBeConfirmed = (party === 'owner' ? showing.client_confirmed : showing.owner_confirmed) && true;
-    if (willBeConfirmed) updateData.status = 'confirmed';
+    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
+    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
+    if (showing.status !== 'dispatched') {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Showing must be dispatched to verify') };
+    }
+    if (showing.client_confirmed) {
+      // Idempotent: already verified.
+      return { data: { success: true }, error: null };
+    }
+    if (!showing.verification_code) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'No verification code has been issued for this showing') };
+    }
+    if (entered !== showing.verification_code) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Incorrect verification code') };
+    }
+
+    const willBeConfirmed = showing.owner_confirmed;
 
     await prisma.$transaction(async (tx) => {
       await tx.showingRequest.update({
         where: { id: showingId },
-        data: updateData
+        data: {
+          client_confirmed: true,
+          code_verified_at: new Date(),
+          last_client_interaction_at: new Date(),
+          ...(willBeConfirmed ? { status: 'confirmed' } : {}),
+        }
       });
 
-      if (willBeConfirmed) {
-        await tx.auditLog.create({
-          data: {
-            action: 'status_change',
-            entity_type: 'showing_request',
-            entity_id: showingId,
-            actor_id: actor.id,
-            old_value: { status: 'dispatched' } as any,
-            new_value: { status: 'confirmed' } as any,
-          }
-        });
-      }
+      await tx.auditLog.create({
+        data: {
+          action: 'status_change',
+          entity_type: 'showing_request',
+          entity_id: showingId,
+          actor_id: actor.id,
+          old_value: { status: showing.status, client_confirmed: false } as any,
+          new_value: { status: willBeConfirmed ? 'confirmed' : showing.status, client_confirmed: true, code_verified: true } as any,
+        }
+      });
     });
 
     revalidatePath('/dashboard/showings');

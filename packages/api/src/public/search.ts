@@ -230,7 +230,9 @@ function buildOrderBy(
     case 'relevance':
     case 'newest':
     default:
-      return [{ is_boosted: 'desc' }, { activated_at: 'desc' }];
+      // §6.6 Featured tie-break: boosted first, then by boost recency
+      // (deterministic ordering by purchase time), then newest activation.
+      return [{ is_boosted: 'desc' }, { boosted_at: 'desc' }, { activated_at: 'desc' }];
   }
 }
 

@@ -156,27 +156,8 @@ export async function renewLease(leaseId: string, newLeaseStart: Date, newLeaseE
   }
 }
 
-export async function executeRenewalCron() {
-  try {
-    // 1. Notify at renewal_due_at
-    const notified = await prisma.$executeRaw`
-      UPDATE lease_contracts
-      SET renewal_status = 'notified', renewal_notified_at = now()
-      WHERE renewal_due_at <= now()
-        AND renewal_status = 'upcoming';
-    `;
-
-    // 2. Mark lapsed
-    const lapsed = await prisma.$executeRaw`
-      UPDATE lease_contracts
-      SET renewal_status = 'lapsed'
-      WHERE lease_end < now()
-        AND renewal_status NOT IN ('renewed', 'lapsed');
-    `;
-
-    return { data: { success: true, notifiedCount: notified, lapsedCount: lapsed }, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
+// NOTE: The lease-renewal cron lives in `cron/lease-renewal.ts`
+// (`processLeaseRenewalCron`), wired to `api/cron/lease-renewal`. It performs the
+// upcoming → notified notify pass AND the → lapsed transition. A previous
+// duplicate `executeRenewalCron` here was never scheduled and has been removed to
+// avoid two competing implementations drifting apart.

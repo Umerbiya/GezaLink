@@ -1188,6 +1188,11 @@ model SystemConfiguration {
   /// Minimum Threshold Amount used to trigger the anti-leakage form block
   anti_leakage_threshold_etb Decimal @default(30000) @db.Decimal(15, 2)
 
+  /// Max number of concurrently-boosted (Featured) listings allowed per subcity (§6.6).
+  /// Enforced at boost activation so no single spender can dominate a subcity's
+  /// Featured section. 0 disables boosting entirely for every subcity.
+  boost_cap_per_subcity Int @default(10)
+
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@map("system_configuration")

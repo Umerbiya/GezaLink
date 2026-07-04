@@ -28,12 +28,27 @@ import prisma from '@kiraylink/database/client';
 export interface LeaseRenewalResult {
   processed: number;
   notified: number;
+  lapsed: number;
   errors: number;
   timestamp: string;
 }
 
 export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
   const now = new Date();
+
+  // ── Step 0: lapse expired, un-renewed leases (§2.7.1) ─────────────────────
+  // Completes the upcoming → notified → renewed/lapsed lifecycle: a lease whose
+  // term has ended without a renewal (still 'upcoming' or 'notified') becomes
+  // 'lapsed'. Runs BEFORE the notify pass so an already-expired lease isn't sent
+  // a pointless renewal reminder in the same run (the notify query keys on
+  // 'upcoming', which this step has already moved to 'lapsed').
+  const lapsedBatch = await prisma.leaseContract.updateMany({
+    where: {
+      lease_end: { lt: now },
+      renewal_status: { notIn: ['renewed', 'lapsed'] },
+    },
+    data: { renewal_status: 'lapsed' },
+  });
 
   // Fetch due leases and eagerly join the data needed for tenant resolution
   const dueLeases = await prisma.leaseContract.findMany({
@@ -65,7 +80,7 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
   });
 
   if (dueLeases.length === 0) {
-    return { processed: 0, notified: 0, errors: 0, timestamp: now.toISOString() };
+    return { processed: 0, notified: 0, lapsed: lapsedBatch.count, errors: 0, timestamp: now.toISOString() };
   }
 
   let notified = 0;
@@ -136,12 +151,13 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
   }
 
   console.log(
-    `[cron/lease-renewal] processed=${dueLeases.length} notified=${notified} errors=${errors}`,
+    `[cron/lease-renewal] processed=${dueLeases.length} notified=${notified} lapsed=${lapsedBatch.count} errors=${errors}`,
   );
 
   return {
     processed: dueLeases.length,
     notified,
+    lapsed: lapsedBatch.count,
     errors,
     timestamp: now.toISOString(),
   };

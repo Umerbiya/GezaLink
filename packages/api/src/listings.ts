@@ -5,6 +5,13 @@ import { prisma } from '@kiraylink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { Prisma } from '@kiraylink/database';
+import { storageObjectExists } from './storage';
+import { revalidatePublicCache } from './cache-revalidation';
+import { PUBLIC_CACHE_TAGS } from './cache-tags';
+
+// Fallback per-subcity Featured cap used only when the SystemConfiguration
+// singleton row is missing (unseeded env). Mirrors the schema default.
+const DEFAULT_BOOST_CAP = 10;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -492,6 +499,37 @@ export async function approveListing(listingId: string) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
     }
 
+    // §6.4 — final media-integrity gate. For premium listings, re-confirm the
+    // approved ownership document is still physically present in storage before
+    // going live. `approveOwnership` checks this at verification time, but the
+    // file can be deleted between then and final approval; a live listing whose
+    // ownership proof can't be produced is a legal liability. Done before the
+    // tx so a fail-closed storage check never holds a DB transaction open.
+    const preCheck = await prisma.listing.findUnique({
+      where: { id: listingId },
+      select: {
+        listing_tier: true,
+        ownership_documents: {
+          where: { status: 'verified' },
+          orderBy: { reviewed_at: 'desc' },
+          take: 1,
+          select: { document_url: true },
+        },
+      },
+    });
+    if (preCheck?.listing_tier === 'tier_2_premium') {
+      const doc = preCheck.ownership_documents[0];
+      if (!doc || !(await storageObjectExists(doc.document_url))) {
+        return {
+          data: null,
+          error: appError(
+            'OWNERSHIP_NOT_VERIFIED',
+            'Ownership document is missing from storage. Re-verify ownership before approving this listing.'
+          ),
+        };
+      }
+    }
+
     await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({
         where: { id: listingId },
@@ -556,6 +594,7 @@ export async function approveListing(listingId: string) {
     });
 
     revalidatePath('/dashboard/listings');
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — approval makes it public
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -620,6 +659,7 @@ export async function rejectListing(listingId: string, reason: string) {
     });
 
     revalidatePath('/dashboard/listings');
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — rejection removes it from public
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -659,6 +699,7 @@ export async function renewListing(listingId: string) {
     });
 
     revalidatePath('/dashboard/listings');
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — renewal clears demotion, reorders
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -667,22 +708,45 @@ export async function renewListing(listingId: string) {
 }
 
 export async function boostListing(listingId: string) {
+  // Resolved before the tx so the cap value is available for the error message.
+  let cap = DEFAULT_BOOST_CAP;
   try {
     const actor = await ensureListingActor();
     if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
     }
 
-    await prisma.$transaction(async (tx) => {
-      const existing = await tx.listing.findUnique({ where: { id: listingId } });
-      if (!existing || existing.status !== 'active') throw new Error('Only active listings can be boosted');
-      if (existing.is_boosted) throw new Error('Listing is already boosted');
+    const config = await prisma.systemConfiguration.findUnique({
+      where: { id: 'GLOBAL_SETTINGS' },
+      select: { boost_cap_per_subcity: true },
+    });
+    cap = config?.boost_cap_per_subcity ?? DEFAULT_BOOST_CAP;
 
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    await prisma.$transaction(async (tx) => {
+      const existing = await tx.listing.findUnique({
+        where: { id: listingId },
+        select: { id: true, status: true, is_boosted: true, sub_city_id: true },
+      });
+      if (!existing || existing.status !== 'active') throw new Error('LISTING_NOT_ACTIVE');
+      if (existing.is_boosted) throw new Error('ALREADY_BOOSTED');
+
+      // §6.6 Boost governance — per-subcity Featured cap. Serialize concurrent
+      // boost activations within the same subcity with a transaction-scoped
+      // advisory lock so the count-then-activate check is race-free (two admins
+      // boosting different listings in the same subcity can't both slip past cap).
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${existing.sub_city_id}::text))`;
+
+      const activeBoosts = await tx.listing.count({
+        where: { sub_city_id: existing.sub_city_id, is_boosted: true, status: 'active' },
+      });
+      if (cap <= 0 || activeBoosts >= cap) throw new Error('BOOST_CAP_REACHED');
+
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
       await tx.listing.update({
         where: { id: listingId },
-        data: { is_boosted: true, boosted_at: new Date() },
+        data: { is_boosted: true, boosted_at: now },
       });
 
       await tx.listingBoostRecord.create({
@@ -692,13 +756,44 @@ export async function boostListing(listingId: string) {
           expires_at: expiresAt,
         },
       });
+
+      // Boost activation affects Featured Listings ordering — audit it (§ audit log, project.md).
+      await tx.auditLog.create({
+        data: {
+          action: 'status_change',
+          entity_type: 'listing',
+          entity_id: listingId,
+          actor_id: actor.id,
+          old_value: { is_boosted: false } as Prisma.InputJsonValue,
+          new_value: { is_boosted: true, boosted_at: now.toISOString() } as Prisma.InputJsonValue,
+          note: 'boost_activated',
+        },
+      });
     });
 
     revalidatePath('/dashboard/listings');
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings, PUBLIC_CACHE_TAGS.featured]); // §5.7 — boost changes Featured
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    switch (e?.message) {
+      case 'LISTING_NOT_ACTIVE':
+        return { data: null, error: appError('LISTING_NOT_ACTIVE', 'Only active listings can be boosted.') };
+      case 'ALREADY_BOOSTED':
+        return { data: null, error: appError('CONFLICT', 'Listing is already boosted.') };
+      case 'BOOST_CAP_REACHED':
+        return {
+          data: null,
+          error: appError(
+            'BOOST_CAP_REACHED',
+            cap <= 0
+              ? 'Boosting is currently disabled for all subcities.'
+              : `This subcity has reached its Featured Listings cap (${cap}). Unboost another listing or raise the cap in System Configuration.`
+          ),
+        };
+      default:
+        console.error('[Error]', e);
+        return err('INTERNAL', 'An unexpected error occurred');
+    }
   }
 }
 
@@ -732,6 +827,7 @@ export async function closeListing(listingId: string) {
     });
 
     revalidatePath('/dashboard/listings');
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — closed leaves public view
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

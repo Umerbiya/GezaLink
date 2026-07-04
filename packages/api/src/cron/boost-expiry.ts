@@ -1,4 +1,6 @@
 import prisma from '@kiraylink/database/client';
+import { revalidatePublicCache } from '../cache-revalidation';
+import { PUBLIC_CACHE_TAGS } from '../cache-tags';
 
 // ============================================================================
 // BOOST EXPIRY CRON SERVICE
@@ -81,6 +83,11 @@ export async function processBoostExpiryCron(): Promise<BoostExpiryResult> {
       }
     }
   });
+
+  // §5.7 — boost deactivation changes the "Featured Listings" set/ordering.
+  if (listingsUnboosted > 0) {
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings, PUBLIC_CACHE_TAGS.featured]);
+  }
 
   console.log(
     `[cron/boost-expiry] checked=${boostedListingsWithExpiry.length} unboosted=${listingsUnboosted}`,

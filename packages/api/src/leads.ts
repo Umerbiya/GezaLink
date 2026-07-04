@@ -4,6 +4,8 @@ import { err, appError } from './errors';
 import { prisma } from '@kiraylink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
+import { revalidatePublicCache } from './cache-revalidation';
+import { PUBLIC_CACHE_TAGS } from './cache-tags';
 
 export async function submitLead(input: {
   listing_id: string;
@@ -234,6 +236,7 @@ export async function getSystemConfig() {
 export async function updateSystemConfig(input: {
   anti_leakage_threshold_etb: string;
   company_commission_percentage: string;
+  boost_cap_per_subcity?: number;
 }) {
   try {
     const { data: actor } = await getMyProfile();
@@ -241,16 +244,27 @@ export async function updateSystemConfig(input: {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
+    if (input.boost_cap_per_subcity !== undefined) {
+      if (!Number.isInteger(input.boost_cap_per_subcity) || input.boost_cap_per_subcity < 0) {
+        return { data: null, error: appError('VALIDATION_ERROR', 'Boost cap must be a non-negative whole number.') };
+      }
+    }
+
     const updated = await prisma.systemConfiguration.update({
       where: { id: 'GLOBAL_SETTINGS' },
       data: {
         anti_leakage_threshold_etb: input.anti_leakage_threshold_etb,
         company_commission_percentage: input.company_commission_percentage,
+        ...(input.boost_cap_per_subcity !== undefined && {
+          boost_cap_per_subcity: input.boost_cap_per_subcity,
+        }),
       }
     });
 
     revalidatePath('/dashboard/system-config');
-    
+    // §5.7 — anti-leakage threshold is read by public-web (getSystemConfig).
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.config]);
+
     return {
       data: {
         ...updated,

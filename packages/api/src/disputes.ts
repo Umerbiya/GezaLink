@@ -208,6 +208,17 @@ export async function resolveDispute(disputeId: string, resolution: string, note
 
     if (!note?.trim()) return { data: null, error: appError('VALIDATION_ERROR', 'Resolution note is required') };
 
+    // Reject unknown resolutions BEFORE touching the row. Without this, an invalid value would
+    // still set dispute.status but match none of the release branches below — silently leaving
+    // the frozen funds locked forever.
+    const VALID_RESOLUTIONS = ['refunded_to_tenant', 'released_to_platform', 'split'] as const;
+    if (!(VALID_RESOLUTIONS as readonly string[]).includes(resolution)) {
+      return {
+        data: null,
+        error: appError('VALIDATION_ERROR', `Invalid resolution '${resolution}'. Must be one of: ${VALID_RESOLUTIONS.join(', ')}`),
+      };
+    }
+
     await prisma.$transaction(async (tx) => {
       const dispute = await tx.dispute.findUnique({ where: { id: disputeId }, include: { showing_request: { include: { listing: true, client: true } } } });
       if (!dispute) throw new Error('Dispute not found');
@@ -219,7 +230,23 @@ export async function resolveDispute(disputeId: string, resolution: string, note
         }
       }
 
-      if (dispute.status !== 'pending') throw new Error('Dispute is already resolved');
+      if (dispute.status !== 'pending') throw new Error('DISPUTE_ALREADY_RESOLVED');
+
+      // Money conservation: a split must release EXACTLY the frozen amount — no more, no less —
+      // so the sum of dispute_release entries reconciles against the dispute_hold.
+      if (resolution === 'split') {
+        const tenantAmt = new Decimal(splits?.tenant ?? 0);
+        const platformAmt = new Decimal(splits?.platform ?? 0);
+        const frozen = new Decimal(dispute.frozen_amount.toString());
+        if (tenantAmt.lessThan(0) || platformAmt.lessThan(0)) {
+          throw new Error('SPLIT_INVALID: split amounts must be non-negative');
+        }
+        if (!tenantAmt.plus(platformAmt).equals(frozen)) {
+          throw new Error(
+            `SPLIT_MISMATCH: tenant + platform (${tenantAmt.plus(platformAmt).toFixed(2)}) must equal the frozen amount (${frozen.toFixed(2)})`,
+          );
+        }
+      }
 
       await tx.dispute.update({
         where: { id: disputeId },
@@ -292,7 +319,14 @@ export async function resolveDispute(disputeId: string, resolution: string, note
     revalidatePath(`/dashboard/disputes/${disputeId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
-    console.error('[Error]', e);
+    console.error('[resolveDispute]', e);
+    const msg: string = e?.message ?? '';
+    if (msg === 'Dispute not found') return err('NOT_FOUND', 'Dispute not found');
+    if (msg === 'DISPUTE_ALREADY_RESOLVED') return { data: null, error: appError('CONFLICT', 'Dispute is already resolved') };
+    if (msg.startsWith('Unauthorized')) return { data: null, error: appError('FORBIDDEN', msg) };
+    if (msg.startsWith('SPLIT_MISMATCH') || msg.startsWith('SPLIT_INVALID')) {
+      return { data: null, error: appError('VALIDATION_ERROR', msg) };
+    }
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }

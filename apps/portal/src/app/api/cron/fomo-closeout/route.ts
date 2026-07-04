@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { processFomoCloseoutCron } from '@kiraylink/api/cron/fomo-closeout';
 import { prisma } from '@kiraylink/database';
+import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/fomo-closeout
 //
@@ -9,9 +10,7 @@ import { prisma } from '@kiraylink/database';
 //
 // Secured by CRON_SECRET header.
 export async function GET(request: NextRequest) {
-  const secret = request.headers.get('x-cron-secret');
-
-  if (process.env.CRON_SECRET && secret !== process.env.CRON_SECRET) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

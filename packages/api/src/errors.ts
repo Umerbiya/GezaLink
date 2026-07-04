@@ -12,7 +12,8 @@ export type AppErrorCode =
   | 'TRANSACTION_EXISTS'
   | 'PAYOUT_SELF_APPROVAL'
   | 'BROKER_COMPLIANCE_BLOCKED'
-  | 'SUBCITY_MISMATCH';
+  | 'SUBCITY_MISMATCH'
+  | 'BOOST_CAP_REACHED';
 
 export interface AppError {
   code: AppErrorCode;
@@ -39,6 +40,7 @@ const STATUS_MAP: Record<AppErrorCode, AppError['status']> = {
   PAYOUT_SELF_APPROVAL: 403,
   BROKER_COMPLIANCE_BLOCKED: 403,
   SUBCITY_MISMATCH: 403,
+  BOOST_CAP_REACHED: 409,
 };
 
 export function appError(code: AppErrorCode, message?: string): AppError {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { processBoostExpiryCron } from '@kiraylink/api/cron/boost-expiry';
 import { prisma } from '@kiraylink/database';
+import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/boost-expiry
 //
@@ -10,9 +11,7 @@ import { prisma } from '@kiraylink/database';
 // Secured by CRON_SECRET header.
 // Schedule: hourly  ("0 * * * *")
 export async function GET(request: NextRequest) {
-  const secret = request.headers.get('x-cron-secret');
-
-  if (process.env.CRON_SECRET && secret !== process.env.CRON_SECRET) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

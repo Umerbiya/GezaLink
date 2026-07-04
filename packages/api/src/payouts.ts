@@ -19,6 +19,7 @@ import { prisma, Prisma } from '@kiraylink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
+import { reportError } from './observability';
 
 // ── Phase 2 — Payment Verification ───────────────────────────────────────────
 
@@ -189,6 +190,8 @@ export async function confirmDealPayment(input: {
     return ok({ paymentId, confirmed: true });
   } catch (e: any) {
     console.error('[confirmDealPayment]', e);
+    // §6.3 — a failed deal-payment confirmation is a money-path incident.
+    reportError(e, { area: 'payouts', action: 'confirmDealPayment', transaction_id: input.transactionId });
     return err('INTERNAL', 'An unexpected error occurred during payment confirmation');
   }
 }
@@ -363,6 +366,9 @@ export async function settlePayout(payoutId: string, bankReferenceId: string) {
       return { data: null, error: appError('CONFLICT', 'A payout_debit ledger entry already exists for this payee') };
     }
 
+    // §6.3 — only truly unexpected failures reach here (the guards above are
+    // expected business outcomes); a failed settlement is a money-path incident.
+    reportError(e, { area: 'payouts', action: 'settlePayout', payout_id: payoutId });
     return err('INTERNAL', 'An unexpected error occurred during payout settlement');
   }
 }
@@ -467,6 +473,7 @@ export async function rejectPayout(payoutId: string, reason: string) {
       return { data: null, error: appError('PAYOUT_SELF_APPROVAL', 'Cannot reject your own payout') };
     }
 
+    reportError(e, { area: 'payouts', action: 'rejectPayout', payout_id: payoutId }); // §6.3
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }
@@ -627,6 +634,7 @@ export async function approvePayout(payoutIds: string | string[]) {
       return { data: null, error: appError('PAYOUT_SELF_APPROVAL', 'Cannot approve your own payout') };
     }
 
+    reportError(e, { area: 'payouts', action: 'approvePayout' }); // §6.3
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }

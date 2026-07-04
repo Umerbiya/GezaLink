@@ -1,4 +1,6 @@
 import prisma from '@kiraylink/database/client';
+import { revalidatePublicCache } from '../cache-revalidation';
+import { PUBLIC_CACHE_TAGS } from '../cache-tags';
 
 // ============================================================================
 // LISTING LIFECYCLE CRON SERVICE
@@ -145,6 +147,12 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
       is_demoted: true,
     },
   });
+
+  // §5.7 — demotion (reorders search) and soft-delete (removes from public view)
+  // both change the public listing set; invalidate the cached homepage aggregates.
+  if (demoteBatch.count > 0 || softDeleteBatch.count > 0) {
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]);
+  }
 
   console.log(
     `[cron/listing-lifecycle] demoted=${demoteBatch.count} soft-deleted=${softDeleteBatch.count}`,

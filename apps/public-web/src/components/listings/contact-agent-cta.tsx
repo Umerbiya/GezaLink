@@ -333,7 +333,7 @@ export function ContactAgentCTA({
 
   // ── Render: CTA button + modal ─────────────────────────────────────────────
   return (
-    <Drawer.Root open={isModalOpen} onOpenChange={setIsModalOpen}>
+    <Drawer.Root open={isModalOpen} onOpenChange={setIsModalOpen} direction="top">
       <Drawer.Trigger asChild>
         <button
           id="contact-agent-btn"
@@ -348,7 +348,7 @@ export function ContactAgentCTA({
         <Drawer.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
         <Drawer.Content
           aria-describedby={undefined}
-          className="fixed inset-x-0 bottom-0 z-50 max-h-[90vh] overflow-y-auto rounded-t-2xl bg-white shadow-2xl outline-none sm:mx-auto sm:max-w-lg sm:rounded-2xl"
+          className="fixed inset-x-0 top-0 z-50 max-h-[90vh] overflow-y-auto rounded-b-2xl bg-white shadow-2xl outline-none sm:mx-auto sm:mt-4 sm:max-w-lg sm:rounded-2xl"
         >
             {/* Header */}
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-4">
