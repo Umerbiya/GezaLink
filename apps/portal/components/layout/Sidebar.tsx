@@ -18,6 +18,7 @@ import {
   LogOut,
   Bell,
   Banknote,
+  ClipboardCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -60,6 +61,7 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
       items: [
         { name: 'Brokers', href: '/dashboard/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Listings', href: '/dashboard/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        { name: 'Listing Approvals', href: '/dashboard/listings/approvals', icon: ClipboardCheck, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Leads', href: '/dashboard/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Transactions', href: '/dashboard/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },

@@ -1,5 +1,4 @@
-import { useRouter } from 'expo-router';
-import { BadgeCheck, Check, Lock, MessageCircle, Phone, Send, Sparkles, X } from 'lucide-react-native';
+import { BadgeCheck, Check, Lock, MessageCircle, Phone, Send, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import {
   Alert,
@@ -20,9 +19,9 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { isValidEthiopianPhone } from '@/lib/phone';
 import { trackEvent } from '@/lib/telemetry';
+import { getFullName, getPhone } from '@/lib/user';
 import { useApplications } from '@/providers/applications-provider';
 import { useAuth } from '@/providers/auth-provider';
-import { loadGuestContactInfo, saveGuestContactInfo } from '@/services/guest-storage';
 import { submitLead } from '@/services/leads';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { RevealedContact } from '@/types/lead';
@@ -41,13 +40,12 @@ const openUrl = (url?: string) => {
 
 /**
  * Anti-Leak lead-capture modal (project.md §2.6). Collects a qualified lead,
- * caches guest contact info for future auto-fill, then reveals the SubCity
- * contact channels and offers a guest→account sign-in.
+ * auto-fills from the signed-in user's profile, then reveals the SubCity contact
+ * channels once the application is sent.
  */
 export function ContactAgentSheet({ visible, onClose, property }: ContactAgentSheetProps) {
   const colors = useThemeColors();
-  const router = useRouter();
-  const { isAuthenticated, user } = useAuth();
+  const { user } = useAuth();
   const { addApplication } = useApplications();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -59,45 +57,26 @@ export function ContactAgentSheet({ visible, onClose, property }: ContactAgentSh
   const [error, setError] = useState<string | undefined>();
   const [reveal, setReveal] = useState<RevealedContact | null>(null);
 
-  // Auto-fill when the sheet opens: prefer the verified profile when signed in
-  // (project.md §2.6.8.B), otherwise fall back to the cached guest info (§2.6.3).
+  // Auto-fill when the sheet opens from the verified profile (project.md §2.6.8.B).
+  // Deferred via a microtask so the fill lands outside the synchronous effect body.
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || !user) return;
     let active = true;
-
-    const prefill = async () => {
-      if (isAuthenticated && user) {
-        const meta = user.user_metadata as { full_name?: string; name?: string } | undefined;
-        const fullName = meta?.full_name ?? meta?.name;
-        const userEmail = user.email;
-        const userPhone = user.phone;
-        if (!active) return;
-        if (fullName) setName((prev) => prev || fullName);
-        if (userPhone) setPhone((prev) => prev || `+${userPhone}`);
-        if (userEmail) setEmail((prev) => prev || userEmail);
-        return;
-      }
-
-      const info = await loadGuestContactInfo();
-      if (!active || !info) return;
-      setName((prev) => prev || info.name);
-      setPhone((prev) => prev || info.phone);
-      setEmail((prev) => prev || (info.email ?? ''));
-    };
-
-    void prefill();
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const fullName = getFullName(user);
+      const userPhone = getPhone(user);
+      if (fullName) setName((prev) => prev || fullName);
+      if (userPhone) setPhone((prev) => prev || userPhone);
+      if (user.email) setEmail((prev) => prev || user.email || '');
+    });
     return () => {
       active = false;
     };
-  }, [visible, isAuthenticated, user]);
+  }, [visible, user]);
 
   const resetAndClose = () => {
     onClose();
-  };
-
-  const goSignIn = () => {
-    onClose();
-    router.push('/sign-in');
   };
 
   const handleSubmit = async () => {
@@ -121,7 +100,6 @@ export function ContactAgentSheet({ visible, onClose, property }: ContactAgentSh
       setError(result.error);
       return;
     }
-    await saveGuestContactInfo({ name, phone, email: email.trim() || undefined });
     addApplication({
       listingId: property.id,
       listingTitle: property.title,
@@ -163,8 +141,6 @@ export function ContactAgentSheet({ visible, onClose, property }: ContactAgentSh
                   reveal={reveal}
                   allowDirectCall={allowDirectCall}
                   onClose={resetAndClose}
-                  onSignIn={goSignIn}
-                  showAuthPrompt={!isAuthenticated}
                 />
               ) : (
                 <View className="gap-4">
@@ -255,14 +231,10 @@ function RevealPanel({
   reveal,
   allowDirectCall,
   onClose,
-  onSignIn,
-  showAuthPrompt,
 }: {
   reveal: RevealedContact;
   allowDirectCall: boolean;
   onClose: () => void;
-  onSignIn: () => void;
-  showAuthPrompt: boolean;
 }) {
   const colors = useThemeColors();
   return (
@@ -300,25 +272,7 @@ function RevealPanel({
         ) : null}
       </View>
 
-      {/* Guest → account auth intercept (project.md §2.6.5) */}
-      {showAuthPrompt ? (
-        <View className="mt-1 gap-2 rounded-field border border-card-border bg-card-bg p-4">
-          <View className="flex-row items-center gap-2">
-            <Sparkles size={16} color={colors.gold} strokeWidth={2} />
-            <Body className="font-semibold">Track this application</Body>
-          </View>
-          <Caption className="leading-[17px]">
-            Sign in with your phone or email to track status, save your info, and sync favorites
-            across devices.
-          </Caption>
-          <View className="mt-1 flex-row gap-3">
-            <Button label="Sign in" size="md" className="flex-1" onPress={onSignIn} />
-            <Button label="Not now" size="md" variant="ghost" className="flex-1" onPress={onClose} />
-          </View>
-        </View>
-      ) : (
-        <Button label="Done" variant="ghost" onPress={onClose} />
-      )}
+      <Button label="Done" variant="ghost" onPress={onClose} />
     </View>
   );
 }

@@ -9,6 +9,7 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { normalizeMsisdn } from "./phone.ts";
+import { isSmsEthiopiaDelivered, type SmsEthiopiaResponse } from "./sms-response.ts";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -158,7 +159,8 @@ async function sendViaHttpGateway(to: string, message: string): Promise<void> {
 
 // SMS Ethiopia (https://smsethiopia.et) — a local Ethio Telecom-friendly gateway.
 // Auth is a custom "KEY" header carrying the raw token (not "Authorization: Bearer …").
-// Request body: { msisdn: "2519XXXXXXXX", text: "…" }; success => { status: "success" }.
+// Request body: { msisdn: "2519XXXXXXXX", text: "…" }.
+// Success response is { "sent": true, "id": <n>, "description": "Accepted for delivery" }.
 // Env contract:
 //   SMS_ETHIOPIA_API_URL – override the default endpoint (optional)
 //   SMS_ETHIOPIA_API_KEY – raw API token, sent in the "KEY" header (required)
@@ -193,7 +195,7 @@ async function sendViaSmsEthiopia(to: string, message: string): Promise<void> {
     throw new Error(`SMS Ethiopia HTTP ${res.status}: ${raw}`);
   }
 
-  let parsed: { status?: string; message?: string };
+  let parsed: SmsEthiopiaResponse;
   try {
     parsed = JSON.parse(raw);
   } catch {
@@ -201,9 +203,11 @@ async function sendViaSmsEthiopia(to: string, message: string): Promise<void> {
     throw new Error(`SMS Ethiopia returned a non-JSON response: ${raw}`);
   }
 
-  if (parsed.status !== "success") {
+  // Accept {"sent":true,"description":"Accepted for delivery"} (and legacy
+  // {"status":"success"}) as delivered — see isSmsEthiopiaDelivered.
+  if (!isSmsEthiopiaDelivered(parsed)) {
     console.error(`[sms-ethiopia] delivery not successful for ${msisdn}: ${raw}`);
-    throw new Error(`SMS Ethiopia delivery failed: ${parsed.message ?? raw}`);
+    throw new Error(`SMS Ethiopia delivery failed: ${parsed.message ?? parsed.description ?? raw}`);
   }
 }
 
@@ -218,11 +222,26 @@ serve(async (req) => {
   const body = await req.text();
 
   const secret = Deno.env.get("SEND_SMS_HOOK_SECRET");
-  if (secret && !(await isValidSignature(secret, req.headers, body))) {
-    return new Response(JSON.stringify({ error: { message: "Invalid signature" } }), {
-      status: 401,
-      headers: JSON_HEADERS,
-    });
+  if (secret) {
+    let valid = false;
+    try {
+      valid = await isValidSignature(secret, req.headers, body);
+    } catch (err) {
+      // A malformed SEND_SMS_HOOK_SECRET (not the "v1,whsec_<base64>" form Supabase issues)
+      // makes atob()/importKey() throw. Return a clear, logged 401 instead of an opaque 500.
+      console.error("[send-sms-hook] signature verification error:", String(err));
+      return new Response(
+        JSON.stringify({ error: { message: "Signature verification failed" } }),
+        { status: 401, headers: JSON_HEADERS },
+      );
+    }
+    if (!valid) {
+      console.error("[send-sms-hook] rejected request: invalid webhook signature");
+      return new Response(JSON.stringify({ error: { message: "Invalid signature" } }), {
+        status: 401,
+        headers: JSON_HEADERS,
+      });
+    }
   }
 
   let payload: any;

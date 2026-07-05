@@ -57,7 +57,20 @@
           "imageWidth": 76
         }
       ],
-      "expo-image"
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Gezalink needs access to your photos so you can add pictures to your property listing.",
+          "cameraPermission": "Gezalink needs access to your camera so you can take photos of your property."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Gezalink uses your location to center the map on your property when you set its location."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -18,7 +18,7 @@ export interface ShowingRequest {
   preferredDate: string;
   /** Tenant-side confirmation (ShowingRequest.client_confirmed). */
   clientConfirmed: boolean;
-  /** Owner/agent-side confirmation — set by the backend (false in guest/mock). */
+  /** Owner/agent-side confirmation — set by the backend (false until confirmed). */
   ownerConfirmed: boolean;
   confirmedAt?: number;
   status: ShowingStatus;

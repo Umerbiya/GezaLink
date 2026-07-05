@@ -72,7 +72,7 @@ export default function LegalScreen() {
             </Section>
             <Section title="4. Accounts">
               <Para>
-                You may browse as a guest. Creating an account (phone or email) lets you track
+                An account (phone or email) is required to use the app. It lets you track
                 applications, sync favorites, and receive updates. You are responsible for keeping
                 your account secure.
               </Para>
@@ -82,16 +82,10 @@ export default function LegalScreen() {
           <>
             <Section title="What we collect">
               <Para>
-                When you contact an agent we collect the name, phone number, and (optionally) email
-                you provide, plus your message. Signed-in accounts also store your favorites, saved
-                searches, and applications so they sync across devices.
-              </Para>
-            </Section>
-            <Section title="Guest data on your device">
-              <Para>
-                As a guest, your contact details, favorites, and applications are cached on this
-                device only. Cached guest data expires after 90 days of inactivity, and you can
-                remove it any time via “Clear my saved info” in your account.
+                When you create an account we collect your phone number or email. When you contact an
+                agent we collect the name, phone number, and (optionally) email you provide, plus
+                your message. Your account also stores your favorites, saved searches, and
+                applications so they sync across devices.
               </Para>
             </Section>
             <Section title="How we use it">

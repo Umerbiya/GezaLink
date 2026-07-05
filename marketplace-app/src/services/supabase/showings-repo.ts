@@ -1,8 +1,8 @@
 import { supabase } from '@/lib/supabase';
 
 /**
- * Server-side showings for signed-in users (project.md §4.3), via SECURITY DEFINER
- * RPCs that scope everything to `client_id = auth.uid()`. Guests keep local showings.
+ * Server-side showings for the signed-in user (project.md §4.3), via SECURITY DEFINER
+ * RPCs that scope everything to `client_id = auth.uid()`.
  */
 
 export interface ServerShowing {

@@ -8,14 +8,12 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/date';
-import { useAuth } from '@/providers/auth-provider';
 import { useNotifications } from '@/providers/notifications-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 export default function NotificationsScreen() {
   const colors = useThemeColors();
   const router = useRouter();
-  const { isAuthenticated } = useAuth();
   const {
     notifications,
     unreadCount,
@@ -50,20 +48,8 @@ export default function NotificationsScreen() {
         ) : null}
       </View>
 
-      {!isAuthenticated ? (
-        <View className="flex-1 items-center justify-center gap-3 px-10">
-          <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-            <Bell size={26} color={colors.brand.primary} strokeWidth={2} />
-          </View>
-          <Body className="text-center font-semibold">Sign in for notifications</Body>
-          <Caption className="text-center leading-[17px]">
-            Get alerts about saved-search matches, replies, and renewals.
-          </Caption>
-          <Button label="Sign in" className="mt-1" onPress={() => router.push('/sign-in')} />
-        </View>
-      ) : (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 12 }}>
-          {pushSupported && !pushEnabled ? (
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 12 }}>
+        {pushSupported && !pushEnabled ? (
             <View className="flex-row items-center gap-3 rounded-card border border-card-border bg-card-bg p-4">
               <BellRing size={20} color={colors.brand.primary} strokeWidth={2} />
               <View className="flex-1">
@@ -105,8 +91,7 @@ export default function NotificationsScreen() {
               </Pressable>
             ))
           )}
-        </ScrollView>
-      )}
+      </ScrollView>
     </SafeAreaView>
   );
 }

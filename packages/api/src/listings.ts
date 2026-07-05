@@ -601,6 +601,18 @@ export async function approveListing(listingId: string) {
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — approval makes it public
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
+    // Surface the domain errors thrown inside the transaction with their real codes
+    // so the portal can show a meaningful reason instead of a generic failure.
+    const msg = e?.message ?? '';
+    if (msg === 'OWNERSHIP_NOT_VERIFIED') {
+      return err('OWNERSHIP_NOT_VERIFIED', 'Ownership document must be verified before approving this Tier 2 listing.');
+    }
+    if (msg === 'IDENTITY_NOT_VERIFIED') {
+      return err('IDENTITY_NOT_VERIFIED', 'Owner identity must be verified before approving this Tier 2 listing.');
+    }
+    if (msg === 'Listing is not pending verification') {
+      return err('CONFLICT', 'This listing is no longer pending verification.');
+    }
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -666,6 +678,10 @@ export async function rejectListing(listingId: string, reason: string) {
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — rejection removes it from public
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
+    const msg = e?.message ?? '';
+    if (msg === 'Listing is not pending verification') {
+      return err('CONFLICT', 'This listing is no longer pending verification.');
+    }
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

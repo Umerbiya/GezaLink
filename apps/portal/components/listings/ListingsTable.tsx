@@ -23,7 +23,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Plus, Edit2, ExternalLink, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal, CheckCircle, XCircle, RefreshCw, Zap, XOctagon, Image as ImageIcon, ShieldCheck, Trash2 } from 'lucide-react';
+import { Plus, Edit2, ExternalLink, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal, CheckCircle, XCircle, RefreshCw, Zap, XOctagon, Image as ImageIcon, ShieldCheck, Trash2, ClipboardCheck } from 'lucide-react';
 
 const STATUS_COLORS: Record<string, string> = {
   draft: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
@@ -107,11 +107,20 @@ export function ListingsTable({ initialListings, total, subCities, actorRole }: 
           <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Listings</h1>
           <p className="text-sm text-zinc-400">{total} listings · manage drafts, submissions, and active properties.</p>
         </div>
-        <Link href="/dashboard/listings/new">
-          <Button className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0">
-            <Plus className="mr-2 h-4 w-4" /> New Listing
-          </Button>
-        </Link>
+        <div className="flex items-center gap-2 shrink-0">
+          {['super_admin', 'city_admin', 'subcity_admin'].includes(actorRole) && (
+            <Link href="/dashboard/listings/approvals">
+              <Button variant="outline" className="border-amber-600/40 text-amber-300 hover:bg-amber-500/10 hover:text-amber-200">
+                <ClipboardCheck className="mr-2 h-4 w-4" /> Approval Queue
+              </Button>
+            </Link>
+          )}
+          <Link href="/dashboard/listings/new">
+            <Button className="bg-indigo-600 hover:bg-indigo-700 text-white">
+              <Plus className="mr-2 h-4 w-4" /> New Listing
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Filters */}

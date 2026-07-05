@@ -2,11 +2,6 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useS
 
 import { useAuth } from '@/providers/auth-provider';
 import {
-  clearLocalSavedSearches,
-  loadLocalSavedSearches,
-  saveLocalSavedSearches,
-} from '@/services/saved-searches-store';
-import {
   deleteServerSavedSearch,
   fetchServerSavedSearches,
   insertServerSavedSearch,
@@ -20,91 +15,58 @@ interface SavedSearchesContextValue {
   addSearch: (name: string, filters: SearchFilters, notify: boolean) => Promise<void>;
   removeSearch: (id: string) => void;
   toggleNotify: (id: string) => void;
-  clearSearches: () => void;
 }
 
 const SavedSearchesContext = createContext<SavedSearchesContextValue | null>(null);
 
 /**
- * Saved searches store (project.md §4.6). Persists to Supabase `saved_searches`
- * when signed in, to AsyncStorage when a guest, and bulk-syncs local → server on
- * sign-in (the lazy-auth sync event, project.md §2.6.8).
+ * Saved searches store (project.md §4.6). Persisted to Supabase `saved_searches`
+ * for the signed-in user; the server is the source of truth. The app requires
+ * authentication, so there is no on-device guest copy to reconcile.
  */
 export function SavedSearchesProvider({ children }: { children: ReactNode }) {
-  const { user, isAuthenticated } = useAuth();
+  const { user } = useAuth();
   const [searches, setSearches] = useState<SavedSearch[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     let active = true;
-
-    const run = async () => {
-      if (user) {
-        try {
-          const local = await loadLocalSavedSearches();
-          if (local.length) {
-            await Promise.all(
-              local.map((s) =>
-                insertServerSavedSearch(user.id, s.name, s.filters, s.notify).catch(() => {}),
-              ),
-            );
-            await clearLocalSavedSearches();
-          }
-          const server = await fetchServerSavedSearches();
-          if (active) {
-            setSearches(server);
-            setHydrated(true);
-          }
-          return;
-        } catch {
-          // Fall through to local on any network/RLS error.
+    void (async () => {
+      if (!user) {
+        if (active) {
+          setSearches([]);
+          setHydrated(true);
         }
+        return;
       }
-      const local = await loadLocalSavedSearches();
-      if (active) {
-        setSearches(local);
-        setHydrated(true);
+      try {
+        const server = await fetchServerSavedSearches();
+        if (active) {
+          setSearches(server);
+          setHydrated(true);
+        }
+      } catch {
+        if (active) setHydrated(true);
       }
-    };
-
-    void run();
+    })();
     return () => {
       active = false;
     };
   }, [user]);
 
-  // Persist locally only while a guest; signed-in state lives on the server.
-  useEffect(() => {
-    if (hydrated && !isAuthenticated) void saveLocalSavedSearches(searches);
-  }, [searches, hydrated, isAuthenticated]);
-
   const addSearch = useCallback(
     async (name: string, filters: SearchFilters, notify: boolean) => {
-      if (user) {
-        const created = await insertServerSavedSearch(user.id, name, filters, notify);
-        setSearches((prev) => [created, ...prev]);
-        return;
-      }
-      const created: SavedSearch = {
-        id: `ss_${Date.now()}`,
-        name,
-        filters,
-        notify,
-        lastNotifiedAt: null,
-        createdAt: Date.now(),
-      };
+      if (!user) return;
+      const created = await insertServerSavedSearch(user.id, name, filters, notify);
       setSearches((prev) => [created, ...prev]);
     },
     [user],
   );
 
-  const removeSearch = useCallback(
-    (id: string) => {
-      setSearches((prev) => prev.filter((s) => s.id !== id));
-      if (user) void deleteServerSavedSearch(id).catch(() => {});
-    },
-    [user],
-  );
+  const removeSearch = useCallback((id: string) => {
+    setSearches((prev) => prev.filter((s) => s.id !== id));
+    void deleteServerSavedSearch(id).catch(() => {});
+  }, []);
 
   const toggleNotify = useCallback(
     (id: string) => {
@@ -112,16 +74,14 @@ export function SavedSearchesProvider({ children }: { children: ReactNode }) {
       if (!current) return;
       const notify = !current.notify;
       setSearches((prev) => prev.map((s) => (s.id === id ? { ...s, notify } : s)));
-      if (user) void updateServerSavedSearchNotify(id, current.filters, notify).catch(() => {});
+      void updateServerSavedSearchNotify(id, current.filters, notify).catch(() => {});
     },
-    [searches, user],
+    [searches],
   );
-
-  const clearSearches = useCallback(() => setSearches([]), []);
 
   return (
     <SavedSearchesContext.Provider
-      value={{ searches, hydrated, addSearch, removeSearch, toggleNotify, clearSearches }}
+      value={{ searches, hydrated, addSearch, removeSearch, toggleNotify }}
     >
       {children}
     </SavedSearchesContext.Provider>

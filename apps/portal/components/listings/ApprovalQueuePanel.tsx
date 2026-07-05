@@ -2,6 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { approveListing, rejectListing, type ListingListItem } from '@Gezalink/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import {
   ShieldX,
   Clock,
   AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -235,6 +237,17 @@ function ApprovalCard({ listing, onRemove }: { listing: ListingListItem; onRemov
           onCancel={() => setShowRejectDialog(false)}
           isPending={isPending}
         />
+      )}
+
+      {/* Review link — inspect photos, location & full details before deciding */}
+      {!showRejectDialog && (
+        <Link
+          href={`/dashboard/listings/${listing.id}/edit`}
+          className="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 w-fit"
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+          Review full details
+        </Link>
       )}
 
       {/* Actions */}

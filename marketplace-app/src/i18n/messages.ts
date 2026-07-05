@@ -18,8 +18,6 @@ export const messages = {
     'account.themeAuto': 'Auto',
     'account.themeLight': 'Light',
     'account.themeDark': 'Dark',
-    'account.guest': "You're browsing as a guest",
-    'account.signIn': 'Sign in / Create account',
 
     'common.english': 'English',
     'common.amharic': 'አማርኛ',
@@ -36,8 +34,6 @@ export const messages = {
     'account.themeAuto': 'ራስ-ሰር',
     'account.themeLight': 'ብሩህ',
     'account.themeDark': 'ጨለማ',
-    'account.guest': 'እንደ እንግዳ እየተመለከቱ ነው',
-    'account.signIn': 'ግባ / መለያ ፍጠር',
 
     'common.english': 'English',
     'common.amharic': 'አማርኛ',

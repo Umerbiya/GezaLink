@@ -1,38 +1,41 @@
 import type { Session, User } from '@supabase/supabase-js';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 
-import { toE164Ethiopia } from '@/lib/phone';
 import { supabase } from '@/lib/supabase';
+import * as authService from '@/services/auth-service';
+import type { AuthServiceResult, OtpChannel } from '@/services/auth-service';
 
-export type OtpChannel = 'sms' | 'email';
+export type { OtpChannel } from '@/services/auth-service';
+export { CANCELLED } from '@/services/auth-service';
 
-interface AuthResult {
-  error?: string;
-}
+type AuthResult = AuthServiceResult;
 
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
   /** True until the persisted session has been restored on launch. */
   initializing: boolean;
+  /** Alias of `initializing`, per the required provider interface. */
+  isLoading: boolean;
   isAuthenticated: boolean;
-  /** Sends an SMS OTP to an Ethiopian number (project.md §2.6.6). */
-  sendPhoneOtp: (phone: string) => Promise<AuthResult>;
-  /** Sends a one-time code to an email (diaspora path, project.md §2.6.6). */
-  sendEmailOtp: (email: string) => Promise<AuthResult>;
+  /** Sends an SMS OTP to an Ethiopian number; `fullName` seeds new-account metadata. */
+  sendPhoneOtp: (phone: string, fullName?: string) => Promise<AuthResult>;
+  /** Sends a one-time code to an email (diaspora path); `fullName` seeds metadata. */
+  sendEmailOtp: (email: string, fullName?: string) => Promise<AuthResult>;
   /** Verifies a code for either channel and establishes the session. */
   verifyOtp: (channel: OtpChannel, contact: string, token: string) => Promise<AuthResult>;
+  /** "Continue with Google" — Expo-Go-safe web OAuth (no native module). */
+  signInWithGoogle: () => Promise<AuthResult>;
+  /** Emails a password-reset link. */
+  requestPasswordReset: (email: string) => Promise<AuthResult>;
+  /** Sets a new password (requires an active recovery/normal session). */
+  updatePassword: (newPassword: string) => Promise<AuthResult>;
+  /** Persists editable profile fields (full name) to the auth user's metadata. */
+  updateProfile: (fields: { fullName?: string }) => Promise<AuthResult>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-function toMessage(error: unknown): string {
-  if (error && typeof error === 'object' && 'message' in error) {
-    return String((error as { message: unknown }).message);
-  }
-  return 'Something went wrong. Please try again.';
-}
 
 /** Supabase-backed auth. Sessions persist via AsyncStorage (see `@/lib/supabase`). */
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -47,18 +50,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setInitializing(false);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
-      // Historical adoption sync: link prior guest leads to this profile (§2.6.5).
-      if (event === 'SIGNED_IN') {
-        void (async () => {
-          try {
-            await supabase.rpc('adopt_guest_activity');
-          } catch {
-            // non-fatal
-          }
-        })();
-      }
     });
 
     return () => {
@@ -68,44 +61,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(() => {
-    const sendPhoneOtp = async (phone: string): Promise<AuthResult> => {
-      const { error } = await supabase.auth.signInWithOtp({ phone: toE164Ethiopia(phone) });
-      return error ? { error: toMessage(error) } : {};
-    };
-
-    const sendEmailOtp = async (email: string): Promise<AuthResult> => {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim(),
-        options: { shouldCreateUser: true },
-      });
-      return error ? { error: toMessage(error) } : {};
-    };
-
-    const verifyOtp = async (
-      channel: OtpChannel,
-      contact: string,
-      token: string,
-    ): Promise<AuthResult> => {
-      const { error } =
-        channel === 'sms'
-          ? await supabase.auth.verifyOtp({ phone: toE164Ethiopia(contact), token, type: 'sms' })
-          : await supabase.auth.verifyOtp({ email: contact.trim(), token, type: 'email' });
-      return error ? { error: toMessage(error) } : {};
-    };
-
-    const signOut = async () => {
-      await supabase.auth.signOut();
-    };
+    const verifyOtp = (channel: OtpChannel, contact: string, token: string): Promise<AuthResult> =>
+      channel === 'sms'
+        ? authService.verifyOtp(contact, token)
+        : authService.verifyEmailOtp(contact, token);
 
     return {
       session,
       user: session?.user ?? null,
       initializing,
+      isLoading: initializing,
       isAuthenticated: !!session?.user,
-      sendPhoneOtp,
-      sendEmailOtp,
+      sendPhoneOtp: authService.signInWithPhone,
+      sendEmailOtp: authService.signInWithEmail,
       verifyOtp,
-      signOut,
+      signInWithGoogle: authService.signInWithGoogle,
+      requestPasswordReset: authService.requestPasswordReset,
+      updatePassword: authService.updatePassword,
+      updateProfile: authService.updateProfile,
+      signOut: authService.signOut,
     };
   }, [session, initializing]);
 

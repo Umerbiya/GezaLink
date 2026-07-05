@@ -1,0 +1,126 @@
+import type { PropertyType } from './property';
+
+/** A sub-city option for the listing-location picker (`mobile_sub_cities`). */
+export interface SubCityOption {
+  id: string;
+  subcityName: string;
+  cityName: string;
+}
+
+export type ListingPurpose = 'rent' | 'sale';
+
+/** Backend enum values for `property_type` (lowercase), paired with UI labels. */
+export const PROPERTY_TYPE_OPTIONS: { value: string; label: PropertyType }[] = [
+  { value: 'house', label: 'House' },
+  { value: 'apartment', label: 'Apartment' },
+  { value: 'condo', label: 'Condo' },
+  { value: 'commercial', label: 'Commercial' },
+  { value: 'land', label: 'Land' },
+];
+
+export type ListingStatus =
+  | 'draft'
+  | 'pending_verification'
+  | 'active'
+  | 'rented'
+  | 'sold'
+  | 'expired'
+  | 'closed';
+
+/** One of the caller's own listings, as returned by `get_my_listings`. */
+export interface MyListing {
+  id: string;
+  title: string;
+  price: number;
+  purpose: ListingPurpose;
+  propertyType: string;
+  status: ListingStatus;
+  isPublic: boolean;
+  isBoosted: boolean;
+  isDemoted: boolean;
+  createdAt: string;
+  subcityName: string;
+  coverUrl?: string;
+}
+
+/** A geographic point chosen on the map picker. */
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** Input for `owner_create_listing`. */
+export interface CreateListingInput {
+  title: string;
+  description?: string;
+  price: number;
+  propertyType: string;
+  purpose: ListingPurpose;
+  subCityId: string;
+  bedrooms: number;
+  bathrooms: number;
+  areaSqm?: number;
+  isFurnished: boolean;
+  hasParking: boolean;
+  hasGenerator: boolean;
+  hasWaterTank: boolean;
+  hasElevator: boolean;
+  hasSecurityGuard: boolean;
+  hasBalconyTerrace: boolean;
+  lat?: number;
+  lng?: number;
+  floorCount: number;
+  woreda?: string;
+  kartaId?: string;
+}
+
+/** A boost pricing package (`get_boost_options`). */
+export interface BoostPackage {
+  id: string;
+  label: string;
+  durationDays: number;
+  priceEtb: number;
+}
+
+/** A bank account to transfer boost payment to (`get_boost_options`). */
+export interface BoostBank {
+  id: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+}
+
+export type BoostStatus = 'pending' | 'confirmed' | 'failed' | 'refunded';
+
+/** One of the caller's boost requests (`get_my_boost_requests`). */
+export interface BoostRequest {
+  id: string;
+  status: BoostStatus;
+  amount: number;
+  durationDays: number;
+  bankName?: string;
+  bankReference?: string;
+  createdAt: string;
+  expiresAt?: string;
+  listingTitle: string;
+  listingId: string;
+  packageLabel?: string;
+}
+
+/** Broker standing for the current user (`get_broker_status`). */
+export interface BrokerStatus {
+  role: string | null;
+  applicationStatus: 'pending' | 'approved' | 'rejected' | null;
+}
+
+/** Read-only broker dashboard (`get_broker_dashboard`). */
+export interface BrokerDashboard {
+  fullName: string;
+  tier: string;
+  subcityName: string;
+  performanceRating: string;
+  complianceFlag: boolean;
+  activeListings: number;
+  pendingListings: number;
+  draftListings: number;
+}

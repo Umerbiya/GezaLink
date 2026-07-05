@@ -2,32 +2,31 @@ import { useRouter } from 'expo-router';
 import {
   Bell,
   Bookmark,
+  Briefcase,
   ChevronRight,
   ClipboardList,
   FileText,
+  Home,
   Info,
   LogOut,
   Moon,
   ShieldCheck,
   Smartphone,
   Sun,
-  Trash2,
   User,
 } from 'lucide-react-native';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/ui/button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
+import { getFirstName, getFullName, getPhone } from '@/lib/user';
 import { useApplications } from '@/providers/applications-provider';
 import { useAuth } from '@/providers/auth-provider';
-import { useFavorites } from '@/providers/favorites-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useNotifications } from '@/providers/notifications-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useTheme } from '@/providers/theme-provider';
-import { clearGuestData } from '@/services/guest-storage';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 
@@ -75,34 +74,16 @@ function MenuRow({ item, first, last }: { item: MenuItem; first: boolean; last: 
 
 export default function AccountScreen() {
   const router = useRouter();
-  const { isAuthenticated, user, signOut } = useAuth();
-  const { applications, clearApplications } = useApplications();
-  const { searches, clearSearches } = useSavedSearches();
+  const { user, signOut } = useAuth();
+  const { applications } = useApplications();
+  const { searches } = useSavedSearches();
   const { unreadCount } = useNotifications();
-  const { clearFavorites } = useFavorites();
   const { t, locale, setLocale } = useTranslation();
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
 
   const notImplemented = (feature: string) =>
     Alert.alert(feature, 'This arrives in an upcoming phase.');
-
-  const confirmClear = () => {
-    Alert.alert('Clear saved info', 'Remove your saved contact details and favorites from this device?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Clear',
-        style: 'destructive',
-        onPress: () => {
-          clearFavorites();
-          clearApplications();
-          clearSearches();
-          void clearGuestData();
-          Alert.alert('Cleared', 'Your saved info has been removed from this device.');
-        },
-      },
-    ]);
-  };
 
   const confirmSignOut = () => {
     Alert.alert('Sign out', 'Are you sure you want to sign out?', [
@@ -112,6 +93,18 @@ export default function AccountScreen() {
   };
 
   const items: MenuItem[] = [
+    {
+      icon: Home,
+      label: 'List your property',
+      hint: 'Publish and manage your own listings',
+      onPress: () => router.push('/owner'),
+    },
+    {
+      icon: Briefcase,
+      label: 'Broker Hub',
+      hint: 'Source listings and earn commission',
+      onPress: () => router.push('/broker'),
+    },
     {
       icon: ClipboardList,
       label: 'My applications',
@@ -141,54 +134,44 @@ export default function AccountScreen() {
       onPress: () => router.push({ pathname: '/legal', params: { tab: 'terms' } }),
     },
     { icon: Info, label: 'About Gezalink', onPress: () => notImplemented('About Gezalink') },
-    { icon: Trash2, label: 'Clear my saved info', danger: true, onPress: confirmClear },
+    { icon: LogOut, label: 'Sign out', danger: true, onPress: confirmSignOut },
   ];
 
-  if (isAuthenticated) {
-    items.push({ icon: LogOut, label: 'Sign out', danger: true, onPress: confirmSignOut });
-  }
-
-  const displayName = user?.email ?? user?.phone ?? '';
+  const firstName = getFirstName(user);
+  const contactLine = getFullName(user) || user?.email || getPhone(user) || '';
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 20 }}>
         <Heading level="h2">{t('account.title')}</Heading>
 
-        {/* Identity card */}
-        <View className="items-center gap-3 rounded-card border border-card-border bg-card-bg p-6">
-          <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-            <User size={30} color={colors.brand.primary} strokeWidth={2} />
+        {/* Identity card — tap to edit profile */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit your profile"
+          onPress={() => router.push('/profile')}
+          className="flex-row items-center gap-3 rounded-card bg-brand-primary p-5"
+          style={({ pressed }) => (pressed ? { opacity: 0.9 } : undefined)}
+        >
+          <View className="h-14 w-14 items-center justify-center rounded-full bg-white/20">
+            <Body className="text-[22px] font-bold text-white">
+              {firstName.charAt(0).toUpperCase()}
+            </Body>
           </View>
-
-          {isAuthenticated ? (
-            <>
-              <View className="items-center gap-1">
-                <Heading level="h3">Signed in</Heading>
-                <Caption className="text-center">{displayName}</Caption>
-              </View>
-              <View className="flex-row items-center gap-1.5 rounded-pill bg-brand-tint px-3 py-1.5">
-                <ShieldCheck size={14} color={colors.brand.primary} strokeWidth={2} />
-                <Caption className="text-brand-dark">Cross-device sync enabled</Caption>
-              </View>
-            </>
-          ) : (
-            <>
-              <View className="items-center gap-1">
-                <Heading level="h3">You&apos;re browsing as a guest</Heading>
-                <Caption className="text-center leading-[17px]">
-                  Sign in to track applications, save favorites across devices, and auto-fill forms.
-                </Caption>
-              </View>
-              <Button
-                label="Sign in / Create account"
-                fullWidth
-                className="mt-1"
-                onPress={() => router.push('/sign-in')}
-              />
-            </>
-          )}
-        </View>
+          <View className="flex-1">
+            <Heading level="h3" className="text-white">
+              {firstName}
+            </Heading>
+            <Caption className="text-white/80" numberOfLines={1}>
+              {contactLine}
+            </Caption>
+            <View className="mt-1.5 flex-row items-center gap-1">
+              <User size={12} color={colors.white} strokeWidth={2.2} />
+              <Caption className="text-white/90">Tap to edit your profile</Caption>
+            </View>
+          </View>
+          <ChevronRight size={20} color={colors.white} strokeWidth={2} />
+        </Pressable>
 
         {/* Language switcher (E1) */}
         <View className="flex-row items-center justify-between rounded-card border border-card-border bg-card-bg px-4 py-3">

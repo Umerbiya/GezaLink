@@ -9,7 +9,6 @@ import {
 } from 'react';
 
 import { useAuth } from '@/providers/auth-provider';
-import { loadApplications, saveApplications } from '@/services/applications-store';
 import {
   fetchServerApplications,
   type ServerApplication,
@@ -36,7 +35,6 @@ interface ApplicationsContextValue {
   confirmShowing: (applicationId: string) => void;
   cancelShowing: (applicationId: string) => void;
   removeApplication: (id: string) => void;
-  clearApplications: () => void;
 }
 
 const ApplicationsContext = createContext<ApplicationsContextValue | null>(null);
@@ -125,9 +123,10 @@ function mergeServerApplications(local: Application[], server: ServerApplication
 }
 
 /**
- * Reactive store of the tenant's applications. Local (AsyncStorage) for guests;
- * for signed-in users, showings persist to `showing_requests` (C2) and the full
- * application list is merged from the server (`get_my_applications`, C3) on sign-in.
+ * Reactive store of the tenant's applications. Backed by the server: the list is
+ * loaded via `get_my_applications` (C3) for the signed-in user, and showings
+ * persist to `showing_requests` (C2). `addApplication` optimistically inserts the
+ * just-submitted lead in memory for instant feedback until the next server load.
  */
 export function ApplicationsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -136,57 +135,35 @@ export function ApplicationsProvider({ children }: { children: ReactNode }) {
   const applicationsRef = useRef<Application[]>([]);
 
   useEffect(() => {
-    let active = true;
-    loadApplications().then((stored) => {
-      if (active) {
-        setApplications(stored);
-        setHydrated(true);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
     applicationsRef.current = applications;
-    if (hydrated) void saveApplications(applications);
-  }, [applications, hydrated]);
+  }, [applications]);
 
-  // On sign-in: push local guest showings to the server (C2), then merge the
-  // server-side application list (C3). Best-effort — errors keep the local copy.
+  // Load the signed-in user's applications; clear them on sign-out.
   useEffect(() => {
-    if (!user || !hydrated) return;
     let active = true;
-    const sync = async () => {
-      const pending = applicationsRef.current.filter((a) => a.showing && !a.showing.serverId);
-      for (const app of pending) {
-        const showing = app.showing;
-        if (!showing) continue;
-        try {
-          const res = await serverRequestShowing(app.listingId, showing.preferredDate);
-          if (!active) return;
-          setApplications((prev) =>
-            updateShowing(prev, app.id, (s) => (s && !s.serverId ? { ...s, serverId: res.showingId } : s)),
-          );
-          if (showing.clientConfirmed) await serverConfirmShowing(res.showingId).catch(() => {});
-        } catch {
-          // keep local
+    void (async () => {
+      if (!user) {
+        if (active) {
+          setApplications([]);
+          setHydrated(true);
         }
+        return;
       }
-
       try {
         const server = await fetchServerApplications();
-        if (active) setApplications((prev) => mergeServerApplications(prev, server));
+        if (active) {
+          setApplications((prev) => mergeServerApplications(prev, server));
+          setHydrated(true);
+        }
       } catch {
-        // offline / RLS: keep local
+        // Offline / RLS: keep any optimistic in-memory rows and render.
+        if (active) setHydrated(true);
       }
-    };
-    void sync();
+    })();
     return () => {
       active = false;
     };
-  }, [user, hydrated]);
+  }, [user]);
 
   const addApplication = useCallback((input: NewApplicationInput) => {
     setApplications((prev) => {
@@ -271,8 +248,6 @@ export function ApplicationsProvider({ children }: { children: ReactNode }) {
     setApplications((prev) => prev.filter((a) => a.id !== id));
   }, []);
 
-  const clearApplications = useCallback(() => setApplications([]), []);
-
   return (
     <ApplicationsContext.Provider
       value={{
@@ -284,7 +259,6 @@ export function ApplicationsProvider({ children }: { children: ReactNode }) {
         confirmShowing,
         cancelShowing,
         removeApplication,
-        clearApplications,
       }}
     >
       {children}

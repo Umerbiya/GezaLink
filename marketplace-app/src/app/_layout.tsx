@@ -13,6 +13,7 @@ import { FavoritesProvider } from '@/providers/favorites-provider';
 import { ListingsProvider } from '@/providers/listings-provider';
 import { LocaleProvider } from '@/providers/locale-provider';
 import { NotificationsProvider } from '@/providers/notifications-provider';
+import { OnboardingProvider, useOnboarding } from '@/providers/onboarding-provider';
 import { SavedSearchesProvider } from '@/providers/saved-searches-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -28,19 +29,32 @@ export const unstable_settings = {
 
 void SplashScreen.preventAutoHideAsync();
 
-// Keep the native splash up until the persisted Supabase session is restored, so
-// the app never flashes a signed-out state before auth initializes (B4 / §2.6.7).
+// Keep the native splash up until (a) the persisted Supabase session is restored
+// and (b) the onboarding flag has been read — so the app never flashes a
+// signed-out state or the home screen before onboarding is decided (B4 / §2.6.7).
 function SessionGate({ children }: { children: ReactNode }) {
   const { initializing } = useAuth();
+  const { status } = useOnboarding();
+  const ready = !initializing && status !== 'loading';
   useEffect(() => {
-    if (!initializing) void SplashScreen.hideAsync();
-  }, [initializing]);
-  if (initializing) return null;
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+  if (!ready) return null;
   return <>{children}</>;
 }
 
 function RootStack() {
   const colors = useThemeColors();
+  const { status } = useOnboarding();
+  const { isAuthenticated } = useAuth();
+  const hasSeenOnboarding = status === 'seen';
+  // Strict flow: Onboarding (if not seen) → Auth (if not signed in) → Main app.
+  // Exactly one Protected branch is active at a time; when its guard flips
+  // (onboarding finished / OTP verified / signed out) Expo Router redirects.
+  const showOnboarding = !hasSeenOnboarding;
+  const showAuth = hasSeenOnboarding && !isAuthenticated;
+  const showApp = hasSeenOnboarding && isAuthenticated;
+
   return (
     <Stack
       screenOptions={{
@@ -48,9 +62,31 @@ function RootStack() {
         contentStyle: { backgroundColor: colors.neutral.bg },
       }}
     >
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="sign-in" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="verify" options={{ presentation: 'modal' }} />
+      <Stack.Protected guard={showOnboarding}>
+        <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
+      </Stack.Protected>
+
+      {/* Unauthenticated users are confined to the (auth) group. */}
+      <Stack.Protected guard={showAuth}>
+        <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+      </Stack.Protected>
+
+      {/* Signed-in app surface. */}
+      <Stack.Protected guard={showApp}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="owner/index" />
+        <Stack.Screen name="owner/new" />
+        <Stack.Screen name="owner/boost" />
+        <Stack.Screen name="broker/index" />
+        <Stack.Screen name="listing/[id]" />
+        <Stack.Screen name="gallery" />
+        <Stack.Screen name="map" />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="saved-searches" />
+        <Stack.Screen name="legal" />
+        <Stack.Screen name="applications" />
+      </Stack.Protected>
     </Stack>
   );
 }
@@ -62,6 +98,7 @@ export default function RootLayout() {
         <ThemeProvider>
           <LocaleProvider>
             <AuthProvider>
+          <OnboardingProvider>
           <ListingsProvider>
             <FavoritesProvider>
               <ApplicationsProvider>
@@ -76,6 +113,7 @@ export default function RootLayout() {
               </ApplicationsProvider>
             </FavoritesProvider>
           </ListingsProvider>
+          </OnboardingProvider>
             </AuthProvider>
           </LocaleProvider>
         </ThemeProvider>
