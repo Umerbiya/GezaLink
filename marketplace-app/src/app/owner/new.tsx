@@ -109,7 +109,6 @@ export default function NewListingScreen() {
   const [area, setArea] = useState('');
   const [floorCount, setFloorCount] = useState(0);
   const [woreda, setWoreda] = useState('');
-  const [karta, setKarta] = useState('');
   const [location, setLocation] = useState<LatLng | null>(null);
   const [mapVisible, setMapVisible] = useState(false);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
@@ -175,7 +174,6 @@ export default function NewListingScreen() {
         areaSqm: area ? Number(area.replace(/[^0-9.]/g, '')) : undefined,
         floorCount,
         woreda,
-        kartaId: karta,
         lat: location?.lat,
         lng: location?.lng,
         ...amenities,
@@ -355,13 +353,6 @@ export default function NewListingScreen() {
             value={woreda}
             onChangeText={setWoreda}
             autoCapitalize="words"
-          />
-
-          <InputField
-            label="Karta / title-deed no. — optional"
-            value={karta}
-            onChangeText={setKarta}
-            autoCapitalize="characters"
           />
 
           <InputField

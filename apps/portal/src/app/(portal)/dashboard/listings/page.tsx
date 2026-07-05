@@ -4,28 +4,9 @@ import { ListingsTable } from '@/components/listings/ListingsTable';
 
 export const metadata = { title: 'Listings | Gezalink Portal' };
 
-interface PageProps {
-  searchParams: {
-    status?: string;
-    sub_city_id?: string;
-    listing_tier?: string;
-    listing_source?: string;
-    page?: string;
-    tier?: string;
-    cursor?: string;
-  };
-}
-
-export default async function ListingsPage({ searchParams }: PageProps) {
-  const resolved = await searchParams;
-
+export default async function ListingsPage() {
   const [{ data: listings, error, total }, subCities, { data: actor }] = await Promise.all([
-    listListings({
-      status: resolved.status,
-      sub_city_id: resolved.sub_city_id,
-      listing_tier: resolved.tier,
-      cursor: resolved.cursor,
-    }),
+    listListings({ pageSize: 200 }),
     (prisma as any).subCity.findMany({
       orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
       select: { id: true, name: true, city: { select: { name: true } } },

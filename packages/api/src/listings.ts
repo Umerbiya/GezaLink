@@ -5,7 +5,6 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { Prisma } from '@Gezalink/database';
-import { storageObjectExists } from './storage';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
 
@@ -45,7 +44,6 @@ export interface CreateListingInput {
   sub_city_id: string;
   listing_source: string;
   // Step 2 — metadata
-  karta_id?: string;
   woreda?: string;
   bedrooms?: number;
   bathrooms?: number;
@@ -63,7 +61,6 @@ export interface CreateListingInput {
   lng?: string;
   // Step 4 — attribution
   local_broker_id?: string;
-  ownership_document_url?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -263,7 +260,6 @@ export async function createListing(input: CreateListingInput) {
           ...(input.lng && { lng: new Prisma.Decimal(input.lng) }),
           property_metadata: {
             create: {
-              karta_id: input.karta_id,
               woreda: input.woreda,
               bedrooms: input.bedrooms ?? 0,
               bathrooms: input.bathrooms ?? 0,
@@ -278,11 +274,6 @@ export async function createListing(input: CreateListingInput) {
               has_balcony_terrace: input.has_balcony_terrace ?? false,
             },
           },
-          ...(input.ownership_document_url && {
-            ownership_documents: {
-              create: { document_url: input.ownership_document_url }
-            }
-          }),
         },
       });
 
@@ -358,7 +349,6 @@ export async function updateListing(listingId: string, input: Partial<CreateList
         where: { id: listingId },
         create: {
           id: listingId,
-          karta_id: input.karta_id,
           woreda: input.woreda,
           bedrooms: input.bedrooms ?? 0,
           bathrooms: input.bathrooms ?? 0,
@@ -373,7 +363,6 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           has_balcony_terrace: input.has_balcony_terrace ?? false,
         },
         update: {
-          ...(input.karta_id !== undefined && { karta_id: input.karta_id }),
           ...(input.woreda !== undefined && { woreda: input.woreda }),
           ...(input.bedrooms !== undefined && { bedrooms: input.bedrooms }),
           ...(input.bathrooms !== undefined && { bathrooms: input.bathrooms }),
@@ -390,20 +379,6 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           ...(input.has_balcony_terrace !== undefined && { has_balcony_terrace: input.has_balcony_terrace }),
         },
       });
-
-      if (input.ownership_document_url) {
-        const existingDoc = await tx.ownershipVerification.findFirst({ where: { listing_id: listingId } });
-        if (!existingDoc) {
-          await tx.ownershipVerification.create({
-            data: { listing_id: listingId, document_url: input.ownership_document_url }
-          });
-        } else if (existingDoc.document_url !== input.ownership_document_url) {
-          await tx.ownershipVerification.update({
-            where: { id: existingDoc.id },
-            data: { document_url: input.ownership_document_url }
-          });
-        }
-      }
     });
 
     revalidatePath(`/dashboard/listings/${listingId}/edit`);
@@ -503,59 +478,21 @@ export async function approveListing(listingId: string) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
     }
 
-    // §6.4 — final media-integrity gate. For premium listings, re-confirm the
-    // approved ownership document is still physically present in storage before
-    // going live. `approveOwnership` checks this at verification time, but the
-    // file can be deleted between then and final approval; a live listing whose
-    // ownership proof can't be produced is a legal liability. Done before the
-    // tx so a fail-closed storage check never holds a DB transaction open.
-    const preCheck = await prisma.listing.findUnique({
-      where: { id: listingId },
-      select: {
-        listing_tier: true,
-        ownership_documents: {
-          where: { status: 'verified' },
-          orderBy: { reviewed_at: 'desc' },
-          take: 1,
-          select: { document_url: true },
-        },
-      },
-    });
-    if (preCheck?.listing_tier === 'tier_2_premium') {
-      const doc = preCheck.ownership_documents[0];
-      if (!doc || !(await storageObjectExists(doc.document_url))) {
-        return {
-          data: null,
-          error: appError(
-            'OWNERSHIP_NOT_VERIFIED',
-            'Ownership document is missing from storage. Re-verify ownership before approving this listing.'
-          ),
-        };
-      }
-    }
-
     await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({
         where: { id: listingId },
         include: {
-          owner: true,
           local_broker: { select: { profile: { select: { phone_number: true } } } },
+          owner: { select: { phone_number: true } },
         },
       });
-      if (!existing || existing.status !== 'pending_verification') throw new Error('Listing is not pending verification');
+      if (!existing || existing.status !== 'pending_verification') {
+        throw new Error('NOT_PENDING');
+      }
 
-      // Broker phone takes precedence; fallback to owner phone
+      // Notify the submitter (broker phone takes precedence, else the owner).
       const submitterPhone =
         existing.local_broker?.profile?.phone_number ?? existing.owner?.phone_number ?? '';
-
-      if (existing.listing_tier === 'tier_2_premium') {
-        if (existing.ownership_verification_status !== 'verified') {
-          throw new Error('OWNERSHIP_NOT_VERIFIED');
-        }
-        if (existing.listing_source === 'owner_self_listed' && existing.owner.identity_verification_status !== 'verified') {
-          throw new Error('IDENTITY_NOT_VERIFIED');
-        }
-      }
 
       await tx.listing.update({
         where: { id: listingId },
@@ -589,9 +526,7 @@ export async function approveListing(listingId: string) {
             template: 'listing_approved',
             entity_type: 'listing',
             entity_id: listingId,
-            payload: {
-              listing_title: existing.title,
-            } as Prisma.InputJsonValue,
+            payload: { listing_title: existing.title } as Prisma.InputJsonValue,
           },
         });
       }
@@ -601,16 +536,7 @@ export async function approveListing(listingId: string) {
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — approval makes it public
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
-    // Surface the domain errors thrown inside the transaction with their real codes
-    // so the portal can show a meaningful reason instead of a generic failure.
-    const msg = e?.message ?? '';
-    if (msg === 'OWNERSHIP_NOT_VERIFIED') {
-      return err('OWNERSHIP_NOT_VERIFIED', 'Ownership document must be verified before approving this Tier 2 listing.');
-    }
-    if (msg === 'IDENTITY_NOT_VERIFIED') {
-      return err('IDENTITY_NOT_VERIFIED', 'Owner identity must be verified before approving this Tier 2 listing.');
-    }
-    if (msg === 'Listing is not pending verification') {
+    if (e?.message === 'NOT_PENDING') {
       return err('CONFLICT', 'This listing is no longer pending verification.');
     }
     console.error('[Error]', e);

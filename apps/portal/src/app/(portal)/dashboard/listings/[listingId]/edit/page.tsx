@@ -55,7 +55,6 @@ export default async function EditListingPage({ params }: PageProps) {
     listing_source: listing.listing_source,
     lat: listing.lat ?? '',
     lng: listing.lng ?? '',
-    karta_id: listing.property_metadata?.karta_id ?? '',
     woreda: listing.property_metadata?.woreda ?? '',
     bedrooms: listing.property_metadata?.bedrooms ?? 0,
     bathrooms: listing.property_metadata?.bathrooms ?? 0,

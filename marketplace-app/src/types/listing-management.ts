@@ -71,7 +71,6 @@ export interface CreateListingInput {
   lng?: number;
   floorCount: number;
   woreda?: string;
-  kartaId?: string;
 }
 
 /** A boost pricing package (`get_boost_options`). */

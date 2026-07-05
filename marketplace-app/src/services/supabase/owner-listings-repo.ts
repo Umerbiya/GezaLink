@@ -57,7 +57,6 @@ export async function createListing(input: CreateListingInput): Promise<string> 
     p_lng: input.lng ?? null,
     p_floor_count: input.floorCount,
     p_woreda: input.woreda?.trim() || null,
-    p_karta_id: input.kartaId?.trim() || null,
   });
   if (error) throw error;
   return data as string;

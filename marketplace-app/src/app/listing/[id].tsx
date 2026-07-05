@@ -12,6 +12,7 @@ import {
   Maximize,
   MessageCircle,
   Phone,
+  Send,
   Share2,
   Zap,
 } from 'lucide-react-native';
@@ -31,6 +32,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
 import { formatPrice } from '@/lib/format';
+import { useApplications } from '@/providers/applications-provider';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -58,6 +60,7 @@ export default function ListingDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { applications } = useApplications();
   const { getById, hydrated, query } = useListings();
   const colors = useThemeColors();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -96,7 +99,9 @@ export default function ListingDetailScreen() {
   const gated = listing.price >= appConfig.antiLeakageThresholdEtb;
   const fav = isFavorite(listing.id);
   const agent = listing.listedBy;
+  const hasApplied = applications.some((a) => a.listingId === listing.id);
   const waNumber = agent?.whatsapp ?? agent?.phone.replace(/^0/, '251');
+  const tgHandle = agent?.telegram;
   const initials = agent
     ? agent.name
       .split(' ')
@@ -300,41 +305,74 @@ export default function ListingDetailScreen() {
         </View>
       </View>
 
-      {/* Sticky contact bar */}
-      <View
-        style={{ paddingBottom: insets.bottom + 12 }}
-        className="absolute bottom-0 left-0 right-0 border-t border-card-border bg-card-bg px-5 pt-3"
-      >
-        {gated ? (
-          <View className="gap-2">
-            <View className="flex-row items-center gap-1.5">
-              <Lock size={13} color={colors.ink.muted} strokeWidth={2} />
-              <Caption>Direct contact is protected on high-value listings.</Caption>
+      {/* Sticky contact bar — hidden while the lead sheet is open so it doesn't
+          peek through the modal overlay and duplicate the in-sheet CTA. */}
+      {!sheetOpen ? (
+        <View
+          style={{ paddingBottom: insets.bottom + 12 }}
+          className="absolute bottom-0 left-0 right-0 border-t border-card-border bg-card-bg px-5 pt-3"
+        >
+          {gated ? (
+            <View className="gap-2">
+              {hasApplied ? (
+                <View className="flex-row items-center gap-1.5">
+                  <BadgeCheck size={13} color={colors.brand.primary} strokeWidth={2} />
+                  <Caption className="text-brand-dark">
+                    You&apos;ve applied — tap to reach the agent.
+                  </Caption>
+                </View>
+              ) : (
+                <View className="flex-row items-center gap-1.5">
+                  <Lock size={13} color={colors.ink.muted} strokeWidth={2} />
+                  <Caption>Direct contact is protected on high-value listings.</Caption>
+                </View>
+              )}
+              {hasApplied ? (
+                <Button
+                  label="Application Sent"
+                  variant="secondary"
+                  size="lg"
+                  leftIcon={<BadgeCheck size={18} color={colors.brand.dark} strokeWidth={2} />}
+                  onPress={() => setSheetOpen(true)}
+                />
+              ) : (
+                <Button label="Contact Agent" size="lg" onPress={() => setSheetOpen(true)} />
+              )}
             </View>
-            <Button label="Contact Agent" size="lg" onPress={() => setSheetOpen(true)} />
-          </View>
-        ) : (
-          <View className="flex-row gap-3">
-            {waNumber ? (
+          ) : (
+            <View className="gap-2">
+              <View className="flex-row gap-3">
+                {waNumber ? (
+                  <Button
+                    label="WhatsApp"
+                    variant="secondary"
+                    size="lg"
+                    className="flex-1"
+                    leftIcon={<MessageCircle size={18} color={colors.brand.dark} strokeWidth={2} />}
+                    onPress={() => openUrl(`https://wa.me/${waNumber.replace(/\D/g, '')}`)}
+                  />
+                ) : null}
+                {tgHandle ? (
+                  <Button
+                    label="Telegram"
+                    variant="secondary"
+                    size="lg"
+                    className="flex-1"
+                    leftIcon={<Send size={18} color={colors.brand.dark} strokeWidth={2} />}
+                    onPress={() => openUrl(`https://t.me/${tgHandle.replace(/^@/, '')}`)}
+                  />
+                ) : null}
+              </View>
               <Button
-                label="WhatsApp"
-                variant="secondary"
+                label="Call"
                 size="lg"
-                className="flex-1"
-                leftIcon={<MessageCircle size={18} color={colors.brand.dark} strokeWidth={2} />}
-                onPress={() => openUrl(`https://wa.me/${waNumber.replace(/\D/g, '')}`)}
+                leftIcon={<Phone size={18} color={colors.white} strokeWidth={2} />}
+                onPress={() => openUrl(`tel:${agent?.phone ?? ''}`)}
               />
-            ) : null}
-            <Button
-              label="Call"
-              size="lg"
-              className="flex-1"
-              leftIcon={<Phone size={18} color={colors.white} strokeWidth={2} />}
-              onPress={() => openUrl(`tel:${agent?.phone ?? ''}`)}
-            />
-          </View>
-        )}
-      </View>
+            </View>
+          )}
+        </View>
+      ) : null}
 
       <ContactAgentSheet
         visible={sheetOpen}

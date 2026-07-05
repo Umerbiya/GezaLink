@@ -216,11 +216,7 @@ function PropertyInfo({ form, set, toggle }: {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-        <Field label="Karta ID">
-          <Input value={form.karta_id ?? ''} onChange={e => set('karta_id', e.target.value)}
-            placeholder="e.g. K-12345" className={inputCls} />
-        </Field>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
         <Field label="Woreda">
           <Input value={form.woreda ?? ''} onChange={e => set('woreda', e.target.value)}
             placeholder="e.g. Woreda 7" className={inputCls} />
@@ -292,12 +288,11 @@ function LocationSection({ form, set }: {
   );
 }
 
-function Attribution({ form, set, brokers, actorRole, savedId, errors }: {
+function Attribution({ form, set, brokers, actorRole, errors }: {
   form: Partial<CreateListingInput>;
   set: (k: keyof CreateListingInput, v: any) => void;
   brokers: Broker[];
   actorRole: string;
-  savedId?: string;
   errors: Record<string, string>;
 }) {
   return (
@@ -323,49 +318,6 @@ function Attribution({ form, set, brokers, actorRole, savedId, errors }: {
           </Field>
         )}
       </div>
-
-      {form.listing_source === 'owner_self_listed' && (
-        <div className="space-y-1.5 p-4 border border-zinc-800 rounded-lg bg-zinc-950/50">
-          <label className={labelCls}>Ownership Document (Karta / Title Deed) *</label>
-          {!savedId ? (
-            <p className="text-sm text-amber-400">Save this listing as a draft first to enable document upload.</p>
-          ) : (
-            <div>
-              <Input type="file" accept=".pdf,image/*" onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const fd = new FormData();
-                fd.append('file', file);
-                const { uploadOwnershipDocument } = await import('@Gezalink/api');
-                const res = await uploadOwnershipDocument(savedId, fd);
-                if ((res.error as any)?.code === 'DUPLICATE_DOCUMENT' || (res.error as any) === 'DUPLICATE_DOCUMENT') {
-                  alert(`Warning: This document was already used for listing: "${(res as any).duplicateListingTitle}". Please review.`);
-                } else if (res.error) {
-                  alert('Upload failed: ' + ((res.error as any)?.message ?? res.error));
-                } else {
-                  alert('Ownership document uploaded successfully. Status: Pending.');
-                  set('ownership_document_url', res.data?.document_url);
-                }
-              }} className="bg-zinc-950 border-zinc-800 text-zinc-100" />
-              {form.ownership_document_url && <p className="text-xs text-emerald-400 mt-2">Document uploaded.</p>}
-            </div>
-          )}
-        </div>
-      )}
-
-      {form.listing_source === 'premium_broker_sourced' && (
-        <div className="p-4 border border-amber-500/20 bg-amber-500/5 rounded-lg">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="h-4 w-4 text-amber-400 mt-0.5 shrink-0" />
-            <div>
-              <p className="text-sm font-medium text-amber-400">Premium Tier — Ownership Verification Required</p>
-              <p className="text-xs text-zinc-400 mt-1">
-                This listing will be assigned to <strong>Tier 2 Premium</strong>. It will require ownership verification before activation.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -555,7 +507,7 @@ export function ListingForm({
       </Section>
 
       <Section icon={Tag} title="Attribution" description="Source and ownership of this listing.">
-        <Attribution form={form} set={set} brokers={brokers} actorRole={actorRole} savedId={savedId} errors={visibleErrors} />
+        <Attribution form={form} set={set} brokers={brokers} actorRole={actorRole} errors={visibleErrors} />
       </Section>
 
       <Section icon={Images} title="Photos" description="Save a draft to unlock uploads, then add photos.">
