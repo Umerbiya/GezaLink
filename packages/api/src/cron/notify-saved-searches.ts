@@ -1,16 +1,16 @@
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { searchListings, SearchFilters } from '../public/search';
 
 export async function processSavedSearchesCron() {
   console.log('Starting saved search notification cron...');
-  
+
   // Get all saved searches that need checking
   const savedSearches = await prisma.savedSearch.findMany();
 
   for (const search of savedSearches) {
     try {
       const filters = search.filters as unknown as SearchFilters;
-      
+
       // Get the last notified date, or fallback to the creation date of the search
       const sinceDate = search.last_notified_at || search.created_at;
 
@@ -19,10 +19,10 @@ export async function processSavedSearchesCron() {
       // we will fetch the first page of results (newest first) and filter in memory, or 
       // ideally we would modify `buildWhere` in search.ts to accept `activated_after`.
       // For now, we'll fetch limit 5 and filter.
-      
+
       filters.sort = 'newest';
       const results = await searchListings(filters);
-      
+
       const newMatchCount = results.items.filter(
         item => item.activated_at && new Date(item.activated_at) > sinceDate
       ).length;

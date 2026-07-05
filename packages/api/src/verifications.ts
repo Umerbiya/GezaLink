@@ -1,7 +1,7 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { ensureListingActor } from './listings';
 import { getMyProfile } from './profile';
 import { createClient } from '@supabase/supabase-js';
@@ -90,7 +90,7 @@ export async function uploadOwnershipDocument(listingId: string, formData: FormD
     // Upload to Storage
     const ext = file.name.split('.').pop() || 'pdf';
     const path = `verifications/ownership/${listingId}/${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
-    
+
     const supabase = getAdminSupabase();
     const { error: uploadError } = await supabase.storage
       .from('media') // or a secure bucket like 'verifications' if it exists. Assuming 'media' for now with secure path
@@ -245,7 +245,7 @@ export async function uploadIdentityDocument(profileId: string, formData: FormDa
   try {
     const { data: profile } = await getMyProfile();
     if (!profile) throw new Error('Unauthorized');
-    
+
     // Users can upload for themselves, or admins can upload
     if (profile.id !== profileId && !['super_admin', 'city_admin', 'subcity_admin'].includes(profile.role)) {
       throw new Error('Not authorized');
@@ -282,7 +282,7 @@ export async function uploadIdentityDocument(profileId: string, formData: FormDa
 
     const ext = file.name.split('.').pop() || 'pdf';
     const path = `verifications/identity/${profileId}/${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
-    
+
     const supabase = getAdminSupabase();
     const { error: uploadError } = await supabase.storage
       .from('media') // Same bucket or configure a new secure bucket

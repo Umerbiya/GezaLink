@@ -1,7 +1,7 @@
-import { getCommissionSettings, getCommissionAuditLogs } from '@kiraylink/api';
+import { getCommissionSettings, getCommissionAuditLogs } from '@Gezalink/api';
 import { CommissionSettingsForm } from '@/components/system/CommissionSettingsForm';
 
-export const metadata = { title: 'Commission Settings | KirayLink Portal' };
+export const metadata = { title: 'Commission Settings | Gezalink Portal' };
 
 export default async function CommissionSettingsPage() {
   const { data: settings, error } = await getCommissionSettings();

@@ -12,13 +12,13 @@ export default function RegistrationCompletePage() {
             <CheckCircle2 size={48} />
           </div>
         </div>
-        
+
         <div>
           <h2 className="text-3xl font-extrabold tracking-tight text-slate-900">
             Registration Complete
           </h2>
           <p className="mt-4 text-sm text-slate-500 leading-relaxed">
-            Welcome to KirayLink! Your identity is under review. You can start creating listings right away, but Tier 2 premium listings require verification approval.
+            Welcome to Gezalink! Your identity is under review. You can start creating listings right away, but Tier 2 premium listings require verification approval.
           </p>
         </div>
 

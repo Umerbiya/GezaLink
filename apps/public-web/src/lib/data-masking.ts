@@ -20,7 +20,7 @@
 // It runs inline between the Prisma fetch and the client hydration boundary.
 // ============================================================================
 
-import { Prisma } from '@kiraylink/database';
+import { Prisma } from '@Gezalink/database';
 
 // ============================================================================
 // CANONICAL TYPES — mirror the Prisma select shape exactly

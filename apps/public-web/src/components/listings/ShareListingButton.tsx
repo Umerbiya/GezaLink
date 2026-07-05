@@ -12,11 +12,11 @@ interface ShareListingButtonProps {
 export function ShareListingButton({ title, subcity, price, url }: ShareListingButtonProps) {
   const handleShare = async () => {
     const text = `"${title}" in ${subcity} for ${price} - ${url}`;
-    
+
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'KirayLink Property',
+          title: 'Gezalink Property',
           text,
           url,
         });
@@ -35,10 +35,10 @@ export function ShareListingButton({ title, subcity, price, url }: ShareListingB
   };
 
   return (
-    <button 
-      type="button" 
+    <button
+      type="button"
       onClick={handleShare}
-      id="listing-share-btn" 
+      id="listing-share-btn"
       aria-label="Share listing"
       className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 shadow-sm transition-colors hover:border-slate-300 hover:text-slate-900"
     >

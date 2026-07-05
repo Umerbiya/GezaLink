@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Bookmark, Loader2 } from 'lucide-react';
-import { saveSearchAction } from '@kiraylink/api/public/search-actions';
+import { saveSearchAction } from '@Gezalink/api/public/search-actions';
 
 interface SaveSearchButtonProps {
   filtersJson: string; // Serialized filters to save
@@ -15,14 +15,14 @@ export function SaveSearchButton({ filtersJson, rawParams }: SaveSearchButtonPro
 
   const handleSave = async () => {
     setIsSaving(true);
-    
+
     // We try the server action first
     const res = await saveSearchAction(filtersJson, rawParams);
-    
+
     if (res.error === 'UNAUTHENTICATED') {
       // Fallback to local storage for unauthenticated users
       try {
-        const stored = localStorage.getItem('kiraylink_saved_searches');
+        const stored = localStorage.getItem('Gezalink_saved_searches');
         const searches = stored ? JSON.parse(stored) : [];
         searches.push({
           id: Date.now().toString(),
@@ -31,7 +31,7 @@ export function SaveSearchButton({ filtersJson, rawParams }: SaveSearchButtonPro
           rawParams,
           created_at: new Date().toISOString()
         });
-        localStorage.setItem('kiraylink_saved_searches', JSON.stringify(searches));
+        localStorage.setItem('Gezalink_saved_searches', JSON.stringify(searches));
         setSaved(true);
       } catch (err) {
         console.error('Failed to save to local storage', err);
@@ -41,7 +41,7 @@ export function SaveSearchButton({ filtersJson, rawParams }: SaveSearchButtonPro
     } else {
       setSaved(true);
     }
-    
+
     setIsSaving(false);
   };
 
@@ -49,11 +49,10 @@ export function SaveSearchButton({ filtersJson, rawParams }: SaveSearchButtonPro
     <button
       onClick={handleSave}
       disabled={isSaving || saved}
-      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
-        saved 
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-700' 
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${saved
+          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
           : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-      }`}
+        }`}
     >
       {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Bookmark size={16} className={saved ? 'fill-emerald-500 text-emerald-500' : ''} />}
       {saved ? 'Search Saved' : 'Save this search'}

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Bookmark, Check, Loader2 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { saveSearchAction } from '@kiraylink/api/public/search-actions';
+import { saveSearchAction } from '@Gezalink/api/public/search-actions';
 
 export function SaveSearchCTA({ authenticated }: { authenticated: boolean }) {
   const searchParams = useSearchParams();
@@ -28,14 +28,14 @@ export function SaveSearchCTA({ authenticated }: { authenticated: boolean }) {
       });
 
       const name = `Search from ${new Date().toLocaleDateString()}`;
-      
+
       if (authenticated) {
         await saveSearchAction(JSON.stringify(filters), searchParams.toString());
       } else {
-        const stored = localStorage.getItem('kiraylink_saved_searches');
+        const stored = localStorage.getItem('Gezalink_saved_searches');
         const list = stored ? JSON.parse(stored) : [];
         list.push({ name, filters, created_at: new Date().toISOString() });
-        localStorage.setItem('kiraylink_saved_searches', JSON.stringify(list));
+        localStorage.setItem('Gezalink_saved_searches', JSON.stringify(list));
       }
       setSaved(true);
     } catch (e) {

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { requestOtpAction } from '@kiraylink/api/public/auth';
+import { requestOtpAction } from '@Gezalink/api/public/auth';
 
 export default function LoginPage() {
   const [phone, setPhone] = useState('');
@@ -33,7 +33,7 @@ export default function LoginPage() {
       const searchParams = new URLSearchParams(window.location.search);
       const redirect = searchParams.get('redirect');
       const redirectQuery = redirect ? `&redirect=${encodeURIComponent(redirect)}` : '';
-      
+
       router.push(`/auth/verify?phone=${encodedPhone}${redirectQuery}`);
     } catch (err: any) {
       setError(err.message || 'Failed to send OTP. Please try again.');
@@ -47,20 +47,20 @@ export default function LoginPage() {
       <div className="w-full max-w-md space-y-8 rounded-2xl bg-white p-8 shadow-sm border border-slate-100">
         <div>
           <h2 className="text-center text-3xl font-extrabold tracking-tight text-slate-900">
-            Welcome to KirayLink
+            Welcome to Gezalink
           </h2>
           <p className="mt-2 text-center text-sm text-slate-500">
             Enter your phone number to sign in or create an account
           </p>
         </div>
-        
+
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           {error && (
             <div className="rounded-md bg-red-50 p-4 text-sm text-red-700">
               {error}
             </div>
           )}
-          
+
           <div>
             <label htmlFor="phone" className="block text-sm font-medium text-slate-700">
               Phone Number

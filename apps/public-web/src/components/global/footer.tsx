@@ -47,7 +47,7 @@ const REAL_ESTATE_LINKS: FooterSection = {
 const CORPORATE_LINKS: FooterSection = {
   title: 'Corporate',
   links: [
-    { label: 'About KirayLink', href: '/about' },
+    { label: 'About Gezalink', href: '/about' },
     { label: 'Careers', href: '/careers' },
     { label: 'Press & Media', href: '/press' },
     { label: 'Contact Us', href: '/contact' },
@@ -60,11 +60,11 @@ const CORPORATE_LINKS: FooterSection = {
 };
 
 const SOCIAL_LINKS = [
-  { label: 'Facebook', href: 'https://facebook.com/kiraylink', icon: <Facebook size={18} /> },
-  { label: 'Twitter / X', href: 'https://twitter.com/kiraylink', icon: <Twitter size={18} /> },
-  { label: 'Instagram', href: 'https://instagram.com/kiraylink', icon: <Instagram size={18} /> },
-  { label: 'LinkedIn', href: 'https://linkedin.com/company/kiraylink', icon: <Linkedin size={18} /> },
-  { label: 'YouTube', href: 'https://youtube.com/@kiraylink', icon: <Youtube size={18} /> },
+  { label: 'Facebook', href: 'https://facebook.com/Gezalink', icon: <Facebook size={18} /> },
+  { label: 'Twitter / X', href: 'https://twitter.com/Gezalink', icon: <Twitter size={18} /> },
+  { label: 'Instagram', href: 'https://instagram.com/Gezalink', icon: <Instagram size={18} /> },
+  { label: 'LinkedIn', href: 'https://linkedin.com/company/Gezalink', icon: <Linkedin size={18} /> },
+  { label: 'YouTube', href: 'https://youtube.com/@Gezalink', icon: <Youtube size={18} /> },
 ] as const;
 
 const LEGAL_LINKS: FooterLink[] = [
@@ -147,12 +147,12 @@ export function Footer() {
             <Link
               href="/"
               className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-white"
-              aria-label="KirayLink Home"
+              aria-label="Gezalink Home"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-black text-white">
                 K
               </span>
-              kiraylink<span className="text-indigo-400">.</span>
+              Gezalink<span className="text-indigo-400">.</span>
               <span className="text-sm text-slate-400 font-normal ml-2 tracking-normal font-ethiopic">ኪራይ ሊንክ</span>
             </Link>
 
@@ -172,7 +172,7 @@ export function Footer() {
               </div>
               <div className="flex items-center gap-2.5 text-sm text-slate-400">
                 <Mail size={15} className="flex-shrink-0 text-indigo-400" />
-                <a href="mailto:support@kiraylink.com" className="hover:text-white transition-colors">support@kiraylink.com</a>
+                <a href="mailto:support@Gezalink.com" className="hover:text-white transition-colors">support@Gezalink.com</a>
               </div>
             </address>
 
@@ -213,7 +213,7 @@ export function Footer() {
       <div className="border-t border-slate-800">
         <div className="mx-auto flex max-w-screen-xl flex-col items-center justify-between gap-4 px-4 py-5 md:flex-row md:px-6">
           <p className="text-xs text-slate-500">
-            © {currentYear} KirayLink Technologies PLC. All rights reserved. Made in Ethiopia 🇪🇹
+            © {currentYear} Gezalink Technologies PLC. All rights reserved. Made in Ethiopia 🇪🇹
           </p>
           <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2" aria-label="Legal navigation">
             {LEGAL_LINKS.map((link) => (

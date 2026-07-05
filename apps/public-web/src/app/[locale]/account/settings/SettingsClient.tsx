@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { updateTenantProfile, requestAccountDeletion } from '@kiraylink/api/public/tenant-account';
+import { updateTenantProfile, requestAccountDeletion } from '@Gezalink/api/public/tenant-account';
 import { ShieldCheck, Upload, AlertTriangle, Loader2 } from 'lucide-react';
 
 interface Profile {
@@ -50,7 +50,7 @@ export function SettingsClient({ profile }: { profile: Profile }) {
 
   return (
     <div className="space-y-6">
-      
+
       {/* Basic Info Form */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-100 bg-slate-50 px-6 py-4">
@@ -63,7 +63,7 @@ export function SettingsClient({ profile }: { profile: Profile }) {
                 {message.text}
               </div>
             )}
-            
+
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Full Name</label>
               <input
@@ -74,7 +74,7 @@ export function SettingsClient({ profile }: { profile: Profile }) {
                 required
               />
             </div>
-            
+
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Phone Number</label>
               <input
@@ -109,12 +109,11 @@ export function SettingsClient({ profile }: { profile: Profile }) {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
-                  profile.identity_verification_status === 'verified' 
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${profile.identity_verification_status === 'verified'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : 'bg-slate-100 text-slate-600 border border-slate-200'
-                }`}>
-                  <ShieldCheck size={14} /> 
+                  }`}>
+                  <ShieldCheck size={14} />
                   {profile.identity_verification_status === 'verified' ? 'Verified' : 'Unverified'}
                 </span>
               </div>
@@ -122,7 +121,7 @@ export function SettingsClient({ profile }: { profile: Profile }) {
                 Verify your identity by uploading a valid national ID. This is required if you ever plan to list a property (Tier 2 access).
               </p>
             </div>
-            
+
             {profile.identity_verification_status !== 'verified' && (
               <button
                 type="button"
@@ -148,7 +147,7 @@ export function SettingsClient({ profile }: { profile: Profile }) {
           <p className="mt-1 text-sm text-rose-700 max-w-2xl">
             Permanently delete your account and anonymize your personal data. This action cannot be undone.
           </p>
-          
+
           <div className="mt-4">
             {deleteStep === 0 && (
               <button

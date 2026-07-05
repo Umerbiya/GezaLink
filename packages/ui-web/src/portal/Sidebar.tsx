@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { PortalRole } from '@kiraylink/api';
+import type { PortalRole } from '@Gezalink/api';
 import {
   LayoutDashboard,
   MapPin,
@@ -58,7 +58,7 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
     <>
       {/* Mobile toggle */}
       <div className="md:hidden flex items-center justify-between bg-gray-900 p-4 border-b border-gray-700 w-full shrink-0 z-50">
-        <h1 className="text-lg font-bold text-white">KirayLink</h1>
+        <h1 className="text-lg font-bold text-white">Gezalink</h1>
         <button onClick={() => setIsOpen(!isOpen)} className="text-gray-400 hover:text-white">
           {isOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>
@@ -66,8 +66,8 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
 
       {/* Sidebar overlay for mobile */}
       {isOpen && (
-        <div 
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 md:hidden" 
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 z-40 md:hidden"
           onClick={() => setIsOpen(false)}
         />
       )}
@@ -79,7 +79,7 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
         ${isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
       `}>
         <div className="h-16 hidden md:flex items-center px-6 border-b border-gray-700 shrink-0">
-          <h1 className="text-xl font-bold text-white tracking-wider">KirayLink</h1>
+          <h1 className="text-xl font-bold text-white tracking-wider">Gezalink</h1>
         </div>
 
         <div className="flex-1 overflow-y-auto py-4">
@@ -93,8 +93,8 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
                   onClick={() => setIsOpen(false)}
                   className={`
                     flex items-center px-3 py-2 text-sm font-medium rounded-md group transition-colors
-                    ${isActive 
-                      ? 'bg-blue-600 bg-opacity-10 text-blue-500' 
+                    ${isActive
+                      ? 'bg-blue-600 bg-opacity-10 text-blue-500'
                       : 'text-gray-300 hover:bg-gray-700 hover:text-white'
                     }
                   `}

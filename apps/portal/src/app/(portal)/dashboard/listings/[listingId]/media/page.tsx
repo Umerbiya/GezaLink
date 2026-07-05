@@ -1,4 +1,4 @@
-import { getListing, getListingMedia, getMyProfile } from '@kiraylink/api';
+import { getListing, getListingMedia, getMyProfile } from '@Gezalink/api';
 import { notFound, redirect } from 'next/navigation';
 import { MediaManager } from '@/components/listings/MediaManager';
 import Link from 'next/link';
@@ -11,7 +11,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps) {
   const { listingId } = await params;
-  return { title: `Manage Media | KirayLink Portal` };
+  return { title: `Manage Media | Gezalink Portal` };
 }
 
 export default async function ListingMediaPage({ params }: PageProps) {

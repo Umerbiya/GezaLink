@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { createBrokerListingDraft, updateBrokerListing, submitBrokerListingForReview } from '@kiraylink/api/public/broker';
+import { createBrokerListingDraft, updateBrokerListing, submitBrokerListingForReview } from '@Gezalink/api/public/broker';
 import { ChevronRight, ChevronLeft, Loader2, CheckCircle2, Lock, Sparkles, MapPin, Building2, Crown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -20,7 +20,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [error, setError] = useState('');
-  
+
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -47,7 +47,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
 
   // Debounced Auto-save
   useEffect(() => {
-    if (!formData.title || !formData.sub_city_id || !formData.price || !formData.owner_phone || isNaN(Number(formData.price))) return; 
+    if (!formData.title || !formData.sub_city_id || !formData.price || !formData.owner_phone || isNaN(Number(formData.price))) return;
 
     const timeoutId = setTimeout(async () => {
       setSaveStatus('saving');
@@ -144,7 +144,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
           List Your Property
         </h1>
         <p className="text-slate-500 text-lg max-w-xl mx-auto">
-          Showcase your property to thousands of verified renters and buyers on KirayLink.
+          Showcase your property to thousands of verified renters and buyers on Gezalink.
         </p>
       </div>
 
@@ -158,10 +158,9 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
               const StepIcon = step.icon;
               return (
                 <div key={step.id} className="flex items-center">
-                  <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-semibold transition-all duration-300 ${
-                    isActive ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200' :
-                    isPast ? 'bg-indigo-50 text-indigo-600' : 'text-slate-400'
-                  }`}>
+                  <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-semibold transition-all duration-300 ${isActive ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200' :
+                      isPast ? 'bg-indigo-50 text-indigo-600' : 'text-slate-400'
+                    }`}>
                     <StepIcon size={16} className={isActive || isPast ? '' : 'opacity-50'} />
                     <span className="hidden sm:inline">{step.title}</span>
                   </div>
@@ -172,10 +171,10 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
               );
             })}
           </div>
-          
+
           <div className="text-sm font-medium">
-            {saveStatus === 'saving' && <span className="text-indigo-500 flex items-center bg-indigo-50 px-3 py-1 rounded-full"><Loader2 size={14} className="animate-spin mr-2"/> Saving...</span>}
-            {saveStatus === 'saved' && <span className="text-emerald-600 flex items-center bg-emerald-50 px-3 py-1 rounded-full"><CheckCircle2 size={14} className="mr-2"/> Draft Saved</span>}
+            {saveStatus === 'saving' && <span className="text-indigo-500 flex items-center bg-indigo-50 px-3 py-1 rounded-full"><Loader2 size={14} className="animate-spin mr-2" /> Saving...</span>}
+            {saveStatus === 'saved' && <span className="text-emerald-600 flex items-center bg-emerald-50 px-3 py-1 rounded-full"><CheckCircle2 size={14} className="mr-2" /> Draft Saved</span>}
             {saveStatus === 'error' && <span className="text-rose-600 flex items-center bg-rose-50 px-3 py-1 rounded-full">Error saving</span>}
           </div>
         </div>
@@ -183,7 +182,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
         <div className="p-8 sm:p-12">
           {error && (
             <div className="mb-8 flex items-center gap-3 rounded-2xl bg-rose-50 border border-rose-100 p-4 text-sm font-medium text-rose-700 animate-in slide-in-from-top-2">
-              <div className="bg-rose-100 p-1 rounded-full"><CheckCircle2 className="opacity-0" size={14}/></div>
+              <div className="bg-rose-100 p-1 rounded-full"><CheckCircle2 className="opacity-0" size={14} /></div>
               {error}
             </div>
           )}
@@ -201,7 +200,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
                     <label className="block text-sm font-semibold text-slate-700 mb-2">Catchy Title <span className="text-rose-500">*</span></label>
                     <input type="text" className="w-full rounded-xl border border-slate-300 bg-slate-50/50 p-4 text-slate-900 outline-none transition-all focus:border-indigo-600 focus:bg-white focus:ring-4 focus:ring-indigo-600/10" value={formData.title} onChange={e => updateField('title', e.target.value)} placeholder="e.g. Stunning 2BR Luxury Apartment in Bole" />
                   </div>
-                  
+
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-2">Description</label>
                     <textarea className="w-full rounded-xl border border-slate-300 bg-slate-50/50 p-4 text-slate-900 outline-none transition-all focus:border-indigo-600 focus:bg-white focus:ring-4 focus:ring-indigo-600/10" rows={4} value={formData.description} onChange={e => updateField('description', e.target.value)} placeholder="What makes your property special?" />
@@ -318,7 +317,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
                   <MapPin size={48} className="text-indigo-300 mx-auto mb-4" />
                   <h3 className="text-lg font-bold text-slate-700 mb-2">Map Interface placeholder</h3>
                   <p className="text-slate-500 mb-6 max-w-sm mx-auto">In production, a Leaflet map will be rendered here for easy drag-and-drop coordinate selection.</p>
-                  
+
                   <div className="flex justify-center gap-6 relative z-10">
                     <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                       <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Latitude</label>
@@ -364,7 +363,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
                   {/* Tier 2 Premium */}
                   <label className={`cursor-pointer rounded-3xl border-2 p-8 transition-all duration-300 relative overflow-hidden ${userProfile.identity_verification_status !== 'verified' ? 'opacity-60 bg-slate-50 border-slate-200 grayscale' : formData.listing_tier === 'tier_2_premium' ? 'border-amber-500 bg-amber-50/50 shadow-lg shadow-amber-100' : 'border-slate-200 hover:border-amber-300 bg-white'}`} title={userProfile.identity_verification_status !== 'verified' ? "Requires identity verification" : "Premium Tier"}>
                     {formData.listing_tier === 'tier_2_premium' && <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-bl-full -z-10" />}
-                    
+
                     <div className="flex justify-between items-start mb-6">
                       <div className="flex items-center gap-3">
                         <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${userProfile.identity_verification_status !== 'verified' ? 'border-slate-300 bg-slate-100' : formData.listing_tier === 'tier_2_premium' ? 'border-amber-500' : 'border-slate-300'}`}>
@@ -384,7 +383,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
                     <input type="radio" name="tier" value="tier_2_premium" className="hidden" disabled={userProfile.identity_verification_status !== 'verified'} checked={formData.listing_tier === 'tier_2_premium'} onChange={() => updateField('listing_tier', 'tier_2_premium')} />
                   </label>
                 </div>
-                
+
                 {userProfile.identity_verification_status !== 'verified' && (
                   <div className="flex items-start gap-3 bg-blue-50 p-5 rounded-2xl border border-blue-100 animate-in fade-in">
                     <Lock className="text-blue-500 mt-0.5 shrink-0" size={20} />
@@ -402,7 +401,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
             <button type="button" onClick={handlePrev} disabled={currentStep === 1 || isSubmitting} className="flex items-center px-5 py-3 text-sm font-bold text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-all disabled:opacity-30 disabled:hover:bg-transparent">
               <ChevronLeft size={18} className="mr-1" /> Back
             </button>
-            
+
             {currentStep < STEPS.length ? (
               <button type="button" onClick={handleNext} className="flex items-center rounded-xl bg-slate-900 px-8 py-3.5 text-sm font-bold text-white shadow-xl shadow-slate-900/20 hover:bg-slate-800 hover:-translate-y-0.5 transition-all">
                 Continue <ChevronRight size={18} className="ml-1" />

@@ -140,7 +140,7 @@ export default function AccountScreen() {
       label: 'Terms & Conditions',
       onPress: () => router.push({ pathname: '/legal', params: { tab: 'terms' } }),
     },
-    { icon: Info, label: 'About KirayLink', onPress: () => notImplemented('About KirayLink') },
+    { icon: Info, label: 'About Gezalink', onPress: () => notImplemented('About Gezalink') },
     { icon: Trash2, label: 'Clear my saved info', danger: true, onPress: confirmClear },
   ];
 
@@ -257,7 +257,7 @@ export default function AccountScreen() {
           ))}
         </View>
 
-        <Caption className="text-center">KirayLink · v0.1.0 (Phase 4 · Auth)</Caption>
+        <Caption className="text-center">Gezalink · v0.1.0 (Phase 4 · Auth)</Caption>
       </ScrollView>
     </SafeAreaView>
   );

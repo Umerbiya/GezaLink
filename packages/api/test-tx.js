@@ -1,4 +1,4 @@
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 async function main() {
     try {
         const transactions = await prisma.listingTransaction.findMany({

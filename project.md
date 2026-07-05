@@ -139,7 +139,7 @@ The modal collects only what's needed to qualify and route the lead, persisted a
 * **Mandatory T&C Checkbox** (Required; links to platform rules and clearly states the legal and financial penalties for bypassing the marketplace) → `Lead.tc_accepted_at`
 
 #### 2.6.3. AI Smart Auto-Fill (Browser Caching)
-On submission, the frontend persists the tenant's Name, Phone, and Email to the browser's `localStorage` (`kiraylink_guest_contact_info`). If the same guest opens the "Contact Agent" form on a different listing later, the form instantly auto-fills from this cache — no backend session required.
+On submission, the frontend persists the tenant's Name, Phone, and Email to the browser's `localStorage` (`Gezalink_guest_contact_info`). If the same guest opens the "Contact Agent" form on a different listing later, the form instantly auto-fills from this cache — no backend session required.
 
 #### 2.6.4. The Reveal & Routing
 Once the form is submitted:
@@ -173,7 +173,7 @@ Guests can use the platform anonymously, but logging in transitions the user int
 The platform avoids forcing a "Sign Up" wall by using a hybrid cache-to-database strategy across two flows:
 
 **A. Favorites Logic (❤️ Button)**
-* **Guest (not signed in)**: Tapping favorite saves the `listing_id` to `localStorage` (`kiraylink_guest_favorites`). Visible on the current device's "Favorites" tab only.
+* **Guest (not signed in)**: Tapping favorite saves the `listing_id` to `localStorage` (`Gezalink_guest_favorites`). Visible on the current device's "Favorites" tab only.
 * **Signed in**: Tapping favorite should write the record directly to a `UserFavorite` table.
 * **The Sync Event**: When a guest subsequently logs in, the frontend intercepts the successful authentication event, reads the `localStorage` favorites array, bulk-inserts those listings into `UserFavorite`, then clears the local cache.
 
@@ -181,7 +181,7 @@ The platform avoids forcing a "Sign Up" wall by using a hybrid cache-to-database
 > **Schema gap**: no `UserFavorite` model currently exists in the Prisma schema. This entire flow has nowhere to persist server-side once a tenant signs in. See §6.8 for the model definition needed before this feature can be implemented.
 
 **B. Application Form Auto-Fill Logic**
-* **Guest (not signed in)**: The form reads `kiraylink_guest_contact_info` from `localStorage`; if the guest applied to a different listing previously, Name/Phone/Email auto-fill into the new form.
+* **Guest (not signed in)**: The form reads `Gezalink_guest_contact_info` from `localStorage`; if the guest applied to a different listing previously, Name/Phone/Email auto-fill into the new form.
 * **Signed in**: The frontend ignores `localStorage` entirely and pulls Name/Phone/Email directly from the authenticated Supabase `Profile`, rendering fields as pre-verified.
 
 **The End-to-End "Contact Agent" Sequence** (ties §2.6.1–2.6.8 together):
@@ -337,7 +337,7 @@ Implement scheduled tasks (CRON) to evaluate `Listing.last_renewed_at` timestamp
 ### 5.5. Mobile App (React Native + Expo) Considerations
 > [!IMPORTANT]
 > The mobile client is built with **React Native + Expo**, sharing business logic with the Next.js web app where practical, but with platform-specific handling required for:
-> * **Guest persistence**: `localStorage` is a browser-only API. On mobile, the equivalent guest caching (`kiraylink_guest_favorites`, `kiraylink_guest_contact_info`) must use Expo's `AsyncStorage` (or equivalent secure on-device storage) to replicate the same lazy-auth behavior described in §2.6.8.
+> * **Guest persistence**: `localStorage` is a browser-only API. On mobile, the equivalent guest caching (`Gezalink_guest_favorites`, `Gezalink_guest_contact_info`) must use Expo's `AsyncStorage` (or equivalent secure on-device storage) to replicate the same lazy-auth behavior described in §2.6.8.
 > * **OTP delivery**: SMS OTP flows (§2.6.6) should use native OS auto-fill/auto-read of SMS codes where available (e.g. Android SMS Retriever, iOS code AutoFill) to minimize friction.
 > * **Deep linking**: The "redirect back to exactly where they were" behavior (§2.6.5, step 4) requires Expo universal links / deep link routing to restore the tenant's prior screen state post-authentication, mirroring the web's URL-based redirect.
 

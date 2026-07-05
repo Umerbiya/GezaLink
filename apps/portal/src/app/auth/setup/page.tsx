@@ -15,18 +15,18 @@ export default function SetupPage() {
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
       );
-      
+
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
         router.replace('/auth/login');
         return;
       }
-      
+
       // Since admin-seeded accounts via API already create the Profile row atomically in packages/api/src/users.ts,
       // this setup page just functions as a gateway to verify the session and redirect.
       router.replace('/dashboard');
     }
-    
+
     verifySetup();
   }, [router]);
 
@@ -36,7 +36,7 @@ export default function SetupPage() {
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-500 mx-auto mb-6"></div>
         <h2 className="text-2xl font-bold mb-2">Setting up your workspace...</h2>
         <p className="text-gray-400 mb-6">
-          We are preparing your KirayLink dashboard. Please wait a moment.
+          We are preparing your Gezalink dashboard. Please wait a moment.
         </p>
         {error && <div className="text-red-500 text-sm bg-red-500/10 p-3 rounded">{error as any}</div>}
       </div>

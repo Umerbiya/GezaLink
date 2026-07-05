@@ -48,6 +48,28 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
  * The cookie value is "base64-<base64-encoded JSON session object>".
  * We never verify the JWT signature here — the DB call below is the trust anchor.
  */
+function readSupabaseCookie(request: NextRequest, baseName: string): string | null {
+  // Un-chunked case: the whole value lives in the base cookie.
+  const single = request.cookies.get(baseName)?.value;
+  if (single) return single;
+
+  // Chunked case: @supabase/ssr writes sb-<ref>-auth-token.0, .1, … and removes
+  // the base cookie. Concatenate the chunks in numeric order to rebuild the value.
+  const chunks: Array<{ index: number; value: string }> = [];
+  for (const cookie of request.cookies.getAll()) {
+    if (!cookie.name.startsWith(`${baseName}.`)) continue;
+    const index = Number(cookie.name.slice(baseName.length + 1));
+    if (Number.isNaN(index)) continue;
+    chunks.push({ index, value: cookie.value });
+  }
+  if (chunks.length === 0) return null;
+
+  return chunks
+    .sort((a, b) => a.index - b.index)
+    .map((c) => c.value)
+    .join('');
+}
+
 function extractUserIdFromCookie(request: NextRequest): string | null {
   // Cookie name: sb-<project-ref>-auth-token
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -55,7 +77,12 @@ function extractUserIdFromCookie(request: NextRequest): string | null {
   if (!projectRef) return null;
 
   const cookieName = `sb-${projectRef}-auth-token`;
-  const raw = request.cookies.get(cookieName)?.value;
+
+  // @supabase/ssr splits large session cookies into numbered chunks
+  // (sb-<ref>-auth-token.0, .1, …) once the value exceeds ~3.2KB. Reassemble
+  // them here — reading only the un-suffixed cookie misses chunked sessions and
+  // silently bounces authenticated users back to /auth/login.
+  const raw = readSupabaseCookie(request, cookieName);
   if (!raw) return null;
 
   try {

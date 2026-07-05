@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { runSlaBreachCron } from '@kiraylink/api/cron/sla-breach';
-import { prisma } from '@kiraylink/database';
+import { runSlaBreachCron } from '@Gezalink/api/cron/sla-breach';
+import { prisma } from '@Gezalink/database';
 import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/sla-breach

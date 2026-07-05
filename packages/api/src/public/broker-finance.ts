@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 
 export type Result<T = void> = { data?: T; error?: string };
@@ -72,8 +72,8 @@ export async function getBrokerCommissions(): Promise<Result<CommissionSummary>>
 
     const history = historyEntries.map(entry => {
       const payout = entry.transaction?.payout_requests[0];
-      const commissionPercent = entry.transaction 
-        ? (Number(entry.amount) / Number(entry.transaction.closing_price) * 100).toFixed(1) 
+      const commissionPercent = entry.transaction
+        ? (Number(entry.amount) / Number(entry.transaction.closing_price) * 100).toFixed(1)
         : '0.0';
 
       return {

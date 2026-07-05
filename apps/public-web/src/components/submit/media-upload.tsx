@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { UploadCloud, X, File as FileIcon, Loader2 } from 'lucide-react';
-import { uploadPublicSubmissionFile } from '@kiraylink/api/public/submit-media';
+import { uploadPublicSubmissionFile } from '@Gezalink/api/public/submit-media';
 
 interface MediaUploadProps {
   onUploadSuccess: (path: string) => void;
@@ -119,11 +119,10 @@ export function MediaUpload({
           onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
           onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
-          className={`relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 transition-all ${
-            isDragging
+          className={`relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 transition-all ${isDragging
               ? 'border-indigo-500 bg-indigo-50'
               : 'border-slate-300 bg-slate-50 hover:border-indigo-300 hover:bg-white'
-          }`}
+            }`}
         >
           <input
             type="file"

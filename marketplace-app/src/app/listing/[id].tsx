@@ -99,10 +99,10 @@ export default function ListingDetailScreen() {
   const waNumber = agent?.whatsapp ?? agent?.phone.replace(/^0/, '251');
   const initials = agent
     ? agent.name
-        .split(' ')
-        .map((w) => w[0])
-        .slice(0, 2)
-        .join('')
+      .split(' ')
+      .map((w) => w[0])
+      .slice(0, 2)
+      .join('')
     : '';
 
   const similar = query({ types: [listing.type] })
@@ -111,7 +111,7 @@ export default function ListingDetailScreen() {
 
   const shareListing = () => {
     void Share.share({
-      message: `${listing.title} — ${formatPrice(listing.price, listing.priceUnit)} in ${listing.subcity}, ${listing.city}. On KirayLink.`,
+      message: `${listing.title} — ${formatPrice(listing.price, listing.priceUnit)} in ${listing.subcity}, ${listing.city}. On Gezalink.`,
     });
   };
 

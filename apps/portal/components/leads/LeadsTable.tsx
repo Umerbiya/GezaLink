@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { createBrowserClient } from '@supabase/ssr';
-import { getLeadDetail } from '@kiraylink/api';
+import { getLeadDetail } from '@Gezalink/api';
 import {
   Table,
   TableBody,
@@ -39,7 +39,7 @@ export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: any
   const router = useRouter();
   const [statusFilter, setStatusFilter] = useState('');
   const [leads, setLeads] = useState(initialLeads);
-  
+
   // Keep local state in sync with server state changes (e.g. status filter)
   React.useEffect(() => {
     setLeads(initialLeads);

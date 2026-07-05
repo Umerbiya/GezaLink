@@ -7,7 +7,7 @@ import {
   Send, Phone, PhoneCall, User, Mail, ChevronRight, LogIn,
 } from 'lucide-react';
 import Link from 'next/link';
-import { submitLead, reUnlockContactLinks } from '@kiraylink/api/public/leads';
+import { submitLead, reUnlockContactLinks } from '@Gezalink/api/public/leads';
 
 // ============================================================================
 // TYPES
@@ -32,7 +32,7 @@ interface ContactAgentCTAProps {
 // ============================================================================
 // LOCAL STORAGE KEY
 // ============================================================================
-const LS_KEY = 'kiraylink_guest_contact_info';
+const LS_KEY = 'Gezalink_guest_contact_info';
 
 const GUEST_CACHE_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days (§6.3)
 
@@ -350,212 +350,210 @@ export function ContactAgentCTA({
           aria-describedby={undefined}
           className="fixed inset-x-0 top-0 z-50 max-h-[90vh] overflow-y-auto rounded-b-2xl bg-white shadow-2xl outline-none sm:mx-auto sm:mt-4 sm:max-w-lg sm:rounded-2xl"
         >
-            {/* Header */}
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-4">
-              <Drawer.Title className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <ShieldCheck size={20} className="text-zinc-700" /> Secure Contact Request
-              </Drawer.Title>
-              <Drawer.Close asChild>
-                <button
-                  aria-label="Close"
-                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                >
-                  <X size={20} />
-                </button>
-              </Drawer.Close>
-            </div>
+          {/* Header */}
+          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-4">
+            <Drawer.Title className="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <ShieldCheck size={20} className="text-zinc-700" /> Secure Contact Request
+            </Drawer.Title>
+            <Drawer.Close asChild>
+              <button
+                aria-label="Close"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X size={20} />
+              </button>
+            </Drawer.Close>
+          </div>
 
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              {/* Error banner */}
-              {error && (
-                <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700 font-medium border border-red-200">
-                  {error}
-                </div>
-              )}
-
-              {/* ── Full Name ──────────────────────────────────────────────── */}
-              <div>
-                <label htmlFor="lead-name" className="mb-1 block text-sm font-medium text-slate-700">
-                  Full Name <span className="text-red-500">*</span>
-                </label>
-                {isAuthenticated ? (
-                  <>
-                    <input
-                      id="lead-name"
-                      type="text"
-                      value={name}
-                      readOnly
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500 cursor-not-allowed outline-none"
-                    />
-                    <p className="mt-1 text-xs text-slate-400">Synced from your verified profile.</p>
-                  </>
-                ) : (
-                  <div className="relative">
-                    <User size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="lead-name"
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={100}
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Abebe Bikila"
-                      className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500"
-                    />
-                  </div>
-                )}
+          <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            {/* Error banner */}
+            {error && (
+              <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700 font-medium border border-red-200">
+                {error}
               </div>
+            )}
 
-              {/* ── Phone Number ───────────────────────────────────────────── */}
-              <div>
-                <label htmlFor="lead-phone" className="mb-1 block text-sm font-medium text-slate-700">
-                  Phone Number <span className="text-red-500">*</span>
-                </label>
-                {isAuthenticated ? (
-                  <>
-                    <input
-                      id="lead-phone"
-                      type="text"
-                      value={phone}
-                      readOnly
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500 cursor-not-allowed outline-none font-mono"
-                    />
-                    <p className="mt-1 text-xs text-slate-400">Verified number — prevents spam and spoofing.</p>
-                  </>
-                ) : (
-                  <div className="relative">
-                    <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="lead-phone"
-                      type="tel"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+251 9XX XXX XXX or 09XXXXXXXX"
-                      className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none font-mono focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* ── Email (optional) ───────────────────────────────────────── */}
-              <div>
-                <label htmlFor="lead-email" className="mb-1 block text-sm font-medium text-slate-700">
-                  Email Address <span className="text-xs font-normal text-slate-400">(optional)</span>
-                </label>
-                <div className="relative">
-                  <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            {/* ── Full Name ──────────────────────────────────────────────── */}
+            <div>
+              <label htmlFor="lead-name" className="mb-1 block text-sm font-medium text-slate-700">
+                Full Name <span className="text-red-500">*</span>
+              </label>
+              {isAuthenticated ? (
+                <>
                   <input
-                    id="lead-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="your@email.com"
+                    id="lead-name"
+                    type="text"
+                    value={name}
+                    readOnly
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500 cursor-not-allowed outline-none"
+                  />
+                  <p className="mt-1 text-xs text-slate-400">Synced from your verified profile.</p>
+                </>
+              ) : (
+                <div className="relative">
+                  <User size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    id="lead-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Abebe Bikila"
                     className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500"
                   />
                 </div>
-              </div>
-
-              {/* ── Message ────────────────────────────────────────────────── */}
-              <div>
-                <label htmlFor="lead-message" className="mb-1 block text-sm font-medium text-slate-700">
-                  Notes / Questions <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  id="lead-message"
-                  required
-                  minLength={20}
-                  maxLength={1000}
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  rows={4}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 resize-none"
-                  placeholder="I am interested in this property..."
-                />
-                <div className="mt-1 flex justify-between text-xs text-slate-400">
-                  <span>Minimum 20 characters</span>
-                  <span>{message.length}/1000</span>
-                </div>
-              </div>
-
-              {/* ── Allow Direct Call toggle ────────────────────────────────── */}
-              <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <div className="flex-1">
-                  <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
-                    <PhoneCall size={15} className="text-zinc-500" />
-                    Allow Direct Call
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Our agent will call you directly. Adds a "Call Now" priority flag to your lead.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={allowDirectCall}
-                  id="allow-direct-call-toggle"
-                  onClick={() => setAllowDirectCall((v) => !v)}
-                  className={`relative mt-0.5 h-6 w-11 flex-shrink-0 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 ${
-                    allowDirectCall ? 'bg-indigo-600' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-                      allowDirectCall ? 'translate-x-6' : 'translate-x-1'
-                    } mt-1`}
-                  />
-                </button>
-              </div>
-
-              {/* ── T&C ────────────────────────────────────────────────────── */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <div className="h-24 overflow-y-auto pr-2 text-xs text-slate-500 space-y-2 mb-3 scrollbar-thin scrollbar-thumb-slate-300">
-                  <p className="font-bold text-slate-700">Terms &amp; Conditions of Lead Submission</p>
-                  <p>By submitting this form, you agree to KirayLink's platform rules.</p>
-                  <p>1. You commit to interacting with the designated SubCity Administrator transparently and to completing any agreed deal exclusively through the KirayLink platform.</p>
-                  <p>2. <strong>Attempting to bypass the platform</strong> by dealing directly with owners or brokers without platform knowledge constitutes a serious breach. Enforcement is not merely a warning: any funds related to a bypassed deal may be <strong>frozen in escrow</strong> pending a formal Dispute review under the platform's fund-freeze mechanism. Resolution outcomes include full refund to tenant, release to platform, or a negotiated split — all subject to Ethiopian commercial law.</p>
-                  <p>3. Your contact information will be securely shared with our verified SubCity Admin only, and solely for the purpose of progressing this application.</p>
-                  <p>4. The 2-hour SLA response window begins immediately upon submission. Unanswered leads are automatically escalated to the City Admin.</p>
-                </div>
-                <label htmlFor="tc-checkbox" className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    id="tc-checkbox"
-                    type="checkbox"
-                    checked={tcAccepted}
-                    onChange={(e) => setTcAccepted(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
-                  />
-                  <span className="text-sm font-medium text-slate-700">
-                    I have read and accept the Terms & Conditions
-                  </span>
-                </label>
-              </div>
-
-              {/* ── Submit ─────────────────────────────────────────────────── */}
-              <button
-                type="submit"
-                id="lead-submit-btn"
-                disabled={!tcAccepted || message.length < 20 || isLoading}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3.5 text-center text-sm font-bold text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-              >
-                {isLoading ? 'Submitting…' : 'Submit & Unlock Contact'}
-              </button>
-
-              {/* Guest sign-in nudge below form */}
-              {!isAuthenticated && (
-                <p className="text-center text-xs text-slate-400">
-                  Have an account?{' '}
-                  <Link
-                    href={`/auth/login?redirect=/listings/${listingId}`}
-                    className="text-zinc-900 font-medium hover:underline"
-                  >
-                    Sign in
-                  </Link>
-                  {' '}to auto-fill your details.
-                </p>
               )}
-            </form>
+            </div>
+
+            {/* ── Phone Number ───────────────────────────────────────────── */}
+            <div>
+              <label htmlFor="lead-phone" className="mb-1 block text-sm font-medium text-slate-700">
+                Phone Number <span className="text-red-500">*</span>
+              </label>
+              {isAuthenticated ? (
+                <>
+                  <input
+                    id="lead-phone"
+                    type="text"
+                    value={phone}
+                    readOnly
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500 cursor-not-allowed outline-none font-mono"
+                  />
+                  <p className="mt-1 text-xs text-slate-400">Verified number — prevents spam and spoofing.</p>
+                </>
+              ) : (
+                <div className="relative">
+                  <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    id="lead-phone"
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+251 9XX XXX XXX or 09XXXXXXXX"
+                    className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none font-mono focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* ── Email (optional) ───────────────────────────────────────── */}
+            <div>
+              <label htmlFor="lead-email" className="mb-1 block text-sm font-medium text-slate-700">
+                Email Address <span className="text-xs font-normal text-slate-400">(optional)</span>
+              </label>
+              <div className="relative">
+                <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  id="lead-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="your@email.com"
+                  className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-900 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500"
+                />
+              </div>
+            </div>
+
+            {/* ── Message ────────────────────────────────────────────────── */}
+            <div>
+              <label htmlFor="lead-message" className="mb-1 block text-sm font-medium text-slate-700">
+                Notes / Questions <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                id="lead-message"
+                required
+                minLength={20}
+                maxLength={1000}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                rows={4}
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 resize-none"
+                placeholder="I am interested in this property..."
+              />
+              <div className="mt-1 flex justify-between text-xs text-slate-400">
+                <span>Minimum 20 characters</span>
+                <span>{message.length}/1000</span>
+              </div>
+            </div>
+
+            {/* ── Allow Direct Call toggle ────────────────────────────────── */}
+            <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                  <PhoneCall size={15} className="text-zinc-500" />
+                  Allow Direct Call
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Our agent will call you directly. Adds a "Call Now" priority flag to your lead.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={allowDirectCall}
+                id="allow-direct-call-toggle"
+                onClick={() => setAllowDirectCall((v) => !v)}
+                className={`relative mt-0.5 h-6 w-11 flex-shrink-0 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 ${allowDirectCall ? 'bg-indigo-600' : 'bg-slate-300'
+                  }`}
+              >
+                <span
+                  className={`block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${allowDirectCall ? 'translate-x-6' : 'translate-x-1'
+                    } mt-1`}
+                />
+              </button>
+            </div>
+
+            {/* ── T&C ────────────────────────────────────────────────────── */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="h-24 overflow-y-auto pr-2 text-xs text-slate-500 space-y-2 mb-3 scrollbar-thin scrollbar-thumb-slate-300">
+                <p className="font-bold text-slate-700">Terms &amp; Conditions of Lead Submission</p>
+                <p>By submitting this form, you agree to Gezalink's platform rules.</p>
+                <p>1. You commit to interacting with the designated SubCity Administrator transparently and to completing any agreed deal exclusively through the Gezalink platform.</p>
+                <p>2. <strong>Attempting to bypass the platform</strong> by dealing directly with owners or brokers without platform knowledge constitutes a serious breach. Enforcement is not merely a warning: any funds related to a bypassed deal may be <strong>frozen in escrow</strong> pending a formal Dispute review under the platform's fund-freeze mechanism. Resolution outcomes include full refund to tenant, release to platform, or a negotiated split — all subject to Ethiopian commercial law.</p>
+                <p>3. Your contact information will be securely shared with our verified SubCity Admin only, and solely for the purpose of progressing this application.</p>
+                <p>4. The 2-hour SLA response window begins immediately upon submission. Unanswered leads are automatically escalated to the City Admin.</p>
+              </div>
+              <label htmlFor="tc-checkbox" className="flex items-start gap-3 cursor-pointer">
+                <input
+                  id="tc-checkbox"
+                  type="checkbox"
+                  checked={tcAccepted}
+                  onChange={(e) => setTcAccepted(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+                />
+                <span className="text-sm font-medium text-slate-700">
+                  I have read and accept the Terms & Conditions
+                </span>
+              </label>
+            </div>
+
+            {/* ── Submit ─────────────────────────────────────────────────── */}
+            <button
+              type="submit"
+              id="lead-submit-btn"
+              disabled={!tcAccepted || message.length < 20 || isLoading}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3.5 text-center text-sm font-bold text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+            >
+              {isLoading ? 'Submitting…' : 'Submit & Unlock Contact'}
+            </button>
+
+            {/* Guest sign-in nudge below form */}
+            {!isAuthenticated && (
+              <p className="text-center text-xs text-slate-400">
+                Have an account?{' '}
+                <Link
+                  href={`/auth/login?redirect=/listings/${listingId}`}
+                  className="text-zinc-900 font-medium hover:underline"
+                >
+                  Sign in
+                </Link>
+                {' '}to auto-fill your details.
+              </p>
+            )}
+          </form>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>

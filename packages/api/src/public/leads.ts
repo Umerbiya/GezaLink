@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma, Prisma } from '@kiraylink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { Decimal } from 'decimal.js';
 import { dispatchNotification } from '../notifications';

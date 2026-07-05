@@ -10,8 +10,8 @@ import '../globals.css';
 import { Navbar } from '../../components/global/navbar';
 import { Footer } from '../../components/global/footer';
 import { MobileBottomNav } from '../../components/global/mobile-bottom-nav';
-import { getServerSession } from '@kiraylink/api/auth';
-import { prisma } from '@kiraylink/database';
+import { getServerSession } from '@Gezalink/api/auth';
+import { prisma } from '@Gezalink/database';
 import { Providers } from '../../components/global/providers';
 import { GuestFavoritesSync } from '../../components/auth/GuestFavoritesSync';
 
@@ -34,25 +34,25 @@ const notoSansEthiopic = Noto_Sans_Ethiopic({
 
 export const metadata: Metadata = {
   title: {
-    default: 'KirayLink — Property Marketplace in Addis Ababa',
-    template: '%s | KirayLink',
+    default: 'Gezalink — Property Marketplace in Addis Ababa',
+    template: '%s | Gezalink',
   },
   description:
-    'Discover verified apartments, houses, and commercial spaces for rent and sale across Addis Ababa. KirayLink connects owners, brokers, and renters with trust.',
+    'Discover verified apartments, houses, and commercial spaces for rent and sale across Addis Ababa. Gezalink connects owners, brokers, and renters with trust.',
   keywords: [
     'Ethiopia real estate',
     'Addis Ababa apartments',
-    'KirayLink',
+    'Gezalink',
     'rent apartment Bole',
     'houses for sale Addis Ababa',
     'property broker Ethiopia',
   ],
-  metadataBase: new URL('https://kiraylink.com'),
+  metadataBase: new URL('https://Gezalink.com'),
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    url: 'https://kiraylink.com',
-    siteName: 'KirayLink',
+    url: 'https://Gezalink.com',
+    siteName: 'Gezalink',
   },
   robots: {
     index: true,

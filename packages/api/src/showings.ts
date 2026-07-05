@@ -1,7 +1,7 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma, Prisma } from '@kiraylink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { dispatchNotification } from './notifications';
 import { revalidatePath } from 'next/cache';
@@ -357,7 +357,7 @@ export async function flagBypass(showingId: string, note: string) {
 
     if (!note?.trim()) return { data: null, error: appError('VALIDATION_ERROR', 'Bypass note is required') };
 
-    const showing = await prisma.showingRequest.findUnique({ 
+    const showing = await prisma.showingRequest.findUnique({
       where: { id: showingId },
       include: { listing: true }
     });
@@ -370,7 +370,7 @@ export async function flagBypass(showingId: string, note: string) {
     await prisma.$transaction(async (tx) => {
       await tx.showingRequest.update({
         where: { id: showingId },
-        data: { 
+        data: {
           status: 'bypassed',
           is_suspicious_bypass: true,
           bypass_note: note,

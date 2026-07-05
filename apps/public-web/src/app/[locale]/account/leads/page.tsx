@@ -1,5 +1,5 @@
-import { getTenantLeads } from '@kiraylink/api/public/tenant-account';
-import { getServerSession } from '@kiraylink/api/auth';
+import { getTenantLeads } from '@Gezalink/api/public/tenant-account';
+import { getServerSession } from '@Gezalink/api/auth';
 import { redirect } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';

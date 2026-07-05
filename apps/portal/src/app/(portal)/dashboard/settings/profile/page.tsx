@@ -1,9 +1,9 @@
-import { getMyProfile, getSubCityAdminProfile } from '@kiraylink/api';
+import { getMyProfile, getSubCityAdminProfile } from '@Gezalink/api';
 import { ProfileSettings } from '@/components/settings/ProfileSettings';
 import { redirect } from 'next/navigation';
 
 export const metadata = {
-  title: 'Profile Settings | KirayLink Portal',
+  title: 'Profile Settings | Gezalink Portal',
 };
 
 export default async function ProfileSettingsPage() {

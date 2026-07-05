@@ -26,13 +26,13 @@ export function AuditLogTable({ logs }: { logs: any[] }) {
       `"${(l.note || '').replace(/"/g, '""')}"`
     ]);
     const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    
+
     // Trigger download
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `kiraylink_audit_log_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `Gezalink_audit_log_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

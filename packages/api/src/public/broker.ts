@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
 import { getSupabaseAdmin } from '../supabase-admin';
@@ -206,7 +206,7 @@ export async function createBrokerListingDraft(
     const ownerId = await resolveOwnerFromPhone(input.owner_phone);
     const listingSource = getListingSourceForBroker(broker.tier);
 
-    const { Prisma } = await import('@kiraylink/database');
+    const { Prisma } = await import('@Gezalink/database');
     const listing = await prisma.listing.create({
       data: {
         title: input.title,
@@ -280,7 +280,7 @@ export async function updateBrokerListing(
   const isDraft = listing.status === 'draft';
 
   try {
-    const { Prisma } = await import('@kiraylink/database');
+    const { Prisma } = await import('@Gezalink/database');
 
     const dataToUpdate: any = {};
     if (isDraft) {
@@ -348,12 +348,12 @@ export async function submitBrokerListingForReview(listingId: string): Promise<R
         where: { id: listingId },
         data: autoApprove
           ? {
-              status: 'active',
-              is_public: true,
-              activated_at: now,
-              last_renewed_at: now,
-              expires_at: expiresAt,
-            }
+            status: 'active',
+            is_public: true,
+            activated_at: now,
+            last_renewed_at: now,
+            expires_at: expiresAt,
+          }
           : { status: 'pending_verification' },
       }),
       prisma.auditLog.create({

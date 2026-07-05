@@ -27,7 +27,7 @@ function assertSumsTo100(
   if (!sum.equals(new Decimal('100.00'))) {
     throw new Error(
       `Commission split for ${source} sums to ${sum} — must be exactly 100.00. ` +
-        `broker=${broker}, subcity=${subcity}, city=${city}, company=${company}`
+      `broker=${broker}, subcity=${subcity}, city=${city}, company=${company}`
     );
   }
 }
@@ -45,36 +45,36 @@ const COMMISSION_SETTINGS: Array<{
   city_admin_share_percentage: Decimal;
   company_share_percentage: Decimal;
 }> = [
-  {
-    listing_source: ListingSource.owner_self_listed,
-    broker_share_percentage:        new Decimal('0.00'),
-    subcity_admin_share_percentage: new Decimal('30.00'),
-    city_admin_share_percentage:    new Decimal('30.00'),
-    company_share_percentage:       new Decimal('40.00'),
-  },
-  {
-    listing_source: ListingSource.subcity_admin_sourced,
-    broker_share_percentage:        new Decimal('0.00'),
-    subcity_admin_share_percentage: new Decimal('60.00'),
-    city_admin_share_percentage:    new Decimal('15.00'),
-    company_share_percentage:       new Decimal('25.00'),
-  },
-  {
-    listing_source: ListingSource.standard_broker_sourced,
-    broker_share_percentage:        new Decimal('40.00'),
-    subcity_admin_share_percentage: new Decimal('25.00'),
-    city_admin_share_percentage:    new Decimal('20.00'),
-    company_share_percentage:       new Decimal('15.00'),
-  },
-  // ✓ BLOCKER 1 FIXED — this row was missing
-  {
-    listing_source: ListingSource.premium_broker_sourced,
-    broker_share_percentage:        new Decimal('55.00'),
-    subcity_admin_share_percentage: new Decimal('20.00'),
-    city_admin_share_percentage:    new Decimal('15.00'),
-    company_share_percentage:       new Decimal('10.00'),
-  },
-];
+    {
+      listing_source: ListingSource.owner_self_listed,
+      broker_share_percentage: new Decimal('0.00'),
+      subcity_admin_share_percentage: new Decimal('30.00'),
+      city_admin_share_percentage: new Decimal('30.00'),
+      company_share_percentage: new Decimal('40.00'),
+    },
+    {
+      listing_source: ListingSource.subcity_admin_sourced,
+      broker_share_percentage: new Decimal('0.00'),
+      subcity_admin_share_percentage: new Decimal('60.00'),
+      city_admin_share_percentage: new Decimal('15.00'),
+      company_share_percentage: new Decimal('25.00'),
+    },
+    {
+      listing_source: ListingSource.standard_broker_sourced,
+      broker_share_percentage: new Decimal('40.00'),
+      subcity_admin_share_percentage: new Decimal('25.00'),
+      city_admin_share_percentage: new Decimal('20.00'),
+      company_share_percentage: new Decimal('15.00'),
+    },
+    // ✓ BLOCKER 1 FIXED — this row was missing
+    {
+      listing_source: ListingSource.premium_broker_sourced,
+      broker_share_percentage: new Decimal('55.00'),
+      subcity_admin_share_percentage: new Decimal('20.00'),
+      city_admin_share_percentage: new Decimal('15.00'),
+      company_share_percentage: new Decimal('10.00'),
+    },
+  ];
 
 // ============================================================================
 // SEED
@@ -119,7 +119,7 @@ async function main() {
     update: {},
     create: {
       id: superAdminId,
-      full_name: 'KirayLink Super Admin',
+      full_name: 'Gezalink Super Admin',
       phone_number: '+251000000001', // ⚠️  Replace with real number before production seed
       role: UserRole.super_admin,
     },
@@ -149,12 +149,12 @@ async function main() {
       // do NOT overwrite on re-run — admin may have adjusted values via portal
       update: {},
       create: {
-        listing_source:                 s.listing_source,
-        broker_share_percentage:        s.broker_share_percentage,
+        listing_source: s.listing_source,
+        broker_share_percentage: s.broker_share_percentage,
         subcity_admin_share_percentage: s.subcity_admin_share_percentage,
-        city_admin_share_percentage:    s.city_admin_share_percentage,
-        company_share_percentage:       s.company_share_percentage,
-        updated_by_id:                  superAdminId,
+        city_admin_share_percentage: s.city_admin_share_percentage,
+        company_share_percentage: s.company_share_percentage,
+        updated_by_id: superAdminId,
       },
     });
     console.log(`  ✓ ${s.listing_source}: broker=${s.broker_share_percentage} subcity=${s.subcity_admin_share_percentage} city=${s.city_admin_share_percentage} company=${s.company_share_percentage}`);
@@ -168,9 +168,9 @@ async function main() {
   if (dbSettings.length !== 4) {
     throw new Error(
       `Expected 4 commission settings rows, found ${dbSettings.length}. ` +
-        `Missing: ${Object.values(ListingSource).filter(
-          (s) => !dbSettings.some((d: typeof dbSettings[number]) => d.listing_source === s)
-        ).join(', ')}`
+      `Missing: ${Object.values(ListingSource).filter(
+        (s) => !dbSettings.some((d: typeof dbSettings[number]) => d.listing_source === s)
+      ).join(', ')}`
     );
   }
 
@@ -199,9 +199,9 @@ async function main() {
     // do NOT overwrite — admin may have changed these values via the portal
     update: {},
     create: {
-      id:                           'GLOBAL_SETTINGS',
+      id: 'GLOBAL_SETTINGS',
       company_commission_percentage: new Decimal('5.00'),
-      anti_leakage_threshold_etb:   new Decimal('30000.00'),
+      anti_leakage_threshold_etb: new Decimal('30000.00'),
     },
   });
 
@@ -213,7 +213,7 @@ async function main() {
   if (typeof (config.company_commission_percentage as unknown) === 'number') {
     throw new Error(
       'FATAL: company_commission_percentage is stored as Float — schema migration for ' +
-        'SystemConfiguration decimal fields was not applied. Run `npx prisma migrate deploy` first.'
+      'SystemConfiguration decimal fields was not applied. Run `npx prisma migrate deploy` first.'
     );
   }
 

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createOwnerProfile } from '@kiraylink/api/public/owner-auth';
+import { createOwnerProfile } from '@Gezalink/api/public/owner-auth';
 import { CheckCircle } from 'lucide-react';
 
 export default function RegisterProfilePage() {

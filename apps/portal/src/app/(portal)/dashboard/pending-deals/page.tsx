@@ -1,10 +1,10 @@
-import { getMyProfile, getTransactions } from '@kiraylink/api';
+import { getMyProfile, getTransactions } from '@Gezalink/api';
 import { redirect } from 'next/navigation';
 import { PendingDealsPanel } from '@/components/finance/PendingDealsPanel';
 import { AwaitingPayoutsPanel } from '@/components/finance/AwaitingPayoutsPanel';
 import { Banknote } from 'lucide-react';
 
-export const metadata = { title: 'Pending Deals | KirayLink Portal' };
+export const metadata = { title: 'Pending Deals | Gezalink Portal' };
 
 export default async function PendingDealsPage() {
   const { data: actor } = await getMyProfile();

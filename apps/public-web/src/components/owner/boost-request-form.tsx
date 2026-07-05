@@ -2,11 +2,11 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { requestBoost } from '@kiraylink/api/public/owner-lifecycle';
+import { requestBoost } from '@Gezalink/api/public/owner-lifecycle';
 import { Loader2, Zap, Check } from 'lucide-react';
 
 const BOOST_OPTIONS = [
-  { days: 7,  label: '7 Days',  description: 'Quick boost for fast turnaround', price: 'Free (Admin Activated)' },
+  { days: 7, label: '7 Days', description: 'Quick boost for fast turnaround', price: 'Free (Admin Activated)' },
   { days: 14, label: '14 Days', description: 'Best for properties still on market', price: 'Free (Admin Activated)' },
   { days: 30, label: '30 Days', description: 'Maximum visibility for premium listings', price: 'Free (Admin Activated)' },
 ];
@@ -94,11 +94,10 @@ export function BoostRequestForm({ listingId, listingTitle, hasPendingBoost }: {
               key={opt.days}
               type="button"
               onClick={() => setSelectedDays(opt.days)}
-              className={`relative rounded-xl border-2 p-4 text-left transition-all ${
-                selectedDays === opt.days
+              className={`relative rounded-xl border-2 p-4 text-left transition-all ${selectedDays === opt.days
                   ? 'border-indigo-600 bg-indigo-50 shadow-md'
                   : 'border-slate-200 bg-white hover:border-indigo-300'
-              }`}
+                }`}
             >
               {selectedDays === opt.days && (
                 <div className="absolute top-3 right-3 rounded-full bg-indigo-600 p-0.5">

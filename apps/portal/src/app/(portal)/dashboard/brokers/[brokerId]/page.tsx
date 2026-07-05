@@ -1,4 +1,4 @@
-import { getBrokerDetail, getMyProfile } from '@kiraylink/api';
+import { getBrokerDetail, getMyProfile } from '@Gezalink/api';
 import { BrokerDetail } from '@/components/brokers/BrokerDetail';
 import { redirect, notFound } from 'next/navigation';
 import Link from 'next/link';
@@ -11,12 +11,12 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps) {
   const { brokerId } = await params;
-  return { title: `Broker Details | KirayLink Portal` };
+  return { title: `Broker Details | Gezalink Portal` };
 }
 
 export default async function BrokerDetailPage({ params }: PageProps) {
   const { brokerId } = await params;
-  
+
   const { data: actor } = await getMyProfile();
   if (!actor) redirect('/auth/login');
   if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {

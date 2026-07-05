@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { createCity, updateCity, deleteCity, type PortalRole } from '@kiraylink/api';
+import { createCity, updateCity, deleteCity, type PortalRole } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,14 +33,14 @@ interface CityItem {
 export function CityManager({ initialCities, actorRole }: { initialCities: CityItem[], actorRole: PortalRole }) {
   const router = useRouter();
   const [cities, setCities] = useState(initialCities);
-  
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentCity, setCurrentCity] = useState<CityItem | null>(null);
   const [formName, setFormName] = useState('');
-  
+
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [cityToDelete, setCityToDelete] = useState<CityItem | null>(null);
-  
+
   const [loading, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 

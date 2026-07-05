@@ -1,8 +1,8 @@
 'use server';
 
-import { getListingsInBounds, type LatLng, type MapPin } from '@kiraylink/api/public/map';
-import type { SearchFilters } from '@kiraylink/api/public/search';
-import { isValidLatitude, isValidLongitude } from '@kiraylink/api/sanitize';
+import { getListingsInBounds, type LatLng, type MapPin } from '@Gezalink/api/public/map';
+import type { SearchFilters } from '@Gezalink/api/public/search';
+import { isValidLatitude, isValidLongitude } from '@Gezalink/api/sanitize';
 
 function isValidBounds(bounds: { sw: LatLng; ne: LatLng }): boolean {
   return (

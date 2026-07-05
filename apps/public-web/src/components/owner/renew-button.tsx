@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { renewListing } from '@kiraylink/api/public/owner-lifecycle';
+import { renewListing } from '@Gezalink/api/public/owner-lifecycle';
 import { RefreshCw, Loader2, X } from 'lucide-react';
 
 interface RenewButtonProps {

@@ -20,7 +20,7 @@
  *   npx tsx ../../scripts/sync-auth-users.ts
  */
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 
 // ── Config ─────────────────────────────────────────────────────────────────
 
@@ -42,12 +42,12 @@ const HEADERS = {
 };
 
 const TEST_ACCOUNTS = [
-  { email: 'superadmin@kiraylink.test',  password: 'KirayLink@2025', role: 'super_admin'   },
-  { email: 'cityadmin@kiraylink.test',   password: 'KirayLink@2025', role: 'city_admin'    },
-  { email: 'subcityadmin@kiraylink.test',password: 'KirayLink@2025', role: 'subcity_admin' },
-  { email: 'broker@kiraylink.test',      password: 'KirayLink@2025', role: 'local_broker'  },
-  { email: 'owner@kiraylink.test',       password: 'KirayLink@2025', role: 'direct_owner'  },
-  { email: 'tenant@kiraylink.test',      password: 'KirayLink@2025', role: 'tenant'        },
+  { email: 'superadmin@Gezalink.test', password: 'Gezalink@2025', role: 'super_admin' },
+  { email: 'cityadmin@Gezalink.test', password: 'Gezalink@2025', role: 'city_admin' },
+  { email: 'subcityadmin@Gezalink.test', password: 'Gezalink@2025', role: 'subcity_admin' },
+  { email: 'broker@Gezalink.test', password: 'Gezalink@2025', role: 'local_broker' },
+  { email: 'owner@Gezalink.test', password: 'Gezalink@2025', role: 'direct_owner' },
+  { email: 'tenant@Gezalink.test', password: 'Gezalink@2025', role: 'tenant' },
 ];
 
 // ── Admin REST helpers ─────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ async function createAuthUser(email: string, password: string): Promise<AuthUser
 
 
 async function main() {
-  console.log('\n🔄  KirayLink — Auth User Sync Script');
+  console.log('\n🔄  Gezalink — Auth User Sync Script');
   console.log('   Target:', SUPABASE_URL, '\n');
 
   // Fetch all existing auth users up-front (1 API call)
@@ -130,7 +130,7 @@ async function main() {
       );
 
       const action = isNew ? '✨ auth user created' : '🔗 auth user linked';
-      console.log(`${action} — profile id: ${mockId.slice(0,8)}… → ${realAuthId.slice(0,8)}…`);
+      console.log(`${action} — profile id: ${mockId.slice(0, 8)}… → ${realAuthId.slice(0, 8)}…`);
 
     } catch (err: any) {
       console.log(`\n    ❌  ${err.message}`);

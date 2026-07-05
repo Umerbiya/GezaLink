@@ -8,7 +8,7 @@ import { MediaUploader, type MediaItem } from './MediaUploader';
 import {
   createListing, updateListing, submitListingForReview,
   type CreateListingInput,
-} from '@kiraylink/api';
+} from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -336,7 +336,7 @@ function Attribution({ form, set, brokers, actorRole, savedId, errors }: {
                 if (!file) return;
                 const fd = new FormData();
                 fd.append('file', file);
-                const { uploadOwnershipDocument } = await import('@kiraylink/api');
+                const { uploadOwnershipDocument } = await import('@Gezalink/api');
                 const res = await uploadOwnershipDocument(savedId, fd);
                 if ((res.error as any)?.code === 'DUPLICATE_DOCUMENT' || (res.error as any) === 'DUPLICATE_DOCUMENT') {
                   alert(`Warning: This document was already used for listing: "${(res as any).duplicateListingTitle}". Please review.`);

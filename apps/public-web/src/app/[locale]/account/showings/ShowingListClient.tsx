@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Calendar, Clock, Loader2, XCircle } from 'lucide-react';
-import { cancelShowing } from '@kiraylink/api/public/showings';
+import { cancelShowing } from '@Gezalink/api/public/showings';
 
 interface Showing {
   id: string;
@@ -35,7 +35,7 @@ export function ShowingListClient({ initialShowings }: { initialShowings: Showin
 
   const handleCancel = async (showingId: string) => {
     if (!confirm('Are you sure you want to cancel this showing request?')) return;
-    
+
     setCancellingId(showingId);
     const res = await cancelShowing(showingId);
     setCancellingId(null);
@@ -62,7 +62,7 @@ export function ShowingListClient({ initialShowings }: { initialShowings: Showin
       {showings.map(showing => {
         const canCancel = showing.status === 'requested' || showing.status === 'dispatched';
         const showAdminContact = ['dispatched', 'confirmed'].includes(showing.status) && showing.assigned_subcity_admin;
-        
+
         const adminPhone = showing.assigned_subcity_admin?.subcity_phone_number || showing.assigned_subcity_admin?.profile.phone_number;
         let whatsappLink = '';
         if (adminPhone) {
@@ -79,13 +79,13 @@ export function ShowingListClient({ initialShowings }: { initialShowings: Showin
                 </span>
                 <span className="text-sm font-medium text-slate-500 flex items-center gap-1.5">
                   <Clock size={14} />
-                  {showing.scheduled_at 
-                    ? new Date(showing.scheduled_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) 
+                  {showing.scheduled_at
+                    ? new Date(showing.scheduled_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
                     : 'Pending Schedule'
                   }
                 </span>
               </div>
-              
+
               <h3 className="text-base font-bold text-slate-900 line-clamp-1">
                 {showing.listing.title}
               </h3>
@@ -101,7 +101,7 @@ export function ShowingListClient({ initialShowings }: { initialShowings: Showin
             </div>
 
             <div className="flex items-center gap-3">
-              <a 
+              <a
                 href={`/listings/${showing.listing_id}`}
                 className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
               >

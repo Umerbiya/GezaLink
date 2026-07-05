@@ -1,6 +1,6 @@
-import prisma from '@kiraylink/database/client';
+import prisma from '@Gezalink/database/client';
 import { Suspense } from 'react';
-import { Prisma, ListingTier } from '@kiraylink/database';
+import { Prisma, ListingTier } from '@Gezalink/database';
 import { sanitizeListings, type SanitizedListing } from '@/src/lib/data-masking';
 import { FilterRibbon } from '@/src/components/properties/filter-ribbon';
 import { SearchListingCard } from '@/src/components/properties/listing-card';
@@ -25,13 +25,13 @@ export async function generateMetadata({ searchParams }: SearchPageProps) {
   const p = await searchParams;
   const subCity = p.sub_city as string | undefined;
 
-  let title = 'Search Properties | KirayLink';
+  let title = 'Search Properties | Gezalink';
   let description =
     'Discover verified properties across Addis Ababa. Filter by location, price, and listing tier.';
 
   if (subCity) {
     const city = subCity.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
-    title = `Real Estate in ${city} | KirayLink`;
+    title = `Real Estate in ${city} | Gezalink`;
     description = `Browse premium apartments, houses, and commercial spaces in ${city}, Addis Ababa.`;
   }
 
@@ -88,8 +88,8 @@ function MapPlaceholder() {
   return (
     <div className="flex-1 w-full flex items-center justify-center relative overflow-hidden bg-slate-100">
       {/* Map Grid Background */}
-      <div 
-        className="absolute inset-0 z-0 opacity-10" 
+      <div
+        className="absolute inset-0 z-0 opacity-10"
         style={{
           backgroundImage: `
             linear-gradient(rgba(79, 70, 229, 0.4) 1px, transparent 1px),
@@ -98,7 +98,7 @@ function MapPlaceholder() {
           backgroundSize: '40px 40px'
         }}
       />
-      
+
       {/* Central Content */}
       <div className="relative z-10 flex flex-col items-center justify-center text-center p-8 bg-white/80 backdrop-blur-md rounded-3xl border border-indigo-100 shadow-xl max-w-md w-full mx-4">
         <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-indigo-50 shadow-inner mb-6">
@@ -161,15 +161,15 @@ async function SearchResults({
     ...(tier ? { listing_tier: tier } : {}),
     ...(minPrice || maxPrice
       ? {
-          price: {
-            ...(minPrice && !isNaN(Number(minPrice))
-              ? { gte: new Prisma.Decimal(minPrice) }
-              : {}),
-            ...(maxPrice && !isNaN(Number(maxPrice))
-              ? { lte: new Prisma.Decimal(maxPrice) }
-              : {}),
-          },
-        }
+        price: {
+          ...(minPrice && !isNaN(Number(minPrice))
+            ? { gte: new Prisma.Decimal(minPrice) }
+            : {}),
+          ...(maxPrice && !isNaN(Number(maxPrice))
+            ? { lte: new Prisma.Decimal(maxPrice) }
+            : {}),
+        },
+      }
       : {}),
   };
 
@@ -258,7 +258,7 @@ async function SearchResults({
             ) : (
               <span className="px-4 py-2 text-sm font-semibold text-slate-300 cursor-not-allowed">Previous</span>
             )}
-            
+
             <span className="px-4 py-2 text-sm font-bold text-indigo-600 bg-indigo-50 rounded-full">
               Page {page}
             </span>

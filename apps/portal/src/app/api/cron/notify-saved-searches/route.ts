@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { processSavedSearchesCron } from '@kiraylink/api/cron/notify-saved-searches';
-import { prisma } from '@kiraylink/database';
+import { processSavedSearchesCron } from '@Gezalink/api/cron/notify-saved-searches';
+import { prisma } from '@Gezalink/database';
 import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/notify-saved-searches

@@ -81,7 +81,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: kiraylink_ci
+          POSTGRES_DB: Gezalink_ci
         ports:
           - 5432:5432
         options: >-
@@ -91,8 +91,8 @@ jobs:
           --health-retries 5
     env:
       # The Prisma config reads DIRECT_URL for migrate/validate.
-      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/kiraylink_ci
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/kiraylink_ci
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/Gezalink_ci
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/Gezalink_ci
     steps:
       - uses: actions/checkout@v4
 
@@ -109,7 +109,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Validate schema
-        run: pnpm --filter @kiraylink/database exec prisma validate
+        run: pnpm --filter @Gezalink/database exec prisma validate
 
       # Applies every committed migration to a fresh database — the Phase 0.2
       # "migrate deploy must be reproducible in CI" gate. NOTE: this uses the
@@ -117,7 +117,7 @@ jobs:
       # canonical root `prisma/` set is not yet wired to a datasource config.
       # Reconciling the two (Phase 0.2) is required for this to cover everything.
       - name: Apply migrations to a fresh database
-        run: pnpm --filter @kiraylink/database exec prisma migrate deploy
+        run: pnpm --filter @Gezalink/database exec prisma migrate deploy
 
       - name: Assert no pending/failed migrations
-        run: pnpm --filter @kiraylink/database exec prisma migrate status
+        run: pnpm --filter @Gezalink/database exec prisma migrate status

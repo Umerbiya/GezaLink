@@ -1,9 +1,9 @@
-import { listCities, getMyProfile } from '@kiraylink/api';
+import { listCities, getMyProfile } from '@Gezalink/api';
 import { CityManager } from '@/components/geography/CityManager';
-import type { PortalRole } from '@kiraylink/api';
+import type { PortalRole } from '@Gezalink/api';
 
 export const metadata = {
-  title: 'Geography Management | KirayLink Portal',
+  title: 'Geography Management | Gezalink Portal',
 };
 
 export default async function GeographyPage() {
@@ -16,9 +16,9 @@ export default async function GeographyPage() {
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <CityManager 
-        initialCities={cities as any} 
-        actorRole={actor!.role as PortalRole} 
+      <CityManager
+        initialCities={cities as any}
+        actorRole={actor!.role as PortalRole}
       />
     </div>
   );

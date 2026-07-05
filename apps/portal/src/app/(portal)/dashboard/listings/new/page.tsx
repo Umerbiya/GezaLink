@@ -1,9 +1,9 @@
-import { getMyProfile } from '@kiraylink/api';
-import { prisma } from '@kiraylink/database';
+import { getMyProfile } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
 import { ListingForm } from '@/components/listings/ListingForm';
 import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'New Listing | KirayLink Portal' };
+export const metadata = { title: 'New Listing | Gezalink Portal' };
 
 export default async function NewListingPage() {
   const { data: actor } = await getMyProfile();
@@ -30,10 +30,10 @@ export default async function NewListingPage() {
     }),
     actor.role !== 'local_broker'
       ? (prisma as any).localBrokerProfile.findMany({
-          where: { is_active: true, compliance_flag: false },
-          select: { id: true, profile: { select: { full_name: true } } },
-          orderBy: { profile: { full_name: 'asc' } },
-        })
+        where: { is_active: true, compliance_flag: false },
+        select: { id: true, profile: { select: { full_name: true } } },
+        orderBy: { profile: { full_name: 'asc' } },
+      })
       : [],
   ]);
 

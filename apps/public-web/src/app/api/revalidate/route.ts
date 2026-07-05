@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import { PUBLIC_CACHE_TAGS } from '@kiraylink/api/cache-tags';
+import { PUBLIC_CACHE_TAGS } from '@Gezalink/api/cache-tags';
 
 // POST /api/revalidate
 //

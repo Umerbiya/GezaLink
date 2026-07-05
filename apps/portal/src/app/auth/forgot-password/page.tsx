@@ -157,7 +157,7 @@ export default function ForgotPasswordPage() {
               <polyline points="9,22 9,12 15,12 15,22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
-          <span className="text-sm font-semibold text-slate-200">KirayLink Portal</span>
+          <span className="text-sm font-semibold text-slate-200">Gezalink Portal</span>
         </div>
 
         <div

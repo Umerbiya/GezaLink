@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { settlePayout } from '@kiraylink/api';
+import { settlePayout } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -180,7 +180,7 @@ export function AwaitingPayoutsPanel({ payouts }: { payouts: ApprovedPayout[] })
                 if (settledIds.has(payout.id)) return null;
 
                 const isRetained = payout.payout_type === 'company' || payout.payout_type === 'city_admin';
-                if (payout.status !== 'approved') return null; 
+                if (payout.status !== 'approved') return null;
 
                 return (
                   <TableRow key={payout.id} className="border-zinc-800 hover:bg-zinc-800/40">
@@ -223,9 +223,9 @@ export function AwaitingPayoutsPanel({ payouts }: { payouts: ApprovedPayout[] })
 
       {selectedPayout && (
         <Dialog open={!!selectedPayout} onOpenChange={(open) => { if (!open) setSelectedPayout(null); }}>
-          <MarkPaidDialog 
-            payout={selectedPayout} 
-            onClose={() => setSelectedPayout(null)} 
+          <MarkPaidDialog
+            payout={selectedPayout}
+            onClose={() => setSelectedPayout(null)}
             onSuccess={() => setSettledIds(prev => new Set(prev).add(selectedPayout.id))}
           />
         </Dialog>

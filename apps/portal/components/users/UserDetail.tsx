@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { updateUserRole, deactivateUser, reactivateUser, type PortalRole } from '@kiraylink/api';
+import { updateUserRole, deactivateUser, reactivateUser, type PortalRole } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -237,11 +237,10 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                 <div className="w-full">
                   <Badge
                     variant="outline"
-                    className={`w-full justify-center py-1.5 ${
-                      isActive
+                    className={`w-full justify-center py-1.5 ${isActive
                         ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                         : 'bg-red-500/10 text-red-400 border-red-500/20'
-                    }`}
+                      }`}
                   >
                     {isActive ? <UserCheck className="h-3.5 w-3.5 mr-2" /> : <UserX className="h-3.5 w-3.5 mr-2" />}
                     {isActive ? 'Active Account' : 'Deactivated'}

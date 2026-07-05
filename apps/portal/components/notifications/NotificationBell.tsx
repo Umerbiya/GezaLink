@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import { Bell, Check, CheckCheck, X, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { markInAppNotificationsRead, markSingleRead } from '@kiraylink/api';
+import { markInAppNotificationsRead, markSingleRead } from '@Gezalink/api';
 
 type InAppNotification = {
   id: string;

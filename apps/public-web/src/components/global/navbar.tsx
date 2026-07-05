@@ -200,7 +200,7 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
       <div className="hidden h-9 items-center justify-end border-b border-slate-200/70 bg-slate-50 px-6 md:flex">
         <div className="mx-auto flex w-full max-w-screen-xl items-center justify-end gap-6">
           <Link
-            href="https://portal.kiraylink.com"
+            href="https://portal.Gezalink.com"
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-indigo-600"
@@ -229,13 +229,13 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
           <Link
             href="/"
             className="flex shrink-0 items-center gap-2 text-xl font-extrabold tracking-tight text-slate-900"
-            aria-label="KirayLink Home"
+            aria-label="Gezalink Home"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-black text-white shadow-sm shadow-indigo-600/30">
               K
             </span>
             <span className="hidden sm:inline">
-              kiraylink<span className="text-indigo-600">.</span>
+              Gezalink<span className="text-indigo-600">.</span>
             </span>
           </Link>
 
@@ -407,7 +407,7 @@ export function Navbar({ user }: { user?: { id: string; full_name: string | null
           {/* Mobile utility links */}
           <div className="mb-4 flex items-center gap-4 border-b border-slate-100 pb-4">
             <Link
-              href="https://portal.kiraylink.com"
+              href="https://portal.Gezalink.com"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-xs font-medium text-slate-500"

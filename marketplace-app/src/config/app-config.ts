@@ -17,12 +17,12 @@ export const appConfig = {
 
 /** AsyncStorage keys — mirror the web `localStorage` keys for parity. */
 export const storageKeys = {
-  guestFavorites: 'kiraylink_guest_favorites',
-  guestContactInfo: 'kiraylink_guest_contact_info',
-  applications: 'kiraylink_applications',
-  savedSearches: 'kiraylink_saved_searches',
-  deviceId: 'kiraylink_device_id',
-  listingsCache: 'kiraylink_listings_cache',
-  locale: 'kiraylink_locale',
-  theme: 'kiraylink_theme',
+  guestFavorites: 'Gezalink_guest_favorites',
+  guestContactInfo: 'Gezalink_guest_contact_info',
+  applications: 'Gezalink_applications',
+  savedSearches: 'Gezalink_saved_searches',
+  deviceId: 'Gezalink_device_id',
+  listingsCache: 'Gezalink_listings_cache',
+  locale: 'Gezalink_locale',
+  theme: 'Gezalink_theme',
 } as const;

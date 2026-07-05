@@ -3,8 +3,8 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { searchListings, getPublicSubCities } from '@kiraylink/api/public/search';
-import { parseSearchParams } from '@kiraylink/ui-web/web/search-params';
+import { searchListings, getPublicSubCities } from '@Gezalink/api/public/search';
+import { parseSearchParams } from '@Gezalink/ui-web/web/search-params';
 import { FilterSidebar, MobileFilterSheet } from '@/src/components/search/FilterPanel';
 import { SearchResultsGrid } from '@/src/components/search/SearchResultsGrid';
 import { SaveSearchButton } from '@/src/components/search/SaveSearchButton';
@@ -34,12 +34,12 @@ export async function generateMetadata({
 
   const purpose =
     filters.purpose === 'rent' ? 'Properties for Rent'
-    : filters.purpose === 'sale' ? 'Properties for Sale'
-    : 'All Listings';
+      : filters.purpose === 'sale' ? 'Properties for Sale'
+        : 'All Listings';
 
   const title = filters.q
-    ? `${purpose} — "${filters.q}" | KirayLink`
-    : `${purpose} | KirayLink`;
+    ? `${purpose} — "${filters.q}" | Gezalink`
+    : `${purpose} | Gezalink`;
 
   const description =
     'Browse verified properties for rent and sale across Addis Ababa. Filter by sub-city, price, bedrooms, amenities and more.';
@@ -90,10 +90,10 @@ function ResultsSkeleton() {
 // ============================================================================
 
 async function ListingsContent({ sp }: { sp: URLSearchParams }) {
-  const filters   = parseSearchParams(sp);
-  const cursor    = sp.get('cursor') ?? undefined;
+  const filters = parseSearchParams(sp);
+  const cursor = sp.get('cursor') ?? undefined;
   const subCities = await getPublicSubCities();
-  const result    = await searchListings(filters, cursor);
+  const result = await searchListings(filters, cursor);
 
   return (
     <>
@@ -141,13 +141,13 @@ export default async function ListingsPage({ searchParams }: ListingsPageProps) 
     )
   );
 
-  const filters       = parseSearchParams(sp);
+  const filters = parseSearchParams(sp);
   const subCitiesForSheet = await getPublicSubCities();
 
   const purposeLabel =
     filters.purpose === 'rent' ? 'Properties for Rent'
-    : filters.purpose === 'sale' ? 'Properties for Sale'
-    : 'All Listings';
+      : filters.purpose === 'sale' ? 'Properties for Sale'
+        : 'All Listings';
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -195,7 +195,7 @@ export default async function ListingsPage({ searchParams }: ListingsPageProps) 
                 <MobileFilterSheet subCities={subCitiesForSheet} />
               </Suspense>
             </div>
-            
+
             {/* Desktop Save Search Action */}
             <div className="hidden lg:block flex-shrink-0">
               <SaveSearchButton filtersJson={JSON.stringify(filters)} rawParams={sp.toString()} />
@@ -208,45 +208,45 @@ export default async function ListingsPage({ searchParams }: ListingsPageProps) 
             filters.has_parking || filters.has_elevator || filters.is_furnished ||
             filters.tier
           ) && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              {filters.purpose && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 capitalize">
-                  {filters.purpose}
-                </span>
-              )}
-              {filters.property_type?.map((pt: string) => (
-                <span key={pt} className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 capitalize">
-                  {pt}
-                </span>
-              ))}
-              {filters.sub_city_id && (
-                <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  Sub-city filtered
-                </span>
-              )}
-              {(filters.min_price || filters.max_price) && (
-                <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  {filters.min_price ? `ETB ${filters.min_price.toLocaleString()}` : 'Any'} –{' '}
-                  {filters.max_price ? `ETB ${filters.max_price.toLocaleString()}` : 'Any'}
-                </span>
-              )}
-              {filters.bedrooms && (
-                <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  {filters.bedrooms >= 4 ? '4+' : filters.bedrooms} bed{filters.bedrooms > 1 ? 's' : ''}
-                </span>
-              )}
-              {filters.is_furnished && (
-                <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  Furnished
-                </span>
-              )}
-              {filters.tier === 'premium' && (
-                <span className="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
-                  ⭐ Premium
-                </span>
-              )}
-            </div>
-          )}
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                {filters.purpose && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 capitalize">
+                    {filters.purpose}
+                  </span>
+                )}
+                {filters.property_type?.map((pt: string) => (
+                  <span key={pt} className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 capitalize">
+                    {pt}
+                  </span>
+                ))}
+                {filters.sub_city_id && (
+                  <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                    Sub-city filtered
+                  </span>
+                )}
+                {(filters.min_price || filters.max_price) && (
+                  <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                    {filters.min_price ? `ETB ${filters.min_price.toLocaleString()}` : 'Any'} –{' '}
+                    {filters.max_price ? `ETB ${filters.max_price.toLocaleString()}` : 'Any'}
+                  </span>
+                )}
+                {filters.bedrooms && (
+                  <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                    {filters.bedrooms >= 4 ? '4+' : filters.bedrooms} bed{filters.bedrooms > 1 ? 's' : ''}
+                  </span>
+                )}
+                {filters.is_furnished && (
+                  <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                    Furnished
+                  </span>
+                )}
+                {filters.tier === 'premium' && (
+                  <span className="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+                    ⭐ Premium
+                  </span>
+                )}
+              </div>
+            )}
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 'use server';
 
 import { z } from 'zod';
-import prisma from '@kiraylink/database/client';
+import prisma from '@Gezalink/database/client';
 
 // ============================================================================
 // SHOWING REQUEST — public (unauthenticated) showing interest form
@@ -74,7 +74,7 @@ export async function submitShowingRequest(
       // No admin assigned yet — store as a raw lead with a fallback message
       return {
         success: true,
-        message: `Your showing request for "${listing.title}" has been received. A KirayLink agent will contact you at ${phoneNumber} within 24 hours to confirm.`,
+        message: `Your showing request for "${listing.title}" has been received. A Gezalink agent will contact you at ${phoneNumber} within 24 hours to confirm.`,
       };
     }
 
@@ -97,7 +97,7 @@ export async function submitShowingRequest(
 
     return {
       success: true,
-      message: `Your showing request for "${listing.title}" has been received. A KirayLink agent will contact you at ${phoneNumber} within 24 hours to confirm.`,
+      message: `Your showing request for "${listing.title}" has been received. A Gezalink agent will contact you at ${phoneNumber} within 24 hours to confirm.`,
     };
   } catch (err) {
     console.error('[submitShowingRequest]', err);

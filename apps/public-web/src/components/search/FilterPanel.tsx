@@ -7,8 +7,8 @@ import {
   Home, Building2, Layers, Briefcase, TreePine,
   Car, Zap, Droplets, MoveVertical, ShieldCheck, Flower2,
 } from 'lucide-react';
-import { useSearchFilters } from '@kiraylink/ui-web/web/useSearchFilters';
-import type { SearchPropertyType, SearchSort } from '@kiraylink/api/public/search';
+import { useSearchFilters } from '@Gezalink/ui-web/web/useSearchFilters';
+import type { SearchPropertyType, SearchSort } from '@Gezalink/api/public/search';
 
 // ============================================================================
 // TYPES
@@ -27,27 +27,27 @@ interface FilterPanelProps {
 // ============================================================================
 
 const PROPERTY_TYPES: { value: SearchPropertyType; label: string; icon: React.ReactNode }[] = [
-  { value: 'house',      label: 'House',      icon: <Home size={13} /> },
-  { value: 'apartment',  label: 'Apartment',  icon: <Building2 size={13} /> },
-  { value: 'condo',      label: 'Condo',      icon: <Layers size={13} /> },
+  { value: 'house', label: 'House', icon: <Home size={13} /> },
+  { value: 'apartment', label: 'Apartment', icon: <Building2 size={13} /> },
+  { value: 'condo', label: 'Condo', icon: <Layers size={13} /> },
   { value: 'commercial', label: 'Commercial', icon: <Briefcase size={13} /> },
-  { value: 'land',       label: 'Land',       icon: <TreePine size={13} /> },
+  { value: 'land', label: 'Land', icon: <TreePine size={13} /> },
 ];
 
 const AMENITY_OPTIONS = [
-  { key: 'has_parking' as const,        label: 'Parking',         icon: <Car size={13} /> },
-  { key: 'has_generator' as const,      label: 'Generator',       icon: <Zap size={13} /> },
-  { key: 'has_water_tank' as const,     label: 'Water Tank',      icon: <Droplets size={13} /> },
-  { key: 'has_elevator' as const,       label: 'Elevator',        icon: <MoveVertical size={13} /> },
-  { key: 'has_security_guard' as const, label: 'Security Guard',  icon: <ShieldCheck size={13} /> },
-  { key: 'has_balcony_terrace' as const,label: 'Balcony/Terrace', icon: <Flower2 size={13} /> },
+  { key: 'has_parking' as const, label: 'Parking', icon: <Car size={13} /> },
+  { key: 'has_generator' as const, label: 'Generator', icon: <Zap size={13} /> },
+  { key: 'has_water_tank' as const, label: 'Water Tank', icon: <Droplets size={13} /> },
+  { key: 'has_elevator' as const, label: 'Elevator', icon: <MoveVertical size={13} /> },
+  { key: 'has_security_guard' as const, label: 'Security Guard', icon: <ShieldCheck size={13} /> },
+  { key: 'has_balcony_terrace' as const, label: 'Balcony/Terrace', icon: <Flower2 size={13} /> },
 ];
 
 const SORT_OPTIONS = [
-  { value: 'newest',     label: 'Newest First' },
-  { value: 'price_asc',  label: 'Price: Low to High' },
+  { value: 'newest', label: 'Newest First' },
+  { value: 'price_asc', label: 'Price: Low to High' },
   { value: 'price_desc', label: 'Price: High to Low' },
-  { value: 'relevance',  label: 'Most Relevant' },
+  { value: 'relevance', label: 'Most Relevant' },
 ] as const;
 
 // ============================================================================
@@ -166,8 +166,8 @@ export function FilterForm({ subCities, variant = 'default' }: { subCities: SubC
   // Local state for price / area inputs (commit on blur)
   const [minPrice, setMinPrice] = useState(filters.min_price?.toString() ?? '');
   const [maxPrice, setMaxPrice] = useState(filters.max_price?.toString() ?? '');
-  const [minArea, setMinArea]   = useState(filters.min_area?.toString() ?? '');
-  const [maxArea, setMaxArea]   = useState(filters.max_area?.toString() ?? '');
+  const [minArea, setMinArea] = useState(filters.min_area?.toString() ?? '');
+  const [maxArea, setMaxArea] = useState(filters.max_area?.toString() ?? '');
 
   // Resync local input state when URL filters change externally (e.g. "Clear all", browser back).
   // Adjusted during render (not an effect) to avoid a cascading-render lint violation.
@@ -204,7 +204,7 @@ export function FilterForm({ subCities, variant = 'default' }: { subCities: SubC
   }, [filters.property_type, updateFilters]);
 
   const isPremium = filters.tier === 'premium';
-  const isFree    = filters.tier === 'free';
+  const isFree = filters.tier === 'free';
 
   // Compact grid: wrap all filter cells in a 2-column responsive grid
   const Wrapper = compact ? CompactGridWrapper : DefaultStackWrapper;
@@ -220,295 +220,292 @@ export function FilterForm({ subCities, variant = 'default' }: { subCities: SubC
       )}
       <Wrapper>
 
-      {/* ── Clear all — only shown in default (non-compact) mode ────── */}
-      {!compact && activeFilterCount > 0 && (
-        <div className="flex items-center justify-between pb-3">
-          <span className="text-xs text-slate-500">
-            <span className="font-bold text-zinc-900">{activeFilterCount}</span> filter{activeFilterCount > 1 ? 's' : ''} active
-          </span>
-          <button type="button" onClick={resetFilters} className="flex items-center gap-1 text-xs font-semibold text-rose-500 hover:text-rose-700 transition-colors">
-            <X size={12} /> Clear all
-          </button>
-        </div>
-      )}
+        {/* ── Clear all — only shown in default (non-compact) mode ────── */}
+        {!compact && activeFilterCount > 0 && (
+          <div className="flex items-center justify-between pb-3">
+            <span className="text-xs text-slate-500">
+              <span className="font-bold text-zinc-900">{activeFilterCount}</span> filter{activeFilterCount > 1 ? 's' : ''} active
+            </span>
+            <button type="button" onClick={resetFilters} className="flex items-center gap-1 text-xs font-semibold text-rose-500 hover:text-rose-700 transition-colors">
+              <X size={12} /> Clear all
+            </button>
+          </div>
+        )}
 
-      {/* ── Sort ───────────────────────────────────────────────────── */}
-      <FilterSection title="Sort By" compact={compact}>
-        <select
-          id={`${uid}-sort`}
-          value={filters.sort ?? 'newest'}
-          onChange={(e) => updateFilters({ sort: e.target.value as SearchSort })}
-          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
-        >
-          {SORT_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
-      </FilterSection>
+        {/* ── Sort ───────────────────────────────────────────────────── */}
+        <FilterSection title="Sort By" compact={compact}>
+          <select
+            id={`${uid}-sort`}
+            value={filters.sort ?? 'newest'}
+            onChange={(e) => updateFilters({ sort: e.target.value as SearchSort })}
+            className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
+          >
+            {SORT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </FilterSection>
 
-      {/* ── Purpose ────────────────────────────────────────────────── */}
-      <FilterSection title="Purpose" compact={compact}>
-        <div className="flex gap-2">
-          {(['rent', 'sale'] as const).map((p) => (
-            <button
-              key={p}
-              id={`${uid}-purpose-${p}`}
-              type="button"
-              onClick={() => updateFilters({ purpose: filters.purpose === p ? undefined : p })}
-              className={`
+        {/* ── Purpose ────────────────────────────────────────────────── */}
+        <FilterSection title="Purpose" compact={compact}>
+          <div className="flex gap-2">
+            {(['rent', 'sale'] as const).map((p) => (
+              <button
+                key={p}
+                id={`${uid}-purpose-${p}`}
+                type="button"
+                onClick={() => updateFilters({ purpose: filters.purpose === p ? undefined : p })}
+                className={`
                 flex-1 rounded-lg border py-2 text-xs font-bold transition-all
                 ${filters.purpose === p
-                  ? p === 'rent'
-                    ? 'border-indigo-500 bg-indigo-600 text-white'
-                    : 'border-emerald-500 bg-emerald-600 text-white'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
-                }
+                    ? p === 'rent'
+                      ? 'border-indigo-500 bg-indigo-600 text-white'
+                      : 'border-emerald-500 bg-emerald-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                  }
               `}
-            >
-              {p === 'rent' ? '🏠 For Rent' : '🔑 For Sale'}
-            </button>
-          ))}
-        </div>
-      </FilterSection>
+              >
+                {p === 'rent' ? '🏠 For Rent' : '🔑 For Sale'}
+              </button>
+            ))}
+          </div>
+        </FilterSection>
 
-      {/* ── Property Type ───────────────────────────────────────────── */}
-      <FilterSection title="Property Type" compact={compact}>
-        <div className="flex flex-wrap gap-1.5">
-          {PROPERTY_TYPES.map((pt) => (
-            <Chip
-              key={pt.value}
-              id={`${uid}-pt-${pt.value}`}
-              active={(filters.property_type ?? []).includes(pt.value)}
-              onClick={() => togglePropertyType(pt.value)}
-            >
-              {pt.icon} {pt.label}
-            </Chip>
-          ))}
-        </div>
-      </FilterSection>
+        {/* ── Property Type ───────────────────────────────────────────── */}
+        <FilterSection title="Property Type" compact={compact}>
+          <div className="flex flex-wrap gap-1.5">
+            {PROPERTY_TYPES.map((pt) => (
+              <Chip
+                key={pt.value}
+                id={`${uid}-pt-${pt.value}`}
+                active={(filters.property_type ?? []).includes(pt.value)}
+                onClick={() => togglePropertyType(pt.value)}
+              >
+                {pt.icon} {pt.label}
+              </Chip>
+            ))}
+          </div>
+        </FilterSection>
 
-      {/* ── Sub-City ────────────────────────────────────────────────── */}
-      <FilterSection title="Sub-City" compact={compact}>
-        <select
-          id={`${uid}-subcity`}
-          value={filters.sub_city_id ?? ''}
-          onChange={(e) => updateFilters({ sub_city_id: e.target.value || undefined })}
-          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
-        >
-          <option value="">All Sub-Cities</option>
-          {subCities.map((sc) => (
-            <option key={sc.id} value={sc.id}>{sc.name}</option>
-          ))}
-        </select>
-      </FilterSection>
+        {/* ── Sub-City ────────────────────────────────────────────────── */}
+        <FilterSection title="Sub-City" compact={compact}>
+          <select
+            id={`${uid}-subcity`}
+            value={filters.sub_city_id ?? ''}
+            onChange={(e) => updateFilters({ sub_city_id: e.target.value || undefined })}
+            className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
+          >
+            <option value="">All Sub-Cities</option>
+            {subCities.map((sc) => (
+              <option key={sc.id} value={sc.id}>{sc.name}</option>
+            ))}
+          </select>
+        </FilterSection>
 
-      {/* ── Price Range ─────────────────────────────────────────────── */}
-      <FilterSection title="Price Range (ETB)" compact={compact}>
-        <div className="grid grid-cols-2 gap-2">
-          <PriceInput
-            id={`${uid}-min-price`}
-            label="Min"
-            value={minPrice}
-            onChange={setMinPrice}
-            placeholder={filters.purpose === 'sale' ? '100,000' : '1,000'}
-          />
-          <PriceInput
-            id={`${uid}-max-price`}
-            label="Max"
-            value={maxPrice}
-            onChange={setMaxPrice}
-            placeholder={filters.purpose === 'sale' ? '50,000,000' : '500,000'}
-          />
-        </div>
-        <button
-          type="button"
-          onClick={commitPrice}
-          className="mt-2 w-full rounded-lg bg-slate-100 py-1.5 text-xs font-semibold text-slate-700 hover:bg-zinc-200 hover:text-zinc-900 transition-colors"
-        >
-          Apply Price Range
-        </button>
-        {/* Quick preset ranges */}
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {(filters.purpose === 'sale'
-            ? [
+        {/* ── Price Range ─────────────────────────────────────────────── */}
+        <FilterSection title="Price Range (ETB)" compact={compact}>
+          <div className="grid grid-cols-2 gap-2">
+            <PriceInput
+              id={`${uid}-min-price`}
+              label="Min"
+              value={minPrice}
+              onChange={setMinPrice}
+              placeholder={filters.purpose === 'sale' ? '100,000' : '1,000'}
+            />
+            <PriceInput
+              id={`${uid}-max-price`}
+              label="Max"
+              value={maxPrice}
+              onChange={setMaxPrice}
+              placeholder={filters.purpose === 'sale' ? '50,000,000' : '500,000'}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={commitPrice}
+            className="mt-2 w-full rounded-lg bg-slate-100 py-1.5 text-xs font-semibold text-slate-700 hover:bg-zinc-200 hover:text-zinc-900 transition-colors"
+          >
+            Apply Price Range
+          </button>
+          {/* Quick preset ranges */}
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {(filters.purpose === 'sale'
+              ? [
                 { label: 'Under 1M', min: undefined, max: 1_000_000 },
                 { label: '1M–5M', min: 1_000_000, max: 5_000_000 },
                 { label: '5M–20M', min: 5_000_000, max: 20_000_000 },
                 { label: '20M+', min: 20_000_000, max: undefined },
               ]
-            : [
+              : [
                 { label: 'Under 10K', min: undefined, max: 10_000 },
                 { label: '10K–30K', min: 10_000, max: 30_000 },
                 { label: '30K–80K', min: 30_000, max: 80_000 },
                 { label: '80K+', min: 80_000, max: undefined },
               ]
-          ).map((preset) => {
-            const isActive =
-              filters.min_price === preset.min && filters.max_price === preset.max;
-            return (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => {
-                  setMinPrice(preset.min?.toString() ?? '');
-                  setMaxPrice(preset.max?.toString() ?? '');
-                  updateFilters({ min_price: preset.min, max_price: preset.max });
-                }}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
-                  isActive
-                    ? 'border-indigo-500 bg-indigo-100 text-indigo-700'
-                    : 'border-slate-200 text-slate-500 hover:border-zinc-300 hover:text-zinc-900'
-                }`}
+            ).map((preset) => {
+              const isActive =
+                filters.min_price === preset.min && filters.max_price === preset.max;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setMinPrice(preset.min?.toString() ?? '');
+                    setMaxPrice(preset.max?.toString() ?? '');
+                    updateFilters({ min_price: preset.min, max_price: preset.max });
+                  }}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${isActive
+                      ? 'border-indigo-500 bg-indigo-100 text-indigo-700'
+                      : 'border-slate-200 text-slate-500 hover:border-zinc-300 hover:text-zinc-900'
+                    }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </FilterSection>
+
+        {/* ── Bedrooms ────────────────────────────────────────────────── */}
+        <FilterSection title="Bedrooms" compact={compact}>
+          <div className="flex flex-wrap gap-2">
+            {[{ v: 1, l: '1' }, { v: 2, l: '2' }, { v: 3, l: '3' }, { v: 4, l: '4+' }].map(({ v, l }) => (
+              <Chip
+                key={v}
+                id={`${uid}-beds-${v}`}
+                active={filters.bedrooms === v}
+                onClick={() => updateFilters({ bedrooms: filters.bedrooms === v ? undefined : v })}
               >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-      </FilterSection>
-
-      {/* ── Bedrooms ────────────────────────────────────────────────── */}
-      <FilterSection title="Bedrooms" compact={compact}>
-        <div className="flex flex-wrap gap-2">
-          {[{ v: 1, l: '1' }, { v: 2, l: '2' }, { v: 3, l: '3' }, { v: 4, l: '4+' }].map(({ v, l }) => (
+                {l} {l === '1' ? 'Bed' : 'Beds'}
+              </Chip>
+            ))}
             <Chip
-              key={v}
-              id={`${uid}-beds-${v}`}
-              active={filters.bedrooms === v}
-              onClick={() => updateFilters({ bedrooms: filters.bedrooms === v ? undefined : v })}
+              id={`${uid}-beds-studio`}
+              active={filters.bedrooms === 0}
+              onClick={() => updateFilters({ bedrooms: filters.bedrooms === 0 ? undefined : 0 })}
             >
-              {l} {l === '1' ? 'Bed' : 'Beds'}
+              Studio
             </Chip>
-          ))}
-          <Chip
-            id={`${uid}-beds-studio`}
-            active={filters.bedrooms === 0}
-            onClick={() => updateFilters({ bedrooms: filters.bedrooms === 0 ? undefined : 0 })}
-          >
-            Studio
-          </Chip>
-        </div>
-      </FilterSection>
-
-      {/* ── Bathrooms ───────────────────────────────────────────────── */}
-      <FilterSection title="Bathrooms" compact={compact}>
-        <div className="flex flex-wrap gap-2">
-          {[{ v: 1, l: '1' }, { v: 2, l: '2' }, { v: 3, l: '3+' }].map(({ v, l }) => (
-            <Chip
-              key={v}
-              id={`${uid}-baths-${v}`}
-              active={filters.bathrooms === v}
-              onClick={() => updateFilters({ bathrooms: filters.bathrooms === v ? undefined : v })}
-            >
-              {l} {v === 1 ? 'Bath' : 'Baths'}
-            </Chip>
-          ))}
-        </div>
-      </FilterSection>
-
-      {/* ── Area (sqm) ──────────────────────────────────────────────── */}
-      <FilterSection title="Area (sqm)" defaultOpen={!compact} compact={compact}>
-        <div className="grid grid-cols-2 gap-2">
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${uid}-min-area`} className="text-[11px] font-medium text-slate-500">Min sqm</label>
-            <input
-              id={`${uid}-min-area`}
-              type="number" min={0}
-              value={minArea}
-              onChange={(e) => setMinArea(e.target.value)}
-              onBlur={commitArea}
-              placeholder="e.g. 40"
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
-            />
           </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${uid}-max-area`} className="text-[11px] font-medium text-slate-500">Max sqm</label>
-            <input
-              id={`${uid}-max-area`}
-              type="number" min={0}
-              value={maxArea}
-              onChange={(e) => setMaxArea(e.target.value)}
-              onBlur={commitArea}
-              placeholder="e.g. 300"
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
-            />
-          </div>
-        </div>
-      </FilterSection>
+        </FilterSection>
 
-      {/* ── Amenities ───────────────────────────────────────────────── */}
-      <FilterSection title="Amenities" defaultOpen={!compact} compact={compact}>
-        <div className="grid grid-cols-2 gap-2">
-          {AMENITY_OPTIONS.map(({ key, label, icon }) => {
-            const isActive = !!filters[key];
-            return (
-              <button
-                key={key}
-                id={`${uid}-${key}`}
-                type="button"
-                onClick={() => updateFilters({ [key]: isActive ? undefined : true })}
-                className={`
+        {/* ── Bathrooms ───────────────────────────────────────────────── */}
+        <FilterSection title="Bathrooms" compact={compact}>
+          <div className="flex flex-wrap gap-2">
+            {[{ v: 1, l: '1' }, { v: 2, l: '2' }, { v: 3, l: '3+' }].map(({ v, l }) => (
+              <Chip
+                key={v}
+                id={`${uid}-baths-${v}`}
+                active={filters.bathrooms === v}
+                onClick={() => updateFilters({ bathrooms: filters.bathrooms === v ? undefined : v })}
+              >
+                {l} {v === 1 ? 'Bath' : 'Baths'}
+              </Chip>
+            ))}
+          </div>
+        </FilterSection>
+
+        {/* ── Area (sqm) ──────────────────────────────────────────────── */}
+        <FilterSection title="Area (sqm)" defaultOpen={!compact} compact={compact}>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor={`${uid}-min-area`} className="text-[11px] font-medium text-slate-500">Min sqm</label>
+              <input
+                id={`${uid}-min-area`}
+                type="number" min={0}
+                value={minArea}
+                onChange={(e) => setMinArea(e.target.value)}
+                onBlur={commitArea}
+                placeholder="e.g. 40"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor={`${uid}-max-area`} className="text-[11px] font-medium text-slate-500">Max sqm</label>
+              <input
+                id={`${uid}-max-area`}
+                type="number" min={0}
+                value={maxArea}
+                onChange={(e) => setMaxArea(e.target.value)}
+                onBlur={commitArea}
+                placeholder="e.g. 300"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500/20"
+              />
+            </div>
+          </div>
+        </FilterSection>
+
+        {/* ── Amenities ───────────────────────────────────────────────── */}
+        <FilterSection title="Amenities" defaultOpen={!compact} compact={compact}>
+          <div className="grid grid-cols-2 gap-2">
+            {AMENITY_OPTIONS.map(({ key, label, icon }) => {
+              const isActive = !!filters[key];
+              return (
+                <button
+                  key={key}
+                  id={`${uid}-${key}`}
+                  type="button"
+                  onClick={() => updateFilters({ [key]: isActive ? undefined : true })}
+                  className={`
                   flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all
                   ${isActive
-                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-zinc-300 hover:bg-slate-50'
-                  }
+                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-zinc-300 hover:bg-slate-50'
+                    }
                 `}
-              >
-                <span className={isActive ? 'text-indigo-500' : 'text-slate-400'}>{icon}</span>
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      </FilterSection>
+                >
+                  <span className={isActive ? 'text-indigo-500' : 'text-slate-400'}>{icon}</span>
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </FilterSection>
 
-      {/* ── Furnished ───────────────────────────────────────────────── */}
-      <FilterSection title="Furnished" compact={compact}>
-        <button
-          id={`${uid}-furnished`}
-          type="button"
-          onClick={() => updateFilters({ is_furnished: filters.is_furnished ? undefined : true })}
-          className={`
+        {/* ── Furnished ───────────────────────────────────────────────── */}
+        <FilterSection title="Furnished" compact={compact}>
+          <button
+            id={`${uid}-furnished`}
+            type="button"
+            onClick={() => updateFilters({ is_furnished: filters.is_furnished ? undefined : true })}
+            className={`
             flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-xs font-semibold transition-all
             ${filters.is_furnished
-              ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-            }
+                ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }
           `}
-        >
-          <span>Furnished Only</span>
-          <div className={`h-4 w-8 rounded-full transition-colors ${filters.is_furnished ? 'bg-indigo-500' : 'bg-slate-200'} relative`}>
-            <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform ${filters.is_furnished ? 'translate-x-4' : 'translate-x-0.5'}`} />
-          </div>
-        </button>
-      </FilterSection>
+          >
+            <span>Furnished Only</span>
+            <div className={`h-4 w-8 rounded-full transition-colors ${filters.is_furnished ? 'bg-indigo-500' : 'bg-slate-200'} relative`}>
+              <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform ${filters.is_furnished ? 'translate-x-4' : 'translate-x-0.5'}`} />
+            </div>
+          </button>
+        </FilterSection>
 
-      {/* ── Listing Tier ────────────────────────────────────────────── */}
-      <FilterSection title="Listing Type" defaultOpen={!compact} compact={compact}>
-        <div className="flex gap-2">
-          <button
-            id={`${uid}-tier-free`}
-            type="button"
-            onClick={() => updateFilters({ tier: isFree ? undefined : 'free' })}
-            className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-all ${
-              isFree ? 'border-slate-700 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Free Listings
-          </button>
-          <button
-            id={`${uid}-tier-premium`}
-            type="button"
-            onClick={() => updateFilters({ tier: isPremium ? undefined : 'premium' })}
-            className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-all ${
-              isPremium ? 'border-amber-500 bg-amber-500 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-amber-50'
-            }`}
-          >
-            ⭐ Premium Only
-          </button>
-        </div>
-      </FilterSection>
+        {/* ── Listing Tier ────────────────────────────────────────────── */}
+        <FilterSection title="Listing Type" defaultOpen={!compact} compact={compact}>
+          <div className="flex gap-2">
+            <button
+              id={`${uid}-tier-free`}
+              type="button"
+              onClick={() => updateFilters({ tier: isFree ? undefined : 'free' })}
+              className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-all ${isFree ? 'border-slate-700 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+            >
+              Free Listings
+            </button>
+            <button
+              id={`${uid}-tier-premium`}
+              type="button"
+              onClick={() => updateFilters({ tier: isPremium ? undefined : 'premium' })}
+              className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-all ${isPremium ? 'border-amber-500 bg-amber-500 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-amber-50'
+                }`}
+            >
+              ⭐ Premium Only
+            </button>
+          </div>
+        </FilterSection>
       </Wrapper>
     </div>
   );

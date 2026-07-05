@@ -1,5 +1,5 @@
 import { BrokerListingEditor } from '@/src/components/broker-listing-editor';
-import { getBrokerListing } from '@kiraylink/api/public/broker';
+import { getBrokerListing } from '@Gezalink/api/public/broker';
 import { notFound } from 'next/navigation';
 
 export default async function BrokerListingEditPage({ params }: { params: Promise<{ id: string }> }) {

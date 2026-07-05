@@ -2,7 +2,7 @@
 import { err, appError } from './errors';
 
 import { createServerClient } from '@supabase/ssr';
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import type { PortalRole } from './types';
@@ -15,7 +15,7 @@ function createServiceClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {
-      cookies: { getAll: () => [], setAll: () => {} },
+      cookies: { getAll: () => [], setAll: () => { } },
     }
   );
 }

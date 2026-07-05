@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 
 export async function GET() {
   try {

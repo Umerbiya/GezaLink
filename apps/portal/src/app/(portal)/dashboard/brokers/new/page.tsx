@@ -1,9 +1,9 @@
-import { getMyProfile } from '@kiraylink/api';
-import { prisma } from '@kiraylink/database';
+import { getMyProfile } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
 import { NewBrokerForm } from '@/components/brokers/NewBrokerForm';
 import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Register Broker | KirayLink Portal' };
+export const metadata = { title: 'Register Broker | Gezalink Portal' };
 
 export default async function NewBrokerPage() {
   const { data: actor } = await getMyProfile();
@@ -15,12 +15,12 @@ export default async function NewBrokerPage() {
   // SubCity admins can only create brokers in their own subcity. We don't need to pass all subcities.
   const subCities = (actor.role === 'super_admin' || actor.role === 'city_admin')
     ? await prisma.subCity.findMany({
-        ...(actor.role === 'city_admin' && {
-           where: { city_id: (await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } }))?.assigned_city_id }
-        }),
-        orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
-        select: { id: true, name: true, city: { select: { name: true } } },
-      })
+      ...(actor.role === 'city_admin' && {
+        where: { city_id: (await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } }))?.assigned_city_id }
+      }),
+      orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
+      select: { id: true, name: true, city: { select: { name: true } } },
+    })
     : [];
 
   return (

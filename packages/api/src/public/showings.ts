@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
 
@@ -42,7 +42,7 @@ export async function requestShowing(input: RequestShowingInput): Promise<Result
     const config = await prisma.systemConfiguration.findUnique({
       where: { id: 'GLOBAL_SETTINGS' }
     });
-    
+
     // Check threshold for Lead requirement
     let leadId = null;
     const threshold = config?.anti_leakage_threshold_etb ? Number(config.anti_leakage_threshold_etb) : 20000;
@@ -162,7 +162,7 @@ export async function getTenantShowings(): Promise<Result<any[]>> {
       include: {
         listing: { select: { title: true } },
         assigned_subcity_admin: {
-          select: { 
+          select: {
             subcity_phone_number: true,
             profile: { select: { phone_number: true } }
           }

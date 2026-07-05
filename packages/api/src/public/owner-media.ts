@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { getSupabaseAdmin } from '../supabase-admin';
 import { isAllowedImageMimeType } from '../sanitize';
@@ -174,7 +174,7 @@ export async function getOwnerListingMedia(listingId: string): Promise<Result<an
       const { data } = await getSupabaseAdmin().storage
         .from(BUCKET_NAME)
         .createSignedUrl(m.watermarked_url || m.storage_url, 3600);
-      
+
       return {
         ...m,
         preview_url: data?.signedUrl || null,

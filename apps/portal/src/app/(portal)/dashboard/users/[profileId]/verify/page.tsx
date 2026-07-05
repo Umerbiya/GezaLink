@@ -1,4 +1,4 @@
-import { getMyProfile, getUserDetail, getIdentityVerifications } from '@kiraylink/api';
+import { getMyProfile, getUserDetail, getIdentityVerifications } from '@Gezalink/api';
 import { notFound, redirect } from 'next/navigation';
 import { IdentityVerificationQueue } from '@/components/users/IdentityVerificationQueue';
 import Link from 'next/link';
@@ -10,7 +10,7 @@ interface PageProps {
 }
 
 export async function generateMetadata({ params }: PageProps) {
-  return { title: `Identity Verification | KirayLink Portal` };
+  return { title: `Identity Verification | Gezalink Portal` };
 }
 
 export default async function VerifyIdentityPage({ params }: PageProps) {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { processFomoCloseoutCron } from '@kiraylink/api/cron/fomo-closeout';
-import { prisma } from '@kiraylink/database';
+import { processFomoCloseoutCron } from '@Gezalink/api/cron/fomo-closeout';
+import { prisma } from '@Gezalink/database';
 import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/fomo-closeout

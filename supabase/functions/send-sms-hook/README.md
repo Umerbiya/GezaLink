@@ -1,6 +1,6 @@
 # Auth OTP delivery setup (B1)
 
-Enables real phone + email OTP for KirayLink (project.md §2.6.6). The client
+Enables real phone + email OTP for Gezalink (project.md §2.6.6). The client
 (`marketplace-app`) already handles both channels and native code autofill; what
 remains is **Supabase configuration**, which must be done in the dashboard.
 
@@ -54,7 +54,7 @@ Current state (as probed 2026-07-02):
 ## 2. Email OTP (code, not magic link)
 
 - Auth → Email Templates → **Magic Link**: ensure the body includes the **`{{ .Token }}`**
-  variable (a 6-digit code), e.g. *"Your KirayLink code is `{{ .Token }}`"*. Without it,
+  variable (a 6-digit code), e.g. *"Your Gezalink code is `{{ .Token }}`"*. Without it,
   `verifyOtp({ type: 'email' })` (which the app uses) has no code to verify.
 - Keep **Confirm email** on (`mailer_autoconfirm = false`).
 
@@ -92,7 +92,7 @@ GoTrue's timeout.
 ## Notes / hardening
 
 - Rate limits: keep Supabase's per-hour OTP limits; the lead form has its own limit (A3/§6.2).
-- Consider a dedicated alphanumeric sender ID ("KirayLink") once registered with the gateway.
+- Consider a dedicated alphanumeric sender ID ("Gezalink") once registered with the gateway.
 
 ## Tests
 

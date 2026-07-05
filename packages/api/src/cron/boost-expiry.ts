@@ -1,4 +1,4 @@
-import prisma from '@kiraylink/database/client';
+import prisma from '@Gezalink/database/client';
 import { revalidatePublicCache } from '../cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from '../cache-tags';
 

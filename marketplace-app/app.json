@@ -1,22 +1,24 @@
 {
   "expo": {
-    "name": "KirayLink",
+    "name": "Gezalink",
     "slug": "marketplace-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "kiraylink",
+    "scheme": "Gezalink",
     "userInterfaceStyle": "automatic",
     "runtimeVersion": {
       "policy": "appVersion"
     },
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.kiraylink.app",
-      "associatedDomains": ["applinks:kiraylink.com"]
+      "bundleIdentifier": "com.Gezalink.app",
+      "associatedDomains": [
+        "applinks:Gezalink.com"
+      ]
     },
     "android": {
-      "package": "com.kiraylink.app",
+      "package": "com.Gezalink.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -28,8 +30,16 @@
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "kiraylink.com" }],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "data": [
+            {
+              "scheme": "https",
+              "host": "Gezalink.com"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },

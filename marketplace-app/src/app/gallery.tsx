@@ -53,7 +53,7 @@ export default function ComponentGallery() {
         {/* Header */}
         <View className="px-5 pb-1 pt-4">
           <Caption className="uppercase tracking-[3px] text-brand-primary">
-            KirayLink · Design System
+            Gezalink · Design System
           </Caption>
           <Heading level="h1" className="mt-1">
             Component Gallery
@@ -88,10 +88,10 @@ export default function ComponentGallery() {
             <Button
               label="Primary Action"
               leftIcon={<Search size={17} color={colors.white} strokeWidth={2.4} />}
-              onPress={() => {}}
+              onPress={() => { }}
             />
-            <Button label="Secondary Action" variant="secondary" onPress={() => {}} />
-            <Button label="Ghost Action" variant="ghost" onPress={() => {}} />
+            <Button label="Secondary Action" variant="secondary" onPress={() => { }} />
+            <Button label="Ghost Action" variant="ghost" onPress={() => { }} />
             <View className="flex-row gap-3">
               <Button
                 label={loading ? 'Loading…' : 'Tap to Load'}
@@ -131,7 +131,7 @@ export default function ComponentGallery() {
         <Section title="Property Cards" bleed>
           <View className="gap-5 px-5">
             {sampleProperties.map((property) => (
-              <PropertyCard key={property.id} property={property} onPress={() => {}} />
+              <PropertyCard key={property.id} property={property} onPress={() => { }} />
             ))}
           </View>
         </Section>

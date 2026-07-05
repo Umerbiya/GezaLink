@@ -1,5 +1,5 @@
-import { getOwnerListing } from '@kiraylink/api/public/owner-listings';
-import { getBoostStatus } from '@kiraylink/api/public/owner-lifecycle';
+import { getOwnerListing } from '@Gezalink/api/public/owner-listings';
+import { getBoostStatus } from '@Gezalink/api/public/owner-lifecycle';
 import { BoostRequestForm } from '@/src/components/owner/boost-request-form';
 import { notFound, redirect } from 'next/navigation';
 import { ChevronLeft, Zap, Star, Clock } from 'lucide-react';
@@ -93,7 +93,7 @@ export default async function BoostPage({ params }: { params: Promise<{ id: stri
           <Zap size={32} className="text-slate-300 mx-auto mb-3" />
           <h3 className="font-bold text-slate-700">Boost not available</h3>
           <p className="text-sm text-slate-500 mt-1">
-            You can only boost a listing that is currently <strong>Active</strong>. 
+            You can only boost a listing that is currently <strong>Active</strong>.
             Your listing status is: <span className="font-semibold capitalize">{listing.status.replace(/_/g, ' ')}</span>.
           </p>
         </div>

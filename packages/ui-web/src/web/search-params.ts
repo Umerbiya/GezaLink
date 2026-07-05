@@ -9,7 +9,7 @@ import type {
   SearchPurpose,
   SearchSort,
   SearchTier,
-} from '@kiraylink/api/public/search';
+} from '@Gezalink/api/public/search';
 
 // ============================================================================
 // URL KEY MAP
@@ -80,13 +80,13 @@ export function parseSearchParams(sp: URLSearchParams): SearchFilters {
   const maxA = sp.get(PARAM.max_area);
   if (maxA) { const n = parseInt(maxA, 10); if (!isNaN(n)) filters.max_area = n; }
 
-  if (sp.get(PARAM.has_parking) === '1')        filters.has_parking = true;
-  if (sp.get(PARAM.has_generator) === '1')      filters.has_generator = true;
-  if (sp.get(PARAM.has_water_tank) === '1')     filters.has_water_tank = true;
-  if (sp.get(PARAM.has_elevator) === '1')       filters.has_elevator = true;
+  if (sp.get(PARAM.has_parking) === '1') filters.has_parking = true;
+  if (sp.get(PARAM.has_generator) === '1') filters.has_generator = true;
+  if (sp.get(PARAM.has_water_tank) === '1') filters.has_water_tank = true;
+  if (sp.get(PARAM.has_elevator) === '1') filters.has_elevator = true;
   if (sp.get(PARAM.has_security_guard) === '1') filters.has_security_guard = true;
-  if (sp.get(PARAM.has_balcony_terrace) === '1')filters.has_balcony_terrace = true;
-  if (sp.get(PARAM.is_furnished) === '1')       filters.is_furnished = true;
+  if (sp.get(PARAM.has_balcony_terrace) === '1') filters.has_balcony_terrace = true;
+  if (sp.get(PARAM.is_furnished) === '1') filters.is_furnished = true;
 
   const tier = sp.get(PARAM.tier);
   if (tier === 'free' || tier === 'premium' || tier === 'all') {
@@ -108,28 +108,28 @@ export function parseSearchParams(sp: URLSearchParams): SearchFilters {
 export function filtersToParams(filters: SearchFilters, cursor?: string): URLSearchParams {
   const p = new URLSearchParams();
 
-  if (filters.q)                    p.set(PARAM.q, filters.q);
-  if (filters.purpose)              p.set(PARAM.purpose, filters.purpose);
+  if (filters.q) p.set(PARAM.q, filters.q);
+  if (filters.purpose) p.set(PARAM.purpose, filters.purpose);
   if (filters.property_type?.length) {
     filters.property_type.forEach((t: string) => p.append(PARAM.property_type, t));
   }
-  if (filters.sub_city_id)          p.set(PARAM.sub_city_id, filters.sub_city_id);
+  if (filters.sub_city_id) p.set(PARAM.sub_city_id, filters.sub_city_id);
   if (filters.min_price !== undefined) p.set(PARAM.min_price, String(filters.min_price));
   if (filters.max_price !== undefined) p.set(PARAM.max_price, String(filters.max_price));
-  if (filters.bedrooms !== undefined)  p.set(PARAM.bedrooms, String(filters.bedrooms));
+  if (filters.bedrooms !== undefined) p.set(PARAM.bedrooms, String(filters.bedrooms));
   if (filters.bathrooms !== undefined) p.set(PARAM.bathrooms, String(filters.bathrooms));
-  if (filters.min_area !== undefined)  p.set(PARAM.min_area, String(filters.min_area));
-  if (filters.max_area !== undefined)  p.set(PARAM.max_area, String(filters.max_area));
-  if (filters.has_parking)           p.set(PARAM.has_parking, '1');
-  if (filters.has_generator)         p.set(PARAM.has_generator, '1');
-  if (filters.has_water_tank)        p.set(PARAM.has_water_tank, '1');
-  if (filters.has_elevator)          p.set(PARAM.has_elevator, '1');
-  if (filters.has_security_guard)    p.set(PARAM.has_security_guard, '1');
-  if (filters.has_balcony_terrace)   p.set(PARAM.has_balcony_terrace, '1');
-  if (filters.is_furnished)          p.set(PARAM.is_furnished, '1');
+  if (filters.min_area !== undefined) p.set(PARAM.min_area, String(filters.min_area));
+  if (filters.max_area !== undefined) p.set(PARAM.max_area, String(filters.max_area));
+  if (filters.has_parking) p.set(PARAM.has_parking, '1');
+  if (filters.has_generator) p.set(PARAM.has_generator, '1');
+  if (filters.has_water_tank) p.set(PARAM.has_water_tank, '1');
+  if (filters.has_elevator) p.set(PARAM.has_elevator, '1');
+  if (filters.has_security_guard) p.set(PARAM.has_security_guard, '1');
+  if (filters.has_balcony_terrace) p.set(PARAM.has_balcony_terrace, '1');
+  if (filters.is_furnished) p.set(PARAM.is_furnished, '1');
   if (filters.tier && filters.tier !== 'all') p.set(PARAM.tier, filters.tier);
   if (filters.sort && filters.sort !== 'newest') p.set(PARAM.sort, filters.sort);
-  if (cursor)                        p.set(PARAM.cursor, cursor);
+  if (cursor) p.set(PARAM.cursor, cursor);
 
   return p;
 }
@@ -140,12 +140,12 @@ export function filtersToParams(filters: SearchFilters, cursor?: string): URLSea
 
 export function countActiveFilters(f: SearchFilters): number {
   let count = 0;
-  if (f.q)                   count++;
-  if (f.purpose)             count++;
+  if (f.q) count++;
+  if (f.purpose) count++;
   if (f.property_type?.length) count += f.property_type.length;
-  if (f.sub_city_id)         count++;
+  if (f.sub_city_id) count++;
   if (f.min_price !== undefined || f.max_price !== undefined) count++;
-  if (f.bedrooms !== undefined)  count++;
+  if (f.bedrooms !== undefined) count++;
   if (f.bathrooms !== undefined) count++;
   if (f.min_area !== undefined || f.max_area !== undefined) count++;
   const amenities = [
@@ -153,7 +153,7 @@ export function countActiveFilters(f: SearchFilters): number {
     f.has_elevator, f.has_security_guard, f.has_balcony_terrace,
   ].filter(Boolean).length;
   count += amenities;
-  if (f.is_furnished)        count++;
+  if (f.is_furnished) count++;
   if (f.tier && f.tier !== 'all') count++;
   return count;
 }

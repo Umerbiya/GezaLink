@@ -24,7 +24,7 @@ export function TopBar() {
 
   const title = Object.entries(PAGE_TITLES).find(([key]) =>
     pathname === key || pathname.startsWith(key + '/')
-  )?.[1] ?? 'KirayLink Portal';
+  )?.[1] ?? 'Gezalink Portal';
 
   return (
     <header className="h-16 shrink-0 bg-gray-800 border-b border-gray-700 flex items-center px-6">

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { getMyProfile, getDashboardMetrics } from '@kiraylink/api';
+import { getMyProfile, getDashboardMetrics } from '@Gezalink/api';
 import { Building2, Users, FileText, CreditCard, ShieldAlert, BadgeAlert, History, Activity } from 'lucide-react';
 
 export default async function DashboardOverview() {

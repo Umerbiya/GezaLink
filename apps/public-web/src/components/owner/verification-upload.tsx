@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { generateOwnershipUploadUrl, submitOwnershipDocument } from '@kiraylink/api/public/owner-verification';
+import { generateOwnershipUploadUrl, submitOwnershipDocument } from '@Gezalink/api/public/owner-verification';
 import { useRouter } from 'next/navigation';
 import { FileText, Loader2, UploadCloud, AlertCircle } from 'lucide-react';
 
@@ -82,7 +82,7 @@ export function VerificationUpload({ listingId }: { listingId: string }) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
       <h3 className="text-lg font-bold text-slate-900 mb-4">Upload Ownership Proof</h3>
-      
+
       {error && (
         <div className="mb-6 flex items-start gap-3 rounded-lg bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
           <AlertCircle className="h-5 w-5 text-rose-600 mt-0.5 shrink-0" />
@@ -93,7 +93,7 @@ export function VerificationUpload({ listingId }: { listingId: string }) {
       <form onSubmit={handleUpload} className="space-y-6">
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Document Type</label>
-          <select 
+          <select
             className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"
             value={documentType}
             onChange={e => setDocumentType(e.target.value)}
@@ -123,7 +123,7 @@ export function VerificationUpload({ listingId }: { listingId: string }) {
                 <p className="pl-1">or drag and drop</p>
               </div>
               <p className="text-xs leading-5 text-slate-500 mt-1">JPEG, PNG, or PDF up to 10MB</p>
-              
+
               {file && (
                 <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-sm font-medium text-indigo-700">
                   <span className="truncate max-w-[200px]">{file.name}</span>

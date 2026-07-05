@@ -154,7 +154,7 @@ export default function LoginPage() {
               <polyline points="9,22 9,12 15,12 15,22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
-          <span className="text-sm font-semibold text-slate-200">KirayLink Portal</span>
+          <span className="text-sm font-semibold text-slate-200">Gezalink Portal</span>
         </div>
 
         <h2 className="text-2xl font-bold text-slate-100 tracking-tight">Welcome back</h2>
@@ -295,7 +295,7 @@ export default function LoginPage() {
 
       {/* ── Footer ── */}
       <p className="mt-6 text-center text-xs text-slate-600">
-        Access is restricted to authorised KirayLink personnel only.
+        Access is restricted to authorised Gezalink personnel only.
       </p>
     </div>
   );

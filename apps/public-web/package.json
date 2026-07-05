@@ -1,5 +1,5 @@
 {
-  "name": "@kiraylink/public-web",
+  "name": "@Gezalink/public-web",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -16,10 +16,10 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",
-    "@kiraylink/api": "workspace:*",
-    "@kiraylink/core-sdk": "workspace:*",
-    "@kiraylink/database": "workspace:*",
-    "@kiraylink/ui-web": "workspace:*",
+    "@Gezalink/api": "workspace:*",
+    "@Gezalink/core-sdk": "workspace:*",
+    "@Gezalink/database": "workspace:*",
+    "@Gezalink/ui-web": "workspace:*",
     "@prisma/client": "^7.8.0",
     "@radix-ui/react-slot": "^1.1.0",
     "@react-pdf/renderer": "^4.5.1",

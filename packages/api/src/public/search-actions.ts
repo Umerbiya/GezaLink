@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { revalidatePath } from 'next/cache';
 

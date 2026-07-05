@@ -1,4 +1,4 @@
-import { getShowingDetail } from '@kiraylink/api';
+import { getShowingDetail } from '@Gezalink/api';
 import { notFound } from 'next/navigation';
 import { ShowingDetail } from '@/components/showings/ShowingDetail';
 
@@ -7,7 +7,7 @@ interface PageProps {
 }
 
 export async function generateMetadata({ params }: PageProps) {
-  return { title: `Showing Detail | KirayLink Portal` };
+  return { title: `Showing Detail | Gezalink Portal` };
 }
 
 export default async function ShowingDetailPage({ params }: PageProps) {

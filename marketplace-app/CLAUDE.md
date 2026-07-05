@@ -2,7 +2,7 @@
 
 # Marketplace App — Project Brain
 
-Mobile (Expo Router + React Native + NativeWind) client for the **KirayLink** Ethiopian
+Mobile (Expo Router + React Native + NativeWind) client for the **Gezalink** Ethiopian
 property rental/sales platform. This app consumes the same backend as the existing web
 monorepo (`portal` + `public-web`). Keep these business rules in mind across **every** phase.
 
@@ -48,7 +48,7 @@ roles carry a 1:1 extension table with geography scoping:
 | tenant         | `Profile`  | —                       | self         |
 
 Never query the DB directly from the app — all data access goes through the backend
-Server Actions layer (`@kiraylink/api`), returning `{ data, error }`.
+Server Actions layer (`@Gezalink/api`), returning `{ data, error }`.
 
 ## Anti-Leakage Lead Capture Protocol
 

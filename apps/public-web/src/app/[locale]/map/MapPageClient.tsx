@@ -3,18 +3,18 @@
 import { useState, useEffect, useTransition, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { Drawer } from 'vaul';
-import { useSearchFilters } from '@kiraylink/ui-web/web/useSearchFilters';
+import { useSearchFilters } from '@Gezalink/ui-web/web/useSearchFilters';
 import { FilterForm, MobileFilterSheet, CompactFilterSidebar } from '@/src/components/search/FilterPanel';
 import { fetchMapPins } from './actions';
-import type { MapPin, LatLng } from '@kiraylink/api/public/map';
+import type { MapPin, LatLng } from '@Gezalink/api/public/map';
 import { MapPin as MapPinIcon, List as ListIcon, Filter, X } from 'lucide-react';
 import Link from 'next/link';
-import { searchListings } from '@kiraylink/api/public/search';
+import { searchListings } from '@Gezalink/api/public/search';
 import Image from 'next/image';
-import { getPublicImageUrl } from '@kiraylink/api/public/images';
+import { getPublicImageUrl } from '@Gezalink/api/public/images';
 import { useLocale } from 'next-intl';
 
-const ListingMap = dynamic(() => import('@kiraylink/ui-web/web/ListingMap'), {
+const ListingMap = dynamic(() => import('@Gezalink/ui-web/web/ListingMap'), {
   ssr: false,
   loading: () => (
     <div className="relative flex h-full w-full items-center justify-center bg-slate-100 overflow-hidden">

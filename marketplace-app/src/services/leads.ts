@@ -87,7 +87,7 @@ export async function submitLead(
   const routedToSubcity = result?.routed_to === 'subcity';
 
   const reveal: RevealedContact = {
-    agentName: routedToSubcity ? 'KirayLink SubCity Office' : (agent?.name ?? 'Listing Agent'),
+    agentName: routedToSubcity ? 'Gezalink SubCity Office' : (agent?.name ?? 'Listing Agent'),
     phone: routingPhone ?? agent?.phone,
     whatsappUrl: whatsappUrlFromPhone(routingPhone) ?? localReveal(agent).whatsappUrl,
     telegramUrl: routedToSubcity

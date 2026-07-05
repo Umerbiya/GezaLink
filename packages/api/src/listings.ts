@@ -1,10 +1,10 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
-import { Prisma } from '@kiraylink/database';
+import { Prisma } from '@Gezalink/database';
 import { storageObjectExists } from './storage';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
@@ -210,9 +210,9 @@ export async function getListing(listingId: string) {
         lng: listing.lng?.toString() ?? null,
         property_metadata: listing.property_metadata
           ? {
-              ...listing.property_metadata,
-              area_sqm: listing.property_metadata.area_sqm?.toString() ?? null,
-            }
+            ...listing.property_metadata,
+            area_sqm: listing.property_metadata.area_sqm?.toString() ?? null,
+          }
           : null,
       },
       error: null,
@@ -344,6 +344,10 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           ...(input.property_type && { property_type: input.property_type as any }),
           ...(input.purpose && { purpose: input.purpose as any }),
           ...(input.sub_city_id && { sub_city_id: input.sub_city_id }),
+          // Broker reassignment (admins only — a local_broker owns their own listings).
+          ...(actor.role !== 'local_broker' && input.local_broker_id !== undefined && {
+            local_broker_id: input.local_broker_id || null,
+          }),
           ...(input.lat && { lat: new Prisma.Decimal(input.lat) }),
           ...(input.lng && { lng: new Prisma.Decimal(input.lng) }),
         },
@@ -351,41 +355,41 @@ export async function updateListing(listingId: string, input: Partial<CreateList
 
       // Always upsert property_metadata — create if missing, update if present
       await tx.propertyMetadata.upsert({
-          where: { id: listingId },
-          create: {
-            id: listingId,
-            karta_id: input.karta_id,
-            woreda: input.woreda,
-            bedrooms: input.bedrooms ?? 0,
-            bathrooms: input.bathrooms ?? 0,
+        where: { id: listingId },
+        create: {
+          id: listingId,
+          karta_id: input.karta_id,
+          woreda: input.woreda,
+          bedrooms: input.bedrooms ?? 0,
+          bathrooms: input.bathrooms ?? 0,
+          area_sqm: input.area_sqm ? new Prisma.Decimal(input.area_sqm) : null,
+          floor_count: input.floor_count ?? 0,
+          is_furnished: input.is_furnished ?? false,
+          has_parking: input.has_parking ?? false,
+          has_generator: input.has_generator ?? false,
+          has_water_tank: input.has_water_tank ?? false,
+          has_elevator: input.has_elevator ?? false,
+          has_security_guard: input.has_security_guard ?? false,
+          has_balcony_terrace: input.has_balcony_terrace ?? false,
+        },
+        update: {
+          ...(input.karta_id !== undefined && { karta_id: input.karta_id }),
+          ...(input.woreda !== undefined && { woreda: input.woreda }),
+          ...(input.bedrooms !== undefined && { bedrooms: input.bedrooms }),
+          ...(input.bathrooms !== undefined && { bathrooms: input.bathrooms }),
+          ...(input.area_sqm !== undefined && {
             area_sqm: input.area_sqm ? new Prisma.Decimal(input.area_sqm) : null,
-            floor_count: input.floor_count ?? 0,
-            is_furnished: input.is_furnished ?? false,
-            has_parking: input.has_parking ?? false,
-            has_generator: input.has_generator ?? false,
-            has_water_tank: input.has_water_tank ?? false,
-            has_elevator: input.has_elevator ?? false,
-            has_security_guard: input.has_security_guard ?? false,
-            has_balcony_terrace: input.has_balcony_terrace ?? false,
-          },
-          update: {
-            ...(input.karta_id !== undefined && { karta_id: input.karta_id }),
-            ...(input.woreda !== undefined && { woreda: input.woreda }),
-            ...(input.bedrooms !== undefined && { bedrooms: input.bedrooms }),
-            ...(input.bathrooms !== undefined && { bathrooms: input.bathrooms }),
-            ...(input.area_sqm !== undefined && {
-              area_sqm: input.area_sqm ? new Prisma.Decimal(input.area_sqm) : null,
-            }),
-            ...(input.floor_count !== undefined && { floor_count: input.floor_count }),
-            ...(input.is_furnished !== undefined && { is_furnished: input.is_furnished }),
-            ...(input.has_parking !== undefined && { has_parking: input.has_parking }),
-            ...(input.has_generator !== undefined && { has_generator: input.has_generator }),
-            ...(input.has_water_tank !== undefined && { has_water_tank: input.has_water_tank }),
-            ...(input.has_elevator !== undefined && { has_elevator: input.has_elevator }),
-            ...(input.has_security_guard !== undefined && { has_security_guard: input.has_security_guard }),
-            ...(input.has_balcony_terrace !== undefined && { has_balcony_terrace: input.has_balcony_terrace }),
-          },
-        });
+          }),
+          ...(input.floor_count !== undefined && { floor_count: input.floor_count }),
+          ...(input.is_furnished !== undefined && { is_furnished: input.is_furnished }),
+          ...(input.has_parking !== undefined && { has_parking: input.has_parking }),
+          ...(input.has_generator !== undefined && { has_generator: input.has_generator }),
+          ...(input.has_water_tank !== undefined && { has_water_tank: input.has_water_tank }),
+          ...(input.has_elevator !== undefined && { has_elevator: input.has_elevator }),
+          ...(input.has_security_guard !== undefined && { has_security_guard: input.has_security_guard }),
+          ...(input.has_balcony_terrace !== undefined && { has_balcony_terrace: input.has_balcony_terrace }),
+        },
+      });
 
       if (input.ownership_document_url) {
         const existingDoc = await tx.ownershipVerification.findFirst({ where: { listing_id: listingId } });
@@ -455,7 +459,7 @@ export async function submitListingForReview(listingId: string) {
     await prisma.$transaction(async (tx) => {
       await tx.listing.update({
         where: { id: listingId },
-        data: { 
+        data: {
           status: finalStatus as any,
           ...(finalStatus === 'active' && {
             is_public: true,
@@ -670,7 +674,7 @@ export async function rejectListing(listingId: string, reason: string) {
 export async function renewListing(listingId: string) {
   try {
     const actor = await ensureListingActor();
-    
+
     await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({ where: { id: listingId } });
       if (!existing || existing.status !== 'active') throw new Error('Only active listings can be renewed');
@@ -800,7 +804,7 @@ export async function boostListing(listingId: string) {
 export async function closeListing(listingId: string) {
   try {
     const actor = await ensureListingActor();
-    
+
     await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({ where: { id: listingId } });
       if (!existing) throw new Error('Listing not found');
@@ -828,6 +832,70 @@ export async function closeListing(listingId: string) {
 
     revalidatePath('/dashboard/listings');
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — closed leaves public view
+    return { data: { id: listingId }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Delete (soft) — the "D" in CRUD.
+// ---------------------------------------------------------------------------
+//
+// Listings are never hard-deleted: transactions, leads, showings and audit rows
+// reference them, and `listListings` already scopes on `deleted_at: null`. We
+// stamp `deleted_at` so the row leaves every listing view while its history and
+// foreign-key relationships stay intact.
+export async function deleteListing(listingId: string) {
+  try {
+    const actor = await ensureListingActor();
+
+    const existing = await prisma.listing.findUnique({
+      where: { id: listingId },
+      select: { id: true, owner_id: true, status: true, is_public: true, deleted_at: true },
+    });
+    if (!existing || existing.deleted_at) {
+      return { data: null, error: appError('NOT_FOUND', 'Listing not found.') };
+    }
+
+    // Ownership: only the creator or a city/super admin can delete.
+    if (existing.owner_id !== actor.id && !['super_admin', 'city_admin'].includes(actor.role)) {
+      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized to delete this listing.') };
+    }
+
+    // A live public listing must be closed first, so it isn't yanked out from
+    // under seekers with active interest.
+    if (existing.status === 'active' || existing.status === 'pending_verification') {
+      return {
+        data: null,
+        error: appError('VALIDATION_ERROR', 'Close or reject this listing before deleting it.'),
+      };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.listing.update({
+        where: { id: listingId },
+        data: { deleted_at: new Date(), is_public: false },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: 'listing_edit',
+          entity_type: 'listing',
+          entity_id: listingId,
+          actor_id: actor.id,
+          old_value: { status: existing.status } as Prisma.InputJsonValue,
+          new_value: { deleted_at: new Date().toISOString() } as Prisma.InputJsonValue,
+          note: 'Listing soft-deleted',
+        },
+      });
+    });
+
+    revalidatePath('/dashboard/listings');
+    if (existing.is_public) {
+      await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — removed from public view
+    }
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

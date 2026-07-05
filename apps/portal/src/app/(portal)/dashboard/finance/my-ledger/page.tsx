@@ -1,8 +1,8 @@
-import { getMyLedger } from '@kiraylink/api';
+import { getMyLedger } from '@Gezalink/api';
 import { notFound } from 'next/navigation';
 import { MyLedger } from '@/components/finance/MyLedger';
 
-export const metadata = { title: 'My Ledger | KirayLink Portal' };
+export const metadata = { title: 'My Ledger | Gezalink Portal' };
 
 export default async function MyLedgerPage() {
   const { data: entries, error } = await getMyLedger();

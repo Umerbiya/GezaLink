@@ -1,21 +1,22 @@
 {
-  "name": "kiraylink",
+  "name": "Gezalink",
   "version": "1.0.0",
   "private": true,
   "packageManager": "pnpm@9.15.9",
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "dev:portal": "turbo run dev --filter=@kiraylink/portal",
-    "dev:public-web": "turbo run dev --filter=@kiraylink/public-web",
+    "dev:portal": "turbo run dev --filter=@Gezalink/portal",
+    "dev:public-web": "turbo run dev --filter=@Gezalink/public-web",
     "lint": "turbo run lint",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "postinstall": "turbo run db:generate",
     "db:generate": "turbo run db:generate",
-    "db:migrate": "pnpm --filter @kiraylink/database db:migrate",
-    "db:seed": "pnpm --filter @kiraylink/database db:seed",
-    "db:studio": "pnpm --filter @kiraylink/database db:studio",
+    "db:migrate": "pnpm --filter @Gezalink/database db:migrate",
+    "db:seed": "pnpm --filter @Gezalink/database db:seed",
+    "db:studio": "pnpm --filter @Gezalink/database db:studio",
+    "setup:storage": "cd apps/portal && set -a && . ./.env && set +a && npx tsx ../../scripts/setup-storage-bucket.ts",
     "clean": "turbo run clean && rm -rf node_modules .turbo"
   },
   "engines": {

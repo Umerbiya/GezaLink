@@ -2,7 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "target": "ES2017",
-    "lib": ["dom", "dom.iterable", "esnext"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
     "noEmit": true,
     "jsx": "react-jsx",
     "plugins": [
@@ -11,13 +15,27 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"],
-      "@kiraylink/core-sdk": ["../../packages/core-sdk/src"],
-      "@kiraylink/core-sdk/*": ["../../packages/core-sdk/src/*"],
-      "@kiraylink/database": ["../../packages/database/src"],
-      "@kiraylink/database/*": ["../../packages/database/src/*"],
-      "@kiraylink/ui-web": ["../../packages/ui-web/src"],
-      "@kiraylink/ui-web/*": ["../../packages/ui-web/src/*"]
+      "@/*": [
+        "./*"
+      ],
+      "@Gezalink/core-sdk": [
+        "../../packages/core-sdk/src"
+      ],
+      "@Gezalink/core-sdk/*": [
+        "../../packages/core-sdk/src/*"
+      ],
+      "@Gezalink/database": [
+        "../../packages/database/src"
+      ],
+      "@Gezalink/database/*": [
+        "../../packages/database/src/*"
+      ],
+      "@Gezalink/ui-web": [
+        "../../packages/ui-web/src"
+      ],
+      "@Gezalink/ui-web/*": [
+        "../../packages/ui-web/src/*"
+      ]
     }
   },
   "include": [
@@ -32,5 +50,7 @@
     "../../packages/ui-web/src/**/*.ts",
     "../../packages/ui-web/src/**/*.tsx"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules"
+  ]
 }

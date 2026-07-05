@@ -1,8 +1,8 @@
-import { listListings, getMyProfile } from '@kiraylink/api';
-import { prisma } from '@kiraylink/database';
+import { listListings, getMyProfile } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
 import { ListingsTable } from '@/components/listings/ListingsTable';
 
-export const metadata = { title: 'Listings | KirayLink Portal' };
+export const metadata = { title: 'Listings | Gezalink Portal' };
 
 interface PageProps {
   searchParams: {
@@ -34,7 +34,7 @@ export default async function ListingsPage({ searchParams }: PageProps) {
   ]);
 
   if (error || !listings || !actor) {
-    return <div className="p-6 text-red-400">Failed to load listings: {error as any}</div>;
+    return <div className="p-6 text-red-400">Failed to load listings: {error?.message ?? 'Unknown error'}</div>;
   }
 
   return (

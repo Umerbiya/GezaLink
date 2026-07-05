@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { processLeaseRenewalCron } from '@kiraylink/api/cron/lease-renewal';
-import { prisma } from '@kiraylink/database';
+import { processLeaseRenewalCron } from '@Gezalink/api/cron/lease-renewal';
+import { prisma } from '@Gezalink/database';
 import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/lease-renewal

@@ -1,7 +1,7 @@
 /**
- * @kiraylink/core-sdk
+ * @Gezalink/core-sdk
  *
- * Shared internal TypeScript library for the KirayLink monorepo.
+ * Shared internal TypeScript library for the Gezalink monorepo.
  * Contains backend validation rules, API type definitions,
  * cryptographic utilities, and payload sanitizers.
  *

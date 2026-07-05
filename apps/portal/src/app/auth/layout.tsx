@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'KirayLink Portal — Authentication',
-  description: 'Secure sign-in to the KirayLink management portal',
+  title: 'Gezalink Portal — Authentication',
+  description: 'Secure sign-in to the Gezalink management portal',
 };
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -69,7 +69,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
                 WebkitTextFillColor: 'transparent',
               }}
             >
-              KirayLink
+              Gezalink
             </span>
             <span className="text-xs font-medium text-slate-500 ml-1 mt-0.5">Portal</span>
           </div>
@@ -104,7 +104,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             </h1>
 
             <p className="text-slate-400 text-sm leading-relaxed max-w-xs">
-              Full-stack administration for listings, leases, brokers, and compliance — built for KirayLink operations teams.
+              Full-stack administration for listings, leases, brokers, and compliance — built for Gezalink operations teams.
             </p>
 
             {/* Stats */}
@@ -131,7 +131,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
           {/* Footer */}
           <p className="text-xs text-slate-600 text-center">
-            © {new Date().getFullYear()} KirayLink. Restricted access — authorised personnel only.
+            © {new Date().getFullYear()} Gezalink. Restricted access — authorised personnel only.
           </p>
         </div>
 

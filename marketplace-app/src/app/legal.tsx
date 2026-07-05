@@ -40,16 +40,16 @@ export default function LegalScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 20 }}>
         <View className="rounded-field bg-brand-tint p-3">
           <Caption className="leading-[17px] text-ink-secondary">
-            This is a template covering how KirayLink handles your data and use of the platform. It
+            This is a template covering how Gezalink handles your data and use of the platform. It
             should be reviewed by legal counsel before public release.
           </Caption>
         </View>
 
         {showTerms ? (
           <>
-            <Section title="1. Using KirayLink">
+            <Section title="1. Using Gezalink">
               <Para>
-                KirayLink connects tenants with property owners, brokers, and SubCity offices in
+                Gezalink connects tenants with property owners, brokers, and SubCity offices in
                 Ethiopia. You agree to use the platform lawfully and to provide accurate information
                 when contacting agents or requesting showings.
               </Para>

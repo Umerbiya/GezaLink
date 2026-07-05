@@ -1,4 +1,4 @@
-import { getMyProfile, getListing, getOwnershipVerifications } from '@kiraylink/api';
+import { getMyProfile, getListing, getOwnershipVerifications } from '@Gezalink/api';
 import { notFound, redirect } from 'next/navigation';
 import { OwnershipVerificationQueue } from '@/components/listings/OwnershipVerificationQueue';
 import Link from 'next/link';
@@ -10,7 +10,7 @@ interface PageProps {
 }
 
 export async function generateMetadata({ params }: PageProps) {
-  return { title: `Ownership Verification | KirayLink Portal` };
+  return { title: `Ownership Verification | Gezalink Portal` };
 }
 
 export default async function VerifyOwnershipPage({ params }: PageProps) {

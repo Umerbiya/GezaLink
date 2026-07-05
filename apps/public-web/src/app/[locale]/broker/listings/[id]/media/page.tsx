@@ -1,5 +1,5 @@
-import { getBrokerListing } from '@kiraylink/api/public/broker';
-import { getOwnerListingMedia } from '@kiraylink/api/public/owner-media';
+import { getBrokerListing } from '@Gezalink/api/public/broker';
+import { getOwnerListingMedia } from '@Gezalink/api/public/owner-media';
 import { MediaManager } from '@/src/components/owner/media-manager';
 import { notFound, redirect } from 'next/navigation';
 import { ChevronLeft, Image as ImageIcon } from 'lucide-react';
@@ -7,10 +7,10 @@ import Link from 'next/link';
 
 export default async function OwnerMediaPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = await params;
-  
+
   // Verify ownership and existence
   const { data: listing, error: listingError } = await getBrokerListing(resolvedParams.id);
-  
+
   if (listingError === 'NOT_FOUND' || !listing) {
     notFound();
   }
@@ -43,7 +43,7 @@ export default async function OwnerMediaPage({ params }: { params: Promise<{ id:
       </div>
 
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-        <strong>Note:</strong> All uploaded photos will be automatically watermarked with the KirayLink logo. 
+        <strong>Note:</strong> All uploaded photos will be automatically watermarked with the Gezalink logo.
         Please ensure you own the rights to the photos. Watermarking may take a few seconds after upload.
       </div>
 

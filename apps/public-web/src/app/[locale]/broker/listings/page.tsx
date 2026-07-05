@@ -1,4 +1,4 @@
-import { getBrokerListings } from '@kiraylink/api/public/broker';
+import { getBrokerListings } from '@Gezalink/api/public/broker';
 import Link from 'next/link';
 import { Plus, Edit2, ExternalLink, Shield, Image as ImageIcon, Zap } from 'lucide-react';
 import { computeLifecycleStatus } from '@/src/lib/listing-lifecycle';
@@ -68,9 +68,8 @@ export default async function BrokerListingsPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4">
-                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          listing.listing_tier === 'tier_2_premium' ? 'bg-indigo-100 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
-                        }`}>
+                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${listing.listing_tier === 'tier_2_premium' ? 'bg-indigo-100 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
+                          }`}>
                           {listing.listing_tier === 'tier_2_premium' ? 'Premium' : 'Free'}
                         </span>
                       </td>

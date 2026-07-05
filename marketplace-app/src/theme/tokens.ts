@@ -1,4 +1,4 @@
-// Runtime design tokens — KirayLink "Quiet Luxury" system, light + dark.
+// Runtime design tokens — Gezalink "Quiet Luxury" system, light + dark.
 //
 // Single source of truth: the `*Hex` maps below. From them we derive
 //   1. `lightColors` / `darkColors` — hex palettes for code that can't use classes

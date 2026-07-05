@@ -18,22 +18,22 @@
       "@/*": [
         "./*"
       ],
-      "@kiraylink/core-sdk": [
+      "@Gezalink/core-sdk": [
         "../../packages/core-sdk/src"
       ],
-      "@kiraylink/core-sdk/*": [
+      "@Gezalink/core-sdk/*": [
         "../../packages/core-sdk/src/*"
       ],
-      "@kiraylink/database": [
+      "@Gezalink/database": [
         "../../packages/database/src"
       ],
-      "@kiraylink/database/*": [
+      "@Gezalink/database/*": [
         "../../packages/database/src/*"
       ],
-      "@kiraylink/ui-web": [
+      "@Gezalink/ui-web": [
         "../../packages/ui-web/src"
       ],
-      "@kiraylink/ui-web/*": [
+      "@Gezalink/ui-web/*": [
         "../../packages/ui-web/src/*"
       ]
     }

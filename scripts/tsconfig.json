@@ -1,10 +1,17 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "paths": {
-      "@kiraylink/database": ["../packages/database/src"]
+      "@Gezalink/database": [
+        "../packages/database/src"
+      ]
     }
   },
-  "include": ["**/*.ts", "../packages/database/src/**/*.ts"]
+  "include": [
+    "**/*.ts",
+    "../packages/database/src/**/*.ts"
+  ]
 }

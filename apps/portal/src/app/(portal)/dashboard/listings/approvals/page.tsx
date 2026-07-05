@@ -1,9 +1,9 @@
-import { listListings, getMyProfile } from '@kiraylink/api';
+import { listListings, getMyProfile } from '@Gezalink/api';
 import { redirect } from 'next/navigation';
 import { ApprovalQueuePanel } from '@/components/listings/ApprovalQueuePanel';
 import { ClipboardCheck } from 'lucide-react';
 
-export const metadata = { title: 'Listing Approvals | KirayLink Portal' };
+export const metadata = { title: 'Listing Approvals | Gezalink Portal' };
 
 export default async function ListingApprovalsPage() {
   const { data: actor } = await getMyProfile();

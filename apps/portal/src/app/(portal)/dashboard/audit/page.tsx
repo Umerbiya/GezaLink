@@ -1,7 +1,7 @@
-import { getAuditLogs } from '@kiraylink/api';
+import { getAuditLogs } from '@Gezalink/api';
 import { AuditLogTable } from '@/components/audit/AuditLogTable';
 
-export const metadata = { title: 'Audit Log | KirayLink Portal' };
+export const metadata = { title: 'Audit Log | Gezalink Portal' };
 
 export default async function AuditLogPage({ searchParams }: { searchParams: { action?: string; entity_type?: string; actor_id?: string } }) {
   const resolved = await searchParams;

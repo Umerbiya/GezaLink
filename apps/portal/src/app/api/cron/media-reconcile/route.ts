@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { runMediaReconcileCron } from '@kiraylink/api/cron/media-reconcile';
-import { prisma } from '@kiraylink/database';
+import { runMediaReconcileCron } from '@Gezalink/api/cron/media-reconcile';
+import { prisma } from '@Gezalink/database';
 import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/media-reconcile

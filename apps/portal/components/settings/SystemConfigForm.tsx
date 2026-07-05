@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { updateSystemConfig } from '@kiraylink/api';
+import { updateSystemConfig } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loader2 } from 'lucide-react';
@@ -17,7 +17,7 @@ export interface SystemConfigFormProps {
 export function SystemConfigForm({ initialConfig }: SystemConfigFormProps) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
-  
+
   const [antiLeakage, setAntiLeakage] = useState(initialConfig.anti_leakage_threshold_etb);
   const [companyCommission, setCompanyCommission] = useState(initialConfig.company_commission_percentage);
   const [boostCap, setBoostCap] = useState(String(initialConfig.boost_cap_per_subcity));
@@ -111,8 +111,8 @@ export function SystemConfigForm({ initialConfig }: SystemConfigFormProps) {
       </div>
 
       <div className="flex justify-end pt-4 border-t border-zinc-800">
-        <Button 
-          type="submit" 
+        <Button
+          type="submit"
           disabled={loading}
           className="bg-indigo-600 hover:bg-indigo-500 text-white min-w-[120px]"
         >

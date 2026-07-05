@@ -1,11 +1,11 @@
-✅ KirayLink Test Accounts — All Roles
+✅ Gezalink Test Accounts — All Roles
 Role	Email	Password
-super_admin	superadmin@kiraylink.test	KirayLink@2025
-city_admin	cityadmin@kiraylink.test	KirayLink@2025
-subcity_admin	subcityadmin@kiraylink.test	KirayLink@2025
-local_broker	broker@kiraylink.test	KirayLink@2025
-direct_owner	owner@kiraylink.test	KirayLink@2025
-tenant	tenant@kiraylink.test	KirayLink@2025
+super_admin	superadmin@Gezalink.test	Gezalink@2025
+city_admin	cityadmin@Gezalink.test	Gezalink@2025
+subcity_admin	subcityadmin@Gezalink.test	Gezalink@2025
+local_broker	broker@Gezalink.test	Gezalink@2025
+direct_owner	owner@Gezalink.test	Gezalink@2025
+tenant	tenant@Gezalink.test	Gezalink@2025
 What was done:
 3 new migrations applied to fully sync Supabase with schema.prisma:
 

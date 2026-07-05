@@ -1,5 +1,5 @@
 import 'server-only';
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getSupabaseAdmin } from '../supabase-admin';
 import { MEDIA_BUCKET, splitStoragePath } from '../storage';
 import { logger } from '../logger';
@@ -9,7 +9,7 @@ import { reportAlert } from '../observability';
 // MEDIA RECONCILIATION CRON  (§6.4 — Upload reconciliation)
 // ============================================================================
 //
-// Schedule: daily. Reconciles Supabase Storage against the DB in three passes:
+// Schedule: daily. Reconciles Supabase Storage against the DB in two passes:
 //
 //  1. BROKEN MEDIA  — `ListingMedia`/verification/legal rows whose `storage_url`
 //     has no backing object. These are silent data-loss (a listing shows no
@@ -17,22 +17,18 @@ import { reportAlert } from '../observability';
 //     auto-deleted — a missing file is an incident to investigate, not to hide.
 //
 //  2. ORPHAN OBJECTS — objects in a *media* folder with no referencing DB row
-//     (e.g. a signed upload whose `confirmMediaUpload` never ran). Deleted once
-//     older than ORPHAN_GRACE_MS so in-flight uploads are never reaped. Only
+//     (e.g. an upload whose DB write failed after the object was stored). Deleted
+//     once older than ORPHAN_GRACE_MS so in-flight uploads are never reaped. Only
 //     media folders are swept; document folders are never auto-cleaned.
 //
-//  3. WATERMARK RETRY — `ListingMedia` stuck in `pending` past
-//     WATERMARK_STUCK_MS, or in `failed`, are re-submitted to the watermark
-//     Edge Function (bounded per run). The function keys off the INSERT webhook,
-//     so a status reset alone won't re-fire it — we invoke it directly.
+// Watermarking is now applied synchronously in the upload route before the object
+// is stored, so there is no async watermark job to retry here.
 //
 // Per-item failures are non-fatal: they're counted and the batch continues.
 // The job reports counts + small samples; detailed lines go to structured logs.
 // ============================================================================
 
 const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000; // 24h — don't reap in-flight uploads
-const WATERMARK_STUCK_MS = 30 * 60 * 1000; // 30m — pending longer than this is stuck
-const WATERMARK_RETRY_LIMIT = 25; // bound re-invocations per run
 const LIST_LIMIT = 1000; // objects listed per folder
 
 export interface MediaReconcileResult {
@@ -42,7 +38,6 @@ export interface MediaReconcileResult {
   brokenDocuments: number;
   orphansDeleted: number;
   orphansSkippedInGrace: number;
-  watermarkRetried: number;
   errors: number;
   brokenSample: string[]; // up to 20 paths for quick triage
   timestamp: string;
@@ -67,7 +62,6 @@ export async function runMediaReconcileCron(): Promise<MediaReconcileResult> {
     brokenDocuments: 0,
     orphansDeleted: 0,
     orphansSkippedInGrace: 0,
-    watermarkRetried: 0,
     errors: 0,
     brokenSample: [],
     timestamp: new Date(now).toISOString(),
@@ -109,7 +103,7 @@ export async function runMediaReconcileCron(): Promise<MediaReconcileResult> {
       const present = new Map<string, { created_at?: string | null }>();
       let offset = 0;
       let listError = false;
-      for (;;) {
+      for (; ;) {
         const { data: objects, error } = await supabase
           .storage
           .from(MEDIA_BUCKET)
@@ -176,59 +170,6 @@ export async function runMediaReconcileCron(): Promise<MediaReconcileResult> {
       result.errors++;
       logger.error({ action: 'mediaReconcile.folder', folder, error_type: err?.name, message: err?.message });
     }
-  }
-
-  // ── Pass 3 — re-submit stuck/failed watermark jobs ────────────────────────
-  try {
-    const stuckCutoff = new Date(now - WATERMARK_STUCK_MS);
-    const toRetry = await prisma.listingMedia.findMany({
-      where: {
-        OR: [
-          { watermark_status: 'failed' },
-          { watermark_status: 'pending', created_at: { lte: stuckCutoff } },
-        ],
-      },
-      select: { id: true, listing_id: true, storage_url: true, uploaded_by_id: true },
-      take: WATERMARK_RETRY_LIMIT,
-      orderBy: { created_at: 'asc' },
-    });
-
-    for (const m of toRetry) {
-      try {
-        // Function ignores anything not `pending`; reset first so a `failed` row
-        // is reprocessed, then invoke with a synthetic INSERT payload.
-        await prisma.listingMedia.update({
-          where: { id: m.id },
-          data: { watermark_status: 'pending' },
-        });
-
-        const { error: invokeError } = await supabase.functions.invoke('watermark-image', {
-          body: {
-            type: 'INSERT',
-            record: {
-              id: m.id,
-              listing_id: m.listing_id,
-              storage_url: m.storage_url,
-              uploaded_by_id: m.uploaded_by_id,
-              watermark_status: 'pending',
-            },
-          },
-        });
-
-        if (invokeError) {
-          result.errors++;
-          logger.error({ action: 'mediaReconcile.watermarkInvoke', id: m.id, error: invokeError.message });
-        } else {
-          result.watermarkRetried++;
-        }
-      } catch (err: any) {
-        result.errors++;
-        logger.error({ action: 'mediaReconcile.watermarkRetry', id: m.id, message: err?.message });
-      }
-    }
-  } catch (err: any) {
-    result.errors++;
-    logger.error({ action: 'mediaReconcile.watermarkQuery', message: err?.message });
   }
 
   logger.info({ action: 'mediaReconcile', ...result, brokenSample: undefined });

@@ -1,4 +1,4 @@
-import prisma from '@kiraylink/database/client';
+import prisma from '@Gezalink/database/client';
 
 // ============================================================================
 // LEASE RENEWAL REMINDER CRON SERVICE

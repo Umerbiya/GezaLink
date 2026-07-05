@@ -20,7 +20,7 @@ begin
       nullif(new.raw_user_meta_data ->> 'full_name', ''),
       nullif(new.raw_user_meta_data ->> 'name', ''),
       nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
-      'KirayLink User'
+      'Gezalink User'
     ),
     coalesce(
       nullif(new.phone, ''),
@@ -53,7 +53,7 @@ create trigger on_auth_user_created
 insert into public.profiles (id, full_name, phone_number, role, identity_verification_status, created_at, updated_at)
 select
   u.id,
-  coalesce(nullif(u.raw_user_meta_data ->> 'full_name', ''), nullif(split_part(coalesce(u.email,''),'@',1),''), 'KirayLink User'),
+  coalesce(nullif(u.raw_user_meta_data ->> 'full_name', ''), nullif(split_part(coalesce(u.email,''),'@',1),''), 'Gezalink User'),
   coalesce(nullif(u.phone, ''), 'pending:' || u.id::text),
   'tenant',
   'unverified',

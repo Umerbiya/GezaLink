@@ -1,9 +1,9 @@
--- KirayLink mobile backend — consolidated, idempotent schema objects.
+-- Gezalink mobile backend — consolidated, idempotent schema objects.
 -- These were hand-applied to the shared Supabase DB on 2026-07-02 while building the
 -- mobile app (originals: marketplace-app/db/*.sql). Folded here so Prisma tracks them.
 --
 -- Because they are already deployed, mark this migration applied WITHOUT re-running:
---     prisma migrate resolve --applied 20260702120000_kiraylink_mobile_backend
+--     prisma migrate resolve --applied 20260702120000_Gezalink_mobile_backend
 -- (It is also safe to actually run — every statement is idempotent.)
 --
 -- Seed/demo DATA (sample listings, coords, subcity phone) is intentionally NOT here;
@@ -25,7 +25,7 @@ begin
       nullif(new.raw_user_meta_data ->> 'full_name', ''),
       nullif(new.raw_user_meta_data ->> 'name', ''),
       nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
-      'KirayLink User'
+      'Gezalink User'
     ),
     coalesce(nullif(new.phone, ''), nullif(new.raw_user_meta_data ->> 'phone', ''), 'pending:' || new.id::text),
     'tenant', 'unverified', now(), now()

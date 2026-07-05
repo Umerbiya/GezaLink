@@ -1,6 +1,6 @@
 import 'server-only';
-import { prisma } from '@kiraylink/database';
-import { Prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
+import { Prisma } from '@Gezalink/database';
 import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
 import { logger } from '../logger';
@@ -21,7 +21,7 @@ export interface PublicListingDetail {
   lat: number | null;
   lng: number | null;
   activated_at: string | null;
-  
+
   property_metadata: {
     bedrooms: number;
     bathrooms: number;
@@ -71,7 +71,7 @@ import { getServerSession } from '../auth';
 
 export async function getListingDetail(id: string, options?: { skipSession?: boolean }): Promise<PublicListingDetail | null> {
   const startTime = Date.now();
-  
+
   if (!z.string().uuid().safeParse(id).success) {
     return null;
   }
@@ -84,170 +84,170 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         user = sessionResult.data.user;
       }
 
-  const [listing, config, existingLead, existingShowing] = await Promise.all([
-    prisma.listing.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        price: true,
-        property_type: true,
-        purpose: true,
-        listing_tier: true,
-        is_boosted: true,
-        status: true,
-        is_public: true,
-        deleted_at: true,
-        lat: true,
-        lng: true,
-        activated_at: true,
-        sub_city_id: true,
-        sub_city: {
+      const [listing, config, existingLead, existingShowing] = await Promise.all([
+        prisma.listing.findUnique({
+          where: { id },
           select: {
             id: true,
-            name: true,
-            city: { select: { name: true } },
+            title: true,
+            description: true,
+            price: true,
+            property_type: true,
+            purpose: true,
+            listing_tier: true,
+            is_boosted: true,
+            status: true,
+            is_public: true,
+            deleted_at: true,
+            lat: true,
+            lng: true,
+            activated_at: true,
+            sub_city_id: true,
+            sub_city: {
+              select: {
+                id: true,
+                name: true,
+                city: { select: { name: true } },
+              }
+            },
+            property_metadata: {
+              select: {
+                bedrooms: true,
+                bathrooms: true,
+                area_sqm: true,
+                floor_count: true,
+                is_furnished: true,
+                woreda: true,
+                karta_id: true,
+                has_parking: true,
+                has_generator: true,
+                has_water_tank: true,
+                has_elevator: true,
+                has_security_guard: true,
+                has_balcony_terrace: true,
+              }
+            },
+            media: {
+              select: {
+                id: true,
+                watermarked_url: true,
+                is_primary: true,
+              },
+              orderBy: { created_at: 'asc' }
+            }
           }
-        },
-        property_metadata: {
-          select: {
-            bedrooms: true,
-            bathrooms: true,
-            area_sqm: true,
-            floor_count: true,
-            is_furnished: true,
-            woreda: true,
-            karta_id: true,
-            has_parking: true,
-            has_generator: true,
-            has_water_tank: true,
-            has_elevator: true,
-            has_security_guard: true,
-            has_balcony_terrace: true,
-          }
-        },
-        media: {
-          select: {
-            id: true,
-            watermarked_url: true,
-            is_primary: true,
+        }),
+        prisma.systemConfiguration.findUnique({
+          where: { id: 'GLOBAL_SETTINGS' },
+          select: { anti_leakage_threshold_etb: true }
+        }),
+        user ? prisma.lead.findFirst({
+          where: {
+            listing_id: id,
+            authenticated_prospect_id: user.id
           },
-          orderBy: { created_at: 'asc' }
+          select: { id: true, assigned_subcity_admin_id: true }
+        }) : Promise.resolve(null),
+        user ? prisma.showingRequest.findFirst({
+          where: {
+            listing_id: id,
+            client_id: user.id,
+            status: { in: ['requested', 'dispatched', 'confirmed'] }
+          },
+          select: { id: true }
+        }) : Promise.resolve(null)
+      ]);
+
+      if (!listing || !['active', 'rented', 'sold'].includes(listing.status) || !listing.is_public || listing.deleted_at !== null) {
+        return null;
+      }
+
+      const threshold = config?.anti_leakage_threshold_etb ? Number(config.anti_leakage_threshold_etb) : 30000;
+      const listingPrice = Number(listing.price);
+      const show_direct_contact = listingPrice < threshold;
+
+      let whatsapp_link = null;
+      let telegram_link = null;
+
+      if (show_direct_contact) {
+        const subcityAdmin = await prisma.subCityAdminProfile.findFirst({
+          where: {
+            assigned_sub_city_id: listing.sub_city_id,
+            is_active: true
+          },
+          orderBy: { created_at: 'asc' },
+          select: { subcity_phone_number: true }
+        });
+
+        if (subcityAdmin?.subcity_phone_number) {
+          const cleanPhone = subcityAdmin.subcity_phone_number.replace(/[^0-9]/g, '');
+          const encodedTitle = encodeURIComponent(`I'm interested in: ${listing.title}`);
+          whatsapp_link = `https://wa.me/${cleanPhone}?text=${encodedTitle}`;
+          telegram_link = `https://t.me/${cleanPhone}`;
         }
       }
-    }),
-    prisma.systemConfiguration.findUnique({
-      where: { id: 'GLOBAL_SETTINGS' },
-      select: { anti_leakage_threshold_etb: true }
-    }),
-    user ? prisma.lead.findFirst({
-      where: {
-        listing_id: id,
-        authenticated_prospect_id: user.id
-      },
-      select: { id: true, assigned_subcity_admin_id: true }
-    }) : Promise.resolve(null),
-    user ? prisma.showingRequest.findFirst({
-      where: {
-        listing_id: id,
-        client_id: user.id,
-        status: { in: ['requested', 'dispatched', 'confirmed'] }
-      },
-      select: { id: true }
-    }) : Promise.resolve(null)
-  ]);
 
-  if (!listing || !['active', 'rented', 'sold'].includes(listing.status) || !listing.is_public || listing.deleted_at !== null) {
-    return null;
-  }
+      // Mask Karta ID if not premium
+      const isPremium = listing.listing_tier === 'tier_2_premium';
+      let maskedKartaId = null;
 
-  const threshold = config?.anti_leakage_threshold_etb ? Number(config.anti_leakage_threshold_etb) : 30000;
-  const listingPrice = Number(listing.price);
-  const show_direct_contact = listingPrice < threshold;
+      if (listing.property_metadata?.karta_id) {
+        maskedKartaId = isPremium
+          ? listing.property_metadata.karta_id
+          : `K${'•'.repeat(5)}`;
+      }
 
-  let whatsapp_link = null;
-  let telegram_link = null;
+      // Geolocation masking
+      const isFree = listing.listing_tier === 'tier_1_free';
+      const lat = isFree && listing.lat ? Number(listing.lat) : null;
+      const lng = isFree && listing.lng ? Number(listing.lng) : null;
 
-  if (show_direct_contact) {
-    const subcityAdmin = await prisma.subCityAdminProfile.findFirst({
-      where: {
-        assigned_sub_city_id: listing.sub_city_id,
-        is_active: true
-      },
-      orderBy: { created_at: 'asc' },
-      select: { subcity_phone_number: true }
-    });
+      logger.info({
+        action: 'getListingDetail',
+        duration_ms: Date.now() - startTime,
+        success: true,
+        listing_id: listing.id
+      });
 
-    if (subcityAdmin?.subcity_phone_number) {
-      const cleanPhone = subcityAdmin.subcity_phone_number.replace(/[^0-9]/g, '');
-      const encodedTitle = encodeURIComponent(`I'm interested in: ${listing.title}`);
-      whatsapp_link = `https://wa.me/${cleanPhone}?text=${encodedTitle}`;
-      telegram_link = `https://t.me/${cleanPhone}`;
-    }
-  }
+      return {
+        id: listing.id,
+        title: listing.title,
+        description: listing.description,
+        price: listing.price.toString(),
+        property_type: listing.property_type,
+        purpose: listing.purpose,
+        listing_tier: listing.listing_tier,
+        status: listing.status,
+        is_boosted: listing.is_boosted,
+        sub_city: { id: listing.sub_city.id, name: listing.sub_city.name },
+        city_name: listing.sub_city.city.name,
+        lat,
+        lng,
+        activated_at: listing.activated_at?.toISOString() ?? null,
 
-  // Mask Karta ID if not premium
-  const isPremium = listing.listing_tier === 'tier_2_premium';
-  let maskedKartaId = null;
-  
-  if (listing.property_metadata?.karta_id) {
-    maskedKartaId = isPremium 
-      ? listing.property_metadata.karta_id 
-      : `K${'•'.repeat(5)}`;
-  }
+        property_metadata: listing.property_metadata ? {
+          ...listing.property_metadata,
+          area_sqm: listing.property_metadata.area_sqm?.toString() ?? null,
+          karta_id: maskedKartaId,
+        } : null,
 
-  // Geolocation masking
-  const isFree = listing.listing_tier === 'tier_1_free';
-  const lat = isFree && listing.lat ? Number(listing.lat) : null;
-  const lng = isFree && listing.lng ? Number(listing.lng) : null;
+        media: listing.media,
 
-    logger.info({ 
-      action: 'getListingDetail', 
-      duration_ms: Date.now() - startTime, 
-      success: true,
-      listing_id: listing.id
-    });
-
-    return {
-      id: listing.id,
-      title: listing.title,
-      description: listing.description,
-      price: listing.price.toString(),
-      property_type: listing.property_type,
-      purpose: listing.purpose,
-      listing_tier: listing.listing_tier,
-      status: listing.status,
-      is_boosted: listing.is_boosted,
-      sub_city: { id: listing.sub_city.id, name: listing.sub_city.name },
-      city_name: listing.sub_city.city.name,
-      lat,
-      lng,
-      activated_at: listing.activated_at?.toISOString() ?? null,
-      
-      property_metadata: listing.property_metadata ? {
-        ...listing.property_metadata,
-        area_sqm: listing.property_metadata.area_sqm?.toString() ?? null,
-        karta_id: maskedKartaId,
-      } : null,
-      
-      media: listing.media,
-      
-      show_direct_contact,
-      whatsapp_link,
-      telegram_link,
-      existing_lead_id: existingLead?.id ?? null,
-      has_active_showing: !!existingShowing,
-    };
-   } catch (err: any) {
-      logger.error({ 
-        action: 'getListingDetail', 
-        error_type: err.name, 
-        stack_truncated: err.stack?.slice(0, 500) 
+        show_direct_contact,
+        whatsapp_link,
+        telegram_link,
+        existing_lead_id: existingLead?.id ?? null,
+        has_active_showing: !!existingShowing,
+      };
+    } catch (err: any) {
+      logger.error({
+        action: 'getListingDetail',
+        error_type: err.name,
+        stack_truncated: err.stack?.slice(0, 500)
       });
       Sentry.captureException(err);
       throw err;
-   }
+    }
   });
 }
 

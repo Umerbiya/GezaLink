@@ -1,8 +1,8 @@
-import { getShowings } from '@kiraylink/api';
+import { getShowings } from '@Gezalink/api';
 import { notFound } from 'next/navigation';
 import { ShowingsTable } from '@/components/showings/ShowingsTable';
 
-export const metadata = { title: 'Showing Requests | KirayLink Portal' };
+export const metadata = { title: 'Showing Requests | Gezalink Portal' };
 
 interface PageProps {
   searchParams: {

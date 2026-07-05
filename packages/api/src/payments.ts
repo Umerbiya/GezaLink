@@ -1,7 +1,7 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { ensureListingActor } from './listings';
 import crypto from 'crypto';
 
@@ -13,7 +13,7 @@ export async function createPaymentIntent(listingId: string, amount: number, pro
     }
 
     // Generate Idempotency Key (tx_ref) server-side securely
-    const txRef = `KIRAYLINK-TX-${Date.now()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+    const txRef = `Gezalink-TX-${Date.now()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
 
     const intent = await (prisma as any).paymentIntent.create({
       data: {

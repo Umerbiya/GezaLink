@@ -1,5 +1,5 @@
 import 'server-only';
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { logger } from '../logger';
 
 // ============================================================================

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { processBoostExpiryCron } from '@kiraylink/api/cron/boost-expiry';
-import { prisma } from '@kiraylink/database';
+import { processBoostExpiryCron } from '@Gezalink/api/cron/boost-expiry';
+import { prisma } from '@Gezalink/database';
 import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/boost-expiry

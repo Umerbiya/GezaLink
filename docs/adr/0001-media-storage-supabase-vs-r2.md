@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-04
-- **Deciders:** KirayLink platform team
+- **Deciders:** Gezalink platform team
 - **Spec reference:** `project.md` §5.6 (media pipeline), §5.7 (CDN delivery); `apps/portal/TO_BE_IMPLEMENTED.md` §4.1
 
 ## Context

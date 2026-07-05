@@ -1,10 +1,10 @@
-import { listUsers, getMyProfile } from '@kiraylink/api';
-import { prisma } from '@kiraylink/database';
+import { listUsers, getMyProfile } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
 import { UserManager } from '@/components/users/UserManager';
-import type { PortalRole } from '@kiraylink/api';
+import type { PortalRole } from '@Gezalink/api';
 
 export const metadata = {
-  title: 'User Management | KirayLink Portal',
+  title: 'User Management | Gezalink Portal',
 };
 
 interface PageProps {

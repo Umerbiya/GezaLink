@@ -4,9 +4,9 @@ import React, { useId, useState } from 'react';
 import { Search, X, LayoutGrid, List as ListIcon, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useSearchFilters } from '@kiraylink/ui-web/web/useSearchFilters';
+import { useSearchFilters } from '@Gezalink/ui-web/web/useSearchFilters';
 import { SearchListingCard, SearchListingListCard } from './SearchListingCard';
-import type { SearchListingResult } from '@kiraylink/api/public/search';
+import type { SearchListingResult } from '@Gezalink/api/public/search';
 
 // ============================================================================
 // VIEW TOGGLE
@@ -25,11 +25,10 @@ function ViewToggle({
         type="button"
         onClick={() => onChange('grid')}
         aria-pressed={view === 'grid'}
-        className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-          view === 'grid'
+        className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${view === 'grid'
             ? 'bg-zinc-900 text-white shadow'
             : 'text-slate-500 hover:text-slate-800'
-        }`}
+          }`}
       >
         <LayoutGrid size={14} /> Grid
       </button>
@@ -38,11 +37,10 @@ function ViewToggle({
         type="button"
         onClick={() => onChange('list')}
         aria-pressed={view === 'list'}
-        className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-          view === 'list'
+        className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${view === 'list'
             ? 'bg-zinc-900 text-white shadow'
             : 'text-slate-500 hover:text-slate-800'
-        }`}
+          }`}
       >
         <ListIcon size={14} /> List
       </button>

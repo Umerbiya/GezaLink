@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import useEmblaCarousel from 'embla-carousel-react';
 import { Home, Car, Images, X, ChevronLeft, ChevronRight } from 'lucide-react';
-import { getPublicImageUrl } from '@kiraylink/api/public/images';
+import { getPublicImageUrl } from '@Gezalink/api/public/images';
 
 // ============================================================================
 // TYPES
@@ -222,9 +222,8 @@ function MobileGalleryCarousel({
           {images.map((_, idx) => (
             <span
               key={idx}
-              className={`h-1.5 rounded-full transition-all ${
-                idx === selectedIndex ? 'w-4 bg-zinc-900' : 'w-1.5 bg-zinc-300'
-              }`}
+              className={`h-1.5 rounded-full transition-all ${idx === selectedIndex ? 'w-4 bg-zinc-900' : 'w-1.5 bg-zinc-300'
+                }`}
             />
           ))}
         </div>

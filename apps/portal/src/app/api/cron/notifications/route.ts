@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { processNotificationRetries } from '@kiraylink/api';
-import { prisma } from '@kiraylink/database';
+import { processNotificationRetries } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
 import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/notifications
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 
   try {
     // Acquire advisory lock using a unique constant integer for this cron job
-    const lockId = 1001; 
+    const lockId = 1001;
     const [{ locked }] = await prisma.$queryRaw<[{ locked: boolean }]>`
       SELECT pg_try_advisory_lock(${lockId}) as locked
     `;

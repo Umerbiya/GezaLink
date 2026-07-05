@@ -2,10 +2,10 @@
 import { err, appError } from './errors';
 
 import { createServerClient } from '@supabase/ssr';
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
-import { BrokerTier } from '@kiraylink/database';
+import { BrokerTier } from '@Gezalink/database';
 
 // ---------------------------------------------------------------------------
 // Service-role Supabase client
@@ -14,7 +14,7 @@ function createServiceClient() {
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { cookies: { getAll: () => [], setAll: () => {} } }
+    { cookies: { getAll: () => [], setAll: () => { } } }
   );
 }
 

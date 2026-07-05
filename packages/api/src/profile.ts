@@ -2,13 +2,13 @@
 import { err, appError } from './errors';
 
 import { getServerSession } from './auth';
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import type { PortalRole } from './types';
 
 export async function getMyProfile() {
   try {
     const { data: { user }, error: authError } = await getServerSession();
-    
+
     if (authError || !user) {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }

@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { createBroker } from '@kiraylink/api';
+import { createBroker } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,13 +30,13 @@ export function NewBrokerForm({ subCities, actorRole }: NewBrokerFormProps) {
     primary_sub_city_id: '',
   });
 
-  const canProceed = form.full_name.length > 3 && form.phone_number.length > 8 && form.email.length > 5 && 
+  const canProceed = form.full_name.length > 3 && form.phone_number.length > 8 && form.email.length > 5 &&
     (actorRole === 'subcity_admin' || form.primary_sub_city_id);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canProceed) return;
-    
+
     setError(null);
     startTransition(async () => {
       const res = await createBroker({

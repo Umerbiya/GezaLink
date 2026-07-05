@@ -3,7 +3,7 @@
 import { useCallback, useTransition } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { parseSearchParams, filtersToParams, countActiveFilters, PARAM } from './search-params';
-import type { SearchFilters } from '@kiraylink/api/public/search';
+import type { SearchFilters } from '@Gezalink/api/public/search';
 
 // Re-export everything from the pure utils so consumers can use a single import path
 export { parseSearchParams, filtersToParams, countActiveFilters, PARAM };

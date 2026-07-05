@@ -1,7 +1,7 @@
 import { SavedListingsClient } from './SavedListingsClient';
 
 export const metadata = {
-  title: 'Saved Listings | KirayLink',
+  title: 'Saved Listings | Gezalink',
 };
 
 export default function SavedListingsPage() {

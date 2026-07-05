@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 
 // Server-runtime Sentry init for the portal (§6.3). Initialized from
 // src/instrumentation.ts so server actions, route handlers, and the
-// `reportError`/`reportAlert` helpers in @kiraylink/api report here.
+// `reportError`/`reportAlert` helpers in @Gezalink/api report here.
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   environment: process.env.NEXT_PUBLIC_ENV || 'development',

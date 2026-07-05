@@ -1,9 +1,9 @@
-import { getSystemConfig, getMyProfile } from '@kiraylink/api';
+import { getSystemConfig, getMyProfile } from '@Gezalink/api';
 import { SystemConfigForm } from '@/components/settings/SystemConfigForm';
 import { redirect } from 'next/navigation';
 
 export const metadata = {
-  title: 'System Config | KirayLink Portal',
+  title: 'System Config | Gezalink Portal',
 };
 
 export default async function SystemConfigPage() {

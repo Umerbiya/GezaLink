@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation';
-import { getMyProfile, getNotificationLogs } from '@kiraylink/api';
+import { getMyProfile, getNotificationLogs } from '@Gezalink/api';
 import { NotificationLogTable } from '@/components/notifications/NotificationLogTable';
 
-export const metadata = { title: 'Notification Log | KirayLink Portal' };
+export const metadata = { title: 'Notification Log | Gezalink Portal' };
 
 export default async function NotificationsPage({
   searchParams,

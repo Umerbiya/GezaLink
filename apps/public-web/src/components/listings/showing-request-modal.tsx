@@ -12,7 +12,7 @@ export function ShowingRequestModal({ listingId }: ShowingRequestModalProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  
+
   // Form State
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -45,7 +45,7 @@ export function ShowingRequestModal({ listingId }: ShowingRequestModalProps) {
 
     startTransition(async () => {
       const response = await submitShowingRequest(payload);
-      
+
       if (response.success) {
         setSuccessMessage(response.message || 'Request successfully received.');
       } else {
@@ -114,7 +114,7 @@ export function ShowingRequestModal({ listingId }: ShowingRequestModalProps) {
               <>
                 <h3 className="text-xl font-bold text-white">Schedule a Showing</h3>
                 <p className="mt-2 text-sm text-gray-400 mb-8">
-                  A verified KirayLink agent will accompany you to view this premium listing securely.
+                  A verified Gezalink agent will accompany you to view this premium listing securely.
                 </p>
 
                 {globalError && (
@@ -195,7 +195,7 @@ export function ShowingRequestModal({ listingId }: ShowingRequestModalProps) {
                       )}
                     </button>
                   </div>
-                  
+
                   <p className="text-center text-xs text-gray-500 mt-4">
                     By confirming, you agree to our terms of service and privacy policy.
                   </p>

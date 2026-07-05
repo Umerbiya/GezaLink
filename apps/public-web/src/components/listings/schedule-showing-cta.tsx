@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Drawer } from 'vaul';
 import { Calendar, Clock, CheckCircle, Loader2 } from 'lucide-react';
-import { requestShowing } from '@kiraylink/api/public/showings';
+import { requestShowing } from '@Gezalink/api/public/showings';
 
 interface ScheduleShowingCTAProps {
   isAuthenticated: boolean;
@@ -34,7 +34,7 @@ export function ScheduleShowingCTA({
 
   // Visibility logic
   if (!isAuthenticated || userRole !== 'tenant') return null;
-  
+
   // Need lead for above threshold
   const needsLead = !showDirectContact;
   if (needsLead && !existingLeadId) return null;
@@ -106,87 +106,86 @@ export function ScheduleShowingCTA({
           aria-describedby={undefined}
           className="fixed inset-x-0 bottom-0 z-50 overflow-hidden rounded-t-2xl bg-white shadow-xl outline-none sm:mx-auto sm:max-w-md sm:rounded-2xl"
         >
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-              <Drawer.Title className="text-lg font-bold text-slate-900">Schedule Showing</Drawer.Title>
-              <Drawer.Close asChild>
-                <button className="text-slate-400 hover:text-slate-600">&times;</button>
-              </Drawer.Close>
+          <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+            <Drawer.Title className="text-lg font-bold text-slate-900">Schedule Showing</Drawer.Title>
+            <Drawer.Close asChild>
+              <button className="text-slate-400 hover:text-slate-600">&times;</button>
+            </Drawer.Close>
+          </div>
+
+          <form onSubmit={handleSubmit} className="p-6">
+            {error && (
+              <div className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-600">
+                {error}
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Select Date</label>
+                <select
+                  value={dateStr}
+                  onChange={e => setDateStr(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
+                  required
+                >
+                  <option value="" disabled>Choose a date...</option>
+                  {dateOptions.map(o => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Preferred Time Slot</label>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {['Morning (8–12)', 'Afternoon (12–17)', 'Evening (17–20)'].map(slot => (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() => setTimeSlot(slot as any)}
+                      className={`rounded-lg border px-2 py-2 text-xs font-semibold transition-colors ${timeSlot === slot
+                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                        }`}
+                    >
+                      {slot.split(' ')[0]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Any specific concerns? (Optional)</label>
+                <textarea
+                  value={note}
+                  onChange={e => setNote(e.target.value)}
+                  rows={2}
+                  placeholder="E.g., I want to check the water pressure."
+                  className="w-full resize-none rounded-xl border border-slate-200 px-4 py-2 text-sm focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
+                />
+              </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-6">
-              {error && (
-                <div className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-600">
-                  {error}
-                </div>
-              )}
-
-              <div className="space-y-4">
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-slate-700">Select Date</label>
-                  <select 
-                    value={dateStr}
-                    onChange={e => setDateStr(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
-                    required
-                  >
-                    <option value="" disabled>Choose a date...</option>
-                    {dateOptions.map(o => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-slate-700">Preferred Time Slot</label>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    {['Morning (8–12)', 'Afternoon (12–17)', 'Evening (17–20)'].map(slot => (
-                      <button
-                        key={slot}
-                        type="button"
-                        onClick={() => setTimeSlot(slot as any)}
-                        className={`rounded-lg border px-2 py-2 text-xs font-semibold transition-colors ${
-                          timeSlot === slot 
-                            ? 'border-indigo-600 bg-indigo-50 text-indigo-700' 
-                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                        }`}
-                      >
-                        {slot.split(' ')[0]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-slate-700">Any specific concerns? (Optional)</label>
-                  <textarea 
-                    value={note}
-                    onChange={e => setNote(e.target.value)}
-                    rows={2}
-                    placeholder="E.g., I want to check the water pressure."
-                    className="w-full resize-none rounded-xl border border-slate-200 px-4 py-2 text-sm focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-6 flex justify-end gap-3">
-                <Drawer.Close asChild>
-                  <button
-                    type="button"
-                    className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                  >
-                    Cancel
-                  </button>
-                </Drawer.Close>
+            <div className="mt-6 flex justify-end gap-3">
+              <Drawer.Close asChild>
                 <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-indigo-700 disabled:opacity-50"
+                  type="button"
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
                 >
-                  {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Clock size={16} />}
-                  Confirm Showing
+                  Cancel
                 </button>
-              </div>
-            </form>
+              </Drawer.Close>
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Clock size={16} />}
+                Confirm Showing
+              </button>
+            </div>
+          </form>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>

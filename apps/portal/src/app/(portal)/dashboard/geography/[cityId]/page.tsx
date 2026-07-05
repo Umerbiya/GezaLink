@@ -1,8 +1,8 @@
-import { listSubCitiesByCity, getMyProfile } from '@kiraylink/api';
-import { prisma } from '@kiraylink/database';
+import { listSubCitiesByCity, getMyProfile } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
 import { SubCityManager } from '@/components/geography/SubCityManager';
 import { notFound } from 'next/navigation';
-import type { PortalRole } from '@kiraylink/api';
+import type { PortalRole } from '@Gezalink/api';
 
 interface PageProps {
   params: {
@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: PageProps) {
   const resolvedParams = await params;
   const city = await prisma.city.findUnique({ where: { id: resolvedParams.cityId } });
   if (!city) return { title: 'Not Found' };
-  return { title: `${city.name} Sub-Cities | KirayLink Portal` };
+  return { title: `${city.name} Sub-Cities | Gezalink Portal` };
 }
 
 export default async function SubCitiesPage({ params }: PageProps) {
@@ -32,11 +32,11 @@ export default async function SubCitiesPage({ params }: PageProps) {
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <SubCityManager 
+      <SubCityManager
         cityId={city.id}
         cityName={city.name}
-        initialSubCities={subCities as any} 
-        actorRole={actor!.role as PortalRole} 
+        initialSubCities={subCities as any}
+        actorRole={actor!.role as PortalRole}
       />
     </div>
   );

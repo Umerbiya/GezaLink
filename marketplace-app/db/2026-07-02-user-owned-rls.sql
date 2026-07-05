@@ -1,4 +1,4 @@
--- KirayLink mobile — enable client access to user-owned tables.
+-- Gezalink mobile — enable client access to user-owned tables.
 -- Additive & idempotent. Scopes rows to the signed-in user via auth.uid().
 -- Applied 2026-07-02 against the shared Supabase project (axsprpztosatvolqnyvm).
 --

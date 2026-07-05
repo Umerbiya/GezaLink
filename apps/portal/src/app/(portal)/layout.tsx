@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { getMyProfile, getInAppNotifications } from '@kiraylink/api';
+import { getMyProfile, getInAppNotifications } from '@Gezalink/api';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { TopBar } from '@/components/layout/TopBar';
 import React from 'react';
@@ -17,7 +17,7 @@ export default async function PortalLayout({
   }
 
   const allowedRoles = ['super_admin', 'city_admin', 'subcity_admin'];
-  
+
   if (!allowedRoles.includes(profile.role)) {
     redirect('/auth/login');
   }
@@ -27,10 +27,10 @@ export default async function PortalLayout({
 
   return (
     <div className="flex h-screen overflow-hidden bg-zinc-950 text-zinc-100 md:flex-row flex-col">
-      <Sidebar 
-        role={profile.role} 
-        profileName={profile.full_name || 'Unknown User'} 
-        profileInitial={profile.full_name?.charAt(0) || 'U'} 
+      <Sidebar
+        role={profile.role}
+        profileName={profile.full_name || 'Unknown User'}
+        profileInitial={profile.full_name?.charAt(0) || 'U'}
       />
 
       {/* Main Content */}
@@ -39,7 +39,7 @@ export default async function PortalLayout({
           recipientId={profile.id}
           initialNotifications={(initialNotifications ?? []) as any[]}
         />
-        
+
         <main className="flex-1 overflow-y-auto p-6 md:p-8">
           {children}
         </main>

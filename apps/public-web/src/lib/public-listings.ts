@@ -18,10 +18,10 @@
 
 import 'server-only';
 
-import prisma from '@kiraylink/database/client';
+import prisma from '@Gezalink/database/client';
 import { unstable_cache } from 'next/cache';
-import { Prisma } from '@kiraylink/database';
-import { PUBLIC_CACHE_TAGS } from '@kiraylink/api/cache-tags';
+import { Prisma } from '@Gezalink/database';
+import { PUBLIC_CACHE_TAGS } from '@Gezalink/api/cache-tags';
 
 // Re-export types from zero-dep file so page.tsx has a single import
 export type {

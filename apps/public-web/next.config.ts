@@ -19,10 +19,10 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 const nextConfig: NextConfig = {
   // Automatically transpile workspace packages that ship raw TypeScript.
   transpilePackages: [
-    '@kiraylink/core-sdk',
-    '@kiraylink/database',
-    '@kiraylink/ui-web',
-    '@kiraylink/api',
+    '@Gezalink/core-sdk',
+    '@Gezalink/database',
+    '@Gezalink/ui-web',
+    '@Gezalink/api',
   ],
   serverExternalPackages: ['@prisma/client'],
   images: {
@@ -106,8 +106,8 @@ const withAnalyzer = withBundleAnalyzer({
 const configWithAnalyzerAndIntl = withAnalyzer(withNextIntl(nextConfig));
 
 export default withSentryConfig(configWithAnalyzerAndIntl, {
-  org: 'kiraylink',
-  project: 'kiraylink-web',
+  org: 'Gezalink',
+  project: 'Gezalink-web',
   silent: true,
   widenClientFileUpload: true,
   reactComponentAnnotation: {

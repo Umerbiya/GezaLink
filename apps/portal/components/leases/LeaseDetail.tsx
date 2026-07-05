@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { renewLease } from '@kiraylink/api';
+import { renewLease } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,7 +26,7 @@ export function LeaseDetail({ lease }: { lease: any }) {
   const now = new Date();
   const renewalDue = new Date(lease.renewal_due_at);
   const daysUntilDue = Math.ceil((renewalDue.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-  
+
   const canRenew = lease.renewal_status !== 'renewed';
 
   const handleRenew = () => {
@@ -128,7 +128,7 @@ export function LeaseDetail({ lease }: { lease: any }) {
                         <div className="grid grid-cols-2 gap-4">
                           <div className="space-y-2">
                             <label className="text-sm font-medium text-zinc-300">New Lease Start</label>
-                            <Input 
+                            <Input
                               type="date"
                               value={newStart}
                               onChange={e => setNewStart(e.target.value)}
@@ -137,7 +137,7 @@ export function LeaseDetail({ lease }: { lease: any }) {
                           </div>
                           <div className="space-y-2">
                             <label className="text-sm font-medium text-zinc-300">New Lease End</label>
-                            <Input 
+                            <Input
                               type="date"
                               value={newEnd}
                               onChange={e => setNewEnd(e.target.value)}

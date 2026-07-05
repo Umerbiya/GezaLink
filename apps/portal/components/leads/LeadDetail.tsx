@@ -2,7 +2,7 @@
 
 import React, { useTransition } from 'react';
 import Link from 'next/link';
-import { updateLeadStatus } from '@kiraylink/api';
+import { updateLeadStatus } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -57,7 +57,7 @@ export function LeadDetail({ lead }: { lead: any }) {
             </CardHeader>
             <CardContent className="pt-6">
               <p className="text-zinc-300 whitespace-pre-wrap">{lead.message}</p>
-              
+
               {lead.tc_accepted_at && (
                 <div className="mt-6 flex items-center gap-2 text-xs text-emerald-500/80 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/20">
                   <ShieldCheck className="h-4 w-4" />
@@ -73,31 +73,31 @@ export function LeadDetail({ lead }: { lead: any }) {
             </CardHeader>
             <CardContent className="pt-6">
               <div className="flex flex-wrap gap-3">
-                <Button 
-                  onClick={() => handleStatusUpdate('unlocked')} 
+                <Button
+                  onClick={() => handleStatusUpdate('unlocked')}
                   disabled={isPending || lead.status !== 'new'}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white"
                 >
                   Mark Unlocked
                 </Button>
-                <Button 
-                  onClick={() => handleStatusUpdate('contacted')} 
+                <Button
+                  onClick={() => handleStatusUpdate('contacted')}
                   disabled={isPending || lead.status === 'converted' || lead.status === 'archived'}
                   variant="outline"
                   className="border-amber-500/50 text-amber-500 hover:bg-amber-500/10"
                 >
                   Mark Contacted
                 </Button>
-                <Button 
-                  onClick={() => handleStatusUpdate('converted')} 
+                <Button
+                  onClick={() => handleStatusUpdate('converted')}
                   disabled={isPending || lead.status === 'converted' || lead.status === 'archived'}
                   variant="outline"
                   className="border-cyan-500/50 text-cyan-500 hover:bg-cyan-500/10"
                 >
                   Mark Converted
                 </Button>
-                <Button 
-                  onClick={() => handleStatusUpdate('archived')} 
+                <Button
+                  onClick={() => handleStatusUpdate('archived')}
                   disabled={isPending || lead.status === 'archived'}
                   variant="outline"
                   className="border-zinc-700 text-zinc-400 hover:bg-zinc-800"
@@ -144,7 +144,7 @@ export function LeadDetail({ lead }: { lead: any }) {
                   </span>
                 </div>
               </div>
-              
+
               <div className="pt-2">
                 <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-2">Target Property</p>
                 <div className="flex items-start gap-3">

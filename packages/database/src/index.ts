@@ -1,12 +1,12 @@
 /**
- * @kiraylink/database
+ * @Gezalink/database
  *
- * Unified Prisma schema host and client singleton for the KirayLink monorepo.
+ * Unified Prisma schema host and client singleton for the Gezalink monorepo.
  * All workspace packages import database access from this package.
  *
  * Usage:
- *   import prisma from '@kiraylink/database';
- *   import { PrismaClient, Listing, UserRole } from '@kiraylink/database';
+ *   import prisma from '@Gezalink/database';
+ *   import { PrismaClient, Listing, UserRole } from '@Gezalink/database';
  */
 
 // Re-export the singleton client as the default export

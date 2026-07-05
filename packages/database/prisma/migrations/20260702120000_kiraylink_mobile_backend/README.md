@@ -9,7 +9,7 @@ shared Supabase project and every statement is idempotent.
 Because it's already applied, mark it applied without re-running:
 
 ```bash
-prisma migrate resolve --applied 20260702120000_kiraylink_mobile_backend
+prisma migrate resolve --applied 20260702120000_Gezalink_mobile_backend
 ```
 
 (Running it via `prisma migrate deploy` is also safe — it's idempotent — but see the

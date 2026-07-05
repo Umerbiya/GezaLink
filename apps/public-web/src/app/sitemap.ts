@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next';
-import { getAllActiveListingIds } from '@kiraylink/api/public/listing-detail';
+import { getAllActiveListingIds } from '@Gezalink/api/public/listing-detail';
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'https://kiraylink.com';
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'https://Gezalink.com';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const listings = await getAllActiveListingIds();

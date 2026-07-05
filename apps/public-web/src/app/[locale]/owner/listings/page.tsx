@@ -1,4 +1,4 @@
-import { getOwnerListings } from '@kiraylink/api/public/owner-listings';
+import { getOwnerListings } from '@Gezalink/api/public/owner-listings';
 import Link from 'next/link';
 import { Plus, Edit2, ExternalLink, Shield, Image as ImageIcon, Zap } from 'lucide-react';
 import { computeLifecycleStatus } from '@/src/lib/listing-lifecycle';
@@ -66,9 +66,8 @@ export default async function OwnerListingsPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4">
-                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          listing.listing_tier === 'tier_2_premium' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700'
-                        }`}>
+                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${listing.listing_tier === 'tier_2_premium' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700'
+                          }`}>
                           {listing.listing_tier === 'tier_2_premium' ? 'Premium' : 'Free'}
                         </span>
                       </td>

@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { approvePayout, rejectPayout, settlePayout } from '@kiraylink/api';
+import { approvePayout, rejectPayout, settlePayout } from '@Gezalink/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -218,7 +218,7 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
                           <DropdownMenuContent align="end" className="bg-zinc-950 border-zinc-800 text-zinc-100">
                             <DropdownMenuLabel>Actions</DropdownMenuLabel>
                             <DropdownMenuSeparator className="bg-zinc-800" />
-                            
+
                             {canApprove && (
                               <>
                                 <DropdownMenuItem onClick={() => handleApprove(payout.id)} className="focus:bg-indigo-500/20 focus:text-indigo-400 cursor-pointer">
@@ -231,14 +231,14 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
                             )}
 
                             {canSettle && (
-                              <DropdownMenuItem 
-                                onClick={() => { setActivePayoutId(payout.id); setSettleOpen(true); }} 
+                              <DropdownMenuItem
+                                onClick={() => { setActivePayoutId(payout.id); setSettleOpen(true); }}
                                 className="focus:bg-emerald-500/20 focus:text-emerald-400 cursor-pointer"
                               >
                                 <Building className="mr-2 h-4 w-4" /> Mark as Settled
                               </DropdownMenuItem>
                             )}
-                            
+
                             {payout.status === 'pending' && payout.payee_id === myId && (
                               <DropdownMenuItem disabled className="text-zinc-500">
                                 Cannot approve own payout

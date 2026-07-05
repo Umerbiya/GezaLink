@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { approveListing, rejectListing, type ListingListItem } from '@kiraylink/api';
+import { approveListing, rejectListing, type ListingListItem } from '@Gezalink/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';

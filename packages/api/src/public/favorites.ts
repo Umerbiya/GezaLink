@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 
 export async function toggleFavorite(listingId: string) {
@@ -53,7 +53,7 @@ export async function syncGuestFavorites(listingIds: string[]) {
       where: { id: { in: listingIds } },
       select: { id: true },
     });
-    
+
     const validIds = validListings.map(l => l.id);
 
     if (validIds.length === 0) return { data: { synced: 0 }, error: null };

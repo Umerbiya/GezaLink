@@ -1,7 +1,7 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 
@@ -105,7 +105,7 @@ export async function uploadDocument(input: {
 
     if (input.listingId) revalidatePath(`/dashboard/listings/${input.listingId}/documents`);
     if (input.leaseId) revalidatePath(`/dashboard/lease-contracts/${input.leaseId}/documents`);
-    
+
     return { data: doc, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

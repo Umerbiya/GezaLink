@@ -1,12 +1,12 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { parsePhoneNumber } from 'libphonenumber-js';
 
-const ENCRYPTION_KEY = process.env.DATABASE_ENCRYPTION_KEY || 'kiraylink_dev_key_32chars_pad000';
+const ENCRYPTION_KEY = process.env.DATABASE_ENCRYPTION_KEY || 'Gezalink_dev_key_32chars_pad000';
 
 // ---------------------------------------------------------------------------
 // Helpers

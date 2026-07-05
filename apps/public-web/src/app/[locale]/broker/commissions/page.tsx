@@ -1,4 +1,4 @@
-import { getBrokerCommissions } from '@kiraylink/api/public/broker-finance';
+import { getBrokerCommissions } from '@Gezalink/api/public/broker-finance';
 import { Wallet, CheckCircle2, AlertCircle, Calendar, ChevronRight, FileText } from 'lucide-react';
 import Link from 'next/link';
 import { InvoiceDownloadButton } from '@/src/components/broker/invoice-download';
@@ -70,7 +70,7 @@ export default async function BrokerCommissionsPage() {
             Commission Ledger
           </h2>
         </div>
-        
+
         {commissions.history.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm whitespace-nowrap">
@@ -101,18 +101,17 @@ export default async function BrokerCommissionsPage() {
                       <div className="text-xs font-semibold text-slate-400 mt-0.5">{entry.commission_percent}% split</div>
                     </td>
                     <td className="px-6 py-4">
-                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
-                        entry.status === 'settled' ? 'bg-emerald-100 text-emerald-700' :
-                        entry.status === 'approved' ? 'bg-blue-100 text-blue-700' :
-                        entry.status === 'rejected' ? 'bg-rose-100 text-rose-700' :
-                        'bg-amber-100 text-amber-700'
-                      }`}>
+                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${entry.status === 'settled' ? 'bg-emerald-100 text-emerald-700' :
+                          entry.status === 'approved' ? 'bg-blue-100 text-blue-700' :
+                            entry.status === 'rejected' ? 'bg-rose-100 text-rose-700' :
+                              'bg-amber-100 text-amber-700'
+                        }`}>
                         {entry.status}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right">
                       {entry.status === 'settled' && entry.payout_reference ? (
-                        <InvoiceDownloadButton 
+                        <InvoiceDownloadButton
                           brokerName="Broker" // Should really pass from layout or top level, but simplified here
                           listingTitle={entry.listing_title}
                           amount={entry.amount}

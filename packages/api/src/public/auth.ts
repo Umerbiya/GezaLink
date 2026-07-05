@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getServerSession, createClient } from '../auth';
 import { checkRateLimit, getOtpRequestLimit, getOtpVerifyLimit, getAccountCreateLimit } from './rate-limit';
 import { sanitizeText } from '../sanitize';
@@ -9,7 +9,7 @@ export type Result = { success: boolean; error?: string };
 
 export async function createTenantProfile(userId: string, fullName: string): Promise<Result> {
   const session = await getServerSession();
-  
+
   if (!session.data.user || session.data.user.id !== userId) {
     return { success: false, error: 'Unauthorized' };
   }
@@ -53,12 +53,12 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
 export async function requestOtpAction(phone: string): Promise<Result> {
   try {
     await checkRateLimit(getOtpRequestLimit());
-    
+
     const supabase = await createClient();
     const { error } = await supabase.auth.signInWithOtp({
       phone,
     });
-    
+
     if (error) {
       console.error('Auth error:', error);
       return { success: false, error: 'Authentication failed. Please try again.' }; // Generic message
@@ -73,19 +73,19 @@ export async function requestOtpAction(phone: string): Promise<Result> {
 export async function verifyOtpAction(phone: string, token: string): Promise<Result & { user?: any }> {
   try {
     await checkRateLimit(getOtpVerifyLimit(), phone);
-    
+
     const supabase = await createClient();
     const { data, error } = await supabase.auth.verifyOtp({
       phone,
       token,
       type: 'sms',
     });
-    
+
     if (error || !data.user) {
       console.error('Auth verification error:', error);
       return { success: false, error: 'Invalid verification code.' }; // Generic message
     }
-    
+
     return { success: true, user: data.user };
   } catch (err: any) {
     console.error('OTP verify error:', err);

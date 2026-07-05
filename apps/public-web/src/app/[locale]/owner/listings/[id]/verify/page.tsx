@@ -1,4 +1,4 @@
-import { getVerificationStatus } from '@kiraylink/api/public/owner-verification';
+import { getVerificationStatus } from '@Gezalink/api/public/owner-verification';
 import { VerificationUpload } from '@/src/components/owner/verification-upload';
 import { notFound, redirect } from 'next/navigation';
 import { CheckCircle2, Clock, XCircle, FileText, ChevronLeft } from 'lucide-react';
@@ -37,19 +37,17 @@ export default async function OwnerVerificationPage({ params }: { params: Promis
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8">
           {/* Status Display */}
-          <div className={`rounded-2xl p-6 border ${
-            currentStatus === 'verified' ? 'bg-emerald-50 border-emerald-200' :
-            currentStatus === 'rejected' ? 'bg-rose-50 border-rose-200' :
-            currentStatus === 'pending' ? 'bg-amber-50 border-amber-200' :
-            'bg-slate-50 border-slate-200'
-          }`}>
+          <div className={`rounded-2xl p-6 border ${currentStatus === 'verified' ? 'bg-emerald-50 border-emerald-200' :
+              currentStatus === 'rejected' ? 'bg-rose-50 border-rose-200' :
+                currentStatus === 'pending' ? 'bg-amber-50 border-amber-200' :
+                  'bg-slate-50 border-slate-200'
+            }`}>
             <div className="flex items-start gap-4">
-              <div className={`mt-1 p-2 rounded-full ${
-                currentStatus === 'verified' ? 'bg-emerald-100 text-emerald-600' :
-                currentStatus === 'rejected' ? 'bg-rose-100 text-rose-600' :
-                currentStatus === 'pending' ? 'bg-amber-100 text-amber-600' :
-                'bg-slate-200 text-slate-600'
-              }`}>
+              <div className={`mt-1 p-2 rounded-full ${currentStatus === 'verified' ? 'bg-emerald-100 text-emerald-600' :
+                  currentStatus === 'rejected' ? 'bg-rose-100 text-rose-600' :
+                    currentStatus === 'pending' ? 'bg-amber-100 text-amber-600' :
+                      'bg-slate-200 text-slate-600'
+                }`}>
                 {currentStatus === 'verified' && <CheckCircle2 size={24} />}
                 {currentStatus === 'rejected' && <XCircle size={24} />}
                 {currentStatus === 'pending' && <Clock size={24} />}
@@ -98,11 +96,10 @@ export default async function OwnerVerificationPage({ params }: { params: Promis
                   <div key={record.id} className="relative flex gap-4">
                     <div className="absolute left-3 top-8 -bottom-6 w-px bg-slate-200 last:hidden"></div>
                     <div className="relative mt-1">
-                      <div className={`h-6 w-6 rounded-full border-4 border-white flex items-center justify-center ${
-                        record.status === 'verified' ? 'bg-emerald-500' :
-                        record.status === 'rejected' ? 'bg-rose-500' :
-                        'bg-amber-500'
-                      }`}></div>
+                      <div className={`h-6 w-6 rounded-full border-4 border-white flex items-center justify-center ${record.status === 'verified' ? 'bg-emerald-500' :
+                          record.status === 'rejected' ? 'bg-rose-500' :
+                            'bg-amber-500'
+                        }`}></div>
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-slate-900 capitalize">{record.status}</p>

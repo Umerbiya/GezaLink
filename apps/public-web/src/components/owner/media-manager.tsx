@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { 
-  generateOwnerMediaUploadUrl, 
-  createOwnerListingMedia, 
-  setOwnerPrimaryMedia, 
-  deleteOwnerMedia 
-} from '@kiraylink/api/public/owner-media';
+import {
+  generateOwnerMediaUploadUrl,
+  createOwnerListingMedia,
+  setOwnerPrimaryMedia,
+  deleteOwnerMedia
+} from '@Gezalink/api/public/owner-media';
 import { ImagePlus, X, Star, Loader2, Image as ImageIcon, AlertTriangle } from 'lucide-react';
 import Image from 'next/image';
 
@@ -19,13 +19,13 @@ export function MediaManager({ listingId, initialMedia }: { listingId: string, i
   const [error, setError] = useState('');
 
   const MAX_FILES = 10;
-  
+
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setError('');
 
     const fileArray = Array.from(files);
-    
+
     if (media.length + fileArray.length > MAX_FILES) {
       setError(`You can only upload up to ${MAX_FILES} photos. You have space for ${MAX_FILES - media.length} more.`);
       return;
@@ -117,17 +117,16 @@ export function MediaManager({ listingId, initialMedia }: { listingId: string, i
 
       {/* Upload Zone */}
       <div className="relative">
-        <input 
-          type="file" 
-          multiple 
+        <input
+          type="file"
+          multiple
           accept="image/jpeg,image/png,image/webp"
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
           onChange={(e) => handleFiles(e.target.files)}
           disabled={isUploading || media.length >= MAX_FILES}
         />
-        <div className={`rounded-2xl border-2 border-dashed flex flex-col items-center justify-center py-12 transition-colors ${
-          media.length >= MAX_FILES ? 'border-slate-200 bg-slate-50' : 'border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50'
-        }`}>
+        <div className={`rounded-2xl border-2 border-dashed flex flex-col items-center justify-center py-12 transition-colors ${media.length >= MAX_FILES ? 'border-slate-200 bg-slate-50' : 'border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50'
+          }`}>
           <div className="rounded-full bg-indigo-100 p-4 text-indigo-600 mb-4">
             <ImagePlus size={32} />
           </div>
@@ -145,8 +144,8 @@ export function MediaManager({ listingId, initialMedia }: { listingId: string, i
             <span>{uploadProgress.completed} / {uploadProgress.total}</span>
           </div>
           <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-            <div 
-              className="bg-indigo-600 h-2 transition-all duration-300" 
+            <div
+              className="bg-indigo-600 h-2 transition-all duration-300"
               style={{ width: `${(uploadProgress.completed / uploadProgress.total) * 100}%` }}
             ></div>
           </div>
@@ -166,7 +165,7 @@ export function MediaManager({ listingId, initialMedia }: { listingId: string, i
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-slate-100 text-slate-400"><ImageIcon size={32} /></div>
               )}
-              
+
               <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60 opacity-0 group-hover:opacity-100 transition-opacity">
                 {/* Top Actions */}
                 <div className="absolute top-2 right-2 flex gap-2">

@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRatelimit } from '@kiraylink/api';
-import { prisma } from '@kiraylink/database';
+import { enforceRatelimit } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
 
 const PORTAL_ROLES = new Set(['super_admin', 'city_admin', 'subcity_admin']);
 

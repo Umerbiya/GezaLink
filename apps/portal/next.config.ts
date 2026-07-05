@@ -15,7 +15,7 @@ const supabaseRef =
   'axsprpztosatvolqnyvm';
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@kiraylink/api'],
+  transpilePackages: ['@Gezalink/api'],
   images: {
     // Lock down to the Supabase CDN — prevent open-proxy SSRF via /_next/image
     remotePatterns: [

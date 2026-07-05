@@ -1,7 +1,7 @@
-import { getPayouts, getMyProfile } from '@kiraylink/api';
+import { getPayouts, getMyProfile } from '@Gezalink/api';
 import { PayoutsTable } from '@/components/finance/PayoutsTable';
 
-export const metadata = { title: 'Payout Management | KirayLink Portal' };
+export const metadata = { title: 'Payout Management | Gezalink Portal' };
 
 export default async function PayoutsPage({ searchParams }: { searchParams: { status?: string } }) {
   const resolved = await searchParams;

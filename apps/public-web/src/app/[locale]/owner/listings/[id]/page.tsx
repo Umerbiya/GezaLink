@@ -1,5 +1,5 @@
 import { ListingEditor } from '@/src/components/owner/listing-editor';
-import { getOwnerListing } from '@kiraylink/api/public/owner-listings';
+import { getOwnerListing } from '@Gezalink/api/public/owner-listings';
 import { notFound } from 'next/navigation';
 
 export default async function OwnerListingEditPage({ params }: { params: Promise<{ id: string }> }) {

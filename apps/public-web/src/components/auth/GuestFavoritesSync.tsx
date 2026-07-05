@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect } from 'react';
-import { syncGuestFavorites } from '@kiraylink/api/public/favorites';
+import { syncGuestFavorites } from '@Gezalink/api/public/favorites';
 
 interface GuestFavoritesSyncProps {
   isAuthenticated: boolean;
 }
 
-const LS_FAV_KEY = 'kiraylink_guest_favorites';
+const LS_FAV_KEY = 'Gezalink_guest_favorites';
 
 export function GuestFavoritesSync({ isAuthenticated }: GuestFavoritesSyncProps) {
   useEffect(() => {

@@ -32,11 +32,11 @@ const InvoiceDocument = ({ brokerName, listingTitle, amount, bankReference, date
   <Document>
     <Page size="A4" style={styles.page}>
       <View style={styles.header}>
-        <Text style={styles.companyName}>KirayLink Marketplace</Text>
+        <Text style={styles.companyName}>Gezalink Marketplace</Text>
       </View>
-      
+
       <Text style={styles.title}>Commission Payout Invoice</Text>
-      
+
       <View style={{ marginTop: 20 }}>
         <View style={styles.row}>
           <View>
@@ -68,7 +68,7 @@ const InvoiceDocument = ({ brokerName, listingTitle, amount, bankReference, date
 
       <View style={styles.footer}>
         <Text>This is a computer-generated document. No signature is required.</Text>
-        <Text style={{ marginTop: 4 }}>KirayLink Technologies - Addis Ababa, Ethiopia</Text>
+        <Text style={{ marginTop: 4 }}>Gezalink Technologies - Addis Ababa, Ethiopia</Text>
       </View>
     </Page>
   </Document>
@@ -93,7 +93,7 @@ export function InvoiceDownloadButton({ brokerName, listingTitle, amount, bankRe
   return (
     <PDFDownloadLink
       document={<InvoiceDocument brokerName={brokerName} listingTitle={listingTitle} amount={amount} bankReference={bankReference} date={date} />}
-      fileName={`KirayLink_Invoice_${bankReference}.pdf`}
+      fileName={`Gezalink_Invoice_${bankReference}.pdf`}
       className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition-colors shadow-sm"
     >
       {/* @ts-ignore - React-PDF types are slightly annoying with render props sometimes */}

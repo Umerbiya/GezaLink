@@ -1,7 +1,7 @@
-import { getUserDetail, getMyProfile } from '@kiraylink/api';
+import { getUserDetail, getMyProfile } from '@Gezalink/api';
 import { UserDetail } from '@/components/users/UserDetail';
 import { notFound } from 'next/navigation';
-import type { PortalRole } from '@kiraylink/api';
+import type { PortalRole } from '@Gezalink/api';
 
 interface PageProps {
   params: {
@@ -11,7 +11,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps) {
   const resolvedParams = await params;
-  return { title: `User Profile | KirayLink Portal` };
+  return { title: `User Profile | Gezalink Portal` };
 }
 
 export default async function UserProfilePage({ params }: PageProps) {

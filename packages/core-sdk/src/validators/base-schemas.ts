@@ -3,7 +3,7 @@ import {
   ListingSource,
   ListingStatus,
   ListingTier,
-} from '@kiraylink/database';
+} from '@Gezalink/database';
 
 /**
  * Zod native enum schemas mirroring Prisma enums.

@@ -1,5 +1,5 @@
-import { getListing, getListingMedia, getMyProfile } from '@kiraylink/api';
-import { prisma } from '@kiraylink/database';
+import { getListing, getListingMedia, getMyProfile } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
 import { ListingForm } from '@/components/listings/ListingForm';
 import { notFound, redirect } from 'next/navigation';
 
@@ -9,7 +9,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps) {
   const { listingId } = await params;
-  return { title: `Edit Listing | KirayLink Portal` };
+  return { title: `Edit Listing | Gezalink Portal` };
 }
 
 export default async function EditListingPage({ params }: PageProps) {
@@ -36,10 +36,10 @@ export default async function EditListingPage({ params }: PageProps) {
     }),
     actor.role !== 'local_broker'
       ? (prisma as any).localBrokerProfile.findMany({
-          where: { is_active: true, compliance_flag: false },
-          include: { profile: { select: { full_name: true } } },
-          orderBy: { profile: { full_name: 'asc' } },
-        })
+        where: { is_active: true, compliance_flag: false },
+        include: { profile: { select: { full_name: true } } },
+        orderBy: { profile: { full_name: 'asc' } },
+      })
       : [],
   ]);
 

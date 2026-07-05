@@ -1,5 +1,5 @@
 /** @type {import('tailwindcss').Config} */
-// Design tokens — KirayLink "Quiet Luxury" system.
+// Design tokens — Gezalink "Quiet Luxury" system.
 // Colors resolve from CSS variables (space-separated RGB channels) so light/dark flip
 // automatically: the channel values are supplied at the app root by NativeWind `vars()`
 // (see `src/theme/tokens.ts` -> `lightVars`/`darkVars`, applied in `ThemeProvider`).

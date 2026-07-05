@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { processListingLifecycleCron } from '@kiraylink/api/cron/listing-lifecycle';
-import { prisma } from '@kiraylink/database';
+import { processListingLifecycleCron } from '@Gezalink/api/cron/listing-lifecycle';
+import { prisma } from '@Gezalink/database';
 import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/listing-lifecycle

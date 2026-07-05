@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 
 export const metadata = {
-  title: 'Unauthorized | KirayLink',
+  title: 'Unauthorized | Gezalink',
 };
 
 export default function UnauthorizedPage() {
@@ -13,8 +13,8 @@ export default function UnauthorizedPage() {
         <p className="text-gray-300 mb-6">
           You do not have the required permissions to view this page. If you believe this is an error, please contact your system administrator.
         </p>
-        <Link 
-          href="/portal/dashboard" 
+        <Link
+          href="/portal/dashboard"
           className="inline-block bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-6 rounded transition-colors"
         >
           Return to Dashboard

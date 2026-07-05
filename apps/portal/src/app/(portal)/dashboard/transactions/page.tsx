@@ -1,10 +1,10 @@
-import { getTransactions } from '@kiraylink/api';
+import { getTransactions } from '@Gezalink/api';
 import { TransactionList } from '@/components/transactions/TransactionList';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollText } from 'lucide-react';
 
 export const metadata = {
-  title: 'Transactions | KirayLink Portal',
+  title: 'Transactions | Gezalink Portal',
 };
 
 export default async function TransactionsPage() {

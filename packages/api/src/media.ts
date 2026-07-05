@@ -2,7 +2,7 @@
 import { err, appError } from './errors';
 
 import { createClient } from '@supabase/supabase-js';
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { ensureListingActor } from './listings';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
@@ -36,61 +36,19 @@ export async function getListingMedia(listingId: string) {
   }
 }
 
-export async function generateUploadUrl(listingId: string, filename: string, mimeType: string) {
+// Stores an already-processed (validated, watermarked, WebP-compressed) image and
+// creates its ListingMedia row. The heavy image work happens in the portal route
+// handler (which has `sharp` and no Server-Action body-size limit); this action only
+// handles authorization, storage upload, and the DB write. Called server-to-server.
+export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Array) {
   try {
     const actor = await ensureListingActor();
 
-    // Verify ownership or admin rights
     const listing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!listing) throw new Error('Listing not found');
-    
+
     if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
       throw new Error('Not authorized to upload media to this listing');
-    }
-
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
-      throw new Error('Invalid file type. Only JPEG, PNG, and WebP are allowed.');
-    }
-
-    const supabase = getAdminSupabase();
-    
-    const ext = filename.split('.').pop();
-    const safeFilename = crypto.randomBytes(16).toString('hex') + '.' + ext;
-    const path = `listings/${listingId}/${safeFilename}`;
-
-    // Create a 60-second signed URL for upload
-    const { data, error } = await supabase.storage
-      .from('media')
-      .createSignedUploadUrl(path);
-
-    if (error || !data) {
-      throw new Error('Failed to generate signed upload URL: ' + error?.message);
-    }
-
-    return { 
-      data: { 
-        signedUrl: data.signedUrl, 
-        path, 
-        token: data.token 
-      }, 
-      error: null 
-    };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-export async function confirmMediaUpload(listingId: string, storagePath: string) {
-  try {
-    const actor = await ensureListingActor();
-
-    // Verify ownership
-    const listing = await prisma.listing.findUnique({ where: { id: listingId } });
-    if (!listing) throw new Error('Listing not found');
-    
-    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      throw new Error('Not authorized');
     }
 
     let uploadSource: 'owner_upload' | 'company_photographer' = 'owner_upload';
@@ -98,52 +56,45 @@ export async function confirmMediaUpload(listingId: string, storagePath: string)
       uploadSource = 'company_photographer';
     }
 
-    // Check if it's the first media to automatically set as primary
+    const path = `listings/${listingId}/${crypto.randomBytes(16).toString('hex')}.webp`;
+
+    const supabase = getAdminSupabase();
+    const { error: uploadError } = await supabase.storage
+      .from('media')
+      .upload(path, Buffer.from(webpBytes), { contentType: 'image/webp', upsert: false });
+
+    if (uploadError) throw new Error('Failed to store image: ' + uploadError.message);
+
+    const publicUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${path}`;
+
+    // First image on a listing becomes the primary/cover photo.
     const existingMediaCount = await prisma.listingMedia.count({ where: { listing_id: listingId } });
 
     const media = await prisma.listingMedia.create({
       data: {
         listing_id: listingId,
-        storage_url: storagePath,
-        watermark_status: 'pending',
+        storage_url: path,
+        // Watermarking now happens synchronously before storage, so the stored object
+        // is already the final asset — mark it applied and record its public URL.
+        watermark_status: 'applied',
+        watermarked_url: publicUrl,
         upload_source: uploadSource,
         uploaded_by_id: actor.id,
         is_primary: existingMediaCount === 0,
         sort_order: existingMediaCount,
-      }
+      },
+      select: {
+        id: true,
+        storage_url: true,
+        watermarked_url: true,
+        is_primary: true,
+        watermark_status: true,
+        sort_order: true,
+      },
     });
 
     revalidatePath(`/dashboard/listings/${listingId}/media`);
     return { data: media, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-// Best-effort cleanup for a file that was uploaded to storage but never confirmed
-// (e.g. confirmMediaUpload failed after the browser's PUT succeeded). Safe to call
-// even if the object was never actually written — storage.remove() no-ops on misses.
-export async function deleteOrphanedUpload(listingId: string, storagePath: string) {
-  try {
-    const actor = await ensureListingActor();
-
-    const listing = await prisma.listing.findUnique({ where: { id: listingId } });
-    if (!listing) throw new Error('Listing not found');
-
-    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      throw new Error('Not authorized');
-    }
-
-    // Only allow cleanup of paths scoped to this listing to prevent cross-listing deletes
-    if (!storagePath.startsWith(`listings/${listingId}/`)) {
-      throw new Error('Invalid storage path');
-    }
-
-    const supabase = getAdminSupabase();
-    await supabase.storage.from('media').remove([storagePath]);
-
-    return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
@@ -190,7 +141,7 @@ export async function setPrimaryMedia(listingId: string, mediaId: string) {
 
     const listing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!listing) throw new Error('Listing not found');
-    
+
     if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
       throw new Error('Not authorized');
     }
@@ -223,7 +174,7 @@ export async function deleteMedia(listingId: string, mediaId: string) {
 
     const listing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!listing) throw new Error('Listing not found');
-    
+
     if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
       throw new Error('Not authorized');
     }
@@ -233,7 +184,7 @@ export async function deleteMedia(listingId: string, mediaId: string) {
 
     const supabase = getAdminSupabase();
     await supabase.storage.from('media').remove([media.storage_url]);
-    
+
     if (media.watermarked_url) {
       // Assuming watermarked URL is just another path, we should delete it too
       // The path would be in the same bucket. We'll extract the path

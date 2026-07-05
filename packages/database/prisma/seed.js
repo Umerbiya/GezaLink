@@ -491,7 +491,7 @@ async function main() {
         media: {
           create: [
             {
-              storage_url: `https://mock-s3-bucket.kiraylink.com/properties/${i}.jpg`,
+              storage_url: `https://mock-s3-bucket.Gezalink.com/properties/${i}.jpg`,
               is_primary: true,
               upload_source: "owner_upload",
               uploaded_by_id: clientIds[i - 1]
@@ -539,7 +539,7 @@ async function main() {
         media: {
           create: [
             {
-              storage_url: `https://mock-s3-bucket.kiraylink.com/vehicles/${i}.jpg`,
+              storage_url: `https://mock-s3-bucket.Gezalink.com/vehicles/${i}.jpg`,
               is_primary: true,
               upload_source: "owner_upload",
               uploaded_by_id: clientIds[9 - (i - 1)]

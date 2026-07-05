@@ -1,5 +1,5 @@
 {
-  "name": "@kiraylink/api",
+  "name": "@Gezalink/api",
   "version": "1.0.0",
   "private": true,
   "main": "src/index.ts",
@@ -47,7 +47,7 @@
     "vitest": "^3.2.4"
   },
   "dependencies": {
-    "@kiraylink/database": "workspace:*",
+    "@Gezalink/database": "workspace:*",
     "@sentry/nextjs": "^8.47.0",
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.106.2",

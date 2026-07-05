@@ -1,4 +1,4 @@
-import { getBrokerDashboard } from '@kiraylink/api/public/broker';
+import { getBrokerDashboard } from '@Gezalink/api/public/broker';
 import { Star, AlertCircle, Building2, LayoutList, CheckCircle2, Wallet, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 
@@ -110,7 +110,7 @@ export default async function BrokerDashboardPage() {
           <h3 className="text-lg font-bold text-slate-900">My Listings</h3>
           <p className="mt-1 text-sm text-slate-500">Manage your active listings and add new properties.</p>
         </Link>
-        
+
         <Link href="/broker/commissions" className="group rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 to-white p-6 shadow-sm hover:shadow-md transition-all">
           <div className="flex items-center justify-between mb-4">
             <div className="rounded-full bg-indigo-100 p-3 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors"><Wallet size={24} /></div>

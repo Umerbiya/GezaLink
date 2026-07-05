@@ -11,7 +11,7 @@ import {
   type UserListItem,
   type CreateUserInput,
   type PortalRole,
-} from '@kiraylink/api';
+} from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -235,21 +235,19 @@ function CreateUserModal({
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => setUseInvite(true)}
-                  className={`flex-1 text-sm py-2 rounded-md border transition-colors ${
-                    useInvite
+                  className={`flex-1 text-sm py-2 rounded-md border transition-colors ${useInvite
                       ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400'
                       : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:border-zinc-600'
-                  }`}
+                    }`}
                 >
                   Email Invite
                 </button>
                 <button
                   onClick={() => setUseInvite(false)}
-                  className={`flex-1 text-sm py-2 rounded-md border transition-colors ${
-                    !useInvite
+                  className={`flex-1 text-sm py-2 rounded-md border transition-colors ${!useInvite
                       ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400'
                       : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:border-zinc-600'
-                  }`}
+                    }`}
                 >
                   Set Temp Password
                 </button>
@@ -453,10 +451,9 @@ export function UserManager({
                     <TableCell>
                       <Badge
                         variant="outline"
-                        className={`text-xs ${
-                          VERIFICATION_COLORS[user.identity_verification_status] ??
+                        className={`text-xs ${VERIFICATION_COLORS[user.identity_verification_status] ??
                           VERIFICATION_COLORS.unverified
-                        }`}
+                          }`}
                       >
                         {user.identity_verification_status === 'verified' ? (
                           <ShieldCheck className="h-3 w-3 mr-1" />
@@ -494,11 +491,10 @@ export function UserManager({
                           size="icon"
                           disabled={actionLoading}
                           onClick={() => handleDeactivate(user)}
-                          className={`h-8 w-8 ${
-                            user.deleted_at
+                          className={`h-8 w-8 ${user.deleted_at
                               ? 'text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10'
                               : 'text-zinc-400 hover:text-red-400 hover:bg-red-400/10'
-                          }`}
+                            }`}
                         >
                           {user.deleted_at ? (
                             <UserCheck className="h-4 w-4" />

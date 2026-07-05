@@ -1,7 +1,7 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma, Prisma } from '@kiraylink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import Decimal from 'decimal.js';
@@ -95,13 +95,13 @@ export async function getDisputeDetail(disputeId: string) {
       actor: log.actor_id ? actorMap[log.actor_id] : { full_name: 'System' }
     }));
 
-    return { 
-      data: { 
-        ...dispute, 
-        frozen_amount: dispute.frozen_amount.toString(), 
-        logs: serializedLogs 
-      }, 
-      error: null 
+    return {
+      data: {
+        ...dispute,
+        frozen_amount: dispute.frozen_amount.toString(),
+        logs: serializedLogs
+      },
+      error: null
     };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -120,7 +120,7 @@ export async function createDispute(input: {
     if (!actor || actor.id !== input.actor_id) {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
-    
+
     if (!['subcity_admin', 'city_admin', 'super_admin'].includes(actor.role)) {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
@@ -222,7 +222,7 @@ export async function resolveDispute(disputeId: string, resolution: string, note
     await prisma.$transaction(async (tx) => {
       const dispute = await tx.dispute.findUnique({ where: { id: disputeId }, include: { showing_request: { include: { listing: true, client: true } } } });
       if (!dispute) throw new Error('Dispute not found');
-      
+
       if (actor.role === 'subcity_admin') {
         const subcityAdmin = await tx.subCityAdminProfile.findUnique({ where: { id: actor.id } });
         if (!subcityAdmin || dispute.showing_request.listing.sub_city_id !== subcityAdmin.assigned_sub_city_id) {

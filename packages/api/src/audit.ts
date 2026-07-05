@@ -1,7 +1,7 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 
 export async function getAuditLogs(filters?: { action?: string; entity_type?: string; actor_id?: string; limit?: number }) {
@@ -26,12 +26,12 @@ export async function getAuditLogs(filters?: { action?: string; entity_type?: st
       if (cityAdmin) {
         const subcities = await prisma.subCity.findMany({ where: { city_id: cityAdmin.assigned_city_id } });
         const subcityIds = subcities.map(sc => sc.id);
-        
+
         const subcityAdmins = await prisma.subCityAdminProfile.findMany({
           where: { assigned_sub_city_id: { in: subcityIds } }
         });
         const subcityAdminIds = subcityAdmins.map(sa => sa.id);
-        
+
         whereClause.actor_id = { in: [actor.id, ...subcityAdminIds] };
       }
     }

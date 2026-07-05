@@ -1,7 +1,7 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 
@@ -100,7 +100,7 @@ export async function renewLease(leaseId: string, newLeaseStart: Date, newLeaseE
     await prisma.$transaction(async (tx) => {
       const lease = await tx.leaseContract.findUnique({ where: { id: leaseId } });
       if (!lease) throw new Error('Lease not found');
-      
+
       // Mark current as renewed
       await tx.leaseContract.update({
         where: { id: leaseId },

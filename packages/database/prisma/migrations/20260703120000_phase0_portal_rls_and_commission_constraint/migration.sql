@@ -4,10 +4,10 @@
 -- SAFETY MODEL
 -- ------------
 -- Uses ENABLE (never FORCE) ROW LEVEL SECURITY, so the table owner / the privileged Prisma
--- connection used by @kiraylink/api continues to BYPASS RLS — the portal is unaffected.
+-- connection used by @Gezalink/api continues to BYPASS RLS — the portal is unaffected.
 -- A grep of every client confirmed the ONLY base tables read directly via supabase-js are:
 --   * profiles          — public-web authenticated `select('id, role')` (policies added below)
---   * saved_searches    — mobile (already RLS'd in 20260702120000_kiraylink_mobile_backend)
+--   * saved_searches    — mobile (already RLS'd in 20260702120000_Gezalink_mobile_backend)
 --   * user_favorites    — mobile (already RLS'd)
 -- The mobile app otherwise reads through the SECURITY DEFINER views mobile_listings /
 -- mobile_listing_media and via SECURITY DEFINER RPCs, all of which bypass base-table RLS.

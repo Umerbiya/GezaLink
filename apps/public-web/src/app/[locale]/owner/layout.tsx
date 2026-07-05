@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
-import { getServerSession } from '@kiraylink/api/auth';
-import { prisma } from '@kiraylink/database';
+import { getServerSession } from '@Gezalink/api/auth';
+import { prisma } from '@Gezalink/database';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';

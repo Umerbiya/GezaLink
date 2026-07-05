@@ -1,9 +1,9 @@
-import { listBrokers, getMyProfile } from '@kiraylink/api';
-import { prisma } from '@kiraylink/database';
+import { listBrokers, getMyProfile } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
 import { BrokersTable } from '@/components/brokers/BrokersTable';
 import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Brokers | KirayLink Portal' };
+export const metadata = { title: 'Brokers | Gezalink Portal' };
 
 interface PageProps {
   searchParams: {
@@ -32,12 +32,12 @@ export default async function BrokersPage({ searchParams }: PageProps) {
     }),
     (actor.role === 'super_admin' || actor.role === 'city_admin')
       ? prisma.subCity.findMany({
-          ...(actor.role === 'city_admin' && {
-             where: { city_id: (await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } }))?.assigned_city_id }
-          }),
-          orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
-          select: { id: true, name: true, city: { select: { name: true } } },
-        })
+        ...(actor.role === 'city_admin' && {
+          where: { city_id: (await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } }))?.assigned_city_id }
+        }),
+        orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
+        select: { id: true, name: true, city: { select: { name: true } } },
+      })
       : Promise.resolve([]),
   ]);
 

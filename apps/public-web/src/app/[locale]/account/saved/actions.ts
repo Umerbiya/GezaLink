@@ -1,5 +1,5 @@
 'use server';
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 
 export async function getSavedListings(ids: string[]) {
   if (!ids || ids.length === 0) return [];

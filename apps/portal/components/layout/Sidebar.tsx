@@ -4,11 +4,11 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
-import { 
-  LayoutDashboard, 
-  Users, 
+import {
+  LayoutDashboard,
+  Users,
   Map,
-  Building2, 
+  Building2,
   CreditCard,
   Settings,
   Shield,
@@ -91,7 +91,7 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
             K
           </div>
           <span className="text-xl font-bold bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">
-            KirayLink
+            Gezalink
           </span>
         </div>
       </div>
@@ -151,9 +151,9 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
               {role.replace(/_/g, ' ')}
             </span>
           </div>
-          <LogOut 
-            onClick={handleLogout} 
-            className="h-4 w-4 text-zinc-600 hover:text-zinc-400 cursor-pointer shrink-0" 
+          <LogOut
+            onClick={handleLogout}
+            className="h-4 w-4 text-zinc-600 hover:text-zinc-400 cursor-pointer shrink-0"
           />
         </div>
       </div>

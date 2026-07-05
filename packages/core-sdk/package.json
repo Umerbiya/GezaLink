@@ -1,5 +1,5 @@
 {
-  "name": "@kiraylink/core-sdk",
+  "name": "@Gezalink/core-sdk",
   "version": "1.0.0",
   "private": true,
   "main": "./src/index.ts",
@@ -37,7 +37,7 @@
     "lint": "eslint src/"
   },
   "dependencies": {
-    "@kiraylink/database": "workspace:*",
+    "@Gezalink/database": "workspace:*",
     "zod": "^3.25.0"
   },
   "devDependencies": {

@@ -15,7 +15,7 @@
  */
 
 import { err, ok, appError } from './errors';
-import { prisma, Prisma } from '@kiraylink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';

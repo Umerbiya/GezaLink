@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { createSubCity, updateSubCity, deleteSubCity, type PortalRole } from '@kiraylink/api';
+import { createSubCity, updateSubCity, deleteSubCity, type PortalRole } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,14 +41,14 @@ export function SubCityManager({
   actorRole: PortalRole;
 }) {
   const [subCities, setSubCities] = useState(initialSubCities);
-  
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentSubCity, setCurrentSubCity] = useState<SubCityItem | null>(null);
   const [formName, setFormName] = useState('');
-  
+
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [subCityToDelete, setSubCityToDelete] = useState<SubCityItem | null>(null);
-  
+
   const [loading, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 

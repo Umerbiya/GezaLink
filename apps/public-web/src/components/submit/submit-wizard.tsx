@@ -116,9 +116,8 @@ export function SubmitListingWizard({ subCities }: { subCities: { id: string; na
             />
             {STEPS.map((step) => (
               <div key={step.id} className="flex flex-col items-center">
-                <div className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-colors duration-300 ${
-                  currentStep >= step.id ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-400'
-                }`}>
+                <div className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-colors duration-300 ${currentStep >= step.id ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-400'
+                  }`}>
                   {currentStep > step.id ? <CheckCircle2 className="h-5 w-5" /> : <span className="text-sm font-bold">{step.id}</span>}
                 </div>
                 <span className={`mt-2 text-xs font-semibold ${currentStep >= step.id ? 'text-slate-900' : 'text-slate-400'}`}>
@@ -256,7 +255,7 @@ export function SubmitListingWizard({ subCities }: { subCities: { id: string; na
                     <div>
                       <h3 className="font-semibold text-indigo-900">Ownership Verification</h3>
                       <p className="mt-1 text-sm text-indigo-700/80">
-                        KirayLink guarantees zero scams. We require identity and ownership verification before any listing goes public. This data is never shared publicly.
+                        Gezalink guarantees zero scams. We require identity and ownership verification before any listing goes public. This data is never shared publicly.
                       </p>
                     </div>
                   </div>

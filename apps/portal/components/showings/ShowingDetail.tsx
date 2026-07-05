@@ -2,7 +2,7 @@
 
 import React, { useTransition } from 'react';
 import Link from 'next/link';
-import { dispatchShowing, confirmShowing, completeShowing, cancelShowing, flagBypass } from '@kiraylink/api';
+import { dispatchShowing, confirmShowing, completeShowing, cancelShowing, flagBypass } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -70,12 +70,12 @@ export function ShowingDetail({ showing }: { showing: any }) {
               </div>
             </CardHeader>
             <CardContent className="pt-6 space-y-6">
-              
+
               <div className="flex flex-col gap-3">
                 <p className="text-sm font-medium text-zinc-300">Phase 1: Dispatch & Commission Claim</p>
                 <div className="flex gap-3">
-                  <Button 
-                    onClick={handleDispatch} 
+                  <Button
+                    onClick={handleDispatch}
                     disabled={isPending || showing.status !== 'requested'}
                     className="bg-indigo-600 hover:bg-indigo-700 text-white"
                   >
@@ -92,16 +92,16 @@ export function ShowingDetail({ showing }: { showing: any }) {
               <div className="flex flex-col gap-3 pt-4 border-t border-zinc-800">
                 <p className="text-sm font-medium text-zinc-300">Phase 2: Confirmation</p>
                 <div className="flex gap-3">
-                  <Button 
-                    onClick={() => handleConfirm('owner')} 
+                  <Button
+                    onClick={() => handleConfirm('owner')}
                     disabled={isPending || showing.status !== 'dispatched' || showing.owner_confirmed}
                     variant={showing.owner_confirmed ? 'outline' : 'default'}
                     className={showing.owner_confirmed ? 'border-emerald-500/50 text-emerald-400' : 'bg-amber-600 hover:bg-amber-700'}
                   >
                     {showing.owner_confirmed ? 'Owner Confirmed' : 'Confirm Owner'}
                   </Button>
-                  <Button 
-                    onClick={() => handleConfirm('client')} 
+                  <Button
+                    onClick={() => handleConfirm('client')}
                     disabled={isPending || showing.status !== 'dispatched' || showing.client_confirmed}
                     variant={showing.client_confirmed ? 'outline' : 'default'}
                     className={showing.client_confirmed ? 'border-emerald-500/50 text-emerald-400' : 'bg-amber-600 hover:bg-amber-700'}
@@ -114,8 +114,8 @@ export function ShowingDetail({ showing }: { showing: any }) {
               <div className="flex flex-col gap-3 pt-4 border-t border-zinc-800">
                 <p className="text-sm font-medium text-zinc-300">Phase 3: Completion</p>
                 <div className="flex gap-3">
-                  <Button 
-                    onClick={handleComplete} 
+                  <Button
+                    onClick={handleComplete}
                     disabled={isPending || showing.status !== 'confirmed'}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white"
                   >
@@ -127,16 +127,16 @@ export function ShowingDetail({ showing }: { showing: any }) {
               <div className="flex flex-col gap-3 pt-4 border-t border-zinc-800">
                 <p className="text-sm font-medium text-red-400">Exception Handling</p>
                 <div className="flex gap-3">
-                  <Button 
-                    onClick={handleCancel} 
+                  <Button
+                    onClick={handleCancel}
                     disabled={isPending || showing.status === 'completed' || showing.status === 'cancelled'}
                     variant="outline"
                     className="border-zinc-700 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
                   >
                     Cancel Showing
                   </Button>
-                  <Button 
-                    onClick={handleBypass} 
+                  <Button
+                    onClick={handleBypass}
                     disabled={isPending || showing.status === 'completed' || showing.status === 'cancelled' || showing.is_suspicious_bypass}
                     variant="outline"
                     className="border-red-500/50 text-red-400 hover:bg-red-500/10"
@@ -205,13 +205,13 @@ export function ShowingDetail({ showing }: { showing: any }) {
                   </div>
                 </div>
               </div>
-              
+
               <div className="pt-4 border-t border-zinc-800">
-                 <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-2">Timestamps</p>
-                 <div className="space-y-2 text-xs text-zinc-400">
-                   <p>Created: {new Date(showing.created_at).toLocaleString()}</p>
-                   <p>Last Client Interaction: {showing.last_client_interaction_at ? new Date(showing.last_client_interaction_at).toLocaleString() : 'None'}</p>
-                 </div>
+                <p className="text-xs font-medium text-zinc-500 uppercase tracking-wider mb-2">Timestamps</p>
+                <div className="space-y-2 text-xs text-zinc-400">
+                  <p>Created: {new Date(showing.created_at).toLocaleString()}</p>
+                  <p>Last Client Interaction: {showing.last_client_interaction_at ? new Date(showing.last_client_interaction_at).toLocaleString() : 'None'}</p>
+                </div>
               </div>
 
               {showing.bypass_note && (

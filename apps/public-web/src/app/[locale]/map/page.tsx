@@ -1,12 +1,12 @@
 import { Suspense } from 'react';
-import { prisma } from '@kiraylink/database';
-import { buildWhere, getPublicSubCities } from '@kiraylink/api/public/search';
-import { parseSearchParams } from '@kiraylink/ui-web/web/search-params';
+import { prisma } from '@Gezalink/database';
+import { buildWhere, getPublicSubCities } from '@Gezalink/api/public/search';
+import { parseSearchParams } from '@Gezalink/ui-web/web/search-params';
 import { MapPageClient } from './MapPageClient';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Interactive Property Map | KirayLink',
+  title: 'Interactive Property Map | Gezalink',
   description: 'Explore verified properties across Addis Ababa using our interactive map.',
 };
 
@@ -14,7 +14,7 @@ export default async function MapPage(props: {
   searchParams: Promise<Record<string, string | string[]>>;
 }) {
   const sp = await props.searchParams;
-  
+
   // Create a URLSearchParams object from the generic parsed Record
   const urlParams = new URLSearchParams();
   Object.entries(sp).forEach(([key, value]) => {
@@ -26,10 +26,10 @@ export default async function MapPage(props: {
   });
 
   const filters = parseSearchParams(urlParams);
-  
+
   // Count listings without coordinates matching current filters
   const baseWhere = buildWhere(filters, true);
-  
+
   const [noCoordsCount, subCities] = await Promise.all([
     prisma.listing.count({
       where: {

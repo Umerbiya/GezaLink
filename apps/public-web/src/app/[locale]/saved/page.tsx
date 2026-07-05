@@ -4,7 +4,7 @@ import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'Saved Homes',
-  description: 'View your saved KirayLink listings',
+  description: 'View your saved Gezalink listings',
 };
 
 export default function SavedPage() {
@@ -12,7 +12,7 @@ export default function SavedPage() {
     <div className="min-h-screen bg-slate-50 py-12">
       <div className="mx-auto max-w-4xl px-4 sm:px-6">
         <h1 className="text-3xl font-extrabold text-slate-900 mb-8">Saved Homes</h1>
-        
+
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white py-20 text-center px-6">
           <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-indigo-50">
             <Heart size={28} className="text-indigo-300" />

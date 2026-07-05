@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { z } from 'zod';
-import { Button } from '@kiraylink/ui-web';
-import { createApiClient, ApiClientError } from '@kiraylink/core-sdk';
-import { leadIngestionSchema, LeadIngestionDTO } from '@kiraylink/core-sdk/validators';
+import { Button } from '@Gezalink/ui-web';
+import { createApiClient, ApiClientError } from '@Gezalink/core-sdk';
+import { leadIngestionSchema, LeadIngestionDTO } from '@Gezalink/core-sdk/validators';
 import { AlertTriangle, CheckCircle, Send, Loader2 } from 'lucide-react';
 
 interface LeadCaptureFormProps {
@@ -144,11 +144,10 @@ export function LeadCaptureForm({ listingId }: LeadCaptureFormProps) {
             onChange={handleChange}
             onBlur={handleBlur}
             placeholder="Abebe Kebede"
-            className={`mt-1 block w-full rounded-md border bg-transparent px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors focus:ring-1 dark:text-white ${
-              errors.prospectName
+            className={`mt-1 block w-full rounded-md border bg-transparent px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors focus:ring-1 dark:text-white ${errors.prospectName
                 ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
                 : 'border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700'
-            }`}
+              }`}
           />
           {errors.prospectName && (
             <p className="mt-1.5 text-xs font-medium text-red-500">{errors.prospectName}</p>
@@ -167,11 +166,10 @@ export function LeadCaptureForm({ listingId }: LeadCaptureFormProps) {
             onChange={handleChange}
             onBlur={handleBlur}
             placeholder="+251911234567"
-            className={`mt-1 block w-full rounded-md border bg-transparent px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors focus:ring-1 dark:text-white ${
-              errors.prospectContact
+            className={`mt-1 block w-full rounded-md border bg-transparent px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors focus:ring-1 dark:text-white ${errors.prospectContact
                 ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
                 : 'border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700'
-            }`}
+              }`}
           />
           {errors.prospectContact && (
             <p className="mt-1.5 text-xs font-medium text-red-500">{errors.prospectContact}</p>
@@ -189,11 +187,10 @@ export function LeadCaptureForm({ listingId }: LeadCaptureFormProps) {
             value={formData.message}
             onChange={handleChange}
             onBlur={handleBlur}
-            className={`mt-1 block w-full resize-none rounded-md border bg-transparent px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors focus:ring-1 dark:text-white ${
-              errors.message
+            className={`mt-1 block w-full resize-none rounded-md border bg-transparent px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors focus:ring-1 dark:text-white ${errors.message
                 ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
                 : 'border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700'
-            }`}
+              }`}
           />
           {errors.message && (
             <p className="mt-1.5 text-xs font-medium text-red-500">{errors.message}</p>

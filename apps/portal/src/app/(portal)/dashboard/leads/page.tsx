@@ -1,8 +1,8 @@
-import { getLeads, getMyProfile } from '@kiraylink/api';
+import { getLeads, getMyProfile } from '@Gezalink/api';
 import { notFound } from 'next/navigation';
 import { LeadsTable } from '@/components/leads/LeadsTable';
 
-export const metadata = { title: 'Leads | KirayLink Portal' };
+export const metadata = { title: 'Leads | Gezalink Portal' };
 
 interface PageProps {
   searchParams: {

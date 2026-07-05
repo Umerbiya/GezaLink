@@ -1,6 +1,6 @@
 import { BrokerListingWizard } from '@/src/components/broker-listing-wizard';
-import { getServerSession } from '@kiraylink/api/auth';
-import { prisma } from '@kiraylink/database';
+import { getServerSession } from '@Gezalink/api/auth';
+import { prisma } from '@Gezalink/database';
 import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';

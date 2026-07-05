@@ -1,4 +1,4 @@
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 async function main() {
   console.log('--- Task 1: Inserting missing row ---');
   await prisma.$executeRawUnsafe(`
@@ -14,7 +14,7 @@ async function main() {
       (SELECT id FROM profiles WHERE role = 'super_admin' LIMIT 1)
     );
   `);
-  
+
   const res = await prisma.$queryRawUnsafe(`
     SELECT listing_source, broker_share_percentage, subcity_admin_share_percentage, city_admin_share_percentage, company_share_percentage,
     (broker_share_percentage + subcity_admin_share_percentage + city_admin_share_percentage + company_share_percentage) AS total

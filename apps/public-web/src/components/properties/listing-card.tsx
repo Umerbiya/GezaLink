@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { SanitizedListing } from '@/src/lib/data-masking';
 import Image from 'next/image';
-import { getPublicImageUrl } from '@kiraylink/api/public/images';
+import { getPublicImageUrl } from '@Gezalink/api/public/images';
 
 // ============================================================================
 // HELPERS
@@ -94,10 +94,9 @@ function SavedToggle({ listingId }: { listingId: string }) {
       className={`
         flex h-8 w-8 items-center justify-center rounded-full shadow-sm backdrop-blur-md
         border transition-all duration-200
-        ${
-          saved
-            ? 'border-rose-300/40 bg-rose-500/90 text-white'
-            : 'border-white/20 bg-black/30 text-white hover:bg-black/50'
+        ${saved
+          ? 'border-rose-300/40 bg-rose-500/90 text-white'
+          : 'border-white/20 bg-black/30 text-white hover:bg-black/50'
         }
       `}
     >

@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { resolveDispute } from '@kiraylink/api';
+import { resolveDispute } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
   const [actionOpen, setActionOpen] = useState(false);
   const [resolutionType, setResolutionType] = useState<string>('');
   const [note, setNote] = useState('');
-  
+
   // Split amounts
   const [tenantSplit, setTenantSplit] = useState<string>('');
   const [platformSplit, setPlatformSplit] = useState<string>('');
@@ -50,7 +50,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
 
   const submitResolution = () => {
     if (!note) return;
-    
+
     startTransition(async () => {
       let splits;
       if (resolutionType === 'split') {
@@ -209,18 +209,18 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
               <div className="grid grid-cols-2 gap-4 bg-zinc-950 p-3 rounded border border-zinc-800">
                 <div className="space-y-1">
                   <label className="text-xs text-zinc-400 font-medium">Tenant Refund</label>
-                  <Input 
-                    type="number" 
-                    value={tenantSplit} 
+                  <Input
+                    type="number"
+                    value={tenantSplit}
                     onChange={e => handleSplitChange(e.target.value, 'tenant')}
                     className="bg-zinc-900 border-zinc-800"
                   />
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs text-zinc-400 font-medium">Platform Keep</label>
-                  <Input 
-                    type="number" 
-                    value={platformSplit} 
+                  <Input
+                    type="number"
+                    value={platformSplit}
                     onChange={e => handleSplitChange(e.target.value, 'platform')}
                     className="bg-zinc-900 border-zinc-800"
                   />
@@ -230,7 +230,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
 
             <div className="space-y-2">
               <label className="text-sm font-medium text-zinc-300">Resolution Note</label>
-              <textarea 
+              <textarea
                 value={note}
                 onChange={(e: any) => setNote(e.target.value)}
                 placeholder="Detail the findings and reason for this decision..."

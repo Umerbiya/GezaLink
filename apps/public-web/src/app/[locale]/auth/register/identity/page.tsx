@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { generateIdentityUploadUrl, submitIdentityDocument } from '@kiraylink/api/public/owner-auth';
+import { generateIdentityUploadUrl, submitIdentityDocument } from '@Gezalink/api/public/owner-auth';
 import { Shield, FileText } from 'lucide-react';
 
 export default function IdentityUploadPage() {

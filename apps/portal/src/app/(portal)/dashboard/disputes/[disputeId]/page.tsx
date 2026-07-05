@@ -1,8 +1,8 @@
-import { getDisputeDetail } from '@kiraylink/api';
+import { getDisputeDetail } from '@Gezalink/api';
 import { DisputeDetail } from '@/components/disputes/DisputeDetail';
 import { notFound } from 'next/navigation';
 
-export const metadata = { title: 'Resolve Dispute | KirayLink Portal' };
+export const metadata = { title: 'Resolve Dispute | Gezalink Portal' };
 
 export default async function DisputeDetailPage({ params }: { params: { disputeId: string } }) {
   const resolved = await params;

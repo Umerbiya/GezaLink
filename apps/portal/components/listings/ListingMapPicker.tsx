@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -41,11 +41,18 @@ export default function ListingMapPicker({ lat, lng, onChange }: ListingMapPicke
   const [position, setPosition] = useState<L.LatLng | null>(lat && lng ? new L.LatLng(lat, lng) : null);
   const [mapReady, setMapReady] = useState(false);
 
+  // Hold onChange in a ref so the emit effect below only depends on `position`.
+  // Callers commonly pass an inline function (new identity every render); if the
+  // effect depended on `onChange` directly, each emit would re-render the parent,
+  // produce a fresh onChange, and re-fire the effect — an infinite update loop.
+  const onChangeRef = useRef(onChange);
+  useEffect(() => { onChangeRef.current = onChange; });
+
   useEffect(() => {
     if (position) {
-      onChange(position.lat, position.lng);
+      onChangeRef.current(position.lat, position.lng);
     }
-  }, [position, onChange]);
+  }, [position]);
 
   useEffect(() => {
     setMapReady(true);

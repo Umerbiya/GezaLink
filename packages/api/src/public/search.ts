@@ -1,6 +1,6 @@
 import 'server-only';
-import { prisma } from '@kiraylink/database';
-import { Prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
+import { Prisma } from '@Gezalink/database';
 import { unstable_cache } from 'next/cache';
 import { checkRateLimit, getSearchApiLimit } from './rate-limit';
 import { sanitizeText } from '../sanitize';
@@ -247,7 +247,7 @@ export async function searchListings(
   cursor?: string
 ): Promise<SearchResult> {
   const startTime = Date.now();
-  
+
   // Start Sentry transaction
   return Sentry.startSpan({ name: 'searchListings', op: 'function' }, async () => {
     // Rate limit search requests — 60 per minute per IP (best-effort; falls back gracefully)
@@ -273,19 +273,19 @@ export async function searchListings(
       const [normalRows, normalTotal] = await Promise.all([
         cursor
           ? prisma.listing.findMany({
-              where: whereNormal,
-              select: SEARCH_SELECT,
-              orderBy,
-              take: PAGE_SIZE + 1,
-              cursor: { id: cursor },
-              skip: 1,
-            })
+            where: whereNormal,
+            select: SEARCH_SELECT,
+            orderBy,
+            take: PAGE_SIZE + 1,
+            cursor: { id: cursor },
+            skip: 1,
+          })
           : prisma.listing.findMany({
-              where: whereNormal,
-              select: SEARCH_SELECT,
-              orderBy,
-              take: PAGE_SIZE + 1,
-            }),
+            where: whereNormal,
+            select: SEARCH_SELECT,
+            orderBy,
+            take: PAGE_SIZE + 1,
+          }),
         prisma.listing.count({ where: whereNormal }),
       ]);
 
@@ -338,11 +338,11 @@ export async function searchListings(
       const pageItems = hasMore ? rows.slice(0, PAGE_SIZE) : rows;
       const items = pageItems.map(serialize);
 
-      logger.info({ 
-        action: 'searchListings', 
-        duration_ms: Date.now() - startTime, 
+      logger.info({
+        action: 'searchListings',
+        duration_ms: Date.now() - startTime,
         success: true,
-        result_count: items.length 
+        result_count: items.length
       });
 
       return {
@@ -352,10 +352,10 @@ export async function searchListings(
         hadDemoted,
       };
     } catch (err: any) {
-      logger.error({ 
-        action: 'searchListings', 
-        error_type: err.name, 
-        stack_truncated: err.stack?.slice(0, 500) 
+      logger.error({
+        action: 'searchListings',
+        error_type: err.name,
+        stack_truncated: err.stack?.slice(0, 500)
       });
       Sentry.captureException(err);
       throw err;

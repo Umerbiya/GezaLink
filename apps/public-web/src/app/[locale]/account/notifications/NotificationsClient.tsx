@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getNotifications, markNotificationRead, markAllNotificationsRead } from '@kiraylink/api/public/notifications';
+import { getNotifications, markNotificationRead, markAllNotificationsRead } from '@Gezalink/api/public/notifications';
 import { Check, ClipboardList, Home, DollarSign, Info, Bell, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -18,7 +18,7 @@ export function NotificationsClient({ userId }: { userId: string }) {
       else setIsLoading(true);
 
       const data = await getNotifications(userId, cursor);
-      
+
       if (cursor) {
         setNotifications(prev => [...prev, ...data.items]);
       } else {
@@ -54,14 +54,14 @@ export function NotificationsClient({ userId }: { userId: string }) {
     const askPushPermission = async () => {
       // Check if permission already granted or denied
       if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
-      
-      const hasAsked = localStorage.getItem('kiraylink_push_prompted');
+
+      const hasAsked = localStorage.getItem('Gezalink_push_prompted');
       if (hasAsked) return; // Only ask on first visit to notifications page or via global prompt
 
       if (Notification.permission === 'default') {
         const permission = await Notification.requestPermission();
-        localStorage.setItem('kiraylink_push_prompted', 'true');
-        
+        localStorage.setItem('Gezalink_push_prompted', 'true');
+
         if (permission === 'granted') {
           // Register SW
           try {
@@ -78,7 +78,7 @@ export function NotificationsClient({ userId }: { userId: string }) {
         }
       }
     };
-    
+
     askPushPermission();
   }, [userId]);
 
@@ -131,7 +131,7 @@ export function NotificationsClient({ userId }: { userId: string }) {
             Unread
           </button>
         </div>
-        
+
         {notifications.some(n => !n.is_read) && (
           <button
             onClick={handleMarkAllAsRead}
@@ -200,7 +200,7 @@ export function NotificationsClient({ userId }: { userId: string }) {
           </div>
         )}
       </div>
-      
+
       {nextCursor && (
         <div className="border-t border-slate-100 p-4 text-center">
           <button

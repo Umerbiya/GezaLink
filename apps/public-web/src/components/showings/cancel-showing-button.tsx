@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { cancelShowing } from '@kiraylink/api/public/showings';
+import { cancelShowing } from '@Gezalink/api/public/showings';
 import { Loader2, XCircle } from 'lucide-react';
 
 export function CancelShowingButton({ showingId }: { showingId: string }) {
@@ -11,11 +11,11 @@ export function CancelShowingButton({ showingId }: { showingId: string }) {
 
   const handleCancel = async () => {
     if (!confirm('Are you sure you want to cancel this showing request?')) return;
-    
+
     setIsLoading(true);
     const res = await cancelShowing(showingId);
     setIsLoading(false);
-    
+
     if (res.error) {
       alert(`Failed to cancel: ${res.error}`);
     } else {

@@ -4,78 +4,78 @@ npm warn config
 npm warn config       Default value does install optional deps unless otherwise omitted.
 • turbo 2.9.16
 
-   • Packages in scope: @kiraylink/public-web
+   • Packages in scope: @Gezalink/public-web
    • Running build in 1 packages
    • Remote caching disabled
 
-@kiraylink/database:build: cache hit, replaying logs 10b69fcd58646023
-@kiraylink/database:build: 
-@kiraylink/database:build: 
-@kiraylink/database:build: > @kiraylink/database@1.0.0 build /home/umer/Desktop/KirayLink-New/propertylink/packages/database
-@kiraylink/database:build: > pnpm db:generate
-@kiraylink/database:build: 
-@kiraylink/database:build: 
-@kiraylink/database:build: > @kiraylink/database@1.0.0 db:generate /home/umer/Desktop/KirayLink-New/propertylink/packages/database
-@kiraylink/database:build: > prisma generate
-@kiraylink/database:build: 
-@kiraylink/database:build: Loaded Prisma config from prisma.config.ts.
-@kiraylink/database:build: 
-@kiraylink/database:build: Prisma schema loaded from prisma/schema.prisma.
-@kiraylink/database:build: 
-@kiraylink/database:build: ✔ Generated Prisma Client (v7.8.0) to ./../../node_modules/.pnpm/@prisma+client@7.8.0_prisma@7.8.0_@types+react-dom@19.2.3_@types+react@19.0.14__@types+react@_budi4jqcaukiiuzu7qyvpv3maq/node_modules/@prisma/client in 5.08s
-@kiraylink/database:build: 
-@kiraylink/database:build: Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
-@kiraylink/database:build: 
-@kiraylink/database:build: 
-@kiraylink/core-sdk:build: cache hit, replaying logs 0fbc3e0203858649
-@kiraylink/core-sdk:build: 
-@kiraylink/core-sdk:build: 
-@kiraylink/core-sdk:build: > @kiraylink/core-sdk@1.0.0 build /home/umer/Desktop/KirayLink-New/propertylink/packages/core-sdk
-@kiraylink/core-sdk:build: > tsc --noEmit
-@kiraylink/core-sdk:build: 
-@kiraylink/public-web:build: cache miss, executing ab3a1f01e9e5321c
-@kiraylink/public-web:build: 
-@kiraylink/public-web:build: > @kiraylink/public-web@1.0.0 build /home/umer/Desktop/KirayLink-New/propertylink/apps/public-web
-@kiraylink/public-web:build: > next build
-@kiraylink/public-web:build: 
-@kiraylink/public-web:build: [@sentry/nextjs] WARNING: You are using the Sentry SDK with `next build --turbo`. The Sentry SDK doesn't yet fully support Turbopack. The SDK will not be loaded in the browser, and serverside instrumentation will be inaccurate or incomplete. If you are just trying out Sentry or attempting to configure the SDK, we recommend temporarily removing the `--turbo` flag while you are developing locally. Follow this issue for progress on Sentry + Turbopack: https://github.com/getsentry/sentry-javascript/issues/8105. (You can suppress this warning by setting SENTRY_SUPPRESS_TURBOPACK_WARNING=1 as environment variable)
-@kiraylink/public-web:build: ▲ Next.js 16.2.6 (Turbopack)
-@kiraylink/public-web:build: - Environments: .env
-@kiraylink/public-web:build: - Experiments (use with caution):
-@kiraylink/public-web:build:   · clientTraceMetadata
-@kiraylink/public-web:build: 
-@kiraylink/public-web:build: ⚠ The "middleware" file convention is deprecated. Please use "proxy" instead. Learn more: https://nextjs.org/docs/messages/middleware-to-proxy
-@kiraylink/public-web:build:   Creating an optimized production build ...
-@kiraylink/public-web:build: [@sentry/nextjs] WARNING: You are using the Sentry SDK with `next build --turbo`. The Sentry SDK doesn't yet fully support Turbopack. The SDK will not be loaded in the browser, and serverside instrumentation will be inaccurate or incomplete. If you are just trying out Sentry or attempting to configure the SDK, we recommend temporarily removing the `--turbo` flag while you are developing locally. Follow this issue for progress on Sentry + Turbopack: https://github.com/getsentry/sentry-javascript/issues/8105. (You can suppress this warning by setting SENTRY_SUPPRESS_TURBOPACK_WARNING=1 as environment variable)
-@kiraylink/public-web:build: 
-@kiraylink/public-web:build: > Build error occurred
-@kiraylink/public-web:build: Error: Turbopack build failed with 1 errors:
-@kiraylink/public-web:build: ./apps/public-web/src/app/[locale]/broker/commissions/page.tsx:6:31
-@kiraylink/public-web:build: `ssr: false` is not allowed with `next/dynamic` in Server Components. Please move it into a Client Component.
-@kiraylink/public-web:build:   [90m 4 |[0m [36mimport[0m dynamic [36mfrom[0m [32m'next/dynamic'[0m;
-@kiraylink/public-web:build:   [90m 5 |[0m
-@kiraylink/public-web:build: [31m[1m>[0m [90m 6 |[0m [36mconst[0m [33mInvoiceDownloadButton[0m = dynamic(
-@kiraylink/public-web:build:   [90m   |[0m                               [31m[1m^^^^^^^[0m
-@kiraylink/public-web:build: [31m[1m>[0m [90m 7 |[0m   () => [36mimport[0m([32m'@/src/components/broker/invoice-download'[0m).then(mod => mod.[33mInvoiceDownload...[0m
-@kiraylink/public-web:build:   [90m   |[0m [31m[1m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
-@kiraylink/public-web:build: [31m[1m>[0m [90m 8 |[0m   { ssr: [36mfalse[0m, loading: () => <span className=[32m"text-xs text-slate-400"[0m>[33mLoading[0m invoice......
-@kiraylink/public-web:build:   [90m   |[0m [31m[1m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
-@kiraylink/public-web:build: [31m[1m>[0m [90m 9 |[0m );
-@kiraylink/public-web:build:   [90m   |[0m [31m[1m^[0m
-@kiraylink/public-web:build:   [90m10 |[0m
-@kiraylink/public-web:build:   [90m11 |[0m [36mexport[0m [36mdefault[0m [36masync[0m [36mfunction[0m [33mBrokerCommissionsPage[0m() {
-@kiraylink/public-web:build:   [90m12 |[0m   [36mconst[0m { data: commissions, error } = [36mawait[0m getBrokerCommissions();
-@kiraylink/public-web:build: 
-@kiraylink/public-web:build: Ecmascript file had an error
-@kiraylink/public-web:build: 
-@kiraylink/public-web:build: 
-@kiraylink/public-web:build:     at <unknown> (./apps/public-web/src/app/[locale]/broker/commissions/page.tsx:6:31)
-@kiraylink/public-web:build:  ELIFECYCLE  Command failed with exit code 1.
- ERROR  @kiraylink/public-web#build: command (/home/umer/Desktop/KirayLink-New/propertylink/apps/public-web) /home/umer/.nvm/versions/node/v20.20.2/bin/pnpm run build exited (1)
+@Gezalink/database:build: cache hit, replaying logs 10b69fcd58646023
+@Gezalink/database:build: 
+@Gezalink/database:build: 
+@Gezalink/database:build: > @Gezalink/database@1.0.0 build /home/umer/Desktop/Gezalink-New/propertylink/packages/database
+@Gezalink/database:build: > pnpm db:generate
+@Gezalink/database:build: 
+@Gezalink/database:build: 
+@Gezalink/database:build: > @Gezalink/database@1.0.0 db:generate /home/umer/Desktop/Gezalink-New/propertylink/packages/database
+@Gezalink/database:build: > prisma generate
+@Gezalink/database:build: 
+@Gezalink/database:build: Loaded Prisma config from prisma.config.ts.
+@Gezalink/database:build: 
+@Gezalink/database:build: Prisma schema loaded from prisma/schema.prisma.
+@Gezalink/database:build: 
+@Gezalink/database:build: ✔ Generated Prisma Client (v7.8.0) to ./../../node_modules/.pnpm/@prisma+client@7.8.0_prisma@7.8.0_@types+react-dom@19.2.3_@types+react@19.0.14__@types+react@_budi4jqcaukiiuzu7qyvpv3maq/node_modules/@prisma/client in 5.08s
+@Gezalink/database:build: 
+@Gezalink/database:build: Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+@Gezalink/database:build: 
+@Gezalink/database:build: 
+@Gezalink/core-sdk:build: cache hit, replaying logs 0fbc3e0203858649
+@Gezalink/core-sdk:build: 
+@Gezalink/core-sdk:build: 
+@Gezalink/core-sdk:build: > @Gezalink/core-sdk@1.0.0 build /home/umer/Desktop/Gezalink-New/propertylink/packages/core-sdk
+@Gezalink/core-sdk:build: > tsc --noEmit
+@Gezalink/core-sdk:build: 
+@Gezalink/public-web:build: cache miss, executing ab3a1f01e9e5321c
+@Gezalink/public-web:build: 
+@Gezalink/public-web:build: > @Gezalink/public-web@1.0.0 build /home/umer/Desktop/Gezalink-New/propertylink/apps/public-web
+@Gezalink/public-web:build: > next build
+@Gezalink/public-web:build: 
+@Gezalink/public-web:build: [@sentry/nextjs] WARNING: You are using the Sentry SDK with `next build --turbo`. The Sentry SDK doesn't yet fully support Turbopack. The SDK will not be loaded in the browser, and serverside instrumentation will be inaccurate or incomplete. If you are just trying out Sentry or attempting to configure the SDK, we recommend temporarily removing the `--turbo` flag while you are developing locally. Follow this issue for progress on Sentry + Turbopack: https://github.com/getsentry/sentry-javascript/issues/8105. (You can suppress this warning by setting SENTRY_SUPPRESS_TURBOPACK_WARNING=1 as environment variable)
+@Gezalink/public-web:build: ▲ Next.js 16.2.6 (Turbopack)
+@Gezalink/public-web:build: - Environments: .env
+@Gezalink/public-web:build: - Experiments (use with caution):
+@Gezalink/public-web:build:   · clientTraceMetadata
+@Gezalink/public-web:build: 
+@Gezalink/public-web:build: ⚠ The "middleware" file convention is deprecated. Please use "proxy" instead. Learn more: https://nextjs.org/docs/messages/middleware-to-proxy
+@Gezalink/public-web:build:   Creating an optimized production build ...
+@Gezalink/public-web:build: [@sentry/nextjs] WARNING: You are using the Sentry SDK with `next build --turbo`. The Sentry SDK doesn't yet fully support Turbopack. The SDK will not be loaded in the browser, and serverside instrumentation will be inaccurate or incomplete. If you are just trying out Sentry or attempting to configure the SDK, we recommend temporarily removing the `--turbo` flag while you are developing locally. Follow this issue for progress on Sentry + Turbopack: https://github.com/getsentry/sentry-javascript/issues/8105. (You can suppress this warning by setting SENTRY_SUPPRESS_TURBOPACK_WARNING=1 as environment variable)
+@Gezalink/public-web:build: 
+@Gezalink/public-web:build: > Build error occurred
+@Gezalink/public-web:build: Error: Turbopack build failed with 1 errors:
+@Gezalink/public-web:build: ./apps/public-web/src/app/[locale]/broker/commissions/page.tsx:6:31
+@Gezalink/public-web:build: `ssr: false` is not allowed with `next/dynamic` in Server Components. Please move it into a Client Component.
+@Gezalink/public-web:build:   [90m 4 |[0m [36mimport[0m dynamic [36mfrom[0m [32m'next/dynamic'[0m;
+@Gezalink/public-web:build:   [90m 5 |[0m
+@Gezalink/public-web:build: [31m[1m>[0m [90m 6 |[0m [36mconst[0m [33mInvoiceDownloadButton[0m = dynamic(
+@Gezalink/public-web:build:   [90m   |[0m                               [31m[1m^^^^^^^[0m
+@Gezalink/public-web:build: [31m[1m>[0m [90m 7 |[0m   () => [36mimport[0m([32m'@/src/components/broker/invoice-download'[0m).then(mod => mod.[33mInvoiceDownload...[0m
+@Gezalink/public-web:build:   [90m   |[0m [31m[1m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+@Gezalink/public-web:build: [31m[1m>[0m [90m 8 |[0m   { ssr: [36mfalse[0m, loading: () => <span className=[32m"text-xs text-slate-400"[0m>[33mLoading[0m invoice......
+@Gezalink/public-web:build:   [90m   |[0m [31m[1m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+@Gezalink/public-web:build: [31m[1m>[0m [90m 9 |[0m );
+@Gezalink/public-web:build:   [90m   |[0m [31m[1m^[0m
+@Gezalink/public-web:build:   [90m10 |[0m
+@Gezalink/public-web:build:   [90m11 |[0m [36mexport[0m [36mdefault[0m [36masync[0m [36mfunction[0m [33mBrokerCommissionsPage[0m() {
+@Gezalink/public-web:build:   [90m12 |[0m   [36mconst[0m { data: commissions, error } = [36mawait[0m getBrokerCommissions();
+@Gezalink/public-web:build: 
+@Gezalink/public-web:build: Ecmascript file had an error
+@Gezalink/public-web:build: 
+@Gezalink/public-web:build: 
+@Gezalink/public-web:build:     at <unknown> (./apps/public-web/src/app/[locale]/broker/commissions/page.tsx:6:31)
+@Gezalink/public-web:build:  ELIFECYCLE  Command failed with exit code 1.
+ ERROR  @Gezalink/public-web#build: command (/home/umer/Desktop/Gezalink-New/propertylink/apps/public-web) /home/umer/.nvm/versions/node/v20.20.2/bin/pnpm run build exited (1)
 
  Tasks:    2 successful, 3 total
 Cached:    2 cached, 3 total
   Time:    2m8.888s 
-Failed:    @kiraylink/public-web#build
+Failed:    @Gezalink/public-web#build
 
  ERROR  run failed: command  exited (1)

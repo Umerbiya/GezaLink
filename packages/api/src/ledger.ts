@@ -1,9 +1,9 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
-import { Prisma } from '@kiraylink/database';
+import { Prisma } from '@Gezalink/database';
 
 export async function getTransactionLedger(transactionId: string) {
   try {

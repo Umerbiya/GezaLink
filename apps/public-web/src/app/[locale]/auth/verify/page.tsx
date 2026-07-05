@@ -4,8 +4,8 @@ import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import { useTranslations } from 'next-intl';
-import { requestOtpAction, verifyOtpAction } from '@kiraylink/api/public/auth';
-import { runHistoricalAdoptionSync } from '@kiraylink/api/public/adoption-sync';
+import { requestOtpAction, verifyOtpAction } from '@Gezalink/api/public/auth';
+import { runHistoricalAdoptionSync } from '@Gezalink/api/public/adoption-sync';
 
 function VerifyOTPClient() {
   const [otp, setOtp] = useState<string[]>(Array(6).fill(''));
@@ -64,22 +64,22 @@ function VerifyOTPClient() {
       newOtp[i] = char;
     });
     setOtp(newOtp);
-    
+
     const focusIndex = Math.min(pastedData.length, 5);
     inputRefs.current[focusIndex]?.focus();
   };
 
   const handleResend = async () => {
     if (countdown > 0 || !phone) return;
-    
+
     setError('');
     setIsLoading(true);
-    
+
     try {
       const result = await requestOtpAction(phone);
-      
+
       if (!result.success) throw new Error(result.error);
-      
+
       setCountdown(60);
       setOtp(Array(6).fill(''));
       inputRefs.current[0]?.focus();
@@ -122,7 +122,7 @@ function VerifyOTPClient() {
       // §2.6.5 Historical Adoption Sync — backfill any guest leads/showings
       // that were submitted before this tenant authenticated. Fire-and-forget:
       // we don't await the result so it doesn't delay the redirect.
-      runHistoricalAdoptionSync().catch(() => {/* non-fatal */});
+      runHistoricalAdoptionSync().catch(() => {/* non-fatal */ });
 
       const registrationRole = searchParams.get('registration_role');
 
@@ -205,7 +205,7 @@ function VerifyOTPClient() {
           >
             {isLoading ? 'Verifying...' : 'Verify Code'}
           </button>
-          
+
           <div className="text-center">
             <button
               type="button"

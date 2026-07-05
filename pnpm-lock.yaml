@@ -33,16 +33,16 @@ importers:
       '@base-ui/react':
         specifier: ^1.5.0
         version: 1.5.0(@types/react@19.0.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      '@kiraylink/api':
+      '@Gezalink/api':
         specifier: workspace:*
         version: link:../../packages/api
-      '@kiraylink/core-sdk':
+      '@Gezalink/core-sdk':
         specifier: workspace:*
         version: link:../../packages/core-sdk
-      '@kiraylink/database':
+      '@Gezalink/database':
         specifier: workspace:*
         version: link:../../packages/database
-      '@kiraylink/ui-web':
+      '@Gezalink/ui-web':
         specifier: workspace:*
         version: link:../../packages/ui-web
       '@prisma/client':
@@ -181,16 +181,16 @@ importers:
       '@hookform/resolvers':
         specifier: ^5.4.0
         version: 5.4.0(react-hook-form@7.77.0(react@19.2.4))
-      '@kiraylink/api':
+      '@Gezalink/api':
         specifier: workspace:*
         version: link:../../packages/api
-      '@kiraylink/core-sdk':
+      '@Gezalink/core-sdk':
         specifier: workspace:*
         version: link:../../packages/core-sdk
-      '@kiraylink/database':
+      '@Gezalink/database':
         specifier: workspace:*
         version: link:../../packages/database
-      '@kiraylink/ui-web':
+      '@Gezalink/ui-web':
         specifier: workspace:*
         version: link:../../packages/ui-web
       '@prisma/client':
@@ -305,7 +305,7 @@ importers:
 
   packages/api:
     dependencies:
-      '@kiraylink/database':
+      '@Gezalink/database':
         specifier: workspace:*
         version: link:../database
       '@sentry/nextjs':
@@ -345,7 +345,7 @@ importers:
 
   packages/core-sdk:
     dependencies:
-      '@kiraylink/database':
+      '@Gezalink/database':
         specifier: workspace:*
         version: link:../database
       zod:
@@ -386,7 +386,7 @@ importers:
 
   packages/ui-web:
     dependencies:
-      '@kiraylink/api':
+      '@Gezalink/api':
         specifier: workspace:*
         version: link:../api
       '@radix-ui/react-slot':

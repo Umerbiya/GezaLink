@@ -1,4 +1,4 @@
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 async function main() {
   const res = await prisma.$queryRawUnsafe(`
     SELECT listing_source, broker_share_percentage, subcity_admin_share_percentage, city_admin_share_percentage, company_share_percentage,

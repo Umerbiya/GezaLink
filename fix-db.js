@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import prisma from '@kiraylink/database/client';
+import prisma from '@Gezalink/database/client';
 
 async function main() {
   await prisma.$executeRawUnsafe(`

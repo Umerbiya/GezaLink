@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { updateBrokerTier, toggleBrokerStatus, toggleComplianceFlag } from '@kiraylink/api';
+import { updateBrokerTier, toggleBrokerStatus, toggleComplianceFlag } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -228,7 +228,7 @@ export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
                 <p>Promoting to Premium will grant this broker priority access and higher commission splits. Please ensure all off-platform verifications are complete.</p>
               </div>
             )}
-            
+
             {tierError && <p className="text-sm text-red-400">{tierError}</p>}
           </div>
           <DialogFooter>

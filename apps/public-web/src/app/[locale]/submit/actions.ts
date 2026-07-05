@@ -1,9 +1,9 @@
 'use server';
 
 import { z } from 'zod';
-import prisma from '@kiraylink/database/client';
-import type { MediaUploadSource } from '@kiraylink/database';
-import { Prisma } from '@kiraylink/database';
+import prisma from '@Gezalink/database/client';
+import type { MediaUploadSource } from '@Gezalink/database';
+import { Prisma } from '@Gezalink/database';
 
 import { publicListingSchema, PublicListingPayload } from './schema';
 

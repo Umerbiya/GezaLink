@@ -1,7 +1,7 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { reportAlert } from './observability';
@@ -42,94 +42,94 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
   showing_verification_code: {
     title: 'Showing Verification Code',
     body: (v) =>
-      `KirayLink: Your showing code for "${v.listing_title}" is ${v.code}. ` +
-      `Give this code to the KirayLink agent at the property to confirm your visit. ` +
+      `Gezalink: Your showing code for "${v.listing_title}" is ${v.code}. ` +
+      `Give this code to the Gezalink agent at the property to confirm your visit. ` +
       `Do not share it before the showing.`,
   },
   showing_commission_claim: {
     title: 'Showing Commission Claim',
     body: (v) =>
-      `KirayLink: A showing has been dispatched for "${v.listing_title}". ` +
+      `Gezalink: A showing has been dispatched for "${v.listing_title}". ` +
       `Our platform commission claim is now legally active for this property. ` +
       `Ref: ${v.entity_id?.slice(0, 8) ?? 'N/A'}`,
   },
   lead_assigned: {
     title: 'New Lead Assigned',
     body: (v) =>
-      `KirayLink: A new lead has been assigned to your subcity for listing "${v.listing_title}". ` +
+      `Gezalink: A new lead has been assigned to your subcity for listing "${v.listing_title}". ` +
       `Prospect: ${v.prospect_name}. Please follow up within 2 hours.`,
   },
   sla_breach_alert: {
     title: 'SLA Breach Alert',
     body: (v) =>
-      `KirayLink ALERT: Lead ${v.lead_id?.slice(0, 8) ?? 'N/A'} in subcity "${v.subcity_name}" ` +
+      `Gezalink ALERT: Lead ${v.lead_id?.slice(0, 8) ?? 'N/A'} in subcity "${v.subcity_name}" ` +
       `has breached the 2-hour SLA. Immediate follow-up required.`,
   },
   renewal_reminder: {
     title: 'Lease Renewal Reminder',
     body: (v) =>
-      `KirayLink: Lease contract ${v.entity_id?.slice(0, 8) ?? 'N/A'} for ` +
+      `Gezalink: Lease contract ${v.entity_id?.slice(0, 8) ?? 'N/A'} for ` +
       `"${v.listing_title}" is due for renewal. Please coordinate with the tenant.`,
   },
   renewal_reminder_advance: {
     title: 'Listing Renewal Due Soon',
     body: (v) =>
-      `KirayLink: Your listing "${v.listing_title}" will expire in 3 days. ` +
+      `Gezalink: Your listing "${v.listing_title}" will expire in 3 days. ` +
       `Renew now to keep your listing active and visible to prospects.`,
   },
   payout_approved: {
     title: 'Payout Approved',
     body: (v) =>
-      `KirayLink: Your commission payout of ETB ${v.amount} for deal ` +
+      `Gezalink: Your commission payout of ETB ${v.amount} for deal ` +
       `"${v.listing_title}" has been approved. Transfer is being arranged.`,
   },
   payout_settled: {
     title: 'Payout Settled',
     body: (v) =>
-      `KirayLink: Your commission payout of ETB ${v.amount} for deal ` +
+      `Gezalink: Your commission payout of ETB ${v.amount} for deal ` +
       `"${v.listing_title}" has been settled. Check your bank account.`,
   },
   listing_approved: {
     title: 'Listing Approved',
     body: (v) =>
-      `KirayLink: Your listing "${v.listing_title}" has been reviewed and is now ` +
+      `Gezalink: Your listing "${v.listing_title}" has been reviewed and is now ` +
       `active on the platform. Prospects can now view and contact you.`,
   },
   listing_demoted: {
     title: 'Listing Demoted',
     body: (v) =>
-      `KirayLink: Your listing "${v.listing_title}" has been moved to the bottom ` +
+      `Gezalink: Your listing "${v.listing_title}" has been moved to the bottom ` +
       `of search results due to inactivity. Renew it to restore visibility.`,
   },
   listing_rejected: {
     title: 'Listing Rejected',
     body: (v) =>
-      `KirayLink: Your listing "${v.listing_title}" was rejected. ` +
+      `Gezalink: Your listing "${v.listing_title}" was rejected. ` +
       `Reason: ${v.reason ?? 'See portal for details'}. Please resubmit after corrections.`,
   },
   dispute_opened: {
     title: 'Dispute Opened',
     body: (v) =>
-      `KirayLink ALERT: A bypass dispute has been opened for listing ` +
+      `Gezalink ALERT: A bypass dispute has been opened for listing ` +
       `"${v.listing_title}" (Ref: ${v.entity_id?.slice(0, 8) ?? 'N/A'}). ` +
       `Review required immediately in the admin portal.`,
   },
   document_expiring: {
     title: 'Legal Document Expiring',
     body: (v) =>
-      `KirayLink: A legal document for listing "${v.listing_title}" is expiring ` +
+      `Gezalink: A legal document for listing "${v.listing_title}" is expiring ` +
       `in 7 days (Ref: ${v.entity_id?.slice(0, 8) ?? 'N/A'}). Please renew before expiry.`,
   },
   ownership_submitted: {
     title: 'Ownership Verification Submitted',
     body: (v) =>
-      `KirayLink Admin: A new ownership verification document has been submitted for listing ` +
+      `Gezalink Admin: A new ownership verification document has been submitted for listing ` +
       `"${v.listing_title}". Please review it in the admin portal.`,
   },
   boost_requested: {
     title: 'Boost Request Received',
     body: (v) =>
-      `KirayLink Admin: Owner has requested a ${v.duration_days}-day boost for listing ` +
+      `Gezalink Admin: Owner has requested a ${v.duration_days}-day boost for listing ` +
       `"${v.listing_title}". Please review and activate in the portal.`,
   },
 };
@@ -463,7 +463,7 @@ export async function processNotificationRetries(): Promise<{
         });
 
         const alertText =
-          `⚠️ KirayLink Notification Failure Alert\n` +
+          `⚠️ Gezalink Notification Failure Alert\n` +
           `Template: ${log.template}\n` +
           `Channel: ${log.channel}\n` +
           `Recipient: ${log.recipient}\n` +

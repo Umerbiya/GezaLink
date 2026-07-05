@@ -245,7 +245,7 @@ serve(async (req) => {
   }
 
   const to = phone.startsWith("+") ? phone : `+${phone}`;
-  const message = `Your KirayLink verification code is ${otp}. It expires in 5 minutes. Do not share it.`;
+  const message = `Your Gezalink verification code is ${otp}. It expires in 5 minutes. Do not share it.`;
   const provider = Deno.env.get("SMS_PROVIDER") ?? "africastalking";
   const segments = Math.ceil(message.length / 160);
 
@@ -257,7 +257,7 @@ serve(async (req) => {
     // as needed. alert_sent=true records that the alert was raised for this row.
     console.error(
       `[send-sms-hook][ALERT] OTP delivery to ${to} failed after ${outcome.attempts} attempt(s) ` +
-        `via ${provider}: ${outcome.error}`,
+      `via ${provider}: ${outcome.error}`,
     );
     await logSmsDelivery({
       recipient: to,

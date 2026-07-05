@@ -16,7 +16,7 @@ import {
 import type { PublicListing } from '@/src/lib/public-types';
 import { formatEtbCompact } from '@/src/lib/format-price';
 import Image from 'next/image';
-import { getPublicImageUrl } from '@kiraylink/api/public/images';
+import { getPublicImageUrl } from '@Gezalink/api/public/images';
 import { useLocale } from 'next-intl';
 
 // ============================================================================
@@ -68,9 +68,8 @@ function FeaturedCard({ listing }: { listing: PublicListing }) {
           </span>
         )}
 
-        <span className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide ${
-          listing.purpose === 'rent' ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'
-        }`}>
+        <span className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide ${listing.purpose === 'rent' ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'
+          }`}>
           {PURPOSE_LABELS[listing.purpose] ?? listing.purpose}
         </span>
 

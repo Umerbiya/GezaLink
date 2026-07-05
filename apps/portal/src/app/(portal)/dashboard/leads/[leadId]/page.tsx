@@ -1,4 +1,4 @@
-import { getLeadDetail } from '@kiraylink/api';
+import { getLeadDetail } from '@Gezalink/api';
 import { notFound } from 'next/navigation';
 import { LeadDetail } from '@/components/leads/LeadDetail';
 
@@ -7,7 +7,7 @@ interface PageProps {
 }
 
 export async function generateMetadata({ params }: PageProps) {
-  return { title: `Lead Detail | KirayLink Portal` };
+  return { title: `Lead Detail | Gezalink Portal` };
 }
 
 export default async function LeadDetailPage({ params }: PageProps) {

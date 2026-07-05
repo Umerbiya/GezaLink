@@ -1,18 +1,18 @@
-import { getMyProfile } from '@kiraylink/api';
-import { getListing, getCompletedShowings } from '@kiraylink/api';
+import { getMyProfile } from '@Gezalink/api';
+import { getListing, getCompletedShowings } from '@Gezalink/api';
 import { notFound, redirect } from 'next/navigation';
 import { DealClosedForm } from '@/components/transactions/DealClosedForm';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 
 interface PageProps {
   params: Promise<{ listingId: string }>;
 }
 
 export async function generateMetadata({ params }: PageProps) {
-  return { title: `Close Deal | KirayLink Portal` };
+  return { title: `Close Deal | Gezalink Portal` };
 }
 
 const NO_BROKER_SOURCES = new Set(['owner_self_listed', 'subcity_admin_sourced']);
@@ -56,11 +56,11 @@ export default async function CloseDealPage({ params }: PageProps) {
   // Serialise Decimals to strings for the client component
   const serialisedSetting = commissionSetting
     ? {
-        broker_share_percentage: commissionSetting.broker_share_percentage.toString(),
-        subcity_admin_share_percentage: commissionSetting.subcity_admin_share_percentage.toString(),
-        city_admin_share_percentage: commissionSetting.city_admin_share_percentage.toString(),
-        company_share_percentage: commissionSetting.company_share_percentage.toString(),
-      }
+      broker_share_percentage: commissionSetting.broker_share_percentage.toString(),
+      subcity_admin_share_percentage: commissionSetting.subcity_admin_share_percentage.toString(),
+      city_admin_share_percentage: commissionSetting.city_admin_share_percentage.toString(),
+      company_share_percentage: commissionSetting.company_share_percentage.toString(),
+    }
     : null;
 
   const hasBroker =

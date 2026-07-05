@@ -1,4 +1,4 @@
--- KirayLink mobile: public read views + seed listings. Idempotent.
+-- Gezalink mobile: public read views + seed listings. Idempotent.
 -- Applied 2026-07-02 to shared Supabase (axsprpztosatvolqnyvm).
 begin;
 insert into public.listings

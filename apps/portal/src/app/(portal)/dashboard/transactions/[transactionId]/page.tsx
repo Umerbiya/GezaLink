@@ -1,10 +1,10 @@
-import { getTransactionLedger } from '@kiraylink/api';
+import { getTransactionLedger } from '@Gezalink/api';
 import { notFound } from 'next/navigation';
 import { TransactionLedger } from '@/components/finance/TransactionLedger';
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 
 export async function generateMetadata({ params }: { params: { transactionId: string } }) {
-  return { title: 'Transaction Ledger | KirayLink Portal' };
+  return { title: 'Transaction Ledger | Gezalink Portal' };
 }
 
 export default async function TransactionLedgerPage({ params }: { params: { transactionId: string } }) {

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Heart } from 'lucide-react';
-import { toggleFavorite } from '@kiraylink/api/public/favorites';
+import { toggleFavorite } from '@Gezalink/api/public/favorites';
 
 interface FavoriteButtonProps {
   listingId: string;
@@ -11,7 +11,7 @@ interface FavoriteButtonProps {
   initialIsFavorite?: boolean;
 }
 
-const LS_FAV_KEY = 'kiraylink_guest_favorites';
+const LS_FAV_KEY = 'Gezalink_guest_favorites';
 
 function getGuestFavorites(): string[] {
   try {
@@ -68,7 +68,7 @@ export function FavoriteButton({ listingId, isAuthenticated, initialIsFavorite =
     // Optimistic update
     const previousState = isFav;
     setIsFav(!isFav);
-    
+
     try {
       const res = await toggleFavorite(listingId);
       if (res.error) {
@@ -83,16 +83,15 @@ export function FavoriteButton({ listingId, isAuthenticated, initialIsFavorite =
   };
 
   return (
-    <button 
-      type="button" 
+    <button
+      type="button"
       onClick={handleToggle}
       disabled={isLoading}
       aria-label={isFav ? "Remove from favorites" : "Save to favorites"}
-      className={`flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium shadow-sm transition-colors ${
-        isFav 
-          ? 'border-rose-300 bg-rose-50 text-rose-600 hover:bg-rose-100' 
+      className={`flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium shadow-sm transition-colors ${isFav
+          ? 'border-rose-300 bg-rose-50 text-rose-600 hover:bg-rose-100'
           : 'border-slate-200 bg-white text-slate-600 hover:border-rose-300 hover:text-rose-600'
-      }`}
+        }`}
     >
       <motion.span
         key={isFav ? 'filled' : 'empty'}

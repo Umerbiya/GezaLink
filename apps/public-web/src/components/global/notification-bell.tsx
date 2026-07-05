@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Bell, Check, ClipboardList, Home, DollarSign, Info } from 'lucide-react';
 import { createBrowserClient } from '@supabase/ssr';
-import { getUnreadCount, getNotifications, markNotificationRead, markAllNotificationsRead } from '@kiraylink/api/public/notifications';
+import { getUnreadCount, getNotifications, markNotificationRead, markAllNotificationsRead } from '@Gezalink/api/public/notifications';
 import Link from 'next/link';
 
 export function NotificationBell({ userId }: { userId: string }) {
@@ -133,7 +133,7 @@ export function NotificationBell({ userId }: { userId: string }) {
               </button>
             )}
           </div>
-          
+
           <div className="max-h-96 overflow-y-auto">
             {notifications.length === 0 ? (
               <div className="p-8 text-center">
@@ -186,7 +186,7 @@ export function NotificationBell({ userId }: { userId: string }) {
               </div>
             )}
           </div>
-          
+
           <div className="border-t border-slate-100 bg-slate-50 p-2 text-center">
             <Link
               href="/account/notifications"

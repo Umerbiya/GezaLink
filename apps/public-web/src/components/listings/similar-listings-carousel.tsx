@@ -4,8 +4,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import useEmblaCarousel from 'embla-carousel-react';
 import { MapPin, Building2, Sofa, Layers } from 'lucide-react';
-import { getPublicImageUrl } from '@kiraylink/api/public/images';
-import type { SimilarListing } from '@kiraylink/api/public/listing-detail';
+import { getPublicImageUrl } from '@Gezalink/api/public/images';
+import type { SimilarListing } from '@Gezalink/api/public/listing-detail';
 
 function formatCurrency(val: string): string {
   const num = parseFloat(val);

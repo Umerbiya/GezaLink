@@ -1,4 +1,4 @@
-# TO BE IMPLEMENTED — KirayLink Mobile (path to production)
+# TO BE IMPLEMENTED — Gezalink Mobile (path to production)
 
 Status legend: ✅ done · 🟡 partial · ⬜ missing
 References are to `../project.md` sections.
@@ -64,12 +64,12 @@ real **listing data/media pipeline**, search **filters/map**, notifications, i18
       broader base-table RLS is portal/web-owned (see F3).
 - [x] ✅ **A6. Reconcile hand-applied SQL with Prisma** (mobile side done; 2 team actions remain).
       Consolidated all mobile DB objects into an idempotent, tracked migration
-      `prisma/migrations/20260702120000_kiraylink_mobile_backend/` (+ `README.md` runbook), and
+      `prisma/migrations/20260702120000_Gezalink_mobile_backend/` (+ `README.md` runbook), and
       added `model LeadSubmissionLog` to `schema.prisma` (the only new plain table, so `migrate
       dev` won't drop it). Re-ran the migration on the live DB to prove idempotency. **Surfaced a
       pre-existing drift** (folder migrations ≠ applied history — 8 pending / 8 history-only; blocks
       `migrate deploy`) — flagged in the README; it's a portal/web baseline task, not mobile.
-      **Team must:** `prisma migrate resolve --applied 20260702120000_kiraylink_mobile_backend`,
+      **Team must:** `prisma migrate resolve --applied 20260702120000_Gezalink_mobile_backend`,
       baseline the drift, and apply the pending `20260701000001_listing_media_sort_order` (that's
       why `sort_order` is missing — not added by hand to avoid colliding with it; mobile doesn't use it).
 
@@ -201,14 +201,14 @@ real **listing data/media pipeline**, search **filters/map**, notifications, i18
 
 ## Phase G — Release & ops
 
-- [ ] 🟡 **G1. App identity.** Display name **KirayLink**, bundle id `com.kiraylink.app` (iOS +
+- [ ] 🟡 **G1. App identity.** Display name **Gezalink**, bundle id `com.Gezalink.app` (iOS +
       Android) set in app.json. Remaining (design): final icon / adaptive-icon / splash artwork
       (currently the Expo template defaults).
 - [x] ✅ **G2. EAS Build/Submit.** `eas.json` with development / preview / production profiles +
       channels + remote app-version + auto-increment; `.npmrc` (`legacy-peer-deps=true`) so
       `npm ci`/EAS installs resolve. Running `eas build`/`submit` (accounts, signing) is ops.
-- [ ] 🟡 **G3. Deep links.** `scheme: "kiraylink"`, iOS `associatedDomains`, Android verified
-      `intentFilters` for `kiraylink.com` set in app.json. Remaining (ops): own the domain + host the
+- [ ] 🟡 **G3. Deep links.** `scheme: "Gezalink"`, iOS `associatedDomains`, Android verified
+      `intentFilters` for `Gezalink.com` set in app.json. Remaining (ops): own the domain + host the
       `apple-app-site-association` / `assetlinks.json` files.
 - [ ] 🟡 **G4. OTA updates.** `expo-updates` installed + `runtimeVersion.policy = appVersion`;
       channels defined in `eas.json`. Remaining (ops): `eas update:configure` (sets the update URL)

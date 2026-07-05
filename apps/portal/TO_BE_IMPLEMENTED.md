@@ -1,4 +1,4 @@
-# TO BE IMPLEMENTED — KirayLink Portal (path to production)
+# TO BE IMPLEMENTED — Gezalink Portal (path to production)
 
 Status legend: ✅ done · 🟡 partial / needs completion · ⬜ missing · 🔎 verify
 References are to `../../project.md` sections and `../../prisma/schema.prisma`.
@@ -19,7 +19,7 @@ financial-integrity foundations come first because everything else rides on them
   (+ approvals/verify/media/documents/close/edit), leads, showings, transactions,
   payouts, commission, disputes, lease-contracts, finance/my-ledger, audit,
   notifications, system-config, settings.
-- ✅ `@kiraylink/api` server-action layer for every domain (listings, leads, showings,
+- ✅ `@Gezalink/api` server-action layer for every domain (listings, leads, showings,
   transactions, payouts, commission-settings, disputes, leases, ledger, geography,
   users, brokers, verifications, documents, media, notifications, audit).
 - ✅ Deal-close pipeline (`transactions.ts`): atomic `$transaction` creates per-payee
@@ -145,7 +145,7 @@ not R2**, **boost governance / anti-leak computation missing**, **no tests / por
       compute). Integrity that R2 lifecycle rules would have given us is instead enforced by §4.2.
 - [x] ✅ **4.2 Upload reconciliation (§6.4).** Added a daily reconciliation cron
       (`packages/api/src/cron/media-reconcile.ts`, route `api/cron/media-reconcile`, `vercel.json`
-      `0 5 * * *`, advisory lock 2008, exported as `@kiraylink/api/cron/media-reconcile`). It diffs
+      `0 5 * * *`, advisory lock 2008, exported as `@Gezalink/api/cron/media-reconcile`). It diffs
       Supabase Storage against the DB in three passes: (1) **broken media/documents** — DB rows
       (`ListingMedia`, ownership/identity verifications, legal docs) whose object is missing are
       reported + logged (never auto-deleted — data-loss is an incident); (2) **orphan objects** —
@@ -173,7 +173,7 @@ not R2**, **boost governance / anti-leak computation missing**, **no tests / por
       notifications + sla-breach `*/15`, notify-saved-searches + boost-expiry hourly, and
       listing-lifecycle/fomo-closeout/lease-renewal daily. Created the two missing route handlers
       (`api/cron/sla-breach`, `api/cron/notify-saved-searches`) mirroring the existing pattern
-      (advisory lock + `isAuthorizedCron`), and exported their functions from `@kiraylink/api`
+      (advisory lock + `isAuthorizedCron`), and exported their functions from `@Gezalink/api`
       (`./cron/sla-breach`, `./cron/notify-saved-searches`). Reconciled the auth mismatch: every
       route uses `isAuthorizedCron()` (`apps/portal/lib/cron-auth.ts`) accepting **both**
       `x-cron-secret` and Vercel Cron's `Authorization: Bearer <CRON_SECRET>`. tsc clean.
@@ -217,7 +217,7 @@ not R2**, **boost governance / anti-leak computation missing**, **no tests / por
       pipeline owner.)* **Implemented §5.7 cache invalidation:** cached public surfaces are the
       homepage ISR + `unstable_cache` aggregates (browse/detail are `force-dynamic`). Tagged those
       fetchers (`public-web/src/lib/public-listings.ts`) with shared tags
-      (`@kiraylink/api/cache-tags`), added an on-demand **`/api/revalidate`** endpoint in public-web
+      (`@Gezalink/api/cache-tags`), added an on-demand **`/api/revalidate`** endpoint in public-web
       (secret-gated, whitelisted tags), and a best-effort cross-app trigger
       (`revalidatePublicCache`, no-op when `PUBLIC_WEB_URL` unset) wired into **approval, rejection,
       renewal, boost, close** actions and **listing-lifecycle, fomo-closeout, boost-expiry** crons
@@ -253,7 +253,7 @@ not R2**, **boost governance / anti-leak computation missing**, **no tests / por
       `apps/portal/sentry.server.config.ts` + `sentry.edge.config.ts` (Ethiopian-phone PII scrub in
       `beforeSend`, mirroring public-web) and `apps/portal/src/instrumentation.ts` (`register()` +
       `onRequestError`), plus `@sentry/nextjs` to the portal deps — so server actions, route
-      handlers, and crons now report. **Shared helper** `@kiraylink/api/observability`
+      handlers, and crons now report. **Shared helper** `@Gezalink/api/observability`
       (`reportError` / `reportAlert`): safe no-ops when Sentry is uninitialized, tag by
       `area`/`action`, and **scrub phone numbers from message + every context field** (defense in
       depth over the app `beforeSend`, which only covers exception values / request bodies).

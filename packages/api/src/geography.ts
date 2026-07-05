@@ -1,7 +1,7 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 
@@ -35,7 +35,7 @@ async function logAudit(tx: any, entityType: string, entityId: string, actorId: 
 export async function listCities() {
   const { data: profile, error } = await getMyProfile();
   if (error || !profile) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-  
+
   try {
     const cities = await prisma.city.findMany({
       include: {
@@ -55,7 +55,7 @@ export async function listCities() {
 export async function createCity(name: string) {
   try {
     const profile = await ensureSuperAdmin();
-    
+
     // Check globally unique
     const existing = await prisma.city.findUnique({ where: { name } });
     if (existing) {
@@ -136,10 +136,10 @@ export async function listSubCitiesByCity(cityId: string) {
       where: { city_id: cityId },
       include: {
         _count: {
-          select: { 
-            listings: true, 
-            subcity_admins: true, 
-            local_brokers: true 
+          select: {
+            listings: true,
+            subcity_admins: true,
+            local_brokers: true
           }
         }
       },
@@ -184,7 +184,7 @@ export async function updateSubCity(id: string, name: string) {
     const profile = await ensureSuperAdmin();
 
     const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
-    
+
     const existing = await prisma.subCity.findUnique({
       where: { city_id_name: { city_id: oldSub.city_id, name } }
     });

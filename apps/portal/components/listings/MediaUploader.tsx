@@ -3,9 +3,8 @@
 import React, { useState, useTransition } from 'react';
 import { useDropzone } from 'react-dropzone';
 import {
-  generateUploadUrl, confirmMediaUpload, setPrimaryMedia,
-  deleteMedia, reorderMedia, deleteOrphanedUpload,
-} from '@kiraylink/api';
+  setPrimaryMedia, deleteMedia, reorderMedia,
+} from '@Gezalink/api';
 import { ImagePlus, X, Star, Loader2, GripVertical, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -57,35 +56,28 @@ export function MediaUploader({ listingId, media, onMediaChange }: MediaUploader
       let next = media;
       try {
         for (const file of acceptedFiles) {
-          const res = await generateUploadUrl(listingId, file.name, file.type);
-          if (res.error || !res.data) {
-            errors.push(`${file.name}: ${res.error?.message ?? 'failed to prepare upload'}`);
+          // The server route validates, watermarks, converts to WebP and compresses
+          // the image, then persists only the processed asset.
+          const formData = new FormData();
+          formData.append('file', file);
+
+          let json: { data?: MediaItem; error?: string } = {};
+          try {
+            const res = await fetch(`/api/listings/${listingId}/media`, {
+              method: 'POST',
+              body: formData,
+            });
+            json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.data) {
+              errors.push(`${file.name}: ${json.error ?? 'upload failed'}`);
+              continue;
+            }
+          } catch {
+            errors.push(`${file.name}: network error during upload`);
             continue;
           }
 
-          const { signedUrl, path } = res.data;
-
-          const uploadRes = await fetch(signedUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': file.type },
-            body: file,
-          });
-
-          if (!uploadRes.ok) {
-            errors.push(`${file.name}: upload to storage failed`);
-            continue;
-          }
-
-          const confirmRes = await confirmMediaUpload(listingId, path);
-          if (confirmRes.error || !confirmRes.data) {
-            // The file landed in storage but has no DB record — clean it up so it
-            // doesn't linger as an orphaned object.
-            await deleteOrphanedUpload(listingId, path);
-            errors.push(`${file.name}: ${confirmRes.error?.message ?? 'failed to save'}`);
-            continue;
-          }
-
-          next = [...next, confirmRes.data as MediaItem];
+          next = [...next, json.data];
         }
       } finally {
         onMediaChange(next);
@@ -139,9 +131,8 @@ export function MediaUploader({ listingId, media, onMediaChange }: MediaUploader
     <div className="space-y-6">
       <div
         {...getRootProps()}
-        className={`border-2 border-dashed rounded-lg p-10 text-center cursor-pointer transition-colors ${
-          isDragActive ? 'border-indigo-500 bg-indigo-500/10' : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/50'
-        }`}
+        className={`border-2 border-dashed rounded-lg p-10 text-center cursor-pointer transition-colors ${isDragActive ? 'border-indigo-500 bg-indigo-500/10' : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/50'
+          }`}
       >
         <input {...getInputProps()} />
         <ImagePlus className="h-10 w-10 text-zinc-500 mx-auto mb-3" />
@@ -178,9 +169,8 @@ export function MediaUploader({ listingId, media, onMediaChange }: MediaUploader
             onDragOver={(e) => e.preventDefault()}
             onDrop={() => handleDrop(index)}
             onDragEnd={() => setDragIndex(null)}
-            className={`relative group rounded-lg overflow-hidden border-2 cursor-grab active:cursor-grabbing ${
-              m.is_primary ? 'border-indigo-500' : 'border-zinc-800'
-            } ${dragIndex === index ? 'opacity-50' : ''}`}
+            className={`relative group rounded-lg overflow-hidden border-2 cursor-grab active:cursor-grabbing ${m.is_primary ? 'border-indigo-500' : 'border-zinc-800'
+              } ${dragIndex === index ? 'opacity-50' : ''}`}
           >
             <img
               src={m.watermarked_url || getPublicUrl(m.storage_url)}

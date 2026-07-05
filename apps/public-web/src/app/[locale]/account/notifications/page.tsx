@@ -1,11 +1,11 @@
-import { getServerSession } from '@kiraylink/api/auth';
+import { getServerSession } from '@Gezalink/api/auth';
 import { redirect } from 'next/navigation';
 import { NotificationsClient } from './NotificationsClient';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Notifications | KirayLink',
+  title: 'Notifications | Gezalink',
 };
 
 export default async function NotificationsPage({ params }: { params: { locale: string } }) {

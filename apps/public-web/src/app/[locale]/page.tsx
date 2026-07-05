@@ -28,7 +28,7 @@ export const revalidate = 300;
 // ============================================================================
 
 export const metadata = {
-  title: 'KirayLink — Property Marketplace in Addis Ababa',
+  title: 'Gezalink — Property Marketplace in Addis Ababa',
   description:
     'Discover verified apartments, houses, and commercial spaces for rent and sale across Addis Ababa. Every listing is Karta-checked before going live.',
 };
@@ -41,7 +41,7 @@ const BUYER_STEPS = [
   {
     icon: <FileSearch size={20} className="text-indigo-600" />,
     title: 'Browse Verified Listings',
-    description: 'Every property on KirayLink has been through document verification (Karta ID) before going live.',
+    description: 'Every property on Gezalink has been through document verification (Karta ID) before going live.',
   },
   {
     icon: <ShieldCheck size={20} className="text-indigo-600" />,
@@ -51,7 +51,7 @@ const BUYER_STEPS = [
   {
     icon: <UserCheck size={20} className="text-indigo-600" />,
     title: 'Agent-Accompanied Showing',
-    description: 'A certified KirayLink agent accompanies every premium showing, eliminating scams and coordinating safe escrow.',
+    description: 'A certified Gezalink agent accompanies every premium showing, eliminating scams and coordinating safe escrow.',
   },
 ];
 
@@ -82,7 +82,7 @@ function HowItWorks() {
             Platform Intelligence
           </span>
           <h2 id="how-it-works-heading" className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-            How KirayLink Works
+            How Gezalink Works
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-base text-slate-500">
             Two secure channels — one for buyers, one for owners — both protected by our verification layer.
@@ -357,7 +357,7 @@ export default async function HomePage() {
             Ready to list your property?
           </h2>
           <p className="mx-auto mt-3 max-w-lg text-base text-indigo-200">
-            Join {stats.registered_brokers > 0 ? `${stats.registered_brokers}+` : '500+'} owners who trust KirayLink to connect them with verified, pre-screened buyers.
+            Join {stats.registered_brokers > 0 ? `${stats.registered_brokers}+` : '500+'} owners who trust Gezalink to connect them with verified, pre-screened buyers.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
             <Link

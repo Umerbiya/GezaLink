@@ -23,7 +23,7 @@ import {
   Download,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { retryNotification } from '@kiraylink/api';
+import { retryNotification } from '@Gezalink/api';
 
 type NotificationLog = {
   id: string;
@@ -131,7 +131,7 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `kiraylink_notifications_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `Gezalink_notifications_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

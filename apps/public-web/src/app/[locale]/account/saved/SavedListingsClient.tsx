@@ -15,7 +15,7 @@ export function SavedListingsClient() {
   useEffect(() => {
     const loadSaved = async () => {
       try {
-        const savedJson = localStorage.getItem('kiraylink_saved_listings');
+        const savedJson = localStorage.getItem('Gezalink_saved_listings');
         if (!savedJson) {
           setIsLoading(false);
           return;
@@ -41,11 +41,11 @@ export function SavedListingsClient() {
   const handleRemove = (id: string) => {
     setListings(prev => prev.filter(l => l.id !== id));
     try {
-      const savedJson = localStorage.getItem('kiraylink_saved_listings');
+      const savedJson = localStorage.getItem('Gezalink_saved_listings');
       if (savedJson) {
         let ids = JSON.parse(savedJson) as string[];
         ids = ids.filter(savedId => savedId !== id);
-        localStorage.setItem('kiraylink_saved_listings', JSON.stringify(ids));
+        localStorage.setItem('Gezalink_saved_listings', JSON.stringify(ids));
       }
     } catch (err) {
       console.error('Failed to update local storage', err);

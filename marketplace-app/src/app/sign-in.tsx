@@ -94,7 +94,7 @@ export default function SignInScreen() {
           contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 24, gap: 24 }}
         >
           <View className="gap-2">
-            <Caption className="uppercase tracking-widest text-brand-primary">KirayLink</Caption>
+            <Caption className="uppercase tracking-widest text-brand-primary">Gezalink</Caption>
             <Heading level="h1">Welcome</Heading>
             <Body muted>Sign in or create an account to track applications and sync favorites.</Body>
           </View>

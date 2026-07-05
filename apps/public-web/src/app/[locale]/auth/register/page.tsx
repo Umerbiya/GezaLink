@@ -53,17 +53,17 @@ export default function RegisterPage() {
             Property Owner Registration
           </h2>
           <p className="mt-2 text-center text-sm text-slate-500">
-            List your properties securely on KirayLink
+            List your properties securely on Gezalink
           </p>
         </div>
-        
+
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           {error && (
             <div className="rounded-md bg-red-50 p-4 text-sm text-red-700">
               {error}
             </div>
           )}
-          
+
           <div>
             <label htmlFor="phone" className="block text-sm font-medium text-slate-700">
               Phone Number

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { updateOwnerListing } from '@kiraylink/api/public/owner-listings';
+import { updateOwnerListing } from '@Gezalink/api/public/owner-listings';
 import { useRouter } from 'next/navigation';
 import { Loader2, Save } from 'lucide-react';
 
@@ -135,47 +135,47 @@ export function ListingEditor({ listing }: { listing: any }) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="space-y-6 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
           <h2 className="font-bold text-slate-900 border-b border-slate-100 pb-2">Core Details</h2>
-          
+
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Title</label>
-            <input 
-              type="text" 
+            <input
+              type="text"
               disabled={!isDraft || isClosed}
-              className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 disabled:bg-slate-50 disabled:text-slate-500" 
-              value={formData.title} 
-              onChange={e => updateField('title', e.target.value)} 
+              className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 disabled:bg-slate-50 disabled:text-slate-500"
+              value={formData.title}
+              onChange={e => updateField('title', e.target.value)}
             />
           </div>
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Price (ETB)</label>
-            <input 
-              type="number" 
+            <input
+              type="number"
               disabled={isClosed}
-              className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 disabled:bg-slate-50 disabled:text-slate-500" 
-              value={formData.price} 
-              onChange={e => updateField('price', e.target.value)} 
+              className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 disabled:bg-slate-50 disabled:text-slate-500"
+              value={formData.price}
+              onChange={e => updateField('price', e.target.value)}
             />
           </div>
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
-            <textarea 
+            <textarea
               rows={5}
               disabled={isClosed}
-              className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 disabled:bg-slate-50 disabled:text-slate-500" 
-              value={formData.description} 
-              onChange={e => updateField('description', e.target.value)} 
+              className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 disabled:bg-slate-50 disabled:text-slate-500"
+              value={formData.description}
+              onChange={e => updateField('description', e.target.value)}
             />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Property Type</label>
-              <select 
+              <select
                 disabled={!isDraft || isClosed}
-                className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 disabled:bg-slate-50 disabled:text-slate-500" 
-                value={formData.property_type} 
+                className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 disabled:bg-slate-50 disabled:text-slate-500"
+                value={formData.property_type}
                 onChange={e => updateField('property_type', e.target.value)}
               >
                 <option value="apartment">Apartment</option>
@@ -186,10 +186,10 @@ export function ListingEditor({ listing }: { listing: any }) {
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Purpose</label>
-              <select 
+              <select
                 disabled={!isDraft || isClosed}
-                className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 disabled:bg-slate-50 disabled:text-slate-500" 
-                value={formData.purpose} 
+                className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-indigo-600 disabled:bg-slate-50 disabled:text-slate-500"
+                value={formData.purpose}
                 onChange={e => updateField('purpose', e.target.value)}
               >
                 <option value="rent">Rent</option>
@@ -201,7 +201,7 @@ export function ListingEditor({ listing }: { listing: any }) {
 
         <div className="space-y-6 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
           <h2 className="font-bold text-slate-900 border-b border-slate-100 pb-2">Property Specifics</h2>
-          
+
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Bedrooms</label>
@@ -225,7 +225,7 @@ export function ListingEditor({ listing }: { listing: any }) {
             <input type="checkbox" disabled={isClosed} id="furnished-edit" className="h-5 w-5 rounded border-slate-300 text-indigo-600" checked={formData.is_furnished} onChange={e => updateField('is_furnished', e.target.checked)} />
             <label htmlFor="furnished-edit" className="ml-2 block text-sm font-medium text-slate-700">Fully Furnished</label>
           </div>
-          
+
           <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Latitude</label>

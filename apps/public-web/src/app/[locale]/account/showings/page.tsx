@@ -1,10 +1,10 @@
 import { Suspense } from 'react';
-import { getTenantShowings } from '@kiraylink/api/public/showings';
+import { getTenantShowings } from '@Gezalink/api/public/showings';
 import { ShowingListClient } from './ShowingListClient';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'My Showing Requests | KirayLink',
+  title: 'My Showing Requests | Gezalink',
 };
 
 export default async function TenantShowingsPage() {

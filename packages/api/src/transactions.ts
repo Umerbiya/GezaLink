@@ -9,8 +9,8 @@
  */
 
 import { err, ok, appError } from './errors';
-import { prisma, Prisma } from '@kiraylink/database';
-import { type ListingStatus } from '@kiraylink/database';
+import { prisma, Prisma } from '@Gezalink/database';
+import { type ListingStatus } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { computeCommissionSplit } from './commission';
@@ -407,10 +407,10 @@ export async function getTransactions(filters?: { listingId?: string }) {
         },
         executed_by: { select: { full_name: true, role: true } },
         payout_requests: {
-          select: { 
-            id: true, 
-            payout_type: true, 
-            status: true, 
+          select: {
+            id: true,
+            payout_type: true,
+            status: true,
             amount: true,
             payee: { select: { full_name: true, role: true } }
           },

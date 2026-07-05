@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { updateCommissionSetting, logFailedCommissionAttempt } from '@kiraylink/api';
+import { updateCommissionSetting, logFailedCommissionAttempt } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,14 +16,14 @@ const SOURCE_LABELS: Record<string, string> = {
   premium_broker_sourced: 'Premium Broker Sourced',
 };
 
-export function CommissionSettingCard({ 
-  source, 
-  setting, 
-  logs 
-}: { 
-  source: string, 
-  setting: any, 
-  logs: any[] 
+export function CommissionSettingCard({
+  source,
+  setting,
+  logs
+}: {
+  source: string,
+  setting: any,
+  logs: any[]
 }) {
   const [isPending, startTransition] = useTransition();
   const [values, setValues] = useState({
@@ -49,7 +49,7 @@ export function CommissionSettingCard({
       });
       return;
     }
-    
+
     startTransition(async () => {
       const res = await updateCommissionSetting(source, values);
       if (res?.error) alert(res.error);
@@ -100,41 +100,41 @@ export function CommissionSettingCard({
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <label className="text-xs font-medium text-zinc-300">Broker Share (%)</label>
-            <Input 
-              type="number" 
+            <Input
+              type="number"
               step="0.01"
               value={values.broker_share_percentage}
-              onChange={e => setValues({...values, broker_share_percentage: e.target.value})}
+              onChange={e => setValues({ ...values, broker_share_percentage: e.target.value })}
               className="bg-zinc-950 border-zinc-800 text-zinc-100"
             />
           </div>
           <div className="space-y-2">
             <label className="text-xs font-medium text-zinc-300">SubCity Admin Share (%)</label>
-            <Input 
-              type="number" 
+            <Input
+              type="number"
               step="0.01"
               value={values.subcity_admin_share_percentage}
-              onChange={e => setValues({...values, subcity_admin_share_percentage: e.target.value})}
+              onChange={e => setValues({ ...values, subcity_admin_share_percentage: e.target.value })}
               className="bg-zinc-950 border-zinc-800 text-zinc-100"
             />
           </div>
           <div className="space-y-2">
             <label className="text-xs font-medium text-zinc-300">City Admin Share (%)</label>
-            <Input 
-              type="number" 
+            <Input
+              type="number"
               step="0.01"
               value={values.city_admin_share_percentage}
-              onChange={e => setValues({...values, city_admin_share_percentage: e.target.value})}
+              onChange={e => setValues({ ...values, city_admin_share_percentage: e.target.value })}
               className="bg-zinc-950 border-zinc-800 text-zinc-100"
             />
           </div>
           <div className="space-y-2">
             <label className="text-xs font-medium text-zinc-300">Company Share (%)</label>
-            <Input 
-              type="number" 
+            <Input
+              type="number"
               step="0.01"
               value={values.company_share_percentage}
-              onChange={e => setValues({...values, company_share_percentage: e.target.value})}
+              onChange={e => setValues({ ...values, company_share_percentage: e.target.value })}
               className="bg-zinc-950 border-zinc-800 text-zinc-100"
             />
           </div>
@@ -155,11 +155,11 @@ export function CommissionSettingCard({
                 {total.toFixed(2)}%
               </Badge>
             </div>
-            <Button 
-              onClick={handleSave} 
+            <Button
+              onClick={handleSave}
               disabled={isPending}
-              className={isValid 
-                ? "bg-indigo-600 hover:bg-indigo-700 text-white" 
+              className={isValid
+                ? "bg-indigo-600 hover:bg-indigo-700 text-white"
                 : "bg-red-600/20 text-red-400 hover:bg-red-600/30"}
             >
               {isPending ? 'Saving...' : <><Save className="h-4 w-4 mr-2" /> Save Settings</>}
@@ -171,12 +171,12 @@ export function CommissionSettingCard({
   );
 }
 
-export function CommissionSettingsForm({ 
-  settingsMap, 
-  logsMap 
-}: { 
-  settingsMap: Record<string, any>, 
-  logsMap: Record<string, any[]> 
+export function CommissionSettingsForm({
+  settingsMap,
+  logsMap
+}: {
+  settingsMap: Record<string, any>,
+  logsMap: Record<string, any[]>
 }) {
   const sources = [
     'owner_self_listed',
@@ -194,11 +194,11 @@ export function CommissionSettingsForm({
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {sources.map(source => (
-          <CommissionSettingCard 
-            key={source} 
-            source={source} 
-            setting={settingsMap[source]} 
-            logs={logsMap[source] || []} 
+          <CommissionSettingCard
+            key={source}
+            source={source}
+            setting={settingsMap[source]}
+            logs={logsMap[source] || []}
           />
         ))}
       </div>

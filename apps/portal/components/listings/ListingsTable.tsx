@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { approveListing, rejectListing, renewListing, boostListing, closeListing, type ListingListItem } from '@kiraylink/api';
+import { approveListing, rejectListing, renewListing, boostListing, closeListing, deleteListing, type ListingListItem } from '@Gezalink/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,7 +23,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Plus, Edit2, ExternalLink, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal, CheckCircle, XCircle, RefreshCw, Zap, XOctagon, Image as ImageIcon, ShieldCheck } from 'lucide-react';
+import { Plus, Edit2, ExternalLink, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal, CheckCircle, XCircle, RefreshCw, Zap, XOctagon, Image as ImageIcon, ShieldCheck, Trash2 } from 'lucide-react';
 
 const STATUS_COLORS: Record<string, string> = {
   draft: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
@@ -65,13 +65,17 @@ export function ListingsTable({ initialListings, total, subCities, actorRole }: 
     startTransition(async () => {
       const res = await fn(actionId);
       if (res?.error) {
-        if ((res.error?.code === 'OWNERSHIP_NOT_VERIFIED' || res.error === 'OWNERSHIP_NOT_VERIFIED')) {
+        if (res.error?.code === 'OWNERSHIP_NOT_VERIFIED') {
           alert('Cannot activate Tier 2 listing: Ownership document must be verified first.');
-        } else if ((res.error?.code === 'IDENTITY_NOT_VERIFIED' || res.error === 'IDENTITY_NOT_VERIFIED')) {
+        } else if (res.error?.code === 'IDENTITY_NOT_VERIFIED') {
           alert('Cannot activate Tier 2 listing: Owner identity must be verified first.');
         } else {
-          alert(res.error);
+          alert(res.error.message ?? 'Something went wrong.');
         }
+      } else {
+        // Server actions revalidate their cache, but this table renders a static
+        // server prop — refresh so the mutation is reflected without a manual reload.
+        router.refresh();
       }
     });
   };
@@ -81,6 +85,11 @@ export function ListingsTable({ initialListings, total, subCities, actorRole }: 
     if (reason) {
       handleAction(actionId, (id) => rejectListing(id, reason));
     }
+  };
+
+  const handleDelete = (listing: ListingListItem) => {
+    if (!window.confirm(`Delete "${listing.title}"? This removes it from all listing views. This cannot be undone.`)) return;
+    handleAction(listing.id, deleteListing);
   };
 
   const updateFilter = (key: string, value: string) => {
@@ -222,7 +231,7 @@ export function ListingsTable({ initialListings, total, subCities, actorRole }: 
                           <DropdownMenuContent align="end" className="bg-zinc-950 border-zinc-800 text-zinc-100">
                             <DropdownMenuLabel>Actions</DropdownMenuLabel>
                             <DropdownMenuSeparator className="bg-zinc-800" />
-                            
+
                             {listing.status === 'pending_verification' && ['super_admin', 'city_admin', 'subcity_admin'].includes(actorRole) && (
                               <>
                                 <DropdownMenuItem onClick={() => handleAction(listing.id, approveListing)} className="focus:bg-emerald-500/20 focus:text-emerald-400 cursor-pointer">
@@ -255,6 +264,17 @@ export function ListingsTable({ initialListings, total, subCities, actorRole }: 
                                     <XOctagon className="mr-2 h-4 w-4" /> Close Deal / Transaction
                                   </DropdownMenuItem>
                                 </Link>
+                              </>
+                            )}
+
+                            {/* Delete is blocked server-side for active / pending listings —
+                                only offer it once a listing is safely out of the public view. */}
+                            {!['active', 'pending_verification'].includes(listing.status) && (
+                              <>
+                                <DropdownMenuSeparator className="bg-zinc-800" />
+                                <DropdownMenuItem onClick={() => handleDelete(listing)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
+                                  <Trash2 className="mr-2 h-4 w-4" /> Delete Listing
+                                </DropdownMenuItem>
                               </>
                             )}
                           </DropdownMenuContent>

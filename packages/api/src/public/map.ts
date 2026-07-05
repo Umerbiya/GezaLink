@@ -1,6 +1,6 @@
 import 'server-only';
-import { prisma } from '@kiraylink/database';
-import { Prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
+import { Prisma } from '@Gezalink/database';
 import type { SearchFilters } from './search';
 import { buildWhere } from './search';
 

@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma } from '@kiraylink/database';
+import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { revalidatePath } from 'next/cache';
 
@@ -30,13 +30,13 @@ export async function updateTenantProfile(id: string, fullName: string): Promise
   const { user, profile, error } = await assertTenantSession();
   if (error || !user) return { error };
   if (user.id !== id) return { error: 'UNAUTHORIZED' };
-  
+
   try {
     await prisma.profile.update({
       where: { id },
       data: { full_name: fullName.trim() }
     });
-    
+
     revalidatePath('/account/settings');
     revalidatePath('/account');
     return { data: undefined };
@@ -101,7 +101,7 @@ export async function requestAccountDeletion(tenantId: string): Promise<Result> 
     // We don't delete auth user here directly; we could call Supabase Admin API 
     // but the requirement asks for "soft-delete (deleted_at = now(), PII anonymised)"
     // We will assume auth.users isn't fully managed here, or we'd need service_role key.
-    
+
     return { data: undefined };
   } catch (err) {
     console.error('requestAccountDeletion error:', err);

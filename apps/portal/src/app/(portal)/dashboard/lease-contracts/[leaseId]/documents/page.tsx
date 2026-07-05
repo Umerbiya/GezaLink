@@ -1,7 +1,7 @@
-import { getLeaseDocuments } from '@kiraylink/api';
+import { getLeaseDocuments } from '@Gezalink/api';
 import { DocumentsTable } from '@/components/documents/DocumentsTable';
 
-export const metadata = { title: 'Lease Documents | KirayLink Portal' };
+export const metadata = { title: 'Lease Documents | Gezalink Portal' };
 
 export default async function LeaseDocumentsPage({ params }: { params: { leaseId: string } }) {
   const resolved = await params;

@@ -19,9 +19,9 @@ import {
   BadgeCheck,
 } from 'lucide-react';
 
-import { prisma } from '@kiraylink/database';
-import { getListingDetail, getSimilarListings } from '@kiraylink/api/public/listing-detail';
-import { getServerSession } from '@kiraylink/api/auth';
+import { prisma } from '@Gezalink/database';
+import { getListingDetail, getSimilarListings } from '@Gezalink/api/public/listing-detail';
+import { getServerSession } from '@Gezalink/api/auth';
 import { MasonryGallery, type GalleryImage } from '@/src/components/listings/masonry-gallery';
 import { ContactAgentCTA } from '@/src/components/listings/contact-agent-cta';
 import { FavoriteButton } from '@/src/components/listings/FavoriteButton';
@@ -67,7 +67,7 @@ export async function generateMetadata({ params }: DetailPageProps): Promise<Met
   const { id, locale } = await params;
   const listing = await getListingDetail(id, { skipSession: true });
 
-  if (!listing) return { title: 'Listing Not Found | KirayLink' };
+  if (!listing) return { title: 'Listing Not Found | Gezalink' };
 
   const primaryImage = listing.media.find(m => m.is_primary)?.watermarked_url ?? listing.media[0]?.watermarked_url ?? undefined;
 
@@ -78,7 +78,7 @@ export async function generateMetadata({ params }: DetailPageProps): Promise<Met
   const propType = listing.property_type || 'property';
   const prefix = bedStr && bathStr ? `${bedStr}, ${bathStr} ` : '';
 
-  const title = `${listing.title} for ${purposeLabel} in ${listing.sub_city.name} | KirayLink`;
+  const title = `${listing.title} for ${purposeLabel} in ${listing.sub_city.name} | Gezalink`;
   const description = `${prefix}${propType} for ${purposeLabel}. ETB ${listing.price} in ${listing.sub_city.name}, Addis Ababa.`;
 
   return {
@@ -263,12 +263,12 @@ async function ListingDetailContent({ id }: { id: string }) {
               title={listing.title}
               subcity={listing.sub_city.name}
               price={formatCurrency(listing.price)}
-              url={`https://kiraylink.com/en/listings/${listing.id}`}
+              url={`https://Gezalink.com/en/listings/${listing.id}`}
             />
-            <FavoriteButton 
-              listingId={listing.id} 
-              isAuthenticated={isAuthenticated} 
-              initialIsFavorite={isFavorite} 
+            <FavoriteButton
+              listingId={listing.id}
+              isAuthenticated={isAuthenticated}
+              initialIsFavorite={isFavorite}
             />
           </div>
         </div>
@@ -434,7 +434,7 @@ async function ListingDetailContent({ id }: { id: string }) {
                     <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
                       <ShieldCheck size={20} className="shrink-0 text-emerald-600" />
                       <div>
-                        <p className="text-xs font-bold text-emerald-700">KirayLink Platform Guarantee</p>
+                        <p className="text-xs font-bold text-emerald-700">Gezalink Platform Guarantee</p>
                         <p className="text-[11px] text-emerald-600">Verified listing · No scams</p>
                       </div>
                     </div>

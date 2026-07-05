@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
-import { createTenantProfile } from '@kiraylink/api/public/auth';
+import { createTenantProfile } from '@Gezalink/api/public/auth';
 
 function CompleteProfileClient() {
   const [fullName, setFullName] = useState('');
@@ -39,7 +39,7 @@ function CompleteProfileClient() {
 
     try {
       const result = await createTenantProfile(userId, fullName);
-      
+
       if (!result.success) {
         throw new Error(result.error);
       }

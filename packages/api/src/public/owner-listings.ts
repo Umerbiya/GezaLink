@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma, Prisma } from '@kiraylink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
 
@@ -107,8 +107,8 @@ export async function updateOwnerListing(id: string, input: OwnerUpdateListingIn
       }
 
       if (input.property_metadata) {
-        const areaSqm = input.property_metadata.area_sqm 
-          ? new Prisma.Decimal(input.property_metadata.area_sqm) 
+        const areaSqm = input.property_metadata.area_sqm
+          ? new Prisma.Decimal(input.property_metadata.area_sqm)
           : null;
 
         const metaData = {

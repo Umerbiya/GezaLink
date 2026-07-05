@@ -3,7 +3,7 @@ import { BedDouble, Bath, Maximize2, MapPin, Building2, Star } from 'lucide-reac
 import type { PublicListing } from '@/src/lib/public-types';
 import { formatEtbCompact } from '@/src/lib/format-price';
 import Image from 'next/image';
-import { getPublicImageUrl } from '@kiraylink/api/public/images';
+import { getPublicImageUrl } from '@Gezalink/api/public/images';
 import { useLocale } from 'next-intl';
 
 const PURPOSE_LABELS: Record<string, string> = { sale: 'For Sale', rent: 'For Rent' };

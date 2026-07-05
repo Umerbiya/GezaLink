@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { Building2, Navigation, Crosshair } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 
-import type { MapPin } from '@kiraylink/api/public/map';
+import type { MapPin } from '@Gezalink/api/public/map';
 
 // ============================================================================
 // ICONS
@@ -141,7 +141,7 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        
+
         <MapEvents onBoundsChange={onBoundsChange} />
         <GeolocationControl />
 
@@ -165,9 +165,9 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
                   <div className="w-[240px] overflow-hidden rounded-xl bg-white shadow-lg flex flex-col p-0">
                     <div className="relative h-[140px] w-full bg-slate-100">
                       {pin.primary_image_url ? (
-                        <img 
-                          src={pin.primary_image_url} 
-                          alt={pin.title} 
+                        <img
+                          src={pin.primary_image_url}
+                          alt={pin.title}
                           className="h-full w-full object-cover"
                         />
                       ) : (
@@ -188,7 +188,7 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
                         )}
                       </div>
                     </div>
-                    
+
                     <div className="p-3">
                       <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
                         {pin.property_type}
@@ -199,8 +199,8 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
                       <p className="mt-1.5 text-base font-extrabold text-emerald-600">
                         {formatCurrency(pin.price, locale)}
                       </p>
-                      
-                      <Link 
+
+                      <Link
                         href={`/listings/${pin.id}`}
                         className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-slate-800"
                       >
