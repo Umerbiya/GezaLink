@@ -27,9 +27,10 @@ export interface SidebarProps {
   role: string;
   profileName: string;
   profileInitial: string;
+  className?: string;
 }
 
-export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
+export function Sidebar({ role, profileName, profileInitial, className }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -85,9 +86,9 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
   ];
 
   return (
-    <aside className="w-64 flex-shrink-0 bg-zinc-950 border-r border-zinc-800 hidden md:flex flex-col h-full">
+    <aside className={cn("w-64 flex-shrink-0 bg-background border-r border-border hidden md:flex flex-col h-full", className)}>
       {/* Logo */}
-      <div className="h-16 flex items-center px-6 border-b border-zinc-800">
+      <div className="h-16 flex items-center px-6 border-b border-border">
         <div className="flex items-center gap-2">
           <div className="h-8 w-8 rounded-lg bg-indigo-500 flex items-center justify-center text-white font-bold">
             K
@@ -106,7 +107,7 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
 
           return (
             <div key={section.label}>
-              <p className="text-[11px] font-semibold text-zinc-600 uppercase tracking-wider px-3 mb-1.5">
+              <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-3 mb-1.5">
                 {section.label}
               </p>
               <div className="space-y-0.5">
@@ -120,14 +121,14 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
                         className={cn(
                           'flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors cursor-pointer',
                           isActive
-                            ? 'bg-indigo-500/10 text-indigo-400'
-                            : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/50'
+                            ? 'bg-primary/10 text-primary'
+                            : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                         )}
                       >
                         <Icon
                           className={cn(
                             'h-4 w-4 shrink-0',
-                            isActive ? 'text-indigo-400' : 'text-zinc-500'
+                            isActive ? 'text-primary' : 'text-muted-foreground'
                           )}
                         />
                         {item.name}
@@ -142,20 +143,20 @@ export function Sidebar({ role, profileName, profileInitial }: SidebarProps) {
       </div>
 
       {/* User footer */}
-      <div className="p-4 border-t border-zinc-800">
-        <div className="flex items-center gap-3 px-3 py-3 rounded-lg bg-zinc-900 border border-zinc-800">
-          <div className="h-9 w-9 rounded-full bg-zinc-800 flex items-center justify-center text-zinc-300 font-medium shrink-0">
+      <div className="p-4 border-t border-border">
+        <div className="flex items-center gap-3 px-3 py-3 rounded-lg bg-muted/20 border border-border">
+          <div className="h-9 w-9 rounded-full bg-muted flex items-center justify-center text-foreground font-medium shrink-0">
             {profileInitial}
           </div>
           <div className="flex flex-col flex-1 overflow-hidden">
-            <span className="text-sm font-medium text-zinc-200 truncate">{profileName}</span>
-            <span className="text-xs text-zinc-500 capitalize truncate">
+            <span className="text-sm font-medium text-foreground truncate">{profileName}</span>
+            <span className="text-xs text-muted-foreground capitalize truncate">
               {role.replace(/_/g, ' ')}
             </span>
           </div>
           <LogOut
             onClick={handleLogout}
-            className="h-4 w-4 text-zinc-600 hover:text-zinc-400 cursor-pointer shrink-0"
+            className="h-4 w-4 text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
           />
         </div>
       </div>

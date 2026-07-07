@@ -12,7 +12,7 @@ import {
   type CreateUserInput,
   type PortalRole,
 } from '@Gezalink/api';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,6 +39,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { DataTable } from '@/components/ui/data-table';
+import { ColumnDef } from '@tanstack/react-table';
 import {
   Plus,
   Search,
@@ -152,7 +154,7 @@ function CreateUserModal({
 
   return (
     <Dialog open={open} onOpenChange={() => onClose()}>
-      <DialogContent className="bg-zinc-950 border-zinc-800 text-zinc-100 max-w-lg">
+      <DialogContent className="bg-background border-border text-foreground max-w-lg">
         <DialogHeader>
           <DialogTitle>Create New User</DialogTitle>
           <DialogDescription className="text-zinc-400">
@@ -167,47 +169,47 @@ function CreateUserModal({
           </div>
         ) : (
           <div className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5 col-span-2">
-                <label className="text-xs font-medium text-zinc-400">Full Name</label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5 md:col-span-2">
+                <label className="text-xs font-medium text-muted-foreground">Full Name</label>
                 <Input
                   value={form.full_name ?? ''}
                   onChange={(e) => set('full_name', e.target.value)}
                   placeholder="Abebe Girma"
-                  className="bg-zinc-900 border-zinc-800 focus-visible:ring-indigo-500"
+                  className="h-9 bg-background border-border focus-visible:ring-primary"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-zinc-400">Phone Number</label>
+                <label className="text-xs font-medium text-muted-foreground">Phone Number</label>
                 <Input
                   value={form.phone_number ?? ''}
                   onChange={(e) => set('phone_number', e.target.value)}
                   placeholder="+251912345678"
-                  className="bg-zinc-900 border-zinc-800 focus-visible:ring-indigo-500"
+                  className="h-9 bg-background border-border focus-visible:ring-primary"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-zinc-400">Email Address</label>
+                <label className="text-xs font-medium text-muted-foreground">Email Address</label>
                 <Input
                   value={form.email ?? ''}
                   onChange={(e) => set('email', e.target.value)}
                   type="email"
                   placeholder="user@example.com"
-                  className="bg-zinc-900 border-zinc-800 focus-visible:ring-indigo-500"
+                  className="h-9 bg-background border-border focus-visible:ring-primary"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-zinc-400">Role</label>
+                <label className="text-xs font-medium text-muted-foreground">Role</label>
                 <Select
                   value={form.role ?? ''}
                   onValueChange={(v: string | null) => v && set('role', v)}
                 >
-                  <SelectTrigger className="bg-zinc-900 border-zinc-800 text-zinc-100">
+                  <SelectTrigger className="h-9 bg-background border-border text-foreground">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+                  <SelectContent className="bg-background border-border text-foreground">
                     {creatableRoles.map((r) => (
-                      <SelectItem key={r} value={r} className="focus:bg-zinc-800 focus:text-zinc-100">
+                      <SelectItem key={r} value={r} className="focus:bg-muted focus:text-foreground">
                         {ROLE_LABELS[r]}
                       </SelectItem>
                     ))}
@@ -217,17 +219,17 @@ function CreateUserModal({
 
               {form.role === 'subcity_admin' && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-zinc-400">Assign Sub-City</label>
+                  <label className="text-xs font-medium text-muted-foreground">Assign Sub-City</label>
                   <Select
                     value={form.sub_city_id ?? ''}
                     onValueChange={(v: string | null) => v && set('sub_city_id', v)}
                   >
-                    <SelectTrigger className="bg-zinc-900 border-zinc-800 text-zinc-100">
+                    <SelectTrigger className="h-9 bg-background border-border text-foreground">
                       <SelectValue placeholder="Select sub-city..." />
                     </SelectTrigger>
-                    <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+                    <SelectContent className="bg-background border-border text-foreground">
                       {subCities.map((sc) => (
-                        <SelectItem key={sc.id} value={sc.id} className="focus:bg-zinc-800 focus:text-zinc-100">
+                        <SelectItem key={sc.id} value={sc.id} className="focus:bg-muted focus:text-foreground">
                           {sc.city.name} → {sc.name}
                         </SelectItem>
                       ))}
@@ -237,17 +239,17 @@ function CreateUserModal({
               )}
               {form.role === 'city_admin' && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-zinc-400">Assign City</label>
+                  <label className="text-xs font-medium text-muted-foreground">Assign City</label>
                   <Select
                     value={form.city_id ?? ''}
                     onValueChange={(v: string | null) => v && set('city_id', v)}
                   >
-                    <SelectTrigger className="bg-zinc-900 border-zinc-800 text-zinc-100">
+                    <SelectTrigger className="h-9 bg-background border-border text-foreground">
                       <SelectValue placeholder="Select city..." />
                     </SelectTrigger>
-                    <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+                    <SelectContent className="bg-background border-border text-foreground">
                       {cities.map((c) => (
-                        <SelectItem key={c.id} value={c.id} className="focus:bg-zinc-800 focus:text-zinc-100">
+                        <SelectItem key={c.id} value={c.id} className="focus:bg-muted focus:text-foreground">
                           {c.name}
                         </SelectItem>
                       ))}
@@ -257,13 +259,13 @@ function CreateUserModal({
               )}
             </div>
 
-            <div className="border border-zinc-800 rounded-lg p-4 space-y-3">
+            <div className="border border-border rounded-lg p-4 space-y-3">
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => setUseInvite(true)}
                   className={`flex-1 text-sm py-2 rounded-md border transition-colors ${useInvite
-                      ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:border-zinc-600'
+                      ? 'bg-primary/10 border-primary/30 text-primary'
+                      : 'bg-background border-border text-muted-foreground hover:border-muted-foreground'
                     }`}
                 >
                   Email Invite
@@ -271,8 +273,8 @@ function CreateUserModal({
                 <button
                   onClick={() => setUseInvite(false)}
                   className={`flex-1 text-sm py-2 rounded-md border transition-colors ${!useInvite
-                      ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:border-zinc-600'
+                      ? 'bg-primary/10 border-primary/30 text-primary'
+                      : 'bg-background border-border text-muted-foreground hover:border-muted-foreground'
                     }`}
                 >
                   Set Temp Password
@@ -280,13 +282,13 @@ function CreateUserModal({
               </div>
               {!useInvite && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-zinc-400">Temporary Password</label>
+                  <label className="text-xs font-medium text-muted-foreground">Temporary Password</label>
                   <Input
                     value={form.temp_password ?? ''}
                     onChange={(e) => set('temp_password', e.target.value)}
                     type="password"
                     placeholder="Min. 8 characters"
-                    className="bg-zinc-900 border-zinc-800 focus-visible:ring-indigo-500"
+                    className="h-9 bg-background border-border focus-visible:ring-primary"
                   />
                 </div>
               )}
@@ -298,7 +300,7 @@ function CreateUserModal({
 
         {!success && (
           <DialogFooter>
-            <Button variant="ghost" onClick={() => onClose()} className="text-zinc-400">
+            <Button variant="ghost" onClick={() => onClose()} className="text-muted-foreground h-9">
               Cancel
             </Button>
             <Button
@@ -374,13 +376,145 @@ export function UserManager({
     });
   };
 
+  const columns: ColumnDef<UserListItem>[] = React.useMemo(() => [
+    {
+      accessorKey: 'full_name',
+      header: 'User',
+      cell: ({ row }) => {
+        const user = row.original;
+        return (
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-full bg-muted flex items-center justify-center text-foreground font-medium text-sm shrink-0">
+              {user.full_name.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <p className="text-sm font-medium text-foreground">{user.full_name}</p>
+              <p className="text-xs text-muted-foreground">{user.phone_number}</p>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: 'role',
+      header: 'Role',
+      cell: ({ row }) => {
+        const user = row.original;
+        return (
+          <Badge
+            variant="outline"
+            className={`text-xs ${ROLE_COLORS[user.role] ?? ROLE_COLORS.tenant}`}
+          >
+            {ROLE_LABELS[user.role] ?? user.role}
+          </Badge>
+        );
+      },
+    },
+    {
+      id: 'jurisdiction',
+      header: 'Jurisdiction',
+      cell: ({ row }) => {
+        const user = row.original;
+        return (
+          <span className="text-sm text-muted-foreground">
+            {user.subcity_admin
+              ? `${user.subcity_admin.assigned_sub_city.city.name} / ${user.subcity_admin.assigned_sub_city.name}`
+              : user.city_admin
+              ? `${user.city_admin.assigned_city.name}`
+              : '—'}
+          </span>
+        );
+      },
+    },
+    {
+      accessorKey: 'identity_verification_status',
+      header: 'Identity',
+      cell: ({ row }) => {
+        const user = row.original;
+        return (
+          <Badge
+            variant="outline"
+            className={`text-xs ${
+              VERIFICATION_COLORS[user.identity_verification_status] ??
+              VERIFICATION_COLORS.unverified
+            }`}
+          >
+            {user.identity_verification_status === 'verified' ? (
+              <ShieldCheck className="h-3 w-3 mr-1" />
+            ) : (
+              <ShieldAlert className="h-3 w-3 mr-1" />
+            )}
+            {user.identity_verification_status}
+          </Badge>
+        );
+      },
+    },
+    {
+      accessorKey: 'status',
+      header: 'Status',
+      cell: ({ row }) => {
+        const user = row.original;
+        return (
+          <Badge
+            variant="outline"
+            className={
+              user.deleted_at
+                ? 'bg-red-500/10 text-red-400 border-red-500/20 text-xs'
+                : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-xs'
+            }
+          >
+            {user.deleted_at ? 'Deactivated' : 'Active'}
+          </Badge>
+        );
+      },
+    },
+    {
+      id: 'actions',
+      header: () => <div className="text-right">Actions</div>,
+      cell: ({ row }) => {
+        const user = row.original;
+        return (
+          <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+            <Link href={`/dashboard/users/${user.id}`}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
+              >
+                <ExternalLink className="h-4 w-4" />
+              </Button>
+            </Link>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={actionLoading}
+              onClick={() => handleDeactivate(user)}
+              className={`h-8 w-8 ${
+                user.deleted_at
+                  ? 'text-muted-foreground hover:text-emerald-400 hover:bg-emerald-400/10'
+                  : 'text-muted-foreground hover:text-red-400 hover:bg-red-400/10'
+              }`}
+            >
+              {user.deleted_at ? (
+                <UserCheck className="h-4 w-4" />
+              ) : (
+                <UserX className="h-4 w-4" />
+              )}
+            </Button>
+          </div>
+        );
+      },
+    },
+  ], [handleDeactivate, actionLoading]);
+
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">User Management</h1>
-          <p className="text-sm text-zinc-400">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">User Management</h1>
+          <p className="text-sm text-muted-foreground">
             {total} total users · manage roles, verification, and access.
           </p>
         </div>
@@ -394,23 +528,14 @@ export function UserManager({
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
-          <Input
-            defaultValue={currentSearch}
-            onChange={(e) => updateFilter('search', e.target.value)}
-            placeholder="Search by name or phone..."
-            className="pl-9 bg-zinc-900 border-zinc-800 text-zinc-200"
-          />
-        </div>
         <Select value={currentRole ?? ''} onValueChange={(v: string | null) => updateFilter('role', v === '__all__' || !v ? '' : v)}>
-          <SelectTrigger className="w-48 bg-zinc-900 border-zinc-800 text-zinc-100">
+          <SelectTrigger className="w-48 bg-background border-border text-foreground">
             <SelectValue placeholder="All roles" />
           </SelectTrigger>
-          <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
-            <SelectItem value="__all__" className="focus:bg-zinc-800 focus:text-zinc-100">All Roles</SelectItem>
+          <SelectContent className="bg-background border-border text-foreground">
+            <SelectItem value="__all__" className="focus:bg-muted focus:text-foreground">All Roles</SelectItem>
             {Object.entries(ROLE_LABELS).map(([v, l]) => (
-              <SelectItem key={v} value={v} className="focus:bg-zinc-800 focus:text-zinc-100">
+              <SelectItem key={v} value={v} className="focus:bg-muted focus:text-foreground">
                 {l}
               </SelectItem>
             ))}
@@ -425,121 +550,12 @@ export function UserManager({
       )}
 
       {/* Table */}
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
-                <TableHead className="text-zinc-400 font-medium pl-6">User</TableHead>
-                <TableHead className="text-zinc-400 font-medium">Role</TableHead>
-                <TableHead className="text-zinc-400 font-medium">Jurisdiction</TableHead>
-                <TableHead className="text-zinc-400 font-medium">Identity</TableHead>
-                <TableHead className="text-zinc-400 font-medium">Status</TableHead>
-                <TableHead className="text-zinc-400 font-medium text-right pr-6">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {users.length === 0 ? (
-                <TableRow className="border-zinc-800">
-                  <TableCell colSpan={6} className="text-center py-12 text-zinc-500">
-                    No users found.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                users.map((user) => (
-                  <TableRow
-                    key={user.id}
-                    className="border-zinc-800 hover:bg-zinc-800/40 transition-colors group"
-                  >
-                    <TableCell className="pl-6">
-                      <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-full bg-zinc-800 flex items-center justify-center text-zinc-300 font-medium text-sm shrink-0">
-                          {user.full_name.charAt(0).toUpperCase()}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-zinc-200">{user.full_name}</p>
-                          <p className="text-xs text-zinc-500">{user.phone_number}</p>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={`text-xs ${ROLE_COLORS[user.role] ?? ROLE_COLORS.tenant}`}
-                      >
-                        {ROLE_LABELS[user.role] ?? user.role}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm text-zinc-400">
-                      {user.subcity_admin
-                        ? `${user.subcity_admin.assigned_sub_city.city.name} / ${user.subcity_admin.assigned_sub_city.name}`
-                        : user.city_admin
-                        ? `${user.city_admin.assigned_city.name}`
-                        : '—'}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={`text-xs ${VERIFICATION_COLORS[user.identity_verification_status] ??
-                          VERIFICATION_COLORS.unverified
-                          }`}
-                      >
-                        {user.identity_verification_status === 'verified' ? (
-                          <ShieldCheck className="h-3 w-3 mr-1" />
-                        ) : (
-                          <ShieldAlert className="h-3 w-3 mr-1" />
-                        )}
-                        {user.identity_verification_status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={
-                          user.deleted_at
-                            ? 'bg-red-500/10 text-red-400 border-red-500/20 text-xs'
-                            : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-xs'
-                        }
-                      >
-                        {user.deleted_at ? 'Deactivated' : 'Active'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right pr-6">
-                      <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Link href={`/dashboard/users/${user.id}`}>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-zinc-400 hover:text-indigo-400 hover:bg-indigo-400/10"
-                          >
-                            <ExternalLink className="h-4 w-4" />
-                          </Button>
-                        </Link>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          disabled={actionLoading}
-                          onClick={() => handleDeactivate(user)}
-                          className={`h-8 w-8 ${user.deleted_at
-                              ? 'text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10'
-                              : 'text-zinc-400 hover:text-red-400 hover:bg-red-400/10'
-                            }`}
-                        >
-                          {user.deleted_at ? (
-                            <UserCheck className="h-4 w-4" />
-                          ) : (
-                            <UserX className="h-4 w-4" />
-                          )}
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <DataTable
+        columns={columns}
+        data={users}
+        searchKey="full_name"
+        searchPlaceholder="Search by name..."
+      />
       <CreateUserModal
         open={createOpen}
         onClose={(refreshed) => {

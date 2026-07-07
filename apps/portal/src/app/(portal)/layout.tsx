@@ -26,7 +26,7 @@ export default async function PortalLayout({
   const { data: initialNotifications } = await getInAppNotifications();
 
   return (
-    <div className="flex h-screen overflow-hidden bg-zinc-950 text-zinc-100 md:flex-row flex-col">
+    <div className="flex h-screen overflow-hidden bg-background text-foreground md:flex-row flex-col">
       <Sidebar
         role={profile.role}
         profileName={profile.full_name || 'Unknown User'}
@@ -34,10 +34,13 @@ export default async function PortalLayout({
       />
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden w-full relative bg-zinc-950">
+      <div className="flex-1 flex flex-col overflow-hidden w-full relative bg-background">
         <TopBar
           recipientId={profile.id}
           initialNotifications={(initialNotifications ?? []) as any[]}
+          role={profile.role}
+          profileName={profile.full_name || 'Unknown User'}
+          profileInitial={profile.full_name?.charAt(0) || 'U'}
         />
 
         <main className="flex-1 overflow-y-auto p-6 md:p-8">
