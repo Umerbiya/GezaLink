@@ -11,6 +11,7 @@ export const messages = {
     'tabs.search': 'Search',
     'tabs.saved': 'Saved',
     'tabs.account': 'Account',
+    'tabs.addListing': 'Add Listing',
 
     'account.title': 'Account',
     'account.language': 'Language',
@@ -27,6 +28,7 @@ export const messages = {
     'tabs.search': 'ፍለጋ',
     'tabs.saved': 'የተቀመጡ',
     'tabs.account': 'መለያ',
+    'tabs.addListing': 'ዝርዝር ጨምር',
 
     'account.title': 'መለያ',
     'account.language': 'ቋንቋ',

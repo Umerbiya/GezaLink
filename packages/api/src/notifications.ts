@@ -5,6 +5,7 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { reportAlert } from './observability';
+import { sendExpoPush } from './push';
 
 // ============================================================================
 // TEMPLATE REGISTRY
@@ -283,6 +284,9 @@ export type DispatchPayload = {
   entity_id?: string;
   // For in_app channel — profile uuid of the recipient
   recipient_id?: string;
+  // For in_app channel — explicit deep link (mobile route like `/listing/<id>`).
+  // Falls back to a portal `/dashboard/...` path when omitted.
+  deep_link?: string | null;
 };
 
 export async function dispatchNotification(payload: DispatchPayload): Promise<{
@@ -320,19 +324,28 @@ export async function dispatchNotification(payload: DispatchPayload): Promise<{
       const r = await _sendWhatsApp(payload.recipient, body);
       msgId = r.messageId;
     } else {
-      // in_app — write to in_app_notifications table
+      // in_app — write to in_app_notifications table + fan out to Expo push.
       if (payload.recipient_id) {
+        const deepLink =
+          payload.deep_link ??
+          (payload.entity_type && payload.entity_id
+            ? `/dashboard/${payload.entity_type.replace('_', '-')}s/${payload.entity_id}`
+            : null);
         await prisma.inAppNotification.create({
           data: {
             recipient_id: payload.recipient_id,
             template_id: payload.template,
             title: meta.title,
             body,
-            deep_link: payload.entity_type && payload.entity_id
-              ? `/dashboard/${payload.entity_type.replace('_', '-')}s/${payload.entity_id}`
-              : null,
+            deep_link: deepLink,
             payload: { vars: payload.vars } as any,
           } as any,
+        });
+        // Mirror to the device as a push banner (best-effort; never throws).
+        await sendExpoPush([payload.recipient_id], {
+          title: meta.title,
+          body,
+          data: { deepLink, template: payload.template, entityId: payload.entity_id ?? null },
         });
       }
       msgId = `IN-APP-${log.id.slice(0, 8)}`;
@@ -381,6 +394,81 @@ export async function dispatchMultiChannel(
   await Promise.allSettled(
     channels.map((ch) => dispatchNotification({ ...base, channel: ch })),
   );
+}
+
+// ============================================================================
+// DIRECT IN-APP NOTIFY  (for events whose template isn't in TEMPLATE_REGISTRY,
+// e.g. cron lifecycle/renewal warnings). Writes the in_app_notifications row,
+// mirrors it to Expo push, and records an audit NotificationLog. Best-effort:
+// callers pass a Prisma tx client when they need the write inside a transaction
+// (push is always fired after, outside any tx). Never throws.
+// ============================================================================
+export type NotifyInAppInput = {
+  recipientId: string;
+  template: string;
+  title: string;
+  body: string;
+  /** Mobile-friendly deep link, e.g. `/listing/<id>` or `/owner`. */
+  deepLink?: string | null;
+  payload?: Record<string, unknown>;
+  entityType?: string;
+  entityId?: string;
+  /** Set false to skip the Expo push banner (in-app row still written). */
+  push?: boolean;
+};
+
+/**
+ * Insert an in-app notification for a mobile recipient and (unless disabled)
+ * send an Expo push. Returns nothing and swallows all errors so notification
+ * plumbing never breaks a business action.
+ *
+ * Pass `tx` to enlist the DB writes in an existing transaction; the push is
+ * still dispatched afterwards, outside the tx, so it only reflects committed
+ * rows when the caller awaits it post-commit.
+ */
+export async function notifyInApp(
+  input: NotifyInAppInput,
+  tx?: {
+    inAppNotification: typeof prisma.inAppNotification;
+    notificationLog: typeof prisma.notificationLog;
+  },
+): Promise<void> {
+  const db = tx ?? prisma;
+  try {
+    await db.inAppNotification.create({
+      data: {
+        recipient_id: input.recipientId,
+        template_id: input.template,
+        title: input.title,
+        body: input.body,
+        deep_link: input.deepLink ?? null,
+        payload: (input.payload ?? {}) as any,
+      } as any,
+    });
+    // Audit trail for the portal notification viewer.
+    await db.notificationLog.create({
+      data: {
+        channel: 'in_app' as any,
+        status: 'sent' as any,
+        recipient: input.recipientId,
+        template: input.template,
+        payload: { body: input.body, ...(input.payload ?? {}) } as any,
+        entity_type: input.entityType ?? null,
+        entity_id: input.entityId ?? null,
+        sent_at: new Date(),
+      } as any,
+    });
+  } catch (e) {
+    console.error('[notifyInApp] write failed', e);
+    return; // don't attempt push if we couldn't even record it
+  }
+
+  if (input.push === false) return;
+  await sendExpoPush([input.recipientId], {
+    title: input.title,
+    body: input.body,
+    data: { deepLink: input.deepLink ?? null, template: input.template, entityId: input.entityId ?? null },
+  });
 }
 
 // ============================================================================

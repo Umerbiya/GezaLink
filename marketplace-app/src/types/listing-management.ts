@@ -39,8 +39,46 @@ export interface MyListing {
   isBoosted: boolean;
   isDemoted: boolean;
   createdAt: string;
+  /** When the 30/60-day renewal clock was last reset (ISO), if ever. */
+  lastRenewedAt?: string;
+  /** When the listing first went live (ISO), if ever. */
+  activatedAt?: string;
   subcityName: string;
   coverUrl?: string;
+}
+
+/** Full listing fields for the edit form (`owner_get_listing`). */
+export interface EditableListing {
+  id: string;
+  title: string;
+  description?: string;
+  price: number;
+  propertyType: string;
+  purpose: ListingPurpose;
+  subCityId: string;
+  status: ListingStatus;
+  bedrooms: number;
+  bathrooms: number;
+  areaSqm?: number;
+  floorCount: number;
+  woreda?: string;
+  lat?: number;
+  lng?: number;
+  isFurnished: boolean;
+  hasParking: boolean;
+  hasGenerator: boolean;
+  hasWaterTank: boolean;
+  hasElevator: boolean;
+  hasSecurityGuard: boolean;
+  hasBalconyTerrace: boolean;
+}
+
+/** One saved listing photo, as returned by `owner_list_listing_media`. */
+export interface ListingMediaItem {
+  id: string;
+  url: string;
+  isPrimary: boolean;
+  sortOrder: number;
 }
 
 /** A geographic point chosen on the map picker. */

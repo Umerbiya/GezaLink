@@ -128,7 +128,7 @@ export function PropertyCard({
             accessibilityLabel={favorite ? 'Remove from favorites' : 'Add to favorites'}
             onPress={onToggleFavorite}
             hitSlop={8}
-            className="absolute right-3 top-3 h-9 w-9 items-center justify-center rounded-full bg-white/90"
+            className="absolute right-3 top-3 h-9 w-9 items-center justify-center rounded-full bg-card-bg/90"
             style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
           >
             <Heart

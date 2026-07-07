@@ -3,7 +3,7 @@ import { err, appError } from './errors';
 
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
-import { dispatchNotification } from './notifications';
+import { dispatchNotification, notifyInApp } from './notifications';
 import { revalidatePath } from 'next/cache';
 import { randomInt } from 'node:crypto';
 
@@ -151,6 +151,19 @@ export async function dispatchShowing(showingId: string) {
       entity_id: showingId,
       vars: { listing_title: showing.listing.title, code },
     }).catch((e) => console.error('[dispatchShowing] code SMS failed', e));
+
+    // The tenant's "reply" in the mobile app: an agent is now handling the visit.
+    // The OTP itself only travels over SMS — never persisted in the in-app feed.
+    await notifyInApp({
+      recipientId: showing.client_id,
+      template: 'showing_dispatched',
+      title: 'Your showing is being arranged',
+      body: `An agent is coordinating your visit to "${showing.listing.title}". Check your SMS for the verification code.`,
+      deepLink: '/applications',
+      entityType: 'showing_request',
+      entityId: showingId,
+      payload: { listing_title: showing.listing.title },
+    });
 
     revalidatePath('/dashboard/showings');
     revalidatePath(`/dashboard/showings/${showingId}`);

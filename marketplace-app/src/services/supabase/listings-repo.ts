@@ -39,6 +39,7 @@ interface MediaRow {
   listing_id: string;
   storage_url: string;
   is_primary: boolean;
+  sort_order: number | null;
 }
 
 const FALLBACK_IMAGE =
@@ -84,7 +85,11 @@ function normalizeWhatsapp(phone: string | null): string | undefined {
 function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Property {
   const media = (mediaByListing.get(r.id) ?? [])
     .slice()
-    .sort((a, b) => (a.is_primary === b.is_primary ? 0 : a.is_primary ? -1 : 1));
+    .sort((a, b) => {
+      // Cover (is_primary) first, then the owner-defined sort order.
+      if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
+      return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+    });
   const images = media.map((m) => resolveMediaUrl(m.storage_url));
   const cover = images[0] ?? FALLBACK_IMAGE;
 
@@ -120,19 +125,27 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
 }
 
 export async function fetchSupabaseListings(): Promise<Property[]> {
-  const [listingsRes, mediaRes] = await Promise.all([
-    supabase
-      .from('mobile_listings')
-      .select('*')
-      .order('is_demoted', { ascending: true }) // demoted listings sorted last (§5.3)
-      .order('is_boosted', { ascending: false })
-      .order('created_at', { ascending: false }),
-    supabase.from('mobile_listing_media').select('listing_id,storage_url,is_primary'),
-  ]);
+  const listingsRes = await supabase
+    .from('mobile_listings')
+    .select('*')
+    .order('is_demoted', { ascending: true }) // demoted listings sorted last (§5.3)
+    .order('is_boosted', { ascending: false })
+    .order('created_at', { ascending: false });
 
   if (listingsRes.error) throw listingsRes.error;
 
   const rows = (listingsRes.data as ListingRow[]) ?? [];
+  if (rows.length === 0) return [];
+
+  // Scope the media fetch to exactly the listings we're showing. Fetching every
+  // media row globally hits PostgREST's 1000-row cap, which can silently drop a
+  // listing's photos and force the fallback image (§5.6).
+  const ids = rows.map((r) => r.id);
+  const mediaRes = await supabase
+    .from('mobile_listing_media')
+    .select('listing_id,storage_url,is_primary,sort_order')
+    .in('listing_id', ids);
+
   const media = (mediaRes.data as MediaRow[]) ?? [];
 
   const mediaByListing = new Map<string, MediaRow[]>();
@@ -143,4 +156,27 @@ export async function fetchSupabaseListings(): Promise<Property[]> {
   }
 
   return rows.map((r) => toProperty(r, mediaByListing));
+}
+
+/**
+ * Fetch a single public listing (active + public) by id, with its media. Returns
+ * `null` if it isn't publicly visible. Used by the detail screen as a fallback
+ * when the listing isn't in the in-memory feed (e.g. opened straight from
+ * "My Listings" after publishing).
+ */
+export async function fetchSupabaseListingById(id: string): Promise<Property | null> {
+  const [listingRes, mediaRes] = await Promise.all([
+    supabase.from('mobile_listings').select('*').eq('id', id).maybeSingle(),
+    supabase
+      .from('mobile_listing_media')
+      .select('listing_id,storage_url,is_primary,sort_order')
+      .eq('listing_id', id),
+  ]);
+
+  if (listingRes.error) throw listingRes.error;
+  const row = listingRes.data as ListingRow | null;
+  if (!row) return null;
+
+  const media = (mediaRes.data as MediaRow[]) ?? [];
+  return toProperty(row, new Map([[id, media]]));
 }

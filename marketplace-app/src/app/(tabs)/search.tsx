@@ -27,6 +27,7 @@ import { useListings } from '@/providers/listings-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { PropertyType } from '@/types/property';
 import { countActiveFilters, filtersAreEmpty, type SearchFilters } from '@/types/search';
+import { useTabBarHeight } from '@/components/navigation/use-tab-bar-height';
 
 const propertyTypes: ChipOption[] = [
   { label: 'House', value: 'House', icon: House },
@@ -84,6 +85,7 @@ export default function SearchScreen() {
   const { isFavorite, toggleFavorite } = useFavorites();
   const { query, listings, reload } = useListings();
   const colors = useThemeColors();
+  const tabBarHeight = useTabBarHeight();
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = async () => {
@@ -175,7 +177,7 @@ export default function SearchScreen() {
         keyboardShouldPersistTaps="handled"
         // FlashList v2 recycles rows, so container `gap` isn't applied — a separator gives the
         // 16px card rhythm and `ListHeaderComponentStyle` restores the header/first-card gap.
-        contentContainerStyle={{ padding: 20, paddingTop: 8 }}
+        contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: tabBarHeight + 8 }}
         ItemSeparatorComponent={() => <View className="h-4" />}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />

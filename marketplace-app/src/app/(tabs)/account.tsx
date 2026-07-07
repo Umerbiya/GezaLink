@@ -29,6 +29,7 @@ import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useTheme } from '@/providers/theme-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
+import { useTabBarHeight } from '@/components/navigation/use-tab-bar-height';
 
 interface MenuItem {
   icon: IconComponent;
@@ -81,6 +82,7 @@ export default function AccountScreen() {
   const { t, locale, setLocale } = useTranslation();
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
+  const tabBarHeight = useTabBarHeight();
 
   const notImplemented = (feature: string) =>
     Alert.alert(feature, 'This arrives in an upcoming phase.');
@@ -142,7 +144,7 @@ export default function AccountScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 20 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: tabBarHeight + 16 }}>
         <Heading level="h2">{t('account.title')}</Heading>
 
         {/* Identity card — tap to edit profile */}

@@ -1,12 +1,31 @@
 import BottomSheet, { useBottomSheetScrollableCreator } from '@gorhom/bottom-sheet';
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
-import { Building, Building2, House, MapPin, Search, Store, Trees } from 'lucide-react-native';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import {
+  Building,
+  Building2,
+  House,
+  List,
+  Map,
+  MapPin,
+  Search,
+  Store,
+  Trees,
+} from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, RefreshControl, View } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PropertyFeedCard } from '@/components/molecules/property-feed-card';
+import { useTabBarHeight } from '@/components/navigation/use-tab-bar-height';
 import { DiscoveryMap, type MapPin as Pin } from '@/components/organisms/discovery-map';
 import { type ChipOption, FilterChips } from '@/components/ui/filter-chips';
 import { PropertyCardSkeleton } from '@/components/ui/skeleton';
@@ -26,30 +45,97 @@ const propertyTypes: ChipOption[] = [
   { label: 'Commercial', value: 'Commercial', icon: Store },
 ];
 
-/**
- * Interactive Discovery — a full-screen Leaflet map with a draggable feed that re-queries
- * live as the map pans. Type chips filter both the pins and the feed; a bounds message from
- * the map narrows the feed to what's currently on screen.
- */
+// ─── View Toggle Pill ─────────────────────────────────────────────────────────
+
+function ViewToggle({
+  mode,
+  onToggle,
+}: {
+  mode: 'list' | 'map';
+  onToggle: () => void;
+}) {
+  const colors = useThemeColors();
+  const indicatorX = useSharedValue(mode === 'list' ? 0 : 1);
+
+  useEffect(() => {
+    indicatorX.value = withSpring(mode === 'list' ? 0 : 1, {
+      damping: 16,
+      stiffness: 160,
+    });
+  }, [mode, indicatorX]);
+
+  const indicatorStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: indicatorX.value * 42 }],
+  }));
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={mode === 'list' ? 'Switch to map view' : 'Switch to list view'}
+      accessibilityHint="Toggles between list and map display"
+      onPress={onToggle}
+      className="flex-row items-center rounded-pill bg-card-bg/95 p-1"
+      style={{
+        shadowColor: '#000',
+        shadowOpacity: 0.12,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 4,
+      }}
+    >
+      {/* Animated indicator pill */}
+      <Animated.View
+        style={[
+          {
+            position: 'absolute',
+            left: 4,
+            width: 38,
+            height: 32,
+            borderRadius: 999,
+            backgroundColor: colors.brand.primary,
+          },
+          indicatorStyle,
+        ]}
+      />
+      <View className="h-8 w-[38px] items-center justify-center">
+        <List
+          size={16}
+          strokeWidth={2.2}
+          color={mode === 'list' ? colors.white : colors.ink.muted}
+        />
+      </View>
+      <View className="h-8 w-[42px] items-center justify-center">
+        <Map
+          size={16}
+          strokeWidth={2.2}
+          color={mode === 'map' ? colors.white : colors.ink.muted}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
+// ─── Main Screen ──────────────────────────────────────────────────────────────
+
 export default function DiscoveryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useTabBarHeight();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { query, hydrated } = useListings();
+  const { query, hydrated, reload } = useListings();
   const colors = useThemeColors();
 
+  const [mode, setMode] = useState<'list' | 'map'>('list');
   const [types, setTypes] = useState<string[]>([]);
   const [bounds, setBounds] = useState<MapBounds | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const sheetRef = useRef<BottomSheet>(null);
-  const snapPoints = useMemo(() => ['14%', '52%', '92%'], []);
+  // ── Shared state for both views ────────────────────────────────
 
-  // Bridges FlashList into the sheet's scroll/gesture handling (the deprecated
-  // `BottomSheetFlashList` replacement). Pass it as FlashList's `renderScrollComponent`.
-  const renderBottomSheetScrollable = useBottomSheetScrollableCreator();
-
-  // Type-filtered universe drives both the map pins and the feed, keeping them consistent.
-  const filtered = useMemo(() => query({ types: types as PropertyType[] }), [query, types]);
+  const filtered = useMemo(
+    () => query({ types: types as PropertyType[] }),
+    [query, types],
+  );
 
   const pins = useMemo<Pin[]>(
     () =>
@@ -62,13 +148,56 @@ export default function DiscoveryScreen() {
     [filtered],
   );
 
-  // The visible feed = type-filtered listings clipped to the current viewport.
-  const visible = useMemo(() => listingsInBounds(filtered, bounds), [filtered, bounds]);
+  const visible = useMemo(
+    () => listingsInBounds(filtered, bounds),
+    [filtered, bounds],
+  );
+
+  // ── Navigation ─────────────────────────────────────────────────
 
   const openListing = useCallback(
     (id: string) => router.push({ pathname: '/listing/[id]', params: { id } }),
     [router],
   );
+
+  // ── Pull-to-refresh (list mode) ───────────────────────────────
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  }, [reload]);
+
+  // ── Toggle handler ─────────────────────────────────────────────
+
+  const handleToggle = useCallback(() => {
+    setMode((m) => (m === 'list' ? 'map' : 'list'));
+  }, []);
+
+  // ── Cross-fade animation ───────────────────────────────────────
+
+  const listOpacity = useSharedValue(1);
+  const mapOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    if (mode === 'list') {
+      listOpacity.value = withTiming(1, { duration: 280 });
+      mapOpacity.value = withTiming(0, { duration: 220 });
+    } else {
+      listOpacity.value = withTiming(0, { duration: 220 });
+      mapOpacity.value = withTiming(1, { duration: 280 });
+    }
+  }, [mode, listOpacity, mapOpacity]);
+
+  const listAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: listOpacity.value,
+  }));
+
+  const mapAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: mapOpacity.value,
+  }));
+
+  // ── List view renderer ─────────────────────────────────────────
 
   const renderItem = useCallback(
     ({ item }: { item: Property }) => (
@@ -82,72 +211,207 @@ export default function DiscoveryScreen() {
     [isFavorite, toggleFavorite, openListing],
   );
 
+  // ── Map view refs ──────────────────────────────────────────────
+
+  const sheetRef = useRef<BottomSheet>(null);
+  const snapPoints = useMemo(() => ['14%', '52%', '92%'], []);
+  const renderBottomSheetScrollable = useBottomSheetScrollableCreator();
+
+  const mapRenderItem = useCallback(
+    ({ item }: { item: Property }) => (
+      <PropertyFeedCard
+        property={item}
+        favorite={isFavorite(item.id)}
+        onToggleFavorite={() => toggleFavorite(item.id)}
+        onPress={() => openListing(item.id)}
+      />
+    ),
+    [isFavorite, toggleFavorite, openListing],
+  );
+
   return (
     <View className="flex-1 bg-neutral-bg">
-      {/* Full-screen map */}
-      <DiscoveryMap pins={pins} onBoundsChange={setBounds} onSelect={openListing} />
-
-      {/* Floating top bar — location + search entry */}
-      <View style={{ paddingTop: insets.top + 8 }} className="absolute inset-x-0 top-0 flex-row items-center gap-2 px-4">
-        <View className="flex-row items-center gap-1.5 rounded-pill bg-card-bg/95 px-4 py-2 shadow-sm">
-          <MapPin size={15} color={colors.brand.primary} strokeWidth={2} />
-          <Caption className="font-semibold text-ink">Addis Ababa</Caption>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Search listings"
-          onPress={() => router.push('/search')}
-          className="ml-auto h-10 w-10 items-center justify-center rounded-full bg-card-bg/95 shadow-sm"
-          style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-        >
-          <Search size={18} color={colors.ink.DEFAULT} strokeWidth={2} />
-        </Pressable>
-      </View>
-
-      {/* Draggable feed */}
-      <BottomSheet
-        ref={sheetRef}
-        index={1}
-        snapPoints={snapPoints}
-        enableDynamicSizing={false}
-        backgroundStyle={{ backgroundColor: colors.card.bg }}
-        handleIndicatorStyle={{ backgroundColor: colors.ink.muted }}
+      {/* ═══════════════════════════════════════════════════════════
+          MAP VIEW — always mounted but opacity-controlled for
+          smooth transitions (WebView survives toggle without reload)
+          ═══════════════════════════════════════════════════════════ */}
+      <Animated.View
+        style={[
+          { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+          mapAnimatedStyle,
+        ]}
+        pointerEvents={mode === 'map' ? 'auto' : 'none'}
       >
-        {/* Non-scrolling header */}
-        <View className="border-b border-card-border px-5 pb-3">
-          <Heading level="h3">{visible.length} homes in this area</Heading>
-          <Caption className="mt-0.5">Pan the map to explore other neighborhoods</Caption>
+        <DiscoveryMap pins={pins} onBoundsChange={setBounds} onSelect={openListing} />
+
+        {/* Map bottom sheet feed */}
+        <BottomSheet
+          ref={sheetRef}
+          index={mode === 'map' ? 1 : 0}
+          snapPoints={snapPoints}
+          enableDynamicSizing={false}
+          backgroundStyle={{ backgroundColor: colors.card.bg }}
+          handleIndicatorStyle={{ backgroundColor: colors.ink.muted }}
+        >
+          <View className="border-b border-card-border px-5 pb-3">
+            <Heading level="h3">{visible.length} homes in this area</Heading>
+            <Caption className="mt-0.5">Pan the map to explore other neighborhoods</Caption>
+          </View>
+          <View className="py-2">
+            <FilterChips options={propertyTypes} value={types} onChange={setTypes} />
+          </View>
+
+          <FlashList
+            data={visible}
+            keyExtractor={(item) => item.id}
+            renderItem={mapRenderItem}
+            showsVerticalScrollIndicator={false}
+            renderScrollComponent={renderBottomSheetScrollable}
+            contentContainerStyle={{
+              paddingHorizontal: 20,
+              paddingTop: 8,
+              paddingBottom: insets.bottom + 32,
+            }}
+            ItemSeparatorComponent={() => <View className="h-4" />}
+            ListEmptyComponent={
+              !hydrated ? (
+                <View className="gap-4">
+                  <PropertyCardSkeleton />
+                  <PropertyCardSkeleton />
+                </View>
+              ) : (
+                <View className="items-center gap-1 rounded-card border border-card-border bg-card-bg py-12">
+                  <Body className="font-semibold">No homes match here</Body>
+                  <Caption>Try zooming out or clearing a filter.</Caption>
+                </View>
+              )
+            }
+          />
+        </BottomSheet>
+      </Animated.View>
+
+      {/* ═══════════════════════════════════════════════════════════
+          LIST VIEW — the default, modern feed
+          ═══════════════════════════════════════════════════════════ */}
+      <Animated.View
+        style={[{ flex: 1 }, listAnimatedStyle]}
+        pointerEvents={mode === 'list' ? 'auto' : 'none'}
+      >
+        {/* Header */}
+        <View
+          style={{ paddingTop: insets.top + 8 }}
+          className="bg-neutral-bg px-5 pb-3"
+        >
+          <View className="flex-row items-center justify-between">
+            <View>
+              <Caption className="text-brand-primary font-bold uppercase tracking-widest text-[10px]">
+                Discover
+              </Caption>
+              <Heading level="h2">Explore Listings</Heading>
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Search listings"
+              onPress={() => router.push('/search')}
+              className="h-10 w-10 items-center justify-center rounded-full bg-card-bg border border-card-border"
+              style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
+            >
+              <Search size={18} color={colors.ink.DEFAULT} strokeWidth={2} />
+            </Pressable>
+          </View>
+
+          {/* Location pill */}
+          <View className="mt-3 flex-row items-center gap-1.5">
+            <MapPin size={14} color={colors.brand.primary} strokeWidth={2} />
+            <Caption className="font-semibold text-ink">Addis Ababa</Caption>
+          </View>
         </View>
+
+        {/* Filter chips */}
         <View className="py-2">
           <FilterChips options={propertyTypes} value={types} onChange={setTypes} />
         </View>
 
+        {/* Results count */}
+        <View className="flex-row items-center justify-between px-5 pb-2">
+          <Caption className="text-ink-secondary">
+            {filtered.length} {filtered.length === 1 ? 'listing' : 'listings'} available
+          </Caption>
+        </View>
+
+        {/* Feed */}
         <FlashList
-          data={visible}
+          data={filtered}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           showsVerticalScrollIndicator={false}
-          // Route FlashList through the bottom-sheet scroll bridge so drag/scroll hand-off works.
-          renderScrollComponent={renderBottomSheetScrollable}
-          // FlashList v2 recycles rows, so container `gap` isn't applied — use a separator for
-          // the 16px rhythm; padding stays on the container.
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: insets.bottom + 32 }}
+          contentContainerStyle={{
+            paddingHorizontal: 20,
+            paddingTop: 4,
+            paddingBottom: tabBarHeight + 16,
+          }}
           ItemSeparatorComponent={() => <View className="h-4" />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.brand.primary}
+            />
+          }
           ListEmptyComponent={
             !hydrated ? (
               <View className="gap-4">
                 <PropertyCardSkeleton />
                 <PropertyCardSkeleton />
+                <PropertyCardSkeleton />
               </View>
             ) : (
-              <View className="items-center gap-1 rounded-card border border-card-border bg-card-bg py-12">
-                <Body className="font-semibold">No homes match here</Body>
-                <Caption>Try zooming out or clearing a filter.</Caption>
+              <View className="items-center gap-2 rounded-card border border-card-border bg-card-bg py-16">
+                <Body className="font-semibold">No listings found</Body>
+                <Caption>Try clearing your filters to see all available properties.</Caption>
               </View>
             )
           }
         />
-      </BottomSheet>
+      </Animated.View>
+
+      {/* ═══════════════════════════════════════════════════════════
+          FLOATING TOGGLE (always visible, above both views)
+          ═══════════════════════════════════════════════════════════ */}
+      <Animated.View
+        entering={FadeIn.delay(300).duration(250)}
+        style={{
+          position: 'absolute',
+          top: insets.top + (mode === 'map' ? 12 : 8),
+          right: mode === 'map' ? 16 : 68,
+        }}
+      >
+        <ViewToggle mode={mode} onToggle={handleToggle} />
+      </Animated.View>
+
+      {/* Map-only floating location pill (top-left) */}
+      {mode === 'map' && (
+        <Animated.View
+          entering={FadeIn.duration(200)}
+          exiting={FadeOut.duration(150)}
+          style={{ position: 'absolute', top: insets.top + 12, left: 16 }}
+        >
+          <View
+            className="flex-row items-center gap-1.5 rounded-pill bg-card-bg/95 px-4 py-2"
+            style={{
+              shadowColor: '#000',
+              shadowOpacity: 0.1,
+              shadowRadius: 6,
+              shadowOffset: { width: 0, height: 2 },
+              elevation: 3,
+            }}
+          >
+            <MapPin size={15} color={colors.brand.primary} strokeWidth={2} />
+            <Caption className="font-semibold text-ink">Addis Ababa</Caption>
+          </View>
+        </Animated.View>
+      )}
     </View>
   );
 }

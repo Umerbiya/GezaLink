@@ -56,6 +56,10 @@ export interface UserListItem {
     is_active: boolean;
     assigned_sub_city: { name: string; city: { name: string } };
   } | null;
+  city_admin?: {
+    is_active: boolean;
+    assigned_city: { name: string };
+  } | null;
 }
 
 export async function listUsers(filters?: {
@@ -75,11 +79,11 @@ export async function listUsers(filters?: {
   // (We resolve city from SubCityAdminProfile → city_id)
   let cityFilter: string | undefined;
   if (actor.role === 'city_admin') {
-    const adminProfile = await (prisma as any).subCityAdminProfile.findUnique({
+    const adminProfile = await (prisma as any).cityAdminProfile.findUnique({
       where: { id: actor.id },
-      select: { assigned_sub_city: { select: { city_id: true } } },
+      select: { assigned_city_id: true },
     });
-    cityFilter = adminProfile?.assigned_sub_city?.city_id;
+    cityFilter = adminProfile?.assigned_city_id;
   }
 
   try {
@@ -120,6 +124,14 @@ export async function listUsers(filters?: {
               is_active: true,
               assigned_sub_city: {
                 select: { name: true, city: { select: { name: true } } },
+              },
+            },
+          },
+          city_admin: {
+            select: {
+              is_active: true,
+              assigned_city: {
+                select: { name: true },
               },
             },
           },
@@ -164,6 +176,14 @@ export async function getUserDetail(profileId: string) {
               },
             },
           },
+          city_admin: {
+            select: {
+              is_active: true,
+              assigned_city: {
+                select: { id: true, name: true },
+              },
+            },
+          },
         },
       }),
       prisma.auditLog.findMany({
@@ -192,6 +212,8 @@ export interface CreateUserInput {
   role: PortalRole;
   /** Required when role = subcity_admin */
   sub_city_id?: string;
+  /** Required when role = city_admin */
+  city_id?: string;
   /** Optional temporary password — if provided, sets password directly */
   temp_password?: string;
 }
@@ -208,6 +230,18 @@ export async function createUser(input: CreateUserInput) {
 
     if (input.role === 'subcity_admin' && !input.sub_city_id) {
       return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city assignment is required for subcity_admin.') };
+    }
+
+    if (input.role === 'subcity_admin' && input.sub_city_id && actor.role === 'city_admin') {
+      const adminProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+      const targetSubCity = await prisma.subCity.findUnique({ where: { id: input.sub_city_id } });
+      if (!adminProfile || !targetSubCity || targetSubCity.city_id !== adminProfile.assigned_city_id) {
+        return { data: null, error: appError('FORBIDDEN', 'You can only assign sub-cities within your assigned city.') };
+      }
+    }
+
+    if (input.role === 'city_admin' && !input.city_id) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'City assignment is required for city_admin.') };
     }
 
     // Duplicate phone check
@@ -256,6 +290,15 @@ export async function createUser(input: CreateUserInput) {
           data: {
             id: authUserId,
             assigned_sub_city_id: input.sub_city_id,
+          },
+        });
+      }
+
+      if (input.role === 'city_admin' && input.city_id) {
+        await (tx as any).cityAdminProfile.create({
+          data: {
+            id: authUserId,
+            assigned_city_id: input.city_id,
           },
         });
       }

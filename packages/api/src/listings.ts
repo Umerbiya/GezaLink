@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { Prisma } from '@Gezalink/database';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
+import { notifyInApp } from './notifications';
 
 // Fallback per-subcity Featured cap used only when the SystemConfiguration
 // singleton row is missing (unseeded env). Mirrors the schema default.
@@ -478,21 +479,17 @@ export async function approveListing(listingId: string) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
     }
 
-    await prisma.$transaction(async (tx) => {
+    const notify = await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({
         where: { id: listingId },
         include: {
-          local_broker: { select: { profile: { select: { phone_number: true } } } },
-          owner: { select: { phone_number: true } },
+          local_broker: { select: { id: true } },
+          owner: { select: { id: true } },
         },
       });
       if (!existing || existing.status !== 'pending_verification') {
         throw new Error('NOT_PENDING');
       }
-
-      // Notify the submitter (broker phone takes precedence, else the owner).
-      const submitterPhone =
-        existing.local_broker?.profile?.phone_number ?? existing.owner?.phone_number ?? '';
 
       await tx.listing.update({
         where: { id: listingId },
@@ -517,20 +514,25 @@ export async function approveListing(listingId: string) {
         },
       });
 
-      if (submitterPhone) {
-        await tx.notificationLog.create({
-          data: {
-            channel: 'in_app',
-            status: 'queued',
-            recipient: submitterPhone,
-            template: 'listing_approved',
-            entity_type: 'listing',
-            entity_id: listingId,
-            payload: { listing_title: existing.title } as Prisma.InputJsonValue,
-          },
-        });
-      }
+      // Broker profile takes precedence over the owner (broker profile id == its profile id).
+      const submitterProfileId = existing.local_broker?.id ?? existing.owner?.id ?? null;
+      return { submitterProfileId, title: existing.title };
     });
+
+    // Notify the submitter on their mobile app (in-app center + Expo push).
+    // Fired after commit so it only reflects a successful approval; best-effort.
+    if (notify.submitterProfileId) {
+      await notifyInApp({
+        recipientId: notify.submitterProfileId,
+        template: 'listing_approved',
+        title: 'Listing Approved',
+        body: `Your listing "${notify.title}" is now live and visible to prospects.`,
+        deepLink: `/listing/${listingId}`,
+        entityType: 'listing',
+        entityId: listingId,
+        payload: { listing_title: notify.title },
+      });
+    }
 
     revalidatePath('/dashboard/listings');
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — approval makes it public
@@ -551,19 +553,15 @@ export async function rejectListing(listingId: string, reason: string) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
     }
 
-    await prisma.$transaction(async (tx) => {
+    const notify = await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({
         where: { id: listingId },
         include: {
-          local_broker: { select: { profile: { select: { phone_number: true } } } },
-          owner: { select: { phone_number: true } },
+          local_broker: { select: { id: true } },
+          owner: { select: { id: true } },
         },
       });
       if (!existing || existing.status !== 'pending_verification') throw new Error('Listing is not pending verification');
-
-      // Broker phone takes precedence; fallback to owner phone
-      const submitterPhone =
-        existing.local_broker?.profile?.phone_number ?? existing.owner?.phone_number ?? '';
 
       await tx.listing.update({
         where: { id: listingId },
@@ -582,23 +580,24 @@ export async function rejectListing(listingId: string, reason: string) {
         },
       });
 
-      if (submitterPhone) {
-        await tx.notificationLog.create({
-          data: {
-            channel: 'in_app',
-            status: 'queued',
-            recipient: submitterPhone,
-            template: 'listing_rejected',
-            entity_type: 'listing',
-            entity_id: listingId,
-            payload: {
-              listing_title: existing.title,
-              reason,
-            } as Prisma.InputJsonValue,
-          },
-        });
-      }
+      // Broker profile takes precedence over the owner (broker profile id == its profile id).
+      const submitterProfileId = existing.local_broker?.id ?? existing.owner?.id ?? null;
+      return { submitterProfileId, title: existing.title };
     });
+
+    // Notify the submitter so they can correct and resubmit from the app.
+    if (notify.submitterProfileId) {
+      await notifyInApp({
+        recipientId: notify.submitterProfileId,
+        template: 'listing_rejected',
+        title: 'Listing Needs Changes',
+        body: `Your listing "${notify.title}" was not approved. Reason: ${reason}. Update it and resubmit.`,
+        deepLink: '/owner',
+        entityType: 'listing',
+        entityId: listingId,
+        payload: { listing_title: notify.title, reason },
+      });
+    }
 
     revalidatePath('/dashboard/listings');
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — rejection removes it from public

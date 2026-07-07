@@ -1,6 +1,7 @@
 import prisma from '@Gezalink/database/client';
 import { revalidatePublicCache } from '../cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from '../cache-tags';
+import { notifyInApp } from '../notifications';
 
 // ============================================================================
 // LISTING LIFECYCLE CRON SERVICE
@@ -52,8 +53,8 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
         }
       },
       include: {
-        owner: { select: { phone_number: true } },
-        local_broker: { select: { profile: { select: { phone_number: true } } } },
+        owner: { select: { id: true } },
+        local_broker: { select: { id: true } },
       }
     }),
     prisma.listing.findMany({
@@ -66,48 +67,45 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
         }
       },
       include: {
-        owner: { select: { phone_number: true } },
-        local_broker: { select: { profile: { select: { phone_number: true } } } },
+        owner: { select: { id: true } },
+        local_broker: { select: { id: true } },
       }
     })
   ]);
 
-  const notificationsToCreate: any[] = [];
-
+  // Renewal (day 27) and final-warning (day 57) notices → the owner/broker's
+  // mobile notification center + Expo push. Broker profile takes precedence.
+  // notifyInApp is best-effort per recipient so one bad row can't abort the cron.
   for (const listing of day27Listings) {
-    const phone = listing.local_broker?.profile?.phone_number || listing.owner?.phone_number;
-    if (phone) {
-      notificationsToCreate.push({
-        channel: 'in_app',
-        status: 'queued',
-        recipient: phone,
+    const recipientId = listing.local_broker?.id ?? listing.owner?.id;
+    if (recipientId) {
+      await notifyInApp({
+        recipientId,
         template: 'listing_demotion_warning',
-        entity_type: 'listing',
-        entity_id: listing.id,
+        title: 'Renew Your Listing',
+        body: `"${listing.title}" will drop in search in 3 days. Renew now to keep it visible.`,
+        deepLink: `/listing/${listing.id}`,
+        entityType: 'listing',
+        entityId: listing.id,
         payload: { listing_title: listing.title, days_remaining: 3 },
       });
     }
   }
 
   for (const listing of day57Listings) {
-    const phone = listing.local_broker?.profile?.phone_number || listing.owner?.phone_number;
-    if (phone) {
-      notificationsToCreate.push({
-        channel: 'in_app',
-        status: 'queued',
-        recipient: phone,
+    const recipientId = listing.local_broker?.id ?? listing.owner?.id;
+    if (recipientId) {
+      await notifyInApp({
+        recipientId,
         template: 'listing_deletion_warning',
-        entity_type: 'listing',
-        entity_id: listing.id,
+        title: 'Listing Expiring Soon',
+        body: `"${listing.title}" will be removed in 3 days unless you renew it.`,
+        deepLink: `/listing/${listing.id}`,
+        entityType: 'listing',
+        entityId: listing.id,
         payload: { listing_title: listing.title, days_remaining: 3 },
       });
     }
-  }
-
-  if (notificationsToCreate.length > 0) {
-    await prisma.notificationLog.createMany({
-      data: notificationsToCreate,
-    });
   }
 
   // ── Step 1: Soft-delete listings stale for 60+ days ────────────────────────

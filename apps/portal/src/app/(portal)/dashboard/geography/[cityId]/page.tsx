@@ -30,6 +30,16 @@ export default async function SubCitiesPage({ params }: PageProps) {
     return <div className="p-6 text-red-400">Failed to load sub-cities: {error as any}</div>;
   }
 
+  let canEdit = actor?.role === 'super_admin';
+  if (actor?.role === 'city_admin') {
+    const adminProfile = await prisma.cityAdminProfile.findUnique({
+      where: { id: actor.id },
+    });
+    if (adminProfile?.assigned_city_id === city.id) {
+      canEdit = true;
+    }
+  }
+
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
       <SubCityManager
@@ -37,6 +47,7 @@ export default async function SubCitiesPage({ params }: PageProps) {
         cityName={city.name}
         initialSubCities={subCities as any}
         actorRole={actor!.role as PortalRole}
+        canEdit={canEdit}
       />
     </div>
   );

@@ -8,7 +8,7 @@ export type BadgeTone = 'brand' | 'gold' | 'glass' | 'neutral' | 'danger';
 const toneStyles: Record<BadgeTone, { container: string; label: string }> = {
   brand: { container: 'bg-brand-primary', label: 'text-white' },
   gold: { container: 'bg-gold', label: 'text-white' },
-  glass: { container: 'bg-white/90', label: 'text-ink' },
+  glass: { container: 'bg-card-bg/90', label: 'text-ink' },
   neutral: { container: 'bg-card-border', label: 'text-ink-secondary' },
   danger: { container: 'bg-danger', label: 'text-white' },
 };

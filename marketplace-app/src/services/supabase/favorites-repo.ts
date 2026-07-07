@@ -2,10 +2,10 @@ import { supabase } from '@/lib/supabase';
 
 /**
  * Supabase-backed favorites (table `user_favorites`, RLS scoped to auth.uid()).
- *
- * NOTE: `listing_id` is a UUID FK to `listings`. Until real listings are seeded
- * and the app reads them from Supabase, writes with mock ids fail — callers treat
- * these as best-effort and keep the on-device copy as the source of truth.
+ * The server is the single source of truth — the app requires sign-in, so there
+ * is no guest/on-device cache. `listing_id` is a UUID FK to `listings`; favoriting
+ * a listing that isn't a real DB row (e.g. sample-data fallback) will fail the FK,
+ * which the provider swallows and reconciles on the next server fetch.
  */
 
 interface FavoriteRow {

@@ -39,6 +39,7 @@ export function SubCityManager({
   cityName: string;
   initialSubCities: SubCityItem[];
   actorRole: PortalRole;
+  canEdit: boolean;
 }) {
   const [subCities, setSubCities] = useState(initialSubCities);
 
@@ -51,8 +52,6 @@ export function SubCityManager({
 
   const [loading, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-
-  const canEdit = actorRole === 'super_admin';
 
   const openCreate = () => {
     setCurrentSubCity(null);

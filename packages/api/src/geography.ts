@@ -13,6 +13,23 @@ async function ensureSuperAdmin() {
   return profile;
 }
 
+// Reusable function to check if actor can manage subcities of a city
+async function ensureCanManageCity(cityId: string) {
+  const { data: profile, error } = await getMyProfile();
+  if (error || !profile) throw new Error('Unauthorized');
+  
+  if (profile.role === 'super_admin') return profile;
+  
+  if (profile.role === 'city_admin') {
+    const admin = await (prisma as any).cityAdminProfile.findUnique({ where: { id: profile.id } });
+    if (admin && admin.assigned_city_id === cityId) {
+      return profile;
+    }
+  }
+  
+  throw new Error('Forbidden: Not authorized for this city');
+}
+
 // Reusable audit log wrapper
 async function logAudit(tx: any, entityType: string, entityId: string, actorId: string, oldVal: any, newVal: any, note: string) {
   await tx.auditLog.create({
@@ -154,7 +171,7 @@ export async function listSubCitiesByCity(cityId: string) {
 
 export async function createSubCity(cityId: string, name: string) {
   try {
-    const profile = await ensureSuperAdmin();
+    const profile = await ensureCanManageCity(cityId);
 
     const existing = await prisma.subCity.findUnique({
       where: { city_id_name: { city_id: cityId, name } }
@@ -181,9 +198,8 @@ export async function createSubCity(cityId: string, name: string) {
 
 export async function updateSubCity(id: string, name: string) {
   try {
-    const profile = await ensureSuperAdmin();
-
     const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
+    const profile = await ensureCanManageCity(oldSub.city_id);
 
     const existing = await prisma.subCity.findUnique({
       where: { city_id_name: { city_id: oldSub.city_id, name } }
@@ -211,10 +227,10 @@ export async function updateSubCity(id: string, name: string) {
 
 export async function deleteSubCity(id: string) {
   try {
-    const profile = await ensureSuperAdmin();
+    const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
+    const profile = await ensureCanManageCity(oldSub.city_id);
 
     const result = await prisma.$transaction(async (tx) => {
-      const oldSub = await tx.subCity.findUniqueOrThrow({ where: { id } });
       await tx.subCity.delete({ where: { id } });
       await logAudit(tx, 'sub_city', id, profile.id, oldSub, null, `Deleted sub-city`);
       return oldSub;

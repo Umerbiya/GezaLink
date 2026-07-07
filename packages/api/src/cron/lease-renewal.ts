@@ -1,4 +1,5 @@
 import prisma from '@Gezalink/database/client';
+import { sendExpoPush } from '../push';
 
 // ============================================================================
 // LEASE RENEWAL REMINDER CRON SERVICE
@@ -111,7 +112,7 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
               template_id: 'lease_renewal_reminder',
               title: 'Lease Renewal Reminder',
               body: `Your lease for "${lease.listing.title}" is due for renewal. Please contact your agent to proceed.`,
-              deep_link: `/listings/${lease.listing.id}`,
+              deep_link: `/listing/${lease.listing.id}`,
               is_read: false,
               payload: {
                 type: 'lease_renewal_reminder',
@@ -142,6 +143,16 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
           });
         }
       });
+
+      // Mirror the in-app rows to Expo push (best-effort, post-commit). The
+      // tenant is the mobile audience; the SubCity Admin may also run the app.
+      if (tenantProfileId) {
+        await sendExpoPush([tenantProfileId], {
+          title: 'Lease Renewal Reminder',
+          body: `Your lease for "${lease.listing.title}" is due for renewal.`,
+          data: { deepLink: `/listing/${lease.listing.id}`, template: 'lease_renewal_reminder' },
+        });
+      }
 
       notified++;
     } catch (err) {

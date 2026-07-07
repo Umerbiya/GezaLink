@@ -1,4 +1,5 @@
 import { decode } from 'base64-arraybuffer';
+import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
 import { supabase } from '@/lib/supabase';
@@ -22,10 +23,39 @@ export interface LocalPhoto {
   mimeType: string;
 }
 
-function toLocalPhotos(assets: ImagePicker.ImagePickerAsset[]): LocalPhoto[] {
-  return assets
-    .filter((a) => a.base64)
-    .map((a) => ({ uri: a.uri, base64: a.base64 as string, mimeType: a.mimeType ?? 'image/jpeg' }));
+async function toLocalPhotos(assets: ImagePicker.ImagePickerAsset[]): Promise<LocalPhoto[]> {
+  const processed: LocalPhoto[] = [];
+  for (const a of assets) {
+    if (!a.uri) continue;
+    try {
+      // Compress and convert to webp format to satisfy storage limits and mimetypes
+      const manipResult = await ImageManipulator.manipulateAsync(
+        a.uri,
+        [],
+        { compress: 0.8, format: ImageManipulator.SaveFormat.WEBP, base64: true }
+      );
+      if (manipResult.base64) {
+        processed.push({
+          uri: manipResult.uri,
+          base64: manipResult.base64,
+          mimeType: 'image/webp',
+        });
+        continue;
+      }
+    } catch (err) {
+      console.warn('Image manipulation failed, falling back to original:', err);
+    }
+
+    // Fallback to original if manipulation fails
+    if (a.base64) {
+      processed.push({
+        uri: a.uri,
+        base64: a.base64,
+        mimeType: a.mimeType ?? 'image/jpeg',
+      });
+    }
+  }
+  return processed;
 }
 
 /** Pick up to `remaining` photos from the library. Returns `[]` if cancelled/denied. */
@@ -40,7 +70,7 @@ export async function pickFromLibrary(remaining = MAX_PHOTOS): Promise<LocalPhot
     base64: true,
   });
   if (result.canceled) return [];
-  return toLocalPhotos(result.assets);
+  return await toLocalPhotos(result.assets);
 }
 
 /** Take a photo with the camera. Returns `null` if cancelled/denied. */
@@ -49,7 +79,8 @@ export async function takePhoto(): Promise<LocalPhoto | null> {
   if (!perm.granted) return null;
   const result = await ImagePicker.launchCameraAsync({ quality: 0.7, base64: true });
   if (result.canceled) return null;
-  return toLocalPhotos(result.assets)[0] ?? null;
+  const photos = await toLocalPhotos(result.assets);
+  return photos[0] ?? null;
 }
 
 function extensionFor(mimeType: string): string {
@@ -75,7 +106,11 @@ export async function uploadListingPhoto(
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
     .upload(path, decode(photo.base64), { contentType: photo.mimeType, upsert: false });
-  if (uploadError) throw uploadError;
+  if (uploadError) {
+    // Surface the stage so silent "photo failed" reports are diagnosable. A missing
+    // bucket or storage.objects INSERT policy shows up here as an RLS/not-found error.
+    throw new Error(`Storage upload failed: ${uploadError.message}`);
+  }
 
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
   const publicUrl = data.publicUrl;
@@ -86,7 +121,9 @@ export async function uploadListingPhoto(
     p_is_primary: isPrimary,
     p_sort_order: sortOrder,
   });
-  if (attachError) throw attachError;
+  if (attachError) {
+    throw new Error(`Attach photo failed: ${attachError.message}`);
+  }
 
   return publicUrl;
 }

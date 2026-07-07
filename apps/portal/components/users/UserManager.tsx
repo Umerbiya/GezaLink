@@ -93,6 +93,7 @@ function CreateUserModal({
   onClose: (refreshed?: boolean) => void;
   actorRole: PortalRole;
   subCities: { id: string; name: string; city: { name: string } }[];
+  cities: { id: string; name: string }[];
 }) {
   const [form, setForm] = useState<Partial<CreateUserInput>>({ role: 'subcity_admin' });
   const [useInvite, setUseInvite] = useState(true);
@@ -117,6 +118,10 @@ function CreateUserModal({
       setError('Sub-city assignment is required for SubCity Admin.');
       return;
     }
+    if (form.role === 'city_admin' && !form.city_id) {
+      setError('City assignment is required for City Admin.');
+      return;
+    }
     if (!useInvite && !form.temp_password) {
       setError('Temporary password is required when not using email invite.');
       return;
@@ -129,6 +134,7 @@ function CreateUserModal({
         email: form.email!,
         role: form.role as PortalRole,
         sub_city_id: form.sub_city_id,
+        city_id: form.city_id,
         temp_password: useInvite ? undefined : form.temp_password,
       });
       if (res.error) {
@@ -229,6 +235,26 @@ function CreateUserModal({
                   </Select>
                 </div>
               )}
+              {form.role === 'city_admin' && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-400">Assign City</label>
+                  <Select
+                    value={form.city_id ?? ''}
+                    onValueChange={(v: string | null) => v && set('city_id', v)}
+                  >
+                    <SelectTrigger className="bg-zinc-900 border-zinc-800 text-zinc-100">
+                      <SelectValue placeholder="Select city..." />
+                    </SelectTrigger>
+                    <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+                      {cities.map((c) => (
+                        <SelectItem key={c.id} value={c.id} className="focus:bg-zinc-800 focus:text-zinc-100">
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
 
             <div className="border border-zinc-800 rounded-lg p-4 space-y-3">
@@ -304,6 +330,7 @@ export function UserManager({
   total: number;
   actorRole: PortalRole;
   subCities: { id: string; name: string; city: { name: string } }[];
+  cities: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -446,6 +473,8 @@ export function UserManager({
                     <TableCell className="text-sm text-zinc-400">
                       {user.subcity_admin
                         ? `${user.subcity_admin.assigned_sub_city.city.name} / ${user.subcity_admin.assigned_sub_city.name}`
+                        : user.city_admin
+                        ? `${user.city_admin.assigned_city.name}`
                         : '—'}
                     </TableCell>
                     <TableCell>
@@ -519,6 +548,7 @@ export function UserManager({
         }}
         actorRole={actorRole}
         subCities={subCities}
+        cities={cities}
       />
     </div>
   );

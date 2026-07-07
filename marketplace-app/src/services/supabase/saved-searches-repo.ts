@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
-import type { SavedSearch, SearchFilters } from '@/types/search';
+import type { PropertyType } from '@/types/property';
+import type { ListingPurpose, SavedSearch, SearchFilters } from '@/types/search';
 
 /**
  * Supabase-backed saved searches (table `saved_searches`, RLS scoped to auth.uid()).
@@ -15,16 +16,38 @@ interface SavedSearchRow {
   created_at: string;
 }
 
+const num = (v: unknown): number | undefined => (typeof v === 'number' && !Number.isNaN(v) ? v : undefined);
+
+/**
+ * Rebuild the full SearchFilters set from the stored jsonb. This MUST preserve
+ * every field the search screen and backend matcher understand — dropping any
+ * (as an earlier version did) both hides the saved constraints in the UI and,
+ * because `notify` is written back into this same object, permanently wipes them
+ * from the row on the next toggle.
+ */
+function parseStoredFilters(raw: unknown): SearchFilters {
+  const f = (raw ?? {}) as Record<string, unknown>;
+  return {
+    text: typeof f.text === 'string' ? f.text : '',
+    types: Array.isArray(f.types) ? (f.types as PropertyType[]) : [],
+    purpose: f.purpose === 'rent' || f.purpose === 'sale' ? (f.purpose as ListingPurpose) : undefined,
+    priceMin: num(f.priceMin),
+    priceMax: num(f.priceMax),
+    areaMin: num(f.areaMin),
+    areaMax: num(f.areaMax),
+    minBeds: num(f.minBeds),
+    minBaths: num(f.minBaths),
+    subcity: typeof f.subcity === 'string' && f.subcity ? f.subcity : undefined,
+  };
+}
+
 function rowToSavedSearch(row: SavedSearchRow): SavedSearch {
-  const f = (row.filters ?? {}) as Partial<SearchFilters> & { notify?: boolean };
+  const notify = (row.filters as { notify?: unknown } | null)?.notify;
   return {
     id: row.id,
     name: row.name,
-    filters: {
-      text: typeof f.text === 'string' ? f.text : '',
-      types: Array.isArray(f.types) ? f.types : [],
-    },
-    notify: f.notify ?? true,
+    filters: parseStoredFilters(row.filters),
+    notify: typeof notify === 'boolean' ? notify : true,
     lastNotifiedAt: row.last_notified_at ? Date.parse(row.last_notified_at) : null,
     createdAt: row.created_at ? Date.parse(row.created_at) : Date.now(),
   };

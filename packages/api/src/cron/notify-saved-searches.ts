@@ -1,5 +1,6 @@
 import { prisma } from '@Gezalink/database';
 import { searchListings, SearchFilters } from '../public/search';
+import { sendExpoPush } from '../push';
 
 export async function processSavedSearchesCron() {
   console.log('Starting saved search notification cron...');
@@ -28,23 +29,16 @@ export async function processSavedSearchesCron() {
       ).length;
 
       if (newMatchCount > 0) {
-        // Create an InAppNotification
-        // Construct the query string from filters to make a deep link
-        const sp = new URLSearchParams();
-        Object.entries(filters).forEach(([k, v]) => {
-          if (Array.isArray(v)) {
-            v.forEach(val => sp.append(`${k}[]`, String(val)));
-          } else if (v !== undefined) {
-            sp.append(k, String(v));
-          }
-        });
-        const deepLink = `/listings?${sp.toString()}`;
+        // The mobile app opens saved-search results from its own tab.
+        const deepLink = '/saved-searches';
+        const title = `New properties matching "${search.name}"`;
+        const body = `We found ${newMatchCount} new propert${newMatchCount === 1 ? 'y' : 'ies'} that match your saved search.`;
 
         await prisma.inAppNotification.create({
           data: {
             recipient_id: search.profile_id,
-            title: `New properties matching "${search.name}"`,
-            body: `We found ${newMatchCount} new propert${newMatchCount === 1 ? 'y' : 'ies'} that match your saved search.`,
+            title,
+            body,
             is_read: false,
             template_id: 'saved_search_alert',
             deep_link: deepLink,
@@ -59,6 +53,13 @@ export async function processSavedSearchesCron() {
         await prisma.savedSearch.update({
           where: { id: search.id },
           data: { last_notified_at: new Date() }
+        });
+
+        // Push banner (best-effort).
+        await sendExpoPush([search.profile_id], {
+          title,
+          body,
+          data: { deepLink, template: 'saved_search_alert', savedSearchId: search.id },
         });
 
         console.log(`Notified profile ${search.profile_id} for search ${search.id} (${newMatchCount} new matches)`);

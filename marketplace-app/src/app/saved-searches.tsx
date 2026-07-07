@@ -25,7 +25,7 @@ function SavedSearchRow({
 }) {
   const colors = useThemeColors();
   const { query } = useListings();
-  const matchCount = query({ text: search.filters.text, types: search.filters.types }).length;
+  const matchCount = query(search.filters).length;
   return (
     <View className="rounded-card border border-card-border bg-card-bg p-4">
       <Pressable

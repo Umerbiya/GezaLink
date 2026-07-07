@@ -35,8 +35,10 @@ import { formatPrice } from '@/lib/format';
 import { useApplications } from '@/providers/applications-provider';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
+import { fetchSupabaseListingById } from '@/services/supabase/listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
+import type { Property } from '@/types/property';
 
 function Stat({ icon: Icon, value, label }: { icon: IconComponent; value: string; label: string }) {
   const colors = useThemeColors();
@@ -65,14 +67,39 @@ export default function ListingDetailScreen() {
   const colors = useThemeColors();
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const listing = typeof id === 'string' ? getById(id) : undefined;
+  const providerListing = typeof id === 'string' ? getById(id) : undefined;
+  // Fallback: when a listing isn't in the in-memory feed (e.g. opened from
+  // "My Listings" right after publishing, before the feed refreshes), fetch it
+  // directly by id so the detail still renders.
+  const [remoteListing, setRemoteListing] = useState<Property | null>(null);
+  const [remoteDone, setRemoteDone] = useState(false);
+  const listing = providerListing ?? remoteListing ?? undefined;
   const viewedId = listing?.id;
 
   useEffect(() => {
     if (viewedId) trackEvent({ name: 'listing_viewed', listingId: viewedId });
   }, [viewedId]);
 
-  if (!hydrated) {
+  useEffect(() => {
+    if (!hydrated || providerListing || typeof id !== 'string') return;
+    let active = true;
+    void (async () => {
+      try {
+        const r = await fetchSupabaseListingById(id);
+        if (active) setRemoteListing(r);
+      } catch {
+        /* leave listing undefined → "not found" */
+      } finally {
+        if (active) setRemoteDone(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [hydrated, providerListing, id]);
+
+  // Still resolving: not hydrated yet, or we may still fetch a non-feed listing.
+  if (!hydrated || (!providerListing && !remoteListing && !remoteDone)) {
     return (
       <View className="flex-1 bg-neutral-bg">
         <Skeleton className="h-80 w-full rounded-none" />
@@ -279,20 +306,20 @@ export default function ListingDetailScreen() {
         <IconButton
           accessibilityLabel="Go back"
           onPress={() => router.back()}
-          className="bg-white/90"
+          className="bg-card-bg/90"
           icon={<ArrowLeft size={20} color={colors.ink.DEFAULT} strokeWidth={2} />}
         />
         <View className="flex-row items-center gap-2">
           <IconButton
             accessibilityLabel="Share listing"
             onPress={shareListing}
-            className="bg-white/90"
+            className="bg-card-bg/90"
             icon={<Share2 size={19} color={colors.ink.DEFAULT} strokeWidth={2} />}
           />
           <IconButton
             accessibilityLabel={fav ? 'Remove from favorites' : 'Add to favorites'}
             onPress={() => toggleFavorite(listing.id)}
-            className="bg-white/90"
+            className="bg-card-bg/90"
             icon={
               <Heart
                 size={20}

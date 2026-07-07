@@ -1,5 +1,6 @@
-import { type Href, useRouter } from 'expo-router';
+import { type Href, useFocusEffect, useRouter } from 'expo-router';
 import { ArrowLeft, Bell, BellRing } from 'lucide-react-native';
+import { useCallback } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -23,7 +24,16 @@ export default function NotificationsScreen() {
     markRead,
     markAllRead,
     enablePush,
+    refresh,
   } = useNotifications();
+
+  // Pull the latest whenever the screen is focused — the source of truth is the
+  // server, and (in Expo Go) there is no push to trigger a background refresh.
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+    }, [refresh]),
+  );
 
   const open = (id: string, deepLink: string | null) => {
     markRead(id);

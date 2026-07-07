@@ -1,23 +1,23 @@
 import { Tabs } from 'expo-router';
 import { Heart, House, Search, User } from 'lucide-react-native';
 
+import { CustomTabBar } from '@/components/navigation/tab-bar';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 export default function TabsLayout() {
   const { t } = useTranslation();
   const colors = useThemeColors();
+
   return (
     <Tabs
+      tabBar={(props) => <CustomTabBar {...(props as any)} />}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.brand.primary,
         tabBarInactiveTintColor: colors.ink.muted,
-        tabBarStyle: {
-          backgroundColor: colors.card.bg,
-          borderTopColor: colors.card.border,
-        },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        // Hide the default tab bar — our custom one is absolutely positioned
+        tabBarStyle: { display: 'none' },
       }}
     >
       <Tabs.Screen
@@ -25,6 +25,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.explore'),
           tabBarIcon: ({ color, size }) => <House color={color} size={size} strokeWidth={2} />,
+          tabBarAccessibilityLabel: 'Explore properties',
         }}
       />
       <Tabs.Screen
@@ -32,6 +33,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.search'),
           tabBarIcon: ({ color, size }) => <Search color={color} size={size} strokeWidth={2} />,
+          tabBarAccessibilityLabel: 'Search listings',
         }}
       />
       <Tabs.Screen
@@ -39,6 +41,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.saved'),
           tabBarIcon: ({ color, size }) => <Heart color={color} size={size} strokeWidth={2} />,
+          tabBarAccessibilityLabel: 'Saved listings',
         }}
       />
       <Tabs.Screen
@@ -46,6 +49,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.account'),
           tabBarIcon: ({ color, size }) => <User color={color} size={size} strokeWidth={2} />,
+          tabBarAccessibilityLabel: 'Account settings',
         }}
       />
     </Tabs>

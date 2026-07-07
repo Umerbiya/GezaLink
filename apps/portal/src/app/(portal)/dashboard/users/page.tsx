@@ -25,13 +25,30 @@ export default async function UsersPage({ searchParams }: PageProps) {
     page: resolvedParams.page ? parseInt(resolvedParams.page) : 1,
   });
 
-  // Fetch all sub-cities for the create modal dropdown
+  let cityFilter: string | undefined;
+  if (actor?.role === 'city_admin') {
+    const adminProfile = await (prisma as any).cityAdminProfile.findUnique({
+      where: { id: actor.id },
+    });
+    cityFilter = adminProfile?.assigned_city_id;
+  }
+
+  // Fetch sub-cities for the create modal dropdown
   const subCities = await prisma.subCity.findMany({
+    where: cityFilter ? { city_id: cityFilter } : undefined,
     orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
     select: {
       id: true,
       name: true,
       city: { select: { name: true } },
+    },
+  });
+
+  const cities = await prisma.city.findMany({
+    orderBy: { name: 'asc' },
+    select: {
+      id: true,
+      name: true,
     },
   });
 
@@ -48,6 +65,7 @@ export default async function UsersPage({ searchParams }: PageProps) {
         total={total}
         actorRole={actor!.role as PortalRole}
         subCities={subCities}
+        cities={cities}
       />
     </div>
   );

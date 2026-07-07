@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import type * as NotificationsNS from 'expo-notifications';
+import { type Href, router } from 'expo-router';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
@@ -145,8 +146,35 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const n = loadNotifications();
     if (!n) return;
-    const sub = n.addNotificationReceivedListener(() => refresh());
-    return () => sub.remove();
+
+    // Foreground arrival → pull the fresh list so the badge/center update.
+    const received = n.addNotificationReceivedListener(() => refresh());
+
+    // Tap on a push (foreground or background) → deep-link to the target route.
+    const navigateFromData = (data: unknown) => {
+      const link = (data as { deepLink?: unknown } | null)?.deepLink;
+      if (typeof link === 'string' && link.startsWith('/')) {
+        try {
+          router.push(link as Href);
+        } catch {
+          // route may not exist in this build — ignore
+        }
+      }
+    };
+    const responded = n.addNotificationResponseReceivedListener((response) => {
+      refresh();
+      navigateFromData(response.notification.request.content.data);
+    });
+
+    // Cold start from a notification tap.
+    void n.getLastNotificationResponseAsync().then((response) => {
+      if (response) navigateFromData(response.notification.request.content.data);
+    });
+
+    return () => {
+      received.remove();
+      responded.remove();
+    };
   }, [refresh]);
 
   const markRead = useCallback(

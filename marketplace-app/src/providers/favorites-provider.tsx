@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   createContext,
   type ReactNode,
@@ -36,9 +37,14 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const favoritesRef = useRef<string[]>([]);
 
+  const FAVORITES_CACHE_KEY = '@kiraylink_favorites';
+
   useEffect(() => {
     favoritesRef.current = favorites;
-  }, [favorites]);
+    if (hydrated && user) {
+      AsyncStorage.setItem(FAVORITES_CACHE_KEY, JSON.stringify(favorites)).catch(() => {});
+    }
+  }, [favorites, hydrated, user]);
 
   // Load the signed-in user's favorites; clear them on sign-out.
   useEffect(() => {
@@ -51,6 +57,15 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
+      try {
+        // Optimistically load from local cache for instant UI
+        const cached = await AsyncStorage.getItem(FAVORITES_CACHE_KEY);
+        if (cached && active && !hydrated) {
+          setFavorites(JSON.parse(cached));
+          setHydrated(true);
+        }
+      } catch {}
+
       try {
         const server = await fetchServerFavorites();
         if (active) {
@@ -77,7 +92,9 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       const op = has
         ? removeServerFavorite(user.id, listingId)
         : addServerFavorite(user.id, listingId);
-      void op.catch(() => {});
+      void op.catch((err) => {
+        console.warn('Failed to sync favorite to server:', err);
+      });
     },
     [user],
   );

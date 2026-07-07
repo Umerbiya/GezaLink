@@ -27,7 +27,7 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
-  const matchCount = query({ text: filters.text, types: filters.types }).length;
+  const matchCount = query(filters).length;
 
   const handleSave = async () => {
     if (!name.trim()) {
