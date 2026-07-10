@@ -48,6 +48,10 @@ export const PORTAL_STAFF_ROLES: PortalRole[] = [
   'subcity_admin',
 ];
 
-/** Mirrors the PropertyStatus enum values from schema.prisma. */
-export const PROPERTY_STATUS_VALUES = ['under_construction', 'complete', 'fully_furnished'] as const;
-export type PropertyStatusValue = (typeof PROPERTY_STATUS_VALUES)[number];
+/** Mirrors the ConstructionStatus enum values from schema.prisma. */
+export const CONSTRUCTION_STATUS_VALUES = ['off_plan', 'under_construction', 'ready_to_move'] as const;
+export type ConstructionStatusValue = (typeof CONSTRUCTION_STATUS_VALUES)[number];
+
+/** Mirrors the FurnishingStatus enum values from schema.prisma. */
+export const FURNISHING_STATUS_VALUES = ['unfurnished', 'semi_furnished', 'fully_furnished'] as const;
+export type FurnishingStatusValue = (typeof FURNISHING_STATUS_VALUES)[number];

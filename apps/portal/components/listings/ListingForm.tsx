@@ -41,9 +41,14 @@ interface Broker { id: string; profile: { full_name: string } }
 const PROPERTY_TYPES = ['house', 'apartment', 'condo', 'commercial', 'land'];
 const PURPOSES = ['rent', 'sale'];
 // value = enum identifier stored in the DB; label = the public-facing wording.
-const PROPERTY_STATUSES = [
+const CONSTRUCTION_STATUSES = [
+  { value: 'off_plan', label: 'Off-plan' },
   { value: 'under_construction', label: 'Under Construction' },
-  { value: 'complete', label: 'Complete' },
+  { value: 'ready_to_move', label: 'Ready to Move' },
+];
+const FURNISHING_STATUSES = [
+  { value: 'unfurnished', label: 'Unfurnished' },
+  { value: 'semi_furnished', label: 'Semi-furnished' },
   { value: 'fully_furnished', label: 'Fully Furnished' },
 ];
 const LISTING_SOURCES = [
@@ -246,14 +251,27 @@ function PropertyInfo({ form, set, toggle }: {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Property Status" hint="Construction / readiness state shown on the listing card.">
+        <Field label="Construction Status" hint="Construction / readiness state shown on the listing card.">
           <Select
-            value={(form.property_status as string) ?? ''}
-            onValueChange={(v: string | null) => v && set('property_status' as any, v)}
+            value={(form.construction_status as string) ?? ''}
+            onValueChange={(v: string | null) => v && set('construction_status' as any, v)}
           >
             <SelectTrigger className={triggerCls}><SelectValue placeholder="Select status..." /></SelectTrigger>
             <SelectContent className="bg-card border-border text-foreground">
-              {PROPERTY_STATUSES.map(s => (
+              {CONSTRUCTION_STATUSES.map(s => (
+                <SelectItem key={s.value} value={s.value} className="focus:bg-muted">{s.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Furnishing" hint="What is included inside the property.">
+          <Select
+            value={(form.furnishing_status as string) ?? ''}
+            onValueChange={(v: string | null) => v && set('furnishing_status' as any, v)}
+          >
+            <SelectTrigger className={triggerCls}><SelectValue placeholder="Select furnishing..." /></SelectTrigger>
+            <SelectContent className="bg-card border-border text-foreground">
+              {FURNISHING_STATUSES.map(s => (
                 <SelectItem key={s.value} value={s.value} className="focus:bg-muted">{s.label}</SelectItem>
               ))}
             </SelectContent>

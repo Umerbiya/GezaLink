@@ -10,7 +10,7 @@ import { Prisma } from '@Gezalink/database';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
 import { notifyInApp } from './notifications';
-import type { PropertyStatusValue } from './types';
+import type { ConstructionStatusValue, FurnishingStatusValue } from './types';
 
 // Fallback per-subcity Featured cap used only when the SystemConfiguration
 // singleton row is missing (unseeded env). Mirrors the schema default.
@@ -57,7 +57,8 @@ export interface CreateListingInput {
   area_sqm?: string;
   floor_count?: number;
   is_furnished?: boolean;
-  property_status?: PropertyStatusValue;
+  construction_status?: ConstructionStatusValue;
+  furnishing_status?: FurnishingStatusValue;
   is_negotiable?: boolean;
   has_parking?: boolean;
   has_generator?: boolean;
@@ -266,7 +267,8 @@ export async function createListing(input: CreateListingInput) {
           owner_id: actor.id,
           // show_map is intentionally omitted — it stays at its DB default (false)
           // and can only be flipped later by an admin via setListingMapVisibility.
-          ...(input.property_status && { property_status: input.property_status as any }),
+          ...(input.construction_status && { construction_status: input.construction_status as any }),
+          ...(input.furnishing_status && { furnishing_status: input.furnishing_status as any }),
           is_negotiable: input.is_negotiable ?? false,
           ...(sourcingAdminId && { sourcing_admin_id: sourcingAdminId }),
           ...(localBrokerId && { local_broker_id: localBrokerId }),
@@ -348,7 +350,8 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           ...(priceDecimal && { price: priceDecimal }),
           ...(input.property_type && { property_type: input.property_type as any }),
           ...(input.purpose && { purpose: input.purpose as any }),
-          ...(input.property_status !== undefined && { property_status: input.property_status as any }),
+          ...(input.construction_status !== undefined && { construction_status: input.construction_status as any }),
+          ...(input.furnishing_status !== undefined && { furnishing_status: input.furnishing_status as any }),
           ...(input.is_negotiable !== undefined && { is_negotiable: input.is_negotiable }),
           ...(input.sub_city_id && { sub_city_id: input.sub_city_id }),
           // Broker reassignment (admins only — a local_broker owns their own listings).

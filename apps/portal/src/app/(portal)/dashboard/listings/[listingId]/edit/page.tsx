@@ -51,7 +51,8 @@ export default async function EditListingPage({ params }: PageProps) {
 
     property_type: listing.property_type,
     purpose: listing.purpose,
-    property_status: listing.property_status ?? undefined,
+    construction_status: listing.construction_status ?? undefined,
+    furnishing_status: listing.furnishing_status ?? undefined,
     is_negotiable: listing.is_negotiable ?? false,
     sub_city_id: listing.sub_city_id,
     listing_source: listing.listing_source,

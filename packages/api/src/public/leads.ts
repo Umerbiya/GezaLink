@@ -240,6 +240,7 @@ export async function reUnlockContactLinks(listingId: string): Promise<Result<{
     where: { listing_id: listingId, authenticated_prospect_id: user.id },
   });
   if (!lead) return { error: 'NO_LEAD_FOUND' };
+  if (!lead.assigned_subcity_admin_id) return { error: 'ADMIN_PHONE_NOT_CONFIGURED' };
 
   const admin = await prisma.subCityAdminProfile.findUnique({
     where: { id: lead.assigned_subcity_admin_id },

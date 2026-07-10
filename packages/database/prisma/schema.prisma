@@ -70,10 +70,19 @@ enum ListingTier {
 // Construction / readiness state of the property, surfaced on the listing card.
 // Prisma enum identifiers cannot contain hyphens or spaces, so the public
 // "under-construction" / "fully furnished" labels are formatted at the UI layer.
-enum PropertyStatus {
-  under_construction
-  complete
-  fully_furnished
+enum ConstructionStatus {
+  off_plan // For properties being sold before construction starts
+  under_construction // Currently being built
+  ready_to_move // Built and ready for occupancy
+
+  @@schema("public")
+}
+
+// Indicates what is included inside the property
+enum FurnishingStatus {
+  unfurnished
+  semi_furnished // Typically includes major appliances but no soft furniture
+  fully_furnished // Completely turnkey
 
   @@schema("public")
 }
@@ -442,9 +451,9 @@ model CityAdminProfile {
   // fallback chain and login gating. Block/unblock writes both.
   assignment_status AssignmentStatus @default(active)
   // FK to profiles.id (the superior who blocked/revoked) — enforced via SQL.
-  blocked_by_id String?   @db.Uuid
-  blocked_at    DateTime? @db.Timestamptz(6)
-  block_reason  String?   @db.Text
+  blocked_by_id     String?          @db.Uuid
+  blocked_at        DateTime?        @db.Timestamptz(6)
+  block_reason      String?          @db.Text
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
@@ -469,9 +478,9 @@ model CityFinanceProfile {
   // fallback chain and login gating. Block/unblock writes both.
   assignment_status AssignmentStatus @default(active)
   // FK to profiles.id (the superior who blocked/revoked) — enforced via SQL.
-  blocked_by_id String?   @db.Uuid
-  blocked_at    DateTime? @db.Timestamptz(6)
-  block_reason  String?   @db.Text
+  blocked_by_id     String?          @db.Uuid
+  blocked_at        DateTime?        @db.Timestamptz(6)
+  block_reason      String?          @db.Text
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
@@ -540,9 +549,9 @@ model SubCityAdminProfile {
   // Admin block writes assignment_status=blocked (+ blocked_from_showings=true).
   assignment_status AssignmentStatus @default(active)
   // FK to profiles.id (the City Admin who blocked/revoked) — enforced via SQL.
-  blocked_by_id String?   @db.Uuid
-  blocked_at    DateTime? @db.Timestamptz(6)
-  block_reason  String?   @db.Text
+  blocked_by_id     String?          @db.Uuid
+  blocked_at        DateTime?        @db.Timestamptz(6)
+  block_reason      String?          @db.Text
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
@@ -591,9 +600,9 @@ model LocalBrokerProfile {
   // authoritative; `is_active`/`compliance_flag` retained for legacy readers.
   assignment_status AssignmentStatus @default(active)
   // FK to profiles.id (the City Admin who blocked/revoked) — enforced via SQL.
-  blocked_by_id String?   @db.Uuid
-  blocked_at    DateTime? @db.Timestamptz(6)
-  block_reason  String?   @db.Text
+  blocked_by_id     String?          @db.Uuid
+  blocked_at        DateTime?        @db.Timestamptz(6)
+  block_reason      String?          @db.Text
 
   listings Listing[]
   showings ShowingRequest[]
@@ -691,8 +700,8 @@ model Listing {
   // Explicit visibility switch.
   is_public Boolean @default(false)
 
-  // Construction / readiness state. Nullable so existing rows survive `db push`.
-  property_status PropertyStatus?
+  construction_status ConstructionStatus @default(ready_to_move)
+  furnishing_status   FurnishingStatus   @default(unfurnished)
 
   // Whether the asking price is open to negotiation. Shown as a badge on the card.
   is_negotiable Boolean @default(false)
@@ -1024,8 +1033,11 @@ model Lead {
   authenticated_prospect_id String? @db.Uuid
 
   // Automated Tenancy Resolution stamp - Explicitly routed to SubCity Admin dashboard
-  assigned_subcity_admin_id String              @db.Uuid
-  assigned_subcity_admin    SubCityAdminProfile @relation(fields: [assigned_subcity_admin_id], references: [id], onDelete: Restrict, map: "fk_lead_assigned_subcity_admin")
+  // Nullable: a mobile-submitted lead is auto-assigned a SubCity Admin, but a
+  // Call-Center lead (converted from a ContactAttempt at Stage 3) has no assigned
+  // rep until scheduling (Stage 6). Assignment is set then.
+  assigned_subcity_admin_id String?              @db.Uuid
+  assigned_subcity_admin    SubCityAdminProfile? @relation(fields: [assigned_subcity_admin_id], references: [id], onDelete: Restrict, map: "fk_lead_assigned_subcity_admin")
 
   status      LeadStatus @default(new)
   unlocked_at DateTime?  @db.Timestamptz(6)
