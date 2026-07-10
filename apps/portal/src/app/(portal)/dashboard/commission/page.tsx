@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { getCommissionSettings, getCommissionAuditLogs } from '@Gezalink/api';
 import { CommissionSettingsForm } from '@/components/system/CommissionSettingsForm';
 
@@ -9,7 +11,7 @@ export default async function CommissionSettingsPage() {
   if (error || !settings) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-zinc-500">Failed to load commission settings: {error as any}</p>
+        <p className="text-muted-foreground">Failed to load commission settings: {error as any}</p>
       </div>
     );
   }
@@ -34,6 +36,17 @@ export default async function CommissionSettingsPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+      <Link
+        href="/dashboard/commission/rules"
+        className="flex items-center justify-between rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-sm transition-colors hover:bg-indigo-500/15"
+      >
+        <span className="text-foreground">
+          <strong>Versioned commission rules (new)</strong> — city-scoped, time-versioned rules per the
+          managed-marketplace model. The settings below remain the live source until the deal-close
+          switch lands.
+        </span>
+        <ArrowRight className="h-4 w-4 shrink-0 text-indigo-400" />
+      </Link>
       <CommissionSettingsForm settingsMap={settingsMap} logsMap={logsMap} />
     </div>
   );
