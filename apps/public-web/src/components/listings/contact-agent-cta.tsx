@@ -23,8 +23,6 @@ interface ContactAgentCTAProps {
   existingLeadId?: string | null;
   /** Listing price as string (ETB) — passed from server to avoid passing Decimal */
   listingPrice: string;
-  /** Threshold from SystemConfiguration.anti_leakage_threshold_etb */
-  thresholdEtb: string;
   /** Status of the listing (active, rented, sold, etc) */
   listingStatus?: string;
 }

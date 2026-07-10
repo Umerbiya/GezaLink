@@ -2,7 +2,6 @@
 
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
-import { getCurrentSystemConfig } from '../system-config-core';
 import { dispatchNotification } from '../notifications';
 
 export type Result<T = void> = { data?: T; error?: string };
@@ -40,13 +39,11 @@ export async function requestShowing(input: RequestShowingInput): Promise<Result
     if (!listing) return { error: 'NOT_FOUND' };
     if (listing.status !== 'active') return { error: 'LISTING_NOT_ACTIVE' };
 
-    const config = await getCurrentSystemConfig();
-
-    // Check threshold for Lead requirement
+    // High-value listings require a Lead before a showing. Uses the frozen
+    // is_high_value classification (§0, §1.3) rather than a live price/threshold
+    // comparison, so a later threshold change never re-gates an existing listing.
     let leadId = null;
-    const threshold = config?.anti_leakage_threshold_etb ? Number(config.anti_leakage_threshold_etb) : 20000;
-
-    if (Number(listing.price) >= threshold) {
+    if (listing.is_high_value) {
       const existingLead = await prisma.lead.findFirst({
         where: { listing_id: listing.id, authenticated_prospect_id: user.id },
         orderBy: { created_at: 'desc' },
@@ -203,10 +200,7 @@ export async function getShowingEligibility(listingId: string): Promise<{
 
     if (existingShowing) return { eligible: false, reason: 'DUPLICATE_SHOWING' };
 
-    const config = await getCurrentSystemConfig();
-    const threshold = config?.anti_leakage_threshold_etb ? Number(config.anti_leakage_threshold_etb) : 20000;
-
-    if (Number(listing.price) >= threshold) {
+    if (listing.is_high_value) {
       const existingLead = await prisma.lead.findFirst({
         where: { listing_id: listingId, authenticated_prospect_id: user.id },
       });

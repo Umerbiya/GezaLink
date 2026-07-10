@@ -2,7 +2,6 @@
 
 import { prisma, Prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
-import { Decimal } from 'decimal.js';
 import { dispatchNotification } from '../notifications';
 import { sanitizeText } from '../sanitize';
 import { checkRateLimit, getLeadSubmitLimit } from './rate-limit';
@@ -107,22 +106,15 @@ export async function submitLead(input: {
     const sanitizedMessage = sanitizeText(input.message, { maxLength: 1000 });
     if (!sanitizedMessage && input.message) return { error: 'INVALID_INPUT' };
 
-    // ── Fetch listing + config in parallel ───────────────────────────────────
-    const [listing, config] = await Promise.all([
-      prisma.listing.findUnique({
-        where: { id: input.listingId, status: 'active', is_public: true, deleted_at: null },
-        include: { sub_city: true },
-      }),
-      prisma.systemConfiguration.findFirst({
-        orderBy: { created_at: 'desc' },
-        select: { anti_leakage_threshold_etb: true },
-      }),
-    ]);
+    const listing = await prisma.listing.findUnique({
+      where: { id: input.listingId, status: 'active', is_public: true, deleted_at: null },
+      include: { sub_city: true },
+    });
 
-    if (!listing || !config) return { error: 'LISTING_NOT_FOUND' };
+    if (!listing) return { error: 'LISTING_NOT_FOUND' };
 
-    const isAboveThreshold = new Decimal(listing.price.toString()).gte(config.anti_leakage_threshold_etb);
-    if (!isAboveThreshold) return { error: 'BELOW_THRESHOLD' };
+    // Leads are only for high-value listings (frozen classification, §0/§1.3).
+    if (!listing.is_high_value) return { error: 'BELOW_THRESHOLD' };
 
     // ── Velocity guard (anti-spam) ────────────────────────────────────────────
     const recentLeadCount = await prisma.lead.count({

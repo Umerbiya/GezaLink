@@ -4,6 +4,7 @@ import { err, appError } from './errors';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { getCurrentSystemConfig } from './system-config-core';
+import { requireRecentReauth } from './session-security';
 import { revalidatePath } from 'next/cache';
 import { Prisma } from '@Gezalink/database';
 import { revalidatePublicCache } from './cache-revalidation';
@@ -917,5 +918,73 @@ export async function setListingMapVisibility(listingId: string, showMap: boolea
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ============================================================================
+// RE-CLASSIFY ALL LISTINGS (pr.web-portal §1.3)
+// ============================================================================
+
+/**
+ * Recompute the FROZEN is_high_value flag for every published listing against the
+ * CURRENT anti-leakage threshold. This is the ONLY sanctioned way to change a
+ * listing's classification after publication (the publish-time trigger never
+ * overrides it). Destructive + rare: Super Admin only, gated by in-session
+ * password re-entry (§6.7), and audited per changed listing.
+ *
+ * BUILD-ONLY: do not run this against production data until the finance phase
+ * (P11) has shipped, so the financial impact of any re-classification is fully
+ * traceable (see §7). The status_change on active→active listings does not fire
+ * the publish trigger, so this UPDATE is authoritative.
+ */
+export async function reclassifyAllListings(): Promise<{ data: { updated: number; scanned: number } | null; error: ReturnType<typeof appError> | null }> {
+  const { data: actor } = await getMyProfile();
+  if (!actor || actor.role !== 'super_admin') {
+    return { data: null, error: appError('UNAUTHORIZED', 'Super Admin only.') };
+  }
+  const reauth = await requireRecentReauth();
+  if (reauth.error) return { data: null, error: reauth.error };
+
+  try {
+    const config = await getCurrentSystemConfig();
+    const threshold = new Prisma.Decimal(config.anti_leakage_threshold_etb.toString());
+
+    const result = await prisma.$transaction(async (tx) => {
+      const published = await tx.listing.findMany({
+        where: { status: { in: ['active', 'rented', 'sold'] } },
+        select: { id: true, price: true, is_high_value: true },
+      });
+
+      let updated = 0;
+      for (const l of published) {
+        const shouldBeHighValue = new Prisma.Decimal(l.price.toString()).gte(threshold);
+        if (shouldBeHighValue === l.is_high_value) continue;
+
+        await tx.listing.update({
+          where: { id: l.id },
+          data: { is_high_value: shouldBeHighValue },
+        });
+        await tx.auditLog.create({
+          data: {
+            action: 'admin_override',
+            entity_type: 'listing',
+            entity_id: l.id,
+            actor_id: actor.id,
+            old_value: { is_high_value: l.is_high_value } as Prisma.InputJsonValue,
+            new_value: { is_high_value: shouldBeHighValue } as Prisma.InputJsonValue,
+            note: `Reclassified is_high_value against current threshold ${threshold.toFixed(2)}`,
+          },
+        });
+        updated++;
+      }
+      return { updated, scanned: published.length };
+    });
+
+    revalidatePath('/dashboard/listings');
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.config]);
+    return { data: result, error: null };
+  } catch (e: any) {
+    console.error('[reclassifyAllListings]', e);
+    return { data: null, error: appError('INTERNAL', 'Reclassification failed.') };
   }
 }

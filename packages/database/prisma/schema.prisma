@@ -734,6 +734,15 @@ model Listing {
   // MUST NEVER CHANGE after creation.
   listing_source ListingSource
 
+  // Anti-leakage classification (pr.web-portal §0, §1.3). FROZEN at publication:
+  // set to (price >= anti_leakage_threshold_etb) when the listing first goes
+  // active, by a Postgres trigger (covers every publication path uniformly). A
+  // later threshold change does NOT retroactively alter it — only the Super Admin
+  // Re-classify-all job may, which UPDATEs it directly (the trigger skips
+  // active→active updates so it never clobbers a reclassify). High-value listings
+  // hide all direct contact and route through the managed marketplace.
+  is_high_value Boolean @default(false)
+
   // ==========================================================================
   // OWNERSHIP & TRUST VERIFICATION
   // ==========================================================================

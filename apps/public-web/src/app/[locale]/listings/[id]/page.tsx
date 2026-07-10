@@ -192,12 +192,6 @@ async function ListingDetailContent({ id }: { id: string }) {
     isFavorite = !!fav;
   }
 
-  const sysConfig = await prisma.systemConfiguration.findFirst({
-    orderBy: { created_at: 'desc' },
-    select: { anti_leakage_threshold_etb: true },
-  });
-  const thresholdEtb = sysConfig?.anti_leakage_threshold_etb?.toString() || '0';
-
   const isPremium = listing.listing_tier === 'tier_2_premium';
 
   const galleryImages: GalleryImage[] = listing.media
@@ -415,7 +409,6 @@ async function ListingDetailContent({ id }: { id: string }) {
                         existingLeadId={listing.existing_lead_id}
                         userProfile={userProfile}
                         listingPrice={listing.price.toString()}
-                        thresholdEtb={thresholdEtb}
                         listingStatus={listing.status}
                       />
                     )}

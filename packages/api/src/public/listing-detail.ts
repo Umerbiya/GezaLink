@@ -84,7 +84,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         user = sessionResult.data.user;
       }
 
-      const [listing, config, existingLead, existingShowing] = await Promise.all([
+      const [listing, existingLead, existingShowing] = await Promise.all([
         prisma.listing.findUnique({
           where: { id },
           select: {
@@ -98,6 +98,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             is_boosted: true,
             status: true,
             is_public: true,
+            is_high_value: true,
             deleted_at: true,
             lat: true,
             lng: true,
@@ -137,10 +138,6 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             }
           }
         }),
-        prisma.systemConfiguration.findFirst({
-          orderBy: { created_at: 'desc' },
-          select: { anti_leakage_threshold_etb: true }
-        }),
         user ? prisma.lead.findFirst({
           where: {
             listing_id: id,
@@ -162,9 +159,10 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         return null;
       }
 
-      const threshold = config?.anti_leakage_threshold_etb ? Number(config.anti_leakage_threshold_etb) : 30000;
-      const listingPrice = Number(listing.price);
-      const show_direct_contact = listingPrice < threshold;
+      // Direct contact is shown only for low-value listings; high-value listings
+      // route through the managed marketplace. Uses the frozen classification
+      // (§0/§1.3) so a later threshold change never re-gates this listing.
+      const show_direct_contact = !listing.is_high_value;
 
       let whatsapp_link = null;
       let telegram_link = null;
