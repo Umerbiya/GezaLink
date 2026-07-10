@@ -1,6 +1,7 @@
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { getMyProfile, getDashboardMetrics } from '@Gezalink/api';
+import { getMyProfile, getDashboardMetrics, getCityAdminDashboard } from '@Gezalink/api';
+import { CityAdminSection } from '@/components/dashboard/CityAdminSection';
 import { Building2, Users, FileText, CreditCard, ShieldAlert, BadgeAlert, History, Activity } from 'lucide-react';
 
 export default async function DashboardOverview() {
@@ -10,6 +11,8 @@ export default async function DashboardOverview() {
   const isSuper = profile?.role === 'super_admin';
   const isCity = profile?.role === 'city_admin';
   const isSubcity = profile?.role === 'subcity_admin';
+
+  const { data: cityDashboard } = isCity ? await getCityAdminDashboard() : { data: null };
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
@@ -111,6 +114,8 @@ export default async function DashboardOverview() {
           </>
         )}
       </div>
+
+      {cityDashboard && <CityAdminSection data={cityDashboard} />}
     </div>
   );
 }
