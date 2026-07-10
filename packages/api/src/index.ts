@@ -14,6 +14,7 @@ export * from './leads';
 export * from './showings';
 export * from './transactions';
 export * from './commission';
+export * from './commission-rules';
 export * from './assignment';
 export * from './session-security';
 export * from './ledger';
