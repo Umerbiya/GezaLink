@@ -1,0 +1,74 @@
+{
+  "expo": {
+    "name": "GezaLink Partner",
+    "slug": "gezalink-partner",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "gezalinkpartner",
+    "userInterfaceStyle": "automatic",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "ios": {
+      "bundleIdentifier": "com.gezalink.partner",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "GezaLink Partner records your location when you start a showing to confirm you are on-site."
+      }
+    },
+    "android": {
+      "package": "com.gezalink.partner",
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F0555C",
+          "image": "./assets/splashscreen_logo.png",
+          "imageWidth": 96
+        }
+      ],
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "GezaLink Partner needs access to your photos so you can add listing images and upload documents.",
+          "cameraPermission": "GezaLink Partner needs camera access so you can photograph properties and documents."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "GezaLink Partner records your location when you start a showing to confirm you are on-site."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "73349117-4c16-45c1-81d0-b382975067e8"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/73349117-4c16-45c1-81d0-b382975067e8"
+    }
+  }
+}
