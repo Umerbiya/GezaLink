@@ -349,6 +349,15 @@ model Profile {
   phone_number String   @unique(map: "uq_profiles_phone_number")
   role         UserRole @default(tenant)
 
+  // Auth-gate mirror of the acting per-role profile's assignment_status (§0.1).
+  // Kept in sync by block/unblock/revoke actions. `revoked` denies portal login;
+  // `blocked` allows login (read-only) with a persistent banner. The per-role
+  // table stays the source of truth for the showing/deal fallback chain
+  // (resolveAssignmentChain). Given the current 1 role : 1 role-profile model the
+  // two are always equal; this column exists so the middleware/layout gate can
+  // read status in a single cheap query.
+  assignment_status AssignmentStatus @default(active)
+
   // Identity verification — gates Tier 2 listing creation for owners.
   // Reviewed by admin against national ID or business registration.
   identity_verification_status VerificationStatus @default(unverified)

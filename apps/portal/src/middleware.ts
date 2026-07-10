@@ -23,7 +23,18 @@ import { NextRequest, NextResponse } from 'next/server';
  *   /auth/*                    → public (redirect to /dashboard if already authed)
  */
 
-const PORTAL_ROLES = new Set(['super_admin', 'city_admin', 'subcity_admin']);
+// Roles allowed to sign in to the portal (pr.web-portal §0.1). Mirror of
+// PORTAL_STAFF_ROLES in @Gezalink/api/types — duplicated here as a literal
+// because the Edge middleware bundle must stay dependency-free.
+const PORTAL_ROLES = new Set([
+  'super_admin',
+  'city_admin',
+  'city_finance',
+  'call_center_agent',
+  'subcity_admin',
+]);
+
+const ALL_STAFF = ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'];
 
 const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/dashboard/pending-deals',  allowed: ['city_admin'] },
@@ -36,7 +47,12 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/dashboard/audit',          allowed: ['super_admin', 'city_admin'] },
   { prefix: '/dashboard/notifications',  allowed: ['super_admin', 'city_admin'] },
   { prefix: '/dashboard/disputes',       allowed: ['super_admin', 'city_admin'] },
-  { prefix: '/dashboard',               allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
+  // Managed-marketplace portals (screens land in later phases; roles admitted now).
+  { prefix: '/dashboard/finance',        allowed: ['super_admin', 'city_admin', 'city_finance', 'subcity_admin'] },
+  { prefix: '/dashboard/call-center',    allowed: ['super_admin', 'call_center_agent'] },
+  // SubCity Admin field operations (City Admin can oversee across subcities).
+  { prefix: '/dashboard/subcity',        allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
+  { prefix: '/dashboard',                allowed: ALL_STAFF },
 ];
 
 // ---------------------------------------------------------------------------
@@ -111,11 +127,17 @@ function extractUserIdFromCookie(request: NextRequest): string | null {
   }
 }
 
+interface PortalAccess {
+  role: string;
+  /** active | blocked | revoked — the auth-gate mirror on profiles (§0.1). */
+  status: string;
+}
+
 /**
- * Fetch the user's profile role from Supabase via a raw REST call.
+ * Fetch the user's role + assignment status from Supabase via a raw REST call.
  * Uses the service role key to bypass RLS — safe because this runs server-side only.
  */
-async function fetchUserRole(userId: string): Promise<string | null> {
+async function fetchUserAccess(userId: string): Promise<PortalAccess | null> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
 
@@ -123,7 +145,7 @@ async function fetchUserRole(userId: string): Promise<string | null> {
 
   try {
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=role&limit=1`,
+      `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=role,assignment_status&limit=1`,
       {
         headers: {
           'apikey': serviceKey,
@@ -139,8 +161,10 @@ async function fetchUserRole(userId: string): Promise<string | null> {
 
     if (!res.ok) return null;
 
-    const rows = await res.json() as Array<{ role: string }>;
-    return rows[0]?.role ?? null;
+    const rows = await res.json() as Array<{ role: string; assignment_status: string }>;
+    const row = rows[0];
+    if (!row?.role) return null;
+    return { role: row.role, status: row.assignment_status ?? 'active' };
   } catch {
     return null;
   }
@@ -157,9 +181,10 @@ export async function middleware(request: NextRequest) {
   if (pathname.startsWith('/auth')) {
     const userId = extractUserIdFromCookie(request);
     if (userId) {
-      const role = await fetchUserRole(userId);
-      if (role && PORTAL_ROLES.has(role)) {
-        // Already logged in with a portal role → send to dashboard
+      const access = await fetchUserAccess(userId);
+      // Only auto-bounce ACTIVE/BLOCKED staff into the dashboard. A revoked user
+      // must be allowed to sit on /auth/login (they can no longer enter — §1.5).
+      if (access && PORTAL_ROLES.has(access.role) && access.status !== 'revoked') {
         return NextResponse.redirect(new URL('/dashboard', request.url));
       }
     }
@@ -178,27 +203,37 @@ export async function middleware(request: NextRequest) {
   }
 
   // ── Role check ────────────────────────────────────────────────────────────
-  const role = await fetchUserRole(userId);
-  if (!role || !PORTAL_ROLES.has(role)) {
+  const access = await fetchUserAccess(userId);
+  if (!access || !PORTAL_ROLES.has(access.role)) {
     return NextResponse.redirect(new URL('/auth/login', request.url));
+  }
+
+  // ── Revoked → terminal: no portal access at all (§0.1, §1.5) ──────────────
+  if (access.status === 'revoked') {
+    const url = new URL('/auth/login', request.url);
+    url.searchParams.set('error', 'revoked');
+    return NextResponse.redirect(url);
   }
 
   // ── Fine-grained route enforcement ───────────────────────────────────────
   for (const rule of ROUTE_RULES) {
     if (pathname.startsWith(rule.prefix)) {
-      if (!rule.allowed.includes(role)) {
+      if (!rule.allowed.includes(access.role)) {
         return NextResponse.redirect(new URL('/dashboard', request.url));
       }
       break;
     }
   }
 
-  // ── Pass through — attach role/uid headers for Server Components ──────────
+  // ── Pass through — attach role/uid/status headers for Server Components ────
+  // BLOCKED users pass here (read-only): the layout renders a persistent banner
+  // and write server actions reject via assertActiveAssignment().
   const response = NextResponse.next({
     request: { headers: request.headers },
   });
-  response.headers.set('x-portal-role', role);
+  response.headers.set('x-portal-role', access.role);
   response.headers.set('x-portal-uid', userId);
+  response.headers.set('x-portal-status', access.status);
   return response;
 }
 

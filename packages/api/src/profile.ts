@@ -19,6 +19,7 @@ export async function getMyProfile() {
         id: true,
         role: true,
         full_name: true,
+        assignment_status: true,
       }
     });
 
@@ -31,6 +32,7 @@ export async function getMyProfile() {
         id: profile.id,
         role: profile.role as PortalRole,
         full_name: profile.full_name,
+        assignment_status: profile.assignment_status,
       },
       error: null,
     };

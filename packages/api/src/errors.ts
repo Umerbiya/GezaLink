@@ -14,7 +14,11 @@ export type AppErrorCode =
   | 'PAYOUT_SELF_APPROVAL'
   | 'BROKER_COMPLIANCE_BLOCKED'
   | 'SUBCITY_MISMATCH'
-  | 'BOOST_CAP_REACHED';
+  | 'BOOST_CAP_REACHED'
+  // Financial actions require an in-session password re-entry (§6.7).
+  | 'REAUTH_REQUIRED'
+  // Actor's role assignment is BLOCKED/REVOKED — excluded from new work (§0.1).
+  | 'ASSIGNMENT_BLOCKED';
 
 export interface AppError {
   code: AppErrorCode;
@@ -43,6 +47,8 @@ const STATUS_MAP: Record<AppErrorCode, AppError['status']> = {
   BROKER_COMPLIANCE_BLOCKED: 403,
   SUBCITY_MISMATCH: 403,
   BOOST_CAP_REACHED: 409,
+  REAUTH_REQUIRED: 403,
+  ASSIGNMENT_BLOCKED: 403,
 };
 
 export function appError(code: AppErrorCode, message?: string): AppError {

@@ -1,7 +1,9 @@
 import { redirect } from 'next/navigation';
-import { getMyProfile, getInAppNotifications } from '@Gezalink/api';
+import { getMyProfile, getInAppNotifications, PORTAL_STAFF_ROLES } from '@Gezalink/api';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { TopBar } from '@/components/layout/TopBar';
+import { BlockedBanner } from '@/components/layout/BlockedBanner';
+import { IdleTimeout } from '@/components/layout/IdleTimeout';
 import React from 'react';
 
 // A simple RoleGuard implementation inside the layout since it's a Server Component
@@ -16,11 +18,17 @@ export default async function PortalLayout({
     redirect('/auth/login');
   }
 
-  const allowedRoles = ['super_admin', 'city_admin', 'subcity_admin'];
-
-  if (!allowedRoles.includes(profile.role)) {
+  if (!PORTAL_STAFF_ROLES.includes(profile.role)) {
     redirect('/auth/login');
   }
+
+  // Revoked accounts are terminal — no portal access (defence-in-depth; the
+  // middleware already blocks them). Blocked accounts stay: they get a read-only
+  // session with a persistent banner (§0.1, §1.5).
+  if (profile.assignment_status === 'revoked') {
+    redirect('/auth/login?error=revoked');
+  }
+  const isBlocked = profile.assignment_status === 'blocked';
 
   // Pre-fetch initial notifications for SSR — the bell subscribes to realtime after hydration
   const { data: initialNotifications } = await getInAppNotifications();
@@ -43,10 +51,15 @@ export default async function PortalLayout({
           profileInitial={profile.full_name?.charAt(0) || 'U'}
         />
 
+        {isBlocked ? <BlockedBanner /> : null}
+
         <main className="flex-1 overflow-y-auto p-6 md:p-8">
           {children}
         </main>
       </div>
+
+      {/* Idle-session policy (§6.7): sign out after 12h of inactivity. */}
+      <IdleTimeout />
     </div>
   );
 }

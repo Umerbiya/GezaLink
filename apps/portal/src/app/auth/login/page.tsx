@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { Eye, EyeOff, Mail, Lock, Loader2, AlertCircle, ShieldCheck } from 'lucide-react';
 
@@ -56,6 +56,19 @@ export default function LoginPage() {
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+
+  // Surface why the user landed here: a revoked account (§1.5) or an idle sign-out (§6.7).
+  // Read post-mount from the URL: a lazy useState initializer would read `window`
+  // during SSR and cause a hydration mismatch, so an effect is the correct pattern.
+  useEffect(() => {
+    const reason = new URLSearchParams(window.location.search).get('error');
+    if (reason === 'revoked') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot URL flash message read after mount
+      setServerError('Your access has been revoked. Contact your Super Admin.');
+    } else if (reason === 'idle') {
+      setServerError('You were signed out due to inactivity. Please sign in again.');
+    }
+  }, []);
 
   // Real-time field validation on blur
   const handleBlur = useCallback(

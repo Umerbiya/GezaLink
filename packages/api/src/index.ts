@@ -15,6 +15,7 @@ export * from './showings';
 export * from './transactions';
 export * from './commission';
 export * from './assignment';
+export * from './session-security';
 export * from './ledger';
 export * from './payouts'; // confirmDealPayment, settlePayout, rejectPayout, approvePayout, getPayouts
 export * from './commission-settings';

@@ -12,6 +12,8 @@ export type PortalRole =
   | 'direct_owner'
   | 'local_broker'
   | 'subcity_admin'
+  | 'city_finance'
+  | 'call_center_agent'
   | 'city_admin'
   | 'super_admin';
 
@@ -20,6 +22,8 @@ export const PORTAL_ROLES: PortalRole[] = [
   'direct_owner',
   'local_broker',
   'subcity_admin',
+  'city_finance',
+  'call_center_agent',
   'city_admin',
   'super_admin',
 ];
@@ -28,4 +32,18 @@ export const ADMIN_ROLES: PortalRole[] = [
   'subcity_admin',
   'city_admin',
   'super_admin',
+];
+
+/**
+ * Roles permitted to sign in to the web portal (pr.web-portal §0.1). This is the
+ * single source of truth for portal admission — used by the middleware gate and
+ * the (portal) layout guard. Distinct from PORTAL_ROLES above (which enumerates
+ * every app role, including tenants/owners who only use the public/mobile apps).
+ */
+export const PORTAL_STAFF_ROLES: PortalRole[] = [
+  'super_admin',
+  'city_admin',
+  'city_finance',
+  'call_center_agent',
+  'subcity_admin',
 ];
