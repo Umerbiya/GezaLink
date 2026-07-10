@@ -49,7 +49,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
     {
       label: 'Overview',
       items: [
-        { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent'] },
       ],
     },
     {
@@ -70,11 +70,12 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Field Ops', href: '/dashboard/subcity', icon: CalendarDays, allowedRoles: ['subcity_admin', 'city_admin'] },
         { name: 'Transactions', href: '/dashboard/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
-        { name: 'Pending Deals', href: '/dashboard/pending-deals', icon: Banknote, allowedRoles: ['city_admin'] },
+        { name: 'Commissions', href: '/dashboard/finance/commissions', icon: Banknote, allowedRoles: ['super_admin', 'city_finance', 'city_admin'] },
+        { name: 'Pending Deals', href: '/dashboard/pending-deals', icon: Banknote, allowedRoles: ['super_admin', 'city_finance'] },
         { name: 'Verifications', href: '/dashboard/finance/verifications', icon: ShieldCheck, allowedRoles: ['super_admin', 'city_finance', 'city_admin'] },
         { name: 'My Ledger', href: '/dashboard/finance/my-ledger', icon: CreditCard, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Lease Contracts', href: '/dashboard/lease-contracts', icon: FileText, allowedRoles: ['city_admin', 'subcity_admin'] },
-        { name: 'Payouts', href: '/dashboard/payouts', icon: CreditCard, allowedRoles: ['city_admin'] },
+        { name: 'Payouts', href: '/dashboard/payouts', icon: CreditCard, allowedRoles: ['super_admin', 'city_finance'] },
         { name: 'Disputes', href: '/dashboard/disputes', icon: ShieldAlert, allowedRoles: ['subcity_admin', 'city_admin', 'super_admin'] },
       ],
     },

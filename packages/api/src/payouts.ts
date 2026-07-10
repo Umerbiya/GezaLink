@@ -49,8 +49,10 @@ export async function confirmDealPayment(input: {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
-    if (actor.role !== 'city_admin') {
-      return err('FORBIDDEN', 'Only City Admins can confirm deal payments');
+    // @deprecated — settlement moved to City Finance (finance.ts two-step). City
+    // Admin oversight is read-only via the city-scoped Commissions report.
+    if (actor.role !== 'city_finance') {
+      return err('FORBIDDEN', 'Only City Finance can confirm deal payments');
     }
 
     const { transactionId, bankReferenceId } = input;
@@ -75,12 +77,12 @@ export async function confirmDealPayment(input: {
       return ok({ alreadyConfirmed: true, paymentId: existingPayment.id });
     }
 
-    // Enforce City Admin is responsible for this transaction's city
-    const cityAdmin = await prisma.cityAdminProfile.findUnique({
+    // Enforce City Finance is responsible for this transaction's city
+    const cityAdmin = await prisma.cityFinanceProfile.findUnique({
       where: { id: actor.id },
       select: { assigned_city_id: true },
     });
-    if (!cityAdmin) return err('FORBIDDEN', 'City Admin profile not found');
+    if (!cityAdmin) return err('FORBIDDEN', 'City Finance profile not found');
 
     // ── Load transaction and its payout requests ─────────────────────────────
     const transaction = await prisma.listingTransaction.findFirst({
@@ -214,8 +216,8 @@ export async function settlePayout(payoutId: string, bankReferenceId: string) {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
-    if (actor.role !== 'city_admin') {
-      return err('FORBIDDEN', 'Only City Admins can settle payouts');
+    if (actor.role !== 'city_finance') {
+      return err('FORBIDDEN', 'Only City Finance can settle payouts');
     }
 
     if (!bankReferenceId?.trim()) {
@@ -386,8 +388,8 @@ export async function rejectPayout(payoutId: string, reason: string) {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
-    if (actor.role !== 'city_admin') {
-      return err('FORBIDDEN', 'Only City Admins can reject payouts');
+    if (actor.role !== 'city_finance') {
+      return err('FORBIDDEN', 'Only City Finance can reject payouts');
     }
 
     if (!reason?.trim()) {
@@ -489,7 +491,7 @@ export async function getPayouts(filters?: {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
-    if (!['city_admin', 'super_admin'].includes(actor.role)) {
+    if (!['city_finance', 'super_admin'].includes(actor.role)) {
       return err('FORBIDDEN', 'Insufficient permissions');
     }
 
@@ -570,7 +572,7 @@ export async function approvePayout(payoutIds: string | string[]) {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
-    if (!['city_admin', 'super_admin'].includes(actor.role)) {
+    if (!['city_finance', 'super_admin'].includes(actor.role)) {
       return err('FORBIDDEN', 'Insufficient permissions');
     }
 

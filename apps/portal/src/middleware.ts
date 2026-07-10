@@ -37,8 +37,10 @@ const PORTAL_ROLES = new Set([
 const ALL_STAFF = ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'];
 
 const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
-  { prefix: '/dashboard/pending-deals',  allowed: ['city_admin'] },
-  { prefix: '/dashboard/payouts',        allowed: ['city_admin'] },
+  // Settlement moved to City Finance (§5.7); the legacy city_admin pages are
+  // deprecated — restricted to city_finance + super_admin.
+  { prefix: '/dashboard/pending-deals',  allowed: ['super_admin', 'city_finance'] },
+  { prefix: '/dashboard/payouts',        allowed: ['super_admin', 'city_finance'] },
   { prefix: '/dashboard/listings',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/dashboard/geography',      allowed: ['super_admin'] },
   { prefix: '/dashboard/commission',     allowed: ['super_admin'] },
