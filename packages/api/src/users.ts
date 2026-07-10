@@ -26,8 +26,8 @@ function createServiceClient() {
 
 // Roles a given actor is allowed to create
 const CREATABLE_ROLES: Record<string, PortalRole[]> = {
-  super_admin: ['super_admin', 'city_admin', 'subcity_admin'],
-  city_admin: ['subcity_admin'],
+  super_admin: ['super_admin', 'city_admin', 'subcity_admin', 'direct_owner', 'tenant'],
+  city_admin: ['subcity_admin', 'direct_owner', 'tenant'],
 };
 
 async function ensureCanManageUsers() {
@@ -64,6 +64,7 @@ export interface UserListItem {
 
 export async function listUsers(filters?: {
   role?: PortalRole;
+  roles?: PortalRole[];
   search?: string;
   page?: number;
   pageSize?: number;
@@ -90,17 +91,20 @@ export async function listUsers(filters?: {
     const where: any = {
       deleted_at: null,
       ...(filters?.role && { role: filters.role }),
+      ...(filters?.roles && { role: { in: filters.roles } }),
       ...(filters?.search && {
         OR: [
           { full_name: { contains: filters.search, mode: 'insensitive' } },
           { phone_number: { contains: filters.search } },
         ],
       }),
-      // For city_admin scoping — only show subcity_admins in their city
+      // For city_admin scoping — apply city filter to roles that are city-bound
       ...(cityFilter && {
-        subcity_admin: {
-          assigned_sub_city: { city_id: cityFilter },
-        },
+        OR: [
+          { subcity_admin: { assigned_sub_city: { city_id: cityFilter } } },
+          { local_broker: { primary_sub_city: { city_id: cityFilter } } },
+          { role: { notIn: ['subcity_admin', 'local_broker'] } },
+        ],
       }),
     };
 
@@ -162,6 +166,7 @@ export async function getUserDetail(profileId: string) {
           full_name: true,
           phone_number: true,
           role: true,
+          assignment_status: true,
           identity_verification_status: true,
           identity_verified_at: true,
           deleted_at: true,
@@ -170,6 +175,9 @@ export async function getUserDetail(profileId: string) {
           subcity_admin: {
             select: {
               is_active: true,
+              assignment_status: true,
+              block_reason: true,
+              blocked_at: true,
               subcity_phone_number: true,
               assigned_sub_city: {
                 select: { id: true, name: true, city: { select: { id: true, name: true } } },
@@ -179,6 +187,9 @@ export async function getUserDetail(profileId: string) {
           city_admin: {
             select: {
               is_active: true,
+              assignment_status: true,
+              block_reason: true,
+              blocked_at: true,
               assigned_city: {
                 select: { id: true, name: true },
               },

@@ -18,6 +18,7 @@ export * from './commission-rules';
 export * from './system-config-core';
 export * from './assignment';
 export * from './session-security';
+export * from './role-assignment';
 export * from './ledger';
 export * from './payouts'; // confirmDealPayment, settlePayout, rejectPayout, approvePayout, getPayouts
 export * from './commission-settings';
