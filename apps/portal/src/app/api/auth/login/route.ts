@@ -29,14 +29,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
     }
 
-    // ── Factor 1: verify the password WITHOUT persisting a session ───────────
+    // ── Factor 1: verify the password ───────────
     // A no-op cookie adapter means a successful signInWithPassword validates the
     // credential without writing session cookies — the browser stays signed out
     // until the email OTP is verified.
+    // BYPASS: If NEXT_PUBLIC_BYPASS_OTP is true, we collect cookies and fully log the user in.
+    const isBypass = process.env.NEXT_PUBLIC_BYPASS_OTP === 'true';
+    const collectedCookies: Array<{ name: string; value: string; options: Record<string, unknown> }> = [];
+
     const verifier = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { cookies: { getAll: () => [], setAll: () => {} } },
+      { 
+        cookies: isBypass ? {
+          getAll() { return request.cookies.getAll(); },
+          setAll(cookiesToSet) { collectedCookies.push(...cookiesToSet); }
+        } : { getAll: () => [], setAll: () => {} } 
+      },
     );
 
     const { data: authData, error: authError } = await verifier.auth.signInWithPassword({
@@ -72,12 +81,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // ── Bypass Check ────────────────────────────────────────────────────────
+    if (isBypass) {
+      const response = NextResponse.json({ needs2fa: false });
+      collectedCookies.forEach(({ name, value, options }) => {
+        response.cookies.set(name, value, options as Parameters<typeof response.cookies.set>[2]);
+      });
+      return response;
+    }
+
     // ── Factor 2 dispatch: email the one-time code ──────────────────────────
     const { error: otpError } = await verifier.auth.signInWithOtp({
       email,
       options: { shouldCreateUser: false },
     });
     if (otpError) {
+      // We log the error here so you can see if it's a rate limit in your Vercel logs
+      console.error('[/api/auth/login] Supabase OTP error:', otpError);
       return NextResponse.json(
         { error: 'Could not send your verification code. Please try again shortly.' },
         { status: 502 },
