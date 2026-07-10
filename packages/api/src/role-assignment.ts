@@ -152,6 +152,64 @@ async function setAssignment(
   }
 }
 
+export interface BlockImpact {
+  role: string;
+  /** Active listings whose routing this rep anchors (broker's own, or high-value in their sub-city). */
+  activeListings: number;
+  /** In-flight showings assigned to this rep — NOT auto-reassigned; they still conduct these (§2.3, §6.2). */
+  upcomingShowings: number;
+  /** Deals this rep closed that are still pending financial verification — unaffected by the block. */
+  pendingDeals: number;
+}
+
+const ACTIVE_SHOWING_STATUSES = ['requested', 'dispatched', 'scheduled', 'confirmed', 'in_progress'] as const;
+
+/**
+ * Preview the operational impact of blocking a rep (pr.web-portal §2.11). Powers
+ * the "show me the block impact" panel on the block-confirmation modal so a City
+ * Admin blocks with full visibility. In-flight work is respected (not reassigned),
+ * so these counts describe what continues, not what is cancelled.
+ */
+export async function getBlockImpact(profileId: string): Promise<ServerActionResult<BlockImpact>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
+
+  const target = await prisma.profile.findUnique({ where: { id: profileId }, select: { id: true, role: true } });
+  if (!target) return err('NOT_FOUND', 'User not found.');
+  if (!(await canManageAssignment(actor, target as TargetProfile))) {
+    return err('FORBIDDEN', 'You are not authorized to manage this user’s access.');
+  }
+
+  const showingStatus = { in: [...ACTIVE_SHOWING_STATUSES] };
+  const pendingDealWhere = { executed_by_id: profileId, verification_status: 'pending_financial_verification' as const };
+
+  let activeListings = 0;
+  let upcomingShowings = 0;
+  let pendingDeals = 0;
+
+  if (target.role === 'subcity_admin') {
+    const sca = await prisma.subCityAdminProfile.findUnique({
+      where: { id: profileId },
+      select: { assigned_sub_city_id: true },
+    });
+    [activeListings, upcomingShowings, pendingDeals] = await Promise.all([
+      sca
+        ? prisma.listing.count({ where: { sub_city_id: sca.assigned_sub_city_id, status: 'active', is_high_value: true } })
+        : Promise.resolve(0),
+      prisma.showingRequest.count({ where: { assigned_subcity_admin_id: profileId, status: showingStatus } }),
+      prisma.listingTransaction.count({ where: pendingDealWhere }),
+    ]);
+  } else if (target.role === 'local_broker') {
+    [activeListings, upcomingShowings, pendingDeals] = await Promise.all([
+      prisma.listing.count({ where: { local_broker_id: profileId, status: 'active' } }),
+      prisma.showingRequest.count({ where: { assigned_broker_id: profileId, status: showingStatus } }),
+      prisma.listingTransaction.count({ where: pendingDealWhere }),
+    ]);
+  }
+
+  return ok({ role: target.role, activeListings, upcomingShowings, pendingDeals });
+}
+
 /** Block a staff member (reversible; reason required). */
 export async function blockStaff(profileId: string, reason: string) {
   if (!reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required to block a user.');

@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { updateUserRole, deactivateUser, reactivateUser, blockStaff, unblockStaff, revokeStaff, type PortalRole } from '@Gezalink/api';
+import { updateUserRole, deactivateUser, reactivateUser, blockStaff, unblockStaff, revokeStaff, getBlockImpact, type PortalRole, type BlockImpact } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -202,6 +202,18 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [reauthOpen, setReauthOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const [blockImpact, setBlockImpact] = useState<BlockImpact | null>(null);
+
+  const openBlockDialog = () => {
+    setReason('');
+    setAccessError(null);
+    setBlockImpact(null);
+    setBlockOpen(true);
+    // Fetch the operational impact preview (§2.11) in the background.
+    void getBlockImpact(profile.id).then((res) => {
+      if (res.data) setBlockImpact(res.data);
+    });
+  };
 
   const runAccess = (fn: () => Promise<{ error: { message: string } | null }>, onDone?: () => void) => {
     setAccessError(null);
@@ -363,7 +375,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                       variant="ghost"
                       size="sm"
                       className="w-full text-amber-400 hover:text-amber-300 hover:bg-amber-400/10 text-xs"
-                      onClick={() => { setReason(''); setAccessError(null); setBlockOpen(true); }}
+                      onClick={openBlockDialog}
                     >
                       Block Access
                     </Button>
@@ -578,7 +590,25 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
               assignments. This is reversible. A reason is required and is recorded in the audit log.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-2 space-y-2">
+          <div className="py-2 space-y-3">
+            {/* Block-impact preview (§2.11) */}
+            {(profile.role === 'subcity_admin' || profile.role === 'local_broker') && (
+              <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs">
+                <div className="mb-2 font-medium text-muted-foreground">Block impact</div>
+                {blockImpact ? (
+                  <ul className="space-y-1 text-muted-foreground">
+                    <li><span className="font-semibold text-foreground">{blockImpact.activeListings}</span> active listings in scope</li>
+                    <li>
+                      <span className="font-semibold text-foreground">{blockImpact.upcomingShowings}</span> upcoming showings —
+                      {' '}they will still conduct these; new assignments fall back to you
+                    </li>
+                    <li><span className="font-semibold text-foreground">{blockImpact.pendingDeals}</span> deals pending verification (unaffected)</li>
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">Calculating impact…</p>
+                )}
+              </div>
+            )}
             <Textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
