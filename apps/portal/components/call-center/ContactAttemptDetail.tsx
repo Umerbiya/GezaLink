@@ -23,8 +23,8 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
     startTransition(async () => {
       const res = await convertContactAttemptToLead(attempt.id);
       if (res.error) { setError(res.error.message); return; }
-      // Straight to the new Lead for qualification (Stage 4).
-      router.push(`/dashboard/leads/${res.data!.leadId}`);
+      // Straight to qualification (Stage 4).
+      router.push(`/dashboard/call-center/lead/${res.data!.leadId}`);
     });
   };
 
@@ -82,7 +82,7 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
                   <Badge variant="secondary" className="text-emerald-500">Already converted</Badge>
                   {attempt.converted_lead_id && (
                     <Link
-                      href={`/dashboard/leads/${attempt.converted_lead_id}`}
+                      href={`/dashboard/call-center/lead/${attempt.converted_lead_id}`}
                       className="flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
                     >
                       Open lead

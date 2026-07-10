@@ -1052,6 +1052,16 @@ model Lead {
   // legal repercussions of bypassing the platform (Anti-Leak Protocol).
   tc_accepted_at DateTime @db.Timestamptz(6)
 
+  // Call-Center qualification (pr.web-portal §4.3, Stage 4). Populated when the
+  // agent qualifies the lead; qualifying advances status → qualified.
+  desired_move_in_date DateTime? @db.Timestamptz(6)
+  occupant_count       Int?
+  budget_confirmed     Boolean   @default(false)
+  qualification_notes  String?   @db.Text
+  qualified_at         DateTime? @db.Timestamptz(6)
+  // FK to profiles.id (the call-center agent) — enforced via SQL.
+  qualified_by_id      String?   @db.Uuid
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
   showing_requests ShowingRequest[]

@@ -184,6 +184,118 @@ export async function matchContactAttemptByPhone(phone: string): Promise<ServerA
   return ok(match);
 }
 
+// ── Lead qualification (Stage 4, §4.3) ────────────────────────────────────────
+
+export interface LeadForQualification {
+  id: string;
+  status: string;
+  prospect_name: string;
+  prospect_contact: string;
+  desired_move_in_date: Date | null;
+  occupant_count: number | null;
+  budget_confirmed: boolean;
+  qualification_notes: string | null;
+  listing: { id: string; title: string; price: string; sub_city: string; city: string; is_high_value: boolean };
+}
+
+export async function getLeadForQualification(leadId: string): Promise<ServerActionResult<LeadForQualification>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: {
+      id: true, status: true, prospect_name: true, prospect_contact: true,
+      desired_move_in_date: true, occupant_count: true, budget_confirmed: true, qualification_notes: true,
+      listing: {
+        select: {
+          id: true, title: true, price: true, is_high_value: true,
+          sub_city: { select: { name: true, city: { select: { name: true } } } },
+        },
+      },
+    },
+  });
+  if (!lead) return err('NOT_FOUND', 'Lead not found.');
+
+  return ok({
+    id: lead.id,
+    status: lead.status,
+    prospect_name: lead.prospect_name,
+    prospect_contact: lead.prospect_contact,
+    desired_move_in_date: lead.desired_move_in_date,
+    occupant_count: lead.occupant_count,
+    budget_confirmed: lead.budget_confirmed,
+    qualification_notes: lead.qualification_notes,
+    listing: {
+      id: lead.listing.id,
+      title: lead.listing.title,
+      price: lead.listing.price.toString(),
+      sub_city: lead.listing.sub_city.name,
+      city: lead.listing.sub_city.city.name,
+      is_high_value: lead.listing.is_high_value,
+    },
+  });
+}
+
+export interface QualifyLeadInput {
+  prospect_name: string;
+  desired_move_in_date?: string | null;
+  occupant_count?: number | null;
+  budget_confirmed: boolean;
+  qualification_notes?: string | null;
+}
+
+/**
+ * Qualify a Lead (Stage 4). Saves the qualification fields and advances the Lead
+ * to `qualified`, which unlocks availability verification (Stage 5).
+ */
+export async function qualifyLead(leadId: string, input: QualifyLeadInput): Promise<ServerActionResult<{ id: string }>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const name = input.prospect_name?.trim();
+  if (!name) return err('VALIDATION_ERROR', 'Tenant name is required.');
+  if (!input.budget_confirmed) return err('VALIDATION_ERROR', 'Please confirm the budget matches the listing price.');
+
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, status: true } });
+  if (!lead) return err('NOT_FOUND', 'Lead not found.');
+  if (!['new', 'unlocked', 'contacted', 'qualified'].includes(lead.status)) {
+    return { data: null, error: appError('CONFLICT', 'This lead can no longer be qualified.') };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.lead.update({
+        where: { id: leadId },
+        data: {
+          prospect_name: name,
+          desired_move_in_date: input.desired_move_in_date ? new Date(input.desired_move_in_date) : null,
+          occupant_count: input.occupant_count ?? null,
+          budget_confirmed: input.budget_confirmed,
+          qualification_notes: input.qualification_notes?.trim() || null,
+          status: 'qualified',
+          qualified_at: new Date(),
+          qualified_by_id: actor.id,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'lead_qualified',
+          entity_type: 'lead',
+          entity_id: leadId,
+          actor_id: actor.id,
+          note: 'Lead qualified (Stage 4)',
+        },
+      });
+    });
+    revalidatePath(`/dashboard/call-center/lead/${leadId}`);
+    return ok({ id: leadId });
+  } catch (e) {
+    console.error('[qualifyLead]', e);
+    return err('INTERNAL', 'Failed to qualify the lead.');
+  }
+}
+
 /**
  * Convert a pending attempt to a Lead (Stage 3). Atomic: the attempt is flipped
  * pending→converted with a status guard, so a concurrent convert (or an expiry)
