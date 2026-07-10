@@ -18,6 +18,7 @@ export * from './commission-rules';
 export * from './system-config-core';
 export * from './reports';
 export * from './contact-attempts';
+export * from './availability';
 export * from './assignment';
 export * from './session-security';
 export * from './role-assignment';

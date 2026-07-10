@@ -1,6 +1,7 @@
 import { redirect, notFound } from 'next/navigation';
 import { getMyProfile, getLeadForQualification } from '@Gezalink/api';
 import { LeadQualification } from '@/components/call-center/LeadQualification';
+import { AvailabilityStep } from '@/components/call-center/AvailabilityStep';
 
 export const metadata = { title: 'Qualify Lead | Gezalink Portal' };
 
@@ -15,8 +16,9 @@ export default async function QualifyLeadPage({ params }: PageProps) {
   if (error || !data) notFound();
 
   return (
-    <div className="max-w-5xl mx-auto py-2 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="max-w-5xl mx-auto py-2 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <LeadQualification lead={data} />
+      <AvailabilityStep lead={data} />
     </div>
   );
 }

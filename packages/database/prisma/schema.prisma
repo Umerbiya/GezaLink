@@ -167,8 +167,10 @@ enum LeadStatus {
   new
   unlocked
   contacted
-  // Call-center qualification + negotiation pipeline (Stage 4, 8).
+  // Call-center qualification + negotiation pipeline (Stage 4–6, 8).
   qualified
+  availability_confirmed // owner/broker confirmed availability (Stage 5, Scenario B)
+  showing_scheduled // a showing has been booked on a rep's calendar (Stage 6)
   negotiating
   offer_submitted
   counter_offer
