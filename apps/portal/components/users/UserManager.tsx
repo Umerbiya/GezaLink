@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition, useCallback } from 'react';
+import React, { useState, useTransition, useCallback, useMemo } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -12,6 +12,8 @@ import {
   type CreateUserInput,
   type PortalRole,
 } from '@Gezalink/api';
+
+import { UserTabs } from './UserTabs';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -71,13 +73,13 @@ const ROLE_COLORS: Record<string, string> = {
   subcity_admin: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
   local_broker: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
   direct_owner: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-  tenant: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+  tenant: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
 };
 
 const VERIFICATION_COLORS: Record<string, string> = {
   verified: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
   pending: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  unverified: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+  unverified: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
   rejected: 'bg-red-500/10 text-red-400 border-red-500/20',
 };
 
@@ -90,6 +92,7 @@ function CreateUserModal({
   onClose,
   actorRole,
   subCities,
+  cities,
 }: {
   open: boolean;
   onClose: (refreshed?: boolean) => void;
@@ -97,16 +100,16 @@ function CreateUserModal({
   subCities: { id: string; name: string; city: { name: string } }[];
   cities: { id: string; name: string }[];
 }) {
-  const [form, setForm] = useState<Partial<CreateUserInput>>({ role: 'subcity_admin' });
+  const creatableRoles: PortalRole[] =
+    actorRole === 'super_admin'
+      ? ['super_admin', 'city_admin', 'subcity_admin', 'direct_owner', 'tenant']
+      : ['subcity_admin', 'direct_owner', 'tenant'];
+
+  const [form, setForm] = useState<Partial<CreateUserInput>>({ role: creatableRoles[0] });
   const [useInvite, setUseInvite] = useState(true);
   const [loading, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-
-  const creatableRoles: PortalRole[] =
-    actorRole === 'super_admin'
-      ? ['super_admin', 'city_admin', 'subcity_admin']
-      : ['subcity_admin'];
 
   const set = (k: keyof CreateUserInput, v: string) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -145,7 +148,7 @@ function CreateUserModal({
         setSuccess(true);
         setTimeout(() => {
           setSuccess(false);
-          setForm({ role: 'subcity_admin' });
+          setForm({ role: creatableRoles[0] });
           onClose(true);
         }, 1200);
       }
@@ -157,7 +160,7 @@ function CreateUserModal({
       <DialogContent className="bg-background border-border text-foreground max-w-lg">
         <DialogHeader>
           <DialogTitle>Create New User</DialogTitle>
-          <DialogDescription className="text-zinc-400">
+          <DialogDescription className="text-muted-foreground">
             The user will receive an email invite or can log in with a temporary password.
           </DialogDescription>
         </DialogHeader>
@@ -318,6 +321,7 @@ function CreateUserModal({
   );
 }
 
+
 // ---------------------------------------------------------------------------
 // Main UserManager Component
 // ---------------------------------------------------------------------------
@@ -327,35 +331,38 @@ export function UserManager({
   total,
   actorRole,
   subCities,
+  cities,
+  tabs,
 }: {
   initialUsers: UserListItem[];
   total: number;
   actorRole: PortalRole;
   subCities: { id: string; name: string; city: { name: string } }[];
   cities: { id: string; name: string }[];
+  tabs?: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const [users, setUsers] = useState(initialUsers);
+  // Filter out super admins if the actor is subcity admin
+  const displayUsers = useMemo(() => {
+    if (actorRole === 'subcity_admin') {
+      return initialUsers.filter((u) => u.role !== 'super_admin');
+    }
+    return initialUsers;
+  }, [initialUsers, actorRole]);
+
+  const [users, setUsers] = useState(displayUsers);
+
+  // Sync state if initialUsers changes (e.g. pagination or server refresh)
+  React.useEffect(() => {
+    setUsers(displayUsers);
+  }, [displayUsers]);
+
   const [createOpen, setCreateOpen] = useState(false);
   const [actionLoading, startAction] = useTransition();
   const [actionError, setActionError] = useState<string | null>(null);
-
-  const currentSearch = searchParams.get('search') ?? '';
-  const currentRole = searchParams.get('role') ?? '';
-
-  const updateFilter = useCallback(
-    (key: string, value: string) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (value) params.set(key, value);
-      else params.delete(key);
-      params.delete('page');
-      router.push(`${pathname}?${params.toString()}`);
-    },
-    [pathname, router, searchParams]
-  );
 
   const handleDeactivate = (user: UserListItem) => {
     setActionError(null);
@@ -510,6 +517,7 @@ export function UserManager({
 
   return (
     <div className="space-y-6">
+      <UserTabs />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
@@ -526,22 +534,7 @@ export function UserManager({
         </Button>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <Select value={currentRole ?? ''} onValueChange={(v: string | null) => updateFilter('role', v === '__all__' || !v ? '' : v)}>
-          <SelectTrigger className="w-48 bg-background border-border text-foreground">
-            <SelectValue placeholder="All roles" />
-          </SelectTrigger>
-          <SelectContent className="bg-background border-border text-foreground">
-            <SelectItem value="__all__" className="focus:bg-muted focus:text-foreground">All Roles</SelectItem>
-            {Object.entries(ROLE_LABELS).map(([v, l]) => (
-              <SelectItem key={v} value={v} className="focus:bg-muted focus:text-foreground">
-                {l}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {/* Filters removed since they are handled by UserTabs */}
 
       {actionError && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-md px-4 py-3 text-sm text-red-400">

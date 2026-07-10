@@ -32,17 +32,17 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100 flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
             <ShieldAlert className="h-6 w-6 text-amber-500" /> Dispute Management
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">Review frozen funds and manage bypass resolutions.</p>
+          <p className="text-sm text-muted-foreground mt-1">Review frozen funds and manage bypass resolutions.</p>
         </div>
         <div className="flex items-center gap-3">
           <Select value={statusFilter} onValueChange={(val: any) => updateFilter(val)}>
-            <SelectTrigger className="w-56 bg-zinc-900 border-zinc-800 text-zinc-100">
+            <SelectTrigger className="w-56 bg-card border-border text-foreground">
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
-            <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+            <SelectContent className="bg-card border-border text-foreground">
               <SelectItem value="__all__">All Disputes</SelectItem>
               <SelectItem value="pending">Pending Resolution</SelectItem>
               <SelectItem value="refunded_to_tenant">Refunded to Tenant</SelectItem>
@@ -53,32 +53,32 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
         </div>
       </div>
 
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
-                <TableHead className="text-zinc-400 pl-6">Listing</TableHead>
-                <TableHead className="text-zinc-400">Tenant</TableHead>
-                <TableHead className="text-zinc-400">Frozen Amount</TableHead>
-                <TableHead className="text-zinc-400">Date Logged</TableHead>
-                <TableHead className="text-zinc-400">Status</TableHead>
-                <TableHead className="text-zinc-400 text-right pr-6">Resolve</TableHead>
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead className="text-muted-foreground pl-6">Listing</TableHead>
+                <TableHead className="text-muted-foreground">Tenant</TableHead>
+                <TableHead className="text-muted-foreground">Frozen Amount</TableHead>
+                <TableHead className="text-muted-foreground">Date Logged</TableHead>
+                <TableHead className="text-muted-foreground">Status</TableHead>
+                <TableHead className="text-muted-foreground text-right pr-6">Resolve</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {disputes.length === 0 ? (
-                <TableRow className="border-zinc-800">
-                  <TableCell colSpan={6} className="text-center py-12 text-zinc-500">
+                <TableRow className="border-border">
+                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                     No disputes found.
                   </TableCell>
                 </TableRow>
               ) : (
                 disputes.map((dispute) => {
                   return (
-                    <TableRow key={dispute.id} className="border-zinc-800 hover:bg-zinc-800/40 group">
+                    <TableRow key={dispute.id} className="border-border hover:bg-muted/40 group">
                       <TableCell className="pl-6">
-                        <div className="text-sm font-medium text-zinc-200">
+                        <div className="text-sm font-medium text-foreground">
                           {dispute.showing_request.listing.title}
                         </div>
                         <Link href={`/dashboard/showings/${dispute.showing_request_id}`} className="text-xs text-indigo-400 hover:underline font-mono">
@@ -86,7 +86,7 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
                         </Link>
                       </TableCell>
                       <TableCell>
-                        <span className="text-sm text-zinc-300">
+                        <span className="text-sm text-muted-foreground">
                           {dispute.showing_request.client.full_name}
                         </span>
                       </TableCell>
@@ -96,19 +96,19 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
                         </span>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2 text-sm text-zinc-400">
-                          <CalendarDays className="h-4 w-4 text-zinc-500" />
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <CalendarDays className="h-4 w-4 text-muted-foreground" />
                           {new Date(dispute.created_at).toLocaleDateString()}
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={`capitalize ${STATUS_COLORS[dispute.status] || 'bg-zinc-800 text-zinc-400'}`}>
+                        <Badge variant="outline" className={`capitalize ${STATUS_COLORS[dispute.status] || 'bg-muted text-muted-foreground'}`}>
                           {dispute.status.replace(/_/g, ' ')}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right pr-6">
                         <Link href={`/dashboard/disputes/${dispute.id}`}>
-                          <span className="inline-flex items-center justify-center h-8 w-8 rounded-md hover:bg-zinc-800 text-zinc-400 hover:text-indigo-400 transition-colors">
+                          <span className="inline-flex items-center justify-center h-8 w-8 rounded-md hover:bg-muted text-muted-foreground hover:text-indigo-400 transition-colors">
                             <ArrowRight className="h-4 w-4" />
                           </span>
                         </Link>

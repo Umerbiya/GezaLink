@@ -78,22 +78,22 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Link href="/dashboard/disputes">
-          <Button variant="ghost" size="icon" className="text-zinc-400 hover:text-white">
+          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Dispute File</h1>
-          <p className="text-sm text-zinc-400 font-mono text-xs">{dispute.id}</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Dispute File</h1>
+          <p className="text-sm text-muted-foreground font-mono text-xs">{dispute.id}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-6">
-          <Card className="bg-zinc-900 border-zinc-800 shadow-none">
-            <CardHeader className="border-b border-zinc-800 pb-4">
+          <Card className="bg-card border-border shadow-none">
+            <CardHeader className="border-b border-border pb-4">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-lg text-zinc-100 font-semibold">
+                <div className="flex items-center gap-2 text-lg text-foreground font-semibold">
                   <ShieldAlert className="h-5 w-5 text-amber-500" /> Bypass Review
                 </div>
                 <Badge variant="outline" className={`capitalize px-3 py-1 ${STATUS_COLORS[dispute.status]}`}>
@@ -104,41 +104,41 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
             <CardContent className="pt-6 space-y-6">
               <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
                 <div>
-                  <div className="text-xs font-medium text-zinc-500 mb-1">Frozen Amount</div>
+                  <div className="text-xs font-medium text-muted-foreground mb-1">Frozen Amount</div>
                   <div className="text-lg font-medium text-amber-400 font-mono">
                     {Number(dispute.frozen_amount).toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB
                   </div>
                 </div>
                 <div className="col-span-2">
-                  <div className="text-xs font-medium text-zinc-500 mb-1">Reason / Initial Note</div>
-                  <div className="text-sm text-zinc-300 italic border-l-2 border-zinc-700 pl-3">
+                  <div className="text-xs font-medium text-muted-foreground mb-1">Reason / Initial Note</div>
+                  <div className="text-sm text-muted-foreground italic border-l-2 border-border pl-3">
                     {dispute.reason}
                   </div>
                 </div>
               </div>
 
-              <div className="border-t border-zinc-800 pt-6">
-                <h3 className="text-sm font-medium text-zinc-100 mb-4">Underlying Request Context</h3>
+              <div className="border-t border-border pt-6">
+                <h3 className="text-sm font-medium text-foreground mb-4">Underlying Request Context</h3>
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-zinc-950 p-3 rounded-md border border-zinc-800">
-                    <div className="text-xs text-zinc-500">Property</div>
+                  <div className="bg-background p-3 rounded-md border border-border">
+                    <div className="text-xs text-muted-foreground">Property</div>
                     <Link href={`/dashboard/listings/${dispute.showing_request.listing.id}`} className="text-sm text-indigo-400 hover:underline">
                       {dispute.showing_request.listing.title}
                     </Link>
                   </div>
-                  <div className="bg-zinc-950 p-3 rounded-md border border-zinc-800">
-                    <div className="text-xs text-zinc-500">Tenant (Client)</div>
-                    <div className="text-sm text-zinc-300">{dispute.showing_request.client.full_name}</div>
+                  <div className="bg-background p-3 rounded-md border border-border">
+                    <div className="text-xs text-muted-foreground">Tenant (Client)</div>
+                    <div className="text-sm text-muted-foreground">{dispute.showing_request.client.full_name}</div>
                   </div>
-                  <div className="bg-zinc-950 p-3 rounded-md border border-zinc-800">
-                    <div className="text-xs text-zinc-500">Listing Local Broker</div>
-                    <div className="text-sm text-zinc-300">
+                  <div className="bg-background p-3 rounded-md border border-border">
+                    <div className="text-xs text-muted-foreground">Listing Local Broker</div>
+                    <div className="text-sm text-muted-foreground">
                       {dispute.showing_request.listing.local_broker?.full_name || 'N/A'}
                     </div>
                   </div>
-                  <div className="bg-zinc-950 p-3 rounded-md border border-zinc-800">
-                    <div className="text-xs text-zinc-500">Showing ID</div>
-                    <Link href={`/dashboard/showings/${dispute.showing_request.id}`} className="text-sm text-zinc-300 font-mono hover:underline">
+                  <div className="bg-background p-3 rounded-md border border-border">
+                    <div className="text-xs text-muted-foreground">Showing ID</div>
+                    <Link href={`/dashboard/showings/${dispute.showing_request.id}`} className="text-sm text-muted-foreground font-mono hover:underline">
                       {dispute.showing_request.id.split('-')[0]}
                     </Link>
                   </div>
@@ -146,16 +146,16 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
               </div>
 
               {canResolve && (
-                <div className="border-t border-zinc-800 pt-6">
-                  <h3 className="text-sm font-medium text-zinc-100 mb-4">Resolution Options</h3>
+                <div className="border-t border-border pt-6">
+                  <h3 className="text-sm font-medium text-foreground mb-4">Resolution Options</h3>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <Button onClick={() => openResolution('refunded_to_tenant')} className="bg-zinc-800 hover:bg-zinc-700 text-indigo-400 justify-start">
+                    <Button onClick={() => openResolution('refunded_to_tenant')} className="bg-muted hover:bg-muted-foreground/20 text-indigo-400 justify-start">
                       <ArrowLeft className="h-4 w-4 mr-2" /> Refund to Tenant
                     </Button>
-                    <Button onClick={() => openResolution('released_to_platform')} className="bg-zinc-800 hover:bg-zinc-700 text-emerald-400 justify-start">
+                    <Button onClick={() => openResolution('released_to_platform')} className="bg-muted hover:bg-muted-foreground/20 text-emerald-400 justify-start">
                       <CheckCircle2 className="h-4 w-4 mr-2" /> Release to Platform
                     </Button>
-                    <Button onClick={() => openResolution('split')} className="bg-zinc-800 hover:bg-zinc-700 text-blue-400 justify-start">
+                    <Button onClick={() => openResolution('split')} className="bg-muted hover:bg-muted-foreground/20 text-blue-400 justify-start">
                       <SplitSquareHorizontal className="h-4 w-4 mr-2" /> Split Funds
                     </Button>
                   </div>
@@ -166,27 +166,27 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
         </div>
 
         <div className="space-y-6">
-          <Card className="bg-zinc-900 border-zinc-800 shadow-none">
-            <CardHeader className="border-b border-zinc-800 pb-4">
-              <CardTitle className="text-lg text-zinc-100 flex items-center gap-2">
-                <FileText className="h-5 w-5 text-zinc-400" />
+          <Card className="bg-card border-border shadow-none">
+            <CardHeader className="border-b border-border pb-4">
+              <CardTitle className="text-lg text-foreground flex items-center gap-2">
+                <FileText className="h-5 w-5 text-muted-foreground" />
                 Audit Trail
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4 max-h-[500px] overflow-y-auto">
               <div className="space-y-4">
                 {dispute.logs.length === 0 ? (
-                  <p className="text-sm text-zinc-500 text-center py-8">No events recorded.</p>
+                  <p className="text-sm text-muted-foreground text-center py-8">No events recorded.</p>
                 ) : (
                   dispute.logs.map((log: any) => (
-                    <div key={log.id} className="border-l-2 border-zinc-800 pl-4 pb-4 last:pb-0 relative">
-                      <div className="absolute w-2 h-2 rounded-full bg-zinc-600 -left-[5px] top-1.5" />
-                      <div className="text-xs text-zinc-500 mb-1 flex justify-between">
+                    <div key={log.id} className="border-l-2 border-border pl-4 pb-4 last:pb-0 relative">
+                      <div className="absolute w-2 h-2 rounded-full bg-muted-foreground/30 -left-[5px] top-1.5" />
+                      <div className="text-xs text-muted-foreground mb-1 flex justify-between">
                         <span>{new Date(log.created_at).toLocaleString()}</span>
-                        <span className="font-medium text-zinc-400">{log.actor?.full_name || 'System'}</span>
+                        <span className="font-medium text-muted-foreground">{log.actor?.full_name || 'System'}</span>
                       </div>
-                      <div className="text-sm font-medium text-zinc-300 capitalize">{log.action.replace('_', ' ')}</div>
-                      {log.note && <div className="text-sm text-zinc-400 mt-1">{log.note}</div>}
+                      <div className="text-sm font-medium text-muted-foreground capitalize">{log.action.replace('_', ' ')}</div>
+                      {log.note && <div className="text-sm text-muted-foreground mt-1">{log.note}</div>}
                     </div>
                   ))
                 )}
@@ -197,49 +197,49 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
       </div>
 
       <Dialog open={actionOpen} onOpenChange={setActionOpen}>
-        <DialogContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+        <DialogContent className="bg-card border-border text-foreground">
           <DialogHeader>
             <DialogTitle className="capitalize">Resolve: {resolutionType.replace(/_/g, ' ')}</DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogDescription className="text-muted-foreground">
               Confirm the outcome of this dispute. The total frozen amount is {frozenValue.toLocaleString()} ETB. This action is irreversible.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             {resolutionType === 'split' && (
-              <div className="grid grid-cols-2 gap-4 bg-zinc-950 p-3 rounded border border-zinc-800">
+              <div className="grid grid-cols-2 gap-4 bg-background p-3 rounded border border-border">
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400 font-medium">Tenant Refund</label>
+                  <label className="text-xs text-muted-foreground font-medium">Tenant Refund</label>
                   <Input
                     type="number"
                     value={tenantSplit}
                     onChange={e => handleSplitChange(e.target.value, 'tenant')}
-                    className="bg-zinc-900 border-zinc-800"
+                    className="bg-card border-border"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400 font-medium">Platform Keep</label>
+                  <label className="text-xs text-muted-foreground font-medium">Platform Keep</label>
                   <Input
                     type="number"
                     value={platformSplit}
                     onChange={e => handleSplitChange(e.target.value, 'platform')}
-                    className="bg-zinc-900 border-zinc-800"
+                    className="bg-card border-border"
                   />
                 </div>
               </div>
             )}
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-zinc-300">Resolution Note</label>
+              <label className="text-sm font-medium text-muted-foreground">Resolution Note</label>
               <textarea
                 value={note}
                 onChange={(e: any) => setNote(e.target.value)}
                 placeholder="Detail the findings and reason for this decision..."
-                className="flex w-full rounded-md border px-3 py-2 text-sm bg-zinc-950 border-zinc-800 min-h-[100px] resize-none text-zinc-100 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="flex w-full rounded-md border px-3 py-2 text-sm bg-background border-border min-h-[100px] resize-none text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setActionOpen(false)} className="text-zinc-400 hover:text-white">Cancel</Button>
+            <Button variant="ghost" onClick={() => setActionOpen(false)} className="text-muted-foreground hover:text-foreground">Cancel</Button>
             <Button onClick={submitResolution} disabled={!note || isPending} className="bg-indigo-600 hover:bg-indigo-700 text-white">
               {isPending ? 'Processing...' : 'Confirm Resolution'}
             </Button>

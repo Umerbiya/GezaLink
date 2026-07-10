@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   approveListing, rejectListing, renewListing, boostListing, deleteListing,
+  setListingMapVisibility,
   type ListingListItem,
 } from '@Gezalink/api';
 import {
@@ -21,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
+import { Switch } from '@/components/ui/switch';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -30,18 +32,22 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   Plus, Edit2, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal,
-  CheckCircle, XCircle, RefreshCw, Zap, XOctagon, Image as ImageIcon, Trash2,
-  ClipboardCheck, ArrowUpDown, ChevronLeft, ChevronRight, Search, ChevronsLeft, ChevronsRight,
+  CheckCircle, XCircle, RefreshCw, Zap, XOctagon, Image as ImageIcon,
+  Trash2, ArrowUpDown, ChevronLeft, ChevronRight, Search, ChevronsLeft, ChevronsRight,
 } from 'lucide-react';
+import { ListingTabs } from './ListingTabs';
 
 const ADMIN_ROLES = ['super_admin', 'city_admin', 'subcity_admin'];
+// Only these roles may flip the anti-leakage `show_map` guard (matches the
+// setListingMapVisibility server action's own RBAC check).
+const MAP_ADMIN_ROLES = ['super_admin', 'city_admin'];
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+  draft: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
   active: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
   pending_verification: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
   expired: 'bg-red-500/10 text-red-400 border-red-500/20',
-  closed: 'bg-zinc-500/10 text-zinc-500 border-zinc-600/20',
+  closed: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
 };
 
 const TIER_COLORS: Record<string, string> = {
@@ -77,10 +83,10 @@ function SortHeader<TValue>({ label, column }: { label: string; column: Column<L
   return (
     <button
       onClick={() => column.toggleSorting(sorted === 'asc')}
-      className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-zinc-200 transition-colors"
+      className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
     >
       {label}
-      <ArrowUpDown className={`h-3.5 w-3.5 ${sorted ? 'text-indigo-400' : 'text-zinc-600'}`} />
+      <ArrowUpDown className={`h-3.5 w-3.5 ${sorted ? 'text-indigo-400' : 'text-muted-foreground/70'}`} />
     </button>
   );
 }
@@ -96,6 +102,7 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
   const [busyId, setBusyId] = useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
   const isAdmin = ADMIN_ROLES.includes(actorRole);
+  const canToggleMap = MAP_ADMIN_ROLES.includes(actorRole);
 
   const runAction = (id: string, fn: ListingAction) => {
     setBusyId(id);
@@ -116,6 +123,23 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
     if (reason?.trim()) runAction(id, (lid) => rejectListing(lid, reason.trim()));
   };
 
+  // Anti-leakage toggle — optimistically flips the row, then persists. Reverts
+  // the local state if the server rejects the change.
+  const handleToggleMap = (id: string, next: boolean) => {
+    setBusyId(id);
+    setData((prev) => prev.map((l) => (l.id === id ? { ...l, show_map: next } : l)));
+    startTransition(async () => {
+      const res = await setListingMapVisibility(id, next);
+      setBusyId(null);
+      if (res?.error) {
+        alert(res.error.message ?? 'Could not update map visibility.');
+        setData((prev) => prev.map((l) => (l.id === id ? { ...l, show_map: !next } : l)));
+      } else {
+        router.refresh();
+      }
+    });
+  };
+
   const handleDelete = (listing: ListingListItem) => {
     if (!window.confirm(`Delete "${listing.title}"? This removes it from all listing views and cannot be undone.`)) return;
     runAction(listing.id, deleteListing);
@@ -128,16 +152,16 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
         const l = info.row.original;
         return (
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-zinc-800 flex items-center justify-center text-indigo-400 shrink-0">
+            <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-indigo-400 shrink-0">
               <Building2 className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-medium text-zinc-200 line-clamp-1 flex items-center gap-2">
+              <p className="text-sm font-medium text-foreground line-clamp-1 flex items-center gap-2">
                 {l.title}
                 {l.is_boosted && <span title="Boosted"><TrendingUp className="h-3.5 w-3.5 text-amber-400" /></span>}
                 {l.is_demoted && <span title="Demoted"><TrendingDown className="h-3.5 w-3.5 text-red-400" /></span>}
               </p>
-              <p className="text-xs text-zinc-500 capitalize">{l.property_type} · {l.purpose}</p>
+              <p className="text-xs text-muted-foreground capitalize">{l.property_type} · {l.purpose}</p>
             </div>
           </div>
         );
@@ -146,15 +170,15 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
     columnHelper.accessor((r) => Number(r.price), {
       id: 'price',
       header: ({ column }) => <SortHeader label="Price" column={column} />,
-      cell: (info) => <span className="text-sm font-medium text-zinc-200">{formatETB(info.row.original.price)}</span>,
+      cell: (info) => <span className="text-sm font-medium text-foreground">{formatETB(info.row.original.price)}</span>,
     }),
     columnHelper.accessor((r) => `${r.sub_city.city.name} / ${r.sub_city.name}`, {
       id: 'location',
       header: 'Location',
       filterFn: (row, _id, value) => row.original.sub_city.name === value,
       cell: (info) => (
-        <div className="flex items-center gap-1.5 text-sm text-zinc-400">
-          <MapPin className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
+        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           {info.getValue()}
         </div>
       ),
@@ -177,7 +201,37 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
     }),
     columnHelper.accessor('listing_source', {
       header: 'Source',
-      cell: (info) => <span className="text-xs text-zinc-500">{SOURCE_LABELS[info.getValue()] ?? info.getValue()}</span>,
+      cell: (info) => <span className="text-xs text-muted-foreground">{SOURCE_LABELS[info.getValue()] ?? info.getValue()}</span>,
+    }),
+    columnHelper.accessor('show_map', {
+      header: () => (
+        <span className="inline-flex items-center gap-1.5" title="Exact map location visibility (anti-leakage guard)">
+          <MapPin className="h-3.5 w-3.5" /> Map
+        </span>
+      ),
+      cell: (info) => {
+        const l = info.row.original;
+        const on = !!l.show_map;
+        if (!canToggleMap) {
+          // Read-only for roles that can't govern leakage (e.g. subcity_admin).
+          return (
+            <Badge variant="outline" className={`text-xs ${on ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20'}`}>
+              {on ? 'Exact' : 'Area only'}
+            </Badge>
+          );
+        }
+        return (
+          <div className="flex items-center gap-2">
+            <Switch
+              checked={on}
+              disabled={isPending && busyId === l.id}
+              onCheckedChange={(v) => handleToggleMap(l.id, v)}
+              aria-label={on ? 'Hide exact map location' : 'Show exact map location'}
+            />
+            <span className="text-xs text-muted-foreground">{on ? 'Exact' : 'Area only'}</span>
+          </div>
+        );
+      },
     }),
     columnHelper.display({
       id: 'actions',
@@ -188,23 +242,23 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
         return (
           <div className="flex items-center justify-end gap-1">
             <Link href={`/dashboard/listings/${l.id}/media`}>
-              <Button variant="ghost" size="icon" title="Photos" className="h-8 w-8 text-zinc-400 hover:text-indigo-400 hover:bg-indigo-400/10">
+              <Button variant="ghost" size="icon" title="Photos" className="h-8 w-8 text-muted-foreground hover:text-indigo-400 hover:bg-indigo-400/10">
                 <ImageIcon className="h-4 w-4" />
               </Button>
             </Link>
             <Link href={`/dashboard/listings/${l.id}/edit`}>
-              <Button variant="ghost" size="icon" title="Edit" className="h-8 w-8 text-zinc-400 hover:text-indigo-400 hover:bg-indigo-400/10">
+              <Button variant="ghost" size="icon" title="Edit" className="h-8 w-8 text-muted-foreground hover:text-indigo-400 hover:bg-indigo-400/10">
                 <Edit2 className="h-4 w-4" />
               </Button>
             </Link>
             <DropdownMenu>
-              <DropdownMenuTrigger disabled={rowBusy} className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-zinc-800 text-zinc-400 focus:outline-none disabled:opacity-50">
+              <DropdownMenuTrigger disabled={rowBusy} className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted text-muted-foreground focus:outline-none disabled:opacity-50">
                 <span className="sr-only">Open menu</span>
                 <MoreHorizontal className="h-4 w-4" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="bg-zinc-950 border-zinc-800 text-zinc-100">
+              <DropdownMenuContent align="end" className="bg-background border-border text-foreground">
                 <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-zinc-800" />
+                <DropdownMenuSeparator className="bg-muted" />
 
                 {l.status === 'pending_verification' && isAdmin && (
                   <>
@@ -232,7 +286,7 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
 
                 {l.status !== 'closed' && (
                   <>
-                    <DropdownMenuSeparator className="bg-zinc-800" />
+                    <DropdownMenuSeparator className="bg-muted" />
                     <Link href={`/dashboard/listings/${l.id}/close`}>
                       <DropdownMenuItem className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
                         <XOctagon className="mr-2 h-4 w-4" /> Close Deal
@@ -243,7 +297,7 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
 
                 {!['active', 'pending_verification'].includes(l.status) && (
                   <>
-                    <DropdownMenuSeparator className="bg-zinc-800" />
+                    <DropdownMenuSeparator className="bg-muted" />
                     <DropdownMenuItem onClick={() => handleDelete(l)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
                       <Trash2 className="mr-2 h-4 w-4" /> Delete
                     </DropdownMenuItem>
@@ -256,7 +310,7 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [isAdmin, isPending, busyId]);
+  ], [isAdmin, canToggleMap, isPending, busyId]);
 
   const table = useReactTable({
     data,
@@ -283,22 +337,16 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
 
   return (
     <div className="space-y-6">
+      <ListingTabs />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Listings</h1>
-          <p className="text-sm text-zinc-400">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Listings</h1>
+          <p className="text-sm text-muted-foreground">
             {table.getFilteredRowModel().rows.length} of {data.length} listings
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {isAdmin && (
-            <Link href="/dashboard/listings/approvals">
-              <Button variant="outline" className="border-amber-600/40 text-amber-300 hover:bg-amber-500/10 hover:text-amber-200">
-                <ClipboardCheck className="mr-2 h-4 w-4" /> Approvals
-              </Button>
-            </Link>
-          )}
           <Link href="/dashboard/listings/new">
             <Button className="bg-indigo-600 hover:bg-indigo-700 text-white">
               <Plus className="mr-2 h-4 w-4" /> New Listing
@@ -310,12 +358,12 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px] max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             value={globalFilter}
             onChange={(e) => setGlobalFilter(e.target.value)}
             placeholder="Search listings by title…"
-            className="h-10 pl-9 bg-zinc-900 border-zinc-800 text-zinc-100"
+            className="h-10 pl-9 bg-card border-border text-foreground"
           />
         </div>
 
@@ -324,13 +372,13 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
           onValueChange={(v: string | null) =>
             table.getColumn('status')?.setFilterValue(v && v !== '__all__' ? v : undefined)}
         >
-          <SelectTrigger className="w-44 h-10 bg-zinc-900 border-zinc-800 text-zinc-100">
+          <SelectTrigger className="w-44 h-10 bg-card border-border text-foreground">
             <SelectValue placeholder="All Statuses" />
           </SelectTrigger>
-          <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
-            <SelectItem value="__all__" className="focus:bg-zinc-800">All Statuses</SelectItem>
+          <SelectContent className="bg-card border-border text-foreground">
+            <SelectItem value="__all__" className="focus:bg-muted">All Statuses</SelectItem>
             {STATUSES.map((s) => (
-              <SelectItem key={s} value={s} className="focus:bg-zinc-800 capitalize">{s.replace('_', ' ')}</SelectItem>
+              <SelectItem key={s} value={s} className="focus:bg-muted capitalize">{s.replace('_', ' ')}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -340,13 +388,13 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
           onValueChange={(v: string | null) =>
             table.getColumn('location')?.setFilterValue(v && v !== '__all__' ? v : undefined)}
         >
-          <SelectTrigger className="w-52 h-10 bg-zinc-900 border-zinc-800 text-zinc-100">
+          <SelectTrigger className="w-52 h-10 bg-card border-border text-foreground">
             <SelectValue placeholder="All Sub-Cities" />
           </SelectTrigger>
-          <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
-            <SelectItem value="__all__" className="focus:bg-zinc-800">All Sub-Cities</SelectItem>
+          <SelectContent className="bg-card border-border text-foreground">
+            <SelectItem value="__all__" className="focus:bg-muted">All Sub-Cities</SelectItem>
             {subCities.map((sc) => (
-              <SelectItem key={sc.id} value={sc.name} className="focus:bg-zinc-800">
+              <SelectItem key={sc.id} value={sc.name} className="focus:bg-muted">
                 {sc.city.name} → {sc.name}
               </SelectItem>
             ))}
@@ -355,14 +403,14 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
       </div>
 
       {/* Table */}
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="border-zinc-800">
+            <TableHeader className="border-border">
               {table.getHeaderGroups().map((hg) => (
-                <TableRow key={hg.id} className="border-zinc-800 hover:bg-transparent">
+                <TableRow key={hg.id} className="border-border hover:bg-transparent">
                   {hg.headers.map((header) => (
-                    <TableHead key={header.id} className="text-zinc-400 first:pl-6 last:pr-6 last:text-right">
+                    <TableHead key={header.id} className="text-muted-foreground first:pl-6 last:pr-6 last:text-right">
                       {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
                     </TableHead>
                   ))}
@@ -371,15 +419,15 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
             </TableHeader>
             <TableBody>
               {rows.length === 0 ? (
-                <TableRow className="border-zinc-800">
-                  <TableCell colSpan={columns.length} className="text-center py-16 text-zinc-500">
+                <TableRow className="border-border">
+                  <TableCell colSpan={columns.length} className="text-center py-16 text-muted-foreground">
                     <Building2 className="h-10 w-10 mx-auto mb-3 opacity-30" />
                     No listings match your filters.
                   </TableCell>
                 </TableRow>
               ) : (
                 rows.map((row) => (
-                  <TableRow key={row.id} className="border-zinc-800 hover:bg-zinc-800/40">
+                  <TableRow key={row.id} className="border-border hover:bg-muted/40">
                     {row.getVisibleCells().map((cell) => (
                       <TableCell key={cell.id} className="first:pl-6 last:pr-6 last:text-right">
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -395,41 +443,41 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
 
       {/* Pagination */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-sm text-zinc-500">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <span>Rows per page</span>
           <Select
             value={String(table.getState().pagination.pageSize)}
             onValueChange={(v: string | null) => v && table.setPageSize(Number(v))}
           >
-            <SelectTrigger className="w-[72px] h-8 bg-zinc-900 border-zinc-800 text-zinc-100">
+            <SelectTrigger className="w-[72px] h-8 bg-card border-border text-foreground">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+            <SelectContent className="bg-card border-border text-foreground">
               {[10, 20, 50, 100].map((n) => (
-                <SelectItem key={n} value={String(n)} className="focus:bg-zinc-800">{n}</SelectItem>
+                <SelectItem key={n} value={String(n)} className="focus:bg-muted">{n}</SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
 
         <div className="flex items-center gap-4">
-          <span className="text-sm text-zinc-500">
+          <span className="text-sm text-muted-foreground">
             Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}
           </span>
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" className="h-8 w-8 border-zinc-800 text-zinc-300"
+            <Button variant="outline" size="icon" className="h-8 w-8 border-border text-muted-foreground"
               onClick={() => table.setPageIndex(0)} disabled={!table.getCanPreviousPage()}>
               <ChevronsLeft className="h-4 w-4" />
             </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8 border-zinc-800 text-zinc-300"
+            <Button variant="outline" size="icon" className="h-8 w-8 border-border text-muted-foreground"
               onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8 border-zinc-800 text-zinc-300"
+            <Button variant="outline" size="icon" className="h-8 w-8 border-border text-muted-foreground"
               onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
               <ChevronRight className="h-4 w-4" />
             </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8 border-zinc-800 text-zinc-300"
+            <Button variant="outline" size="icon" className="h-8 w-8 border-border text-muted-foreground"
               onClick={() => table.setPageIndex(table.getPageCount() - 1)} disabled={!table.getCanNextPage()}>
               <ChevronsRight className="h-4 w-4" />
             </Button>

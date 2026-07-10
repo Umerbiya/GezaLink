@@ -34,7 +34,7 @@ export default async function CloseDealPage({ params }: PageProps) {
   if (listing.status !== 'active') {
     return (
       <div className="flex h-full flex-col items-center justify-center space-y-4">
-        <p className="text-zinc-400">Only active listings can be closed.</p>
+        <p className="text-muted-foreground">Only active listings can be closed.</p>
         <Link href={`/dashboard/listings/${resolved.listingId}/edit`}>
           <Button variant="outline">Back to Listing</Button>
         </Link>
@@ -70,17 +70,17 @@ export default async function CloseDealPage({ params }: PageProps) {
     <div className="max-w-2xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <div className="flex items-center gap-4">
         <Link href={`/dashboard/listings/${resolved.listingId}/edit`}>
-          <Button variant="ghost" size="icon" className="text-zinc-400 hover:text-white">
+          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Close Deal</h1>
-          <p className="text-sm text-zinc-400">{listing.title}</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Close Deal</h1>
+          <p className="text-sm text-muted-foreground">{listing.title}</p>
         </div>
       </div>
 
-      <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-6">
+      <div className="bg-card border border-border rounded-lg p-6">
         <DealClosedForm
           listing={listing}
           completedShowings={showings || []}

@@ -10,7 +10,7 @@ export default async function MyLedgerPage() {
   if (error || !entries) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-zinc-500">Failed to load ledger: {error as any}</p>
+        <p className="text-muted-foreground">Failed to load ledger: {error as any}</p>
       </div>
     );
   }

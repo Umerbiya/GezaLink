@@ -111,57 +111,57 @@ function ApproveDealDialog({
   };
 
   return (
-    <DialogContent className="bg-zinc-900 border-zinc-800 text-zinc-100 max-w-lg">
+    <DialogContent className="bg-card border-border text-foreground max-w-lg">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           <CreditCard className="h-5 w-5 text-indigo-400" />
           Approve Deal & Queue Payouts
         </DialogTitle>
-        <DialogDescription className="text-zinc-400">
-          Confirming bank receipt will approve all pending payout requests for this transaction. <strong className="text-zinc-200">This action is irreversible.</strong>
+        <DialogDescription className="text-muted-foreground">
+          Confirming bank receipt will approve all pending payout requests for this transaction. <strong className="text-foreground">This action is irreversible.</strong>
         </DialogDescription>
       </DialogHeader>
 
       <div className="space-y-4 py-2">
         {/* Deal summary */}
-        <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 space-y-1.5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">Deal Summary</p>
+        <div className="rounded-lg border border-border bg-black/60 p-3 space-y-1.5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Deal Summary</p>
           <div className="flex justify-between text-sm">
-            <span className="text-zinc-400">Listing</span>
-            <span className="text-zinc-200 truncate max-w-[220px] text-right">{deal.listing.title}</span>
+            <span className="text-muted-foreground">Listing</span>
+            <span className="text-foreground truncate max-w-[220px] text-right">{deal.listing.title}</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-zinc-400">Closing Price</span>
+            <span className="text-muted-foreground">Closing Price</span>
             <span className="font-mono font-bold text-emerald-400">ETB {formatETB(deal.closing_price)}</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-zinc-400">Source</span>
-            <span className="text-zinc-300">{SOURCE_LABEL[deal.listing_source] ?? deal.listing_source}</span>
+            <span className="text-muted-foreground">Source</span>
+            <span className="text-muted-foreground">{SOURCE_LABEL[deal.listing_source] ?? deal.listing_source}</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-zinc-400">Closed</span>
-            <span className="text-zinc-300">{formatDate(deal.closed_at)}</span>
+            <span className="text-muted-foreground">Closed</span>
+            <span className="text-muted-foreground">{formatDate(deal.closed_at)}</span>
           </div>
           {deal.listing.local_broker?.profile?.full_name && (
             <div className="flex justify-between text-sm">
-              <span className="text-zinc-400">Broker</span>
-              <span className="text-zinc-300">{deal.listing.local_broker.profile.full_name}</span>
+              <span className="text-muted-foreground">Broker</span>
+              <span className="text-muted-foreground">{deal.listing.local_broker.profile.full_name}</span>
             </div>
           )}
         </div>
 
         {/* Commission breakdown — shown before confirming per spec §7 */}
-        <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">Commission to be Approved</p>
+        <div className="rounded-lg border border-border bg-black/60 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Commission to be Approved</p>
           <div className="space-y-1.5">
             {pendingPayouts.map((p) => (
-              <div key={p.id} className="flex items-center justify-between py-1 border-b border-zinc-800/60 last:border-0">
+              <div key={p.id} className="flex items-center justify-between py-1 border-b border-border/60 last:border-0">
                 <div className="flex items-center gap-2">
-                  <User className="h-3.5 w-3.5 text-zinc-500" />
-                  <span className="text-sm text-zinc-300">{PAYOUT_TYPE_LABEL[p.payout_type] ?? p.payout_type}</span>
-                  <span className="text-xs text-zinc-500">({p.payee.full_name})</span>
+                  <User className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-sm text-muted-foreground">{PAYOUT_TYPE_LABEL[p.payout_type] ?? p.payout_type}</span>
+                  <span className="text-xs text-muted-foreground">({p.payee.full_name})</span>
                 </div>
-                <span className="text-sm font-mono font-medium text-zinc-100">ETB {formatETB(p.amount)}</span>
+                <span className="text-sm font-mono font-medium text-foreground">ETB {formatETB(p.amount)}</span>
               </div>
             ))}
           </div>
@@ -169,17 +169,17 @@ function ApproveDealDialog({
 
         {/* Bank reference input */}
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-zinc-300 flex items-center gap-1.5">
+          <label className="text-sm font-medium text-muted-foreground flex items-center gap-1.5">
             <Banknote className="h-4 w-4" /> Bank Reference ID
           </label>
           <Input
             value={bankRef}
             onChange={(e) => setBankRef(e.target.value)}
             placeholder="e.g. FT1234567890"
-            className="bg-zinc-950 border-zinc-800 text-zinc-100 font-mono"
+            className="bg-background border-border text-foreground font-mono"
             autoFocus
           />
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-muted-foreground">
             Enter the reference number from your bank receipt confirming you received the full commission wire.
           </p>
         </div>
@@ -200,7 +200,7 @@ function ApproveDealDialog({
       </div>
 
       <DialogFooter>
-        <Button variant="ghost" onClick={onClose} disabled={isPending} className="text-zinc-400 hover:text-white">
+        <Button variant="ghost" onClick={onClose} disabled={isPending} className="text-muted-foreground hover:text-foreground">
           Cancel
         </Button>
         <Button
@@ -222,37 +222,37 @@ export function PendingDealsPanel({ deals }: { deals: PendingDeal[] }) {
 
   if (deals.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center border border-zinc-800 rounded-xl bg-zinc-900/40">
+      <div className="flex flex-col items-center justify-center py-20 text-center border border-border rounded-xl bg-card/40">
         <CheckCircle className="h-12 w-12 text-emerald-500/40 mb-4" />
-        <p className="text-lg font-medium text-zinc-300">No pending deals</p>
-        <p className="text-sm text-zinc-500 mt-1">All transactions have been processed.</p>
+        <p className="text-lg font-medium text-muted-foreground">No pending deals</p>
+        <p className="text-sm text-muted-foreground mt-1">All transactions have been processed.</p>
       </div>
     );
   }
 
   return (
     <>
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
-        <CardHeader className="border-b border-zinc-800">
-          <CardTitle className="text-zinc-100 flex items-center gap-2">
+      <Card className="bg-card border-border shadow-none">
+        <CardHeader className="border-b border-border">
+          <CardTitle className="text-foreground flex items-center gap-2">
             <Building className="h-5 w-5 text-indigo-400" />
             Active Deals Awaiting Approval
           </CardTitle>
-          <CardDescription className="text-zinc-400">
+          <CardDescription className="text-muted-foreground">
             Tenant/Owner has wired the commission to your bank account. Confirm receipt and approve each deal to queue payouts.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
-                <TableHead className="text-zinc-400 pl-6">Property</TableHead>
-                <TableHead className="text-zinc-400">Closing Price</TableHead>
-                <TableHead className="text-zinc-400">Source</TableHead>
-                <TableHead className="text-zinc-400">SubCity</TableHead>
-                <TableHead className="text-zinc-400">Submitted By</TableHead>
-                <TableHead className="text-zinc-400">Date</TableHead>
-                <TableHead className="text-zinc-400 text-right pr-6">Action</TableHead>
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead className="text-muted-foreground pl-6">Property</TableHead>
+                <TableHead className="text-muted-foreground">Closing Price</TableHead>
+                <TableHead className="text-muted-foreground">Source</TableHead>
+                <TableHead className="text-muted-foreground">SubCity</TableHead>
+                <TableHead className="text-muted-foreground">Submitted By</TableHead>
+                <TableHead className="text-muted-foreground">Date</TableHead>
+                <TableHead className="text-muted-foreground text-right pr-6">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -260,13 +260,13 @@ export function PendingDealsPanel({ deals }: { deals: PendingDeal[] }) {
                 const hasPendingPayouts = deal.payout_requests.some((p) => p.status === 'pending');
 
                 return (
-                  <TableRow key={deal.id} className="border-zinc-800 hover:bg-zinc-800/40">
+                  <TableRow key={deal.id} className="border-border hover:bg-muted/40">
                     <TableCell className="pl-6">
-                      <div className="text-sm font-medium text-zinc-200 max-w-[200px] truncate" title={deal.listing.title}>
+                      <div className="text-sm font-medium text-foreground max-w-[200px] truncate" title={deal.listing.title}>
                         {deal.listing.title}
                       </div>
                       {deal.listing.local_broker?.profile?.full_name && (
-                        <div className="text-xs text-zinc-500 mt-0.5 flex items-center gap-1">
+                        <div className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
                           <User className="h-3 w-3" />
                           Broker: {deal.listing.local_broker.profile.full_name}
                         </div>
@@ -278,17 +278,17 @@ export function PendingDealsPanel({ deals }: { deals: PendingDeal[] }) {
                       </span>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-xs border-zinc-700 text-zinc-300">
+                      <Badge variant="outline" className="text-xs border-border text-muted-foreground">
                         {SOURCE_LABEL[deal.listing_source] ?? deal.listing_source}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-zinc-300 text-sm">
+                    <TableCell className="text-muted-foreground text-sm">
                       {deal.listing.sub_city?.name ?? '—'}
                     </TableCell>
-                    <TableCell className="text-zinc-300 text-sm">
+                    <TableCell className="text-muted-foreground text-sm">
                       {deal.executed_by.full_name}
                     </TableCell>
-                    <TableCell className="text-zinc-400 text-sm whitespace-nowrap">
+                    <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
                       {formatDate(deal.closed_at)}
                     </TableCell>
                     <TableCell className="text-right pr-6">

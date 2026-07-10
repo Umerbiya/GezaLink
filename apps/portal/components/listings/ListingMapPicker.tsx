@@ -58,10 +58,10 @@ export default function ListingMapPicker({ lat, lng, onChange }: ListingMapPicke
     setMapReady(true);
   }, []);
 
-  if (!mapReady) return <div className="h-64 bg-zinc-900 rounded-lg animate-pulse" />;
+  if (!mapReady) return <div className="h-64 bg-card rounded-lg animate-pulse" />;
 
   return (
-    <div className="h-64 rounded-lg overflow-hidden border border-zinc-800 z-0 relative">
+    <div className="h-64 rounded-lg overflow-hidden border border-border z-0 relative">
       <MapContainer 
         center={position || DEFAULT_CENTER} 
         zoom={13} 

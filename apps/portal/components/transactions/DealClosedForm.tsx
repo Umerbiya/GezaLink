@@ -17,12 +17,12 @@ function formatETB(value: string | number): string {
 // Commission preview row
 function CommissionRow({ label, share, amount }: { label: string; share: string | number; amount: string }) {
   return (
-    <div className="flex items-center justify-between py-1.5 border-b border-zinc-800 last:border-0">
+    <div className="flex items-center justify-between py-1.5 border-b border-border last:border-0">
       <div>
-        <span className="text-sm text-zinc-300">{label}</span>
-        <span className="ml-2 text-xs text-zinc-500">({Number(share).toFixed(2)}%)</span>
+        <span className="text-sm text-muted-foreground">{label}</span>
+        <span className="ml-2 text-xs text-muted-foreground">({Number(share).toFixed(2)}%)</span>
       </div>
-      <span className="text-sm font-mono font-medium text-zinc-100">ETB {formatETB(amount)}</span>
+      <span className="text-sm font-mono font-medium text-foreground">ETB {formatETB(amount)}</span>
     </div>
   );
 }
@@ -124,35 +124,35 @@ export function DealClosedForm({
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="space-y-2">
-          <label className="text-sm font-medium text-zinc-300">Closing Price (ETB)</label>
+          <label className="text-sm font-medium text-muted-foreground">Closing Price (ETB)</label>
           <Input
             type="number"
             min="1"
             step="any"
             value={closingPrice}
             onChange={(e) => setClosingPrice(e.target.value)}
-            className="bg-zinc-950 border-zinc-800 text-zinc-100"
+            className="bg-background border-border text-foreground"
             placeholder="e.g. 2500000"
           />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium text-zinc-300">Closing Date</label>
+          <label className="text-sm font-medium text-muted-foreground">Closing Date</label>
           <Input
             type="date"
             value={closedAt}
             onChange={(e) => setClosedAt(e.target.value)}
-            className="bg-zinc-950 border-zinc-800 text-zinc-100"
+            className="bg-background border-border text-foreground"
           />
         </div>
       </div>
 
       <div className="space-y-2">
-        <label className="text-sm font-medium text-zinc-300">Attached Showing (Optional)</label>
+        <label className="text-sm font-medium text-muted-foreground">Attached Showing (Optional)</label>
         <Select value={showingId} onValueChange={(val) => setShowingId(val || 'none')}>
-          <SelectTrigger className="bg-zinc-950 border-zinc-800 text-zinc-100">
+          <SelectTrigger className="bg-background border-border text-foreground">
             <SelectValue placeholder="Select a completed showing" />
           </SelectTrigger>
-          <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+          <SelectContent className="bg-card border-border text-foreground">
             <SelectItem value="none">No showing attached</SelectItem>
             {completedShowings.map((s) => (
               <SelectItem key={s.id} value={s.id}>
@@ -164,27 +164,27 @@ export function DealClosedForm({
       </div>
 
       {isRent && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-zinc-800">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-border">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-zinc-300 flex items-center gap-1.5">
+            <label className="text-sm font-medium text-muted-foreground flex items-center gap-1.5">
               <CalendarDays className="h-4 w-4" /> Lease Start Date
             </label>
             <Input
               type="date"
               value={leaseStart}
               onChange={(e) => setLeaseStart(e.target.value)}
-              className="bg-zinc-950 border-zinc-800 text-zinc-100"
+              className="bg-background border-border text-foreground"
             />
           </div>
           <div className="space-y-2">
-            <label className="text-sm font-medium text-zinc-300 flex items-center gap-1.5">
+            <label className="text-sm font-medium text-muted-foreground flex items-center gap-1.5">
               <CalendarDays className="h-4 w-4" /> Lease End Date
             </label>
             <Input
               type="date"
               value={leaseEnd}
               onChange={(e) => setLeaseEnd(e.target.value)}
-              className="bg-zinc-950 border-zinc-800 text-zinc-100"
+              className="bg-background border-border text-foreground"
             />
           </div>
         </div>
@@ -192,8 +192,8 @@ export function DealClosedForm({
 
       {/* Commission preview — live-updated as price changes */}
       {preview && (
-        <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-3 flex items-center gap-1.5">
+        <div className="rounded-lg border border-border bg-black/60 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-1.5">
             <Info className="h-3.5 w-3.5" /> Commission Breakdown Preview
           </p>
           {hasBrokerRow && (
@@ -226,21 +226,21 @@ export function DealClosedForm({
 
       {/* Irreversible confirmation dialog */}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="bg-zinc-900 border-zinc-800 text-zinc-100 max-w-md">
+        <DialogContent className="bg-card border-border text-foreground max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-red-400">
               <AlertTriangle className="h-5 w-5" /> Irreversible Action
             </DialogTitle>
-            <DialogDescription className="text-zinc-400">
-              Closing this deal will lock the listing, generate the financial ledger, and queue payout requests. <strong className="text-zinc-200">This cannot be undone.</strong>
+            <DialogDescription className="text-muted-foreground">
+              Closing this deal will lock the listing, generate the financial ledger, and queue payout requests. <strong className="text-foreground">This cannot be undone.</strong>
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             {/* Commission breakdown in confirmation dialog */}
             {preview && (
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">Commission to be generated</p>
+              <div className="rounded-lg border border-border bg-black/60 p-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Commission to be generated</p>
                 {hasBrokerRow && (
                   <CommissionRow label="Broker" share={preview.broker.share} amount={preview.broker.amount} />
                 )}
@@ -250,16 +250,16 @@ export function DealClosedForm({
               </div>
             )}
 
-            <div className="bg-zinc-950 p-3 rounded-lg text-sm font-medium text-zinc-300 select-none">
+            <div className="bg-background p-3 rounded-lg text-sm font-medium text-muted-foreground select-none">
               {listing.title}
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm text-zinc-400">Type the listing title to confirm:</label>
+              <label className="text-sm text-muted-foreground">Type the listing title to confirm:</label>
               <Input
                 value={confirmTitle}
                 onChange={(e) => setConfirmTitle(e.target.value)}
                 placeholder={listing.title}
-                className="bg-zinc-950 border-zinc-800 text-zinc-100"
+                className="bg-background border-border text-foreground"
                 autoFocus
               />
             </div>
@@ -269,7 +269,7 @@ export function DealClosedForm({
           </div>
 
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)} className="text-zinc-400 hover:text-white">
+            <Button variant="ghost" onClick={() => setOpen(false)} className="text-muted-foreground hover:text-foreground">
               Cancel
             </Button>
             <Button

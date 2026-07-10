@@ -125,8 +125,8 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
         onClick={() => setIsOpen((o) => !o)}
         className={cn(
           'relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors',
-          'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800',
-          isOpen && 'bg-zinc-800 text-zinc-100',
+          'text-muted-foreground hover:text-foreground hover:bg-muted',
+          isOpen && 'bg-muted text-foreground',
         )}
       >
         <Bell className="h-4.5 w-4.5 h-[18px] w-[18px]" />
@@ -136,7 +136,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
           <span
             className={cn(
               'absolute -top-0.5 -right-0.5 flex items-center justify-center',
-              'min-w-[18px] h-[18px] rounded-full bg-indigo-500 border-2 border-zinc-950',
+              'min-w-[18px] h-[18px] rounded-full bg-indigo-500 border-2 border-background',
               'text-[10px] font-bold text-white leading-none px-1',
             )}
           >
@@ -150,16 +150,16 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
         <div
           className={cn(
             'absolute right-0 top-full mt-2 z-50',
-            'w-80 sm:w-96 rounded-xl border border-zinc-800',
-            'bg-zinc-950/95 backdrop-blur-md shadow-2xl',
+            'w-80 sm:w-96 rounded-xl border border-border',
+            'bg-popover/95 backdrop-blur-md shadow-2xl',
             'animate-in fade-in slide-in-from-top-2 duration-150',
           )}
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
             <div className="flex items-center gap-2">
               <Bell className="h-4 w-4 text-indigo-400" />
-              <span className="text-sm font-semibold text-zinc-100">Notifications</span>
+              <span className="text-sm font-semibold text-foreground">Notifications</span>
               {unreadCount > 0 && (
                 <span className="bg-indigo-500/20 text-indigo-300 text-xs font-medium px-2 py-0.5 rounded-full">
                   {unreadCount} new
@@ -173,7 +173,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
                   onClick={handleMarkAllRead}
                   disabled={isPending}
                   title="Mark all as read"
-                  className="flex items-center gap-1 text-xs text-zinc-500 hover:text-indigo-400 transition-colors px-2 py-1 rounded-md hover:bg-zinc-800 disabled:opacity-50"
+                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-indigo-400 transition-colors px-2 py-1 rounded-md hover:bg-muted disabled:opacity-50"
                 >
                   {isPending ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -185,7 +185,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
               )}
               <button
                 onClick={() => setIsOpen(false)}
-                className="text-zinc-600 hover:text-zinc-400 p-1 rounded transition-colors"
+                className="text-muted-foreground/70 hover:text-muted-foreground p-1 rounded transition-colors"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -196,11 +196,11 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
           <div className="max-h-[420px] overflow-y-auto">
             {notifications.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center">
-                <div className="h-10 w-10 rounded-full bg-zinc-900 flex items-center justify-center mb-3">
-                  <Bell className="h-5 w-5 text-zinc-600" />
+                <div className="h-10 w-10 rounded-full bg-card flex items-center justify-center mb-3">
+                  <Bell className="h-5 w-5 text-muted-foreground/70" />
                 </div>
-                <p className="text-sm text-zinc-500">No notifications yet</p>
-                <p className="text-xs text-zinc-600 mt-1">You're all caught up!</p>
+                <p className="text-sm text-muted-foreground">No notifications yet</p>
+                <p className="text-xs text-muted-foreground/70 mt-1">You're all caught up!</p>
               </div>
             ) : (
               <div className="divide-y divide-zinc-800/60">
@@ -210,7 +210,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
                     onClick={() => handleClickNotification(notif)}
                     className={cn(
                       'w-full text-left px-4 py-3.5 transition-colors group',
-                      'hover:bg-zinc-900',
+                      'hover:bg-card',
                       !notif.is_read && 'bg-indigo-500/[0.04]',
                     )}
                   >
@@ -218,7 +218,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
                       {/* Template icon */}
                       <div className={cn(
                         'h-8 w-8 rounded-lg flex items-center justify-center text-base flex-shrink-0 mt-0.5',
-                        !notif.is_read ? 'bg-indigo-500/15' : 'bg-zinc-800',
+                        !notif.is_read ? 'bg-indigo-500/15' : 'bg-muted',
                       )}>
                         <span>{TEMPLATE_ICON_MAP[notif.template_id] ?? '🔔'}</span>
                       </div>
@@ -227,7 +227,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
                         <div className="flex items-center justify-between gap-2">
                           <p className={cn(
                             'text-xs font-semibold truncate',
-                            !notif.is_read ? 'text-zinc-100' : 'text-zinc-300',
+                            !notif.is_read ? 'text-foreground' : 'text-muted-foreground',
                           )}>
                             {notif.title}
                           </p>
@@ -235,12 +235,12 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
                             {!notif.is_read && (
                               <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 flex-shrink-0" />
                             )}
-                            <span className="text-[10px] text-zinc-600 whitespace-nowrap">
+                            <span className="text-[10px] text-muted-foreground/70 whitespace-nowrap">
                               {timeAgo(notif.created_at)}
                             </span>
                           </div>
                         </div>
-                        <p className="text-xs text-zinc-500 mt-0.5 line-clamp-2 leading-relaxed">
+                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
                           {notif.body}
                         </p>
                         {notif.deep_link && (
@@ -258,13 +258,13 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
 
           {/* Footer */}
           {notifications.length > 0 && (
-            <div className="border-t border-zinc-800 px-4 py-2.5">
+            <div className="border-t border-border px-4 py-2.5">
               <button
                 onClick={() => {
                   setIsOpen(false);
                   router.push('/dashboard/notifications');
                 }}
-                className="text-xs text-zinc-500 hover:text-indigo-400 transition-colors w-full text-center"
+                className="text-xs text-muted-foreground hover:text-indigo-400 transition-colors w-full text-center"
               >
                 View all notification logs →
               </button>

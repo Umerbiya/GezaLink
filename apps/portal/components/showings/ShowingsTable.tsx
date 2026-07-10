@@ -22,7 +22,7 @@ const STATUS_COLORS: Record<string, string> = {
   dispatched: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
   confirmed: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
   completed: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
-  cancelled: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+  cancelled: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
   bypassed: 'bg-red-500/10 text-red-400 border-red-500/20',
 };
 
@@ -42,14 +42,14 @@ export function ShowingsTable({ showings }: { showings: any[] }) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Showing Requests</h1>
-          <p className="text-sm text-zinc-400">Manage viewing appointments and track pipeline statuses.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Showing Requests</h1>
+          <p className="text-sm text-muted-foreground">Manage viewing appointments and track pipeline statuses.</p>
         </div>
         <Select value={statusFilter} onValueChange={updateFilter}>
-          <SelectTrigger className="w-48 bg-zinc-900 border-zinc-800 text-zinc-100">
+          <SelectTrigger className="w-48 bg-card border-border text-foreground">
             <SelectValue placeholder="Filter by status" />
           </SelectTrigger>
-          <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+          <SelectContent className="bg-card border-border text-foreground">
             <SelectItem value="__all__">All Showings</SelectItem>
             <SelectItem value="requested">Requested</SelectItem>
             <SelectItem value="dispatched">Dispatched</SelectItem>
@@ -61,23 +61,23 @@ export function ShowingsTable({ showings }: { showings: any[] }) {
         </Select>
       </div>
 
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
-                <TableHead className="text-zinc-400 pl-6">Client</TableHead>
-                <TableHead className="text-zinc-400">Listing</TableHead>
-                <TableHead className="text-zinc-400">Scheduled At</TableHead>
-                <TableHead className="text-zinc-400">Status</TableHead>
-                <TableHead className="text-zinc-400">Flags</TableHead>
-                <TableHead className="text-zinc-400 text-right pr-6">Action</TableHead>
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead className="text-muted-foreground pl-6">Client</TableHead>
+                <TableHead className="text-muted-foreground">Listing</TableHead>
+                <TableHead className="text-muted-foreground">Scheduled At</TableHead>
+                <TableHead className="text-muted-foreground">Status</TableHead>
+                <TableHead className="text-muted-foreground">Flags</TableHead>
+                <TableHead className="text-muted-foreground text-right pr-6">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {showings.length === 0 ? (
-                <TableRow className="border-zinc-800">
-                  <TableCell colSpan={6} className="text-center py-12 text-zinc-500">
+                <TableRow className="border-border">
+                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                     No showings found.
                   </TableCell>
                 </TableRow>
@@ -88,28 +88,28 @@ export function ShowingsTable({ showings }: { showings: any[] }) {
                     new Date(showing.last_client_interaction_at).getTime() < Date.now() - 48 * 60 * 60 * 1000;
 
                   return (
-                    <TableRow key={showing.id} className="border-zinc-800 hover:bg-zinc-800/40 group">
+                    <TableRow key={showing.id} className="border-border hover:bg-muted/40 group">
                       <TableCell className="pl-6">
                         <div className="flex items-center gap-2">
-                          <User className="h-4 w-4 text-zinc-500" />
-                          <span className="text-sm font-medium text-zinc-200">{showing.client.full_name}</span>
+                          <User className="h-4 w-4 text-muted-foreground" />
+                          <span className="text-sm font-medium text-foreground">{showing.client.full_name}</span>
                         </div>
-                        <p className="text-xs text-zinc-500 mt-1">{new Date(showing.created_at).toLocaleDateString()}</p>
+                        <p className="text-xs text-muted-foreground mt-1">{new Date(showing.created_at).toLocaleDateString()}</p>
                       </TableCell>
-                      <TableCell className="text-sm text-zinc-300">
+                      <TableCell className="text-sm text-muted-foreground">
                         {showing.listing.title}
-                        <p className="text-xs text-zinc-500 flex items-center gap-1 mt-0.5">
+                        <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                           <MapPin className="h-3 w-3" /> {showing.listing.sub_city.name}
                         </p>
                       </TableCell>
-                      <TableCell className="text-sm text-zinc-400">
+                      <TableCell className="text-sm text-muted-foreground">
                         {showing.scheduled_at ? (
                           <div className="flex items-center gap-1.5">
                             <CalendarDays className="h-4 w-4" />
                             {new Date(showing.scheduled_at).toLocaleDateString()}
                           </div>
                         ) : (
-                          <span className="text-zinc-600 italic">Not scheduled</span>
+                          <span className="text-muted-foreground/70 italic">Not scheduled</span>
                         )}
                       </TableCell>
                       <TableCell>
@@ -130,13 +130,13 @@ export function ShowingsTable({ showings }: { showings: any[] }) {
                             </span>
                           )}
                           {!showing.is_suspicious_bypass && !isStale && (
-                            <span className="text-zinc-600 text-xs">—</span>
+                            <span className="text-muted-foreground/70 text-xs">—</span>
                           )}
                         </div>
                       </TableCell>
                       <TableCell className="text-right pr-6">
                         <Link href={`/dashboard/showings/${showing.id}`}>
-                          <Button variant="ghost" size="sm" className="text-zinc-400 hover:text-white hover:bg-zinc-800">
+                          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground hover:bg-muted">
                             Manage <ArrowRight className="h-4 w-4 ml-2" />
                           </Button>
                         </Link>

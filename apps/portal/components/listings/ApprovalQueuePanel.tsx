@@ -42,11 +42,11 @@ function RejectDialog({
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         placeholder="Tell the owner what to fix before resubmitting…"
-        className="bg-zinc-950 border-zinc-800 text-zinc-100 text-sm resize-none min-h-[64px]"
+        className="bg-background border-border text-foreground text-sm resize-none min-h-[64px]"
         autoFocus
       />
       <div className="flex gap-2 justify-end">
-        <Button variant="ghost" size="sm" onClick={onCancel} disabled={isPending} className="text-zinc-400 hover:text-white">
+        <Button variant="ghost" size="sm" onClick={onCancel} disabled={isPending} className="text-muted-foreground hover:text-foreground">
           Cancel
         </Button>
         <Button size="sm" onClick={() => reason.trim() && onConfirm(reason.trim())}
@@ -87,14 +87,14 @@ function ApprovalCard({ listing, onDone }: { listing: ListingListItem; onDone: (
   };
 
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 flex flex-col gap-3">
+    <div className="rounded-xl border border-border bg-card p-4 flex flex-col gap-3">
       <div className="flex items-start gap-3">
-        <div className="h-10 w-10 rounded-lg bg-zinc-800 flex items-center justify-center text-indigo-400 shrink-0">
+        <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center text-indigo-400 shrink-0">
           <Building2 className="h-5 w-5" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-zinc-100 truncate">{listing.title}</p>
-          <p className="text-xs text-zinc-500 mt-0.5 capitalize">
+          <p className="text-sm font-semibold text-foreground truncate">{listing.title}</p>
+          <p className="text-xs text-muted-foreground mt-0.5 capitalize">
             {listing.property_type} · {listing.purpose === 'rent' ? 'For Rent' : 'For Sale'}
           </p>
         </div>
@@ -102,18 +102,18 @@ function ApprovalCard({ listing, onDone }: { listing: ListingListItem; onDone: (
       </div>
 
       <div className="grid grid-cols-2 gap-2 text-xs">
-        <div className="flex items-center gap-1.5 text-zinc-400 min-w-0">
-          <User className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
+        <div className="flex items-center gap-1.5 text-muted-foreground min-w-0">
+          <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           <span className="truncate">{submitter}</span>
         </div>
-        <div className="flex items-center gap-1.5 text-zinc-400 min-w-0 justify-end">
-          <MapPin className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
+        <div className="flex items-center gap-1.5 text-muted-foreground min-w-0 justify-end">
+          <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           <span className="truncate">{listing.sub_city.name}</span>
         </div>
       </div>
 
       <div className="flex items-center justify-between text-xs">
-        <span className="text-zinc-500">{SOURCE_LABELS[listing.listing_source] ?? listing.listing_source}</span>
+        <span className="text-muted-foreground">{SOURCE_LABELS[listing.listing_source] ?? listing.listing_source}</span>
         <Link href={`/dashboard/listings/${listing.id}/edit`}
           className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300">
           <ExternalLink className="h-3.5 w-3.5" /> Review details
@@ -152,10 +152,10 @@ export function ApprovalQueuePanel({ listings }: { listings: ListingListItem[] }
 
   if (queue.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-center border border-zinc-800 rounded-xl bg-zinc-900/40">
+      <div className="flex flex-col items-center justify-center py-24 text-center border border-border rounded-xl bg-card/40">
         <CheckCircle className="h-12 w-12 text-emerald-500/40 mb-4" />
-        <p className="text-lg font-medium text-zinc-300">All caught up</p>
-        <p className="text-sm text-zinc-500 mt-1">No listings are waiting for review.</p>
+        <p className="text-lg font-medium text-muted-foreground">All caught up</p>
+        <p className="text-sm text-muted-foreground mt-1">No listings are waiting for review.</p>
       </div>
     );
   }

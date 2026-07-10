@@ -42,7 +42,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     <button
       onClick={copy}
       title={`Copy ${label}`}
-      className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-indigo-400 transition-colors group"
+      className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-indigo-400 transition-colors group"
     >
       {copied ? (
         <><Check className="h-3.5 w-3.5 text-emerald-400" /><span className="text-emerald-400">Copied!</span></>
@@ -188,8 +188,8 @@ export function ProfileSettings({ subProfile, actorId }: {
           {subProfile.profile.full_name.charAt(0).toUpperCase()}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-lg font-semibold text-zinc-100 truncate">{subProfile.profile.full_name}</p>
-          <p className="text-sm text-zinc-400">
+          <p className="text-lg font-semibold text-foreground truncate">{subProfile.profile.full_name}</p>
+          <p className="text-sm text-muted-foreground">
             {subProfile.assigned_sub_city.name}, {subProfile.assigned_sub_city.city.name}
           </p>
         </div>
@@ -205,30 +205,30 @@ export function ProfileSettings({ subProfile, actorId }: {
       </div>
 
       {/* ─── Phone / Routing Card ─── */}
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardHeader>
-          <CardTitle className="text-base text-zinc-100 flex items-center gap-2">
+          <CardTitle className="text-base text-foreground flex items-center gap-2">
             <Phone className="h-4 w-4 text-indigo-400" />
             Routing Phone Number
           </CardTitle>
-          <CardDescription className="text-zinc-500">
+          <CardDescription className="text-muted-foreground">
             Tenant WhatsApp and Telegram lead links route to this number.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="space-y-2 max-w-sm">
-            <label className="text-xs font-medium text-zinc-400">Ethiopian Mobile Number</label>
+            <label className="text-xs font-medium text-muted-foreground">Ethiopian Mobile Number</label>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-zinc-500 font-mono">+251</span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-mono">+251</span>
               <Input
                 value={phone.replace(/^\+251/, '')}
                 onChange={e => setPhone('+251' + e.target.value.replace(/[^0-9]/g, ''))}
                 placeholder="9xxxxxxxx"
-                className="pl-12 bg-zinc-950 border-zinc-800 text-zinc-100 focus-visible:ring-indigo-500 font-mono"
+                className="pl-12 bg-background border-border text-foreground focus-visible:ring-indigo-500 font-mono"
                 maxLength={9}
               />
             </div>
-            <p className="text-xs text-zinc-600">Must start with 9 or 7 (+2519... or +2517...).</p>
+            <p className="text-xs text-muted-foreground/70">Must start with 9 or 7 (+2519... or +2517...).</p>
             {phoneError && <p className="text-sm text-red-400">{phoneError}</p>}
             {phoneSuccess && <p className="text-sm text-emerald-400">✓ Phone number saved.</p>}
           </div>
@@ -244,50 +244,50 @@ export function ProfileSettings({ subProfile, actorId }: {
 
           {committedPhone && (
             <>
-              <Separator className="bg-zinc-800" />
+              <Separator className="bg-muted" />
               <div>
-                <p className="text-xs font-medium text-zinc-400 mb-3">Routing Preview</p>
+                <p className="text-xs font-medium text-muted-foreground mb-3">Routing Preview</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {/* WhatsApp */}
-                  <div className="p-4 rounded-lg border border-zinc-800 bg-zinc-950/40 space-y-3">
+                  <div className="p-4 rounded-lg border border-border bg-background/40 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-emerald-400 font-medium text-sm">
                         <MessageCircle className="h-4 w-4" /> WhatsApp
                       </div>
                       <button
                         onClick={() => setQrModal({ url: whatsappLink, label: 'WhatsApp' })}
-                        className="text-zinc-600 hover:text-zinc-300 transition-colors"
+                        className="text-muted-foreground/70 hover:text-muted-foreground transition-colors"
                         title="Show QR code"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <p className="text-xs text-zinc-500 break-all font-mono leading-relaxed">{whatsappLink}</p>
+                    <p className="text-xs text-muted-foreground break-all font-mono leading-relaxed">{whatsappLink}</p>
                     <div className="flex items-center gap-3">
                       <CopyButton value={whatsappLink} label="Copy link" />
                     </div>
                   </div>
                   {/* Telegram */}
-                  <div className="p-4 rounded-lg border border-zinc-800 bg-zinc-950/40 space-y-3">
+                  <div className="p-4 rounded-lg border border-border bg-background/40 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-cyan-400 font-medium text-sm">
                         <Send className="h-4 w-4" /> Telegram
                       </div>
                       <button
                         onClick={() => setQrModal({ url: telegramLink, label: 'Telegram' })}
-                        className="text-zinc-600 hover:text-zinc-300 transition-colors"
+                        className="text-muted-foreground/70 hover:text-muted-foreground transition-colors"
                         title="Show QR code"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <p className="text-xs text-zinc-500 break-all font-mono leading-relaxed">{telegramLink}</p>
+                    <p className="text-xs text-muted-foreground break-all font-mono leading-relaxed">{telegramLink}</p>
                     <div className="flex items-center gap-3">
                       <CopyButton value={telegramLink} label="Copy link" />
                     </div>
                   </div>
                 </div>
-                <p className="text-xs text-zinc-600 mt-3">
+                <p className="text-xs text-muted-foreground/70 mt-3">
                   These links are injected into the public listing page after a tenant submits a lead (Phase 11).
                 </p>
               </div>
@@ -297,18 +297,18 @@ export function ProfileSettings({ subProfile, actorId }: {
       </Card>
 
       {/* ─── Bank Details Card ─── */}
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-base text-zinc-100 flex items-center gap-2">
+              <CardTitle className="text-base text-foreground flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-indigo-400" />
                 Bank Details
                 <span title="Stored encrypted at rest (pgcrypto)">
-                  <Lock className="h-3.5 w-3.5 text-zinc-600 ml-1" />
+                  <Lock className="h-3.5 w-3.5 text-muted-foreground/70 ml-1" />
                 </span>
               </CardTitle>
-              <CardDescription className="text-zinc-500">
+              <CardDescription className="text-muted-foreground">
                 Payout destination. Stored encrypted at rest via pgcrypto. Shown masked in the UI.
               </CardDescription>
             </div>
@@ -327,29 +327,29 @@ export function ProfileSettings({ subProfile, actorId }: {
         <CardContent className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
+              <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                 <Landmark className="h-3 w-3" /> Bank Name
               </label>
               <Input
                 value={bankName}
                 onChange={e => setBankName(e.target.value)}
                 placeholder="e.g. Commercial Bank of Ethiopia"
-                className="bg-zinc-950 border-zinc-800 text-zinc-100 focus-visible:ring-indigo-500"
+                className="bg-background border-border text-foreground focus-visible:ring-indigo-500"
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
+              <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                 <User className="h-3 w-3" /> Account Holder Name
               </label>
               <Input
                 value={bankAccName}
                 onChange={e => setBankAccName(e.target.value)}
                 placeholder="Full name as on account"
-                className="bg-zinc-950 border-zinc-800 text-zinc-100 focus-visible:ring-indigo-500"
+                className="bg-background border-border text-foreground focus-visible:ring-indigo-500"
               />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <label className="text-xs font-medium text-zinc-400">Account Number</label>
+              <label className="text-xs font-medium text-muted-foreground">Account Number</label>
               <div className="relative">
                 <Input
                   value={showAccNum ? bankAccNum : (bankAccNum ? maskAccountNumber(bankAccNum) : '')}
@@ -357,12 +357,12 @@ export function ProfileSettings({ subProfile, actorId }: {
                   onFocus={() => setShowAccNum(true)}
                   onBlur={() => setShowAccNum(false)}
                   placeholder="Account number"
-                  className="bg-zinc-950 border-zinc-800 text-zinc-100 focus-visible:ring-indigo-500 pr-10 font-mono"
+                  className="bg-background border-border text-foreground focus-visible:ring-indigo-500 pr-10 font-mono"
                 />
                 <button
                   type="button"
                   onClick={() => setShowAccNum(v => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
                 >
                   {showAccNum ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -391,10 +391,10 @@ export function ProfileSettings({ subProfile, actorId }: {
 
       {/* ─── QR Code Modal ─── */}
       <Dialog open={!!qrModal} onOpenChange={() => setQrModal(null)}>
-        <DialogContent className="bg-zinc-950 border-zinc-800 text-zinc-100 max-w-xs">
+        <DialogContent className="bg-background border-border text-foreground max-w-xs">
           <DialogHeader>
             <DialogTitle>{qrModal?.label} QR Code</DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogDescription className="text-muted-foreground">
               Scan with a phone to open the link directly.
             </DialogDescription>
           </DialogHeader>
@@ -412,7 +412,7 @@ export function ProfileSettings({ subProfile, actorId }: {
             )}
             {qrModal && (
               <div className="w-full">
-                <p className="text-xs text-zinc-500 break-all text-center font-mono leading-relaxed">
+                <p className="text-xs text-muted-foreground break-all text-center font-mono leading-relaxed">
                   {qrModal.url}
                 </p>
                 <div className="flex justify-center mt-2">
@@ -426,15 +426,15 @@ export function ProfileSettings({ subProfile, actorId }: {
 
       {/* ─── Bank Clear Confirm Modal ─── */}
       <Dialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
-        <DialogContent className="bg-zinc-950 border-zinc-800 text-zinc-100">
+        <DialogContent className="bg-background border-border text-foreground">
           <DialogHeader>
             <DialogTitle className="text-red-400">Clear Bank Details</DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogDescription className="text-muted-foreground">
               This will permanently remove all saved bank details. Payout requests will require re-entry. Are you sure?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setClearConfirmOpen(false)} className="text-zinc-400">
+            <Button variant="ghost" onClick={() => setClearConfirmOpen(false)} className="text-muted-foreground">
               Cancel
             </Button>
             <Button

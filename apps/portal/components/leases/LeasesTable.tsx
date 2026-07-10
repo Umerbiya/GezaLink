@@ -32,15 +32,15 @@ export function LeasesTable({ leases }: { leases: any[] }) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Lease Contracts</h1>
-          <p className="text-sm text-zinc-400">Manage active leases, track renewals, and view history.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Lease Contracts</h1>
+          <p className="text-sm text-muted-foreground">Manage active leases, track renewals, and view history.</p>
         </div>
         <div className="flex items-center gap-3">
           <Select value={statusFilter} onValueChange={(val: any) => updateFilter(val)}>
-            <SelectTrigger className="w-48 bg-zinc-900 border-zinc-800 text-zinc-100">
+            <SelectTrigger className="w-48 bg-card border-border text-foreground">
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
-            <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+            <SelectContent className="bg-card border-border text-foreground">
               <SelectItem value="__all__">All Leases</SelectItem>
               <SelectItem value="upcoming">Upcoming</SelectItem>
               <SelectItem value="notified">Action Needed (Notified)</SelectItem>
@@ -51,60 +51,60 @@ export function LeasesTable({ leases }: { leases: any[] }) {
         </div>
       </div>
 
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
-                <TableHead className="text-zinc-400 pl-6">Listing</TableHead>
-                <TableHead className="text-zinc-400">Lease Start</TableHead>
-                <TableHead className="text-zinc-400">Lease End</TableHead>
-                <TableHead className="text-zinc-400">Renewal Due</TableHead>
-                <TableHead className="text-zinc-400">Status</TableHead>
-                <TableHead className="text-zinc-400 text-right pr-6">Details</TableHead>
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead className="text-muted-foreground pl-6">Listing</TableHead>
+                <TableHead className="text-muted-foreground">Lease Start</TableHead>
+                <TableHead className="text-muted-foreground">Lease End</TableHead>
+                <TableHead className="text-muted-foreground">Renewal Due</TableHead>
+                <TableHead className="text-muted-foreground">Status</TableHead>
+                <TableHead className="text-muted-foreground text-right pr-6">Details</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {leases.length === 0 ? (
-                <TableRow className="border-zinc-800">
-                  <TableCell colSpan={6} className="text-center py-12 text-zinc-500">
+                <TableRow className="border-border">
+                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                     No lease contracts found.
                   </TableCell>
                 </TableRow>
               ) : (
                 leases.map((lease) => {
                   return (
-                    <TableRow key={lease.id} className="border-zinc-800 hover:bg-zinc-800/40 group">
+                    <TableRow key={lease.id} className="border-border hover:bg-muted/40 group">
                       <TableCell className="pl-6">
-                        <div className="text-sm font-medium text-zinc-200">{lease.listing.title}</div>
-                        <div className="text-xs text-zinc-500">{lease.listing.sub_city.name}</div>
+                        <div className="text-sm font-medium text-foreground">{lease.listing.title}</div>
+                        <div className="text-xs text-muted-foreground">{lease.listing.sub_city.name}</div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2 text-sm text-zinc-300">
-                          <CalendarDays className="h-4 w-4 text-zinc-500" />
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <CalendarDays className="h-4 w-4 text-muted-foreground" />
                           {new Date(lease.lease_start).toLocaleDateString()}
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2 text-sm text-zinc-300">
-                          <CalendarDays className="h-4 w-4 text-zinc-500" />
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <CalendarDays className="h-4 w-4 text-muted-foreground" />
                           {new Date(lease.lease_end).toLocaleDateString()}
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2 text-sm text-zinc-300">
-                          <Clock className="h-4 w-4 text-zinc-500" />
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Clock className="h-4 w-4 text-muted-foreground" />
                           {new Date(lease.renewal_due_at).toLocaleDateString()}
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={`capitalize ${STATUS_COLORS[lease.renewal_status] || 'bg-zinc-800 text-zinc-400'}`}>
+                        <Badge variant="outline" className={`capitalize ${STATUS_COLORS[lease.renewal_status] || 'bg-muted text-muted-foreground'}`}>
                           {lease.renewal_status}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right pr-6">
                         <Link href={`/dashboard/lease-contracts/${lease.id}`}>
-                          <span className="inline-flex items-center justify-center h-8 w-8 rounded-md hover:bg-zinc-800 text-zinc-400 hover:text-indigo-400 transition-colors">
+                          <span className="inline-flex items-center justify-center h-8 w-8 rounded-md hover:bg-muted text-muted-foreground hover:text-indigo-400 transition-colors">
                             <ArrowRight className="h-4 w-4" />
                           </span>
                         </Link>

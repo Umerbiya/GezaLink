@@ -26,13 +26,13 @@ export default async function NotificationsPage({
   if (error || !logs) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-zinc-500">Failed to load notification logs: {error as any}</p>
+        <p className="text-muted-foreground">Failed to load notification logs: {error as any}</p>
       </div>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
       <NotificationLogTable logs={logs as any[]} />
     </div>
   );

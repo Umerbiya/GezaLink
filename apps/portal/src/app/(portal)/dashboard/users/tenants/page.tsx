@@ -1,0 +1,80 @@
+import { listUsers, getMyProfile } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
+import { UserManager } from '@/components/users/UserManager';
+import type { PortalRole } from '@Gezalink/api';
+
+export const metadata = {
+  title: 'User Management | Gezalink Portal',
+};
+
+interface PageProps {
+  searchParams: {
+    role?: string;
+    search?: string;
+    page?: string;
+  };
+}
+
+export default async function UsersPage({ searchParams }: PageProps) {
+  const resolvedParams = await searchParams as any;
+  const { data: actor } = await getMyProfile();
+
+  let rolesToFetch: PortalRole[] | undefined = undefined;
+
+  if (resolvedParams.role) {
+    rolesToFetch = [resolvedParams.role as PortalRole];
+  } else {
+    rolesToFetch = ['direct_owner', 'tenant'];
+  }
+
+  const { data: users, error, total } = await listUsers({
+    roles: rolesToFetch,
+    search: resolvedParams.search,
+    page: resolvedParams.page ? parseInt(resolvedParams.page) : 1,
+  });
+
+  let cityFilter: string | undefined;
+  if (actor?.role === 'city_admin') {
+    const adminProfile = await (prisma as any).cityAdminProfile.findUnique({
+      where: { id: actor.id },
+    });
+    cityFilter = adminProfile?.assigned_city_id;
+  }
+
+  // Fetch sub-cities for the create modal dropdown
+  const subCities = await prisma.subCity.findMany({
+    where: cityFilter ? { city_id: cityFilter } : undefined,
+    orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
+    select: {
+      id: true,
+      name: true,
+      city: { select: { name: true } },
+    },
+  });
+
+  const cities = await prisma.city.findMany({
+    orderBy: { name: 'asc' },
+    select: {
+      id: true,
+      name: true,
+    },
+  });
+
+  if (error || !users) {
+    return (
+      <div className="p-6 text-red-400">Failed to load users: {error as any}</div>
+    );
+  }
+
+  return (
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <UserManager
+        initialUsers={users}
+        total={total}
+        actorRole={actor!.role as PortalRole}
+        subCities={subCities}
+        cities={cities}
+      />
+    </div>
+  );
+}

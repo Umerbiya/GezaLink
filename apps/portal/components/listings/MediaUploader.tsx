@@ -131,13 +131,13 @@ export function MediaUploader({ listingId, media, onMediaChange }: MediaUploader
     <div className="space-y-6">
       <div
         {...getRootProps()}
-        className={`border-2 border-dashed rounded-lg p-10 text-center cursor-pointer transition-colors ${isDragActive ? 'border-indigo-500 bg-indigo-500/10' : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/50'
+        className={`border-2 border-dashed rounded-lg p-10 text-center cursor-pointer transition-colors ${isDragActive ? 'border-indigo-500 bg-indigo-500/10' : 'border-border hover:border-border bg-card/50'
           }`}
       >
         <input {...getInputProps()} />
-        <ImagePlus className="h-10 w-10 text-zinc-500 mx-auto mb-3" />
-        <p className="text-zinc-300 font-medium">Drag & drop photos here, or click to select</p>
-        <p className="text-xs text-zinc-500 mt-1">Max 10 files. JPEG/PNG/WebP only. Max 5MB per file.</p>
+        <ImagePlus className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+        <p className="text-muted-foreground font-medium">Drag & drop photos here, or click to select</p>
+        <p className="text-xs text-muted-foreground mt-1">Max 10 files. JPEG/PNG/WebP only. Max 5MB per file.</p>
         {uploading && (
           <div className="mt-4 flex items-center justify-center text-indigo-400 text-sm">
             <Loader2 className="h-4 w-4 animate-spin mr-2" /> Uploading...
@@ -157,7 +157,7 @@ export function MediaUploader({ listingId, media, onMediaChange }: MediaUploader
       )}
 
       {media.length > 1 && (
-        <p className="text-xs text-zinc-500">Drag photos to reorder. The starred photo is the cover image.</p>
+        <p className="text-xs text-muted-foreground">Drag photos to reorder. The starred photo is the cover image.</p>
       )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -169,7 +169,7 @@ export function MediaUploader({ listingId, media, onMediaChange }: MediaUploader
             onDragOver={(e) => e.preventDefault()}
             onDrop={() => handleDrop(index)}
             onDragEnd={() => setDragIndex(null)}
-            className={`relative group rounded-lg overflow-hidden border-2 cursor-grab active:cursor-grabbing ${m.is_primary ? 'border-indigo-500' : 'border-zinc-800'
+            className={`relative group rounded-lg overflow-hidden border-2 cursor-grab active:cursor-grabbing ${m.is_primary ? 'border-indigo-500' : 'border-border'
               } ${dragIndex === index ? 'opacity-50' : ''}`}
           >
             <img
@@ -178,13 +178,13 @@ export function MediaUploader({ listingId, media, onMediaChange }: MediaUploader
               className="w-full h-32 object-cover"
             />
 
-            <div className="absolute top-2 left-2 h-5 w-5 rounded bg-zinc-950/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <GripVertical className="h-3.5 w-3.5 text-zinc-300" />
+            <div className="absolute top-2 left-2 h-5 w-5 rounded bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+              <GripVertical className="h-3.5 w-3.5 text-muted-foreground" />
             </div>
 
             {/* Status overlays */}
             {m.watermark_status === 'pending' && (
-              <div className="absolute inset-0 bg-zinc-950/60 flex items-center justify-center text-xs font-medium text-amber-400">
+              <div className="absolute inset-0 bg-black/60 flex items-center justify-center text-xs font-medium text-amber-400">
                 Watermarking...
               </div>
             )}
@@ -197,8 +197,8 @@ export function MediaUploader({ listingId, media, onMediaChange }: MediaUploader
             {/* Actions overlay */}
             <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               {!m.is_primary && (
-                <Button variant="secondary" size="icon" className="h-6 w-6 bg-zinc-900/80 hover:bg-zinc-800" onClick={() => handleSetPrimary(m.id)} disabled={isPending}>
-                  <Star className="h-3 w-3 text-zinc-300" />
+                <Button variant="secondary" size="icon" className="h-6 w-6 bg-card/80 hover:bg-muted" onClick={() => handleSetPrimary(m.id)} disabled={isPending}>
+                  <Star className="h-3 w-3 text-muted-foreground" />
                 </Button>
               )}
               <Button variant="destructive" size="icon" className="h-6 w-6 bg-red-500/80 hover:bg-red-600" onClick={() => handleDelete(m.id)} disabled={isPending}>

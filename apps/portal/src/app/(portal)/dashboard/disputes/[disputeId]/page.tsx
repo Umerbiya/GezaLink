@@ -11,7 +11,7 @@ export default async function DisputeDetailPage({ params }: { params: { disputeI
   if (error) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-zinc-500">Failed to load dispute detail: {error as any}</p>
+        <p className="text-muted-foreground">Failed to load dispute detail: {error as any}</p>
       </div>
     );
   }

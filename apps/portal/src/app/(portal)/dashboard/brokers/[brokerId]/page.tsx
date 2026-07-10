@@ -33,7 +33,7 @@ export default async function BrokerDetailPage({ params }: PageProps) {
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <div className="mb-6">
         <Link href="/dashboard/brokers">
-          <Button variant="ghost" className="text-zinc-400 hover:text-zinc-200 pl-0">
+          <Button variant="ghost" className="text-muted-foreground hover:text-foreground pl-0">
             <ChevronLeft className="h-4 w-4 mr-1" /> Back to Brokers
           </Button>
         </Link>

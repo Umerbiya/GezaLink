@@ -28,7 +28,7 @@ import {
 
 const ListingMapPicker = dynamic(() => import('./ListingMapPicker'), {
   ssr: false,
-  loading: () => <div className="h-72 bg-zinc-950 rounded-lg animate-pulse" />,
+  loading: () => <div className="h-72 bg-background rounded-lg animate-pulse" />,
 });
 
 // ---------------------------------------------------------------------------
@@ -40,6 +40,12 @@ interface Broker { id: string; profile: { full_name: string } }
 
 const PROPERTY_TYPES = ['house', 'apartment', 'condo', 'commercial', 'land'];
 const PURPOSES = ['rent', 'sale'];
+// value = enum identifier stored in the DB; label = the public-facing wording.
+const PROPERTY_STATUSES = [
+  { value: 'under_construction', label: 'Under Construction' },
+  { value: 'complete', label: 'Complete' },
+  { value: 'fully_furnished', label: 'Fully Furnished' },
+];
 const LISTING_SOURCES = [
   { value: 'subcity_admin_sourced', label: 'SubCity Admin Sourced' },
   { value: 'standard_broker_sourced', label: 'Standard Broker Sourced' },
@@ -55,9 +61,9 @@ const NUMERIC_INT_FIELDS = ['bedrooms', 'bathrooms', 'floor_count'] as const;
 
 // Shared field styles — taller, full-width inputs for a professional form.
 const inputCls =
-  'h-11 w-full bg-zinc-950 border-zinc-800 text-zinc-100 focus-visible:ring-indigo-500';
-const triggerCls = 'h-11 w-full bg-zinc-950 border-zinc-800 text-zinc-100';
-const labelCls = 'text-xs font-medium text-zinc-400';
+  'h-11 w-full bg-background border-border text-foreground focus-visible:ring-indigo-500';
+const triggerCls = 'h-11 w-full bg-background border-border text-foreground';
+const labelCls = 'text-xs font-medium text-muted-foreground';
 
 // ---------------------------------------------------------------------------
 // Payload building — coerce controlled string state into the API contract.
@@ -93,16 +99,16 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="w-full bg-zinc-900 border-zinc-800 shadow-none">
+    <Card className="w-full bg-card border-border shadow-none">
       <CardHeader className="pb-4">
-        <CardTitle className="text-base text-zinc-100 flex items-center gap-2">
+        <CardTitle className="text-base text-foreground flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 border border-indigo-500/20">
             <Icon className="h-4 w-4 text-indigo-400" />
           </span>
           {title}
         </CardTitle>
         {description && (
-          <CardDescription className="text-zinc-500 text-xs pl-10">{description}</CardDescription>
+          <CardDescription className="text-muted-foreground text-xs pl-10">{description}</CardDescription>
         )}
       </CardHeader>
       <CardContent>{children}</CardContent>
@@ -119,7 +125,7 @@ function Field({ label, hint, error, className = '', children }: {
       {children}
       {error
         ? <p className="text-xs text-red-400">{error}</p>
-        : hint && <p className="text-xs text-zinc-600">{hint}</p>}
+        : hint && <p className="text-xs text-muted-foreground/70">{hint}</p>}
     </div>
   );
 }
@@ -159,8 +165,8 @@ function CoreDetails({ form, set, subCities, actorRole, errors }: {
         <Field label="Purpose *" error={errors.purpose}>
           <Select value={form.purpose ?? ''} onValueChange={(v: string | null) => v && set('purpose', v)}>
             <SelectTrigger className={triggerCls}><SelectValue placeholder="Select..." /></SelectTrigger>
-            <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
-              {PURPOSES.map(p => <SelectItem key={p} value={p} className="focus:bg-zinc-800 capitalize">{p}</SelectItem>)}
+            <SelectContent className="bg-card border-border text-foreground">
+              {PURPOSES.map(p => <SelectItem key={p} value={p} className="focus:bg-muted capitalize">{p}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -168,8 +174,8 @@ function CoreDetails({ form, set, subCities, actorRole, errors }: {
         <Field label="Property Type *" error={errors.property_type}>
           <Select value={form.property_type ?? ''} onValueChange={(v: string | null) => v && set('property_type', v)}>
             <SelectTrigger className={triggerCls}><SelectValue placeholder="Select..." /></SelectTrigger>
-            <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
-              {PROPERTY_TYPES.map(t => <SelectItem key={t} value={t} className="focus:bg-zinc-800 capitalize">{t}</SelectItem>)}
+            <SelectContent className="bg-card border-border text-foreground">
+              {PROPERTY_TYPES.map(t => <SelectItem key={t} value={t} className="focus:bg-muted capitalize">{t}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -187,9 +193,9 @@ function CoreDetails({ form, set, subCities, actorRole, errors }: {
             <SelectTrigger className={triggerCls}>
               <SelectValue placeholder="Select sub-city..." />
             </SelectTrigger>
-            <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+            <SelectContent className="bg-card border-border text-foreground">
               {subCities.map(sc => (
-                <SelectItem key={sc.id} value={sc.id} className="focus:bg-zinc-800">
+                <SelectItem key={sc.id} value={sc.id} className="focus:bg-muted">
                   {sc.city.name} → {sc.name}
                 </SelectItem>
               ))}
@@ -207,10 +213,10 @@ function PropertyInfo({ form, set, toggle }: {
   toggle: (k: keyof CreateListingInput) => void;
 }) {
   const CheckBox = ({ label, field }: { label: string; field: keyof CreateListingInput }) => (
-    <label className="flex items-center gap-2.5 cursor-pointer group rounded-lg border border-zinc-800 bg-zinc-950/50 px-3 py-2.5 hover:border-zinc-700 transition-colors">
+    <label className="flex items-center gap-2.5 cursor-pointer group rounded-lg border border-border bg-muted/20 px-3 py-2.5 hover:border-border transition-colors">
       <input type="checkbox" checked={!!form[field]} onChange={() => toggle(field)}
-        className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 checked:bg-indigo-500 checked:border-indigo-500 accent-indigo-500" />
-      <span className="text-sm text-zinc-400 group-hover:text-zinc-200 transition-colors">{label}</span>
+        className="h-4 w-4 rounded border-border bg-card checked:bg-indigo-500 checked:border-indigo-500 accent-indigo-500" />
+      <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors">{label}</span>
     </label>
   );
 
@@ -239,10 +245,33 @@ function PropertyInfo({ form, set, toggle }: {
         </Field>
       </div>
 
-      <Separator className="bg-zinc-800" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Property Status" hint="Construction / readiness state shown on the listing card.">
+          <Select
+            value={(form.property_status as string) ?? ''}
+            onValueChange={(v: string | null) => v && set('property_status' as any, v)}
+          >
+            <SelectTrigger className={triggerCls}><SelectValue placeholder="Select status..." /></SelectTrigger>
+            <SelectContent className="bg-card border-border text-foreground">
+              {PROPERTY_STATUSES.map(s => (
+                <SelectItem key={s.value} value={s.value} className="focus:bg-muted">{s.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Pricing" hint="Let seekers know the asking price is open to offers.">
+          <label className="flex h-11 items-center gap-2.5 cursor-pointer group rounded-lg border border-border bg-muted/20 px-3 hover:border-border transition-colors">
+            <input type="checkbox" checked={!!form.is_negotiable} onChange={() => toggle('is_negotiable' as any)}
+              className="h-4 w-4 rounded border-border bg-card checked:bg-indigo-500 checked:border-indigo-500 accent-indigo-500" />
+            <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors">Price is negotiable</span>
+          </label>
+        </Field>
+      </div>
+
+      <Separator className="bg-muted" />
 
       <div>
-        <p className="text-xs font-medium text-zinc-400 mb-3">Amenities & Features</p>
+        <p className="text-xs font-medium text-muted-foreground mb-3">Amenities & Features</p>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
           <CheckBox label="Furnished" field="is_furnished" />
           <CheckBox label="Parking" field="has_parking" />
@@ -273,7 +302,7 @@ function LocationSection({ form, set }: {
             placeholder="e.g. 38.7636" inputMode="decimal" className={inputCls} />
         </Field>
       </div>
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-muted-foreground">
         Enter coordinates manually or click on the interactive map below. OpenStreetMap tiles — no billing.
       </p>
       <ListingMapPicker
@@ -301,8 +330,8 @@ function Attribution({ form, set, brokers, actorRole, errors }: {
         <Field label="Listing Source *" error={errors.listing_source} hint="This cannot be changed after the listing is created.">
           <Select value={form.listing_source ?? ''} onValueChange={(v: string | null) => v && set('listing_source', v)}>
             <SelectTrigger className={triggerCls}><SelectValue placeholder="Select source..." /></SelectTrigger>
-            <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
-              {LISTING_SOURCES.map(s => <SelectItem key={s.value} value={s.value} className="focus:bg-zinc-800">{s.label}</SelectItem>)}
+            <SelectContent className="bg-card border-border text-foreground">
+              {LISTING_SOURCES.map(s => <SelectItem key={s.value} value={s.value} className="focus:bg-muted">{s.label}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -311,8 +340,8 @@ function Attribution({ form, set, brokers, actorRole, errors }: {
           <Field label="Assign Broker">
             <Select value={form.local_broker_id ?? ''} onValueChange={(v: string | null) => v && set('local_broker_id', v)}>
               <SelectTrigger className={triggerCls}><SelectValue placeholder="Select broker..." /></SelectTrigger>
-              <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
-                {brokers.map(b => <SelectItem key={b.id} value={b.id} className="focus:bg-zinc-800">{b.profile.full_name}</SelectItem>)}
+              <SelectContent className="bg-card border-border text-foreground">
+                {brokers.map(b => <SelectItem key={b.id} value={b.id} className="focus:bg-muted">{b.profile.full_name}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -331,7 +360,7 @@ function PhotosSection({ listingId, media, setMedia, onSaveDraft, saving }: {
 }) {
   if (!listingId) {
     return (
-      <div className="p-6 border border-dashed border-zinc-800 rounded-lg bg-zinc-950/50 text-center space-y-3">
+      <div className="p-6 border border-dashed border-border rounded-lg bg-muted/20 text-center space-y-3">
         <p className="text-sm text-amber-400">Save this listing as a draft first to enable photo uploads.</p>
         <Button onClick={onSaveDraft} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700 text-white">
           {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
@@ -470,18 +499,18 @@ export function ListingForm({
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
             {mode === 'create' ? 'Create New Listing' : 'Edit Listing'}
           </h1>
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-muted-foreground">
             {mode === 'create'
               ? 'Fill in all the details below, then submit for review.'
               : 'Update listing details and save.'}
           </p>
         </div>
         {savedId && (
-          <span className="shrink-0 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1 text-xs font-medium text-zinc-400">
-            Draft ID: <span className="font-mono text-zinc-300">{savedId.slice(0, 8)}…</span>
+          <span className="shrink-0 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
+            Draft ID: <span className="font-mono text-muted-foreground">{savedId.slice(0, 8)}…</span>
             {saved && <span className="ml-2 text-emerald-400">✓ Saved</span>}
           </span>
         )}
@@ -515,9 +544,9 @@ export function ListingForm({
       </Section>
 
       {/* Sticky action bar */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-zinc-800 bg-zinc-950/90 backdrop-blur supports-backdrop-filter:bg-zinc-950/70">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/70">
         <div className="flex w-full items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2 text-xs text-zinc-500">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
             {saved ? (
               <span className="flex items-center gap-1.5 text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" /> Draft saved
@@ -528,7 +557,7 @@ export function ListingForm({
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={handleSaveDraft} disabled={saving}
-              className="border-zinc-700 text-zinc-300 hover:bg-zinc-800">
+              className="border-border text-muted-foreground hover:bg-muted">
               {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
               {saving ? 'Saving…' : 'Save Draft'}
             </Button>
@@ -543,17 +572,17 @@ export function ListingForm({
 
       {/* Compliance block modal */}
       <Dialog open={complianceBlock} onOpenChange={setComplianceBlock}>
-        <DialogContent className="bg-zinc-950 border-zinc-800 text-zinc-100">
+        <DialogContent className="bg-background border-border text-foreground">
           <DialogHeader>
             <DialogTitle className="text-amber-400 flex items-center gap-2">
               <AlertTriangle className="h-5 w-5" /> Compliance Flag Active
             </DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogDescription className="text-muted-foreground">
               The assigned broker has an active compliance flag. This listing cannot be submitted for review until the flag is resolved by a City Admin or Super Admin.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button onClick={() => setComplianceBlock(false)} className="bg-zinc-800 text-zinc-200 hover:bg-zinc-700">
+            <Button onClick={() => setComplianceBlock(false)} className="bg-muted text-foreground hover:bg-muted-foreground/20">
               Understood
             </Button>
           </DialogFooter>

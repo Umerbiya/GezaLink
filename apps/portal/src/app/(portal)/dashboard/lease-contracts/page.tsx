@@ -10,7 +10,7 @@ export default async function LeaseContractsPage({ searchParams }: { searchParam
   if (error || !leases) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-zinc-500">Failed to load leases: {error as any}</p>
+        <p className="text-muted-foreground">Failed to load leases: {error as any}</p>
       </div>
     );
   }

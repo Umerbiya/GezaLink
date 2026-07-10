@@ -70,40 +70,40 @@ function MarkPaidDialog({
   };
 
   return (
-    <DialogContent className="bg-zinc-900 border-zinc-800 text-zinc-100 max-w-sm">
+    <DialogContent className="bg-card border-border text-foreground max-w-sm">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           <Banknote className="h-5 w-5 text-emerald-400" />
           Mark Payout as Paid
         </DialogTitle>
-        <DialogDescription className="text-zinc-400">
+        <DialogDescription className="text-muted-foreground">
           Confirm that you have wired funds to this payee.
         </DialogDescription>
       </DialogHeader>
 
       <div className="space-y-4 py-2">
-        <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 space-y-1.5">
+        <div className="rounded-lg border border-border bg-black/60 p-3 space-y-1.5">
           <div className="flex justify-between text-sm">
-            <span className="text-zinc-400">Payee</span>
-            <span className="text-zinc-200">{payout.payee.full_name}</span>
+            <span className="text-muted-foreground">Payee</span>
+            <span className="text-foreground">{payout.payee.full_name}</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-zinc-400">Role</span>
-            <span className="text-zinc-300">{PAYOUT_TYPE_LABEL[payout.payout_type] ?? payout.payout_type}</span>
+            <span className="text-muted-foreground">Role</span>
+            <span className="text-muted-foreground">{PAYOUT_TYPE_LABEL[payout.payout_type] ?? payout.payout_type}</span>
           </div>
-          <div className="flex justify-between text-sm border-t border-zinc-800/60 pt-1.5 mt-1.5">
-            <span className="text-zinc-400">Amount</span>
+          <div className="flex justify-between text-sm border-t border-border/60 pt-1.5 mt-1.5">
+            <span className="text-muted-foreground">Amount</span>
             <span className="font-mono font-bold text-emerald-400">ETB {formatETB(payout.amount)}</span>
           </div>
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-zinc-300">Outbound Bank Reference ID</label>
+          <label className="text-sm font-medium text-muted-foreground">Outbound Bank Reference ID</label>
           <Input
             value={bankRef}
             onChange={(e) => setBankRef(e.target.value)}
             placeholder="e.g. FT0987654321"
-            className="bg-zinc-950 border-zinc-800 text-zinc-100 font-mono"
+            className="bg-background border-border text-foreground font-mono"
             autoFocus
           />
         </div>
@@ -124,7 +124,7 @@ function MarkPaidDialog({
       </div>
 
       <DialogFooter>
-        <Button variant="ghost" onClick={onClose} disabled={isPending} className="text-zinc-400 hover:text-white">
+        <Button variant="ghost" onClick={onClose} disabled={isPending} className="text-muted-foreground hover:text-foreground">
           Cancel
         </Button>
         <Button
@@ -145,34 +145,34 @@ export function AwaitingPayoutsPanel({ payouts }: { payouts: ApprovedPayout[] })
 
   if (payouts.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center border border-zinc-800 rounded-xl bg-zinc-900/40 mt-6">
+      <div className="flex flex-col items-center justify-center py-20 text-center border border-border rounded-xl bg-card/40 mt-6">
         <CheckCircle className="h-12 w-12 text-emerald-500/40 mb-4" />
-        <p className="text-lg font-medium text-zinc-300">No pending payouts</p>
-        <p className="text-sm text-zinc-500 mt-1">All approved commission payouts have been settled.</p>
+        <p className="text-lg font-medium text-muted-foreground">No pending payouts</p>
+        <p className="text-sm text-muted-foreground mt-1">All approved commission payouts have been settled.</p>
       </div>
     );
   }
 
   return (
     <>
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none mt-6">
-        <CardHeader className="border-b border-zinc-800">
-          <CardTitle className="text-zinc-100 flex items-center gap-2">
+      <Card className="bg-card border-border shadow-none mt-6">
+        <CardHeader className="border-b border-border">
+          <CardTitle className="text-foreground flex items-center gap-2">
             <CreditCard className="h-5 w-5 text-emerald-400" />
             Awaiting Payout
           </CardTitle>
-          <CardDescription className="text-zinc-400">
+          <CardDescription className="text-muted-foreground">
             These payouts have been approved. Wire the funds to the respective payees and mark them as paid.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
-                <TableHead className="text-zinc-400 pl-6">Payee</TableHead>
-                <TableHead className="text-zinc-400">Role</TableHead>
-                <TableHead className="text-zinc-400">Amount</TableHead>
-                <TableHead className="text-zinc-400 text-right pr-6">Action</TableHead>
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead className="text-muted-foreground pl-6">Payee</TableHead>
+                <TableHead className="text-muted-foreground">Role</TableHead>
+                <TableHead className="text-muted-foreground">Amount</TableHead>
+                <TableHead className="text-muted-foreground text-right pr-6">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -183,26 +183,26 @@ export function AwaitingPayoutsPanel({ payouts }: { payouts: ApprovedPayout[] })
                 if (payout.status !== 'approved') return null;
 
                 return (
-                  <TableRow key={payout.id} className="border-zinc-800 hover:bg-zinc-800/40">
+                  <TableRow key={payout.id} className="border-border hover:bg-muted/40">
                     <TableCell className="pl-6">
                       <div className="flex items-center gap-2">
-                        <User className="h-4 w-4 text-zinc-500" />
-                        <span className="text-sm font-medium text-zinc-200">{payout.payee.full_name}</span>
+                        <User className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm font-medium text-foreground">{payout.payee.full_name}</span>
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-xs border-zinc-700 text-zinc-300">
+                      <Badge variant="outline" className="text-xs border-border text-muted-foreground">
                         {PAYOUT_TYPE_LABEL[payout.payout_type] ?? payout.payout_type}
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <span className="font-mono text-sm text-zinc-100 font-medium">
+                      <span className="font-mono text-sm text-foreground font-medium">
                         ETB {formatETB(payout.amount)}
                       </span>
                     </TableCell>
                     <TableCell className="text-right pr-6">
                       {isRetained ? (
-                        <span className="text-xs text-zinc-500 italic">Retained by platform</span>
+                        <span className="text-xs text-muted-foreground italic">Retained by platform</span>
                       ) : (
                         <Button
                           size="sm"

@@ -21,17 +21,17 @@ export default async function ListingApprovalsPage() {
       {/* Page header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100 flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
             <ClipboardCheck className="h-6 w-6 text-indigo-400" />
             Listing Approval Queue
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             Review and approve or reject listings submitted for verification in your subcity.
           </p>
         </div>
         <div className="text-right shrink-0">
           <div className="text-2xl font-bold text-indigo-400">{pendingListings.length}</div>
-          <div className="text-xs text-zinc-500">
+          <div className="text-xs text-muted-foreground">
             {pendingListings.length === 1 ? 'listing awaiting approval' : 'listings awaiting approval'}
           </div>
         </div>

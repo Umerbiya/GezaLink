@@ -150,17 +150,17 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100 flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
             <Bell className="h-6 w-6 text-indigo-500" />
             Notification Log
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             Outbound message history — SMS, Telegram, WhatsApp &amp; in-app.
           </p>
         </div>
         <button
           onClick={handleExport}
-          className="inline-flex items-center gap-2 rounded-md text-sm font-medium h-10 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 transition-colors"
+          className="inline-flex items-center gap-2 rounded-md text-sm font-medium h-10 px-4 bg-muted hover:bg-muted-foreground/20 text-foreground transition-colors"
         >
           <Download className="h-4 w-4" />
           Export CSV
@@ -170,13 +170,13 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
       {/* Stats strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: 'Total', value: stats.total, color: 'text-zinc-300', bg: 'bg-zinc-900' },
+          { label: 'Total', value: stats.total, color: 'text-muted-foreground', bg: 'bg-card' },
           { label: 'Delivered', value: stats.sent, color: 'text-emerald-400', bg: 'bg-emerald-500/5 border border-emerald-500/10' },
           { label: 'Failed', value: stats.failed, color: 'text-red-400', bg: 'bg-red-500/5 border border-red-500/10' },
           { label: 'Queued', value: stats.queued, color: 'text-amber-400', bg: 'bg-amber-500/5 border border-amber-500/10' },
         ].map((s) => (
           <div key={s.label} className={cn('rounded-lg px-4 py-3', s.bg)}>
-            <p className="text-xs text-zinc-500 mb-1">{s.label}</p>
+            <p className="text-xs text-muted-foreground mb-1">{s.label}</p>
             <p className={cn('text-2xl font-bold', s.color)}>{s.value}</p>
           </div>
         ))}
@@ -184,7 +184,7 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
-        <Filter className="h-4 w-4 text-zinc-500 flex-shrink-0" />
+        <Filter className="h-4 w-4 text-muted-foreground flex-shrink-0" />
         {/* Status filter */}
         <div className="flex flex-wrap gap-1.5">
           {ALL_STATUSES.map((s) => (
@@ -196,7 +196,7 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
                 'text-xs px-3 py-1.5 rounded-full border transition-colors',
                 statusFilter === s
                   ? 'bg-indigo-500 border-indigo-500 text-white'
-                  : 'border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200',
+                  : 'border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground',
               )}
             >
               {s === '__all__' ? 'All Status' : s.charAt(0).toUpperCase() + s.slice(1)}
@@ -204,7 +204,7 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
           ))}
         </div>
 
-        <span className="text-zinc-700">|</span>
+        <span className="text-muted-foreground/50">|</span>
 
         {/* Channel filter */}
         <div className="flex flex-wrap gap-1.5">
@@ -217,7 +217,7 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
                 'text-xs px-3 py-1.5 rounded-full border transition-colors',
                 channelFilter === c
                   ? 'bg-indigo-500 border-indigo-500 text-white'
-                  : 'border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200',
+                  : 'border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground',
               )}
             >
               {c === '__all__' ? 'All Channels' : c.replace('_', ' ').toUpperCase()}
@@ -227,26 +227,26 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
       </div>
 
       {/* Table */}
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardContent className="p-0 overflow-x-auto">
           <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
-                <TableHead className="text-zinc-400 pl-6">Created</TableHead>
-                <TableHead className="text-zinc-400">Channel</TableHead>
-                <TableHead className="text-zinc-400">Template</TableHead>
-                <TableHead className="text-zinc-400">Recipient</TableHead>
-                <TableHead className="text-zinc-400">Status</TableHead>
-                <TableHead className="text-zinc-400">Sent At</TableHead>
-                <TableHead className="text-zinc-400">Failure</TableHead>
-                <TableHead className="text-zinc-400 text-right pr-6">Action</TableHead>
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead className="text-muted-foreground pl-6">Created</TableHead>
+                <TableHead className="text-muted-foreground">Channel</TableHead>
+                <TableHead className="text-muted-foreground">Template</TableHead>
+                <TableHead className="text-muted-foreground">Recipient</TableHead>
+                <TableHead className="text-muted-foreground">Status</TableHead>
+                <TableHead className="text-muted-foreground">Sent At</TableHead>
+                <TableHead className="text-muted-foreground">Failure</TableHead>
+                <TableHead className="text-muted-foreground text-right pr-6">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.length === 0 ? (
-                <TableRow className="border-zinc-800">
-                  <TableCell colSpan={8} className="text-center py-16 text-zinc-500">
-                    <Bell className="h-8 w-8 mx-auto mb-3 text-zinc-700" />
+                <TableRow className="border-border">
+                  <TableCell colSpan={8} className="text-center py-16 text-muted-foreground">
+                    <Bell className="h-8 w-8 mx-auto mb-3 text-muted-foreground/50" />
                     No notification logs match the current filters.
                   </TableCell>
                 </TableRow>
@@ -260,11 +260,11 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
                   return (
                     <TableRow
                       key={log.id}
-                      className="border-zinc-800 hover:bg-zinc-800/30 group"
+                      className="border-border hover:bg-muted/30 group"
                     >
                       {/* Created */}
                       <TableCell className="pl-6 whitespace-nowrap">
-                        <span className="text-xs text-zinc-400 font-mono">
+                        <span className="text-xs text-muted-foreground font-mono">
                           {formatTime(log.created_at)}
                         </span>
                       </TableCell>
@@ -275,7 +275,7 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
                           variant="outline"
                           className={cn(
                             'text-[10px] font-semibold uppercase tracking-wide border',
-                            CHANNEL_BADGE[log.channel] ?? 'bg-zinc-800 text-zinc-400',
+                            CHANNEL_BADGE[log.channel] ?? 'bg-muted text-muted-foreground',
                           )}
                         >
                           {log.channel.replace('_', ' ')}
@@ -284,14 +284,14 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
 
                       {/* Template */}
                       <TableCell>
-                        <span className="text-xs font-mono text-zinc-300">
+                        <span className="text-xs font-mono text-muted-foreground">
                           {log.template}
                         </span>
                       </TableCell>
 
                       {/* Recipient */}
                       <TableCell>
-                        <span className="text-xs text-zinc-400 font-mono">
+                        <span className="text-xs text-muted-foreground font-mono">
                           {log.recipient}
                         </span>
                       </TableCell>
@@ -315,7 +315,7 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
 
                       {/* Sent At */}
                       <TableCell className="whitespace-nowrap">
-                        <span className="text-xs text-zinc-500">
+                        <span className="text-xs text-muted-foreground">
                           {formatTime(log.sent_at)}
                         </span>
                       </TableCell>
@@ -330,7 +330,7 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
                             {log.failure_reason}
                           </span>
                         ) : (
-                          <span className="text-xs text-zinc-700">—</span>
+                          <span className="text-xs text-muted-foreground/50">—</span>
                         )}
                       </TableCell>
 
@@ -356,7 +356,7 @@ export function NotificationLogTable({ logs: initialLogs }: { logs: Notification
                             Retry
                           </button>
                         ) : (
-                          <span className="text-zinc-700 text-xs">—</span>
+                          <span className="text-muted-foreground/50 text-xs">—</span>
                         )}
                       </TableCell>
                     </TableRow>

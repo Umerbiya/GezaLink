@@ -15,12 +15,12 @@ export default async function ProfileSettingsPage() {
     return (
       <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-4xl">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Profile Settings</h1>
-          <p className="text-sm text-zinc-400">Manage your operational identity and preferences.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Profile Settings</h1>
+          <p className="text-sm text-muted-foreground">Manage your operational identity and preferences.</p>
         </div>
-        <div className="p-8 border border-zinc-800 bg-zinc-900 rounded-xl text-center">
-          <p className="text-zinc-400">
-            You are logged in as <strong className="text-zinc-200 capitalize">{actor.role.replace(/_/g, ' ')}</strong>.
+        <div className="p-8 border border-border bg-card rounded-xl text-center">
+          <p className="text-muted-foreground">
+            You are logged in as <strong className="text-foreground capitalize">{actor.role.replace(/_/g, ' ')}</strong>.
             <br />
             Operational identity settings are available for SubCity Admins only.
           </p>
@@ -34,8 +34,8 @@ export default async function ProfileSettingsPage() {
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-3xl">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Profile Settings</h1>
-        <p className="text-sm text-zinc-400">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Profile Settings</h1>
+        <p className="text-sm text-muted-foreground">
           Manage your routing phone number and payout bank details for{' '}
           {subProfile?.assigned_sub_city?.name ?? 'your sub-city'}.
         </p>

@@ -10,7 +10,7 @@ export default async function DisputesPage({ searchParams }: { searchParams: { s
   if (error || !disputes) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-zinc-500">Failed to load disputes: {error as any}</p>
+        <p className="text-muted-foreground">Failed to load disputes: {error as any}</p>
       </div>
     );
   }

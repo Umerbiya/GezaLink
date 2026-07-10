@@ -34,19 +34,19 @@ export default async function ListingMediaPage({ params }: PageProps) {
     <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <div className="flex items-center gap-4">
         <Link href={`/dashboard/listings/${listingId}/edit`}>
-          <Button variant="ghost" size="icon" className="text-zinc-400 hover:text-white">
+          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Manage Media</h1>
-          <p className="text-sm text-zinc-400">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Manage Media</h1>
+          <p className="text-sm text-muted-foreground">
             {listing.title} ({listing.status})
           </p>
         </div>
       </div>
 
-      <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-6">
+      <div className="bg-card border border-border rounded-lg p-6">
         <MediaManager listingId={listingId} initialMedia={media as any} />
       </div>
     </div>

@@ -24,7 +24,7 @@ const STATUS_COLORS: Record<string, string> = {
   unlocked: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
   contacted: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
   converted: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
-  archived: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+  archived: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
 };
 
 function formatTimeRemaining(dueAt: string) {
@@ -101,14 +101,14 @@ export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: any
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Leads</h1>
-          <p className="text-sm text-zinc-400">Manage incoming tenant leads and enforce SLA.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Leads</h1>
+          <p className="text-sm text-muted-foreground">Manage incoming tenant leads and enforce SLA.</p>
         </div>
         <Select value={statusFilter} onValueChange={updateFilter}>
-          <SelectTrigger className="w-48 bg-zinc-900 border-zinc-800 text-zinc-100">
+          <SelectTrigger className="w-48 bg-card border-border text-foreground">
             <SelectValue placeholder="Filter by status" />
           </SelectTrigger>
-          <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+          <SelectContent className="bg-card border-border text-foreground">
             <SelectItem value="__all__">All Leads</SelectItem>
             <SelectItem value="new">New</SelectItem>
             <SelectItem value="unlocked">Unlocked</SelectItem>
@@ -119,23 +119,23 @@ export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: any
         </Select>
       </div>
 
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
-                <TableHead className="text-zinc-400 pl-6">Prospect</TableHead>
-                <TableHead className="text-zinc-400">Listing</TableHead>
-                <TableHead className="text-zinc-400">Sub-City</TableHead>
-                <TableHead className="text-zinc-400">Status</TableHead>
-                <TableHead className="text-zinc-400">SLA Timer</TableHead>
-                <TableHead className="text-zinc-400 text-right pr-6">Action</TableHead>
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead className="text-muted-foreground pl-6">Prospect</TableHead>
+                <TableHead className="text-muted-foreground">Listing</TableHead>
+                <TableHead className="text-muted-foreground">Sub-City</TableHead>
+                <TableHead className="text-muted-foreground">Status</TableHead>
+                <TableHead className="text-muted-foreground">SLA Timer</TableHead>
+                <TableHead className="text-muted-foreground text-right pr-6">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {leads.length === 0 ? (
-                <TableRow className="border-zinc-800">
-                  <TableCell colSpan={6} className="text-center py-12 text-zinc-500">
+                <TableRow className="border-border">
+                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                     No leads found.
                   </TableCell>
                 </TableRow>
@@ -146,24 +146,24 @@ export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: any
                   const isCritical = diff > 0 && diff < 30 * 60 * 1000; // < 30 mins
 
                   return (
-                    <TableRow key={lead.id} className="border-zinc-800 hover:bg-zinc-800/40 group">
+                    <TableRow key={lead.id} className="border-border hover:bg-muted/40 group">
                       <TableCell className="pl-6">
                         <div className="flex items-center gap-2">
-                          <User className="h-4 w-4 text-zinc-500" />
-                          <span className="text-sm font-medium text-zinc-200">{lead.prospect_name}</span>
+                          <User className="h-4 w-4 text-muted-foreground" />
+                          <span className="text-sm font-medium text-foreground">{lead.prospect_name}</span>
                           {lead.allow_direct_call && (
                             <Badge variant="outline" className="bg-rose-500/10 text-rose-400 border-rose-500/20 text-[10px] px-1.5 py-0 uppercase">
                               Call Now
                             </Badge>
                           )}
                         </div>
-                        <p className="text-xs text-zinc-500 mt-1">{new Date(lead.created_at).toLocaleDateString()}</p>
+                        <p className="text-xs text-muted-foreground mt-1">{new Date(lead.created_at).toLocaleDateString()}</p>
                       </TableCell>
-                      <TableCell className="text-sm text-zinc-300">
+                      <TableCell className="text-sm text-muted-foreground">
                         {lead.listing.title}
-                        <p className="text-xs text-zinc-500 mt-0.5">{lead.listing.price} ETB</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{lead.listing.price} ETB</p>
                       </TableCell>
-                      <TableCell className="text-sm text-zinc-400">
+                      <TableCell className="text-sm text-muted-foreground">
                         <div className="flex items-center gap-1.5">
                           <MapPin className="h-3.5 w-3.5" />
                           {lead.listing.sub_city.name}
@@ -189,7 +189,7 @@ export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: any
                       </TableCell>
                       <TableCell className="text-right pr-6">
                         <Link href={`/dashboard/leads/${lead.id}`}>
-                          <Button variant="ghost" size="sm" className="text-zinc-400 hover:text-white hover:bg-zinc-800">
+                          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground hover:bg-muted">
                             View <ArrowRight className="h-4 w-4 ml-2" />
                           </Button>
                         </Link>

@@ -42,7 +42,7 @@ export default async function BrokersPage({ searchParams }: PageProps) {
   ]);
 
   if (error || !brokers) {
-    return <div className="p-6 text-red-400">Failed to load brokers: {error as any}</div>;
+    return <div className="p-6 text-red-400">Failed to load brokers: {typeof error === 'object' ? JSON.stringify(error) : error}</div>;
   }
 
   return (

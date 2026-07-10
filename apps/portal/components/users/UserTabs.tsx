@@ -1,0 +1,94 @@
+'use client';
+
+import React, { Suspense } from 'react';
+import Link from 'next/link';
+import { useSearchParams, usePathname } from 'next/navigation';
+import { Users, MapPin, Map, Building2, User } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+function UserTabsInner() {
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const currentGroup = pathname.includes('/tenants') ? 'tenants' : 'administrative';
+  const currentRole = searchParams.get('role');
+
+  const adminTabs = [
+    {
+      name: 'All Admin',
+      href: '/dashboard/users/administrative',
+      icon: Users,
+      isActive: currentGroup === 'administrative' && !currentRole,
+    },
+    {
+      name: 'City Admins',
+      href: '/dashboard/users/administrative?role=city_admin',
+      icon: Map,
+      isActive: currentGroup === 'administrative' && currentRole === 'city_admin',
+    },
+    {
+      name: 'SubCity Admins',
+      href: '/dashboard/users/administrative?role=subcity_admin',
+      icon: MapPin,
+      isActive: currentGroup === 'administrative' && currentRole === 'subcity_admin',
+    },
+  ];
+
+  const tenantTabs = [
+    {
+      name: 'All',
+      href: '/dashboard/users/tenants',
+      icon: Users,
+      isActive: currentGroup === 'tenants' && !currentRole,
+    },
+    {
+      name: 'Owner',
+      href: '/dashboard/users/tenants?role=direct_owner',
+      icon: Building2,
+      isActive: currentGroup === 'tenants' && currentRole === 'direct_owner',
+    },
+    {
+      name: 'Tenants',
+      href: '/dashboard/users/tenants?role=tenant',
+      icon: User,
+      isActive: currentGroup === 'tenants' && currentRole === 'tenant',
+    },
+  ];
+
+  const activeTabs = currentGroup === 'administrative' ? adminTabs : tenantTabs;
+
+  return (
+    <div className="w-full border-b border-border mb-6">
+      <div className="flex items-center gap-6 overflow-x-auto no-scrollbar">
+        {activeTabs.map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <Link
+              key={tab.name}
+              href={tab.href}
+              className={cn(
+                'flex items-center gap-2 pb-3 text-sm font-medium transition-colors relative whitespace-nowrap',
+                tab.isActive
+                  ? 'text-indigo-500'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {tab.name}
+              {tab.isActive && (
+                <div className="absolute -bottom-px left-0 right-0 h-0.5 bg-indigo-500 rounded-t-full" />
+              )}
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function UserTabs() {
+  return (
+    <Suspense fallback={<div className="h-[45px] w-full border-b border-border mb-6 animate-pulse bg-muted/20" />}>
+      <UserTabsInner />
+    </Suspense>
+  );
+}

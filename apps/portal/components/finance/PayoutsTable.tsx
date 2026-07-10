@@ -114,8 +114,8 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Payout Management</h1>
-          <p className="text-sm text-zinc-400">Review, approve, and settle commission disbursements.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Payout Management</h1>
+          <p className="text-sm text-muted-foreground">Review, approve, and settle commission disbursements.</p>
         </div>
         <div className="flex items-center gap-3">
           {selectedIds.size > 0 && (
@@ -125,10 +125,10 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
             </Button>
           )}
           <Select value={statusFilter} onValueChange={(val: any) => updateFilter(val)}>
-            <SelectTrigger className="w-48 bg-zinc-900 border-zinc-800 text-zinc-100">
+            <SelectTrigger className="w-48 bg-card border-border text-foreground">
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
-            <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+            <SelectContent className="bg-card border-border text-foreground">
               <SelectItem value="__all__">All Payouts</SelectItem>
               <SelectItem value="pending">Pending Approval</SelectItem>
               <SelectItem value="approved">Approved (Unpaid)</SelectItem>
@@ -139,31 +139,31 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
         </div>
       </div>
 
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
                 <TableHead className="w-12 pl-6">
                   <input type="checkbox"
                     checked={payouts.filter(p => p.status === 'pending' && p.payee_id !== myId).length > 0 && selectedIds.size === payouts.filter(p => p.status === 'pending' && p.payee_id !== myId).length}
                     onChange={toggleAll}
                     disabled={payouts.filter(p => p.status === 'pending' && p.payee_id !== myId).length === 0}
-                    className="border-zinc-700 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 bg-zinc-900"
+                    className="border-border w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 bg-card"
                   />
                 </TableHead>
-                <TableHead className="text-zinc-400">Payee</TableHead>
-                <TableHead className="text-zinc-400">Amount</TableHead>
-                <TableHead className="text-zinc-400">Transaction</TableHead>
-                <TableHead className="text-zinc-400">Status</TableHead>
-                <TableHead className="text-zinc-400">Bank Ref</TableHead>
-                <TableHead className="text-zinc-400 text-right pr-6">Action</TableHead>
+                <TableHead className="text-muted-foreground">Payee</TableHead>
+                <TableHead className="text-muted-foreground">Amount</TableHead>
+                <TableHead className="text-muted-foreground">Transaction</TableHead>
+                <TableHead className="text-muted-foreground">Status</TableHead>
+                <TableHead className="text-muted-foreground">Bank Ref</TableHead>
+                <TableHead className="text-muted-foreground text-right pr-6">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {payouts.length === 0 ? (
-                <TableRow className="border-zinc-800">
-                  <TableCell colSpan={7} className="text-center py-12 text-zinc-500">
+                <TableRow className="border-border">
+                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                     No payouts found.
                   </TableCell>
                 </TableRow>
@@ -173,21 +173,21 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
                   const canSettle = payout.status === 'approved';
 
                   return (
-                    <TableRow key={payout.id} className="border-zinc-800 hover:bg-zinc-800/40 group">
+                    <TableRow key={payout.id} className="border-border hover:bg-muted/40 group">
                       <TableCell className="pl-6">
                         <input type="checkbox"
                           checked={selectedIds.has(payout.id)}
                           onChange={() => toggleSelect(payout.id)}
                           disabled={!canApprove}
-                          className="border-zinc-700 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 bg-zinc-900 disabled:opacity-50"
+                          className="border-border w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 bg-card disabled:opacity-50"
                         />
                       </TableCell>
                       <TableCell>
-                        <div className="text-sm font-medium text-zinc-200">{payout.payee.full_name}</div>
-                        <div className="text-xs text-zinc-500 capitalize">{payout.payout_type.replace('_', ' ')}</div>
+                        <div className="text-sm font-medium text-foreground">{payout.payee.full_name}</div>
+                        <div className="text-xs text-muted-foreground capitalize">{payout.payout_type.replace('_', ' ')}</div>
                       </TableCell>
                       <TableCell>
-                        <span className="text-sm font-medium text-zinc-200">
+                        <span className="text-sm font-medium text-foreground">
                           {Number(payout.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB
                         </span>
                       </TableCell>
@@ -203,21 +203,21 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
                       </TableCell>
                       <TableCell>
                         {payout.bank_reference_id ? (
-                          <span className="text-xs text-zinc-400 font-mono flex items-center gap-1">
+                          <span className="text-xs text-muted-foreground font-mono flex items-center gap-1">
                             <Building className="h-3 w-3" /> {payout.bank_reference_id}
                           </span>
                         ) : (
-                          <span className="text-zinc-600 text-xs">—</span>
+                          <span className="text-muted-foreground/70 text-xs">—</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right pr-6">
                         <DropdownMenu>
-                          <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-zinc-800 text-zinc-400 focus:outline-none">
+                          <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted text-muted-foreground focus:outline-none">
                             <MoreHorizontal className="h-4 w-4" />
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="bg-zinc-950 border-zinc-800 text-zinc-100">
+                          <DropdownMenuContent align="end" className="bg-background border-border text-foreground">
                             <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                            <DropdownMenuSeparator className="bg-zinc-800" />
+                            <DropdownMenuSeparator className="bg-muted" />
 
                             {canApprove && (
                               <>
@@ -240,7 +240,7 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
                             )}
 
                             {payout.status === 'pending' && payout.payee_id === myId && (
-                              <DropdownMenuItem disabled className="text-zinc-500">
+                              <DropdownMenuItem disabled className="text-muted-foreground">
                                 Cannot approve own payout
                               </DropdownMenuItem>
                             )}
@@ -258,13 +258,13 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
 
       {/* Settle Payout Dialog */}
       <Dialog open={settleOpen} onOpenChange={setSettleOpen}>
-        <DialogContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+        <DialogContent className="bg-card border-border text-foreground">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Building className="h-5 w-5 text-emerald-400" /> Settle Payout
             </DialogTitle>
-            <DialogDescription className="text-zinc-400">
-              Record the manual bank transfer for this payout. A <strong className="text-zinc-200">payout_debit</strong> ledger entry will be created. <strong className="text-zinc-200">This is irreversible.</strong>
+            <DialogDescription className="text-muted-foreground">
+              Record the manual bank transfer for this payout. A <strong className="text-foreground">payout_debit</strong> ledger entry will be created. <strong className="text-foreground">This is irreversible.</strong>
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -273,18 +273,18 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
               <p className="text-sm text-amber-300">Only mark as settled after you have physically transferred the funds to the payee&#39;s bank account.</p>
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium text-zinc-300">Bank Reference ID / Tx Hash</label>
+              <label className="text-sm font-medium text-muted-foreground">Bank Reference ID / Tx Hash</label>
               <Input
                 value={bankRef}
                 onChange={(e) => setBankRef(e.target.value)}
                 placeholder="e.g. FT1234567890"
-                className="bg-zinc-950 border-zinc-800 text-zinc-100 font-mono"
+                className="bg-background border-border text-foreground font-mono"
                 autoFocus
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setSettleOpen(false)} className="text-zinc-400 hover:text-white">Cancel</Button>
+            <Button variant="ghost" onClick={() => setSettleOpen(false)} className="text-muted-foreground hover:text-foreground">Cancel</Button>
             <Button onClick={submitSettlement} disabled={isPending || !bankRef.trim()} className="bg-emerald-600 hover:bg-emerald-700 text-white">
               {isPending ? 'Processing…' : 'Confirm Settlement'}
             </Button>
@@ -294,29 +294,29 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
 
       {/* Reject Payout Dialog */}
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
-        <DialogContent className="bg-zinc-900 border-zinc-800 text-zinc-100">
+        <DialogContent className="bg-card border-border text-foreground">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-red-400">
               <XCircle className="h-5 w-5" /> Reject Payout
             </DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogDescription className="text-muted-foreground">
               A rejection reason is required and will be logged in the Audit Log. The payee will be notified.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium text-zinc-300">Rejection Reason <span className="text-red-400">*</span></label>
+              <label className="text-sm font-medium text-muted-foreground">Rejection Reason <span className="text-red-400">*</span></label>
               <Input
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
                 placeholder="e.g. Broker has active compliance flag"
-                className="bg-zinc-950 border-zinc-800 text-zinc-100"
+                className="bg-background border-border text-foreground"
                 autoFocus
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setRejectOpen(false)} className="text-zinc-400 hover:text-white">Cancel</Button>
+            <Button variant="ghost" onClick={() => setRejectOpen(false)} className="text-muted-foreground hover:text-foreground">Cancel</Button>
             <Button onClick={submitRejection} disabled={isPending || !rejectReason.trim()} className="bg-red-600 hover:bg-red-700 text-white">
               {isPending ? 'Processing…' : 'Reject Payout'}
             </Button>

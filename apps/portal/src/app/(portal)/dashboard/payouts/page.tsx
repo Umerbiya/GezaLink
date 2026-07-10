@@ -11,7 +11,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: { st
   if (error || !payouts || !actor) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-zinc-500">Failed to load payouts: {error as any}</p>
+        <p className="text-muted-foreground">Failed to load payouts: {error as any}</p>
       </div>
     );
   }

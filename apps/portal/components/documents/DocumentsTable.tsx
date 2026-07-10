@@ -26,14 +26,14 @@ export function DocumentsTable({ documents, targetId, targetType }: { documents:
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100 flex items-center gap-2">
-            <FileText className="h-6 w-6 text-zinc-400" /> Document Vault
+          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+            <FileText className="h-6 w-6 text-muted-foreground" /> Document Vault
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">Manage and audit attached legal records.</p>
+          <p className="text-sm text-muted-foreground mt-1">Manage and audit attached legal records.</p>
         </div>
         <div className="flex items-center gap-3">
           <Link href={`/dashboard/${targetType === 'listing' ? 'listings' : 'lease-contracts'}/${targetId}`}>
-            <Button variant="ghost" className="text-zinc-400 hover:text-white">
+            <Button variant="ghost" className="text-muted-foreground hover:text-foreground">
               Back to {targetType === 'listing' ? 'Listing' : 'Lease'}
             </Button>
           </Link>
@@ -43,23 +43,23 @@ export function DocumentsTable({ documents, targetId, targetType }: { documents:
         </div>
       </div>
 
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
-                <TableHead className="text-zinc-400 pl-6">Type</TableHead>
-                <TableHead className="text-zinc-400">Uploaded By</TableHead>
-                <TableHead className="text-zinc-400">Signature Date</TableHead>
-                <TableHead className="text-zinc-400">Expiration</TableHead>
-                <TableHead className="text-zinc-400">SHA-256 Hash</TableHead>
-                <TableHead className="text-zinc-400 text-right pr-6">Actions</TableHead>
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead className="text-muted-foreground pl-6">Type</TableHead>
+                <TableHead className="text-muted-foreground">Uploaded By</TableHead>
+                <TableHead className="text-muted-foreground">Signature Date</TableHead>
+                <TableHead className="text-muted-foreground">Expiration</TableHead>
+                <TableHead className="text-muted-foreground">SHA-256 Hash</TableHead>
+                <TableHead className="text-muted-foreground text-right pr-6">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {documents.length === 0 ? (
-                <TableRow className="border-zinc-800">
-                  <TableCell colSpan={6} className="text-center py-12 text-zinc-500">
+                <TableRow className="border-border">
+                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                     No documents found.
                   </TableCell>
                 </TableRow>
@@ -71,37 +71,37 @@ export function DocumentsTable({ documents, targetId, targetType }: { documents:
                   const daysRemaining = expires ? Math.ceil((expires.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)) : null;
 
                   return (
-                    <TableRow key={doc.id} className={`border-zinc-800 hover:bg-zinc-800/40 group ${!doc.is_active ? 'opacity-50' : ''}`}>
+                    <TableRow key={doc.id} className={`border-border hover:bg-muted/40 group ${!doc.is_active ? 'opacity-50' : ''}`}>
                       <TableCell className="pl-6">
-                        <div className="text-sm font-medium text-zinc-200 capitalize">
+                        <div className="text-sm font-medium text-foreground capitalize">
                           {doc.doc_type.replace(/_/g, ' ')}
                         </div>
-                        {!doc.is_active && <Badge variant="outline" className="mt-1 bg-zinc-800 text-zinc-400">Superseded</Badge>}
+                        {!doc.is_active && <Badge variant="outline" className="mt-1 bg-muted text-muted-foreground">Superseded</Badge>}
                       </TableCell>
                       <TableCell>
-                        <span className="text-sm text-zinc-300">{doc.uploader_name}</span>
+                        <span className="text-sm text-muted-foreground">{doc.uploader_name}</span>
                       </TableCell>
                       <TableCell>
-                        <span className="text-sm text-zinc-400">
+                        <span className="text-sm text-muted-foreground">
                           {doc.signed_at ? new Date(doc.signed_at).toLocaleDateString() : '—'}
                         </span>
                       </TableCell>
                       <TableCell>
                         {expires ? (
-                          <div className={`flex items-center gap-2 text-sm ${isExpired ? 'text-red-400' : 'text-zinc-300'}`}>
+                          <div className={`flex items-center gap-2 text-sm ${isExpired ? 'text-red-400' : 'text-muted-foreground'}`}>
                             {expires.toLocaleDateString()}
                             {!isExpired && daysRemaining !== null && (
                               <span className="text-xs opacity-70">({daysRemaining}d left)</span>
                             )}
                           </div>
                         ) : (
-                          <span className="text-zinc-600 text-sm">Never</span>
+                          <span className="text-muted-foreground/70 text-sm">Never</span>
                         )}
                       </TableCell>
                       <TableCell>
                         {doc.file_hash ? (
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono text-zinc-500 truncate max-w-[120px]" title={doc.file_hash}>
+                            <span className="text-xs font-mono text-muted-foreground truncate max-w-[120px]" title={doc.file_hash}>
                               {doc.file_hash.substring(0, 16)}...
                             </span>
                             <button onClick={() => handleVerify(doc.id, doc.file_hash)} className="text-indigo-400 hover:text-indigo-300 p-1" title="Verify Integrity">
@@ -113,7 +113,7 @@ export function DocumentsTable({ documents, targetId, targetType }: { documents:
                         )}
                       </TableCell>
                       <TableCell className="text-right pr-6">
-                        <Button variant="ghost" size="icon" onClick={() => handleDownload(doc.id)} className="text-zinc-400 hover:text-indigo-400 hover:bg-zinc-800" title="Download">
+                        <Button variant="ghost" size="icon" onClick={() => handleDownload(doc.id)} className="text-muted-foreground hover:text-indigo-400 hover:bg-muted" title="Download">
                           <Download className="h-4 w-4" />
                         </Button>
                       </TableCell>
