@@ -22,6 +22,7 @@ export {
   ListingPurpose,
   ListingStatus,
   ListingTier,
+  PropertyStatus,
   BrokerTier,
   ShowingStatus,
   MediaUploadSource,
@@ -37,5 +38,6 @@ export {
   NotificationStatus,
   LegalDocumentType,
   ListingSource,
-  VerificationStatus
+  VerificationStatus,
+  AssignmentStatus
 } from '@prisma/client';

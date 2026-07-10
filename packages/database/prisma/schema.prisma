@@ -14,7 +14,11 @@ datasource db {
 enum UserRole {
   super_admin
   city_admin
+  // Reviews & settles commission payments for one city (Stage 10–11).
+  city_finance
   subcity_admin
+  // Operates the managed-marketplace contact center (Stage 3–6).
+  call_center_agent
   local_broker
   tenant
   direct_owner
@@ -47,6 +51,11 @@ enum ListingStatus {
   sold
   expired
   closed
+  // Set by the call center during availability verification (Stage 5, Scenario A).
+  unavailable
+  sold_outside_platform
+  rented_outside_platform
+  temporarily_closed
 
   @@schema("public")
 }
@@ -54,6 +63,17 @@ enum ListingStatus {
 enum ListingTier {
   tier_1_free
   tier_2_premium
+
+  @@schema("public")
+}
+
+// Construction / readiness state of the property, surfaced on the listing card.
+// Prisma enum identifiers cannot contain hyphens or spaces, so the public
+// "under-construction" / "fully furnished" labels are formatted at the UI layer.
+enum PropertyStatus {
+  under_construction
+  complete
+  fully_furnished
 
   @@schema("public")
 }
@@ -69,10 +89,23 @@ enum BrokerTier {
 enum ShowingStatus {
   requested
   dispatched
+  scheduled // slot assigned on the rep's availability calendar (Stage 6)
   confirmed
+  in_progress // rep pressed "Start Showing" — GPS + start time captured (Stage 7)
   completed
   cancelled
   bypassed // client contacted owner directly — triggers commission dispute
+
+  @@schema("public")
+}
+
+// Outcome the representative selects after completing a showing (Stage 7).
+enum ShowingOutcome {
+  interested
+  not_interested
+  needs_follow_up
+  owner_cancelled
+  tenant_did_not_attend
 
   @@schema("public")
 }
@@ -125,6 +158,12 @@ enum LeadStatus {
   new
   unlocked
   contacted
+  // Call-center qualification + negotiation pipeline (Stage 4, 8).
+  qualified
+  negotiating
+  offer_submitted
+  counter_offer
+  agreement_reached
   converted
   archived
 
@@ -148,6 +187,20 @@ enum AuditAction {
   dispute_resolved
   broker_tier_changed
   identity_verified
+  // Managed-marketplace workflow (pr.md Stage 2–11)
+  contact_attempt_created
+  contact_attempt_converted
+  lead_qualified
+  availability_verified
+  showing_scheduled
+  showing_started
+  showing_verified
+  showing_completed
+  deal_closed
+  deal_verified
+  invoice_generated
+  commission_payment_submitted
+  commission_paid
 
   @@schema("public")
 }
@@ -155,7 +208,52 @@ enum AuditAction {
 // Payment channels available in Ethiopia today + near-future
 enum PaymentChannel {
   bank_transfer
+  telebirr
+  chapa
   cash // for manual/field payments tracked by admin
+
+  @@schema("public")
+}
+
+// Lifecycle of a "Call GezaLink" tap on a high-value listing (Stage 2–3).
+// pending → converted (call center → Lead) | expired (no call within 2h).
+enum ContactAttemptStatus {
+  pending
+  converted
+  expired
+
+  @@schema("public")
+}
+
+// Availability-calendar slot colors (Stage 6). Only `available` slots are schedulable.
+enum CalendarSlotType {
+  available // 🟢 free time slot ready for showing assignment
+  showing_scheduled // 🔴 a showing has been assigned to this slot
+  personal_time // 🟡 user blocked the time for personal reasons
+  company_activity // 🔵 meeting / training / company event
+
+  @@schema("public")
+}
+
+enum ContractType {
+  rental
+  sale
+
+  @@schema("public")
+}
+
+// Deal-closure verification lifecycle (Stage 9–10).
+enum DealVerificationStatus {
+  pending_financial_verification
+  verified
+  rejected
+
+  @@schema("public")
+}
+
+enum InvoiceStatus {
+  active
+  void
 
   @@schema("public")
 }
@@ -222,6 +320,21 @@ enum VerificationStatus {
   @@schema("public")
 }
 
+// Role-assignment lifecycle for the managed-marketplace block/fallback chain
+// (pr.web-portal §0.1, §2.11). Stored on each per-role profile table.
+//   active  — normal; eligible for new work assignment.
+//   blocked — reversible; can still log in and view history, but is EXCLUDED
+//             from any NEW showing/deal assignment. Existing in-flight work
+//             continues (§6.2). Drives the Premium→SubCity→City fallback chain.
+//   revoked — terminal administrative termination; login is denied.
+enum AssignmentStatus {
+  active
+  blocked
+  revoked
+
+  @@schema("public")
+}
+
 // ============================================================================
 // PROFILES & ROLES
 // ============================================================================
@@ -249,6 +362,7 @@ model Profile {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
   city_admin         CityAdminProfile?
+  city_finance       CityFinanceProfile?
   subcity_admin      SubCityAdminProfile?
   local_broker       LocalBrokerProfile?
   owned_listings     Listing[]
@@ -263,6 +377,11 @@ model Profile {
   resolved_payouts              PayoutRequest[]          @relation("ResolvedPayouts")
   user_favorites                UserFavorite[]
 
+  contact_attempts       ContactAttempt[] @relation("ProspectContactAttempts")
+  calendar_slots         CalendarSlot[]   @relation("SlotOwner")
+  blocked_calendar_slots CalendarSlot[]   @relation("SlotBlockedBy")
+  invoices_issued        Invoice[]
+
   @@index([deleted_at])
   @@map("profiles")
   @@schema("public")
@@ -274,8 +393,9 @@ model City {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
-  sub_cities  SubCity[]
-  city_admins CityAdminProfile[]
+  sub_cities    SubCity[]
+  city_admins   CityAdminProfile[]
+  city_finances CityFinanceProfile[]
 
   @@map("cities")
   @@schema("public")
@@ -293,10 +413,47 @@ model CityAdminProfile {
 
   is_active Boolean @default(true)
 
+  // Managed-marketplace block/fallback chain (pr.web-portal §0.1). `is_active`
+  // is retained for legacy readers; `assignment_status` is authoritative for the
+  // fallback chain and login gating. Block/unblock writes both.
+  assignment_status AssignmentStatus @default(active)
+  // FK to profiles.id (the superior who blocked/revoked) — enforced via SQL.
+  blocked_by_id String?   @db.Uuid
+  blocked_at    DateTime? @db.Timestamptz(6)
+  block_reason  String?   @db.Text
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
   @@map("city_admin_profiles")
+  @@schema("public")
+}
+
+// City Finance Team member — reviews Deal Closures and settles commission
+// payments for one city (pr.md Stage 10–11). Scoped like CityAdminProfile.
+model CityFinanceProfile {
+  id      String  @id @db.Uuid
+  profile Profile @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_city_finance_profile_id")
+
+  assigned_city_id String @db.Uuid
+  assigned_city    City   @relation(fields: [assigned_city_id], references: [id])
+
+  is_active Boolean @default(true)
+
+  // Managed-marketplace block/fallback chain (pr.web-portal §0.1). `is_active`
+  // is retained for legacy readers; `assignment_status` is authoritative for the
+  // fallback chain and login gating. Block/unblock writes both.
+  assignment_status AssignmentStatus @default(active)
+  // FK to profiles.id (the superior who blocked/revoked) — enforced via SQL.
+  blocked_by_id String?   @db.Uuid
+  blocked_at    DateTime? @db.Timestamptz(6)
+  block_reason  String?   @db.Text
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([assigned_city_id])
+  @@map("city_finance_profiles")
   @@schema("public")
 }
 
@@ -308,9 +465,10 @@ model SubCity {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
-  subcity_admins SubCityAdminProfile[]
-  local_brokers  LocalBrokerProfile[]
-  listings       Listing[]
+  subcity_admins      SubCityAdminProfile[]
+  local_brokers       LocalBrokerProfile[]
+  listings            Listing[]
+  broker_applications BrokerApplication[]
 
   @@unique([city_id, name])
   @@map("sub_cities")
@@ -333,6 +491,21 @@ model SubCityAdminProfile {
   bank_name           String?
 
   is_active Boolean @default(true)
+
+  // Set by City Admin to restrict this SubCity Admin from NEW showing
+  // assignments (existing showings are unaffected). Surfaced as a banner in the
+  // field Schedule screen. Mirrors LocalBrokerProfile.compliance_flag.
+  blocked_from_showings Boolean @default(false)
+
+  // Managed-marketplace block/fallback chain (pr.web-portal §0.1, §2.3).
+  // `assignment_status` is authoritative for the fallback chain and login gating;
+  // `blocked_from_showings`/`is_active` are retained for legacy readers. A City
+  // Admin block writes assignment_status=blocked (+ blocked_from_showings=true).
+  assignment_status AssignmentStatus @default(active)
+  // FK to profiles.id (the City Admin who blocked/revoked) — enforced via SQL.
+  blocked_by_id String?   @db.Uuid
+  blocked_at    DateTime? @db.Timestamptz(6)
+  block_reason  String?   @db.Text
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
@@ -363,15 +536,80 @@ model LocalBrokerProfile {
   // 1.00–5.00; updated by application logic after each closed deal
   performance_rating Decimal @default(5.00) @db.Decimal(3, 2)
 
+  // Admin-facing internal note about this broker (e.g. "reliable, prefers WhatsApp contact")
+  note String? @db.Text
+
+  // Flexible JSON for any additional structured info (e.g. bank account, license number)
+  additional_info Json? @default("{}")
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
   is_active       Boolean @default(true)
   compliance_flag Boolean @default(false)
 
+  // Managed-marketplace block/fallback chain (pr.web-portal §0.1, §2.4). Only
+  // Premium brokers participate; a City Admin block routes their listings'
+  // contact/showing routing down to the SubCity Admin. `assignment_status` is
+  // authoritative; `is_active`/`compliance_flag` retained for legacy readers.
+  assignment_status AssignmentStatus @default(active)
+  // FK to profiles.id (the City Admin who blocked/revoked) — enforced via SQL.
+  blocked_by_id String?   @db.Uuid
+  blocked_at    DateTime? @db.Timestamptz(6)
+  block_reason  String?   @db.Text
+
   listings Listing[]
+  showings ShowingRequest[]
 
   @@map("local_broker_profiles")
+  @@schema("public")
+}
+
+// Broker applications submitted from the marketplace mobile app.
+// Applicants request to become local brokers; admins review and approve/reject.
+model BrokerApplication {
+  id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicant_id String @db.Uuid
+  phone        String
+
+  sub_city_id String  @db.Uuid
+  sub_city    SubCity @relation(fields: [sub_city_id], references: [id])
+
+  // Free-text note from the applicant describing their experience / motivation
+  note String? @db.Text
+
+  // How many properties the applicant currently manages/owns (self-reported)
+  property_count Int @default(0)
+
+  // Extended application fields captured by the GezaLink Partner (broker) app
+  // (pr-broker Part 3). Nullable so existing rows survive `db push`.
+  full_name            String?
+  email                String?
+  company_name         String?
+  years_experience     String?
+  national_id_number   String?
+  business_license_no  String?
+  national_id_url      String?
+  profile_photo_url    String?
+  business_license_url String?
+  additional_docs      Json    @default("[]")
+
+  // Status: pending | approved | rejected
+  status String @default("pending")
+
+  // Admin rejection reason (filled when status = rejected)
+  rejection_reason String? @db.Text
+
+  // Admin who reviewed this application
+  reviewed_by_id String?   @db.Uuid
+  reviewed_at    DateTime? @db.Timestamptz(6)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status, created_at])
+  @@index([applicant_id])
+  @@map("broker_applications")
   @@schema("public")
 }
 
@@ -416,8 +654,25 @@ model Listing {
   // Explicit visibility switch.
   is_public Boolean @default(false)
 
+  // Construction / readiness state. Nullable so existing rows survive `db push`.
+  property_status PropertyStatus?
+
+  // Whether the asking price is open to negotiation. Shown as a badge on the card.
+  is_negotiable Boolean @default(false)
+
+  // MAP LEAKAGE GUARD — when false (the default), the exact pin is never exposed
+  // to the public/mobile clients; only a generalized area is shown. Flipping this
+  // to true is an administrative decision reserved for City/Super admins, so it is
+  // deliberately NOT part of the standard listing-creation form.
+  show_map Boolean @default(false)
+
   // Tracks when listing became publicly active.
   activated_at DateTime? @db.Timestamptz(6)
+
+  // Reviewer's reason when a submitted listing is rejected (status → draft).
+  // Surfaced to the broker for correction and shown on the review screen with a
+  // "Resubmission" badge if the broker resubmits. Cleared on approval/resubmit.
+  rejection_reason String? @db.Text
 
   // ==========================================================================
   // BOOST / FEATURED LISTINGS
@@ -530,7 +785,8 @@ model Listing {
   local_broker_id String?             @db.Uuid
   local_broker    LocalBrokerProfile? @relation(fields: [local_broker_id], references: [id], onDelete: SetNull, map: "fk_listings_local_broker")
 
-  leads Lead[]
+  leads            Lead[]
+  contact_attempts ContactAttempt[]
 
   // ==========================================================================
   // TIMESTAMPS
@@ -712,7 +968,7 @@ model Lead {
   prospect_name    String
   prospect_contact String
   prospect_email   String? // optional — collected when prospect provides it
-  message          String @db.Text
+  message          String  @db.Text
 
   // When true, the subcity admin may share the owner's direct phone number
   // with the prospect after lead verification. Defaults to false (platform-mediated only).
@@ -741,11 +997,53 @@ model Lead {
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
   showing_requests ShowingRequest[]
+  contact_attempts ContactAttempt[]
 
   @@index([listing_id, created_at])
   @@index([assigned_subcity_admin_id])
   @@index([prospect_contact]) // Crucial for velocity filter (anti-spam)
   @@map("leads")
+  @@schema("public")
+}
+
+// ============================================================================
+// CONTACT ATTEMPTS (pr.md Stage 2 — managed-marketplace "Call GezaLink")
+// ============================================================================
+
+// Created the instant a tenant taps "Call GezaLink" on a high-value listing.
+// The native dialer launches immediately; NO Lead/Showing/notification exists yet.
+// If the tenant never actually reaches the call center, the row expires after 2h
+// and is swept by a cron job. When the operator answers, they "Convert to Lead"
+// which stamps converted_lead_id + converted_at and flips status to `converted`.
+model ContactAttempt {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_contact_attempt_listing")
+
+  // Best-effort tenant identity captured at tap time. A guest may have neither.
+  prospect_contact String?
+  device_id        String?
+
+  authenticated_prospect_id String?  @db.Uuid
+  authenticated_prospect    Profile? @relation("ProspectContactAttempts", fields: [authenticated_prospect_id], references: [id], onDelete: SetNull, map: "fk_contact_attempt_prospect")
+
+  status     ContactAttemptStatus @default(pending)
+  // created_at + 2 hours. Swept to `expired` (or hard-deleted) by cron.
+  expires_at DateTime             @db.Timestamptz(6)
+
+  // Call-center conversion (Stage 3).
+  converted_lead_id String?   @db.Uuid
+  converted_lead    Lead?     @relation(fields: [converted_lead_id], references: [id], onDelete: SetNull, map: "fk_contact_attempt_lead")
+  converted_at      DateTime? @db.Timestamptz(6)
+  // FK to profiles.id (call-center agent) — enforced via SQL.
+  converted_by_id   String?   @db.Uuid
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status, expires_at]) // expiry sweep cron
+  @@index([listing_id, created_at])
+  @@index([authenticated_prospect_id])
+  @@map("contact_attempts")
   @@schema("public")
 }
 
@@ -801,7 +1099,12 @@ model ShowingRequest {
   assigned_subcity_admin_id String?              @db.Uuid
   assigned_subcity_admin    SubCityAdminProfile? @relation(fields: [assigned_subcity_admin_id], references: [id], onDelete: SetNull, map: "fk_showing_subcity_admin")
 
-  status ShowingStatus @default(requested)
+  // A showing may instead be assigned to a Premium broker's calendar (Stage 6).
+  assigned_broker_id String?             @db.Uuid
+  assigned_broker    LocalBrokerProfile? @relation(fields: [assigned_broker_id], references: [id], onDelete: SetNull, map: "fk_showing_broker")
+
+  status  ShowingStatus   @default(requested)
+  outcome ShowingOutcome? // set when the rep marks the showing completed (Stage 7)
 
   owner_confirmed  Boolean @default(false)
   client_confirmed Boolean @default(false)
@@ -812,9 +1115,9 @@ model ShowingRequest {
   // portal; a match sets client_confirmed=true and stamps code_verified_at. This is
   // the tamper-resistant proof that anchors the platform's commission claim, versus a
   // booleans-only toggle an admin could flip without the client ever showing up.
-  verification_code  String?   @db.VarChar(6)
-  code_generated_at  DateTime? @db.Timestamptz(6)
-  code_verified_at   DateTime? @db.Timestamptz(6)
+  verification_code String?   @db.VarChar(6)
+  code_generated_at DateTime? @db.Timestamptz(6)
+  code_verified_at  DateTime? @db.Timestamptz(6)
 
   // Bypass fraud detection
   is_suspicious_bypass Boolean @default(false)
@@ -828,6 +1131,11 @@ model ShowingRequest {
   // Automated ping to owner + client establishing commission right
   commission_claim_sent_at DateTime? @db.Timestamptz(6)
 
+  // "Start Showing" capture (Stage 7): stamped when the rep begins the visit.
+  started_at DateTime? @db.Timestamptz(6)
+  start_lat  Decimal?  @db.Decimal(10, 7)
+  start_lng  Decimal?  @db.Decimal(10, 7)
+
   scheduled_at DateTime? @db.Timestamptz(6)
   tenant_note  String?
 
@@ -840,11 +1148,55 @@ model ShowingRequest {
   listing_transaction    ListingTransaction? @relation(fields: [listing_transaction_id], references: [id])
   listing_transaction_id String?             @db.Uuid
   dispute                Dispute?
+  calendar_slot          CalendarSlot?
 
   @@index([listing_id, status])
   @@index([assigned_subcity_admin_id, status])
+  @@index([assigned_broker_id, status])
   @@index([last_client_interaction_at])
   @@map("showing_requests")
+  @@schema("public")
+}
+
+// ============================================================================
+// AVAILABILITY CALENDAR (pr.md Stage 6)
+// ============================================================================
+
+// A time slot on a representative's availability calendar. Reps are Premium
+// brokers and SubCity/City Ops. Only `available` (🟢) slots can be selected by
+// the call center to create a showing; assigning one flips it to
+// `showing_scheduled` (🔴) and links the ShowingRequest. `personal_time` (🟡)
+// and `company_activity` (🔵) are self- or admin-blocked. A higher admin (e.g.
+// City Admin) can block a rep's time via blocked_by_id, which cascades the
+// scheduling authority down the hierarchy.
+model CalendarSlot {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // The rep whose calendar this slot belongs to (profiles.id).
+  owner_id String  @db.Uuid
+  owner    Profile @relation("SlotOwner", fields: [owner_id], references: [id], onDelete: Cascade, map: "fk_calendar_slot_owner")
+
+  slot_type CalendarSlotType
+
+  start_at DateTime @db.Timestamptz(6)
+  end_at   DateTime @db.Timestamptz(6)
+
+  // Populated when slot_type = showing_scheduled.
+  showing_request_id String?         @unique @db.Uuid
+  showing_request    ShowingRequest? @relation(fields: [showing_request_id], references: [id], onDelete: SetNull, map: "fk_calendar_slot_showing")
+
+  // Set when a higher admin blocks this rep's slot (profiles.id).
+  blocked_by_id String?  @db.Uuid
+  blocked_by    Profile? @relation("SlotBlockedBy", fields: [blocked_by_id], references: [id], onDelete: SetNull, map: "fk_calendar_slot_blocked_by")
+
+  note String?
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([owner_id, start_at])
+  @@index([slot_type])
+  @@map("calendar_slots")
   @@schema("public")
 }
 
@@ -886,12 +1238,58 @@ model ListingTransaction {
   executed_by    Profile       @relation(fields: [executed_by_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_executor")
   listing_source ListingSource
 
+  // ==========================================================================
+  // DEAL CLOSURE FORM (Stage 9) — factual details recorded by the rep only;
+  // the rep may NOT edit any calculated financial value.
+  // ==========================================================================
+  contract_type     ContractType?
+  buyer_name        String?
+  buyer_phone       String?
+  payment_channel   PaymentChannel?
+  payment_reference String? // bank / Telebirr / Chapa transaction reference
+  remarks           String?         @db.Text
+
+  // System-calculated at close from closing_price + commission rules. Read-only.
+  total_commission Decimal? @db.Decimal(15, 2)
+
+  // ==========================================================================
+  // FINANCIAL VERIFICATION (Stage 10) — City Finance reviews & verifies.
+  // ==========================================================================
+  verification_status DealVerificationStatus @default(pending_financial_verification)
+  // FK to profiles.id (City Finance user) — enforced via SQL.
+  verified_by_id      String?                @db.Uuid
+  verified_at         DateTime?              @db.Timestamptz(6)
+
   ledger_entries  TransactionLedgerEntry[]
   payments        Payment[]
   showingRequests ShowingRequest[]
   payout_requests PayoutRequest[]
+  invoice         Invoice?
 
+  @@index([verification_status])
   @@map("listing_transactions")
+  @@schema("public")
+}
+
+// ============================================================================
+// INVOICE (pr.md Stage 10) — generated the moment City Finance verifies a deal.
+// One invoice per transaction; becomes Active on generation.
+// ============================================================================
+model Invoice {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoice_number String             @unique
+  transaction_id String             @unique @db.Uuid
+  transaction    ListingTransaction @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_invoice_transaction")
+
+  status InvoiceStatus @default(active)
+
+  issued_by_id String?  @db.Uuid
+  issued_by    Profile? @relation(fields: [issued_by_id], references: [id], onDelete: SetNull, map: "fk_invoice_issued_by")
+  issued_at    DateTime @default(now()) @db.Timestamptz(6)
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status])
+  @@map("invoices")
   @@schema("public")
 }
 
@@ -960,9 +1358,12 @@ model Payment {
 // PAYOUT REQUESTS
 // ============================================================================
 
+// Per-party commission-payment lifecycle (Stage 11).
+// pending = "Unpaid", payment_submitted = "Payment Submitted", settled = "Paid".
 enum PayoutStatus {
   pending
   approved
+  payment_submitted
   rejected
   settled
 
@@ -988,6 +1389,14 @@ model PayoutRequest {
   status            PayoutStatus       @default(pending)
   payout_type       PayoutType
   bank_reference_id String?
+
+  // Commission Settlement details (Stage 11). A commission may NOT be marked
+  // `settled` (Paid) without a payment_reference. Immutable once settled — a
+  // correction must be a separate adjustment/reversal, preserving the audit trail.
+  payment_channel   PaymentChannel?
+  payment_reference String?
+  payment_date      DateTime?       @db.Timestamptz(6)
+  remarks           String?
 
   created_at     DateTime  @default(now()) @db.Timestamptz(6)
   resolved_at    DateTime? @db.Timestamptz(6)
@@ -1111,7 +1520,7 @@ model InAppNotification {
   payload      Json
   title        String    @default("")
   body         String    @default("")
-  deep_link    String?   // e.g. "/dashboard/listings/<id>"
+  deep_link    String? // e.g. "/dashboard/listings/<id>"
   is_read      Boolean   @default(false)
   read_at      DateTime? @db.Timestamptz(6)
   created_at   DateTime  @default(now()) @db.Timestamptz(6)
@@ -1123,12 +1532,12 @@ model InAppNotification {
 }
 
 model PushSubscription {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  profile_id   String   @db.Uuid
-  endpoint     String   @unique
-  p256dh       String
-  auth         String
-  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id String   @db.Uuid
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([profile_id])
   @@map("push_subscriptions")
@@ -1220,6 +1629,35 @@ model ListingBoostRecord {
   @@schema("public")
 }
 
+// Bank accounts a booster pays into (hand-applied via
+// db/2026-07-05-boost-and-listing-media.sql; tracked here so db push keeps them).
+model BoostBankAccount {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bank_name      String
+  account_name   String
+  account_number String
+  is_active      Boolean  @default(true)
+  sort_order     Int      @default(0)
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("boost_bank_accounts")
+  @@schema("public")
+}
+
+// Selectable boost durations + prices shown at boost purchase.
+model BoostPackage {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  label         String
+  duration_days Int
+  price_etb     Decimal  @db.Decimal(15, 2)
+  is_active     Boolean  @default(true)
+  sort_order    Int      @default(0)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("boost_packages")
+  @@schema("public")
+}
+
 // ============================================================================
 // SYSTEM CONFIGURATION — singleton row keyed to 'GLOBAL_SETTINGS'
 // Provides runtime-configurable platform knobs without a redeployment.
@@ -1243,6 +1681,19 @@ model SystemConfiguration {
   /// Featured section. 0 disables boosting entirely for every subcity.
   boost_cap_per_subcity Int @default(10)
 
+  /// Managed-marketplace call center number tenants dial via "Call GezaLink"
+  /// on high-value (>= anti_leakage_threshold_etb) listings (pr.md Stage 1–2).
+  call_center_phone String?
+
+  /// Company WhatsApp number/link
+  company_whatsapp String?
+
+  /// Company Telegram link/username
+  company_telegram String?
+
+  /// Hours a pending ContactAttempt stays alive before the sweep cron expires it.
+  contact_attempt_ttl_hours Int @default(2)
+
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@map("system_configuration")
@@ -1250,12 +1701,12 @@ model SystemConfiguration {
 }
 
 model SavedSearch {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  profile_id String   @db.Uuid
-  name       String
-  filters    Json     // serialized SearchFilters
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id       String    @db.Uuid
+  name             String
+  filters          Json // serialized SearchFilters
   last_notified_at DateTime? @db.Timestamptz(6)
-  created_at DateTime @default(now()) @db.Timestamptz(6)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
 
   @@index([profile_id])
   @@map("saved_searches")
@@ -1271,13 +1722,13 @@ model SavedSearch {
 // The sync event (§2.6.8.A): on sign-in, frontend bulk-inserts guest
 // localStorage favorites here then clears local cache.
 model UserFavorite {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
-  profile_id String   @db.Uuid
-  profile    Profile  @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+  profile_id String  @db.Uuid
+  profile    Profile @relation(fields: [profile_id], references: [id], onDelete: Cascade)
 
-  listing_id String   @db.Uuid
-  listing    Listing  @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade)
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
