@@ -1,13 +1,13 @@
 import '../global.css';
 
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { type ReactNode, useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { NetworkBanner } from '@/components/network-banner';
-import { ApplicationsProvider } from '@/providers/applications-provider';
+import { AppointmentsProvider } from '@/providers/appointments-provider';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { FavoritesProvider } from '@/providers/favorites-provider';
 import { ListingsProvider } from '@/providers/listings-provider';
@@ -45,8 +45,9 @@ function SessionGate({ children }: { children: ReactNode }) {
 
 function RootStack() {
   const colors = useThemeColors();
+  const router = useRouter();
   const { status } = useOnboarding();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, recoveryPending } = useAuth();
   const hasSeenOnboarding = status === 'seen';
   // Strict flow: Onboarding (if not seen) → Auth (if not signed in) → Main app.
   // Exactly one Protected branch is active at a time; when its guard flips
@@ -54,6 +55,13 @@ function RootStack() {
   const showOnboarding = !hasSeenOnboarding;
   const showAuth = hasSeenOnboarding && !isAuthenticated;
   const showApp = hasSeenOnboarding && isAuthenticated;
+
+  // After a recovery OTP is verified, Supabase mints a session — which swaps us
+  // into the app group. Redirect that (authenticated) user to set a new password
+  // instead of dropping them on the home tab. Cleared by the reset screen.
+  useEffect(() => {
+    if (showApp && recoveryPending) router.replace('/reset-password');
+  }, [showApp, recoveryPending, router]);
 
   return (
     <Stack
@@ -74,18 +82,18 @@ function RootStack() {
       {/* Signed-in app surface. */}
       <Stack.Protected guard={showApp}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="reset-password" options={{ gestureEnabled: false }} />
         <Stack.Screen name="profile" />
         <Stack.Screen name="owner/index" />
         <Stack.Screen name="owner/new" />
         <Stack.Screen name="owner/boost" />
-        <Stack.Screen name="broker/index" />
         <Stack.Screen name="listing/[id]" />
         <Stack.Screen name="gallery" />
         <Stack.Screen name="map" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="saved-searches" />
         <Stack.Screen name="legal" />
-        <Stack.Screen name="applications" />
+        <Stack.Screen name="appointments" />
       </Stack.Protected>
     </Stack>
   );
@@ -101,7 +109,7 @@ export default function RootLayout() {
           <OnboardingProvider>
           <ListingsProvider>
             <FavoritesProvider>
-              <ApplicationsProvider>
+              <AppointmentsProvider>
                 <SavedSearchesProvider>
                   <NotificationsProvider>
                     <SessionGate>
@@ -110,7 +118,7 @@ export default function RootLayout() {
                     </SessionGate>
                   </NotificationsProvider>
                 </SavedSearchesProvider>
-              </ApplicationsProvider>
+              </AppointmentsProvider>
             </FavoritesProvider>
           </ListingsProvider>
           </OnboardingProvider>

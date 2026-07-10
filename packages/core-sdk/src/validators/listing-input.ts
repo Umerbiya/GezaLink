@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { baseListingSchema } from './base-schemas';
+import { baseListingSchema, propertyStatusSchema } from './base-schemas';
 
 const currentYear = new Date().getFullYear();
 
@@ -27,7 +27,31 @@ export const propertyListingSchema = baseListingSchema.extend({
   is_furnished: z
     .boolean({ required_error: 'Furnished status must be a boolean', invalid_type_error: 'Furnished status must be a boolean' })
     .default(false),
+  // Construction / readiness state. Optional at intake — a draft may be saved
+  // before this is chosen, but it is required before submitting for review.
+  property_status: propertyStatusSchema.nullish(),
+  is_negotiable: z
+    .boolean({ invalid_type_error: 'Negotiable status must be a boolean' })
+    .default(false),
+  // NOTE: `show_map` is intentionally NOT part of the intake schema. It is an
+  // admin-only anti-leakage control (see mapVisibilitySchema below) and must
+  // never be settable through the standard listing form.
 });
+
+/**
+ * Admin-only schema for toggling a listing's exact-location visibility.
+ * Kept separate from the intake schema so `show_map` can never leak into a
+ * standard create/update payload.
+ */
+export const mapVisibilitySchema = z.object({
+  listing_id: z.string().uuid({ message: 'Valid listing ID is required' }),
+  show_map: z.boolean({
+    required_error: 'show_map is required',
+    invalid_type_error: 'show_map must be a boolean',
+  }),
+});
+
+export type MapVisibilityDTO = z.infer<typeof mapVisibilitySchema>;
 
 /**
  * Discriminated union encompassing all listing category types.

@@ -1,0 +1,105 @@
+import type { BrokerTier, CommissionStatus, ListingStatus, SlotType } from '@/types';
+
+export function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export function tierLabel(tier: BrokerTier | null | undefined): string {
+  switch (tier) {
+    case 'premium':
+      return 'Premium Broker';
+    case 'verified':
+      return 'Verified Broker';
+    case 'standard':
+      return 'Standard Broker';
+    default:
+      return 'Broker';
+  }
+}
+
+export const LISTING_STATUS_LABEL: Record<string, string> = {
+  draft: 'Draft',
+  active: 'Active',
+  pending_verification: 'Pending Approval',
+  rejected: 'Rejected',
+  rented: 'Rented',
+  sold: 'Sold',
+  expired: 'Expired',
+  closed: 'Suspended by Admin',
+  unavailable: 'Unavailable',
+  sold_outside_platform: 'Sold Outside Platform',
+  rented_outside_platform: 'Rented Outside Platform',
+  temporarily_closed: 'Temporarily Closed',
+};
+
+export function listingStatusTone(status: ListingStatus | string): 'success' | 'warning' | 'danger' | 'neutral' {
+  switch (status) {
+    case 'active':
+      return 'success';
+    case 'pending_verification':
+      return 'warning';
+    case 'rejected':
+    case 'closed':
+      return 'danger';
+    default:
+      return 'neutral';
+  }
+}
+
+export const COMMISSION_STATUS_LABEL: Record<string, string> = {
+  pending: 'Unpaid',
+  approved: 'Unpaid',
+  payment_submitted: 'Payment Submitted',
+  rejected: 'Rejected',
+  settled: 'Paid',
+};
+
+export function commissionTone(status: CommissionStatus | null): 'success' | 'warning' | 'neutral' {
+  if (status === 'settled') return 'success';
+  if (status === 'payment_submitted') return 'warning';
+  return 'neutral';
+}
+
+export const SLOT_LABEL: Record<SlotType, string> = {
+  available: 'Available',
+  showing_scheduled: 'Showing Scheduled',
+  personal_time: 'Personal Time',
+  company_activity: 'Company Activity',
+  completed: 'Completed',
+};
+
+export const OUTCOME_LABEL: Record<string, string> = {
+  interested: 'Interested',
+  not_interested: 'Not Interested',
+  needs_follow_up: 'Needs Follow-up',
+  owner_cancelled: 'Owner Cancelled',
+  tenant_did_not_attend: 'No Show',
+};
+
+export const PROPERTY_TYPES = [
+  { value: 'apartment', label: 'Apartment' },
+  { value: 'house', label: 'Villa / House' },
+  { value: 'commercial', label: 'Office / Commercial' },
+  { value: 'land', label: 'Land' },
+  { value: 'condo', label: 'Condo' },
+];
+
+export const AMENITIES = [
+  'Parking',
+  'Generator',
+  'Water Tank',
+  'Elevator',
+  'Security Guard',
+  'Balcony / Terrace',
+  'Furnished',
+];
+
+export const PAYMENT_METHODS = [
+  { value: 'bank_transfer', label: 'Bank Transfer' },
+  { value: 'telebirr', label: 'Telebirr' },
+  { value: 'chapa', label: 'Chapa' },
+  { value: 'cash', label: 'Cash' },
+];

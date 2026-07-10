@@ -10,7 +10,16 @@ export interface MapPin {
   price: string;
   lat: number;
   lng: number;
+  /**
+   * MAP LEAKAGE GUARD. When true, render an exact price pin. When false, render
+   * only a generalized-area circle (the backend has already obfuscated lat/lng).
+   */
+  showMap: boolean;
 }
+
+// Radius (metres) of the generalized-area circle drawn for leakage-protected
+// listings. Requirement: a 300–500 m area around the property.
+const AREA_RADIUS_M = 400;
 
 export interface DiscoveryMapProps {
   pins: MapPin[];
@@ -38,6 +47,8 @@ function buildHtml(pins: MapPin[], dark: boolean): string {
   const tiles = dark
     ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
     : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+  // Circle stroke/fill for area-only (leakage-protected) listings.
+  const areaColor = dark ? '#12936A' : '#0E7A57';
   const pinCss = dark
     ? `.pin{background:#181B19;border:1.5px solid #12936A;color:#E7EFEA;font:600 12px/1 -apple-system,system-ui,sans-serif;
       padding:6px 9px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,0.5);white-space:nowrap}
@@ -69,10 +80,21 @@ function buildHtml(pins: MapPin[], dark: boolean): string {
 
     var group = [];
     pins.forEach(function (p) {
-      var icon = L.divIcon({ className: '', html: '<div class="pin">' + p.price + '</div>', iconAnchor: [28, 16] });
-      var marker = L.marker([p.lat, p.lng], { icon: icon }).addTo(map);
-      marker.on('click', function () { post({ type: 'select', id: p.id }); });
-      group.push(marker);
+      var layer;
+      if (p.showMap) {
+        // Exact location approved — precise price pin.
+        var icon = L.divIcon({ className: '', html: '<div class="pin">' + p.price + '</div>', iconAnchor: [28, 16] });
+        layer = L.marker([p.lat, p.lng], { icon: icon }).addTo(map);
+      } else {
+        // Anti-leakage: generalized ${AREA_RADIUS_M} m area instead of an exact pin.
+        layer = L.circle([p.lat, p.lng], {
+          radius: ${AREA_RADIUS_M},
+          color: '${areaColor}', weight: 1.5, opacity: 0.9,
+          fillColor: '${areaColor}', fillOpacity: 0.15
+        }).addTo(map);
+      }
+      layer.on('click', function () { post({ type: 'select', id: p.id }); });
+      group.push(layer);
     });
 
     if (group.length) {

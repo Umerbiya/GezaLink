@@ -2,6 +2,9 @@ export type PropertyType = 'House' | 'Apartment' | 'Condo' | 'Land' | 'Commercia
 
 export type BrokerTier = 'standard' | 'verified' | 'premium';
 
+/** Construction / readiness state (mirrors the backend PropertyStatus enum). */
+export type PropertyStatus = 'under_construction' | 'complete' | 'fully_furnished';
+
 export interface ListingAgent {
   name: string;
   role: 'Broker' | 'Owner' | 'SubCity Office';
@@ -41,4 +44,15 @@ export interface Property {
   lng?: number;
   /** Pushed to the bottom of results by the 30-day demotion cron (project.md §5.3). */
   isDemoted?: boolean;
+  /** Construction / readiness state, surfaced on the listing card. */
+  propertyStatus?: PropertyStatus;
+  /** Whether the asking price is open to negotiation. */
+  isNegotiable?: boolean;
+  /**
+   * MAP LEAKAGE GUARD. When true, `lat`/`lng` are the exact pin and a precise
+   * marker may be rendered. When false (default), the backend has already
+   * replaced the coordinates with an obfuscated center — render only a
+   * generalized-area circle, never a pin.
+   */
+  showMap?: boolean;
 }

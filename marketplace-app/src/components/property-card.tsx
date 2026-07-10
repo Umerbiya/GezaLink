@@ -1,5 +1,4 @@
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   BadgeCheck,
   Bath,
@@ -19,11 +18,10 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
-import { formatPrice } from '@/lib/format';
+import { formatPriceCompact } from '@/lib/format';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import type { Property, PropertyType } from '@/types/property';
-import { Body, Caption, Heading } from './ui/typography';
 
 const typeIcon: Record<PropertyType, IconComponent> = {
   House,
@@ -45,8 +43,8 @@ function Metric({ icon: Icon, value }: { icon: IconComponent; value: string }) {
   const colors = useThemeColors();
   return (
     <View className="flex-row items-center gap-1.5">
-      <Icon size={16} color={colors.ink.secondary} strokeWidth={2} />
-      <Text className="text-[13px] font-medium text-ink-secondary">{value}</Text>
+      <Icon size={15} color={colors.ink.muted} strokeWidth={2} />
+      <Text className="text-[12px] font-medium tracking-wide text-ink-muted">{value}</Text>
     </View>
   );
 }
@@ -84,37 +82,33 @@ export function PropertyCard({
         style={({ pressed }) => [cardShadow, pressed ? { opacity: 0.97 } : null]}
         {...rest}
       >
-      {/* Cover image with gradient overlay */}
+      {/* Cover image — clean, no scrim; overlays are translucent glass only. */}
       <View className="relative">
         <Image
           source={{ uri: property.coverImage }}
-          style={{ width: '100%', height: 200 }}
+          style={{ width: '100%', height: 180 }}
           contentFit="cover"
           transition={220}
           alt={`Photo of ${property.title}`}
-        />
-        <LinearGradient
-          colors={['transparent', 'rgba(0,0,0,0.55)']}
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 104 }}
         />
 
         {/* Badges (top-left) */}
         <View className="absolute left-3 top-3 flex-row flex-wrap gap-2">
           <Badge
-            tone="glass"
+            tone="glassDark"
             label={property.type}
-            icon={<TypeIcon size={13} color={colors.ink.DEFAULT} strokeWidth={2} />}
+            icon={<TypeIcon size={13} color={colors.white} strokeWidth={2} />}
           />
           {property.boosted ? (
             <Badge
-              tone="gold"
+              tone="glassDark"
               label="Boosted"
               icon={<Zap size={12} color={colors.white} strokeWidth={2.5} />}
             />
           ) : null}
           {property.verified ? (
             <Badge
-              tone="brand"
+              tone="glassDark"
               label="Verified"
               icon={<BadgeCheck size={12} color={colors.white} strokeWidth={2.5} />}
             />
@@ -127,41 +121,38 @@ export function PropertyCard({
             accessibilityRole="button"
             accessibilityLabel={favorite ? 'Remove from favorites' : 'Add to favorites'}
             onPress={onToggleFavorite}
-            hitSlop={8}
-            className="absolute right-3 top-3 h-9 w-9 items-center justify-center rounded-full bg-card-bg/90"
+            hitSlop={10}
+            className="absolute right-3 top-3 h-9 w-9 items-center justify-center rounded-full bg-black/45"
             style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
           >
             <Heart
               size={18}
               strokeWidth={2}
-              color={favorite ? colors.danger : colors.ink.DEFAULT}
+              color={favorite ? colors.danger : colors.white}
               fill={favorite ? colors.danger : 'transparent'}
             />
           </Pressable>
         ) : null}
-
-        {/* Price tag (bottom-left, over gradient) */}
-        <View className="absolute bottom-3 left-4">
-          <Heading level="h2" className="text-white">
-            {formatPrice(property.price, property.priceUnit)}
-          </Heading>
-        </View>
       </View>
 
       {/* Body */}
-      <View className="gap-2 p-4">
-        <Body className="font-semibold" numberOfLines={1}>
+      <View className="gap-1.5 p-4">
+        <Text className="text-[20px] font-bold tracking-tight text-ink">
+          {formatPriceCompact(property.price, property.priceUnit)}
+        </Text>
+
+        <Text className="text-[15px] font-semibold leading-[21px] text-ink" numberOfLines={2}>
           {property.title}
-        </Body>
+        </Text>
 
         <View className="flex-row items-center gap-1">
-          <MapPin size={14} color={colors.ink.muted} strokeWidth={2} />
-          <Caption className="text-ink-secondary">
+          <MapPin size={13} color={colors.ink.muted} strokeWidth={2} />
+          <Text className="text-[12px] font-medium tracking-wide text-ink-muted" numberOfLines={1}>
             {property.subcity}, {property.city}
-          </Caption>
+          </Text>
         </View>
 
-        <View className="my-1 h-px bg-card-border" />
+        <View className="my-1.5 h-px bg-card-border" />
 
         <View className="flex-row items-center gap-5">
           {property.beds > 0 ? <Metric icon={BedDouble} value={`${property.beds}`} /> : null}

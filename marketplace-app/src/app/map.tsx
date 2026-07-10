@@ -8,7 +8,7 @@ import { WebView } from 'react-native-webview';
 
 import { IconButton } from '@/components/ui/icon-button';
 import { Caption } from '@/components/ui/typography';
-import { formatPrice } from '@/lib/format';
+import { formatPriceCompact } from '@/lib/format';
 import { useListings } from '@/providers/listings-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
@@ -18,10 +18,15 @@ interface Pin {
   price: string;
   lat: number;
   lng: number;
+  /** Exact pin when true; generalized-area circle when false (anti-leakage). */
+  showMap: boolean;
 }
 
 const MAP_LIGHT_BG = '#FAFAF8';
 const MAP_DARK_BG = '#0D0F0E';
+
+// Radius (metres) of the generalized-area circle for leakage-protected listings.
+const AREA_RADIUS_M = 400;
 
 // Leaflet map in a WebView — works in Expo Go (react-native-maps needs a dev build).
 function buildHtml(pins: Pin[], dark: boolean): string {
@@ -30,6 +35,7 @@ function buildHtml(pins: Pin[], dark: boolean): string {
   const tiles = dark
     ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
     : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const areaColor = dark ? '#12936A' : '#0E7A57';
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -48,12 +54,22 @@ function buildHtml(pins: Pin[], dark: boolean): string {
     }).addTo(map);
     var group = [];
     pins.forEach(function (p) {
-      var marker = L.marker([p.lat, p.lng]).addTo(map);
-      marker.bindPopup('<b>' + p.title + '</b><br/>' + p.price);
-      marker.on('click', function () {
+      var layer;
+      if (p.showMap) {
+        layer = L.marker([p.lat, p.lng]).addTo(map);
+      } else {
+        // Anti-leakage: generalized ${AREA_RADIUS_M} m area instead of an exact pin.
+        layer = L.circle([p.lat, p.lng], {
+          radius: ${AREA_RADIUS_M},
+          color: '${areaColor}', weight: 1.5, opacity: 0.9,
+          fillColor: '${areaColor}', fillOpacity: 0.15
+        }).addTo(map);
+      }
+      layer.bindPopup('<b>' + p.title + '</b><br/>' + p.price + (p.showMap ? '' : '<br/><i>Approximate area</i>'));
+      layer.on('click', function () {
         if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(p.id);
       });
-      group.push(marker);
+      group.push(layer);
     });
     if (group.length) {
       map.fitBounds(L.featureGroup(group).getBounds().pad(0.25));
@@ -75,7 +91,14 @@ export default function MapScreen() {
     () =>
       listings.flatMap((l) =>
         l.lat != null && l.lng != null
-          ? [{ id: l.id, title: l.title, price: formatPrice(l.price, l.priceUnit), lat: l.lat, lng: l.lng }]
+          ? [{
+              id: l.id,
+              title: l.title,
+              price: formatPriceCompact(l.price, l.priceUnit),
+              lat: l.lat,
+              lng: l.lng,
+              showMap: l.showMap === true,
+            }]
           : [],
       ),
     [listings],

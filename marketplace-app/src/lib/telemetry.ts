@@ -9,10 +9,12 @@
 
 export type AnalyticsEvent =
   | { name: 'listing_viewed'; listingId: string }
-  | { name: 'contact_agent_submitted'; listingId: string }
+  | { name: 'contact_agent_submitted'; listingId: string; channel?: 'call' | 'whatsapp' | 'telegram' }
   | { name: 'showing_requested' }
   | { name: 'search_saved' }
-  | { name: 'sign_in_started'; channel: 'sms' | 'email' }
+  | { name: 'sign_in_started'; method: 'password' | 'google' }
+  | { name: 'sign_up_started' }
+  | { name: 'password_reset_requested' }
   | { name: 'favorite_toggled'; added: boolean };
 
 export function trackEvent(event: AnalyticsEvent): void {

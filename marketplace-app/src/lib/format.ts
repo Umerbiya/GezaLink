@@ -15,3 +15,25 @@ export function formatPrice(price: number, unit: PriceUnit = 'month'): string {
   const base = `${groupThousands(price)} ETB`;
   return unit === 'month' ? `${base} / month` : base;
 }
+
+/**
+ * Abbreviates a figure to a compact, scannable form with at most one decimal and
+ * no trailing zeros. e.g. 30_000_000 -> "30M", 129_500 -> "129.5K", 45_000 -> "45K".
+ * Values below 1,000 fall back to grouped thousands ("850").
+ */
+export function abbreviateNumber(value: number): string {
+  const trim = (n: number) => Number(n.toFixed(1)).toString();
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `${trim(value / 1_000_000)}M`;
+  if (abs >= 1_000) return `${trim(value / 1_000)}K`;
+  return groupThousands(value);
+}
+
+/**
+ * Compact price for cards, map pins, and headers where space is tight.
+ * e.g. "30M ETB" (sale) or "129.5K ETB/mo" (monthly rent).
+ */
+export function formatPriceCompact(price: number, unit: PriceUnit = 'month'): string {
+  const base = `${abbreviateNumber(price)} ETB`;
+  return unit === 'month' ? `${base}/mo` : base;
+}

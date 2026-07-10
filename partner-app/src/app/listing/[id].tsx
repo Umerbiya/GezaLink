@@ -1,0 +1,190 @@
+import { Image } from 'expo-image';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { AlertTriangle, Pencil, RefreshCw, Settings2, Users } from 'lucide-react-native';
+import React, { useCallback, useState } from 'react';
+import { Alert, Modal, Pressable, ScrollView, View } from 'react-native';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Header } from '@/components/ui/header';
+import { Screen } from '@/components/ui/screen';
+import { LoadingScreen } from '@/components/ui/states';
+import { Body, Caption, Heading } from '@/components/ui/typography';
+import { formatEtb } from '@/lib/format';
+import { LISTING_STATUS_LABEL, listingStatusTone } from '@/lib/labels';
+import { useThemeColors } from '@/providers/theme-provider';
+import { getBrokerListing, setListingStatus } from '@/services/listings';
+import { publicUrl } from '@/services/storage';
+import type { BrokerListing } from '@/types';
+
+export default function ListingDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const colors = useThemeColors();
+  const [listing, setListing] = useState<BrokerListing | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [statusOpen, setStatusOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await getBrokerListing(id);
+    setListing(res.data ?? null);
+    setLoading(false);
+  }, [id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  if (loading) return <LoadingScreen />;
+  if (!listing) {
+    return (
+      <Screen edges="none">
+        <Header title="Listing" />
+        <View className="flex-1 items-center justify-center">
+          <Body className="font-semibold">Listing not found</Body>
+        </View>
+      </Screen>
+    );
+  }
+
+  const editable = !['closed', 'rented', 'sold', 'unavailable'].includes(listing.status);
+  const canChangeStatus = listing.status === 'active' || listing.status === 'temporarily_closed';
+  const reactivatable = ['rented_outside_platform', 'sold_outside_platform', 'temporarily_closed'].includes(listing.status);
+
+  const changeStatus = async (status: string) => {
+    setStatusOpen(false);
+    const res = await setListingStatus(listing.id, status);
+    if (res.error) Alert.alert('Could not update', res.error);
+    else void load();
+  };
+
+  return (
+    <Screen edges="none">
+      <Header
+        title="Listing"
+        right={
+          editable ? (
+            <Pressable onPress={() => router.push({ pathname: '/listing/new', params: { id: listing.id } })} className="h-9 w-9 items-center justify-center rounded-full active:bg-brand-tint">
+              <Pencil size={18} color={colors.ink.DEFAULT} strokeWidth={2} />
+            </Pressable>
+          ) : undefined
+        }
+      />
+      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+        {/* Gallery */}
+        {listing.images.length ? (
+          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+            {listing.images.map((key) => {
+              const url = publicUrl(key);
+              return url ? <Image key={key} source={{ uri: url }} style={{ width: 380, height: 240 }} contentFit="cover" /> : null;
+            })}
+          </ScrollView>
+        ) : (
+          <View className="h-56 items-center justify-center bg-brand-tint">
+            <Caption>No photos</Caption>
+          </View>
+        )}
+
+        <View className="gap-4 p-5">
+          <View className="gap-2">
+            <View className="flex-row items-center gap-2">
+              <Badge label={LISTING_STATUS_LABEL[listing.status] ?? listing.status} tone={listingStatusTone(listing.status)} />
+              {listing.active_leads > 0 ? (
+                <View className="flex-row items-center gap-1">
+                  <Users size={13} color={colors.ink.muted} strokeWidth={2} />
+                  <Caption>{listing.active_leads} active leads</Caption>
+                </View>
+              ) : null}
+            </View>
+            <Heading level="h2">{formatEtb(listing.price, listing.purpose === 'rent')}</Heading>
+            <Body className="font-semibold">{listing.title}</Body>
+            <Caption>
+              {listing.subcity_name}
+              {listing.woreda ? ` · Woreda ${listing.woreda}` : ''}
+            </Caption>
+          </View>
+
+          {listing.status === 'closed' ? (
+            <Card className="flex-row gap-2 bg-danger-bg">
+              <AlertTriangle size={18} color={colors.danger} strokeWidth={2} />
+              <Caption className="flex-1 text-danger">
+                Suspended by Admin. You cannot re-activate this listing — contact your SubCity Admin.
+              </Caption>
+            </Card>
+          ) : null}
+
+          {listing.status === 'rejected' && listing.rejection_reason ? (
+            <Card className="gap-1 bg-danger-bg">
+              <Caption className="font-semibold text-danger">Rejection reason</Caption>
+              <Body className="text-danger">{listing.rejection_reason}</Body>
+            </Card>
+          ) : null}
+
+          {/* Specs */}
+          <Card className="flex-row justify-around">
+            <Spec label="Beds" value={listing.bedrooms ?? 0} />
+            <Spec label="Baths" value={listing.bathrooms ?? 0} />
+            <Spec label="m²" value={listing.area_sqm ?? '—'} />
+            <Spec label="Floor" value={listing.floor_count ?? 0} />
+          </Card>
+
+          {listing.description ? (
+            <View className="gap-1">
+              <Caption className="font-semibold uppercase tracking-wider text-ink-muted">Description</Caption>
+              <Body muted className="leading-6">
+                {listing.description}
+              </Body>
+            </View>
+          ) : null}
+
+          {/* Actions */}
+          {canChangeStatus ? (
+            <Button label="Change Status" variant="secondary" leftIcon={<Settings2 size={18} color={colors.brand.dark} strokeWidth={2} />} onPress={() => setStatusOpen(true)} />
+          ) : null}
+          {reactivatable ? (
+            <Button label="Reactivate Listing" leftIcon={<RefreshCw size={18} color={colors.white} strokeWidth={2} />} onPress={() => changeStatus('reactivate')} />
+          ) : null}
+        </View>
+      </ScrollView>
+
+      {/* Change status sheet */}
+      <Modal visible={statusOpen} transparent animationType="slide" onRequestClose={() => setStatusOpen(false)}>
+        <Pressable className="flex-1 justify-end bg-black/40" onPress={() => setStatusOpen(false)}>
+          <View className="gap-2 rounded-t-card bg-neutral-bg p-4 pb-8">
+            <View className="items-center pb-1">
+              <View className="h-1 w-10 rounded-full bg-card-border" />
+            </View>
+            <Heading level="h3" className="px-1 pb-1">
+              Change Status
+            </Heading>
+            <StatusOption label="Rented Outside Platform" hint="Removed from marketplace · no commission tracked" onPress={() => changeStatus('rented_outside_platform')} />
+            <StatusOption label="Sold Outside Platform" hint="Removed from marketplace · no commission tracked" onPress={() => changeStatus('sold_outside_platform')} />
+            <StatusOption label="Temporarily Closed" hint="Hidden from marketplace · reactivate later" onPress={() => changeStatus('temporarily_closed')} />
+            <Button label="Cancel" variant="ghost" onPress={() => setStatusOpen(false)} />
+          </View>
+        </Pressable>
+      </Modal>
+    </Screen>
+  );
+}
+
+function Spec({ label, value }: { label: string; value: number | string }) {
+  return (
+    <View className="items-center gap-0.5">
+      <Heading level="h3">{value}</Heading>
+      <Caption>{label}</Caption>
+    </View>
+  );
+}
+
+function StatusOption({ label, hint, onPress }: { label: string; hint: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} className="rounded-field border border-card-border bg-card-bg p-3.5 active:bg-brand-tint">
+      <Body className="font-semibold">{label}</Body>
+      <Caption className="mt-0.5">{hint}</Caption>
+    </Pressable>
+  );
+}

@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import {
   Building,
   Building2,
+  CalendarCheck,
   House,
   List,
   Map,
@@ -30,8 +31,9 @@ import { DiscoveryMap, type MapPin as Pin } from '@/components/organisms/discove
 import { type ChipOption, FilterChips } from '@/components/ui/filter-chips';
 import { PropertyCardSkeleton } from '@/components/ui/skeleton';
 import { Body, Caption, Heading } from '@/components/ui/typography';
-import { formatPrice } from '@/lib/format';
+import { formatPriceCompact } from '@/lib/format';
 import { hasCoords, listingsInBounds, type MapBounds } from '@/lib/geo';
+import { useAppointments } from '@/providers/appointments-provider';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -123,6 +125,7 @@ export default function DiscoveryScreen() {
   const tabBarHeight = useTabBarHeight();
   const { isFavorite, toggleFavorite } = useFavorites();
   const { query, hydrated, reload } = useListings();
+  const { nextAppointment } = useAppointments();
   const colors = useThemeColors();
 
   const [mode, setMode] = useState<'list' | 'map'>('list');
@@ -141,9 +144,10 @@ export default function DiscoveryScreen() {
     () =>
       filtered.filter(hasCoords).map((l) => ({
         id: l.id,
-        price: formatPrice(l.price, l.priceUnit),
+        price: formatPriceCompact(l.price, l.priceUnit),
         lat: l.lat,
         lng: l.lng,
+        showMap: l.showMap === true,
       })),
     [filtered],
   );
@@ -332,6 +336,31 @@ export default function DiscoveryScreen() {
         <View className="py-2">
           <FilterChips options={propertyTypes} value={types} onChange={setTypes} />
         </View>
+
+        {/* Today's Viewing banner */}
+        {nextAppointment && nextAppointment.scheduledAt - Date.now() < 24 * 60 * 60 * 1000 ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/listing/[id]', params: { id: nextAppointment.listingId } })}
+            className="mx-5 mb-3 flex-row items-center gap-3 rounded-card border border-brand-primary/20 bg-brand-tint p-4"
+            style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
+          >
+            <View className="h-11 w-11 items-center justify-center rounded-full bg-brand-primary/15">
+              <CalendarCheck size={20} color={colors.brand.primary} strokeWidth={2} />
+            </View>
+            <View className="flex-1">
+              <Caption className="font-bold uppercase tracking-wider text-[10px] text-brand-primary">
+                {new Date(nextAppointment.scheduledAt).toDateString() === new Date().toDateString()
+                  ? `Today's Viewing · Starts in ${Math.max(1, Math.round((nextAppointment.scheduledAt - Date.now()) / 60000))} min`
+                  : `Upcoming Viewing · Tomorrow`}
+              </Caption>
+              <Body className="font-semibold text-[14px] mt-0.5">{nextAppointment.listingTitle}</Body>
+            </View>
+            <View className="rounded-field bg-brand-primary px-3 py-1.5">
+              <Caption className="font-bold text-white text-[11px]">Open</Caption>
+            </View>
+          </Pressable>
+        ) : null}
 
         {/* Results count */}
         <View className="flex-row items-center justify-between px-5 pb-2">

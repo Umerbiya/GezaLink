@@ -8,10 +8,13 @@ describe('isValidEthiopianPhone', () => {
     expect(isValidEthiopianPhone('+251912345678')).toBe(true);
     expect(isValidEthiopianPhone('251912345678')).toBe(true);
     expect(isValidEthiopianPhone('09 12 34 56 78')).toBe(true);
+    expect(isValidEthiopianPhone('0712345678')).toBe(true); // Safaricom Ethiopia line
+    expect(isValidEthiopianPhone('+251712345678')).toBe(true);
   });
   it('rejects invalid numbers', () => {
     expect(isValidEthiopianPhone('12345')).toBe(false);
-    expect(isValidEthiopianPhone('0812345678')).toBe(false); // must be a 9xxxxxxxx line
+    expect(isValidEthiopianPhone('0812345678')).toBe(false); // must be a 9/7 line
+    expect(isValidEthiopianPhone('+15551234567')).toBe(false); // non-Ethiopian
     expect(isValidEthiopianPhone('')).toBe(false);
   });
 });

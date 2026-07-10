@@ -47,6 +47,16 @@ export async function closeListingDeal(input: {
   showingRequestId?: string;
   leaseStart?: Date;
   leaseEnd?: Date;
+  // ── Field Deal-Closure form details (pr-subcity §5). All optional so the
+  //    existing desktop close flow is unaffected. Persisted on the transaction. ──
+  contractType?: 'rental' | 'sale';
+  buyerName?: string;
+  buyerPhone?: string;
+  paymentChannel?: 'bank_transfer' | 'telebirr' | 'chapa' | 'cash';
+  paymentReference?: string;
+  remarks?: string;
+  /** Supporting-document storage keys (signed agreement / receipt). */
+  documents?: string[];
 }) {
   try {
     const { data: actor } = await getMyProfile();
@@ -146,8 +156,31 @@ export async function closeListingDeal(input: {
           closed_at: closedAt,
           executed_by_id: actor.id,
           listing_source: listingSource,   // immutable copy — per spec
+          // Field Deal-Closure details (verification_status defaults to
+          // pending_financial_verification).
+          ...(input.contractType ? { contract_type: input.contractType } : {}),
+          ...(input.buyerName ? { buyer_name: input.buyerName } : {}),
+          ...(input.buyerPhone ? { buyer_phone: input.buyerPhone } : {}),
+          ...(input.paymentChannel ? { payment_channel: input.paymentChannel } : {}),
+          ...(input.paymentReference ? { payment_reference: input.paymentReference } : {}),
+          ...(input.remarks ? { remarks: input.remarks } : {}),
         },
       });
+
+      // Supporting documents → LegalDocument rows (best-fit doc_type per contract).
+      if (input.documents?.length) {
+        const docType = input.contractType === 'sale' ? 'title_deed' : 'lease_agreement';
+        for (const key of input.documents) {
+          await tx.legalDocument.create({
+            data: {
+              doc_type: docType,
+              listing_id: input.listingId,
+              storage_url: key,
+              uploaded_by_id: actor.id,
+            },
+          });
+        }
+      }
 
       const hasBroker =
         !NO_BROKER_SOURCES.has(listingSource) &&

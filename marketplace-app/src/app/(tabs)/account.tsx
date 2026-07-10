@@ -2,9 +2,8 @@ import { useRouter } from 'expo-router';
 import {
   Bell,
   Bookmark,
-  Briefcase,
+  CalendarDays,
   ChevronRight,
-  ClipboardList,
   FileText,
   Home,
   Info,
@@ -21,7 +20,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { getFirstName, getFullName, getPhone } from '@/lib/user';
-import { useApplications } from '@/providers/applications-provider';
+import { useAppointments } from '@/providers/appointments-provider';
 import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useNotifications } from '@/providers/notifications-provider';
@@ -76,7 +75,7 @@ function MenuRow({ item, first, last }: { item: MenuItem; first: boolean; last: 
 export default function AccountScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const { applications } = useApplications();
+  const { appointments } = useAppointments();
   const { searches } = useSavedSearches();
   const { unreadCount } = useNotifications();
   const { t, locale, setLocale } = useTranslation();
@@ -101,20 +100,15 @@ export default function AccountScreen() {
       hint: 'Publish and manage your own listings',
       onPress: () => router.push('/owner'),
     },
+
     {
-      icon: Briefcase,
-      label: 'Broker Hub',
-      hint: 'Source listings and earn commission',
-      onPress: () => router.push('/broker'),
-    },
-    {
-      icon: ClipboardList,
-      label: 'My applications',
+      icon: CalendarDays,
+      label: 'My appointments',
       hint:
-        applications.length > 0
-          ? `${applications.length} tracked`
-          : 'Track the status of your leads',
-      onPress: () => router.push('/applications'),
+        appointments.length > 0
+          ? `${appointments.length} scheduled`
+          : 'Track your property viewings',
+      onPress: () => router.push('/appointments'),
     },
     {
       icon: Bookmark,

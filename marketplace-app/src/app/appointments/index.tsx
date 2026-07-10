@@ -1,0 +1,117 @@
+import { useRouter } from 'expo-router';
+import { Calendar, ChevronLeft } from 'lucide-react-native';
+import { useCallback, useState } from 'react';
+import { FlatList, Pressable, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { AppointmentCard } from '@/components/appointment-card';
+import { Body, Caption, Heading } from '@/components/ui/typography';
+import { cn } from '@/lib/cn';
+import { useAppointments } from '@/providers/appointments-provider';
+import { useThemeColors } from '@/theme/use-theme-colors';
+import type { Appointment, AppointmentStatus } from '@/types/appointment';
+
+const tabs: { key: AppointmentStatus; label: string }[] = [
+  { key: 'upcoming', label: 'Upcoming' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'cancelled', label: 'Cancelled' },
+];
+
+export default function AppointmentsScreen() {
+  const router = useRouter();
+  const colors = useThemeColors();
+  const { getByStatus, hydrated } = useAppointments();
+  const [activeTab, setActiveTab] = useState<AppointmentStatus>('upcoming');
+
+  const data = getByStatus(activeTab);
+
+  const renderItem = useCallback(
+    ({ item }: { item: Appointment }) => (
+      <AppointmentCard
+        appointment={item}
+        onPress={() =>
+          router.push({ pathname: '/listing/[id]', params: { id: item.listingId } })
+        }
+      />
+    ),
+    [router],
+  );
+
+  return (
+    <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
+      {/* Header */}
+      <View className="flex-row items-center gap-3 px-5 pb-3 pt-2">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => router.back()}
+          className="h-10 w-10 items-center justify-center rounded-full bg-card-bg border border-card-border"
+        >
+          <ChevronLeft size={20} color={colors.ink.DEFAULT} strokeWidth={2} />
+        </Pressable>
+        <Heading level="h2">My Appointments</Heading>
+      </View>
+
+      {/* Tab bar */}
+      <View className="flex-row gap-2 px-5 pb-3">
+        {tabs.map((tab) => {
+          const active = activeTab === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              onPress={() => setActiveTab(tab.key)}
+              className={cn(
+                'flex-1 items-center rounded-field py-2.5',
+                active ? 'bg-brand-primary' : 'bg-card-bg border border-card-border',
+              )}
+            >
+              <Body
+                className={cn(
+                  'text-[13px] font-semibold',
+                  active ? 'text-white' : 'text-ink-muted',
+                )}
+              >
+                {tab.label}
+              </Body>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Content */}
+      <FlatList
+        data={data}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32 }}
+        ItemSeparatorComponent={() => <View className="h-3" />}
+        ListEmptyComponent={
+          <View className="items-center gap-3 rounded-card border border-card-border bg-card-bg py-16">
+            <View className="h-12 w-12 items-center justify-center rounded-full bg-brand-tint">
+              <Calendar size={22} color={colors.brand.primary} strokeWidth={2} />
+            </View>
+            <Body className="font-semibold">
+              {!hydrated
+                ? 'Loading…'
+                : activeTab === 'upcoming'
+                  ? 'No upcoming appointments'
+                  : activeTab === 'completed'
+                    ? 'No completed viewings yet'
+                    : 'No cancelled appointments'}
+            </Body>
+            <Caption className="px-8 text-center">
+              {activeTab === 'upcoming'
+                ? 'When you schedule a property viewing, it will appear here.'
+                : activeTab === 'completed'
+                  ? 'Once a viewing is complete, it shows up here.'
+                  : 'Cancelled appointments are listed here for your records.'}
+            </Caption>
+          </View>
+        }
+      />
+    </SafeAreaView>
+  );
+}

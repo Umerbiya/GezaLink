@@ -42,6 +42,7 @@ export interface BrokerListItem {
   performance_rating: string;
   is_active: boolean;
   compliance_flag: boolean;
+  listing_count: number;
   created_at: Date;
 }
 
@@ -95,6 +96,7 @@ export async function listBrokers(filters?: {
         include: {
           profile: { select: { full_name: true, phone_number: true } },
           primary_sub_city: { select: { name: true, city: { select: { name: true } } } },
+          _count: { select: { listings: { where: { status: 'active', deleted_at: null } } } },
         },
       }),
       (prisma as any).localBrokerProfile.count({ where }),
@@ -109,6 +111,7 @@ export async function listBrokers(filters?: {
       performance_rating: b.performance_rating.toString(),
       is_active: b.is_active,
       compliance_flag: b.compliance_flag,
+      listing_count: b._count?.listings ?? 0,
       created_at: b.created_at,
     }));
 

@@ -1,13 +1,11 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { BadgeCheck, Bath, BedDouble, Heart, Maximize, MapPin, Zap } from 'lucide-react-native';
 import { memo } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { ImageCarousel } from '@/components/molecules/image-carousel';
 import { Badge } from '@/components/ui/badge';
-import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
-import { formatPrice } from '@/lib/format';
+import { formatPriceCompact } from '@/lib/format';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import type { Property } from '@/types/property';
@@ -24,8 +22,8 @@ function Metric({ icon: Icon, value }: { icon: IconComponent; value: string }) {
   const colors = useThemeColors();
   return (
     <View className="flex-row items-center gap-1.5">
-      <Icon size={16} color={colors.ink.secondary} strokeWidth={2} />
-      <Body className="text-[13px] font-medium text-ink-secondary">{value}</Body>
+      <Icon size={15} color={colors.ink.muted} strokeWidth={2} />
+      <Text className="text-[12px] font-medium tracking-wide text-ink-muted">{value}</Text>
     </View>
   );
 }
@@ -39,9 +37,10 @@ export interface PropertyFeedCardProps {
 }
 
 /**
- * The discovery-feed card: a swipeable `expo-image` carousel with price, beds/baths,
- * and a Save heart. Memoized because it renders inside a virtualized list where the
- * parent re-renders on every map pan — reference-stable props keep off-screen rows cheap.
+ * The discovery-feed card: a swipeable `expo-image` carousel with the price, title,
+ * and specs pulled into the card body (below the photo) for consistent contrast on any
+ * image. Memoized because it renders inside a virtualized list where the parent re-renders
+ * on every map pan — reference-stable props keep off-screen rows cheap.
  */
 export const PropertyFeedCard = memo(function PropertyFeedCard({
   property,
@@ -62,22 +61,19 @@ export const PropertyFeedCard = memo(function PropertyFeedCard({
       style={({ pressed }) => [cardShadow, pressed ? { opacity: 0.97 } : null]}
     >
       <View className="relative">
-        <ImageCarousel images={gallery} height={190} alt={property.title} />
+        <ImageCarousel images={gallery} height={200} alt={property.title} />
 
-        {/* Legibility scrim behind the price. `pointerEvents=none` keeps swipes on the carousel. */}
-        <LinearGradient
-          pointerEvents="none"
-          colors={['transparent', 'rgba(0,0,0,0.55)']}
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 96 }}
-        />
-
-        {/* Badges (top-left) */}
+        {/* Badges (top-left) — liquid-glass so photography stays clean. */}
         <View className="absolute left-3 top-3 flex-row flex-wrap gap-2">
           {property.boosted ? (
-            <Badge tone="gold" label="Boosted" icon={<Zap size={12} color={colors.white} strokeWidth={2.5} />} />
+            <Badge tone="glassDark" label="Boosted" icon={<Zap size={12} color={colors.white} strokeWidth={2.5} />} />
           ) : null}
           {property.verified ? (
-            <Badge tone="brand" label="Verified" icon={<BadgeCheck size={12} color={colors.white} strokeWidth={2.5} />} />
+            <Badge
+              tone="glassDark"
+              label="Verified"
+              icon={<BadgeCheck size={12} color={colors.white} strokeWidth={2.5} />}
+            />
           ) : null}
         </View>
 
@@ -87,40 +83,38 @@ export const PropertyFeedCard = memo(function PropertyFeedCard({
             accessibilityRole="button"
             accessibilityLabel={favorite ? 'Remove from favorites' : 'Add to favorites'}
             onPress={onToggleFavorite}
-            hitSlop={8}
-            className="absolute right-3 top-3 h-9 w-9 items-center justify-center rounded-full bg-card-bg/90"
+            hitSlop={10}
+            className="absolute right-3 top-3 h-9 w-9 items-center justify-center rounded-full bg-black/45"
             style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
           >
             <Heart
               size={18}
               strokeWidth={2}
-              color={favorite ? colors.danger : colors.ink.DEFAULT}
+              color={favorite ? colors.danger : colors.white}
               fill={favorite ? colors.danger : 'transparent'}
             />
           </Pressable>
         ) : null}
-
-        {/* Price (bottom-left, over scrim) */}
-        <View className="absolute bottom-3 left-4">
-          <Heading level="h2" className="text-white">
-            {formatPrice(property.price, property.priceUnit)}
-          </Heading>
-        </View>
       </View>
 
-      <View className="gap-2 p-4">
-        <Body className="font-semibold" numberOfLines={1}>
+      <View className="gap-1.5 p-4">
+        {/* Price — the visual hero, high-contrast dark ink. */}
+        <Text className="text-[20px] font-bold tracking-tight text-ink">
+          {formatPriceCompact(property.price, property.priceUnit)}
+        </Text>
+
+        <Text className="text-[15px] font-semibold leading-[21px] text-ink" numberOfLines={2}>
           {property.title}
-        </Body>
+        </Text>
 
         <View className="flex-row items-center gap-1">
-          <MapPin size={14} color={colors.ink.muted} strokeWidth={2} />
-          <Caption className="text-ink-secondary">
+          <MapPin size={13} color={colors.ink.muted} strokeWidth={2} />
+          <Text className="text-[12px] font-medium tracking-wide text-ink-muted" numberOfLines={1}>
             {property.subcity}, {property.city}
-          </Caption>
+          </Text>
         </View>
 
-        <View className="my-1 h-px bg-card-border" />
+        <View className="my-1.5 h-px bg-card-border" />
 
         <View className="flex-row items-center gap-5">
           {property.beds > 0 ? <Metric icon={BedDouble} value={`${property.beds}`} /> : null}

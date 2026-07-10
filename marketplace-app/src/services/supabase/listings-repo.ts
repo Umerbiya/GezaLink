@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { Property, PropertyType } from '@/types/property';
+import type { Property, PropertyStatus, PropertyType } from '@/types/property';
 
 /**
  * Reads listings from the public read-only views `mobile_listings` /
@@ -31,8 +31,23 @@ interface ListingRow {
   owner_name: string | null;
   owner_phone: string | null;
   is_demoted: boolean | null;
+  property_status: string | null;
+  is_negotiable: boolean | null;
+  show_map: boolean | null;
   lat: string | number | null;
   lng: string | number | null;
+}
+
+const PROPERTY_STATUS_VALUES: readonly PropertyStatus[] = [
+  'under_construction',
+  'complete',
+  'fully_furnished',
+];
+
+function toPropertyStatus(v: string | null): PropertyStatus | undefined {
+  return v != null && (PROPERTY_STATUS_VALUES as readonly string[]).includes(v)
+    ? (v as PropertyStatus)
+    : undefined;
 }
 
 interface MediaRow {
@@ -111,6 +126,10 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
     verified: r.ownership_verification_status === 'verified',
     boosted: !!r.is_boosted,
     isDemoted: !!r.is_demoted,
+    propertyStatus: toPropertyStatus(r.property_status),
+    isNegotiable: !!r.is_negotiable,
+    // Defaults to false so an absent/false value never leaks an exact pin.
+    showMap: r.show_map === true,
     lat: r.lat != null ? Number(r.lat) : undefined,
     lng: r.lng != null ? Number(r.lng) : undefined,
     listedBy: r.owner_name

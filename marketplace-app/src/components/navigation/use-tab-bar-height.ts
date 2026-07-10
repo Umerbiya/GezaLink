@@ -1,16 +1,19 @@
-import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-/** Total bar height excluding safe-area (matches the custom tab bar). */
-const BAR_HEIGHT = 64;
+// Keep these in sync with the floating custom tab bar (src/components/navigation/tab-bar.tsx).
+/** Height of the floating bar pill. */
+const BAR_HEIGHT = 58;
+/** Minimum gap between the floating bar and the screen bottom. */
+const FLOAT_GAP = 12;
 
 /**
- * Returns the total height occupied by the custom tab bar (including safe-area
- * bottom inset). Use this to add `paddingBottom` / `contentInset` to scrolling
- * content inside tab screens so nothing is clipped behind the bar.
+ * Returns the total vertical space the floating tab bar occupies from the screen
+ * bottom (its lift-off gap + the pill height + a little breathing room). Use this to
+ * add `paddingBottom` / `contentInset` to scrolling content so nothing is clipped
+ * behind the bar.
  */
 export function useTabBarHeight(): number {
   const insets = useSafeAreaInsets();
-  const bottomPadding = Math.max(insets.bottom, Platform.OS === 'android' ? 8 : 0);
-  return BAR_HEIGHT + bottomPadding;
+  const bottomOffset = Math.max(insets.bottom, FLOAT_GAP);
+  return bottomOffset + BAR_HEIGHT + FLOAT_GAP;
 }

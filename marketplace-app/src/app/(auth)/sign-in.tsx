@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Mail, Phone, User } from 'lucide-react-native';
+import { Info, Phone } from 'lucide-react-native';
 import { useState } from 'react';
 import {
   Keyboard,
@@ -13,95 +13,55 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GoogleButton } from '@/components/auth/google-button';
+import { PasswordField } from '@/components/auth/password-field';
 import { Button } from '@/components/ui/button';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
-import { cn } from '@/lib/cn';
 import { isValidEthiopianPhone } from '@/lib/phone';
 import { trackEvent } from '@/lib/telemetry';
-import { CANCELLED, useAuth, type OtpChannel } from '@/providers/auth-provider';
+import { CANCELLED, useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
-
-const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-
-function SegmentButton({
-  label,
-  active,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      className={cn('flex-1 items-center rounded-[10px] py-2.5', active && 'bg-card-bg')}
-      style={active ? { shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 } : undefined}
-    >
-      <Body className={cn('text-[14px] font-semibold', active ? 'text-ink' : 'text-ink-muted')}>
-        {label}
-      </Body>
-    </Pressable>
-  );
-}
 
 export default function SignInScreen() {
   const colors = useThemeColors();
   const router = useRouter();
-  const { sendPhoneOtp, sendEmailOtp, signInWithGoogle } = useAuth();
-  const [channel, setChannel] = useState<OtpChannel>('sms');
-  const [name, setName] = useState('');
+  const { signIn, signInWithGoogle } = useAuth();
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const nameValid = name.trim().length >= 2;
-  const contactValid =
-    nameValid && (channel === 'sms' ? isValidEthiopianPhone(phone) : isValidEmail(email));
+  const phoneValid = isValidEthiopianPhone(phone);
+  // A typed-but-invalid number is very likely a foreign SIM → steer to Google.
+  const foreignPhone = phone.trim().length > 0 && !phoneValid;
+  const canSubmit = phoneValid && password.length > 0;
   const busy = loading || googleLoading;
 
-  const handleSend = async () => {
+  const handleSignIn = async () => {
     setError(undefined);
-    const contact = channel === 'sms' ? phone : email;
-    const fullName = name.trim();
-
-    if (!nameValid) {
-      setError('Enter your full name.');
-      return;
-    }
-    if (channel === 'sms' && !isValidEthiopianPhone(phone)) {
+    if (!phoneValid) {
       setError('Enter a valid Ethiopian phone number.');
       return;
     }
-    if (channel === 'email' && !isValidEmail(email)) {
-      setError('Enter a valid email address.');
+    if (!password) {
+      setError('Enter your password.');
       return;
     }
-
-    trackEvent({ name: 'sign_in_started', channel });
+    trackEvent({ name: 'sign_in_started', method: 'password' });
     setLoading(true);
-    const result =
-      channel === 'sms' ? await sendPhoneOtp(phone, fullName) : await sendEmailOtp(email, fullName);
+    const result = await signIn(phone, password);
     setLoading(false);
-
-    if (result.error) {
-      setError(result.error);
-      return;
-    }
-    router.push({ pathname: '/verify-otp', params: { channel, contact, name: fullName } });
+    // Success flips the auth guard → the root layout redirects into the app.
+    if (result.error) setError(result.error);
   };
 
   const handleGoogle = async () => {
     setError(undefined);
+    trackEvent({ name: 'sign_in_started', method: 'google' });
     setGoogleLoading(true);
     const result = await signInWithGoogle();
     setGoogleLoading(false);
-    // Success flips the auth guard → the root layout redirects to the app.
     // A user-dismissed browser reports CANCELLED, which we silently ignore.
     if (result.error && result.error !== CANCELLED) setError(result.error);
   };
@@ -112,74 +72,63 @@ export default function SignInScreen() {
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 32, paddingBottom: 24, gap: 24 }}
+            contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 32, paddingBottom: 24, gap: 20 }}
           >
             <View className="gap-2">
               <Caption className="uppercase tracking-widest text-brand-primary">Gezalink</Caption>
-              <Heading level="h1">Welcome</Heading>
-              <Body muted>Sign in or create your account to browse homes, save favorites, and connect with agents.</Body>
+              <Heading level="h1">Welcome back</Heading>
+              <Body muted>Sign in with your phone number and password to browse homes, save favorites, and connect with agents.</Body>
             </View>
 
             <InputField
-              label="Full name"
-              value={name}
-              onChangeText={setName}
-              autoCapitalize="words"
-              textContentType="name"
-              autoComplete="name"
-              error={error === 'Enter your full name.' ? error : undefined}
-              leftIcon={<User size={18} color={colors.ink.muted} strokeWidth={2} />}
+              label="Phone number"
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+              textContentType="telephoneNumber"
+              autoComplete="tel"
+              error={error === 'Enter a valid Ethiopian phone number.' ? error : undefined}
+              leftIcon={<Phone size={18} color={colors.ink.muted} strokeWidth={2} />}
             />
 
-            {/* Channel toggle */}
-            <View className="flex-row gap-1 rounded-field bg-card-border p-1">
-              <SegmentButton label="Phone" active={channel === 'sms'} onPress={() => setChannel('sms')} />
-              <SegmentButton label="Email" active={channel === 'email'} onPress={() => setChannel('email')} />
-            </View>
+            {foreignPhone ? (
+              <View className="-mt-2 flex-row items-start gap-2 rounded-field bg-brand-light/60 p-3">
+                <Info size={16} color={colors.brand.primary} strokeWidth={2} style={{ marginTop: 1 }} />
+                <Caption className="flex-1 leading-[17px] text-ink-secondary">
+                  Phone sign-in works only with Ethiopian (+251) numbers. No Ethiopian SIM card?
+                  Continue with Google below.
+                </Caption>
+              </View>
+            ) : null}
 
-            {channel === 'sms' ? (
-              <InputField
-                label="Phone number"
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-                textContentType="telephoneNumber"
-                autoComplete="tel"
-                error={error && error !== 'Enter your full name.' && channel === 'sms' ? error : undefined}
-                leftIcon={<Phone size={18} color={colors.ink.muted} strokeWidth={2} />}
-              />
-            ) : (
-              <InputField
-                label="Email address"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                textContentType="emailAddress"
-                autoComplete="email"
-                error={error && error !== 'Enter your full name.' && channel === 'email' ? error : undefined}
-                leftIcon={<Mail size={18} color={colors.ink.muted} strokeWidth={2} />}
-              />
-            )}
+            <PasswordField
+              value={password}
+              onChangeText={setPassword}
+              autoComplete="current-password"
+              textContentType="password"
+              error={error === 'Enter your password.' ? error : undefined}
+            />
+
+            {error && error !== 'Enter a valid Ethiopian phone number.' && error !== 'Enter your password.' ? (
+              <Caption className="text-danger">{error}</Caption>
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/forgot-password')}
+              hitSlop={8}
+              className="items-end"
+            >
+              <Caption className="text-brand-primary">Forgot password?</Caption>
+            </Pressable>
 
             <Button
-              label={loading ? 'Sending code…' : 'Send code'}
+              label={loading ? 'Signing in…' : 'Sign in'}
               size="lg"
               loading={loading}
-              disabled={!contactValid || busy}
-              onPress={handleSend}
+              disabled={!canSubmit || busy}
+              onPress={handleSignIn}
             />
-
-            {channel === 'email' ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push('/forgot-password')}
-                hitSlop={8}
-                className="items-center"
-              >
-                <Caption className="text-brand-primary">Forgot password?</Caption>
-              </Pressable>
-            ) : null}
 
             {/* Divider */}
             <View className="flex-row items-center gap-3">
@@ -190,11 +139,12 @@ export default function SignInScreen() {
 
             <GoogleButton loading={googleLoading} disabled={busy} onPress={handleGoogle} />
 
-            <Caption className="text-center leading-[17px]">
-              {channel === 'sms'
-                ? "We'll text a one-time code to your Ethiopian number."
-                : "We'll email you a one-time code."}
-            </Caption>
+            <View className="flex-row items-center justify-center gap-1 pt-1">
+              <Caption>New to Gezalink?</Caption>
+              <Pressable accessibilityRole="button" onPress={() => router.push('/sign-up')} hitSlop={8}>
+                <Caption className="font-semibold text-brand-primary">Create an account</Caption>
+              </Pressable>
+            </View>
           </ScrollView>
         </TouchableWithoutFeedback>
       </KeyboardAvoidingView>

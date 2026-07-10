@@ -11,6 +11,14 @@ export const appConfig = {
   antiLeakageThresholdEtb: 40000,
   /** SubCity lead response SLA in ms (2 hours). (project.md §2.6.4) */
   leadSlaMs: 2 * 60 * 60 * 1000,
+  /**
+   * Managed-marketplace call center number. High-value listings (>= the
+   * anti-leakage threshold) hide direct contact and expose only a single
+   * "Call GezaLink" button that dials this number. (pr.md Stage 1–2)
+   * The server RPC returns the authoritative number from SystemConfiguration;
+   * this is the offline fallback.
+   */
+  callCenterPhone: '+251960010010',
 } as const;
 
 /** AsyncStorage keys — device-local, non-authoritative caches and preferences. */

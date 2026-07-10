@@ -47,3 +47,7 @@ export const PORTAL_STAFF_ROLES: PortalRole[] = [
   'call_center_agent',
   'subcity_admin',
 ];
+
+/** Mirrors the PropertyStatus enum values from schema.prisma. */
+export const PROPERTY_STATUS_VALUES = ['under_construction', 'complete', 'fully_furnished'] as const;
+export type PropertyStatusValue = (typeof PROPERTY_STATUS_VALUES)[number];

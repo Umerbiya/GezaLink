@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { formatPrice, groupThousands } from '@/lib/format';
+import { abbreviateNumber, formatPrice, formatPriceCompact, groupThousands } from '@/lib/format';
 
 describe('groupThousands', () => {
   it('adds thousands separators', () => {
@@ -22,5 +22,26 @@ describe('formatPrice', () => {
   });
   it('defaults to monthly', () => {
     expect(formatPrice(1000)).toBe('1,000 ETB / month');
+  });
+});
+
+describe('abbreviateNumber', () => {
+  it('abbreviates millions and thousands with at most one decimal', () => {
+    expect(abbreviateNumber(30_000_000)).toBe('30M');
+    expect(abbreviateNumber(8_500_000)).toBe('8.5M');
+    expect(abbreviateNumber(129_500)).toBe('129.5K');
+    expect(abbreviateNumber(45_000)).toBe('45K');
+  });
+  it('groups values below a thousand', () => {
+    expect(abbreviateNumber(850)).toBe('850');
+  });
+});
+
+describe('formatPriceCompact', () => {
+  it('suffixes monthly rent with /mo', () => {
+    expect(formatPriceCompact(129_500, 'month')).toBe('129.5K ETB/mo');
+  });
+  it('omits the suffix for a sale', () => {
+    expect(formatPriceCompact(30_000_000, 'sale')).toBe('30M ETB');
   });
 });

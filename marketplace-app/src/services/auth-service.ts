@@ -7,22 +7,33 @@ import { supabase } from '@/lib/supabase';
 /**
  * Auth service — the single seam between the app and the backend auth SDK.
  *
- * Backend: Supabase Auth (detected in this project via `@/lib/supabase`). Every
- * network call to the auth backend lives here so screens/providers stay UI-only.
- * All functions return `{ error?: string }` and never throw.
+ * Backend: Supabase Auth (via `@/lib/supabase`). Every network call to the auth
+ * backend lives here so screens/providers stay UI-only. All functions return
+ * `{ error?: string, ... }` and never throw.
+ *
+ * Model (production):
+ *  - **Sign up / sign in** use an Ethiopian phone number + password.
+ *  - New sign-ups confirm ownership of the number with a 6-digit SMS OTP.
+ *  - **Forgot password** re-verifies the number with an SMS OTP, which grants a
+ *    session in which the password can be reset. (Supabase's email-link recovery
+ *    doesn't apply to phone-first accounts.)
+ *  - **Continue with Google** is the diaspora / no-Ethiopian-SIM path.
  *
  * Delivery caveats (backend config, not app code):
- *  - Phone OTP needs an SMS provider enabled in Supabase Auth.
- *  - Email OTP needs the email template to expose the `{{ .Token }}` code.
+ *  - Phone signup + OTP need an SMS provider enabled in Supabase Auth, with
+ *    "Confirm phone" turned on so new accounts must verify.
  *  - Google needs the Google provider enabled in Supabase Auth.
  * The client flows below are correct regardless of that config.
  */
 
-export type OtpChannel = 'sms' | 'email';
-
 export interface AuthServiceResult {
   /** Human-readable error, or the sentinel `'cancelled'` for a user-dismissed OAuth. */
   error?: string;
+}
+
+export interface SignUpResult extends AuthServiceResult {
+  /** True when the number must still be confirmed via SMS OTP before sign-in. */
+  needsVerification?: boolean;
 }
 
 /** Sentinel used when the user backs out of the OAuth browser (not a real error). */
@@ -53,57 +64,71 @@ function parseRedirectParams(url: string): Record<string, string> {
   return out;
 }
 
-// ── Phone (primary) ─────────────────────────────────────────────────────────
+// ── Registration ──────────────────────────────────────────────────────────────
 
 /**
- * Send a 6-digit SMS OTP to an Ethiopian number; creates the account if new.
- * `fullName`, when provided on signup, is attached as `user_metadata.full_name`
- * (applied at user creation; ignored for an existing account).
+ * Create an account from an Ethiopian phone number + password. `fullName` (and
+ * `email`, when supplied) are attached as `user_metadata` so the profile trigger
+ * can populate the `Profile` row.
+ *
+ * When "Confirm phone" is enabled, Supabase returns no session and the caller
+ * must route to OTP verification (`needsVerification: true`). When it's disabled,
+ * a session is returned immediately and the user is signed in.
  */
-export async function signInWithPhone(
+export async function signUpWithPhone(input: {
+  phone: string;
+  password: string;
+  fullName: string;
+  email?: string;
+}): Promise<SignUpResult> {
+  const data: Record<string, string> = { full_name: input.fullName.trim() };
+  const email = input.email?.trim();
+  if (email) data.email = email;
+
+  const { data: result, error } = await supabase.auth.signUp({
+    phone: toE164Ethiopia(input.phone),
+    password: input.password,
+    options: { data },
+  });
+  if (error) return { error: toMessage(error) };
+  return { needsVerification: !result.session };
+}
+
+// ── Sign in ─────────────────────────────────────────────────────────────────
+
+/** Sign in with an Ethiopian phone number + password. */
+export async function signInWithPhonePassword(
   phone: string,
-  fullName?: string,
+  password: string,
 ): Promise<AuthServiceResult> {
-  const { error } = await supabase.auth.signInWithOtp({
+  const { error } = await supabase.auth.signInWithPassword({
     phone: toE164Ethiopia(phone),
-    options: fullName?.trim() ? { data: { full_name: fullName.trim() } } : undefined,
+    password,
   });
   return error ? { error: toMessage(error) } : {};
 }
 
-/** Verify a 6-digit code for a phone number and establish the session. */
-export async function verifyOtp(phone: string, code: string): Promise<AuthServiceResult> {
+// ── SMS OTP (signup confirmation + password recovery) ─────────────────────────
+
+/**
+ * (Re)send a 6-digit SMS OTP to a phone number.
+ * `createUser` guards account creation: `true` for signup-resend, `false` for
+ * password recovery (never create an account from the forgot-password screen).
+ */
+export async function sendPhoneOtp(phone: string, createUser = false): Promise<AuthServiceResult> {
+  const { error } = await supabase.auth.signInWithOtp({
+    phone: toE164Ethiopia(phone),
+    options: { shouldCreateUser: createUser },
+  });
+  return error ? { error: toMessage(error) } : {};
+}
+
+/** Verify a 6-digit SMS code and establish the session. */
+export async function verifyPhoneOtp(phone: string, code: string): Promise<AuthServiceResult> {
   const { error } = await supabase.auth.verifyOtp({
     phone: toE164Ethiopia(phone),
     token: code.trim(),
     type: 'sms',
-  });
-  return error ? { error: toMessage(error) } : {};
-}
-
-// ── Email (diaspora / fallback) ───────────────────────────────────────────────
-
-/** Send a one-time code to an email address. `fullName` seeds new-account metadata. */
-export async function signInWithEmail(
-  email: string,
-  fullName?: string,
-): Promise<AuthServiceResult> {
-  const { error } = await supabase.auth.signInWithOtp({
-    email: email.trim(),
-    options: {
-      shouldCreateUser: true,
-      data: fullName?.trim() ? { full_name: fullName.trim() } : undefined,
-    },
-  });
-  return error ? { error: toMessage(error) } : {};
-}
-
-/** Verify a 6-digit code for an email and establish the session. */
-export async function verifyEmailOtp(email: string, code: string): Promise<AuthServiceResult> {
-  const { error } = await supabase.auth.verifyOtp({
-    email: email.trim(),
-    token: code.trim(),
-    type: 'email',
   });
   return error ? { error: toMessage(error) } : {};
 }
@@ -152,20 +177,12 @@ export async function signInWithGoogle(): Promise<AuthServiceResult> {
   return { error: 'Google sign-in did not return a session.' };
 }
 
-// ── Password reset (email recovery) ───────────────────────────────────────────
+// ── Password reset ────────────────────────────────────────────────────────────
 
 /**
- * Email a password-reset link. The link deep-links back into the app
- * (`reset-password`), where Supabase establishes a temporary recovery session
- * so {@link updatePassword} can set the new password.
+ * Set a new password. Requires an active session — for the forgot-password flow
+ * this is the short-lived session minted by verifying the recovery SMS OTP.
  */
-export async function requestPasswordReset(email: string): Promise<AuthServiceResult> {
-  const redirectTo = makeRedirectUri({ scheme: 'Gezalink', path: 'reset-password' });
-  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
-  return error ? { error: toMessage(error) } : {};
-}
-
-/** Set a new password. Requires an active (recovery or normal) session. */
 export async function updatePassword(newPassword: string): Promise<AuthServiceResult> {
   const { error } = await supabase.auth.updateUser({ password: newPassword });
   return error ? { error: toMessage(error) } : {};
@@ -178,9 +195,13 @@ export async function updatePassword(newPassword: string): Promise<AuthServiceRe
  * to backfill the full name after OTP verification and from the profile screen.
  * A no-op (returns success) when there is nothing to write.
  */
-export async function updateProfile(fields: { fullName?: string }): Promise<AuthServiceResult> {
+export async function updateProfile(fields: {
+  fullName?: string;
+  email?: string;
+}): Promise<AuthServiceResult> {
   const data: Record<string, unknown> = {};
   if (fields.fullName?.trim()) data.full_name = fields.fullName.trim();
+  if (fields.email?.trim()) data.email = fields.email.trim();
   if (Object.keys(data).length === 0) return {};
   const { error } = await supabase.auth.updateUser({ data });
   return error ? { error: toMessage(error) } : {};

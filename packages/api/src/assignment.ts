@@ -1,3 +1,4 @@
+'use server';
 /**
  * Managed-marketplace assignment / fallback chain (pr.web-portal §2.11, §4.5).
  *
@@ -157,14 +158,22 @@ export async function resolveAssignmentChain(
 
 /**
  * Stage 6 — whose availability calendar the Call Center schedules against.
- * Alias of {@link resolveAssignmentChain}; named for call-site clarity.
+ * Named wrapper of {@link resolveAssignmentChain} for call-site clarity.
  */
-export const resolveShowingAssignee = resolveAssignmentChain;
+export async function resolveShowingAssignee(
+  listingId: string,
+): Promise<AssignmentResolution> {
+  return resolveAssignmentChain(listingId);
+}
 
 /**
  * Stage 9 — who currently holds deal-closure permission for a listing. Uses the
  * same chain: if the broker who conducted the showing is now blocked, closure
  * passes to the SubCity Admin, then the City Admin (§2.11).
- * Alias of {@link resolveAssignmentChain}; named for call-site clarity.
+ * Named wrapper of {@link resolveAssignmentChain} for call-site clarity.
  */
-export const resolveDealCloser = resolveAssignmentChain;
+export async function resolveDealCloser(
+  listingId: string,
+): Promise<AssignmentResolution> {
+  return resolveAssignmentChain(listingId);
+}

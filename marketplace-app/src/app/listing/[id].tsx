@@ -21,7 +21,6 @@ import { Alert, Linking, Pressable, ScrollView, Share, Text, View } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trackEvent } from '@/lib/telemetry';
-import { ContactAgentSheet } from '@/components/contact-agent-sheet';
 import { PropertyCard } from '@/components/property-card';
 import { Collapsible } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -31,10 +30,10 @@ import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
-import { formatPrice } from '@/lib/format';
-import { useApplications } from '@/providers/applications-provider';
+import { formatPrice, formatPriceCompact } from '@/lib/format';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
+import { createContactAttempt } from '@/services/contact';
 import { fetchSupabaseListingById } from '@/services/supabase/listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
@@ -43,16 +42,43 @@ import type { Property } from '@/types/property';
 function Stat({ icon: Icon, value, label }: { icon: IconComponent; value: string; label: string }) {
   const colors = useThemeColors();
   return (
-    <View className="flex-1 items-center gap-1 rounded-field bg-card-bg py-3">
-      <Icon size={20} color={colors.brand.primary} strokeWidth={2} />
-      <Text className="text-[15px] font-semibold text-ink">{value}</Text>
-      <Caption>{label}</Caption>
+    <View className="flex-1 items-center gap-1.5 rounded-field border border-card-border bg-card-bg py-4">
+      <View className="h-9 w-9 items-center justify-center rounded-full bg-brand-tint">
+        <Icon size={18} color={colors.brand.primary} strokeWidth={2} />
+      </View>
+      <Text className="text-[16px] font-bold text-ink">{value}</Text>
+      <Text className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">{label}</Text>
     </View>
   );
 }
 
 const openUrl = (url: string) =>
   Linking.openURL(url).catch(() => Alert.alert('Unable to open link', 'Please try again later.'));
+
+/**
+ * Open Telegram directly in the app using the native tg:// deep link scheme.
+ * - Phone numbers (e.g. "+251979172625") → tg://resolve?phone=251979172625
+ * - Usernames (e.g. "@handle" or "handle") → tg://resolve?domain=handle
+ * Falls back to https://t.me/ if the app is not installed.
+ */
+const openTelegram = async (target: string) => {
+  const cleaned = target.replace(/^@/, '').replace(/^\+/, '');
+  // Phone numbers are all digits (after stripping +)
+  const isPhone = /^\d+$/.test(cleaned);
+  const deepLink = isPhone
+    ? `tg://resolve?phone=${cleaned}`
+    : `tg://resolve?domain=${cleaned}`;
+  const webLink = isPhone
+    ? `https://t.me/+${cleaned}`
+    : `https://t.me/${cleaned}`;
+
+  const canOpen = await Linking.canOpenURL(deepLink).catch(() => false);
+  if (canOpen) {
+    await Linking.openURL(deepLink).catch(() => openUrl(webLink));
+  } else {
+    openUrl(webLink);
+  }
+};
 
 /** Height of the gallery header. */
 const GALLERY_HEIGHT = 320;
@@ -62,10 +88,9 @@ export default function ListingDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { applications } = useApplications();
   const { getById, hydrated, query } = useListings();
   const colors = useThemeColors();
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [calling, setCalling] = useState<'call' | 'whatsapp' | 'telegram' | null>(null);
 
   const providerListing = typeof id === 'string' ? getById(id) : undefined;
   // Fallback: when a listing isn't in the in-memory feed (e.g. opened from
@@ -126,9 +151,8 @@ export default function ListingDetailScreen() {
   const gated = listing.price >= appConfig.antiLeakageThresholdEtb;
   const fav = isFavorite(listing.id);
   const agent = listing.listedBy;
-  const hasApplied = applications.some((a) => a.listingId === listing.id);
   const waNumber = agent?.whatsapp ?? agent?.phone.replace(/^0/, '251');
-  const tgHandle = agent?.telegram;
+  const tgHandle = agent?.telegram ?? agent?.phone.replace(/^0/, '+251');
   const initials = agent
     ? agent.name
       .split(' ')
@@ -147,6 +171,57 @@ export default function ListingDetailScreen() {
     });
   };
 
+  // Managed marketplace (pr.md Stage 1–2): high-value listings expose only a
+  // "Call GezaLink" button. Record a ContactAttempt, then launch the dialer to the
+  // call center — the operator (not the app) creates the Lead once the tenant calls.
+  const handleCallGezaLink = async () => {
+    if (calling) return;
+    setCalling('call');
+    try {
+      const res = await createContactAttempt(listing.id);
+      trackEvent({ name: 'contact_agent_submitted', listingId: listing.id });
+      await Linking.openURL(`tel:${res.callCenterPhone}`).catch(() =>
+        Alert.alert('Unable to place call', `Please dial ${res.callCenterPhone} to reach GezaLink.`),
+      );
+    } finally {
+      setCalling(null);
+    }
+  };
+
+  const handleWhatsappGezaLink = async () => {
+    if (calling) return;
+    setCalling('whatsapp');
+    try {
+      const res = await createContactAttempt(listing.id);
+      trackEvent({ name: 'contact_agent_submitted', listingId: listing.id, channel: 'whatsapp' });
+      if (res.companyWhatsapp) {
+        let waUrl = res.companyWhatsapp;
+        if (!waUrl.startsWith('http')) waUrl = `https://wa.me/${waUrl.replace(/\D/g, '')}`;
+        await openUrl(waUrl);
+      } else {
+        Alert.alert('Not configured', 'Company WhatsApp is not configured.');
+      }
+    } finally {
+      setCalling(null);
+    }
+  };
+
+  const handleTelegramGezaLink = async () => {
+    if (calling) return;
+    setCalling('telegram');
+    try {
+      const res = await createContactAttempt(listing.id);
+      trackEvent({ name: 'contact_agent_submitted', listingId: listing.id, channel: 'telegram' });
+      if (res.companyTelegram) {
+        await openTelegram(res.companyTelegram);
+      } else {
+        Alert.alert('Not configured', 'Company Telegram is not configured.');
+      }
+    } finally {
+      setCalling(null);
+    }
+  };
+
   const reportListing = () => {
     Alert.alert('Report listing', 'Report this listing as inaccurate or suspicious?', [
       { text: 'Cancel', style: 'cancel' },
@@ -163,7 +238,7 @@ export default function ListingDetailScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: 140 }}
+        contentContainerStyle={{ paddingBottom: 180 }}
       >
         {/* Gallery header */}
         <ListingGallery images={images} height={GALLERY_HEIGHT} />
@@ -188,13 +263,15 @@ export default function ListingDetailScreen() {
                 />
               ) : null}
             </View>
-            <Heading level="h1">{formatPrice(listing.price, listing.priceUnit)}</Heading>
-            <Body className="text-[17px] font-semibold leading-[24px]">{listing.title}</Body>
+            <Text className="text-[22px] font-bold tracking-tight text-ink">
+              {formatPriceCompact(listing.price, listing.priceUnit)}
+            </Text>
+            <Body className="text-[16px] font-semibold leading-[22px]">{listing.title}</Body>
             <View className="flex-row items-center gap-1.5">
-              <MapPin size={15} color={colors.ink.muted} strokeWidth={2} />
-              <Caption className="text-ink-secondary">
+              <MapPin size={14} color={colors.ink.muted} strokeWidth={2} />
+              <Text className="text-[12px] font-medium tracking-wide text-ink-muted">
                 {listing.subcity}, {listing.city}
-              </Caption>
+              </Text>
             </View>
           </View>
 
@@ -332,80 +409,74 @@ export default function ListingDetailScreen() {
         </View>
       </View>
 
-      {/* Sticky contact bar — hidden while the lead sheet is open so it doesn't
-          peek through the modal overlay and duplicate the in-sheet CTA. */}
-      {!sheetOpen ? (
-        <View
-          style={{ paddingBottom: insets.bottom + 12 }}
-          className="absolute bottom-0 left-0 right-0 border-t border-card-border bg-card-bg px-5 pt-3"
-        >
-          {gated ? (
-            <View className="gap-2">
-              {hasApplied ? (
-                <View className="flex-row items-center gap-1.5">
-                  <BadgeCheck size={13} color={colors.brand.primary} strokeWidth={2} />
-                  <Caption className="text-brand-dark">
-                    You&apos;ve applied — tap to reach the agent.
-                  </Caption>
-                </View>
-              ) : (
-                <View className="flex-row items-center gap-1.5">
-                  <Lock size={13} color={colors.ink.muted} strokeWidth={2} />
-                  <Caption>Direct contact is protected on high-value listings.</Caption>
-                </View>
-              )}
-              {hasApplied ? (
-                <Button
-                  label="Application Sent"
-                  variant="secondary"
-                  size="lg"
-                  leftIcon={<BadgeCheck size={18} color={colors.brand.dark} strokeWidth={2} />}
-                  onPress={() => setSheetOpen(true)}
-                />
-              ) : (
-                <Button label="Contact Agent" size="lg" onPress={() => setSheetOpen(true)} />
-              )}
+      {/* Floating contact bar. */}
+      <View
+        style={{ bottom: Math.max(insets.bottom, 16) }}
+        className="absolute left-4 right-4 rounded-2xl border border-card-border bg-card-bg p-4 shadow-sm"
+      >
+        {gated ? (
+          <View className="gap-2">
+            <View className="flex-row items-center gap-1.5">
+              <Lock size={13} color={colors.ink.muted} strokeWidth={2} />
+              <Caption>GezaLink manages this high-value listing end to end.</Caption>
             </View>
-          ) : (
-            <View className="gap-2">
-              <View className="flex-row gap-3">
-                {waNumber ? (
-                  <Button
-                    label="WhatsApp"
-                    variant="secondary"
-                    size="lg"
-                    className="flex-1"
-                    leftIcon={<MessageCircle size={18} color={colors.brand.dark} strokeWidth={2} />}
-                    onPress={() => openUrl(`https://wa.me/${waNumber.replace(/\D/g, '')}`)}
-                  />
-                ) : null}
-                {tgHandle ? (
-                  <Button
-                    label="Telegram"
-                    variant="secondary"
-                    size="lg"
-                    className="flex-1"
-                    leftIcon={<Send size={18} color={colors.brand.dark} strokeWidth={2} />}
-                    onPress={() => openUrl(`https://t.me/${tgHandle.replace(/^@/, '')}`)}
-                  />
-                ) : null}
-              </View>
+            <View className="flex-row items-center gap-3">
+              <IconButton
+                accessibilityLabel="WhatsApp GezaLink"
+                onPress={handleWhatsappGezaLink}
+                className="bg-[#25D366]/10 h-11 w-11 rounded-[12px]"
+                icon={<MessageCircle size={20} color="#25D366" strokeWidth={2} />}
+              />
+              <Button
+                label="Call GezaLink"
+                size="md"
+                className="flex-1"
+                loading={calling === 'call'}
+                leftIcon={<Phone size={18} color={colors.white} strokeWidth={2} />}
+                onPress={handleCallGezaLink}
+              />
+              <IconButton
+                accessibilityLabel="Telegram GezaLink"
+                onPress={handleTelegramGezaLink}
+                className="bg-[#0088cc]/10 h-11 w-11 rounded-[12px]"
+                icon={<Send size={20} color="#0088cc" strokeWidth={2} />}
+              />
+            </View>
+          </View>
+        ) : (
+          <View className="gap-2">
+            <View className="flex-row items-center gap-1.5">
+              <BadgeCheck size={13} color={colors.ink.muted} strokeWidth={2} />
+              <Caption>No platform commission — contact the lister directly.</Caption>
+            </View>
+            <View className="flex-row items-center gap-3">
+              {waNumber ? (
+                <IconButton
+                  accessibilityLabel="WhatsApp"
+                  onPress={() => openUrl(`https://wa.me/${waNumber.replace(/\D/g, '')}`)}
+                  className="bg-[#25D366]/10 h-11 w-11 rounded-[12px]"
+                  icon={<MessageCircle size={20} color="#25D366" strokeWidth={2} />}
+                />
+              ) : null}
               <Button
                 label="Call"
-                size="lg"
+                size="md"
+                className="flex-1"
                 leftIcon={<Phone size={18} color={colors.white} strokeWidth={2} />}
                 onPress={() => openUrl(`tel:${agent?.phone ?? ''}`)}
               />
+              {tgHandle ? (
+                <IconButton
+                  accessibilityLabel="Telegram"
+                  onPress={() => openTelegram(tgHandle)}
+                  className="bg-[#0088cc]/10 h-11 w-11 rounded-[12px]"
+                  icon={<Send size={20} color="#0088cc" strokeWidth={2} />}
+                />
+              ) : null}
             </View>
-          )}
-        </View>
-      ) : null}
-
-      <ContactAgentSheet
-        visible={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        property={listing}
-      />
+          </View>
+        )}
+      </View>
     </View>
   );
 }

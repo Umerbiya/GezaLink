@@ -30,6 +30,7 @@ export {
   listingSourceSchema,
   listingStatusSchema,
   listingTierSchema,
+  propertyStatusSchema,
   priceSchema,
   baseListingSchema,
 } from './base-schemas';
@@ -38,11 +39,13 @@ export {
 export {
   propertyListingSchema,
   unifiedListingIntakeSchema,
+  mapVisibilitySchema,
 } from './listing-input';
 
 export type {
   PropertyIntakeDTO,
   UnifiedIntakeDTO,
+  MapVisibilityDTO,
 } from './listing-input';
 
 // ── Lead Ingestion Schema ───────────────────────────────────────────────────

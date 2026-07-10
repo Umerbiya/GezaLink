@@ -61,10 +61,12 @@ const prismaClientSingleton = () => {
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     min: 0,
-    max: isProduction ? 1 : 10,
-    idleTimeoutMillis: isProduction ? 0 : 10_000, // prod: release immediately (pgbouncer txn mode)
-    connectionTimeoutMillis: 10000,
+    max: isProduction ? 1 : 15,
+    idleTimeoutMillis: isProduction ? 0 : 30_000, // prod: release immediately (pgbouncer txn mode)
+    connectionTimeoutMillis: isProduction ? 10_000 : 30_000,
     allowExitOnIdle: true,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
   });
   const adapter = new PrismaPg(pool);
 

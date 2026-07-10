@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Light theme defaults (RGB channels). ThemeProvider re-applies these — or the dark
+     set — at runtime via NativeWind `vars()`; keep in sync with src/theme/tokens.ts. */
+  --brand-primary: 240 85 92; /* #F0555C light red / coral */
+  --brand-dark: 201 59 65; /* #C93B41 */
+  --brand-light: 252 233 234; /* #FCE9EA */
+  --brand-tint: 254 244 245; /* #FEF4F5 */
+
+  --neutral-bg: 250 249 249;
+  --card-bg: 255 255 255;
+  --card-border: 236 233 233;
+
+  --ink: 26 24 25;
+  --ink-secondary: 88 84 85;
+  --ink-muted: 156 150 152;
+
+  --slot-available: 22 163 74; /* green-600 */
+  --slot-scheduled: 220 38 38; /* red-600 */
+  --slot-personal: 202 138 4; /* yellow-600 */
+  --slot-company: 37 99 235; /* blue-600 */
+  --slot-done: 148 148 152; /* grey */
+
+  --success: 22 163 74;
+  --success-bg: 236 250 241;
+  --warning: 202 138 4;
+  --warning-bg: 252 246 229;
+  --danger: 220 38 38;
+  --danger-bg: 253 236 236;
+}

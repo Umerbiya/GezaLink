@@ -1,25 +1,26 @@
-import { z, ZodError, ZodSchema } from 'zod';
-import {
-  ListingSource,
-  ListingStatus,
-  ListingTier,
-} from '@Gezalink/database';
-
-/**
- * Zod native enum schemas mirroring Prisma enums.
- * Ensures runtime validation matches exact string literals stored in the DB.
- */
-
-export const listingSourceSchema = z.nativeEnum(ListingSource, {
+import { z } from 'zod';
+export const listingSourceSchema = z.enum([
+  'owner_self_listed',
+  'subcity_admin_sourced',
+  'standard_broker_sourced',
+  'premium_broker_sourced'
+], {
   required_error: 'Listing source must be a valid enum value',
 });
 
-export const listingStatusSchema = z.nativeEnum(ListingStatus, {
+export const listingStatusSchema = z.enum([
+  'draft', 'active', 'pending_verification', 'rented', 'sold', 'expired', 'closed'
+], {
   required_error: 'Listing status must be a valid enum value',
 });
 
-export const listingTierSchema = z.nativeEnum(ListingTier, {
+export const listingTierSchema = z.enum(['tier_1_free', 'tier_2_premium'], {
   required_error: 'Listing tier must be a valid enum value',
+});
+
+export const propertyStatusSchema = z.enum(['under_construction', 'complete', 'fully_furnished'], {
+  required_error: 'Property status must be a valid enum value',
+  invalid_type_error: 'Property status must be one of under_construction, complete or fully_furnished',
 });
 
 /**

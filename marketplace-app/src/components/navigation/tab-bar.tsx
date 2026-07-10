@@ -50,10 +50,16 @@ export interface CustomTabBarProps {
 const TOUCH_TARGET = 48;
 
 /** Central FAB diameter. */
-const FAB_SIZE = 58;
+const FAB_SIZE = 52;
 
-/** Total bar height excluding safe-area bottom inset. */
-const BAR_HEIGHT = 64;
+/** Total bar height (the floating pill), excluding the gap below it. */
+const BAR_HEIGHT = 58;
+
+/** Horizontal inset of the floating bar from the screen edges. */
+const FLOAT_MARGIN = 16;
+
+/** Minimum gap between the floating bar and the screen bottom / home indicator. */
+const FLOAT_GAP = 12;
 
 /** Spring config for tab icon micro-animations. */
 const ICON_SPRING = { damping: 14, stiffness: 180, mass: 0.6 };
@@ -204,8 +210,8 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
 
-  // Calculate the safe bottom padding (minimum 8dp for Android, use inset for iOS)
-  const bottomPadding = Math.max(insets.bottom, Platform.OS === 'android' ? 8 : 0);
+  // Lift the floating bar above the home indicator / screen bottom.
+  const bottomOffset = Math.max(insets.bottom, FLOAT_GAP);
 
   // Split routes into left/right halves around the center FAB
   const routes = state.routes;
@@ -276,20 +282,20 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
     <Animated.View
       style={[
         styles.barOuter,
-        { paddingBottom: bottomPadding },
+        { bottom: bottomOffset },
         animatedBarStyle,
       ]}
     >
-      {/* Glassmorphism backdrop */}
+      {/* Glassmorphism backdrop — a rounded floating pill. */}
       <View
         style={[
           styles.glassBackdrop,
           {
             backgroundColor:
               Platform.OS === 'ios'
-                ? `${colors.card.bg}CC` // ~80% opacity for glass effect
-                : `${colors.card.bg}F2`, // Slightly more opaque on Android
-            borderTopColor: `${colors.card.border}66`,
+                ? `${colors.card.bg}E6` // ~90% opacity for glass effect
+                : `${colors.card.bg}F7`, // Slightly more opaque on Android
+            borderColor: `${colors.card.border}99`,
           },
         ]}
       />
@@ -323,9 +329,14 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
 const styles = StyleSheet.create({
   barOuter: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+    left: FLOAT_MARGIN,
+    right: FLOAT_MARGIN,
+    // Elevated shadow so the bar reads as floating above content.
+    shadowColor: '#000000',
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 14,
   },
   glassBackdrop: {
     position: 'absolute',
@@ -333,7 +344,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
     // iOS-level blur is applied through the semi-transparent background color
     // combined with the natural over-scroll blending. For native blur, the
     // expo-glass-effect module can be layered here when available.
@@ -373,7 +385,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     width: FAB_SIZE + 16, // extra breathing room
-    marginTop: -28, // raise the FAB above the bar
+    marginTop: -22, // raise the FAB above the bar
   },
   fabTouchTarget: {
     width: FAB_SIZE + 8,

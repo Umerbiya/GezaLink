@@ -15,7 +15,43 @@ const supabaseRef =
   'axsprpztosatvolqnyvm';
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@Gezalink/api'],
+  transpilePackages: ['@Gezalink/api', '@Gezalink/core-sdk'],
+  serverExternalPackages: [
+    'pg',
+    'pg-native',
+    '@prisma/client',
+    'prisma',
+    '@Gezalink/database',
+  ],
+  // Turbopack (Next.js 16.x default bundler) resolveAlias with a `browser`
+  // conditional: when targeting the browser environment, redirect Node-only
+  // packages to an empty stub so they are never bundled into client chunks.
+  turbopack: {
+    resolveAlias: {
+      'pg':               { browser: './src/lib/empty-module.ts' },
+      'pg-native':        { browser: './src/lib/empty-module.ts' },
+      '@prisma/client':   { browser: './src/lib/empty-module.ts' },
+      '.prisma/client':   { browser: './src/lib/empty-module.ts' },
+      '@Gezalink/database': { browser: './src/lib/empty-module.ts' },
+    },
+  },
+  // Webpack fallback (for non-Turbopack builds / Vercel CI if turbopack is not used)
+  webpack(config, { isServer }) {
+    if (!isServer) {
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        pg: false,
+        'pg-native': false,
+        net: false,
+        tls: false,
+        'util/types': false,
+        '@prisma/client': false,
+        '.prisma/client': false,
+        '@Gezalink/database': false,
+      };
+    }
+    return config;
+  },
   images: {
     // Lock down to the Supabase CDN — prevent open-proxy SSRF via /_next/image
     remotePatterns: [

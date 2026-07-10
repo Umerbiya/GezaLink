@@ -1,4 +1,4 @@
-import { UserRole } from '@Gezalink/database';
+import type { UserRole } from '@Gezalink/database';
 
 /**
  * Authenticated session context resolved from Supabase JWT app_metadata.

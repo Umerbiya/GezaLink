@@ -1,0 +1,178 @@
+export type BrokerTier = 'standard' | 'verified' | 'premium';
+
+export type ApplicationStatus = 'none' | 'pending' | 'approved' | 'rejected';
+
+/** Resolved by get_broker_context — the app's central identity/gating object. */
+export interface BrokerContext {
+  profile_id: string;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  role: string;
+  tier: BrokerTier | null;
+  subcity_id: string | null;
+  subcity_name: string | null;
+  is_active: boolean;
+  is_blocked: boolean; // restricted from new showing assignments by City Admin
+  member_since: string | null;
+  identity_status: string | null;
+  license_status: string | null;
+  application_status: ApplicationStatus;
+  application_reason: string | null;
+  application_reference: string | null;
+}
+
+export interface DashboardStats {
+  total_deals: number;
+  total_received: number;
+  pending_payment: number;
+  deals_pending: number;
+  deals_active: number;
+  deals_paid: number;
+  listings_active: number;
+  listings_pending: number;
+  listings_rejected: number;
+  recent_activity: ActivityItem[];
+}
+
+export interface ActivityItem {
+  id: string;
+  title: string;
+  body: string | null;
+  created_at: string;
+}
+
+export type ListingStatus =
+  | 'draft'
+  | 'active'
+  | 'pending_verification'
+  | 'rejected' // synthesized by the API (draft + rejection_reason)
+  | 'rented'
+  | 'sold'
+  | 'expired'
+  | 'closed'
+  | 'unavailable'
+  | 'sold_outside_platform'
+  | 'rented_outside_platform'
+  | 'temporarily_closed';
+
+export interface BrokerListing {
+  id: string;
+  title: string;
+  description: string | null;
+  price: number;
+  purpose: 'rent' | 'sale';
+  property_type: string;
+  status: ListingStatus;
+  subcity_id: string | null;
+  subcity_name: string | null;
+  woreda: string | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  area_sqm: number | null;
+  floor_count: number | null;
+  amenities: string[];
+  cover_url: string | null;
+  images: string[];
+  active_leads: number;
+  rejection_reason: string | null;
+  suspended: boolean;
+  is_negotiable: boolean;
+}
+
+export interface ListingFormValues {
+  title: string;
+  property_type: string;
+  purpose: 'rent' | 'sale';
+  price: string;
+  subcity_id: string;
+  woreda: string;
+  description: string;
+  bedrooms: string;
+  bathrooms: string;
+  area_sqm: string;
+  floor: string;
+  amenities: string[];
+  images: string[]; // storage object keys / urls
+}
+
+export type DealBucket = 'pending' | 'active' | 'paid';
+export type CommissionStatus = 'pending' | 'approved' | 'payment_submitted' | 'rejected' | 'settled';
+
+export interface BrokerDeal {
+  payout_id: string | null;
+  transaction_id: string;
+  listing_id: string;
+  listing_title: string;
+  closing_price: number;
+  commission_amount: number;
+  contract_type: 'rental' | 'sale' | null;
+  payment_channel: string | null;
+  payment_reference: string | null;
+  payment_date: string | null;
+  invoice_number: string | null;
+  invoice_status: string | null;
+  verification_status: string;
+  commission_status: CommissionStatus | null;
+  buyer_name: string | null;
+  buyer_phone: string | null;
+  bucket: DealBucket;
+  closed_at: string | null;
+}
+
+export interface DealClosureValues {
+  closing_price: string;
+  contract_type: 'rental' | 'sale';
+  buyer_name: string;
+  buyer_phone: string;
+  payment_channel: 'bank_transfer' | 'telebirr' | 'chapa' | 'cash';
+  payment_reference: string;
+  documents: string[];
+  remarks: string;
+}
+
+export type SlotType =
+  | 'available'
+  | 'showing_scheduled'
+  | 'personal_time'
+  | 'company_activity'
+  | 'completed';
+
+export interface CalendarSlot {
+  id: string | null; // null for synthesized "available" slots
+  slot_index: number; // 1..4
+  slot_type: SlotType;
+  start_at: string;
+  end_at: string;
+  note: string | null;
+  showing_request_id: string | null;
+  showing_status: string | null;
+  showing_outcome: string | null;
+  lead_ref: string | null;
+  listing_id: string | null;
+  property_title: string | null;
+  tenant_name: string | null;
+  tenant_phone: string | null;
+}
+
+export interface SubCityOption {
+  id: string;
+  name: string;
+  city_name: string | null;
+}
+
+export type ShowingOutcome =
+  | 'interested'
+  | 'not_interested'
+  | 'needs_follow_up'
+  | 'owner_cancelled'
+  | 'tenant_did_not_attend';
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string | null;
+  deep_link: string | null;
+  is_read: boolean;
+  created_at: string;
+}

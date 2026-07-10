@@ -20,7 +20,7 @@ import { cn } from '@/lib/cn';
 import { isValidEthiopianPhone } from '@/lib/phone';
 import { trackEvent } from '@/lib/telemetry';
 import { getFullName, getPhone } from '@/lib/user';
-import { useApplications } from '@/providers/applications-provider';
+
 import { useAuth } from '@/providers/auth-provider';
 import { submitLead } from '@/services/leads';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -46,7 +46,6 @@ const openUrl = (url?: string) => {
 export function ContactAgentSheet({ visible, onClose, property }: ContactAgentSheetProps) {
   const colors = useThemeColors();
   const { user } = useAuth();
-  const { addApplication } = useApplications();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -100,16 +99,6 @@ export function ContactAgentSheet({ visible, onClose, property }: ContactAgentSh
       setError(result.error);
       return;
     }
-    addApplication({
-      listingId: property.id,
-      listingTitle: property.title,
-      listingImage: property.coverImage,
-      subcity: property.subcity,
-      city: property.city,
-      price: property.price,
-      priceUnit: property.priceUnit,
-      allowDirectCall,
-    });
     trackEvent({ name: 'contact_agent_submitted', listingId: property.id });
     setReveal(result.reveal ?? null);
   };

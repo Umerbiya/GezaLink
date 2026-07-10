@@ -1,0 +1,96 @@
+import '../global.css';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Stack, useRouter, useSegments } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useState } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { storageKeys } from '@/config/app-config';
+import { AuthProvider, useAuth } from '@/providers/auth-provider';
+import { ThemeProvider, useTheme } from '@/providers/theme-provider';
+import { LoadingScreen } from '@/components/ui/states';
+
+/** Route groups an approved broker is allowed to be inside. */
+const APPROVED_GROUPS = new Set([
+  '(tabs)',
+  'listing',
+  'deal',
+  'close-deal',
+  'schedule',
+  'showing',
+  'notifications',
+]);
+
+function NavigationGate({ children }: { children: React.ReactNode }) {
+  const { initializing, session, broker, loadingContext, mustChangePassword } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+  const [onboardingSeen, setOnboardingSeen] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void AsyncStorage.getItem(storageKeys.onboardingSeen).then((v) => setOnboardingSeen(v === 'true'));
+  }, []);
+
+  useEffect(() => {
+    if (initializing || onboardingSeen === null) return;
+    const group = segments[0];
+    const inAuth = group === '(auth)';
+    const inApply = group === 'apply';
+    const inOnboarding = group === 'onboarding';
+
+    // Signed out ------------------------------------------------------------
+    if (!session) {
+      if (!onboardingSeen && !inOnboarding && !inApply && !inAuth) {
+        router.replace('/onboarding');
+      } else if (onboardingSeen && !inAuth && !inApply && !inOnboarding) {
+        router.replace('/(auth)/login');
+      }
+      return;
+    }
+
+    // Signed in — forced temp-password change first -------------------------
+    if (mustChangePassword) {
+      if (group !== 'change-password') router.replace('/change-password');
+      return;
+    }
+
+    // Wait for the broker context on first load.
+    if (loadingContext && broker === null) return;
+
+    const isApproved = broker?.role === 'local_broker' && !!broker?.tier;
+    if (isApproved) {
+      if (!APPROVED_GROUPS.has(group ?? '')) router.replace('/(tabs)');
+      return;
+    }
+
+    // Signed in but not an approved broker → application status (allow reapply).
+    if (!inApply && group !== 'application-status') router.replace('/application-status');
+  }, [initializing, session, broker, loadingContext, mustChangePassword, onboardingSeen, segments, router]);
+
+  if (initializing || onboardingSeen === null) return <LoadingScreen />;
+  return <>{children}</>;
+}
+
+function ThemedStatusBar() {
+  const { isDark } = useTheme();
+  return <StatusBar style={isDark ? 'light' : 'dark'} />;
+}
+
+export default function RootLayout() {
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <ThemedStatusBar />
+            <NavigationGate>
+              <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />
+            </NavigationGate>
+          </AuthProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}

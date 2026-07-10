@@ -8,21 +8,24 @@ import { OtpInput } from '@/components/auth/otp-input';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
-import { useAuth, type OtpChannel } from '@/providers/auth-provider';
+import { formatEthiopianPhone } from '@/lib/phone';
+import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 const CODE_LENGTH = 6;
 const RESEND_SECONDS = 30;
 
+type Mode = 'signup' | 'recovery';
+
 export default function VerifyOtpScreen() {
   const colors = useThemeColors();
   const router = useRouter();
-  const params = useLocalSearchParams<{ channel: string; contact: string; name?: string }>();
-  const channel: OtpChannel = params.channel === 'email' ? 'email' : 'sms';
+  const params = useLocalSearchParams<{ mode?: string; contact: string; name?: string }>();
+  const mode: Mode = params.mode === 'recovery' ? 'recovery' : 'signup';
   const contact = typeof params.contact === 'string' ? params.contact : '';
   const name = typeof params.name === 'string' ? params.name : '';
 
-  const { verifyOtp, sendPhoneOtp, sendEmailOtp, updateProfile } = useAuth();
+  const { verifyPhoneOtp, sendPhoneOtp, updateProfile, setRecoveryPending } = useAuth();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
@@ -43,22 +46,26 @@ export default function VerifyOtpScreen() {
         return;
       }
       setLoading(true);
-      const result = await verifyOtp(channel, contact, value);
+      // For recovery, flag the router BEFORE the session lands so the root layout
+      // sends the (now-authenticated) user to /reset-password rather than the tabs.
+      if (mode === 'recovery') setRecoveryPending(true);
+
+      const result = await verifyPhoneOtp(contact, value);
       if (result.error) {
+        if (mode === 'recovery') setRecoveryPending(false);
         setLoading(false);
         setError(result.error);
         setCode('');
         return;
       }
-      // Backfill the full name captured on the sign-in screen. Harmless for a
-      // returning account; guarantees the name exists for the contact-agent
-      // autofill and the profile card even when metadata wasn't seeded at signup.
-      if (name) await updateProfile({ fullName: name });
+      // Signup: backfill the full name captured at registration (harmless if the
+      // metadata already carries it). Recovery: nothing to write.
+      if (mode === 'signup' && name) await updateProfile({ fullName: name });
       setLoading(false);
-      // Session is established via onAuthStateChange; the root guard swaps the
-      // (auth) group for (tabs) automatically — no manual navigation needed.
+      // Session is established via onAuthStateChange; the root guard swaps groups
+      // (→ tabs for signup, → reset-password for recovery) — no manual nav here.
     },
-    [channel, contact, name, updateProfile, verifyOtp],
+    [contact, mode, name, setRecoveryPending, updateProfile, verifyPhoneOtp],
   );
 
   // Guard against double-submit when both autofill-complete and the button fire.
@@ -72,7 +79,7 @@ export default function VerifyOtpScreen() {
   const handleResend = async () => {
     if (countdown > 0) return;
     setError(undefined);
-    const result = channel === 'sms' ? await sendPhoneOtp(contact) : await sendEmailOtp(contact);
+    const result = await sendPhoneOtp(contact, false);
     if (result.error) {
       setError(result.error);
       return;
@@ -93,10 +100,10 @@ export default function VerifyOtpScreen() {
 
         <View className="flex-1 gap-6 px-6 pt-6">
           <View className="gap-2">
-            <Heading level="h1">Enter code</Heading>
+            <Heading level="h1">{mode === 'recovery' ? 'Verify it’s you' : 'Confirm your number'}</Heading>
             <Body muted>
               We sent a {CODE_LENGTH}-digit code to{'\n'}
-              <Body className="font-semibold">{contact}</Body>
+              <Body className="font-semibold">{formatEthiopianPhone(contact)}</Body>
             </Body>
           </View>
 
@@ -114,7 +121,7 @@ export default function VerifyOtpScreen() {
           {error ? <Caption className="text-danger">{error}</Caption> : null}
 
           <Button
-            label={loading ? 'Verifying…' : 'Verify & continue'}
+            label={loading ? 'Verifying…' : mode === 'recovery' ? 'Verify & continue' : 'Confirm & create account'}
             size="lg"
             loading={loading}
             disabled={code.length < CODE_LENGTH || loading}

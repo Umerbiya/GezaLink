@@ -10,6 +10,7 @@ import { Prisma } from '@Gezalink/database';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
 import { notifyInApp } from './notifications';
+import type { PropertyStatusValue } from './types';
 
 // Fallback per-subcity Featured cap used only when the SystemConfiguration
 // singleton row is missing (unseeded env). Mirrors the schema default.
@@ -39,9 +40,6 @@ export interface ListingListItem {
   show_map: boolean;
 }
 
-// Allowed values for the property_status column (mirrors the PropertyStatus enum).
-export const PROPERTY_STATUS_VALUES = ['under_construction', 'complete', 'fully_furnished'] as const;
-export type PropertyStatusValue = (typeof PROPERTY_STATUS_VALUES)[number];
 
 export interface CreateListingInput {
   // Step 1 — core
