@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { createCity, updateCity, deleteCity, type PortalRole } from '@Gezalink/api';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { createCity, updateCity, deleteCity, setCityActive, type PortalRole } from '@Gezalink/api';
+import { formatETB } from '@Gezalink/core-sdk';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import {
   Table,
   TableBody,
@@ -22,21 +23,27 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Plus, Edit2, Trash2, MapPin, Loader2, ChevronRight } from 'lucide-react';
+import { Plus, Edit2, Trash2, MapPin, Loader2, ChevronRight, Power } from 'lucide-react';
 
 interface CityItem {
   id: string;
   name: string;
+  country: string;
+  timezone: string;
+  anti_leakage_threshold_etb: string | null;
+  is_active: boolean;
   _count: { sub_cities: number };
 }
 
-export function CityManager({ initialCities, actorRole }: { initialCities: CityItem[], actorRole: PortalRole }) {
-  const router = useRouter();
+const DEFAULT_COUNTRY = 'Ethiopia';
+const DEFAULT_TZ = 'Africa/Addis_Ababa';
+
+export function CityManager({ initialCities, actorRole }: { initialCities: CityItem[]; actorRole: PortalRole }) {
   const [cities, setCities] = useState(initialCities);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentCity, setCurrentCity] = useState<CityItem | null>(null);
-  const [formName, setFormName] = useState('');
+  const [form, setForm] = useState({ name: '', country: DEFAULT_COUNTRY, timezone: DEFAULT_TZ, threshold: '' });
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [cityToDelete, setCityToDelete] = useState<CityItem | null>(null);
@@ -48,34 +55,57 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
 
   const openCreate = () => {
     setCurrentCity(null);
-    setFormName('');
+    setForm({ name: '', country: DEFAULT_COUNTRY, timezone: DEFAULT_TZ, threshold: '' });
     setError(null);
     setIsModalOpen(true);
   };
 
   const openEdit = (city: CityItem) => {
     setCurrentCity(city);
-    setFormName(city.name);
+    setForm({
+      name: city.name,
+      country: city.country,
+      timezone: city.timezone,
+      threshold: city.anti_leakage_threshold_etb ?? '',
+    });
     setError(null);
     setIsModalOpen(true);
   };
 
+  const upsertLocal = (row: Omit<CityItem, '_count'>) => {
+    setCities((prev) =>
+      prev.some((c) => c.id === row.id)
+        ? prev.map((c) => (c.id === row.id ? { ...c, ...row } : c))
+        : [...prev, { ...row, _count: { sub_cities: 0 } }],
+    );
+  };
+
   const handleSave = () => {
-    if (!formName.trim()) return;
+    if (!form.name.trim()) return;
+    setError(null);
+    const input = {
+      name: form.name,
+      country: form.country,
+      timezone: form.timezone,
+      anti_leakage_threshold_etb: form.threshold.trim() === '' ? null : form.threshold.trim(),
+    };
+    startTransition(async () => {
+      const res = currentCity ? await updateCity(currentCity.id, input) : await createCity(input);
+      if (res.error) {
+        setError(res.error.message);
+      } else if (res.data) {
+        upsertLocal(res.data as Omit<CityItem, '_count'>);
+        setIsModalOpen(false);
+      }
+    });
+  };
+
+  const handleToggleActive = (city: CityItem) => {
     setError(null);
     startTransition(async () => {
-      const fn = currentCity ? updateCity.bind(null, currentCity.id, formName) : createCity.bind(null, formName);
-      const res = await fn();
-      if (res.error) {
-        setError(res.error as any);
-      } else {
-        setIsModalOpen(false);
-        if (currentCity) {
-          if (res.data) setCities(cities.map(c => c.id === currentCity.id ? { ...c, name: res.data!.name } : c));
-        } else {
-          if (res.data) setCities([...cities, { ...res.data, _count: { sub_cities: 0 } }]);
-        }
-      }
+      const res = await setCityActive(city.id, !city.is_active);
+      if (res.error) setError(res.error.message);
+      else if (res.data) upsertLocal(res.data as Omit<CityItem, '_count'>);
     });
   };
 
@@ -85,9 +115,9 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
     startTransition(async () => {
       const res = await deleteCity(cityToDelete.id);
       if (res.error) {
-        setError(res.error as any);
+        setError(res.error.message);
       } else {
-        setCities(cities.filter(c => c.id !== cityToDelete.id));
+        setCities((prev) => prev.filter((c) => c.id !== cityToDelete.id));
         setDeleteConfirmOpen(false);
       }
     });
@@ -97,8 +127,8 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Cities</h1>
-          <p className="text-sm text-zinc-400">Manage the top-level geographic regions.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Cities</h1>
+          <p className="text-sm text-muted-foreground">Manage the top-level geographic regions.</p>
         </div>
         {canEdit && (
           <Button onClick={openCreate} className="bg-indigo-600 hover:bg-indigo-700 text-white">
@@ -107,39 +137,48 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
         )}
       </div>
 
-      <Card className="bg-zinc-900 border-zinc-800 shadow-none">
+      <Card className="bg-card border-border shadow-none">
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-transparent">
-                <TableHead className="text-zinc-400 font-medium pl-6">City Name</TableHead>
-                <TableHead className="text-zinc-400 font-medium">Sub-Cities</TableHead>
-                <TableHead className="text-zinc-400 font-medium text-right pr-6">Actions</TableHead>
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead className="text-muted-foreground font-medium pl-6">City</TableHead>
+                <TableHead className="text-muted-foreground font-medium">Country</TableHead>
+                <TableHead className="text-muted-foreground font-medium">Anti-leakage threshold</TableHead>
+                <TableHead className="text-muted-foreground font-medium">Sub-Cities</TableHead>
+                <TableHead className="text-muted-foreground font-medium text-right pr-6">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {cities.length === 0 ? (
-                <TableRow className="border-zinc-800">
-                  <TableCell colSpan={3} className="text-center py-12 text-zinc-500">
+                <TableRow className="border-border">
+                  <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
                     No cities defined yet.
                   </TableCell>
                 </TableRow>
               ) : (
                 cities.map((city) => (
-                  <TableRow key={city.id} className="border-zinc-800 hover:bg-zinc-800/40 group">
-                    <TableCell className="pl-6 font-medium text-zinc-200">
+                  <TableRow key={city.id} className="border-border hover:bg-muted/40 group">
+                    <TableCell className="pl-6 font-medium text-foreground">
                       <div className="flex items-center gap-2">
                         <MapPin className="h-4 w-4 text-indigo-400" />
                         {city.name}
+                        {!city.is_active && (
+                          <Badge variant="secondary" className="text-amber-500">Inactive</Badge>
+                        )}
                       </div>
                     </TableCell>
-                    <TableCell className="text-zinc-400">
-                      {city._count.sub_cities} configured
+                    <TableCell className="text-muted-foreground">{city.country}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {city.anti_leakage_threshold_etb
+                        ? formatETB(city.anti_leakage_threshold_etb)
+                        : <span className="italic">Platform default</span>}
                     </TableCell>
+                    <TableCell className="text-muted-foreground">{city._count.sub_cities} configured</TableCell>
                     <TableCell className="text-right pr-6">
                       <div className="flex items-center justify-end gap-2">
                         <Link href={`/dashboard/geography/${city.id}`}>
-                          <Button variant="ghost" size="sm" className="text-zinc-400 hover:text-indigo-400 hover:bg-indigo-400/10 h-8 text-xs">
+                          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-indigo-400 hover:bg-indigo-400/10 h-8 text-xs">
                             Manage Sub-Cities <ChevronRight className="h-3 w-3 ml-1" />
                           </Button>
                         </Link>
@@ -148,14 +187,25 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
                             <Button
                               variant="ghost" size="icon"
                               onClick={() => openEdit(city)}
-                              className="h-8 w-8 text-zinc-500 hover:text-zinc-200"
+                              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                              title="Edit"
                             >
                               <Edit2 className="h-4 w-4" />
                             </Button>
                             <Button
                               variant="ghost" size="icon"
-                              onClick={() => { setCityToDelete(city); setDeleteConfirmOpen(true); }}
-                              className="h-8 w-8 text-zinc-500 hover:text-red-400 hover:bg-red-400/10"
+                              onClick={() => handleToggleActive(city)}
+                              disabled={loading}
+                              className={`h-8 w-8 ${city.is_active ? 'text-muted-foreground hover:text-amber-500' : 'text-amber-500 hover:text-emerald-500'}`}
+                              title={city.is_active ? 'Deactivate' : 'Reactivate'}
+                            >
+                              <Power className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost" size="icon"
+                              onClick={() => { setCityToDelete(city); setError(null); setDeleteConfirmOpen(true); }}
+                              className="h-8 w-8 text-muted-foreground hover:text-red-400 hover:bg-red-400/10"
+                              title="Delete"
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -173,24 +223,52 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
 
       {/* Create/Edit Modal */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent className="bg-zinc-950 border-zinc-800 text-zinc-100">
+        <DialogContent className="bg-background border-border text-foreground">
           <DialogHeader>
             <DialogTitle>{currentCity ? 'Edit City' : 'Create City'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium text-zinc-400">City Name</label>
+              <label className="text-sm font-medium text-muted-foreground">City Name</label>
               <Input
-                value={formName}
-                onChange={(e) => setFormName(e.target.value)}
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="e.g. Addis Ababa"
-                className="bg-zinc-900 border-zinc-800 focus-visible:ring-indigo-500"
+                className="bg-card border-border focus-visible:ring-indigo-500"
               />
             </div>
-            {error && <p className="text-sm text-red-400">{error as any}</p>}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-muted-foreground">Country</label>
+                <Input
+                  value={form.country}
+                  onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
+                  className="bg-card border-border focus-visible:ring-indigo-500"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-muted-foreground">Timezone</label>
+                <Input
+                  value={form.timezone}
+                  onChange={(e) => setForm((f) => ({ ...f, timezone: e.target.value }))}
+                  className="bg-card border-border focus-visible:ring-indigo-500"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-muted-foreground">Anti-leakage threshold (ETB)</label>
+              <Input
+                inputMode="decimal"
+                value={form.threshold}
+                onChange={(e) => setForm((f) => ({ ...f, threshold: e.target.value }))}
+                placeholder="Leave blank to use the platform default"
+                className="bg-card border-border focus-visible:ring-indigo-500"
+              />
+            </div>
+            {error && <p className="text-sm text-red-400">{error}</p>}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setIsModalOpen(false)} className="text-zinc-400">
+            <Button variant="ghost" onClick={() => setIsModalOpen(false)} className="text-muted-foreground">
               Cancel
             </Button>
             <Button onClick={handleSave} disabled={loading} className="bg-indigo-600 hover:bg-indigo-700 text-white">
@@ -203,18 +281,19 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
 
       {/* Delete Confirm */}
       <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
-        <DialogContent className="bg-zinc-950 border-zinc-800 text-zinc-100">
+        <DialogContent className="bg-background border-border text-foreground">
           <DialogHeader>
             <DialogTitle className="text-red-400">Delete City</DialogTitle>
           </DialogHeader>
           <div className="py-4">
-            <p className="text-zinc-400 text-sm mb-4">
-              Are you sure you want to delete <strong className="text-zinc-200">{cityToDelete?.name}</strong>?
+            <p className="text-muted-foreground text-sm mb-4">
+              Are you sure you want to delete <strong className="text-foreground">{cityToDelete?.name}</strong>?
+              A city that has ever held a listing cannot be deleted — deactivate it instead.
             </p>
-            {error && <p className="text-sm text-red-400">{error as any}</p>}
+            {error && <p className="text-sm text-red-400">{error}</p>}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeleteConfirmOpen(false)} className="text-zinc-400">
+            <Button variant="ghost" onClick={() => setDeleteConfirmOpen(false)} className="text-muted-foreground">
               Cancel
             </Button>
             <Button variant="destructive" onClick={handleDelete} disabled={loading} className="bg-red-600 hover:bg-red-700">

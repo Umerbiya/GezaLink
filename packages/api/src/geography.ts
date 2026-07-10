@@ -4,6 +4,7 @@ import { err, appError } from './errors';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
+import Decimal from 'decimal.js';
 
 // Reusable function to check super admin
 async function ensureSuperAdmin() {
@@ -17,16 +18,16 @@ async function ensureSuperAdmin() {
 async function ensureCanManageCity(cityId: string) {
   const { data: profile, error } = await getMyProfile();
   if (error || !profile) throw new Error('Unauthorized');
-  
+
   if (profile.role === 'super_admin') return profile;
-  
+
   if (profile.role === 'city_admin') {
     const admin = await (prisma as any).cityAdminProfile.findUnique({ where: { id: profile.id } });
     if (admin && admin.assigned_city_id === cityId) {
       return profile;
     }
   }
-  
+
   throw new Error('Forbidden: Not authorized for this city');
 }
 
@@ -46,6 +47,39 @@ async function logAudit(tx: any, entityType: string, entityId: string, actorId: 
 }
 
 // ----------------------------------------------------------------------------
+// Validation helpers
+// ----------------------------------------------------------------------------
+
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Normalize an optional threshold string to a Decimal string, or null. */
+function normalizeThreshold(input?: string | null): { value: string | null } | { error: string } {
+  if (input === undefined || input === null || input.trim() === '') return { value: null };
+  let d: Decimal;
+  try {
+    d = new Decimal(input.trim());
+  } catch {
+    return { error: 'Anti-leakage threshold must be a valid number.' };
+  }
+  if (d.isNegative()) return { error: 'Anti-leakage threshold cannot be negative.' };
+  return { value: d.toFixed(2) };
+}
+
+function normalizeSlug(input?: string | null): { value: string | null } | { error: string } {
+  if (input === undefined || input === null || input.trim() === '') return { value: null };
+  const slug = input.trim().toLowerCase();
+  if (!SLUG_RE.test(slug)) {
+    return { error: 'Slug must be lowercase letters, numbers, and single hyphens (e.g. "bole").' };
+  }
+  return { value: slug };
+}
+
+/** Serialize a City row for the client (Decimal → string). */
+function serializeCity<T extends { anti_leakage_threshold_etb: Decimal | null }>(c: T) {
+  return { ...c, anti_leakage_threshold_etb: c.anti_leakage_threshold_etb?.toString() ?? null };
+}
+
+// ----------------------------------------------------------------------------
 // CITIES
 // ----------------------------------------------------------------------------
 
@@ -62,40 +96,65 @@ export async function listCities() {
       },
       orderBy: { name: 'asc' }
     });
-    return { data: cities, error: null };
+    return { data: cities.map(serializeCity), error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }
 
-export async function createCity(name: string) {
+export interface CityInput {
+  name: string;
+  country?: string;
+  timezone?: string;
+  anti_leakage_threshold_etb?: string | null;
+}
+
+export async function createCity(input: CityInput) {
   try {
     const profile = await ensureSuperAdmin();
 
-    // Check globally unique
+    const name = input.name?.trim();
+    if (!name) return { data: null, error: appError('VALIDATION_ERROR', 'City name is required.') };
+
+    const threshold = normalizeThreshold(input.anti_leakage_threshold_etb);
+    if ('error' in threshold) return { data: null, error: appError('VALIDATION_ERROR', threshold.error) };
+
     const existing = await prisma.city.findUnique({ where: { name } });
     if (existing) {
       return { data: null, error: appError('CONFLICT', 'City name already exists.') };
     }
 
     const city = await prisma.$transaction(async (tx) => {
-      const newCity = await tx.city.create({ data: { name } });
+      const newCity = await tx.city.create({
+        data: {
+          name,
+          country: input.country?.trim() || undefined,
+          timezone: input.timezone?.trim() || undefined,
+          anti_leakage_threshold_etb: threshold.value,
+        },
+      });
       await logAudit(tx, 'city', newCity.id, profile.id, null, newCity, `Created city: ${name}`);
       return newCity;
     });
 
     revalidatePath('/dashboard/geography');
-    return { data: city, error: null };
+    return { data: serializeCity(city), error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }
 
-export async function updateCity(id: string, name: string) {
+export async function updateCity(id: string, input: CityInput) {
   try {
     const profile = await ensureSuperAdmin();
+
+    const name = input.name?.trim();
+    if (!name) return { data: null, error: appError('VALIDATION_ERROR', 'City name is required.') };
+
+    const threshold = normalizeThreshold(input.anti_leakage_threshold_etb);
+    if ('error' in threshold) return { data: null, error: appError('VALIDATION_ERROR', threshold.error) };
 
     const existingName = await prisma.city.findUnique({ where: { name } });
     if (existingName && existingName.id !== id) {
@@ -106,14 +165,44 @@ export async function updateCity(id: string, name: string) {
       const oldCity = await tx.city.findUniqueOrThrow({ where: { id } });
       const updatedCity = await tx.city.update({
         where: { id },
-        data: { name }
+        data: {
+          name,
+          country: input.country?.trim() || undefined,
+          timezone: input.timezone?.trim() || undefined,
+          anti_leakage_threshold_etb: threshold.value,
+        },
       });
-      await logAudit(tx, 'city', id, profile.id, oldCity, updatedCity, `Updated city name to: ${name}`);
+      await logAudit(tx, 'city', id, profile.id, oldCity, updatedCity, `Updated city: ${name}`);
       return updatedCity;
     });
 
     revalidatePath('/dashboard/geography');
-    return { data: city, error: null };
+    return { data: serializeCity(city), error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+/**
+ * Activate/deactivate a city (§1.2). INACTIVE hides the city from the public app
+ * and blocks new listing publication while keeping history queryable. This is the
+ * only way to "remove" a city that already has listings — hard delete is refused.
+ */
+export async function setCityActive(id: string, isActive: boolean) {
+  try {
+    const profile = await ensureSuperAdmin();
+    const city = await prisma.$transaction(async (tx) => {
+      const oldCity = await tx.city.findUniqueOrThrow({ where: { id } });
+      const updated = await tx.city.update({ where: { id }, data: { is_active: isActive } });
+      await logAudit(
+        tx, 'city', id, profile.id, oldCity, updated,
+        isActive ? 'Reactivated city' : 'Deactivated city',
+      );
+      return updated;
+    });
+    revalidatePath('/dashboard/geography');
+    return { data: serializeCity(city), error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
@@ -123,6 +212,15 @@ export async function updateCity(id: string, name: string) {
 export async function deleteCity(id: string) {
   try {
     const profile = await ensureSuperAdmin();
+
+    // A city that has ever held a listing can never be deleted — only deactivated.
+    const listingCount = await prisma.listing.count({ where: { sub_city: { city_id: id } } });
+    if (listingCount > 0) {
+      return {
+        data: null,
+        error: appError('CONFLICT', 'This city has listings and cannot be deleted. Mark it inactive instead.'),
+      };
+    }
 
     await prisma.$transaction(async (tx) => {
       const oldCity = await tx.city.findUniqueOrThrow({ where: { id } });
@@ -134,7 +232,7 @@ export async function deleteCity(id: string) {
     return { data: true, error: null };
   } catch (e: any) {
     if (e.code === 'P2003') {
-      return { data: null, error: appError('CONFLICT', 'Cannot delete this city because it contains active sub-cities or dependencies.') };
+      return { data: null, error: appError('CONFLICT', 'Cannot delete this city because it contains sub-cities or other dependencies. Mark it inactive instead.') };
     }
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
@@ -169,9 +267,21 @@ export async function listSubCitiesByCity(cityId: string) {
   }
 }
 
-export async function createSubCity(cityId: string, name: string) {
+export interface SubCityInput {
+  name: string;
+  slug?: string | null;
+  polygon?: unknown;
+}
+
+export async function createSubCity(cityId: string, input: SubCityInput) {
   try {
     const profile = await ensureCanManageCity(cityId);
+
+    const name = input.name?.trim();
+    if (!name) return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city name is required.') };
+
+    const slug = normalizeSlug(input.slug);
+    if ('error' in slug) return { data: null, error: appError('VALIDATION_ERROR', slug.error) };
 
     const existing = await prisma.subCity.findUnique({
       where: { city_id_name: { city_id: cityId, name } }
@@ -182,7 +292,12 @@ export async function createSubCity(cityId: string, name: string) {
 
     const subCity = await prisma.$transaction(async (tx) => {
       const newSub = await tx.subCity.create({
-        data: { city_id: cityId, name }
+        data: {
+          city_id: cityId,
+          name,
+          slug: slug.value,
+          polygon: input.polygon !== undefined ? (input.polygon as any) : undefined,
+        },
       });
       await logAudit(tx, 'sub_city', newSub.id, profile.id, null, newSub, `Created sub-city: ${name}`);
       return newSub;
@@ -191,15 +306,24 @@ export async function createSubCity(cityId: string, name: string) {
     revalidatePath(`/dashboard/geography/${cityId}`);
     return { data: subCity, error: null };
   } catch (e: any) {
+    if (e.code === 'P2002') {
+      return { data: null, error: appError('CONFLICT', 'That slug is already used in this city.') };
+    }
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }
 
-export async function updateSubCity(id: string, name: string) {
+export async function updateSubCity(id: string, input: SubCityInput) {
   try {
     const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
     const profile = await ensureCanManageCity(oldSub.city_id);
+
+    const name = input.name?.trim();
+    if (!name) return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city name is required.') };
+
+    const slug = normalizeSlug(input.slug);
+    if ('error' in slug) return { data: null, error: appError('VALIDATION_ERROR', slug.error) };
 
     const existing = await prisma.subCity.findUnique({
       where: { city_id_name: { city_id: oldSub.city_id, name } }
@@ -211,12 +335,40 @@ export async function updateSubCity(id: string, name: string) {
     const subCity = await prisma.$transaction(async (tx) => {
       const updatedSub = await tx.subCity.update({
         where: { id },
-        data: { name }
+        data: {
+          name,
+          slug: slug.value,
+          ...(input.polygon !== undefined ? { polygon: input.polygon as any } : {}),
+        },
       });
-      await logAudit(tx, 'sub_city', id, profile.id, oldSub, updatedSub, `Updated sub-city name to: ${name}`);
+      await logAudit(tx, 'sub_city', id, profile.id, oldSub, updatedSub, `Updated sub-city: ${name}`);
       return updatedSub;
     });
 
+    revalidatePath(`/dashboard/geography/${oldSub.city_id}`);
+    return { data: subCity, error: null };
+  } catch (e: any) {
+    if (e.code === 'P2002') {
+      return { data: null, error: appError('CONFLICT', 'That slug is already used in this city.') };
+    }
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+/** Activate/deactivate a sub-city (§1.2). INACTIVE hides it from the public app. */
+export async function setSubCityActive(id: string, isActive: boolean) {
+  try {
+    const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
+    const profile = await ensureCanManageCity(oldSub.city_id);
+    const subCity = await prisma.$transaction(async (tx) => {
+      const updated = await tx.subCity.update({ where: { id }, data: { is_active: isActive } });
+      await logAudit(
+        tx, 'sub_city', id, profile.id, oldSub, updated,
+        isActive ? 'Reactivated sub-city' : 'Deactivated sub-city',
+      );
+      return updated;
+    });
     revalidatePath(`/dashboard/geography/${oldSub.city_id}`);
     return { data: subCity, error: null };
   } catch (e: any) {
@@ -230,6 +382,16 @@ export async function deleteSubCity(id: string) {
     const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
     const profile = await ensureCanManageCity(oldSub.city_id);
 
+    // Sub-cities referenced by listings can never be deleted — only deactivated,
+    // so historical rows keep their reference (§1.2).
+    const listingCount = await prisma.listing.count({ where: { sub_city_id: id } });
+    if (listingCount > 0) {
+      return {
+        data: null,
+        error: appError('CONFLICT', 'This sub-city has listings and cannot be deleted. Mark it inactive instead.'),
+      };
+    }
+
     const result = await prisma.$transaction(async (tx) => {
       await tx.subCity.delete({ where: { id } });
       await logAudit(tx, 'sub_city', id, profile.id, oldSub, null, `Deleted sub-city`);
@@ -240,7 +402,7 @@ export async function deleteSubCity(id: string) {
     return { data: true, error: null };
   } catch (e: any) {
     if (e.code === 'P2003') {
-      return { data: null, error: appError('CONFLICT', 'Cannot delete this sub-city because it has active listings or users associated with it.') };
+      return { data: null, error: appError('CONFLICT', 'Cannot delete this sub-city because it has associated users. Mark it inactive instead.') };
     }
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }

@@ -397,8 +397,22 @@ model Profile {
 }
 
 model City {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name       String   @unique
+  id   String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name String @unique
+
+  // City onboarding metadata (pr.web-portal §1.2).
+  country  String @default("Ethiopia")
+  timezone String @default("Africa/Addis_Ababa")
+
+  // Per-city anti-leakage threshold override; null = use the platform default
+  // from SystemConfiguration. Decimal(15,2) — never a JS float.
+  anti_leakage_threshold_etb Decimal? @db.Decimal(15, 2)
+
+  // INACTIVE cities are hidden from the public app and cannot receive NEW listing
+  // publication, but all historical records stay queryable. Cities are never hard-
+  // deleted once a listing has been published in them (§1.2).
+  is_active Boolean @default(true)
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
@@ -468,10 +482,22 @@ model CityFinanceProfile {
 }
 
 model SubCity {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  city_id    String   @db.Uuid
-  city       City     @relation(fields: [city_id], references: [id], onDelete: Restrict)
-  name       String
+  id      String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  city_id String @db.Uuid
+  city    City   @relation(fields: [city_id], references: [id], onDelete: Restrict)
+  name    String
+
+  // Canonical URL-safe slug (pr.web-portal §1.2). Renaming updates `name` (display)
+  // but preserves the slug + id so historical rows keep their reference.
+  slug String?
+
+  // GeoJSON polygon for the public-app map bounding-box filter + future geofence
+  // dispatch. Stored as JSON; validated at the application layer.
+  polygon Json?
+
+  // INACTIVE sub-cities are hidden from the public app; history stays queryable.
+  is_active Boolean @default(true)
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
@@ -481,6 +507,7 @@ model SubCity {
   broker_applications BrokerApplication[]
 
   @@unique([city_id, name])
+  @@unique([city_id, slug])
   @@map("sub_cities")
   @@schema("public")
 }
