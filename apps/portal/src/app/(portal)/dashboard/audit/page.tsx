@@ -1,27 +1,35 @@
-import { getAuditLogs } from '@Gezalink/api';
+import { getAuditLogs, getMyProfile, listCities } from '@Gezalink/api';
 import { AuditLogTable } from '@/components/audit/AuditLogTable';
 
 export const metadata = { title: 'Audit Log | Gezalink Portal' };
 
-export default async function AuditLogPage({ searchParams }: { searchParams: { action?: string; entity_type?: string; actor_id?: string } }) {
-  const resolved = await searchParams;
-  const { data: logs, error } = await getAuditLogs({
-    action: resolved.action,
-    entity_type: resolved.entity_type,
-    actor_id: resolved.actor_id,
-  });
+export default async function AuditLogPage() {
+  const { data: actor } = await getMyProfile();
+  const isSuperAdmin = actor?.role === 'super_admin';
+
+  const [{ data: logs, nextCursor, error }, citiesRes] = await Promise.all([
+    getAuditLogs({ pageSize: 50 }),
+    isSuperAdmin ? listCities() : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+  ]);
 
   if (error || !logs) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-zinc-500">Failed to load audit logs: {error as any}</p>
+        <p className="text-muted-foreground">Failed to load audit logs: {error?.message ?? 'Unknown error'}</p>
       </div>
     );
   }
 
+  const cities = (citiesRes.data ?? []).map((c) => ({ id: c.id, name: c.name }));
+
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
-      <AuditLogTable logs={logs} />
+      <AuditLogTable
+        initialLogs={logs}
+        initialNextCursor={nextCursor}
+        cities={cities}
+        isSuperAdmin={isSuperAdmin}
+      />
     </div>
   );
 }
