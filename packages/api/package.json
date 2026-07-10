@@ -37,7 +37,8 @@
     "./cron/fomo-closeout": "./src/cron/fomo-closeout.ts",
     "./cron/sla-breach": "./src/cron/sla-breach.ts",
     "./cron/notify-saved-searches": "./src/cron/notify-saved-searches.ts",
-    "./cron/media-reconcile": "./src/cron/media-reconcile.ts"
+    "./cron/media-reconcile": "./src/cron/media-reconcile.ts",
+    "./cron/contact-attempt-expiry": "./src/cron/contact-attempt-expiry.ts"
   },
   "scripts": {
     "test": "vitest run",

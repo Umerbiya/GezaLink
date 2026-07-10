@@ -19,6 +19,7 @@ import {
   Bell,
   Banknote,
   BarChart3,
+  PhoneCall,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -61,6 +62,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
     {
       label: 'Marketplace',
       items: [
+        { name: 'Call Center', href: '/dashboard/call-center', icon: PhoneCall, allowedRoles: ['super_admin', 'call_center_agent'] },
         { name: 'Brokers', href: '/dashboard/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Listings', href: '/dashboard/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Leads', href: '/dashboard/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
