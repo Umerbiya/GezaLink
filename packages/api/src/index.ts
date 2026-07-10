@@ -16,6 +16,7 @@ export * from './transactions';
 export * from './commission';
 export * from './commission-rules';
 export * from './system-config-core';
+export * from './reports';
 export * from './assignment';
 export * from './session-security';
 export * from './role-assignment';

@@ -45,6 +45,7 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/dashboard/system-config',  allowed: ['super_admin'] },
   { prefix: '/dashboard/users',          allowed: ['super_admin', 'city_admin'] },
   { prefix: '/dashboard/audit',          allowed: ['super_admin', 'city_admin'] },
+  { prefix: '/dashboard/reports',        allowed: ['super_admin', 'city_admin'] },
   { prefix: '/dashboard/notifications',  allowed: ['super_admin', 'city_admin'] },
   { prefix: '/dashboard/disputes',       allowed: ['super_admin', 'city_admin'] },
   // Managed-marketplace portals (screens land in later phases; roles admitted now).

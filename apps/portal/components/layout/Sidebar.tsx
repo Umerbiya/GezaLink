@@ -18,7 +18,7 @@ import {
   LogOut,
   Bell,
   Banknote,
-  ClipboardCheck,
+  BarChart3,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -51,10 +51,11 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
       ],
     },
     {
-      label: 'Administration',
+      label: 'Organization',
       items: [
         { name: 'Geography', href: '/dashboard/geography', icon: Map, allowedRoles: ['super_admin'] },
-        { name: 'Users', href: '/dashboard/users', icon: Users, allowedRoles: ['super_admin', 'city_admin'] },
+        { name: 'Administrators', href: '/dashboard/users/administrative', icon: Shield, allowedRoles: ['super_admin', 'city_admin'] },
+        { name: 'Tenants & Owners', href: '/dashboard/users/tenants', icon: Users, allowedRoles: ['super_admin', 'city_admin'] },
       ],
     },
     {
@@ -62,9 +63,9 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
       items: [
         { name: 'Brokers', href: '/dashboard/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Listings', href: '/dashboard/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
-        { name: 'Listing Approvals', href: '/dashboard/listings/approvals', icon: ClipboardCheck, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Leads', href: '/dashboard/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin'] },
+        { name: 'Field Ops', href: '/dashboard/subcity', icon: CalendarDays, allowedRoles: ['subcity_admin', 'city_admin'] },
         { name: 'Transactions', href: '/dashboard/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Pending Deals', href: '/dashboard/pending-deals', icon: Banknote, allowedRoles: ['city_admin'] },
         { name: 'My Ledger', href: '/dashboard/finance/my-ledger', icon: CreditCard, allowedRoles: ['city_admin', 'subcity_admin'] },
@@ -77,6 +78,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
       label: 'System',
       items: [
         { name: 'Commission Settings', href: '/dashboard/commission', icon: Settings, allowedRoles: ['super_admin'] },
+        { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, allowedRoles: ['super_admin', 'city_admin'] },
         { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText, allowedRoles: ['super_admin', 'city_admin'] },
         { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, allowedRoles: ['super_admin', 'city_admin'] },
         { name: 'System Config', href: '/dashboard/system-config', icon: Settings, allowedRoles: ['super_admin'] },
@@ -112,8 +114,9 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
               </p>
               <div className="space-y-0.5">
                 {visibleItems.map((item) => {
-                  const isActive =
-                    pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const isActive = item.href === '/dashboard'
+                    ? pathname === '/dashboard'
+                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
                   const Icon = item.icon;
                   return (
                     <Link key={item.name} href={item.href}>
