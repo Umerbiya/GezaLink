@@ -37,6 +37,10 @@ export type {
 export { ValidationError, UnauthorizedError, DuplicateDocumentAssetError } from './types';
 export type { AuthSession } from './types';
 
+// ── Money formatting ──────────────────────────────────────────────────────────
+export { formatETB } from './format/money';
+export type { FormatEtbOptions } from './format/money';
+
 // ── Crypto ──────────────────────────────────────────────────────────────────
 export { generateFileChecksum } from './crypto';
 

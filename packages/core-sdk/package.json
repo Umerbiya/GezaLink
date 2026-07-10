@@ -34,13 +34,15 @@
     "build": "tsc --noEmit",
     "type-check": "tsc --noEmit",
     "clean": "rm -rf node_modules .turbo dist",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "test": "vitest run"
   },
   "dependencies": {
     "@Gezalink/database": "workspace:*",
     "zod": "^3.25.0"
   },
   "devDependencies": {
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.4"
   }
 }
