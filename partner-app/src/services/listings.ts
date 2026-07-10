@@ -17,6 +17,7 @@ export function upsertBrokerListing(id: string | null, values: ListingFormValues
       property_type: values.property_type,
       purpose: values.purpose,
       price: Number(values.price),
+      is_negotiable: values.is_negotiable,
       subcity_id: values.subcity_id,
       woreda: values.woreda.trim() || null,
       description: values.description.trim() || null,
@@ -26,6 +27,8 @@ export function upsertBrokerListing(id: string | null, values: ListingFormValues
       floor: values.floor ? Number(values.floor) : 0,
       amenities: values.amenities,
       images: values.images,
+      construction_status: values.construction_status,
+      furnishing_status: values.furnishing_status,
     },
   });
 }

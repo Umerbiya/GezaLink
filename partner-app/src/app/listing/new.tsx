@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, Switch, Text } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/button';
 import { Header } from '@/components/ui/header';
@@ -11,7 +12,7 @@ import { LoadingScreen } from '@/components/ui/states';
 import { Caption } from '@/components/ui/typography';
 import { PhotoStrip } from '@/components/upload-field';
 import { cn } from '@/lib/cn';
-import { AMENITIES, PROPERTY_TYPES } from '@/lib/labels';
+import { AMENITIES, CONSTRUCTION_STATUS_OPTIONS, FURNISHING_STATUS_OPTIONS, PROPERTY_TYPES } from '@/lib/labels';
 import { useAuth } from '@/providers/auth-provider';
 import { listPublicSubCities } from '@/services/applications';
 import { getBrokerListing, upsertBrokerListing } from '@/services/listings';
@@ -22,6 +23,7 @@ const EMPTY: ListingFormValues = {
   property_type: '',
   purpose: 'rent',
   price: '',
+  is_negotiable: false,
   subcity_id: '',
   woreda: '',
   description: '',
@@ -31,6 +33,8 @@ const EMPTY: ListingFormValues = {
   floor: '',
   amenities: [],
   images: [],
+  construction_status: 'ready_to_move',
+  furnishing_status: 'unfurnished',
 };
 
 export default function ListingForm() {
@@ -43,6 +47,7 @@ export default function ListingForm() {
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const insets = useSafeAreaInsets();
 
   const set = (patch: Partial<ListingFormValues>) => setForm((f) => ({ ...f, ...patch }));
 
@@ -63,6 +68,7 @@ export default function ListingForm() {
           property_type: l.property_type,
           purpose: l.purpose,
           price: String(l.price ?? ''),
+          is_negotiable: l.is_negotiable ?? false,
           subcity_id: l.subcity_id ?? '',
           woreda: l.woreda ?? '',
           description: l.description ?? '',
@@ -72,6 +78,8 @@ export default function ListingForm() {
           floor: l.floor_count ? String(l.floor_count) : '',
           amenities: l.amenities ?? [],
           images: l.images ?? [],
+          construction_status: l.construction_status ?? 'ready_to_move',
+          furnishing_status: l.furnishing_status ?? 'unfurnished',
         });
       }
       setLoading(false);
@@ -105,8 +113,8 @@ export default function ListingForm() {
   return (
     <Screen edges="none">
       <Header title={editing ? 'Edit Listing' : 'New Listing'} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20} className="flex-1">
+        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: Math.max(20, insets.bottom + 20), gap: 16 }} keyboardShouldPersistTaps="handled">
           <View className="gap-2">
             <Caption className="font-medium text-ink-secondary">
               Photos <Caption className="text-brand-primary">*</Caption> <Caption>(up to 10)</Caption>
@@ -117,6 +125,29 @@ export default function ListingForm() {
           <Input label="Title" required value={form.title} onChangeText={(v) => set({ title: v })} placeholder="e.g. Spacious 3BR Apartment in Bole" />
 
           <Select label="Property Type" required placeholder="Select type" value={form.property_type || null} options={PROPERTY_TYPES} onChange={(v) => set({ property_type: v })} />
+
+          <View className="flex-row gap-3">
+            <View className="flex-1">
+              <Select
+                label="Construction Status"
+                required
+                placeholder="Select status"
+                value={form.construction_status}
+                options={CONSTRUCTION_STATUS_OPTIONS}
+                onChange={(v) => set({ construction_status: v as ListingFormValues['construction_status'] })}
+              />
+            </View>
+            <View className="flex-1">
+              <Select
+                label="Furnishing"
+                required
+                placeholder="Select furnishing"
+                value={form.furnishing_status}
+                options={FURNISHING_STATUS_OPTIONS}
+                onChange={(v) => set({ furnishing_status: v as ListingFormValues['furnishing_status'] })}
+              />
+            </View>
+          </View>
 
           <Select
             label="Listing Type"
@@ -129,7 +160,15 @@ export default function ListingForm() {
             onChange={(v) => set({ purpose: v as 'rent' | 'sale' })}
           />
 
-          <Input label="Price (ETB)" required value={form.price} onChangeText={(v) => set({ price: v.replace(/[^0-9.]/g, '') })} keyboardType="numeric" />
+          <View className="flex-row items-center gap-3">
+            <View className="flex-1">
+              <Input label="Price (ETB)" required value={form.price} onChangeText={(v) => set({ price: v.replace(/[^0-9.]/g, '') })} keyboardType="numeric" />
+            </View>
+            <View className="items-center justify-center pt-5">
+              <Caption className="font-medium text-ink-secondary mb-1">Negotiable</Caption>
+              <Switch value={form.is_negotiable} onValueChange={(v) => set({ is_negotiable: v })} />
+            </View>
+          </View>
 
           <Select label="SubCity" required placeholder="Select SubCity" value={form.subcity_id || null} options={subcities} onChange={(v) => set({ subcity_id: v })} />
 

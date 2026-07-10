@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cn } from '@/lib/cn';
 import { useThemeColors } from '@/providers/theme-provider';
@@ -30,8 +31,10 @@ export function Select({
   error?: string;
 }) {
   const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
-  const selected = options.find((o) => o.value === value);
+  const safeOptions = options || [];
+  const selected = safeOptions.find((o) => o.value === value);
 
   return (
     <View className="gap-1.5">
@@ -58,7 +61,7 @@ export function Select({
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <Pressable className="flex-1 justify-end bg-black/40" onPress={() => setOpen(false)}>
-          <Pressable className="max-h-[70%] rounded-t-card bg-neutral-bg p-4" onPress={() => {}}>
+          <Pressable className="max-h-[70%] rounded-t-card bg-neutral-bg p-4" style={{ paddingBottom: Math.max(insets.bottom, 16) }} onPress={() => {}}>
             <View className="items-center pb-2">
               <View className="h-1 w-10 rounded-full bg-card-border" />
             </View>
@@ -66,7 +69,7 @@ export function Select({
               {label ?? 'Select'}
             </Heading>
             <ScrollView>
-              {options.map((opt) => {
+              {safeOptions.map((opt) => {
                 const active = opt.value === value;
                 return (
                   <Pressable

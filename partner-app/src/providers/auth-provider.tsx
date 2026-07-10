@@ -22,6 +22,7 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   refreshContext: () => Promise<void>;
   clearMustChangePassword: () => Promise<void>;
+  updateProfile: (fields: { full_name?: string }) => Promise<{ error?: string; ok?: boolean }>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -99,6 +100,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSession(data.session);
   }, []);
 
+  const updateProfile = useCallback(async (fields: { full_name?: string }) => {
+    if (fields.full_name) {
+      const { error } = await supabase.rpc('update_partner_profile', { p_full_name: fields.full_name });
+      if (error) return { error: error.message };
+    }
+    await fetchContext(session);
+    return { ok: true };
+  }, [session, fetchContext]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       initializing,
@@ -110,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signOut,
       refreshContext: () => fetchContext(session),
       clearMustChangePassword,
+      updateProfile,
     }),
     [
       initializing,
@@ -121,6 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signOut,
       fetchContext,
       clearMustChangePassword,
+      updateProfile,
     ],
   );
 

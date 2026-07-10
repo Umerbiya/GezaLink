@@ -30,6 +30,18 @@ async function ensureCallCenter() {
   return profile;
 }
 
+/** Cities this actor serves: null = all (super_admin); array = the agent's assignments. */
+async function callCenterCityIds(profile: { id: string; role: string }): Promise<string[] | null> {
+  if (profile.role === 'super_admin') return null;
+  const rows = await prisma.callCenterAssignment.findMany({ where: { profile_id: profile.id }, select: { city_id: true } });
+  return rows.map((r) => r.city_id);
+}
+
+/** Prisma listing-scope clause for the agent's cities (empty array → matches nothing). */
+function cityScopeClause(cityIds: string[] | null) {
+  return cityIds !== null ? { listing: { sub_city: { city_id: { in: cityIds } } } } : {};
+}
+
 /** Short, non-reversible tenant tag for the queue (never the raw phone). */
 function tenantTag(seed: string | null): string {
   if (!seed) return 'GUEST';

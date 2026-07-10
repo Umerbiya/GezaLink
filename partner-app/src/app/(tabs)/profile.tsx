@@ -8,6 +8,7 @@ import {
   LogOut,
   Moon,
   ShieldCheck,
+  User,
 } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -90,6 +91,7 @@ export default function Profile() {
       {/* Account */}
       <SectionLabel>Account</SectionLabel>
       <Card className="mx-5 gap-1 p-2">
+        <MenuItem icon={<User size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Edit Profile" onPress={() => router.push('/edit-profile')} />
         <MenuItem icon={<KeyRound size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Change Password" onPress={() => router.push('/change-password')} />
         <MenuItem icon={<Bell size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Notifications" onPress={() => router.push('/notifications')} />
       </Card>

@@ -268,6 +268,7 @@ begin
         'rejection_reason', l.rejection_reason,
         'suspended', (l.status = 'closed'),
         'is_negotiable', l.is_negotiable,
+        'is_high_value', l.is_high_value,
         'created_at', l.created_at
       ) as row
       from public.listings l
@@ -299,7 +300,7 @@ begin
     'images', coalesce((select jsonb_agg(storage_url order by sort_order) from public.listing_media m where m.listing_id=l.id), '[]'::jsonb),
     'active_leads', (select count(*) from public.leads ld where ld.listing_id=l.id and ld.status not in ('archived','converted')),
     'rejection_reason', l.rejection_reason, 'suspended', (l.status='closed'),
-    'is_negotiable', l.is_negotiable
+    'is_negotiable', l.is_negotiable, 'is_high_value', l.is_high_value
   ) into v
   from public.listings l
   left join public.sub_cities sc on sc.id = l.sub_city_id
@@ -329,10 +330,10 @@ begin
 
   if v_id is null then
     insert into public.listings (
-      title, price, property_type, purpose, sub_city_id, listing_source,
+      title, price, is_negotiable, property_type, purpose, sub_city_id, listing_source,
       owner_id, local_broker_id, status, is_public, activated_at, updated_at, rejection_reason
     ) values (
-      p_payload->>'title', (p_payload->>'price')::numeric, (p_payload->>'property_type')::public."PropertyType",
+      p_payload->>'title', (p_payload->>'price')::numeric, coalesce((p_payload->>'is_negotiable')::boolean, false), (p_payload->>'property_type')::public."PropertyType",
       (p_payload->>'purpose')::public."ListingPurpose", (p_payload->>'subcity_id')::uuid, v_source::public."ListingSource",
       b, b, v_status::public."ListingStatus", v_public,
       case when v_public then now() else null end, now(), null
@@ -341,6 +342,7 @@ begin
     update public.listings set
       title = p_payload->>'title',
       price = (p_payload->>'price')::numeric,
+      is_negotiable = coalesce((p_payload->>'is_negotiable')::boolean, false),
       property_type = (p_payload->>'property_type')::public."PropertyType",
       purpose = (p_payload->>'purpose')::public."ListingPurpose",
       sub_city_id = (p_payload->>'subcity_id')::uuid,

@@ -427,12 +427,29 @@ model City {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
-  sub_cities       SubCity[]
-  city_admins      CityAdminProfile[]
-  city_finances    CityFinanceProfile[]
-  commission_rules CommissionRule[]
+  sub_cities              SubCity[]
+  city_admins             CityAdminProfile[]
+  city_finances           CityFinanceProfile[]
+  commission_rules        CommissionRule[]
+  call_center_assignments CallCenterAssignment[]
 
   @@map("cities")
+  @@schema("public")
+}
+
+// Which cities a call_center_agent serves (pr.web-portal §0.1 — "scoped to N
+// cities"). The Call Center queue is filtered to the union of these cities.
+model CallCenterAssignment {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // profiles.id of the call_center_agent (soft FK — enforced via SQL).
+  profile_id String   @db.Uuid
+  city_id    String   @db.Uuid
+  city       City     @relation(fields: [city_id], references: [id], onDelete: Cascade, map: "fk_call_center_assignment_city")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([profile_id, city_id])
+  @@index([profile_id])
+  @@map("call_center_assignments")
   @@schema("public")
 }
 

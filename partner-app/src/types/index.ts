@@ -1,5 +1,8 @@
 export type BrokerTier = 'standard' | 'verified' | 'premium';
 
+export type ConstructionStatus = 'off_plan' | 'under_construction' | 'ready_to_move';
+export type FurnishingStatus = 'unfurnished' | 'semi_furnished' | 'fully_furnished';
+
 export type ApplicationStatus = 'none' | 'pending' | 'approved' | 'rejected';
 
 /** Resolved by get_broker_context — the app's central identity/gating object. */
@@ -78,6 +81,9 @@ export interface BrokerListing {
   rejection_reason: string | null;
   suspended: boolean;
   is_negotiable: boolean;
+  is_high_value?: boolean;
+  construction_status: ConstructionStatus;
+  furnishing_status: FurnishingStatus;
 }
 
 export interface ListingFormValues {
@@ -85,6 +91,7 @@ export interface ListingFormValues {
   property_type: string;
   purpose: 'rent' | 'sale';
   price: string;
+  is_negotiable: boolean;
   subcity_id: string;
   woreda: string;
   description: string;
@@ -94,6 +101,8 @@ export interface ListingFormValues {
   floor: string;
   amenities: string[];
   images: string[]; // storage object keys / urls
+  construction_status: ConstructionStatus;
+  furnishing_status: FurnishingStatus;
 }
 
 export type DealBucket = 'pending' | 'active' | 'paid';
