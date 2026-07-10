@@ -22,6 +22,7 @@ import {
   BarChart3,
   PhoneCall,
   Scale,
+  ScanLine,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -75,6 +76,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Pending Deals', href: '/dashboard/pending-deals', icon: Banknote, allowedRoles: ['super_admin', 'city_finance'] },
         { name: 'Verifications', href: '/dashboard/finance/verifications', icon: ShieldCheck, allowedRoles: ['super_admin', 'city_finance', 'city_admin'] },
         { name: 'Adjustments', href: '/dashboard/finance/adjustments', icon: Scale, allowedRoles: ['super_admin', 'city_finance', 'city_admin'] },
+        { name: 'Reconciliation', href: '/dashboard/finance/reconciliation', icon: ScanLine, allowedRoles: ['super_admin', 'city_finance', 'city_admin'] },
         { name: 'My Ledger', href: '/dashboard/finance/my-ledger', icon: CreditCard, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Lease Contracts', href: '/dashboard/lease-contracts', icon: FileText, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Payouts', href: '/dashboard/payouts', icon: CreditCard, allowedRoles: ['super_admin', 'city_finance'] },

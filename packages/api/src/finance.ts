@@ -613,3 +613,74 @@ export async function rejectAdjustment(adjustmentId: string, reason: string): Pr
   revalidatePath('/dashboard/finance/adjustments');
   return ok({ id: adjustmentId });
 }
+
+// ============================================================================
+// BANK-STATEMENT RECONCILIATION (pr.web-portal §5.6)
+// ============================================================================
+//
+// City Finance imports a bank statement (CSV, parsed client-side) and the system
+// reconciles it against the recorded commission-payment references. Read-only
+// analysis — it never mutates records; discrepancies are resolved via the
+// adjustment/reversal flow (§5.5).
+
+export interface BankEntry { reference: string; amount: string; date?: string }
+
+export interface ReconciliationResult {
+  matched: { reference: string; recipient: string; amount: string }[];
+  amountMismatches: { reference: string; recipient: string; bank_amount: string; system_amount: string }[];
+  unmatchedBank: { reference: string; amount: string }[];
+  unmatchedSystem: { reference: string; recipient: string; amount: string; status: string }[];
+  summary: { bank_count: number; matched_count: number; bank_total: string; matched_total: string };
+}
+
+export async function reconcileBankStatement(entries: BankEntry[]): Promise<ServerActionResult<ReconciliationResult>> {
+  const scope = await resolveFinanceScope();
+  if ('error' in scope) return { data: null, error: scope.error };
+  const Decimal = (await import('decimal.js')).default;
+
+  // Normalize + dedupe bank references.
+  const bank = entries
+    .map((e) => ({ reference: (e.reference ?? '').trim(), amount: (e.amount ?? '').trim() }))
+    .filter((e) => e.reference && e.amount);
+  const bankByRef = new Map(bank.map((e) => [e.reference, e]));
+
+  // System payments that carry a reference in this city.
+  const payouts = await prisma.payoutRequest.findMany({
+    where: { payment_reference: { not: null }, status: { in: ['payment_submitted', 'settled'] }, transaction: cityWhere(scope.cityId) },
+    select: { payment_reference: true, amount: true, status: true, payee: { select: { full_name: true } } },
+  });
+  const sysByRef = new Map(payouts.map((p) => [p.payment_reference!, p]));
+
+  const matched: ReconciliationResult['matched'] = [];
+  const amountMismatches: ReconciliationResult['amountMismatches'] = [];
+  const unmatchedBank: ReconciliationResult['unmatchedBank'] = [];
+  let matchedTotal = new Decimal(0);
+  let bankTotal = new Decimal(0);
+
+  for (const e of bank) {
+    let amt: InstanceType<typeof Decimal>;
+    try { amt = new Decimal(e.amount.replace(/[, ]/g, '')); } catch { unmatchedBank.push(e); continue; }
+    bankTotal = bankTotal.plus(amt);
+
+    const sys = sysByRef.get(e.reference);
+    if (!sys) { unmatchedBank.push({ reference: e.reference, amount: amt.toFixed(2) }); continue; }
+    if (amt.equals(new Decimal(sys.amount.toString()))) {
+      matched.push({ reference: e.reference, recipient: sys.payee.full_name, amount: amt.toFixed(2) });
+      matchedTotal = matchedTotal.plus(amt);
+    } else {
+      amountMismatches.push({ reference: e.reference, recipient: sys.payee.full_name, bank_amount: amt.toFixed(2), system_amount: sys.amount.toString() });
+    }
+  }
+
+  const unmatchedSystem = payouts
+    .filter((p) => !bankByRef.has(p.payment_reference!))
+    .map((p) => ({ reference: p.payment_reference!, recipient: p.payee.full_name, amount: p.amount.toString(), status: p.status }));
+
+  return ok({
+    matched,
+    amountMismatches,
+    unmatchedBank,
+    unmatchedSystem,
+    summary: { bank_count: bank.length, matched_count: matched.length, bank_total: bankTotal.toFixed(2), matched_total: matchedTotal.toFixed(2) },
+  });
+}
