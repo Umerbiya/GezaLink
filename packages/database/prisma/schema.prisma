@@ -1330,11 +1330,12 @@ model ListingTransaction {
   verified_by_id      String?                @db.Uuid
   verified_at         DateTime?              @db.Timestamptz(6)
 
-  ledger_entries  TransactionLedgerEntry[]
-  payments        Payment[]
-  showingRequests ShowingRequest[]
-  payout_requests PayoutRequest[]
-  invoice         Invoice?
+  ledger_entries    TransactionLedgerEntry[]
+  payments          Payment[]
+  showingRequests   ShowingRequest[]
+  payout_requests   PayoutRequest[]
+  invoice           Invoice?
+  ledger_adjustments LedgerAdjustment[]
 
   @@index([verification_status])
   @@map("listing_transactions")
@@ -1437,6 +1438,49 @@ enum PayoutStatus {
   rejected
   settled
 
+  @@schema("public")
+}
+
+// Financial correction requests (pr.web-portal §5.5). Adjustments and reversals
+// are dual-approved (requester ≠ approver) and, on approval, produce COMPENSATING
+// TransactionLedgerEntry rows — the original entries are never edited.
+enum AdjustmentKind {
+  adjustment // signed correction to a single commission
+  reversal // undo a whole deal (e.g. bank chargeback)
+
+  @@schema("public")
+}
+
+enum AdjustmentStatus {
+  pending
+  approved
+  rejected
+
+  @@schema("public")
+}
+
+model LedgerAdjustment {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  transaction_id String             @db.Uuid
+  transaction    ListingTransaction @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_ledger_adjustment_transaction")
+
+  kind   AdjustmentKind
+  // Signed ETB amount for an adjustment; null for a reversal (computed on approve).
+  amount Decimal?         @db.Decimal(15, 2)
+  // Target payee for an adjustment (soft FK to profiles.id).
+  recipient_id String?    @db.Uuid
+  reason       String     @db.Text
+  status       AdjustmentStatus @default(pending)
+
+  // Soft FKs to profiles.id — enforced via SQL. requester ≠ approver (dual-approval).
+  requested_by_id String    @db.Uuid
+  approved_by_id  String?   @db.Uuid
+  resolved_at     DateTime? @db.Timestamptz(6)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([status])
+  @@index([transaction_id])
+  @@map("ledger_adjustments")
   @@schema("public")
 }
 

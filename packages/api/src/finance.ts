@@ -430,3 +430,186 @@ export async function confirmCommissionPaid(payoutId: string): Promise<ServerAct
     return err('INTERNAL', 'Failed to confirm payment.');
   }
 }
+
+// ============================================================================
+// ADJUSTMENTS & REVERSALS — dual-approval (pr.web-portal §5.5)
+// ============================================================================
+//
+// Corrections never edit existing rows. A City Finance member REQUESTS an
+// adjustment (signed correction to one commission) or a reversal (undo a deal);
+// a Super Admin APPROVES it (requester ≠ approver, both password-re-entered). On
+// approval, COMPENSATING TransactionLedgerEntry rows are written and the original
+// entries stay intact.
+
+export interface AdjustmentRow {
+  id: string;
+  transaction_id: string;
+  listing: string;
+  kind: string;
+  amount: string | null;
+  reason: string;
+  status: string;
+  requested_by_id: string;
+  created_at: Date;
+}
+
+export async function getAdjustments(filters?: { status?: string; cursor?: string }): Promise<{ data: AdjustmentRow[] | null; nextCursor: string | null; error: ReturnType<typeof appError> | null }> {
+  const scope = await resolveFinanceScope();
+  if ('error' in scope) return { data: null, nextCursor: null, error: scope.error };
+
+  const PAGE = 50;
+  const rows = await prisma.ledgerAdjustment.findMany({
+    where: {
+      ...(filters?.status ? { status: filters.status as Prisma.LedgerAdjustmentWhereInput['status'] } : {}),
+      transaction: cityWhere(scope.cityId),
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    take: PAGE,
+    ...(filters?.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
+    select: {
+      id: true, transaction_id: true, kind: true, amount: true, reason: true, status: true, requested_by_id: true, created_at: true,
+      transaction: { select: { listing: { select: { title: true } } } },
+    },
+  });
+
+  const data = rows.map((a) => ({
+    id: a.id,
+    transaction_id: a.transaction_id,
+    listing: a.transaction.listing.title,
+    kind: a.kind,
+    amount: a.amount?.toString() ?? null,
+    reason: a.reason,
+    status: a.status,
+    requested_by_id: a.requested_by_id,
+    created_at: a.created_at,
+  }));
+
+  return { data, nextCursor: rows.length === PAGE ? rows[rows.length - 1].id : null, error: null };
+}
+
+export async function requestAdjustment(transactionId: string, input: { amount: string; recipient_id?: string; reason: string }): Promise<ServerActionResult<{ id: string }>> {
+  const scope = await resolveFinanceScope();
+  if ('error' in scope) return { data: null, error: scope.error };
+  if (!scope.canVerify) return err('FORBIDDEN', 'Only City Finance can request an adjustment.');
+  if (!input.reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required.');
+
+  let amount: string;
+  try {
+    const d = new (await import('decimal.js')).default(input.amount);
+    if (d.isZero()) return err('VALIDATION_ERROR', 'Adjustment amount cannot be zero.');
+    amount = d.toFixed(2);
+  } catch {
+    return err('VALIDATION_ERROR', 'Enter a valid amount (may be negative).');
+  }
+
+  const reauth = await requireRecentReauth();
+  if (reauth.error) return { data: null, error: reauth.error };
+  const { data: actor } = await getMyProfile();
+  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
+
+  const t = await prisma.listingTransaction.findFirst({ where: { id: transactionId, ...cityWhere(scope.cityId) }, select: { id: true } });
+  if (!t) return err('NOT_FOUND', 'Deal not found.');
+
+  const row = await prisma.ledgerAdjustment.create({
+    data: { transaction_id: transactionId, kind: 'adjustment', amount, recipient_id: input.recipient_id ?? null, reason: input.reason.trim(), requested_by_id: actor.id },
+    select: { id: true },
+  });
+  await prisma.auditLog.create({ data: { action: 'admin_override', entity_type: 'ledger_adjustment', entity_id: row.id, actor_id: actor.id, new_value: { kind: 'adjustment', amount, transaction_id: transactionId }, note: 'Adjustment requested' } });
+  revalidatePath('/dashboard/finance/adjustments');
+  return ok(row);
+}
+
+export async function requestReversal(transactionId: string, reason: string): Promise<ServerActionResult<{ id: string }>> {
+  const scope = await resolveFinanceScope();
+  if ('error' in scope) return { data: null, error: scope.error };
+  if (!scope.canVerify) return err('FORBIDDEN', 'Only City Finance can request a reversal.');
+  if (!reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required.');
+
+  const reauth = await requireRecentReauth();
+  if (reauth.error) return { data: null, error: reauth.error };
+  const { data: actor } = await getMyProfile();
+  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
+
+  const t = await prisma.listingTransaction.findFirst({ where: { id: transactionId, ...cityWhere(scope.cityId) }, select: { id: true } });
+  if (!t) return err('NOT_FOUND', 'Deal not found.');
+
+  const row = await prisma.ledgerAdjustment.create({
+    data: { transaction_id: transactionId, kind: 'reversal', reason: reason.trim(), requested_by_id: actor.id },
+    select: { id: true },
+  });
+  await prisma.auditLog.create({ data: { action: 'admin_override', entity_type: 'ledger_adjustment', entity_id: row.id, actor_id: actor.id, new_value: { kind: 'reversal', transaction_id: transactionId }, note: 'Reversal requested' } });
+  revalidatePath('/dashboard/finance/adjustments');
+  return ok(row);
+}
+
+/**
+ * Approve an adjustment/reversal (Super Admin only, ≠ requester, password re-entry).
+ * Writes compensating ledger entries; originals are untouched (append-only).
+ */
+export async function approveAdjustment(adjustmentId: string): Promise<ServerActionResult<{ id: string }>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
+  if (actor.role !== 'super_admin') return err('FORBIDDEN', 'Only a Super Admin can approve financial corrections.');
+
+  const reauth = await requireRecentReauth();
+  if (reauth.error) return { data: null, error: reauth.error };
+
+  const adj = await prisma.ledgerAdjustment.findUnique({
+    where: { id: adjustmentId },
+    select: { id: true, status: true, kind: true, amount: true, recipient_id: true, transaction_id: true, requested_by_id: true },
+  });
+  if (!adj) return err('NOT_FOUND', 'Correction not found.');
+  if (adj.status !== 'pending') return { data: null, error: appError('CONFLICT', 'This correction is no longer pending.') };
+  if (adj.requested_by_id === actor.id) return err('PAYOUT_SELF_APPROVAL', 'You cannot approve your own request.');
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      if (adj.kind === 'adjustment') {
+        if (!adj.recipient_id || !adj.amount) throw new Error('BAD_ADJUSTMENT');
+        await tx.transactionLedgerEntry.create({
+          data: { transaction_id: adj.transaction_id, recipient_id: adj.recipient_id, amount: adj.amount, entry_type: 'adjustment', note: 'Approved adjustment' },
+        });
+      } else {
+        // Reversal — compensate each original commission_credit with a negating entry.
+        const credits = await tx.transactionLedgerEntry.findMany({
+          where: { transaction_id: adj.transaction_id, entry_type: 'commission_credit' },
+          select: { recipient_id: true, amount: true },
+        });
+        for (const c of credits) {
+          await tx.transactionLedgerEntry.create({
+            data: { transaction_id: adj.transaction_id, recipient_id: c.recipient_id, amount: c.amount.negated(), entry_type: 'adjustment', note: 'Reversal — compensating entry' },
+          });
+        }
+        // Void any non-settled payouts for this deal.
+        await tx.payoutRequest.updateMany({
+          where: { transaction_id: adj.transaction_id, status: { in: ['pending', 'payment_submitted', 'approved'] } },
+          data: { status: 'rejected' },
+        });
+      }
+
+      await tx.ledgerAdjustment.update({ where: { id: adjustmentId }, data: { status: 'approved', approved_by_id: actor.id, resolved_at: new Date() } });
+      await tx.auditLog.create({ data: { action: 'admin_override', entity_type: 'ledger_adjustment', entity_id: adjustmentId, actor_id: actor.id, new_value: { status: 'approved', kind: adj.kind }, note: `${adj.kind} approved — compensating ledger written` } });
+    });
+    revalidatePath('/dashboard/finance/adjustments');
+    return ok({ id: adjustmentId });
+  } catch (e) {
+    console.error('[approveAdjustment]', e);
+    return err('INTERNAL', 'Failed to approve the correction.');
+  }
+}
+
+export async function rejectAdjustment(adjustmentId: string, reason: string): Promise<ServerActionResult<{ id: string }>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
+  if (actor.role !== 'super_admin') return err('FORBIDDEN', 'Only a Super Admin can reject corrections.');
+  if (!reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required.');
+
+  const adj = await prisma.ledgerAdjustment.findUnique({ where: { id: adjustmentId }, select: { status: true } });
+  if (!adj) return err('NOT_FOUND', 'Correction not found.');
+  if (adj.status !== 'pending') return { data: null, error: appError('CONFLICT', 'This correction is no longer pending.') };
+
+  await prisma.ledgerAdjustment.update({ where: { id: adjustmentId }, data: { status: 'rejected', approved_by_id: actor.id, resolved_at: new Date() } });
+  await prisma.auditLog.create({ data: { action: 'admin_override', entity_type: 'ledger_adjustment', entity_id: adjustmentId, actor_id: actor.id, new_value: { status: 'rejected', reason: reason.trim() }, note: `Correction rejected: ${reason.trim()}` } });
+  revalidatePath('/dashboard/finance/adjustments');
+  return ok({ id: adjustmentId });
+}
