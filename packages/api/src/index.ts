@@ -15,6 +15,7 @@ export * from './showings';
 export * from './transactions';
 export * from './commission';
 export * from './commission-rules';
+export * from './system-config-core';
 export * from './assignment';
 export * from './session-security';
 export * from './ledger';

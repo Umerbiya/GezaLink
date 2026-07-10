@@ -2,6 +2,7 @@
 
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
+import { getCurrentSystemConfig } from '../system-config-core';
 import { dispatchNotification } from '../notifications';
 
 export type Result<T = void> = { data?: T; error?: string };
@@ -89,10 +90,7 @@ export async function requestBoost(listingId: string, durationDays: number): Pro
   // §6.6 — soft per-subcity cap pre-check. Authoritative enforcement happens at
   // activation (admin boostListing); rejecting here avoids queuing a request that
   // can never be activated because the subcity's Featured section is already full.
-  const config = await prisma.systemConfiguration.findUnique({
-    where: { id: 'GLOBAL_SETTINGS' },
-    select: { boost_cap_per_subcity: true },
-  });
+  const config = await getCurrentSystemConfig();
   const cap = config?.boost_cap_per_subcity ?? 10;
   const activeBoosts = await prisma.listing.count({
     where: { sub_city_id: listing.sub_city_id, is_boosted: true, status: 'active' },

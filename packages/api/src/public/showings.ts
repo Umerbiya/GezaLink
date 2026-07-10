@@ -2,6 +2,7 @@
 
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
+import { getCurrentSystemConfig } from '../system-config-core';
 import { dispatchNotification } from '../notifications';
 
 export type Result<T = void> = { data?: T; error?: string };
@@ -39,9 +40,7 @@ export async function requestShowing(input: RequestShowingInput): Promise<Result
     if (!listing) return { error: 'NOT_FOUND' };
     if (listing.status !== 'active') return { error: 'LISTING_NOT_ACTIVE' };
 
-    const config = await prisma.systemConfiguration.findUnique({
-      where: { id: 'GLOBAL_SETTINGS' }
-    });
+    const config = await getCurrentSystemConfig();
 
     // Check threshold for Lead requirement
     let leadId = null;
@@ -204,9 +203,7 @@ export async function getShowingEligibility(listingId: string): Promise<{
 
     if (existingShowing) return { eligible: false, reason: 'DUPLICATE_SHOWING' };
 
-    const config = await prisma.systemConfiguration.findUnique({
-      where: { id: 'GLOBAL_SETTINGS' }
-    });
+    const config = await getCurrentSystemConfig();
     const threshold = config?.anti_leakage_threshold_etb ? Number(config.anti_leakage_threshold_etb) : 20000;
 
     if (Number(listing.price) >= threshold) {

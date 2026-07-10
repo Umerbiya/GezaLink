@@ -3,6 +3,7 @@ import { err, appError } from './errors';
 
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
+import { getCurrentSystemConfig } from './system-config-core';
 import { revalidatePath } from 'next/cache';
 import { Prisma } from '@Gezalink/database';
 import { revalidatePublicCache } from './cache-revalidation';
@@ -33,7 +34,13 @@ export interface ListingListItem {
   is_boosted: boolean;
   is_demoted: boolean;
   ownership_verification_status: string;
+  // Anti-leakage: exposed so the admin table can reflect/toggle current state.
+  show_map: boolean;
 }
+
+// Allowed values for the property_status column (mirrors the PropertyStatus enum).
+export const PROPERTY_STATUS_VALUES = ['under_construction', 'complete', 'fully_furnished'] as const;
+export type PropertyStatusValue = (typeof PROPERTY_STATUS_VALUES)[number];
 
 export interface CreateListingInput {
   // Step 1 — core
@@ -51,6 +58,8 @@ export interface CreateListingInput {
   area_sqm?: string;
   floor_count?: number;
   is_furnished?: boolean;
+  property_status?: PropertyStatusValue;
+  is_negotiable?: boolean;
   has_parking?: boolean;
   has_generator?: boolean;
   has_water_tank?: boolean;
@@ -156,6 +165,7 @@ export async function listListings(filters?: {
           is_boosted: true,
           is_demoted: true,
           ownership_verification_status: true,
+          show_map: true,
           sub_city: { select: { name: true, city: { select: { name: true } } } },
           sourcing_admin: { select: { profile: { select: { full_name: true } } } },
           local_broker: { select: { profile: { select: { full_name: true } }, tier: true } },
@@ -255,6 +265,10 @@ export async function createListing(input: CreateListingInput) {
           listing_tier: tier as any,
           status: 'draft',
           owner_id: actor.id,
+          // show_map is intentionally omitted — it stays at its DB default (false)
+          // and can only be flipped later by an admin via setListingMapVisibility.
+          ...(input.property_status && { property_status: input.property_status as any }),
+          is_negotiable: input.is_negotiable ?? false,
           ...(sourcingAdminId && { sourcing_admin_id: sourcingAdminId }),
           ...(localBrokerId && { local_broker_id: localBrokerId }),
           ...(input.lat && { lat: new Prisma.Decimal(input.lat) }),
@@ -335,6 +349,8 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           ...(priceDecimal && { price: priceDecimal }),
           ...(input.property_type && { property_type: input.property_type as any }),
           ...(input.purpose && { purpose: input.purpose as any }),
+          ...(input.property_status !== undefined && { property_status: input.property_status as any }),
+          ...(input.is_negotiable !== undefined && { is_negotiable: input.is_negotiable }),
           ...(input.sub_city_id && { sub_city_id: input.sub_city_id }),
           // Broker reassignment (admins only — a local_broker owns their own listings).
           ...(actor.role !== 'local_broker' && input.local_broker_id !== undefined && {
@@ -499,6 +515,7 @@ export async function approveListing(listingId: string) {
           activated_at: new Date(),
           last_renewed_at: new Date(),
           expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          rejection_reason: null,
         },
       });
 
@@ -565,7 +582,7 @@ export async function rejectListing(listingId: string, reason: string) {
 
       await tx.listing.update({
         where: { id: listingId },
-        data: { status: 'draft' },
+        data: { status: 'draft', rejection_reason: reason },
       });
 
       await tx.auditLog.create({
@@ -661,10 +678,7 @@ export async function boostListing(listingId: string) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
     }
 
-    const config = await prisma.systemConfiguration.findUnique({
-      where: { id: 'GLOBAL_SETTINGS' },
-      select: { boost_cap_per_subcity: true },
-    });
+    const config = await getCurrentSystemConfig();
     cap = config?.boost_cap_per_subcity ?? DEFAULT_BOOST_CAP;
 
     await prisma.$transaction(async (tx) => {
@@ -838,6 +852,68 @@ export async function deleteListing(listingId: string) {
       await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — removed from public view
     }
     return { data: { id: listingId }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Map Leakage Guard — admin-only exact-location visibility toggle
+// ---------------------------------------------------------------------------
+//
+// `show_map` controls whether the public/mobile clients receive a listing's
+// EXACT pin (true) or only a generalized area (false, the default). Because
+// exposing an exact location has anti-leakage implications, this switch is
+// deliberately excluded from the standard listing form and can only be flipped
+// here, by a City Admin or Super Admin.
+export async function setListingMapVisibility(listingId: string, showMap: boolean) {
+  try {
+    const actor = await ensureListingActor();
+    if (!['super_admin', 'city_admin'].includes(actor.role)) {
+      return { data: null, error: appError('UNAUTHORIZED', 'Only City or Super Admins can change map visibility.') };
+    }
+
+    if (typeof showMap !== 'boolean') {
+      return { data: null, error: appError('VALIDATION_ERROR', 'show_map must be a boolean.') };
+    }
+
+    const existing = await prisma.listing.findUnique({
+      where: { id: listingId },
+      select: { id: true, show_map: true, is_public: true },
+    });
+    if (!existing) return { data: null, error: appError('NOT_FOUND', 'Listing not found.') };
+
+    // No-op guard — avoids a redundant write + audit row when nothing changes.
+    if (existing.show_map === showMap) {
+      return { data: { id: listingId, show_map: showMap }, error: null };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.listing.update({
+        where: { id: listingId },
+        data: { show_map: showMap },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'listing',
+          entity_id: listingId,
+          actor_id: actor.id,
+          old_value: { show_map: existing.show_map } as Prisma.InputJsonValue,
+          new_value: { show_map: showMap } as Prisma.InputJsonValue,
+          note: showMap ? 'Exact map location enabled by admin' : 'Exact map location hidden by admin',
+        },
+      });
+    });
+
+    revalidatePath('/dashboard/listings');
+    // A live listing's map exposure changed — refresh public/mobile caches.
+    if (existing.is_public) {
+      await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]);
+    }
+    return { data: { id: listingId, show_map: showMap }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

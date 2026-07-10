@@ -192,8 +192,8 @@ async function ListingDetailContent({ id }: { id: string }) {
     isFavorite = !!fav;
   }
 
-  const sysConfig = await prisma.systemConfiguration.findUnique({
-    where: { id: 'GLOBAL_SETTINGS' },
+  const sysConfig = await prisma.systemConfiguration.findFirst({
+    orderBy: { created_at: 'desc' },
     select: { anti_leakage_threshold_etb: true },
   });
   const thresholdEtb = sysConfig?.anti_leakage_threshold_etb?.toString() || '0';

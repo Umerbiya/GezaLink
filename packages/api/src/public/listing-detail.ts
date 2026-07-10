@@ -137,8 +137,8 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             }
           }
         }),
-        prisma.systemConfiguration.findUnique({
-          where: { id: 'GLOBAL_SETTINGS' },
+        prisma.systemConfiguration.findFirst({
+          orderBy: { created_at: 'desc' },
           select: { anti_leakage_threshold_etb: true }
         }),
         user ? prisma.lead.findFirst({

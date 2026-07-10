@@ -113,8 +113,8 @@ export async function submitLead(input: {
         where: { id: input.listingId, status: 'active', is_public: true, deleted_at: null },
         include: { sub_city: true },
       }),
-      prisma.systemConfiguration.findUnique({
-        where: { id: 'GLOBAL_SETTINGS' },
+      prisma.systemConfiguration.findFirst({
+        orderBy: { created_at: 'desc' },
         select: { anti_leakage_threshold_etb: true },
       }),
     ]);

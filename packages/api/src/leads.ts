@@ -3,6 +3,7 @@ import { err, appError } from './errors';
 
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
+import { getCurrentSystemConfig } from './system-config-core';
 import { revalidatePath } from 'next/cache';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
@@ -210,14 +211,7 @@ export async function updateLeadStatus(leadId: string, newStatus: 'new' | 'unloc
 
 export async function getSystemConfig() {
   try {
-    let config = await prisma.systemConfiguration.findUnique({
-      where: { id: 'GLOBAL_SETTINGS' }
-    });
-    if (!config) {
-      config = await prisma.systemConfiguration.create({
-        data: { id: 'GLOBAL_SETTINGS' }
-      });
-    }
+    const config = await getCurrentSystemConfig();
     // serialize decimal to string
     return {
       data: {
@@ -234,31 +228,109 @@ export async function getSystemConfig() {
 }
 
 export async function updateSystemConfig(input: {
-  anti_leakage_threshold_etb: string;
-  company_commission_percentage: string;
+  anti_leakage_threshold_etb?: string;
+  company_commission_percentage?: string;
   boost_cap_per_subcity?: number;
+  call_center_phone?: string | null;
+  company_whatsapp?: string | null;
+  company_telegram?: string | null;
 }) {
   try {
     const { data: actor } = await getMyProfile();
-    if (!actor || actor.role !== 'super_admin') {
+    // Financial/global knobs stay super_admin-only; the call center number may
+    // also be set by a City Admin (pr.md Stage 1–2).
+    const canEditFinancials = actor?.role === 'super_admin';
+    const canEditCallCenter = canEditFinancials || actor?.role === 'city_admin';
+    if (!actor || !canEditCallCenter) {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
-    if (input.boost_cap_per_subcity !== undefined) {
-      if (!Number.isInteger(input.boost_cap_per_subcity) || input.boost_cap_per_subcity < 0) {
-        return { data: null, error: appError('VALIDATION_ERROR', 'Boost cap must be a non-negative whole number.') };
+    const data: {
+      anti_leakage_threshold_etb?: string;
+      company_commission_percentage?: string;
+      boost_cap_per_subcity?: number;
+      call_center_phone?: string | null;
+      company_whatsapp?: string | null;
+      company_telegram?: string | null;
+    } = {};
+
+    if (input.call_center_phone !== undefined) {
+      const phone = (input.call_center_phone ?? '').trim();
+      if (phone !== '' && !/^\+?[0-9][0-9\s-]{6,17}$/.test(phone)) {
+        return { data: null, error: appError('VALIDATION_ERROR', 'Enter a valid call center phone number.') };
+      }
+      data.call_center_phone = phone === '' ? null : phone;
+    }
+
+    if (input.company_whatsapp !== undefined) {
+      data.company_whatsapp = (input.company_whatsapp ?? '').trim() || null;
+    }
+
+    if (input.company_telegram !== undefined) {
+      data.company_telegram = (input.company_telegram ?? '').trim() || null;
+    }
+
+    // Only a super_admin may change financial / global settings.
+    if (canEditFinancials) {
+      if (input.anti_leakage_threshold_etb !== undefined) {
+        data.anti_leakage_threshold_etb = input.anti_leakage_threshold_etb;
+      }
+      if (input.company_commission_percentage !== undefined) {
+        data.company_commission_percentage = input.company_commission_percentage;
+      }
+      if (input.boost_cap_per_subcity !== undefined) {
+        if (!Number.isInteger(input.boost_cap_per_subcity) || input.boost_cap_per_subcity < 0) {
+          return { data: null, error: appError('VALIDATION_ERROR', 'Boost cap must be a non-negative whole number.') };
+        }
+        data.boost_cap_per_subcity = input.boost_cap_per_subcity;
       }
     }
 
-    const updated = await prisma.systemConfiguration.update({
-      where: { id: 'GLOBAL_SETTINGS' },
-      data: {
-        anti_leakage_threshold_etb: input.anti_leakage_threshold_etb,
-        company_commission_percentage: input.company_commission_percentage,
-        ...(input.boost_cap_per_subcity !== undefined && {
-          boost_cap_per_subcity: input.boost_cap_per_subcity,
-        }),
-      }
+    // Append-only (§1.3): copy the current version's values and apply the
+    // overrides as a NEW row, so the prior settings stay reproducible for any
+    // historical calculation that referenced them. Audit-logged.
+    const current = await getCurrentSystemConfig();
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.systemConfiguration.create({
+        data: {
+          company_commission_percentage: current.company_commission_percentage,
+          anti_leakage_threshold_etb: current.anti_leakage_threshold_etb,
+          fomo_duration_days: current.fomo_duration_days,
+          boost_cap_per_subcity: current.boost_cap_per_subcity,
+          call_center_phone: current.call_center_phone,
+          company_whatsapp: current.company_whatsapp,
+          company_telegram: current.company_telegram,
+          contact_attempt_ttl_hours: current.contact_attempt_ttl_hours,
+          ...data,
+          created_by_id: actor.id,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'system_configuration',
+          entity_id: row.id,
+          actor_id: actor.id,
+          old_value: {
+            anti_leakage_threshold_etb: current.anti_leakage_threshold_etb.toString(),
+            company_commission_percentage: current.company_commission_percentage.toString(),
+            boost_cap_per_subcity: current.boost_cap_per_subcity,
+            call_center_phone: current.call_center_phone,
+            company_whatsapp: current.company_whatsapp,
+            company_telegram: current.company_telegram,
+          },
+          new_value: {
+            anti_leakage_threshold_etb: row.anti_leakage_threshold_etb.toString(),
+            company_commission_percentage: row.company_commission_percentage.toString(),
+            boost_cap_per_subcity: row.boost_cap_per_subcity,
+            call_center_phone: row.call_center_phone,
+            company_whatsapp: row.company_whatsapp,
+            company_telegram: row.company_telegram,
+          },
+          note: 'Updated system configuration (new version)',
+        },
+      });
+      return row;
     });
 
     revalidatePath('/dashboard/system-config');

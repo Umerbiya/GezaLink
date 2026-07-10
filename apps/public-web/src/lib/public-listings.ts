@@ -225,8 +225,8 @@ export const getPlatformStats = unstable_cache(
  */
 export const getSystemConfig = unstable_cache(
   async (): Promise<{ anti_leakage_threshold_etb: number }> => {
-    const config = await prisma.systemConfiguration.findUnique({
-      where: { id: 'GLOBAL_SETTINGS' },
+    const config = await prisma.systemConfiguration.findFirst({
+      orderBy: { created_at: 'desc' },
       select: { anti_leakage_threshold_etb: true },
     });
     return {

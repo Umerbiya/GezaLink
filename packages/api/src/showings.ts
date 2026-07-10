@@ -3,6 +3,7 @@ import { err, appError } from './errors';
 
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
+import { getCurrentSystemConfig } from './system-config-core';
 import { dispatchNotification, notifyInApp } from './notifications';
 import { revalidatePath } from 'next/cache';
 import { randomInt } from 'node:crypto';
@@ -12,18 +13,41 @@ function _generateShowingCode(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
 }
 
-export async function getShowings(filters?: { status?: string }) {
+export async function getShowings(filters?: { status?: string; subcityAdminId?: string }) {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
 
     let where: any = {};
+
     if (actor.role === 'subcity_admin') {
+      // SubCity admins only see showings assigned to them OR in their subcity
       const adminProfile = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
       if (adminProfile) {
-        where.listing = { sub_city_id: adminProfile.assigned_sub_city_id };
+        where.OR = [
+          { assigned_subcity_admin_id: actor.id },
+          { listing: { sub_city_id: adminProfile.assigned_sub_city_id } },
+        ];
       }
-    } else if (actor.role !== 'city_admin' && actor.role !== 'super_admin') {
+    } else if (actor.role === 'city_admin') {
+      // City admins see all showings in their city
+      const actorProfile = await (prisma as any).cityAdminProfile.findUnique({
+        where: { id: actor.id },
+        select: { assigned_city_id: true },
+      });
+      if (actorProfile) {
+        where.listing = { sub_city: { city_id: actorProfile.assigned_city_id } };
+      }
+      // If filtering by a specific subcity admin, add that filter
+      if (filters?.subcityAdminId) {
+        where.assigned_subcity_admin_id = filters.subcityAdminId;
+      }
+    } else if (actor.role === 'super_admin') {
+      // Super admins see everything, optional subcityAdminId filter
+      if (filters?.subcityAdminId) {
+        where.assigned_subcity_admin_id = filters.subcityAdminId;
+      }
+    } else {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
@@ -55,6 +79,7 @@ export async function getShowings(filters?: { status?: string }) {
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }
+
 
 export async function getShowingDetail(showingId: string) {
   try {
@@ -376,7 +401,7 @@ export async function flagBypass(showingId: string, note: string) {
     });
     if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
 
-    const sysConfig = await prisma.systemConfiguration.findUnique({ where: { id: 'GLOBAL_SETTINGS' } });
+    const sysConfig = await getCurrentSystemConfig();
     const threshold = sysConfig?.anti_leakage_threshold_etb || 0;
     const platformCommissionRate = sysConfig ? new Prisma.Decimal(sysConfig.company_commission_percentage.toString()).dividedBy(100) : new Prisma.Decimal('0.20');
 
@@ -465,3 +490,139 @@ export async function getCompletedShowings(listingId: string) {
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }
+
+// ---------------------------------------------------------------------------
+// Schedule a showing date (assigns a datetime to a showing request)
+// ---------------------------------------------------------------------------
+export async function scheduleShowing(showingId: string, scheduledAt: string) {
+  try {
+    const { data: actor } = await getMyProfile();
+    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
+      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
+    }
+
+    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
+    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
+
+    const scheduledDate = new Date(scheduledAt);
+    if (isNaN(scheduledDate.getTime())) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Invalid date') };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.showingRequest.update({
+        where: { id: showingId },
+        data: { scheduled_at: scheduledDate },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'listing_edit',
+          entity_type: 'showing_request',
+          entity_id: showingId,
+          actor_id: actor.id,
+          old_value: { scheduled_at: showing.scheduled_at } as any,
+          new_value: { scheduled_at: scheduledDate } as any,
+          note: `Showing scheduled for ${scheduledDate.toLocaleString()}`,
+        },
+      });
+    });
+
+    revalidatePath('/dashboard/showings');
+    revalidatePath(`/dashboard/showings/${showingId}`);
+    return { data: { success: true }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Assign a showing to a specific subcity admin (city_admin only)
+// ---------------------------------------------------------------------------
+export async function assignShowingToAdmin(showingId: string, subcityAdminId: string) {
+  try {
+    const { data: actor } = await getMyProfile();
+    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!['super_admin', 'city_admin'].includes(actor.role)) {
+      return { data: null, error: appError('FORBIDDEN', 'Only city_admin or super_admin can reassign showings') };
+    }
+
+    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
+    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
+
+    // Verify subcity admin belongs to the city admin's city if actor is city_admin
+    if (actor.role === 'city_admin') {
+      const actorProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+      const targetProfile = await prisma.subCityAdminProfile.findUnique({
+        where: { id: subcityAdminId },
+        include: { assigned_sub_city: true },
+      });
+      if (!actorProfile || !targetProfile || targetProfile.assigned_sub_city.city_id !== actorProfile.assigned_city_id) {
+        return { data: null, error: appError('FORBIDDEN', 'That subcity admin is not in your city') };
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.showingRequest.update({
+        where: { id: showingId },
+        data: { assigned_subcity_admin_id: subcityAdminId },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'showing_request',
+          entity_id: showingId,
+          actor_id: actor.id,
+          old_value: { assigned_subcity_admin_id: showing.assigned_subcity_admin_id } as any,
+          new_value: { assigned_subcity_admin_id: subcityAdminId } as any,
+          note: 'Showing reassigned to subcity admin',
+        },
+      });
+    });
+
+    revalidatePath('/dashboard/showings');
+    revalidatePath(`/dashboard/showings/${showingId}`);
+    return { data: { success: true }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Get subcity admins for city admin's city (for assignment dropdown)
+// ---------------------------------------------------------------------------
+export async function getSubcityAdminsForCity() {
+  try {
+    const { data: actor } = await getMyProfile();
+    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+    let where: any = { is_active: true };
+
+    if (actor.role === 'city_admin') {
+      const actorProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+      if (!actorProfile) return { data: [], error: null };
+      where.assigned_sub_city = { city_id: actorProfile.assigned_city_id };
+    } else if (actor.role !== 'super_admin') {
+      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
+    }
+
+    const admins = await prisma.subCityAdminProfile.findMany({
+      where,
+      select: {
+        id: true,
+        is_active: true,
+        assigned_sub_city: { select: { id: true, name: true, city: { select: { name: true } } } },
+        profile: { select: { id: true, full_name: true, phone_number: true } },
+      },
+      orderBy: { assigned_sub_city: { name: 'asc' } },
+    });
+
+    return { data: admins, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
