@@ -137,8 +137,14 @@ export default function LoginPage() {
         return;
       }
 
-      // Success — hard redirect so the middleware picks up the new session cookies.
-      // Use replace() so the back-button doesn't return to the login page.
+      // Factor 1 passed → a one-time code was emailed. Continue to the 2FA step;
+      // verifying the code there is what establishes the session (§6.7).
+      if (data?.needs2fa) {
+        window.location.assign(`/auth/verify-2fa?email=${encodeURIComponent(data.email ?? email.trim().toLowerCase())}`);
+        return;
+      }
+
+      // Fallback (e.g. 2FA disabled) — hard redirect so middleware picks up cookies.
       window.location.replace('/dashboard');
 
     } catch {

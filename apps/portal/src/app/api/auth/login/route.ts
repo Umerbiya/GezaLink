@@ -1,101 +1,96 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRatelimit } from '@Gezalink/api';
+import { enforceRatelimit, PORTAL_STAFF_ROLES } from '@Gezalink/api';
 import { prisma } from '@Gezalink/database';
 
-const PORTAL_ROLES = new Set(['super_admin', 'city_admin', 'subcity_admin']);
+/**
+ * Portal login — factor 1 of 2 (pr.web-portal §6.7).
+ *
+ * The password is verified here but DOES NOT grant a session. Instead we send a
+ * one-time code to the account email and hand the client off to /auth/verify-2fa,
+ * where verifying the code (factor 2) is what actually establishes the session.
+ * This keeps a stolen password alone insufficient to enter the portal.
+ *
+ * Backend config (not app code): enable Email OTP in Supabase Auth and include
+ * {{ .Token }} in the "Magic Link"/OTP email template so a 6-digit code is sent.
+ */
+const STAFF_ROLES = new Set<string>(PORTAL_STAFF_ROLES);
 
 export async function POST(request: NextRequest) {
   try {
-    // Basic IP rate limiting (no-op if Upstash isn't configured)
     const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
     await enforceRatelimit(`login:${ip}`);
 
     const formData = await request.formData();
-    const email = formData.get('email') as string;
+    const email = (formData.get('email') as string)?.trim().toLowerCase();
     const password = formData.get('password') as string;
 
     if (!email || !password) {
       return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
     }
 
-    // Collect cookies that Supabase wants to set so we can attach them to the response
-    const collectedCookies: Array<{ name: string; value: string; options: Record<string, unknown> }> = [];
-
-    const supabase = createServerClient(
+    // ── Factor 1: verify the password WITHOUT persisting a session ───────────
+    // A no-op cookie adapter means a successful signInWithPassword validates the
+    // credential without writing session cookies — the browser stays signed out
+    // until the email OTP is verified.
+    const verifier = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return request.cookies.getAll();
-          },
-          setAll(cookiesToSet) {
-            collectedCookies.push(...cookiesToSet);
-          },
-        },
-      }
+      { cookies: { getAll: () => [], setAll: () => {} } },
     );
 
-    // ── Step 1: authenticate ────────────────────────────────────────────────
-    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+    const { data: authData, error: authError } = await verifier.auth.signInWithPassword({
       email,
       password,
     });
-
-    if (authError) {
-      return NextResponse.json({ error: authError.message }, { status: 401 });
+    if (authError || !authData.user) {
+      return NextResponse.json({ error: authError?.message ?? 'Invalid login credentials.' }, { status: 401 });
     }
 
-    if (!authData.session) {
-      return NextResponse.json({ error: 'No session returned. Please try again.' }, { status: 500 });
-    }
-
-    // ── Step 2: verify a portal profile exists ─────────────────────────────
-    // This prevents a silent redirect loop:
-    //   login succeeds → /dashboard → middleware/layout can't find profile → back to /auth/login
-    // By catching it here we can show a clear, actionable error message.
+    // ── Portal eligibility: profile exists, staff role, not revoked ─────────
     const profile = await prisma.profile.findUnique({
       where: { id: authData.user.id },
-      select: { role: true },
+      select: { role: true, assignment_status: true },
     });
 
     if (!profile) {
       return NextResponse.json(
-        {
-          error:
-            'No portal account found for this email address. ' +
-            'If you believe this is an error, please contact your administrator.',
-        },
-        { status: 403 }
+        { error: 'No portal account found for this email address. If you believe this is an error, please contact your administrator.' },
+        { status: 403 },
       );
     }
-
-    // ── Step 3: verify portal-eligible role ────────────────────────────────
-    if (!PORTAL_ROLES.has(profile.role)) {
+    if (!STAFF_ROLES.has(profile.role)) {
       return NextResponse.json(
-        {
-          error: `Your account role (${profile.role}) does not have access to the portal. ` +
-            `Only admins may sign in here.`,
-        },
-        { status: 403 }
+        { error: `Your account role (${profile.role}) does not have access to the portal. Only staff may sign in here.` },
+        { status: 403 },
+      );
+    }
+    if (profile.assignment_status === 'revoked') {
+      return NextResponse.json(
+        { error: 'Your access has been revoked. Contact your Super Admin.' },
+        { status: 403 },
       );
     }
 
-    // ── Step 4: return success with session cookies ────────────────────────
-    // The client will do a hard navigation to /dashboard.
-    // The cookies MUST be on this response so the browser stores them before
-    // the next request arrives at the middleware.
-    const response = NextResponse.json({ success: true });
-    collectedCookies.forEach(({ name, value, options }) => {
-      response.cookies.set(name, value, options as Parameters<typeof response.cookies.set>[2]);
+    // ── Factor 2 dispatch: email the one-time code ──────────────────────────
+    const { error: otpError } = await verifier.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false },
     });
+    if (otpError) {
+      return NextResponse.json(
+        { error: 'Could not send your verification code. Please try again shortly.' },
+        { status: 502 },
+      );
+    }
 
-    return response;
-  } catch (err: any) {
+    // No session cookies set — the client routes to the 2FA step.
+    return NextResponse.json({ needs2fa: true, email });
+  } catch (err) {
     console.error('[/api/auth/login] Unexpected error:', err);
-    if (err.message?.includes('Rate limit')) {
-      return NextResponse.json({ error: err.message }, { status: 429 });
+    const message = err instanceof Error ? err.message : '';
+    if (message.includes('Rate limit')) {
+      return NextResponse.json({ error: message }, { status: 429 });
     }
     return NextResponse.json({ error: 'Internal server error. Please try again.' }, { status: 500 });
   }
