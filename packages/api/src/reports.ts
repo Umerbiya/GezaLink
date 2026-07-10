@@ -282,3 +282,138 @@ function endOfDay(iso: string): Date {
   d.setHours(23, 59, 59, 999);
   return d;
 }
+
+/** Resolve the effective city filter: City Admin is pinned to their city; Super Admin may pass one. */
+function effectiveCity(scopeCityId: string | null, filterCityId?: string): string | null {
+  return scopeCityId ?? filterCityId ?? null;
+}
+
+function dateRange(from?: string, to?: string): { gte?: Date; lte?: Date } | undefined {
+  if (!from && !to) return undefined;
+  return { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: endOfDay(to) } : {}) };
+}
+
+// ── Leads funnel (§1.7) ──────────────────────────────────────────────────────
+
+export interface FunnelStep {
+  label: string;
+  count: number;
+  /** Conversion % from the previous step (0–100), null for the first step. */
+  conversionFromPrev: number | null;
+}
+
+export async function getLeadsFunnelReport(filters?: {
+  city_id?: string;
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ data: FunnelStep[] | null; error: ReturnType<typeof appError> | null }> {
+  const scope = await resolveScope();
+  if (scope.error) return { data: null, error: scope.error };
+  const cityId = effectiveCity(scope.cityId, filters?.city_id);
+  const listingScope = cityId ? { sub_city: { city_id: cityId } } : {};
+  const created = dateRange(filters?.date_from, filters?.date_to);
+  const withCreated = created ? { created_at: created } : {};
+
+  const [attempts, leads, qualified, withShowing, interested, agreement, verified] = await Promise.all([
+    prisma.contactAttempt.count({ where: { listing: listingScope, ...withCreated } }),
+    prisma.lead.count({ where: { listing: listingScope, ...withCreated } }),
+    prisma.lead.count({ where: { listing: listingScope, ...withCreated, status: { in: ['qualified', 'negotiating', 'offer_submitted', 'counter_offer', 'agreement_reached', 'converted'] } } }),
+    prisma.lead.count({ where: { listing: listingScope, ...withCreated, showing_requests: { some: {} } } }),
+    prisma.showingRequest.count({ where: { listing: listingScope, outcome: 'interested' } }),
+    prisma.lead.count({ where: { listing: listingScope, ...withCreated, status: { in: ['agreement_reached', 'converted'] } } }),
+    prisma.listingTransaction.count({ where: { listing: listingScope, verification_status: 'verified' } }),
+  ]);
+
+  const raw: [string, number][] = [
+    ['Contact attempts', attempts],
+    ['Leads', leads],
+    ['Qualified', qualified],
+    ['Showing', withShowing],
+    ['Interested', interested],
+    ['Agreement', agreement],
+    ['Verified', verified],
+  ];
+
+  const data: FunnelStep[] = raw.map(([label, count], i) => {
+    const prev = i > 0 ? raw[i - 1][1] : null;
+    return {
+      label,
+      count,
+      conversionFromPrev: prev && prev > 0 ? Math.round((count / prev) * 1000) / 10 : i === 0 ? null : 0,
+    };
+  });
+
+  return { data, error: null };
+}
+
+// ── Call-center performance (§1.7) ───────────────────────────────────────────
+
+export interface CallCenterReport {
+  totals: { received: number; converted: number; expired: number };
+  avgTimeToConvertMinutes: number | null;
+  perAgent: { agentId: string; agentName: string; converted: number; avgMinutes: number | null }[];
+}
+
+export async function getCallCenterReport(filters?: {
+  city_id?: string;
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ data: CallCenterReport | null; error: ReturnType<typeof appError> | null }> {
+  const scope = await resolveScope();
+  if (scope.error) return { data: null, error: scope.error };
+  const cityId = effectiveCity(scope.cityId, filters?.city_id);
+  const listingScope = cityId ? { sub_city: { city_id: cityId } } : {};
+  const created = dateRange(filters?.date_from, filters?.date_to);
+  const withCreated = created ? { created_at: created } : {};
+  const baseWhere = { listing: listingScope, ...withCreated };
+
+  const [received, converted, expired, convertedRows] = await Promise.all([
+    prisma.contactAttempt.count({ where: baseWhere }),
+    prisma.contactAttempt.count({ where: { ...baseWhere, status: 'converted' } }),
+    prisma.contactAttempt.count({ where: { ...baseWhere, status: 'expired' } }),
+    // Bounded fetch to compute time-to-convert + per-agent breakdown in JS
+    // (Prisma can't aggregate a timestamp difference). Reports are run rarely.
+    prisma.contactAttempt.findMany({
+      where: { ...baseWhere, status: 'converted', converted_at: { not: null }, converted_by_id: { not: null } },
+      select: { converted_by_id: true, created_at: true, converted_at: true },
+      take: 5000,
+    }),
+  ]);
+
+  const agentStats = new Map<string, { total: number; sumMinutes: number }>();
+  let sumAllMinutes = 0;
+  for (const r of convertedRows) {
+    const minutes = (r.converted_at!.getTime() - r.created_at.getTime()) / 60_000;
+    sumAllMinutes += minutes;
+    const key = r.converted_by_id!;
+    const cur = agentStats.get(key) ?? { total: 0, sumMinutes: 0 };
+    cur.total += 1;
+    cur.sumMinutes += minutes;
+    agentStats.set(key, cur);
+  }
+
+  const agentIds = [...agentStats.keys()];
+  const profiles = await prisma.profile.findMany({ where: { id: { in: agentIds } }, select: { id: true, full_name: true } });
+  const nameById = new Map(profiles.map((p) => [p.id, p.full_name]));
+
+  const perAgent = agentIds
+    .map((id) => {
+      const s = agentStats.get(id)!;
+      return {
+        agentId: id,
+        agentName: nameById.get(id) ?? 'Unknown',
+        converted: s.total,
+        avgMinutes: s.total > 0 ? Math.round(s.sumMinutes / s.total) : null,
+      };
+    })
+    .sort((a, b) => b.converted - a.converted);
+
+  return {
+    data: {
+      totals: { received, converted, expired },
+      avgTimeToConvertMinutes: convertedRows.length > 0 ? Math.round(sumAllMinutes / convertedRows.length) : null,
+      perAgent,
+    },
+    error: null,
+  };
+}

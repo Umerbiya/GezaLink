@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMyProfile } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Building2, HandCoins, Receipt, ShieldAlert, ChevronRight } from 'lucide-react';
+import { Building2, HandCoins, Receipt, ShieldAlert, ChevronRight, Filter, PhoneCall } from 'lucide-react';
 
 export const metadata = { title: 'Reports | Gezalink Portal' };
 
@@ -11,6 +11,8 @@ const REPORTS = [
   { href: '/dashboard/reports/deals', title: 'Deals report', desc: 'Closing price, commission, verification status.', icon: Receipt },
   { href: '/dashboard/reports/commissions', title: 'Commissions report', desc: 'Payouts by recipient, status and aging.', icon: HandCoins },
   { href: '/dashboard/reports/leakage', title: 'Leakage indicators', desc: 'Rented/sold outside platform after a showing.', icon: ShieldAlert },
+  { href: '/dashboard/reports/leads-funnel', title: 'Leads funnel', desc: 'Contact attempt → lead → qualified → showing → verified.', icon: Filter },
+  { href: '/dashboard/reports/call-center', title: 'Call center performance', desc: 'Attempts received/converted/expired, per-agent.', icon: PhoneCall },
 ];
 
 export default async function ReportsIndexPage() {
@@ -40,8 +42,7 @@ export default async function ReportsIndexPage() {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        Leads-funnel, call-center performance and blocked-fallback impact reports arrive with the
-        managed-marketplace phases.
+        The blocked-fallback impact report arrives once the Call Center scheduling records fallback assignments.
       </p>
     </div>
   );
