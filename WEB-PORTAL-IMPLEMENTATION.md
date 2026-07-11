@@ -11,7 +11,7 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 ## P0 — Foundation prerequisites
 - [x] Shared Decimal-safe ETB formatter `formatETB` in `@Gezalink/core-sdk` (§6.6) — shipped with P2a (`164f2ac`)
 - [x] Cursor-pagination pattern for new list server actions (used throughout P4)
-- [ ] Denormalize `city_id` + `sub_city_id` onto Lead / ShowingRequest / ListingTransaction / PayoutRequest (nullable → backfill → NOT NULL → insert trigger) — **deferred**; currently filtered via joins
+- [x] Denormalize `city_id` + `sub_city_id` onto Lead / ShowingRequest / ListingTransaction / PayoutRequest — nullable cols + backfill + BEFORE-INSERT/UPDATE triggers (`fn_set_geo_from_listing`/`_transaction`, guarantee population) + FKs + indexes. Filters simplified (`getLeads`/`getTransactions`/`getShowings` use the denorm column instead of sub-city join). Kept nullable (not NOT NULL) for insert-path + Prisma-create safety on the shared DB
 
 ## P1 — Foundation & RBAC
 - [x] **P1a** — `AssignmentStatus` + block fields on the 4 role-profile tables; `resolveAssignmentChain` fallback resolver + tests (`29f2218`)

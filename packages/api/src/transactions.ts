@@ -421,25 +421,13 @@ export async function getTransactions(filters?: { listingId?: string }) {
     }
 
     if (actor.role === 'city_admin') {
+      // Denormalized city_id (P0) replaces the sub-city fan-out join.
       const cityAdmin = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
-      if (cityAdmin) {
-        const subcities = await prisma.subCity.findMany({
-          where: { city_id: cityAdmin.assigned_city_id },
-          select: { id: true },
-        });
-        const subcityIds = subcities.map((sc) => sc.id);
-        whereClause = {
-          ...whereClause,
-          listing: { sub_city_id: { in: subcityIds } },
-        };
-      }
+      whereClause = { ...whereClause, city_id: cityAdmin?.assigned_city_id ?? '__none__' };
     } else if (actor.role === 'subcity_admin') {
       const subCityAdmin = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
       if (subCityAdmin) {
-        whereClause = {
-          ...whereClause,
-          listing: { sub_city_id: subCityAdmin.assigned_sub_city_id },
-        };
+        whereClause = { ...whereClause, sub_city_id: subCityAdmin.assigned_sub_city_id };
       }
     } else if (actor.role !== 'super_admin') {
       // Brokers / owners see their own listing transactions only

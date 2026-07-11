@@ -1085,6 +1085,11 @@ model Lead {
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
+  // Denormalized geo (P0) — populated by a DB trigger from the listing's sub_city.
+  // Nullable in Prisma so create-inputs stay optional; always populated in practice.
+  city_id     String? @db.Uuid
+  sub_city_id String? @db.Uuid
+
   showing_requests ShowingRequest[]
   contact_attempts ContactAttempt[]
   offer_logs       OfferLog[]
@@ -1092,6 +1097,8 @@ model Lead {
   @@index([listing_id, created_at])
   @@index([assigned_subcity_admin_id])
   @@index([prospect_contact]) // Crucial for velocity filter (anti-spam)
+  @@index([city_id])
+  @@index([sub_city_id])
   @@map("leads")
   @@schema("public")
 }
@@ -1267,10 +1274,16 @@ model ShowingRequest {
   dispute                Dispute?
   calendar_slot          CalendarSlot?
 
+  // Denormalized geo (P0) — populated by a DB trigger from the listing's sub_city.
+  city_id     String? @db.Uuid
+  sub_city_id String? @db.Uuid
+
   @@index([listing_id, status])
   @@index([assigned_subcity_admin_id, status])
   @@index([assigned_broker_id, status])
   @@index([last_client_interaction_at])
+  @@index([city_id])
+  @@index([sub_city_id])
   @@map("showing_requests")
   @@schema("public")
 }
@@ -1382,6 +1395,10 @@ model ListingTransaction {
   verified_by_id      String?                @db.Uuid
   verified_at         DateTime?              @db.Timestamptz(6)
 
+  // Denormalized geo (P0) — populated by a DB trigger from the listing's sub_city.
+  city_id     String? @db.Uuid
+  sub_city_id String? @db.Uuid
+
   ledger_entries    TransactionLedgerEntry[]
   payments          Payment[]
   showingRequests   ShowingRequest[]
@@ -1390,6 +1407,8 @@ model ListingTransaction {
   ledger_adjustments LedgerAdjustment[]
 
   @@index([verification_status])
+  @@index([city_id])
+  @@index([sub_city_id])
   @@map("listing_transactions")
   @@schema("public")
 }
@@ -1569,9 +1588,15 @@ model PayoutRequest {
   resolved_by_id String?   @db.Uuid
   resolved_by    Profile?  @relation("ResolvedPayouts", fields: [resolved_by_id], references: [id], onDelete: Restrict, map: "fk_payout_resolver")
 
+  // Denormalized geo (P0) — populated by a DB trigger from the transaction.
+  city_id     String? @db.Uuid
+  sub_city_id String? @db.Uuid
+
   @@index([payee_id])
   @@index([transaction_id])
   @@index([status])
+  @@index([city_id])
+  @@index([sub_city_id])
   @@map("payout_requests")
   @@schema("public")
 }

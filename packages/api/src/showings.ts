@@ -26,7 +26,7 @@ export async function getShowings(filters?: { status?: string; subcityAdminId?: 
       if (adminProfile) {
         where.OR = [
           { assigned_subcity_admin_id: actor.id },
-          { listing: { sub_city_id: adminProfile.assigned_sub_city_id } },
+          { sub_city_id: adminProfile.assigned_sub_city_id }, // denormalized (P0)
         ];
       }
     } else if (actor.role === 'city_admin') {
@@ -36,7 +36,8 @@ export async function getShowings(filters?: { status?: string; subcityAdminId?: 
         select: { assigned_city_id: true },
       });
       if (actorProfile) {
-        where.listing = { sub_city: { city_id: actorProfile.assigned_city_id } };
+        // Denormalized city_id (P0) replaces the listing→sub_city join.
+        where.city_id = actorProfile.assigned_city_id;
       }
       // If filtering by a specific subcity admin, add that filter
       if (filters?.subcityAdminId) {
