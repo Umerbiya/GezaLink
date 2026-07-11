@@ -10,24 +10,10 @@ export default async function ProfileSettingsPage() {
   const { data: actor } = await getMyProfile();
   if (!actor) redirect('/auth/login');
 
-  // Only subcity_admin has a SubCityAdminProfile to configure
-  if (actor.role !== 'subcity_admin') {
-    return (
-      <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-4xl">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Profile Settings</h1>
-          <p className="text-sm text-muted-foreground">Manage your operational identity and preferences.</p>
-        </div>
-        <div className="p-8 border border-border bg-card rounded-xl text-center">
-          <p className="text-muted-foreground">
-            You are logged in as <strong className="text-foreground capitalize">{actor.role.replace(/_/g, ' ')}</strong>.
-            <br />
-            Operational identity settings are available for SubCity Admins only.
-          </p>
-        </div>
-      </div>
-    );
-  }
+  // Only subcity_admin has a SubCityAdminProfile to configure — all other
+  // roles are redirected away (sidebar already hides this link for them).
+  if (actor.role !== 'subcity_admin') redirect('/dashboard');
+
 
   const { data: subProfile, error } = await getSubCityAdminProfile(actor.id);
 
