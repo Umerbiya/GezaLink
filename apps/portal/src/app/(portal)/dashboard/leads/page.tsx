@@ -19,7 +19,7 @@ export default async function LeadsPage({ searchParams }: PageProps) {
   if (error || !leads || !profile) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-muted-foreground">Failed to load leads: {error as any}</p>
+        <p className="text-muted-foreground">Failed to load leads: {(error as any)?.message ?? 'Unknown error'}</p>
       </div>
     );
   }

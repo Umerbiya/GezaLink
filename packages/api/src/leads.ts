@@ -94,6 +94,17 @@ export async function getLeads(filters?: { status?: string }) {
         select: { assigned_city_id: true },
       });
       where.city_id = ca?.assigned_city_id ?? '__none__';
+    } else if (actor.role === 'call_center_agent') {
+      const assignments = await prisma.callCenterAssignment.findMany({
+        where: { profile_id: actor.id },
+        select: { city_id: true },
+      });
+      const cityIds = assignments.map(a => a.city_id);
+      if (cityIds.length === 0) {
+        where.city_id = '__none__';
+      } else {
+        where.city_id = { in: cityIds };
+      }
     } else if (actor.role !== 'super_admin') {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
@@ -143,6 +154,20 @@ export async function getLeadDetail(leadId: string) {
     if (!lead) return { data: null, error: appError('NOT_FOUND', 'Lead not found.') };
 
     if (actor.role === 'subcity_admin' && lead.assigned_subcity_admin_id !== actor.id) {
+      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    } else if (actor.role === 'city_admin') {
+      const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
+      if (lead.city_id !== ca?.assigned_city_id) {
+        return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+      }
+    } else if (actor.role === 'call_center_agent') {
+      const assignments = await prisma.callCenterAssignment.findMany({
+        where: { profile_id: actor.id },
+      });
+      if (!assignments.some(a => a.city_id === lead.city_id)) {
+        return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+      }
+    } else if (actor.role !== 'super_admin') {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
