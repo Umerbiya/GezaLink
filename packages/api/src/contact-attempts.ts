@@ -71,8 +71,11 @@ export async function getPendingContactAttempts(filters?: {
       ? ([{ expires_at: 'asc' }, { id: 'asc' }] as const)
       : ([{ created_at: 'desc' }, { id: 'desc' }] as const);
 
+  // Per-agent city scoping (§9): agents only see attempts in their assigned cities.
+  const cityIds = await callCenterCityIds(actor);
+
   const rows = await prisma.contactAttempt.findMany({
-    where: { status: 'pending', expires_at: { gt: new Date() } },
+    where: { status: 'pending', expires_at: { gt: new Date() }, ...cityScopeClause(cityIds) },
     orderBy: [...orderBy],
     take: pageSize,
     ...(filters?.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
@@ -137,7 +140,7 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
         select: {
           id: true, title: true, description: true, price: true, property_type: true, purpose: true,
           listing_source: true, is_high_value: true,
-          sub_city: { select: { name: true, city: { select: { name: true } } } },
+          sub_city: { select: { name: true, city: { select: { id: true, name: true } } } },
           // §4.8 — expose the assigned broker NAME only, never a phone number.
           local_broker: { select: { profile: { select: { full_name: true } } } },
           media: { orderBy: { sort_order: 'asc' }, select: { watermarked_url: true } },
@@ -146,6 +149,12 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
     },
   });
   if (!a) return err('NOT_FOUND', 'Contact attempt not found.');
+
+  // Per-agent city scoping (§9): hide attempts outside the agent's cities.
+  const cityIds = await callCenterCityIds(actor);
+  if (cityIds !== null && !cityIds.includes(a.listing.sub_city.city.id)) {
+    return err('NOT_FOUND', 'Contact attempt not found.');
+  }
 
   return ok({
     id: a.id,
@@ -183,10 +192,14 @@ export async function matchContactAttemptByPhone(phone: string): Promise<ServerA
 
   const profile = await prisma.profile.findUnique({ where: { phone_number: trimmed }, select: { id: true } });
 
+  // Per-agent city scoping (§9).
+  const cityIds = await callCenterCityIds(actor);
+
   const match = await prisma.contactAttempt.findFirst({
     where: {
       status: 'pending',
       expires_at: { gt: new Date() },
+      ...cityScopeClause(cityIds),
       OR: [{ prospect_contact: trimmed }, ...(profile ? [{ authenticated_prospect_id: profile.id }] : [])],
     },
     orderBy: { created_at: 'desc' },
@@ -322,9 +335,16 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
     select: {
       id: true, status: true, expires_at: true, listing_id: true,
       prospect_contact: true, authenticated_prospect_id: true, converted_lead_id: true, converted_by_id: true,
+      listing: { select: { sub_city: { select: { city_id: true } } } },
     },
   });
   if (!attempt) return err('NOT_FOUND', 'Contact attempt not found.');
+
+  // Per-agent city scoping (§9): can't convert an attempt outside your cities.
+  const cityIds = await callCenterCityIds(actor);
+  if (cityIds !== null && !cityIds.includes(attempt.listing.sub_city.city_id)) {
+    return err('NOT_FOUND', 'Contact attempt not found.');
+  }
   if (attempt.status === 'converted') {
     return { data: null, error: appError('CONFLICT', 'This request was already converted.') };
   }

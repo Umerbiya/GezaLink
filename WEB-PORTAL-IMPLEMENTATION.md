@@ -59,7 +59,7 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [x] Pending ContactAttempts queue + expiration cron (`882f549`) — realtime deferred to P14
 - [x] ContactAttempt detail → Convert to Lead (atomic, anti-leakage) (`882f549`)
 - [x] Lead qualification (Stage 4) (`1b7c7f4`)
-- [ ] Per-agent city scoping (needs a CallCenter city-assignment table) — currently global
+- [x] Per-agent city scoping — `callCenterCityIds`/`cityScopeClause` now wired into the queue (`getPendingContactAttempts`), detail, phone-match, and convert paths (super_admin = all cities; agent = assigned only). Agent↔city assignment table (`call_center_assignments`) managed via `users.ts`
 
 ## P10 — Call Center: Availability + Scheduling + Fallback  *(net-new portal)*
 - [x] Availability verification (Scenario A/B) (`50d6cc4`)
