@@ -20,18 +20,23 @@ interface Paged<T> {
 type ReportResult<T> = Paged<T> | { data: null; nextCursor: null; error: ReturnType<typeof appError> };
 
 async function resolveScope(): Promise<
-  | { cityId: string | null; error: null }
-  | { cityId: null; error: ReturnType<typeof appError> }
+  | { cityId: string | null; noResults: boolean; error: null }
+  | { cityId: null; noResults: false; error: ReturnType<typeof appError> }
 > {
   const { data: actor } = await getMyProfile();
   if (!actor || !['super_admin', 'city_admin'].includes(actor.role)) {
-    return { cityId: null, error: appError('UNAUTHORIZED', 'Reports are restricted to admins.') };
+    return { cityId: null, noResults: false, error: appError('UNAUTHORIZED', 'Reports are restricted to admins.') };
   }
   if (actor.role === 'city_admin') {
     const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
-    return { cityId: ca?.assigned_city_id ?? '__none__', error: null };
+    // No assigned city → show nothing. Flag it explicitly so callers return an
+    // empty result rather than filtering on a non-UUID sentinel, which Postgres
+    // rejects ("invalid input syntax for type uuid") and would surface as a
+    // generic load error.
+    if (!ca?.assigned_city_id) return { cityId: null, noResults: true, error: null };
+    return { cityId: ca.assigned_city_id, noResults: false, error: null };
   }
-  return { cityId: null, error: null }; // super_admin → all cities
+  return { cityId: null, noResults: false, error: null }; // super_admin → all cities
 }
 
 function daysBetween(from: Date | null, to: Date): number | null {
@@ -65,6 +70,7 @@ export async function getListingsReport(filters?: {
 }): Promise<ReportResult<ListingsReportRow>> {
   const scope = await resolveScope();
   if (scope.error) return { data: null, nextCursor: null, error: scope.error };
+  if (scope.noResults) return { data: [], nextCursor: null, error: null };
 
   const where: Prisma.ListingWhereInput = {
     deleted_at: null,
@@ -128,6 +134,7 @@ export async function getDealsReport(filters?: {
 }): Promise<ReportResult<DealsReportRow>> {
   const scope = await resolveScope();
   if (scope.error) return { data: null, nextCursor: null, error: scope.error };
+  if (scope.noResults) return { data: [], nextCursor: null, error: null };
 
   const where: Prisma.ListingTransactionWhereInput = {
     ...(filters?.verification_status ? { verification_status: filters.verification_status as Prisma.ListingTransactionWhereInput['verification_status'] } : {}),
@@ -187,6 +194,7 @@ export async function getCommissionsReport(filters?: {
 }): Promise<ReportResult<CommissionsReportRow>> {
   const scope = await resolveScope();
   if (scope.error) return { data: null, nextCursor: null, error: scope.error };
+  if (scope.noResults) return { data: [], nextCursor: null, error: null };
 
   const where: Prisma.PayoutRequestWhereInput = {
     ...(filters?.payout_type ? { payout_type: filters.payout_type as Prisma.PayoutRequestWhereInput['payout_type'] } : {}),
@@ -245,6 +253,7 @@ export interface LeakageReportRow {
 export async function getLeakageReport(filters?: { cursor?: string }): Promise<ReportResult<LeakageReportRow>> {
   const scope = await resolveScope();
   if (scope.error) return { data: null, nextCursor: null, error: scope.error };
+  if (scope.noResults) return { data: [], nextCursor: null, error: null };
 
   const where: Prisma.ListingWhereInput = {
     status: { in: ['rented_outside_platform', 'sold_outside_platform'] },
@@ -309,6 +318,7 @@ export async function getLeadsFunnelReport(filters?: {
 }): Promise<{ data: FunnelStep[] | null; error: ReturnType<typeof appError> | null }> {
   const scope = await resolveScope();
   if (scope.error) return { data: null, error: scope.error };
+  if (scope.noResults) return { data: [], error: null };
   const cityId = effectiveCity(scope.cityId, filters?.city_id);
   const listingScope = cityId ? { sub_city: { city_id: cityId } } : {};
   const created = dateRange(filters?.date_from, filters?.date_to);
@@ -361,6 +371,7 @@ export async function getCallCenterReport(filters?: {
 }): Promise<{ data: CallCenterReport | null; error: ReturnType<typeof appError> | null }> {
   const scope = await resolveScope();
   if (scope.error) return { data: null, error: scope.error };
+  if (scope.noResults) return { data: { totals: { received: 0, converted: 0, expired: 0 }, avgTimeToConvertMinutes: null, perAgent: [] }, error: null };
   const cityId = effectiveCity(scope.cityId, filters?.city_id);
   const listingScope = cityId ? { sub_city: { city_id: cityId } } : {};
   const created = dateRange(filters?.date_from, filters?.date_to);
@@ -444,7 +455,7 @@ export async function getBlockedFallbackReport(filters?: {
   const scope = await resolveScope();
   if (scope.error) return { data: null, error: scope.error };
   // City admin with no assigned city → nothing to show.
-  if (scope.cityId === '__none__') return { data: { rows: [], total: 0 }, error: null };
+  if (scope.noResults) return { data: { rows: [], total: 0 }, error: null };
 
   const to = filters?.date_to ? new Date(filters.date_to) : new Date();
   const from = filters?.date_from

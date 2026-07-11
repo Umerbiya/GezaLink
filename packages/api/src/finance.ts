@@ -171,7 +171,10 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
 
   const t = await prisma.listingTransaction.findFirst({
     where: { id: transactionId, ...cityWhere(scope.cityId) },
-    select: { id: true, verification_status: true, executed_by_id: true, payout_requests: { select: { payee_id: true, payout_type: true } } },
+    select: {
+      id: true, verification_status: true, executed_by_id: true,
+      payout_requests: { select: { id: true, payee_id: true, payout_type: true, amount: true, status: true } },
+    },
   });
   if (!t) return err('NOT_FOUND', 'Deal not found.');
   if (t.verification_status !== 'pending_financial_verification') {
@@ -189,6 +192,30 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
       await tx.invoice.create({
         data: { invoice_number: number, transaction_id: transactionId, status: 'active', issued_by_id: actor.id },
       });
+
+      // City & Company commissions are internal receipts — auto-settled ("Received")
+      // the moment the deal is verified (Stage 10). Only Broker & SubCity require an
+      // active payout in Stage 11, so those stay `pending` (Unpaid). Each internal
+      // receipt gets a compensating payout_debit so the ledger nets to zero.
+      const now = new Date();
+      for (const p of t.payout_requests) {
+        const isInternal = p.payout_type === 'city_admin' || p.payout_type === 'company';
+        if (isInternal && p.status === 'pending') {
+          await tx.payoutRequest.update({
+            where: { id: p.id },
+            data: { status: 'settled', resolved_by_id: actor.id, resolved_at: now },
+          });
+          await tx.transactionLedgerEntry.create({
+            data: {
+              transaction_id: transactionId,
+              recipient_id: p.payee_id,
+              amount: p.amount,
+              entry_type: 'payout_debit',
+              note: `${p.payout_type === 'company' ? 'Company' : 'City'} share received (internal, auto-settled at verification)`,
+            },
+          });
+        }
+      }
 
       // Notify commission recipients (broker + subcity) that a payout is now due.
       for (const p of t.payout_requests) {
@@ -209,7 +236,14 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
       }
 
       await tx.auditLog.create({
-        data: { action: 'deal_verified', entity_type: 'listing_transaction', entity_id: transactionId, actor_id: actor.id, new_value: { invoice_number: number }, note: 'Deal verified; invoice issued' },
+        data: {
+          action: 'deal_verified', entity_type: 'listing_transaction', entity_id: transactionId, actor_id: actor.id,
+          new_value: {
+            invoice_number: number,
+            internal_receipts: t.payout_requests.filter((p) => (p.payout_type === 'city_admin' || p.payout_type === 'company') && p.status === 'pending').map((p) => p.payout_type),
+          },
+          note: 'Deal verified; invoice issued; City & Company shares received',
+        },
       });
 
       return number;
@@ -245,6 +279,12 @@ export async function rejectDeal(transactionId: string, reason: string): Promise
   try {
     await prisma.$transaction(async (tx) => {
       await tx.listingTransaction.update({ where: { id: transactionId }, data: { verification_status: 'rejected' } });
+      // Void the (still-unpaid) commission records created at close so nothing
+      // dangles against a rejected deal. Settled rows are immutable and untouched.
+      await tx.payoutRequest.updateMany({
+        where: { transaction_id: transactionId, status: { in: ['pending', 'approved', 'payment_submitted'] } },
+        data: { status: 'rejected' },
+      });
       await notifyInApp(
         {
           recipientId: t.executed_by_id,
@@ -339,6 +379,7 @@ export interface SubmitPaymentInput {
   payment_channel: PaymentChannel;
   payment_reference: string;
   payment_date: string; // ISO date
+  remarks?: string;
 }
 
 /** Step 1 — Submit Payment (UNPAID → PAYMENT_SUBMITTED). City Finance + reauth. */
@@ -364,11 +405,13 @@ export async function submitCommissionPayment(payoutId: string, input: SubmitPay
   if (!payout) return err('NOT_FOUND', 'Commission not found.');
   if (payout.status !== 'pending') return { data: null, error: appError('CONFLICT', 'This commission is not awaiting payment.') };
 
+  const remarks = input.remarks?.trim() || null;
+
   try {
     await prisma.$transaction(async (tx) => {
       await tx.payoutRequest.update({
         where: { id: payoutId },
-        data: { status: 'payment_submitted', payment_channel: input.payment_channel, payment_reference: input.payment_reference.trim(), payment_date: date },
+        data: { status: 'payment_submitted', payment_channel: input.payment_channel, payment_reference: input.payment_reference.trim(), payment_date: date, remarks },
       });
       await tx.auditLog.create({
         data: {
@@ -376,7 +419,7 @@ export async function submitCommissionPayment(payoutId: string, input: SubmitPay
           entity_type: 'payout_request',
           entity_id: payoutId,
           actor_id: actor.id,
-          new_value: { amount: payout.amount.toString(), recipient_type: payout.payout_type, payment_channel: input.payment_channel, payment_reference: input.payment_reference.trim(), payment_date: date.toISOString() },
+          new_value: { amount: payout.amount.toString(), recipient_type: payout.payout_type, payment_channel: input.payment_channel, payment_reference: input.payment_reference.trim(), payment_date: date.toISOString(), remarks },
           note: 'Commission payment submitted',
         },
       });
@@ -406,19 +449,45 @@ export async function confirmCommissionPaid(payoutId: string): Promise<ServerAct
 
   const payout = await prisma.payoutRequest.findFirst({
     where: { id: payoutId, transaction: cityWhere(scope.cityId) },
-    select: { id: true, status: true, amount: true, payee_id: true, payout_type: true, payment_reference: true },
+    select: {
+      id: true, status: true, amount: true, payee_id: true, payout_type: true,
+      payment_channel: true, payment_reference: true, payment_date: true, remarks: true,
+      payee: { select: { full_name: true } },
+    },
   });
   if (!payout) return err('NOT_FOUND', 'Commission not found.');
   if (payout.status !== 'payment_submitted') return { data: null, error: appError('CONFLICT', 'This commission is not in a submitted state.') };
+  // A commission may never be marked paid without a recorded payment reference (spec §11).
+  if (!payout.payment_reference?.trim()) {
+    return { data: null, error: appError('VALIDATION_ERROR', 'A payment transaction reference must be recorded before confirming payment.') };
+  }
+
+  const paidAt = new Date();
 
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.payoutRequest.update({ where: { id: payoutId }, data: { status: 'settled', resolved_by_id: actor.id, resolved_at: new Date() } });
+      await tx.payoutRequest.update({ where: { id: payoutId }, data: { status: 'settled', resolved_by_id: actor.id, resolved_at: paidAt } });
       await tx.transactionLedgerEntry.create({
         data: { transaction_id: null, recipient_id: payout.payee_id, amount: payout.amount, entry_type: 'payout_debit', note: `Commission paid (ref ${payout.payment_reference ?? '—'})` },
       });
+      // Permanent, immutable audit trail (spec §11): full payment snapshot.
       await tx.auditLog.create({
-        data: { action: 'commission_paid', entity_type: 'payout_request', entity_id: payoutId, actor_id: actor.id, new_value: { amount: payout.amount.toString(), recipient_type: payout.payout_type }, note: 'Commission confirmed paid' },
+        data: {
+          action: 'commission_paid', entity_type: 'payout_request', entity_id: payoutId, actor_id: actor.id,
+          new_value: {
+            amount_paid: payout.amount.toString(),
+            recipient_type: payout.payout_type,
+            recipient: payout.payee.full_name,
+            recipient_id: payout.payee_id,
+            payment_method: payout.payment_channel,
+            payment_reference: payout.payment_reference,
+            payment_date: payout.payment_date?.toISOString() ?? null,
+            remarks: payout.remarks,
+            paid_by_id: actor.id,
+            confirmed_at: paidAt.toISOString(),
+          },
+          note: 'Commission confirmed paid',
+        },
       });
       await notifyInApp(
         { recipientId: payout.payee_id, template: 'commission_paid', title: 'Commission paid', body: 'Your commission has been paid.', deepLink: '/dashboard/finance/my-ledger', entityType: 'payout_request', entityId: payoutId },

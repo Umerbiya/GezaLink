@@ -81,6 +81,9 @@ export default function DealDetail() {
             </Heading>
             <Badge label={COMMISSION_STATUS_LABEL[deal.commission_status ?? 'pending']} tone={commissionTone(deal.commission_status)} />
           </View>
+          {deal.total_commission != null ? (
+            <Row label="Total Commission" value={formatEtb(deal.total_commission)} />
+          ) : null}
           <Caption className="mt-1">Commission amounts are calculated by the system and are read-only.</Caption>
         </Section>
 

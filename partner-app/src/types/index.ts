@@ -115,6 +115,7 @@ export interface BrokerDeal {
   listing_title: string;
   closing_price: number;
   commission_amount: number;
+  total_commission: number | null;
   contract_type: 'rental' | 'sale' | null;
   payment_channel: string | null;
   payment_reference: string | null;

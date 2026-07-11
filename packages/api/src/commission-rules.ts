@@ -366,7 +366,10 @@ export async function getCommissionProposals(status?: 'pending' | 'approved' | '
   let cityScope: string | undefined;
   if (actor.role === 'city_admin') {
     const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
-    cityScope = ca?.assigned_city_id ?? '__none__';
+    // No assigned city → nothing to show. Return empty rather than filtering on
+    // a non-UUID sentinel (which Postgres rejects on the UUID city_id column).
+    if (!ca?.assigned_city_id) return ok([]);
+    cityScope = ca.assigned_city_id;
   }
 
   try {

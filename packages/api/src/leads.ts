@@ -93,7 +93,9 @@ export async function getLeads(filters?: { status?: string }) {
         where: { id: actor.id },
         select: { assigned_city_id: true },
       });
-      where.city_id = ca?.assigned_city_id ?? '__none__';
+      // No assigned city → match nothing (empty `in`) rather than casting a
+      // non-UUID sentinel into the UUID city_id column, which Postgres rejects.
+      where.city_id = ca?.assigned_city_id ?? { in: [] as string[] };
     } else if (actor.role === 'call_center_agent') {
       const assignments = await prisma.callCenterAssignment.findMany({
         where: { profile_id: actor.id },
@@ -101,7 +103,7 @@ export async function getLeads(filters?: { status?: string }) {
       });
       const cityIds = assignments.map(a => a.city_id);
       if (cityIds.length === 0) {
-        where.city_id = '__none__';
+        where.city_id = { in: [] as string[] };
       } else {
         where.city_id = { in: cityIds };
       }

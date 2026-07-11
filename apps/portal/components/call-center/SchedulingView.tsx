@@ -15,7 +15,7 @@ const fmtTime = (d: Date) => new Date(d).toLocaleTimeString(undefined, { hour: '
 
 export function SchedulingView({ leadId, context }: { leadId: string; context: SchedulingContext }) {
   const router = useRouter();
-  const [selected, setSelected] = useState<{ id: string; start_at: Date; end_at: Date } | null>(null);
+  const [selected, setSelected] = useState<{ key: string; start_at: Date; end_at: Date } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showingCode, setShowingCode] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -36,7 +36,7 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
     if (!selected) return;
     setError(null);
     startTransition(async () => {
-      const res = await createShowing(leadId, selected.id);
+      const res = await createShowing(leadId, selected.key);
       if (res.error) { setError(res.error.message); setSelected(null); return; }
       setShowingCode('scheduled');
       setSelected(null);
@@ -103,7 +103,7 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
                   <div className="flex flex-wrap gap-2">
                     {slots.map((s) => (
                       <button
-                        key={s.id}
+                        key={s.key}
                         onClick={() => { setError(null); setSelected(s); }}
                         className="flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-400 hover:bg-emerald-500/20"
                       >

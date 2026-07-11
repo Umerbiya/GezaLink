@@ -15,6 +15,8 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { computeCommissionFromRule } from './commission';
 import { getEffectiveCommissionRule } from './commission-rules';
+import { resolveDealCloser } from './assignment';
+import { notifyInApp } from './notifications';
 import Decimal from 'decimal.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -63,8 +65,11 @@ export async function closeListingDeal(input: {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
-    if (actor.role !== 'subcity_admin') {
-      return err('FORBIDDEN', 'Only SubCity Admins can close deals');
+    // Stage 9 — the closer is whoever currently holds closure rights for this
+    // listing via the assignment cascade (Premium Broker → SubCity Admin → City
+    // Admin fallback). super_admin may always close for support.
+    if (!['subcity_admin', 'city_admin', 'local_broker', 'super_admin'].includes(actor.role)) {
+      return err('FORBIDDEN', 'You are not permitted to close deals');
     }
 
     // ── Validate closing price ───────────────────────────────────────────────
@@ -72,6 +77,13 @@ export async function closeListingDeal(input: {
     if (closingPriceDec.lte(0)) {
       return err('VALIDATION_ERROR', 'Closing price must be greater than zero');
     }
+
+    // ── Required Deal-Closure Form fields (Stage 9) — the rep records the
+    //    factual details; all are mandatory except Remarks & documents. ────────
+    if (!input.buyerName?.trim()) return err('VALIDATION_ERROR', 'Buyer / Tenant name is required');
+    if (!input.buyerPhone?.trim()) return err('VALIDATION_ERROR', 'Buyer / Tenant phone is required');
+    if (!input.paymentChannel) return err('VALIDATION_ERROR', 'Payment method is required');
+    if (!input.paymentReference?.trim()) return err('VALIDATION_ERROR', 'Payment transaction reference is required');
 
     // ── Load listing (outside tx — read only) ────────────────────────────────
     const listing = await prisma.listing.findUnique({
@@ -93,12 +105,15 @@ export async function closeListingDeal(input: {
       return { data: null, error: appError('TRANSACTION_EXISTS', 'A transaction already exists for this listing') };
     }
 
-    // Validate the closing SubCity Admin belongs to the listing's SubCity
-    const actorSubcityProfile = await prisma.subCityAdminProfile.findUnique({
-      where: { id: actor.id },
-    });
-    if (!actorSubcityProfile || actorSubcityProfile.assigned_sub_city_id !== listing.sub_city_id) {
-      return { data: null, error: appError('SUBCITY_MISMATCH', 'You are not assigned to this listing\'s sub-city') };
+    // Authorize the closer via the assignment cascade. super_admin bypasses.
+    if (actor.role !== 'super_admin') {
+      const closer = await resolveDealCloser(input.listingId);
+      if (closer.escalate) {
+        return { data: null, error: appError('FORBIDDEN', 'No eligible closer for this listing — escalate to Super Admin.') };
+      }
+      if (closer.assignee.profileId !== actor.id) {
+        return { data: null, error: appError('FORBIDDEN', 'You are not the assigned closer for this deal.') };
+      }
     }
 
     if (input.showingRequestId) {
@@ -155,15 +170,41 @@ export async function closeListingDeal(input: {
     const cityPctLabel = new Decimal(rule.city_pct).times(100).toFixed(2);
     const companyPctLabel = new Decimal(rule.company_pct).times(100).toFixed(2);
 
-    // ── Resolve payee profile IDs (outside tx — read only) ──────────────────
-    const cityAdminProfile = await prisma.cityAdminProfile.findFirst({
-      where: { assigned_city_id: cityId },
-      select: { id: true },
-    });
+    // ── Resolve payee profile IDs by the listing's geography (outside tx) ─────
+    // Commission shares are role-based and tied to the LISTING (its broker /
+    // sub-city / city), not to whoever executed the close. This keeps the split
+    // correct when a Premium Broker or City-Admin fallback closes the deal.
+    const subCityAdminProfile =
+      (await prisma.subCityAdminProfile.findFirst({
+        where: { assigned_sub_city_id: listing.sub_city_id, assignment_status: 'active' },
+        orderBy: { created_at: 'asc' },
+        select: { id: true },
+      })) ??
+      (await prisma.subCityAdminProfile.findFirst({
+        where: { assigned_sub_city_id: listing.sub_city_id },
+        orderBy: { created_at: 'asc' },
+        select: { id: true },
+      }));
+
+    const cityAdminProfile =
+      (await prisma.cityAdminProfile.findFirst({
+        where: { assigned_city_id: cityId, assignment_status: 'active' },
+        select: { id: true },
+      })) ??
+      (await prisma.cityAdminProfile.findFirst({
+        where: { assigned_city_id: cityId },
+        select: { id: true },
+      }));
 
     const superAdmin = await prisma.profile.findFirst({
       where: { role: 'super_admin' },
       select: { id: true, phone_number: true },
+    });
+
+    // City Finance team to notify that a deal awaits verification (Stage 9 → 10).
+    const financeTeam = await prisma.cityFinanceProfile.findMany({
+      where: { assigned_city_id: cityId, assignment_status: 'active' },
+      select: { id: true },
     });
 
     const newStatus: ListingStatus = listing.purpose === 'rent' ? 'rented' : 'sold';
@@ -252,12 +293,13 @@ export async function closeListingDeal(input: {
         }
       }
 
-      // 3 — SubCity Admin: ledger entry + PayoutRequest
-      if (split.amounts.subcity_admin.greaterThan(0)) {
+      // 3 — SubCity Admin: ledger entry + PayoutRequest (payee = the listing's
+      //     sub-city admin, resolved by geography — not necessarily the executor)
+      if (split.amounts.subcity_admin.greaterThan(0) && subCityAdminProfile) {
         await tx.transactionLedgerEntry.create({
           data: {
             transaction_id: transaction.id,
-            recipient_id: actor.id,
+            recipient_id: subCityAdminProfile.id,
             amount: split.amounts.subcity_admin.toFixed(2),
             entry_type: 'commission_credit',
             note: `SubCity Admin share (${subcityPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
@@ -267,7 +309,7 @@ export async function closeListingDeal(input: {
         await tx.payoutRequest.create({
           data: {
             transaction_id: transaction.id,
-            payee_id: actor.id,
+            payee_id: subCityAdminProfile.id,
             amount: split.amounts.subcity_admin.toFixed(2),
             payout_type: 'subcity_admin',
             status: 'pending',
@@ -371,7 +413,7 @@ export async function closeListingDeal(input: {
             commission_rule_id: rule.id,
             total_commission: split.total_commission.toFixed(2),
           } as Prisma.InputJsonValue,
-          note: `Deal closed by SubCity Admin. Price: ETB ${closingPriceDec.toFixed(2)}`,
+          note: `Deal closed by ${actor.role}. Price: ETB ${closingPriceDec.toFixed(2)}`,
         },
       });
 
@@ -392,6 +434,24 @@ export async function closeListingDeal(input: {
             } as Prisma.InputJsonValue,
           },
         });
+      }
+
+      // 11 — Notify the City Finance team: a new deal awaits verification (Stage 9
+      //      → 10). In-app only (finance staff are portal/web users).
+      for (const fin of financeTeam) {
+        await notifyInApp(
+          {
+            recipientId: fin.id,
+            template: 'deal_pending_verification',
+            title: 'Deal awaiting financial verification',
+            body: `A deal closed for ETB ${closingPriceDec.toFixed(2)} is pending your verification.`,
+            deepLink: '/dashboard/pending-deals',
+            entityType: 'listing_transaction',
+            entityId: transaction.id,
+            push: false,
+          },
+          tx,
+        );
       }
 
       return { transactionId: transaction.id };
@@ -423,11 +483,11 @@ export async function getTransactions(filters?: { listingId?: string }) {
     if (actor.role === 'city_admin') {
       // Denormalized city_id (P0) replaces the sub-city fan-out join.
       const cityAdmin = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
-      whereClause = { ...whereClause, city_id: cityAdmin?.assigned_city_id ?? '__none__' };
+      whereClause = { ...whereClause, city_id: cityAdmin?.assigned_city_id ?? { in: [] as string[] } };
     } else if (actor.role === 'city_finance') {
       // City Finance sees all transactions in their assigned city (§5.5).
       const cityFinance = await prisma.cityFinanceProfile.findUnique({ where: { id: actor.id } });
-      whereClause = { ...whereClause, city_id: cityFinance?.assigned_city_id ?? '__none__' };
+      whereClause = { ...whereClause, city_id: cityFinance?.assigned_city_id ?? { in: [] as string[] } };
     } else if (actor.role === 'subcity_admin') {
       const subCityAdmin = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
       if (subCityAdmin) {

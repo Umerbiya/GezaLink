@@ -2,42 +2,14 @@
 
 import React, { useTransition } from 'react';
 import Link from 'next/link';
-import { dispatchShowing, confirmShowing, verifyShowingCode, completeShowing, cancelShowing, flagBypass } from '@Gezalink/api';
+import { cancelShowing, flagBypass } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { ArrowLeft, User, Phone, MapPin, Building2, CheckCircle, ShieldAlert, Clock } from 'lucide-react';
+import { ArrowLeft, User, Phone, MapPin, Building2, ShieldAlert } from 'lucide-react';
 
 export function ShowingDetail({ showing }: { showing: any }) {
   const [isPending, startTransition] = useTransition();
-
-  const handleDispatch = () => startTransition(async () => {
-    const res = await dispatchShowing(showing.id);
-    if (res?.error) alert(res.error);
-  });
-
-  const handleConfirm = (party: 'owner' | 'client') => {
-    // Owner confirms with a tap; client confirmation is a tamper-resistant OTP
-    // handshake — the agent enters the 6-digit code the client received (§4.3).
-    if (party === 'client') {
-      const code = prompt('Enter the 6-digit code from the client:');
-      if (!code) return;
-      startTransition(async () => {
-        const res = await verifyShowingCode(showing.id, code.trim());
-        if (res?.error) alert(res.error);
-      });
-      return;
-    }
-    startTransition(async () => {
-      const res = await confirmShowing(showing.id, 'owner');
-      if (res?.error) alert(res.error);
-    });
-  };
-
-  const handleComplete = () => startTransition(async () => {
-    const res = await completeShowing(showing.id);
-    if (res?.error) alert(res.error);
-  });
 
   const handleCancel = () => {
     const note = prompt('Cancellation reason (optional):');
@@ -76,7 +48,7 @@ export function ShowingDetail({ showing }: { showing: any }) {
           <Card className="bg-card border-border shadow-none">
             <CardHeader className="border-b border-border pb-4">
               <div className="flex items-center justify-between">
-                <CardTitle className="text-lg font-medium text-foreground">Workflow Controls</CardTitle>
+                <CardTitle className="text-lg font-medium text-foreground">Oversight</CardTitle>
                 <Badge variant="outline" className="bg-background border-border text-muted-foreground capitalize">
                   Status: {showing.status}
                 </Badge>
@@ -84,60 +56,13 @@ export function ShowingDetail({ showing }: { showing: any }) {
             </CardHeader>
             <CardContent className="pt-6 space-y-6">
 
-              <div className="flex flex-col gap-3">
-                <p className="text-sm font-medium text-muted-foreground">Phase 1: Dispatch & Commission Claim</p>
-                <div className="flex gap-3">
-                  <Button
-                    onClick={handleDispatch}
-                    disabled={isPending || showing.status !== 'requested'}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white"
-                  >
-                    Dispatch Showing
-                  </Button>
-                  {showing.commission_claim_sent_at && (
-                    <div className="flex items-center gap-2 text-xs text-emerald-500 bg-emerald-500/10 px-3 py-1.5 rounded border border-emerald-500/20">
-                      <CheckCircle className="h-3.5 w-3.5" /> Claim Sent: {new Date(showing.commission_claim_sent_at).toLocaleString()}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <p className="text-sm text-muted-foreground bg-muted/40 border border-border/60 rounded px-3 py-2">
+                Scheduling and execution (Start Showing, code verification, completion) happen in the
+                availability calendar and the field app. This screen is read-only oversight — only
+                exception handling is available here.
+              </p>
 
-              <div className="flex flex-col gap-3 pt-4 border-t border-border">
-                <p className="text-sm font-medium text-muted-foreground">Phase 2: Confirmation</p>
-                <div className="flex gap-3">
-                  <Button
-                    onClick={() => handleConfirm('owner')}
-                    disabled={isPending || showing.status !== 'dispatched' || showing.owner_confirmed}
-                    variant={showing.owner_confirmed ? 'outline' : 'default'}
-                    className={showing.owner_confirmed ? 'border-emerald-500/50 text-emerald-400' : 'bg-amber-600 hover:bg-amber-700'}
-                  >
-                    {showing.owner_confirmed ? 'Owner Confirmed' : 'Confirm Owner'}
-                  </Button>
-                  <Button
-                    onClick={() => handleConfirm('client')}
-                    disabled={isPending || showing.status !== 'dispatched' || showing.client_confirmed}
-                    variant={showing.client_confirmed ? 'outline' : 'default'}
-                    className={showing.client_confirmed ? 'border-emerald-500/50 text-emerald-400' : 'bg-amber-600 hover:bg-amber-700'}
-                  >
-                    {showing.client_confirmed ? 'Client Confirmed' : 'Confirm Client'}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-3 pt-4 border-t border-border">
-                <p className="text-sm font-medium text-muted-foreground">Phase 3: Completion</p>
-                <div className="flex gap-3">
-                  <Button
-                    onClick={handleComplete}
-                    disabled={isPending || showing.status !== 'confirmed'}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                  >
-                    Mark as Completed
-                  </Button>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-3 pt-4 border-t border-border">
+              <div className="flex flex-col gap-3 pt-2">
                 <p className="text-sm font-medium text-red-400">Exception Handling</p>
                 <div className="flex gap-3">
                   <Button

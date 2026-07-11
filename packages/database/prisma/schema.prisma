@@ -377,7 +377,8 @@ model Profile {
   subcity_admin      SubCityAdminProfile?
   local_broker       LocalBrokerProfile?
   owned_listings     Listing[]
-  showing_requests   ShowingRequest[]
+  showing_requests   ShowingRequest[]     @relation("ShowingClient")
+  conducted_showings ShowingRequest[]     @relation("ShowingRep")
   boost_requests     ListingBoostRecord[]
   identity_documents IdentityVerification[]
 
@@ -1208,7 +1209,7 @@ model ShowingRequest {
   listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_showing_listing")
 
   client_id String  @db.Uuid
-  client    Profile @relation(fields: [client_id], references: [id], onDelete: Restrict, map: "fk_showing_client")
+  client    Profile @relation("ShowingClient", fields: [client_id], references: [id], onDelete: Restrict, map: "fk_showing_client")
 
   assigned_subcity_admin_id String?              @db.Uuid
   assigned_subcity_admin    SubCityAdminProfile? @relation(fields: [assigned_subcity_admin_id], references: [id], onDelete: SetNull, map: "fk_showing_subcity_admin")
@@ -1216,6 +1217,15 @@ model ShowingRequest {
   // A showing may instead be assigned to a Premium broker's calendar (Stage 6).
   assigned_broker_id String?             @db.Uuid
   assigned_broker    LocalBrokerProfile? @relation(fields: [assigned_broker_id], references: [id], onDelete: SetNull, map: "fk_showing_broker")
+
+  // Uniform conductor attribution (profiles.id) — the rep who owns this showing's
+  // calendar slot, set for EVERY role in the Stage-6 assignment cascade (Premium
+  // Broker, SubCity Admin, or City Admin fallback). The role-specific FKs above
+  // stay for scoping/back-compat, but this is the single field every read path
+  // uses to answer "whose showing is this?". Needed so a City-Admin fallback
+  // showing (which sets neither role FK) is visible and actionable.
+  assigned_rep_id String?  @db.Uuid
+  assigned_rep    Profile? @relation("ShowingRep", fields: [assigned_rep_id], references: [id], onDelete: SetNull, map: "fk_showing_rep")
 
   status  ShowingStatus   @default(requested)
   outcome ShowingOutcome? // set when the rep marks the showing completed (Stage 7)
@@ -1271,6 +1281,7 @@ model ShowingRequest {
   @@index([listing_id, status])
   @@index([assigned_subcity_admin_id, status])
   @@index([assigned_broker_id, status])
+  @@index([assigned_rep_id, status])
   @@index([last_client_interaction_at])
   @@index([city_id])
   @@index([sub_city_id])
@@ -1314,6 +1325,10 @@ model CalendarSlot {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
+  // One row per rep per start time — a slot holds at most one thing (a block or a
+  // booked showing). This is also the race guard for Stage-6 booking: two operators
+  // trying to book the same slot collide on this constraint (one gets SLOT_TAKEN).
+  @@unique([owner_id, start_at], map: "uq_calendar_slot_owner_start")
   @@index([owner_id, start_at])
   @@index([slot_type])
   @@map("calendar_slots")

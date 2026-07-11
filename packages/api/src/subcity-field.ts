@@ -19,36 +19,14 @@ import { revalidatePath } from 'next/cache';
 import { appError, err } from './errors';
 import { getMyProfile } from './profile';
 import { notifyInApp } from './notifications';
-
-// ── Fixed daily slots (UTC-anchored so blocks + showings map consistently) ───
-const SLOTS = [
-  { index: 1, start: '06:00', end: '09:00' },
-  { index: 2, start: '09:00', end: '12:00' },
-  { index: 3, start: '14:00', end: '17:00' },
-  { index: 4, start: '17:00', end: '20:00' },
-] as const;
-
-type SlotIndex = 1 | 2 | 3 | 4;
-
-function slotBounds(date: string, index: SlotIndex): { start: Date; end: Date } {
-  const s = SLOTS.find((x) => x.index === index);
-  if (!s) throw new Error('INVALID_SLOT');
-  return { start: new Date(`${date}T${s.start}:00Z`), end: new Date(`${date}T${s.end}:00Z`) };
-}
-
-// Range-based so any scheduled_at maps to its containing slot (not just the exact
-// slot-start hour) — robust to Call-Center times that aren't perfectly aligned.
-function slotIndexOf(d: Date): SlotIndex | 0 {
-  const h = d.getUTCHours();
-  if (h >= 6 && h < 9) return 1;
-  if (h >= 9 && h < 12) return 2;
-  if (h >= 14 && h < 17) return 3;
-  if (h >= 17 && h < 20) return 4;
-  return 0;
-}
+import { slotBounds, slotIndexOf, type SlotIndex } from './calendar-slots';
 
 const OUTCOMES = ['interested', 'not_interested', 'needs_follow_up', 'owner_cancelled', 'tenant_did_not_attend'] as const;
 type Outcome = (typeof OUTCOMES)[number];
+
+// Roles that maintain a field availability calendar and can conduct showings /
+// block their own time (a City Admin does both when they are the cascade fallback).
+const CALENDAR_ROLES = ['subcity_admin', 'city_admin'];
 
 // ── Actor helpers ────────────────────────────────────────────────────────────
 async function requirePortalActor() {
@@ -316,10 +294,11 @@ export async function getFieldSchedule(fromDate: string, toDate: string, userId?
       },
     });
 
-    // Showings assigned to the rep in range (source of Red / Grey slots).
+    // Showings assigned to the rep in range (source of Red / Grey slots). Keyed on
+    // assigned_rep_id so a City-Admin fallback showing (no role FK) is included.
     const showings = await prisma.showingRequest.findMany({
       where: {
-        assigned_subcity_admin_id: targetId,
+        assigned_rep_id: targetId,
         scheduled_at: { gte: from, lte: to },
       },
       include: {
@@ -371,8 +350,8 @@ export async function getFieldSchedule(fromDate: string, toDate: string, userId?
 export async function blockScheduleSlot(date: string, slotIndex: number, type: 'personal_time' | 'company_activity') {
   try {
     const { data: actor } = await getMyProfile();
-    if (!actor || actor.role !== 'subcity_admin') {
-      return { data: null, error: appError('FORBIDDEN', 'Only SubCity Admins can block their calendar') };
+    if (!actor || !CALENDAR_ROLES.includes(actor.role)) {
+      return { data: null, error: appError('FORBIDDEN', 'Only SubCity/City Admins can block their calendar') };
     }
     if (![1, 2, 3, 4].includes(slotIndex)) return { data: null, error: appError('VALIDATION_ERROR', 'Invalid slot') };
     if (!['personal_time', 'company_activity'].includes(type)) {
@@ -384,7 +363,7 @@ export async function blockScheduleSlot(date: string, slotIndex: number, type: '
     // A slot already holding a live showing cannot be self-blocked.
     const clash = await prisma.showingRequest.findFirst({
       where: {
-        assigned_subcity_admin_id: actor.id,
+        assigned_rep_id: actor.id,
         scheduled_at: start,
         status: { notIn: ['completed', 'cancelled', 'bypassed'] },
       },
@@ -423,8 +402,8 @@ export async function blockScheduleSlot(date: string, slotIndex: number, type: '
 export async function unblockScheduleSlot(slotId: string) {
   try {
     const { data: actor } = await getMyProfile();
-    if (!actor || actor.role !== 'subcity_admin') {
-      return { data: null, error: appError('FORBIDDEN', 'Only SubCity Admins can unblock their calendar') };
+    if (!actor || !CALENDAR_ROLES.includes(actor.role)) {
+      return { data: null, error: appError('FORBIDDEN', 'Only SubCity/City Admins can unblock their calendar') };
     }
 
     const slot = await prisma.calendarSlot.findFirst({
@@ -447,7 +426,10 @@ export async function unblockScheduleSlot(slotId: string) {
 async function loadOwnedShowing(showingId: string, actorId: string, role: string) {
   const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
   if (!showing) return { showing: null, denied: false };
-  const owns = showing.assigned_subcity_admin_id === actorId || role === 'city_admin' || role === 'super_admin';
+  // Only the conductor (assigned_rep) may run/mutate a showing; super_admin oversees.
+  // A blanket city_admin allowance is deliberately dropped so a City Admin can act
+  // only on showings that actually cascaded to them (assigned_rep_id === their id).
+  const owns = showing.assigned_rep_id === actorId || role === 'super_admin';
   return { showing, denied: !owns };
 }
 
@@ -461,6 +443,11 @@ export async function startFieldShowing(showingId: string, lat: number | null, l
     if (denied) return { data: null, error: appError('FORBIDDEN', 'This showing is not assigned to you') };
     if (['completed', 'cancelled'].includes(showing.status)) {
       return { data: null, error: appError('VALIDATION_ERROR', 'This showing is already finished') };
+    }
+    // Idempotent: a second Start tap must not overwrite the recorded start time /
+    // GPS (that's the tamper-resistant "start" evidence). Return what we captured.
+    if (showing.status === 'in_progress') {
+      return { data: { started_at: showing.started_at?.toISOString() ?? null, located: showing.start_lat !== null }, error: null };
     }
 
     const startedAt = new Date();
@@ -590,8 +577,11 @@ export async function completeFieldShowing(showingId: string, outcome: string, n
         if (leadStatus) await tx.lead.update({ where: { id: showing.lead_id }, data: { status: leadStatus } });
       }
 
-      // Owner cancellation → flag listing for availability re-check.
+      // Owner cancellation → free the calendar slot (the visit won't happen) and
+      // flag the listing for an availability re-check. A completed showing keeps
+      // its slot as a 🔵/grey historical record.
       if (outcome === 'owner_cancelled') {
+        await tx.calendarSlot.deleteMany({ where: { showing_request_id: showingId } });
         await tx.listing.update({ where: { id: showing.listing_id }, data: { last_verified_at: null } });
       }
 
@@ -697,30 +687,34 @@ export async function rescheduleFieldShowing(showingId: string, date: string, sl
       return { data: null, error: appError('VALIDATION_ERROR', 'Cannot reschedule a finished showing') };
     }
 
-    const { start } = slotBounds(date, slotIndex as SlotIndex);
-    const ownerId = showing.assigned_subcity_admin_id ?? actor.id;
+    const { start, end } = slotBounds(date, slotIndex as SlotIndex);
+    const ownerId = showing.assigned_rep_id ?? actor.id;
 
-    // Target slot must be free: no block, no other live showing.
-    const block = await prisma.calendarSlot.findFirst({
-      where: { owner_id: ownerId, start_at: start, slot_type: { in: ['personal_time', 'company_activity'] } },
-      select: { id: true },
+    // Target slot must be free: exactly one calendar row can exist per (owner, start),
+    // so anything sitting there that isn't THIS showing's own slot is a conflict.
+    const existing = await prisma.calendarSlot.findFirst({
+      where: { owner_id: ownerId, start_at: start },
+      select: { id: true, slot_type: true, showing_request_id: true },
     });
-    if (block) return { data: null, error: appError('CONFLICT', 'That slot is blocked') };
-    const other = await prisma.showingRequest.findFirst({
-      where: {
-        assigned_subcity_admin_id: ownerId,
-        scheduled_at: start,
-        id: { not: showingId },
-        status: { notIn: ['completed', 'cancelled', 'bypassed'] },
-      },
-      select: { id: true },
-    });
-    if (other) return { data: null, error: appError('CONFLICT', 'That slot already has a showing') };
+    if (existing && existing.showing_request_id !== showingId) {
+      const msg = existing.slot_type === 'showing_scheduled' ? 'That slot already has a showing' : 'That slot is blocked';
+      return { data: null, error: appError('CONFLICT', msg) };
+    }
 
     const listing = await prisma.listing.findUnique({ where: { id: showing.listing_id }, select: { title: true } });
 
     await prisma.$transaction(async (tx) => {
       await tx.showingRequest.update({ where: { id: showingId }, data: { scheduled_at: start } });
+      // Move the booked calendar slot with the showing (create one if legacy/missing).
+      const moved = await tx.calendarSlot.updateMany({
+        where: { showing_request_id: showingId },
+        data: { start_at: start, end_at: end },
+      });
+      if (moved.count === 0) {
+        await tx.calendarSlot.create({
+          data: { owner_id: ownerId, slot_type: 'showing_scheduled', start_at: start, end_at: end, showing_request_id: showingId },
+        });
+      }
       await tx.auditLog.create({
         data: {
           action: 'status_change',

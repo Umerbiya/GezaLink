@@ -3,17 +3,14 @@
 import React, { useState, useTransition, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  scheduleShowing, assignShowingToAdmin, dispatchShowing, cancelShowing,
-} from '@Gezalink/api';
+import { cancelShowing } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   ChevronLeft, ChevronRight, CalendarDays, User, MapPin, Clock,
   ArrowRight, CheckCircle2, AlertCircle, ShieldAlert, UserCheck,
-  Send, XCircle, Filter, Users,
+  XCircle, Filter, Users,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -204,10 +201,6 @@ function ShowingCard({ showing, isSelected, onSelect, actorRole, subcityAdmins }
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [scheduledAt, setScheduledAt] = useState(
-    showing.scheduled_at ? new Date(showing.scheduled_at).toISOString().slice(0, 16) : ''
-  );
-  const [assignTo, setAssignTo] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
@@ -228,8 +221,6 @@ function ShowingCard({ showing, isSelected, onSelect, actorRole, subcityAdmins }
       }
     });
   }, [router]);
-
-  const canAssign = ['city_admin', 'super_admin'].includes(actorRole);
 
   return (
     <div
@@ -286,56 +277,16 @@ function ShowingCard({ showing, isSelected, onSelect, actorRole, subcityAdmins }
             </p>
           )}
 
-          {/* Schedule */}
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              {actorRole === 'subcity_admin' ? 'Update Schedule' : 'Schedule Date & Time'}
-            </p>
-            <div className="flex items-center gap-2">
-              <input
-                type="datetime-local"
-                value={scheduledAt}
-                onChange={(e) => setScheduledAt(e.target.value)}
-                className="flex-1 h-9 rounded-md border border-border bg-background text-sm text-foreground px-3 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              />
-              <Button size="sm" disabled={isPending || !scheduledAt} onClick={() => act(() => scheduleShowing(showing.id, new Date(scheduledAt).toISOString()), 'Date saved!')} className="bg-indigo-600 hover:bg-indigo-700 text-white h-9">
-                Save
-              </Button>
-            </div>
-          </div>
-
-          {/* Assign (city_admin / super_admin only) */}
-          {canAssign && subcityAdmins.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Assign to SubCity Admin</p>
-              <div className="flex items-center gap-2">
-                <Select value={assignTo} onValueChange={(v) => setAssignTo(v ?? '')}>
-                  <SelectTrigger className="flex-1 h-9 bg-background border-border text-foreground text-sm">
-                    <SelectValue placeholder="Select admin..." />
-                  </SelectTrigger>
-                  <SelectContent className="bg-background border-border text-foreground">
-                    {subcityAdmins.map((a) => (
-                      <SelectItem key={a.id} value={a.id} className="focus:bg-muted">
-                        {a.profile.full_name} — {a.assigned_sub_city.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button size="sm" disabled={isPending || !assignTo} onClick={() => act(() => assignShowingToAdmin(showing.id, assignTo), 'Assigned!')} className="bg-cyan-600 hover:bg-cyan-700 text-white h-9">
-                  Assign
-                </Button>
-              </div>
-            </div>
-          )}
+          {/* Oversight only — scheduling & assignment now live in the availability
+              calendar (Stage 6). This screen is read-only; use the calendar to book. */}
+          <p className="text-xs text-muted-foreground bg-muted/40 border border-border/60 rounded px-3 py-2">
+            Showings are scheduled from the availability calendar. This view is for oversight.{' '}
+            <Link href="/dashboard/subcity/schedule" className="text-indigo-400 hover:underline">Open the calendar</Link>.
+          </p>
 
           {/* Quick actions */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            {actorRole !== 'subcity_admin' && (
-              <Button size="sm" variant="outline" disabled={isPending || showing.status !== 'requested'} onClick={() => act(() => dispatchShowing(showing.id), 'Dispatched!')} className="border-amber-500/30 text-amber-400 hover:bg-amber-500/10 h-8 text-xs">
-                <Send className="h-3.5 w-3.5 mr-1.5" />Dispatch
-              </Button>
-            )}
-            <Button size="sm" variant="outline" disabled={isPending || ['completed','cancelled'].includes(showing.status)} onClick={() => { const n = window.prompt('Cancellation reason:'); if (n === null) return; act(() => cancelShowing(showing.id, n ?? undefined), 'Cancelled'); }} className="border-border text-muted-foreground hover:bg-muted h-8 text-xs">
+            <Button size="sm" variant="outline" disabled={isPending || ['completed','cancelled','bypassed'].includes(showing.status)} onClick={() => { const n = window.prompt('Cancellation reason:'); if (n === null) return; act(() => cancelShowing(showing.id, n ?? undefined), 'Cancelled'); }} className="border-border text-muted-foreground hover:bg-muted h-8 text-xs">
               <XCircle className="h-3.5 w-3.5 mr-1.5" />Cancel
             </Button>
             <Link href={`/dashboard/showings/${showing.id}`} className="ml-auto">

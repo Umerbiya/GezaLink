@@ -39,6 +39,7 @@ export function CommissionSettlement({
   const [channel, setChannel] = useState('bank_transfer');
   const [reference, setReference] = useState('');
   const [payDate, setPayDate] = useState(new Date().toISOString().slice(0, 10));
+  const [remarks, setRemarks] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
   // Reauth step
@@ -60,7 +61,7 @@ export function CommissionSettlement({
   };
 
   const openSubmit = (row: CommissionRow) => {
-    setPayFor(row); setChannel('bank_transfer'); setReference(''); setPayDate(new Date().toISOString().slice(0, 10)); setFormError(null);
+    setPayFor(row); setChannel('bank_transfer'); setReference(''); setPayDate(new Date().toISOString().slice(0, 10)); setRemarks(''); setFormError(null);
   };
 
   const continueToReauth = () => {
@@ -70,6 +71,7 @@ export function CommissionSettlement({
       payment_channel: channel as 'bank_transfer' | 'telebirr' | 'chapa' | 'cash',
       payment_reference: reference.trim(),
       payment_date: payDate,
+      remarks: remarks.trim() || undefined,
     };
     setPayFor(null);
     setReauthAction(() => async () => {
@@ -168,6 +170,10 @@ export function CommissionSettlement({
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-muted-foreground">Payment date</label>
               <Input type="date" value={payDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setPayDate(e.target.value)} className="bg-card border-border" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-muted-foreground">Remarks <span className="text-xs">(optional)</span></label>
+              <Input value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Any note for this payment" className="bg-card border-border" />
             </div>
             {formError && <p className="text-sm text-red-400">{formError}</p>}
           </div>

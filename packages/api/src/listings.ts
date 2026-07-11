@@ -139,7 +139,13 @@ export async function listListings(filters?: {
     let cityScope: string | undefined;
     if (actor.role === 'city_admin') {
       const ca = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
-      cityScope = ca?.assigned_city_id ?? '__none__';
+      // A city_admin with no assigned city can see nothing. Return an empty
+      // result rather than injecting a non-UUID sentinel into the city_id
+      // filter (which Postgres rejects with "invalid input syntax for type uuid").
+      if (!ca?.assigned_city_id) {
+        return { data: [] as ListingListItem[], error: null, total: 0 };
+      }
+      cityScope = ca.assigned_city_id;
     }
 
     const where: any = {
@@ -192,6 +198,7 @@ export async function listListings(filters?: {
 
     return { data: serialized as ListingListItem[], error: null, total };
   } catch (e: any) {
+    console.error('[listListings]', e);
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred'), total: 0 };
   }
 }

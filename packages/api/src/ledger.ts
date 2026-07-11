@@ -138,6 +138,84 @@ export async function getMyLedger() {
 }
 
 // ============================================================================
+// My Commissions — per-deal view (pr.md Stage 10–11)
+// ----------------------------------------------------------------------------
+// The Broker / SubCity Admin's real-time commission history: one row per deal
+// with the property, invoice number, closing price, total commission, their own
+// commission amount, the settlement status, and (once paid) the payment method /
+// reference / date. Mirrors the mobile broker's get_broker_deal.
+// ============================================================================
+
+export interface MyCommission {
+  payout_id: string;
+  transaction_id: string;
+  listing_title: string;
+  invoice_number: string | null;
+  closing_price: string;
+  total_commission: string | null;
+  my_amount: string;
+  payout_type: string;
+  /** unpaid | payment_submitted | paid */
+  status: string;
+  payment_channel: string | null;
+  payment_reference: string | null;
+  payment_date: Date | null;
+  closed_at: Date;
+}
+
+/** Map the internal PayoutStatus to the spec's commission labels. */
+function commissionStatusLabel(status: string): string {
+  if (status === 'settled') return 'paid';
+  if (status === 'payment_submitted') return 'payment_submitted';
+  return 'unpaid'; // pending / approved
+}
+
+/** The acting user's own commissions across every verified deal, newest first. */
+export async function getMyCommissions() {
+  try {
+    const { data: actor } = await getMyProfile();
+    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+    const payouts = await prisma.payoutRequest.findMany({
+      where: { payee_id: actor.id, transaction: { verification_status: 'verified' } },
+      orderBy: { created_at: 'desc' },
+      select: {
+        id: true, amount: true, status: true, payout_type: true,
+        payment_channel: true, payment_reference: true, payment_date: true,
+        transaction: {
+          select: {
+            id: true, closing_price: true, total_commission: true, closed_at: true,
+            listing: { select: { title: true } },
+            invoice: { select: { invoice_number: true } },
+          },
+        },
+      },
+    });
+
+    const data: MyCommission[] = payouts.map((p) => ({
+      payout_id: p.id,
+      transaction_id: p.transaction.id,
+      listing_title: p.transaction.listing.title,
+      invoice_number: p.transaction.invoice?.invoice_number ?? null,
+      closing_price: p.transaction.closing_price.toString(),
+      total_commission: p.transaction.total_commission?.toString() ?? null,
+      my_amount: p.amount.toString(),
+      payout_type: p.payout_type,
+      status: commissionStatusLabel(p.status),
+      payment_channel: p.payment_channel,
+      payment_reference: p.payment_reference,
+      payment_date: p.payment_date,
+      closed_at: p.transaction.closed_at,
+    }));
+
+    return { data, error: null };
+  } catch (e: any) {
+    console.error('[getMyCommissions]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ============================================================================
 // Commission aging + escalation (pr.web-portal §3.7)
 // ----------------------------------------------------------------------------
 // A payee (SubCity Admin / broker) sees their own unpaid commissions bucketed
