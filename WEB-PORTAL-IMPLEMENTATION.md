@@ -44,10 +44,10 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [ ] §2.10 City-level commission-rule override *proposals* → Super Admin approval queue
 
 ## P6 — SubCity Admin: Availability Calendar
-- [~] Data model `CalendarSlot` exists; week-view UI + slot state machine + no-overlap validation — partly in `subcity-field.ts`; **needs consolidation/verification**
+- [x] `CalendarSlot` state machine verified complete: fixed 4-slot/day model, month/daily UI (`schedule-month.tsx`, `daily-detail.tsx`), `blockScheduleSlot`/`unblockScheduleSlot` with live-showing clash guard (no-overlap), City-Admin `blocked_from_showings` banner (`subcity-field.ts`, §9.7)
 
 ## P7 — SubCity Admin: Showings + Deal Closure
-- [~] Showing state machine (Start / Showing Code / outcomes) partly built (`subcity-field.ts`, ShowingRequest OTP handshake) — completion outcomes finished in P7b
+- [x] Showing state machine verified complete: `startFieldShowing` (GPS stamp) → `verifyFieldShowingCode` (OTP, mis-entry logged) → `completeFieldShowing` (all 5 outcomes; no-show requires unverified code; Interested → lead `negotiating`) (`subcity-field.ts`, `showing-execution.tsx`) — call-center outcome notifications deferred to P14
 - [x] Negotiation management + `OfferLog` — `offer_logs` table + `negotiation.ts` (offer/counter/accept/reject → lead status machine) + lead-detail `NegotiationPanel`
 - [x] Deal Closure switched to the P2a `getEffectiveCommissionRule` resolver: `closeListingDeal` now freezes `commission_rule_id` + stores `total_commission`, split via `computeCommissionFromRule` (replaces legacy `CommissionSetting`)
 
