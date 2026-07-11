@@ -43,6 +43,9 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/dashboard/payouts',        allowed: ['super_admin', 'city_finance'] },
   { prefix: '/dashboard/listings',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/dashboard/geography',      allowed: ['super_admin'] },
+  // City Admins may propose commission overrides (§2.10); Super Admin reviews.
+  // Must precede the super-admin-only /dashboard/commission rule (first match wins).
+  { prefix: '/dashboard/commission/proposals', allowed: ['super_admin', 'city_admin'] },
   { prefix: '/dashboard/commission',     allowed: ['super_admin'] },
   { prefix: '/dashboard/system-config',  allowed: ['super_admin'] },
   { prefix: '/dashboard/users',          allowed: ['super_admin', 'city_admin'] },

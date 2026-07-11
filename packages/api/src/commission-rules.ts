@@ -3,6 +3,7 @@
 import Decimal from 'decimal.js';
 import {
   prisma,
+  Prisma,
   type ContractType,
   type ListingSource,
   type CommissionRule as CommissionRuleRow,
@@ -224,5 +225,256 @@ export async function createCommissionRule(
   } catch (e) {
     console.error('[createCommissionRule]', e);
     return err('INTERNAL', 'Failed to create commission rule.');
+  }
+}
+
+// ============================================================================
+// COMMISSION-OVERRIDE PROPOSALS (pr.web-portal §2.10)
+// ----------------------------------------------------------------------------
+// City Admin proposes a city-scoped override; Super Admin approves (publishes a
+// versioned CommissionRule) or rejects. Reuses the same validation + versioning
+// as createCommissionRule.
+// ============================================================================
+
+export interface CommissionProposalDTO {
+  id: string;
+  city_id: string;
+  contract_type: string;
+  listing_source: string;
+  total_commission_pct: string;
+  company_pct: string;
+  city_pct: string;
+  subcity_pct: string;
+  broker_pct: string;
+  reason: string | null;
+  status: string;
+  proposed_by_id: string;
+  review_note: string | null;
+  reviewed_at: Date | null;
+  published_rule_id: string | null;
+  created_at: Date;
+}
+
+function serializeProposal(r: {
+  id: string; city_id: string; contract_type: string; listing_source: string;
+  total_commission_pct: { toString(): string }; company_pct: { toString(): string };
+  city_pct: { toString(): string }; subcity_pct: { toString(): string }; broker_pct: { toString(): string };
+  reason: string | null; status: string; proposed_by_id: string; review_note: string | null;
+  reviewed_at: Date | null; published_rule_id: string | null; created_at: Date;
+}): CommissionProposalDTO {
+  return {
+    id: r.id,
+    city_id: r.city_id,
+    contract_type: r.contract_type,
+    listing_source: r.listing_source,
+    total_commission_pct: r.total_commission_pct.toString(),
+    company_pct: r.company_pct.toString(),
+    city_pct: r.city_pct.toString(),
+    subcity_pct: r.subcity_pct.toString(),
+    broker_pct: r.broker_pct.toString(),
+    reason: r.reason,
+    status: r.status,
+    proposed_by_id: r.proposed_by_id,
+    review_note: r.review_note,
+    reviewed_at: r.reviewed_at,
+    published_rule_id: r.published_rule_id,
+    created_at: r.created_at,
+  };
+}
+
+/** Validate the total (0,1] + split fractions summing to 1. Returns typed decimals or an error. */
+function validateSplit(input: {
+  totalCommissionPct: string; companyPct: string; cityPct: string; subcityPct: string; brokerPct: string;
+}) {
+  const total = new Decimal(input.totalCommissionPct || '0');
+  const company = new Decimal(input.companyPct || '0');
+  const city = new Decimal(input.cityPct || '0');
+  const subcity = new Decimal(input.subcityPct || '0');
+  const broker = new Decimal(input.brokerPct || '0');
+  if (total.lte(0) || total.gt(1)) {
+    return { error: appError('VALIDATION_ERROR', 'Total commission must be a fraction between 0 and 1 (e.g. 0.05 = 5%).') };
+  }
+  const sum = company.plus(city).plus(subcity).plus(broker);
+  if (!sum.equals(1)) {
+    return { error: appError('VALIDATION_ERROR', `Split fractions must sum to exactly 1.0000 (got ${sum.toFixed(4)}).`) };
+  }
+  return { total, company, city, subcity, broker, error: null as null };
+}
+
+export interface ProposeCommissionOverrideInput {
+  contractType: ContractType;
+  listingSource: ListingSource;
+  totalCommissionPct: string;
+  companyPct: string;
+  cityPct: string;
+  subcityPct: string;
+  brokerPct: string;
+  reason?: string;
+}
+
+/** City Admin proposes a commission override for their own city. */
+export async function proposeCommissionOverride(
+  input: ProposeCommissionOverrideInput,
+): Promise<ServerActionResult<CommissionProposalDTO>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor || actor.role !== 'city_admin') return err('FORBIDDEN', 'City Admin only.');
+
+  const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
+  if (!ca?.assigned_city_id) return err('FORBIDDEN', 'You are not assigned to a city.');
+
+  const v = validateSplit(input);
+  if (v.error) return { data: null, error: v.error };
+
+  try {
+    const row = await prisma.commissionRuleProposal.create({
+      data: {
+        city_id: ca.assigned_city_id,
+        contract_type: input.contractType,
+        listing_source: input.listingSource,
+        total_commission_pct: v.total.toFixed(4),
+        company_pct: v.company.toFixed(4),
+        city_pct: v.city.toFixed(4),
+        subcity_pct: v.subcity.toFixed(4),
+        broker_pct: v.broker.toFixed(4),
+        reason: input.reason ?? null,
+        proposed_by_id: actor.id,
+      },
+    });
+    await prisma.auditLog.create({
+      data: {
+        action: 'admin_override',
+        entity_type: 'commission_rule',
+        entity_id: row.id,
+        actor_id: actor.id,
+        new_value: { proposal: true, city_id: ca.assigned_city_id, contract_type: input.contractType, listing_source: input.listingSource } as Prisma.InputJsonValue,
+        note: 'City Admin proposed a commission override (pending Super Admin review)',
+      },
+    });
+    revalidatePath('/dashboard/commission/proposals');
+    return ok(serializeProposal(row));
+  } catch (e) {
+    console.error('[proposeCommissionOverride]', e);
+    return err('INTERNAL', 'Failed to submit proposal.');
+  }
+}
+
+/** List proposals. Super Admin sees all (optionally by status); City Admin sees their city's. */
+export async function getCommissionProposals(status?: 'pending' | 'approved' | 'rejected'): Promise<ServerActionResult<CommissionProposalDTO[]>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor || !['super_admin', 'city_admin'].includes(actor.role)) return err('FORBIDDEN', 'Admins only.');
+
+  let cityScope: string | undefined;
+  if (actor.role === 'city_admin') {
+    const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
+    cityScope = ca?.assigned_city_id ?? '__none__';
+  }
+
+  try {
+    const rows = await prisma.commissionRuleProposal.findMany({
+      where: { ...(status ? { status } : {}), ...(cityScope ? { city_id: cityScope } : {}) },
+      orderBy: { created_at: 'desc' },
+    });
+    return ok(rows.map(serializeProposal));
+  } catch (e) {
+    console.error('[getCommissionProposals]', e);
+    return err('INTERNAL', 'Failed to load proposals.');
+  }
+}
+
+/** Super Admin approves a pending proposal → publishes a new versioned CommissionRule. */
+export async function approveCommissionProposal(proposalId: string): Promise<ServerActionResult<{ ruleId: string }>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor || actor.role !== 'super_admin') return err('FORBIDDEN', 'Super Admin only.');
+
+  const proposal = await prisma.commissionRuleProposal.findUnique({ where: { id: proposalId } });
+  if (!proposal) return err('NOT_FOUND', 'Proposal not found.');
+  if (proposal.status !== 'pending') return { data: null, error: appError('CONFLICT', 'This proposal was already reviewed.') };
+
+  const now = new Date();
+  try {
+    const ruleId = await prisma.$transaction(async (tx) => {
+      // Close the currently-open rule for this exact scope, then insert the new version.
+      await tx.commissionRule.updateMany({
+        where: {
+          city_id: proposal.city_id,
+          contract_type: proposal.contract_type as ContractType,
+          listing_source: proposal.listing_source as ListingSource,
+          effective_to: null,
+        },
+        data: { effective_to: now },
+      });
+
+      const rule = await tx.commissionRule.create({
+        data: {
+          city_id: proposal.city_id,
+          contract_type: proposal.contract_type as ContractType,
+          listing_source: proposal.listing_source as ListingSource,
+          total_commission_pct: proposal.total_commission_pct,
+          company_pct: proposal.company_pct,
+          city_pct: proposal.city_pct,
+          subcity_pct: proposal.subcity_pct,
+          broker_pct: proposal.broker_pct,
+          effective_from: now,
+          created_by_id: actor.id,
+        },
+      });
+
+      await tx.commissionRuleProposal.update({
+        where: { id: proposalId },
+        data: { status: 'approved', reviewed_by_id: actor.id, reviewed_at: now, published_rule_id: rule.id },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'commission_rule',
+          entity_id: rule.id,
+          actor_id: actor.id,
+          new_value: { from_proposal: proposalId, city_id: proposal.city_id } as Prisma.InputJsonValue,
+          note: 'Approved City Admin commission-override proposal → published rule',
+        },
+      });
+
+      return rule.id;
+    });
+
+    revalidatePath('/dashboard/commission');
+    revalidatePath('/dashboard/commission/proposals');
+    return ok({ ruleId });
+  } catch (e) {
+    console.error('[approveCommissionProposal]', e);
+    return err('INTERNAL', 'Failed to approve proposal.');
+  }
+}
+
+/** Super Admin rejects a pending proposal with a note. */
+export async function rejectCommissionProposal(proposalId: string, note: string): Promise<ServerActionResult<{ id: string }>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor || actor.role !== 'super_admin') return err('FORBIDDEN', 'Super Admin only.');
+  if (!note?.trim()) return err('VALIDATION_ERROR', 'A rejection note is required.');
+
+  const proposal = await prisma.commissionRuleProposal.findUnique({ where: { id: proposalId }, select: { status: true } });
+  if (!proposal) return err('NOT_FOUND', 'Proposal not found.');
+  if (proposal.status !== 'pending') return { data: null, error: appError('CONFLICT', 'This proposal was already reviewed.') };
+
+  try {
+    await prisma.commissionRuleProposal.update({
+      where: { id: proposalId },
+      data: { status: 'rejected', reviewed_by_id: actor.id, reviewed_at: new Date(), review_note: note.trim() },
+    });
+    await prisma.auditLog.create({
+      data: {
+        action: 'admin_override',
+        entity_type: 'commission_rule',
+        entity_id: proposalId,
+        actor_id: actor.id,
+        note: `Rejected commission-override proposal: ${note.trim()}`,
+      },
+    });
+    revalidatePath('/dashboard/commission/proposals');
+    return ok({ id: proposalId });
+  } catch (e) {
+    console.error('[rejectCommissionProposal]', e);
+    return err('INTERNAL', 'Failed to reject proposal.');
   }
 }

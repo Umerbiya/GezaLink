@@ -87,7 +87,14 @@ export async function getLeads(filters?: { status?: string }) {
     let where: any = {};
     if (actor.role === 'subcity_admin') {
       where.assigned_subcity_admin_id = actor.id;
-    } else if (actor.role !== 'city_admin' && actor.role !== 'super_admin') {
+    } else if (actor.role === 'city_admin') {
+      // §2.6 — city admin only sees leads on listings in their city's sub-cities.
+      const ca = await prisma.cityAdminProfile.findUnique({
+        where: { id: actor.id },
+        select: { assigned_city_id: true },
+      });
+      where.listing = { sub_city: { city_id: ca?.assigned_city_id ?? '__none__' } };
+    } else if (actor.role !== 'super_admin') {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 

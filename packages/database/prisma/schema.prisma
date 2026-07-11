@@ -1817,6 +1817,45 @@ model CommissionRule {
 }
 
 // ============================================================================
+// COMMISSION RULE PROPOSALS (pr.web-portal §2.10)
+// ----------------------------------------------------------------------------
+// A City Admin proposes a city-scoped commission override; a Super Admin
+// approves (→ publishes a new versioned CommissionRule via createCommissionRule)
+// or rejects. Contract type / source stored as text (transient proposal); the
+// authoritative rule uses the typed enums. Profile/city ids are soft FKs
+// enforced at the DB layer.
+model CommissionRuleProposal {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  city_id        String @db.Uuid
+  contract_type  String
+  listing_source String
+
+  total_commission_pct Decimal @db.Decimal(5, 4)
+  company_pct          Decimal @db.Decimal(5, 4)
+  city_pct             Decimal @db.Decimal(5, 4)
+  subcity_pct          Decimal @db.Decimal(5, 4)
+  broker_pct           Decimal @db.Decimal(5, 4)
+
+  reason String? @db.Text
+
+  // pending | approved | rejected
+  status         String    @default("pending")
+  proposed_by_id String    @db.Uuid
+  review_note    String?   @db.Text
+  reviewed_by_id String?   @db.Uuid
+  reviewed_at    DateTime? @db.Timestamptz(6)
+  // The CommissionRule created when this proposal is approved.
+  published_rule_id String? @db.Uuid
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status, created_at])
+  @@index([city_id])
+  @@map("commission_rule_proposals")
+  @@schema("public")
+}
+
+// ============================================================================
 // PAYMENT INTENTS
 // ============================================================================
 

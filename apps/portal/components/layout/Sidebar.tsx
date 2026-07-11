@@ -87,6 +87,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
       label: 'System',
       items: [
         { name: 'Commission Settings', href: '/dashboard/commission', icon: Settings, allowedRoles: ['super_admin'] },
+        { name: 'Commission Overrides', href: '/dashboard/commission/proposals', icon: Scale, allowedRoles: ['super_admin', 'city_admin'] },
         { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, allowedRoles: ['super_admin', 'city_admin'] },
         { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText, allowedRoles: ['super_admin', 'city_admin'] },
         { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, allowedRoles: ['super_admin', 'city_admin'] },

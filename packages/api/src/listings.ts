@@ -135,6 +135,12 @@ export async function listListings(filters?: {
     if (actor.role === 'local_broker') {
       brokerScope = actor.id;
     }
+    // city_admin: only listings in their city's sub-cities (§2.6).
+    let cityScope: string | undefined;
+    if (actor.role === 'city_admin') {
+      const ca = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+      cityScope = ca?.assigned_city_id ?? '__none__';
+    }
 
     const where: any = {
       deleted_at: null,
@@ -144,6 +150,7 @@ export async function listListings(filters?: {
       ...(filters?.sub_city_id && { sub_city_id: filters.sub_city_id }),
       ...(subCityScope && { sub_city_id: subCityScope }),
       ...(brokerScope && { local_broker_id: brokerScope }),
+      ...(cityScope && { sub_city: { city_id: cityScope } }),
     };
 
     const [listings, total] = await Promise.all([

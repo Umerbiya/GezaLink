@@ -40,8 +40,8 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [x] **P5(2)** — City Admin dashboard: KPIs, blocked-user watchlist, commissions payable, city alerts (§2.1) (`519d6c4`)
 - [x] Sub-city / SubCity-Admin / Premium-Broker block-unblock — via P3(1) + P2b
 - [x] City-scoped reports — via P4 `resolveScope`
-- [~] §2.6–2.8 Listings / Leads / Showings / Deals oversight — city_admin reaches existing pages; **scoping verification pending**
-- [ ] §2.10 City-level commission-rule override *proposals* → Super Admin approval queue
+- [x] §2.6–2.8 Listings / Leads / Showings / Deals oversight — scoping verified; fixed `getLeads` + `listListings` (were unscoped for city_admin → now city-filtered); `getShowings`/`getTransactions` already scoped
+- [x] §2.10 City-level commission-rule override *proposals* → Super Admin approval queue — `commission_rule_proposals` table + `proposeCommissionOverride`/`getCommissionProposals`/`approve`/`reject`; `/dashboard/commission/proposals` page (city_admin proposes, super_admin approves→publishes versioned rule); middleware + sidebar wired
 
 ## P6 — SubCity Admin: Availability Calendar
 - [x] `CalendarSlot` state machine verified complete: fixed 4-slot/day model, month/daily UI (`schedule-month.tsx`, `daily-detail.tsx`), `blockScheduleSlot`/`unblockScheduleSlot` with live-showing clash guard (no-overlap), City-Admin `blocked_from_showings` banner (`subcity-field.ts`, §9.7)
