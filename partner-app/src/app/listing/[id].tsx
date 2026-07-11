@@ -28,6 +28,7 @@ export default function ListingDetail() {
 
   const load = useCallback(async () => {
     const res = await getBrokerListing(id);
+    if (res.error) console.error("GET BROKER LISTING ERROR:", res.error);
     setListing(res.data ?? null);
     setLoading(false);
   }, [id]);
@@ -43,8 +44,9 @@ export default function ListingDetail() {
     return (
       <Screen edges="none">
         <Header title="Listing" />
-        <View className="flex-1 items-center justify-center">
+        <View className="flex-1 items-center justify-center p-4">
           <Body className="font-semibold">Listing not found</Body>
+          <Caption className="text-center mt-2">Could not fetch the listing with ID: {id}</Caption>
         </View>
       </Screen>
     );

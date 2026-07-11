@@ -278,9 +278,9 @@ begin
         'bedrooms', pm.bedrooms, 'bathrooms', pm.bathrooms, 'area_sqm', pm.area_sqm,
         'floor_count', pm.floor_count,
         'amenities', (
-          select coalesce(jsonb_agg(v), '[]'::jsonb)
+          select coalesce(jsonb_agg(val), '[]'::jsonb)
           from (
-            select 'Parking' as v where pm.has_parking
+            select 'Parking' as val where pm.has_parking
             union all select 'Generator' where pm.has_generator
             union all select 'Water Tank' where pm.has_water_tank
             union all select 'Elevator' where pm.has_elevator
@@ -324,9 +324,9 @@ begin
     'bedrooms', pm.bedrooms, 'bathrooms', pm.bathrooms, 'area_sqm', pm.area_sqm,
     'floor_count', pm.floor_count,
     'amenities', (
-      select coalesce(jsonb_agg(v), '[]'::jsonb)
+      select coalesce(jsonb_agg(val), '[]'::jsonb)
       from (
-        select 'Parking' as v where pm.has_parking
+        select 'Parking' as val where pm.has_parking
         union all select 'Generator' where pm.has_generator
         union all select 'Water Tank' where pm.has_water_tank
         union all select 'Elevator' where pm.has_elevator

@@ -23,7 +23,6 @@ export {
   ListingStatus,
   ListingTier,
   ConstructionStatus,
-  FurnishingStatus,
   BrokerTier,
   ShowingStatus,
   MediaUploadSource,
