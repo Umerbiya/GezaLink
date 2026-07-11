@@ -47,6 +47,8 @@ const ROLE_LABELS: Record<string, string> = {
   super_admin: 'Super Admin',
   city_admin: 'City Admin',
   subcity_admin: 'SubCity Admin',
+  city_finance: 'City Finance',
+  call_center_agent: 'Call Center',
   local_broker: 'Local Broker',
   direct_owner: 'Direct Owner',
   tenant: 'Tenant',
@@ -56,6 +58,8 @@ const ROLE_COLORS: Record<string, string> = {
   super_admin: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
   city_admin: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
   subcity_admin: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
+  city_finance: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+  call_center_agent: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
   local_broker: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
   direct_owner: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
   tenant: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
@@ -152,9 +156,13 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [deactivateConfirmOpen, setDeactivateConfirmOpen] = useState(false);
 
+  // Roles this actor may re-assign a user to via the Role Assignment card.
+  // Mirrors CREATABLE_ROLES in packages/api/src/users.ts.
   const creatableRoles: PortalRole[] =
     actorRole === 'super_admin'
       ? ['super_admin', 'city_admin', 'subcity_admin']
+      : actorRole === 'city_admin'
+      ? ['subcity_admin', 'city_finance', 'call_center_agent']
       : ['subcity_admin'];
 
   const handleRoleUpdate = () => {
@@ -188,11 +196,13 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
   const isActive = !profile.deleted_at;
 
   // ── Access control: block / unblock / revoke (§1.5) ───────────────────────
+  // Mirrors canManageAssignment() in packages/api/src/role-assignment.ts.
   const BLOCKABLE_ROLES = ['city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'local_broker'];
+  const CITY_ADMIN_MANAGES = ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent'];
   const canManageAccess =
     BLOCKABLE_ROLES.includes(profile.role) &&
     (actorRole === 'super_admin' ||
-      (actorRole === 'city_admin' && ['subcity_admin', 'local_broker'].includes(profile.role)));
+      (actorRole === 'city_admin' && CITY_ADMIN_MANAGES.includes(profile.role)));
   const assignmentStatus = profile.assignment_status ?? 'active';
   const roleBlock = profile.city_admin ?? profile.subcity_admin ?? null;
 

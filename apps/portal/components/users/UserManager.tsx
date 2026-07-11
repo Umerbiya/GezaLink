@@ -104,9 +104,11 @@ function CreateUserModal({
   subCities: { id: string; name: string; city: { name: string } }[];
   cities: { id: string; name: string }[];
 }) {
+  // pr.web-portal §2.3–§2.4: city_finance + call_center_agent are provisioned
+  // by the City Admin of their city; Super Admin does not create them here.
   const creatableRoles: PortalRole[] =
     actorRole === 'super_admin'
-      ? ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'direct_owner', 'tenant']
+      ? ['super_admin', 'city_admin', 'subcity_admin', 'direct_owner', 'tenant']
       : actorRole === 'city_admin'
       ? ['subcity_admin', 'city_finance', 'call_center_agent', 'direct_owner', 'tenant']
       : ['subcity_admin', 'direct_owner', 'tenant'];

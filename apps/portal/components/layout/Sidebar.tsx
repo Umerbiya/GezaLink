@@ -72,11 +72,14 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Field Ops', href: '/dashboard/subcity', icon: CalendarDays, allowedRoles: ['subcity_admin', 'city_admin'] },
         { name: 'Transactions', href: '/dashboard/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        // pr.web-portal §2.8: City Admin has oversight-only access to commissions;
+        // §5.5, §5.6, §5.7: Verifications / Adjustments / Reconciliation are
+        // City-Finance-only actions.
         { name: 'Commissions', href: '/dashboard/finance/commissions', icon: Banknote, allowedRoles: ['super_admin', 'city_finance', 'city_admin'] },
         { name: 'Pending Deals', href: '/dashboard/pending-deals', icon: Banknote, allowedRoles: ['super_admin', 'city_finance'] },
-        { name: 'Verifications', href: '/dashboard/finance/verifications', icon: ShieldCheck, allowedRoles: ['super_admin', 'city_finance', 'city_admin'] },
-        { name: 'Adjustments', href: '/dashboard/finance/adjustments', icon: Scale, allowedRoles: ['super_admin', 'city_finance', 'city_admin'] },
-        { name: 'Reconciliation', href: '/dashboard/finance/reconciliation', icon: ScanLine, allowedRoles: ['super_admin', 'city_finance', 'city_admin'] },
+        { name: 'Verifications', href: '/dashboard/finance/verifications', icon: ShieldCheck, allowedRoles: ['super_admin', 'city_finance'] },
+        { name: 'Adjustments', href: '/dashboard/finance/adjustments', icon: Scale, allowedRoles: ['super_admin', 'city_finance'] },
+        { name: 'Reconciliation', href: '/dashboard/finance/reconciliation', icon: ScanLine, allowedRoles: ['super_admin', 'city_finance'] },
         { name: 'My Ledger', href: '/dashboard/finance/my-ledger', icon: CreditCard, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Lease Contracts', href: '/dashboard/lease-contracts', icon: FileText, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Payouts', href: '/dashboard/payouts', icon: CreditCard, allowedRoles: ['super_admin', 'city_finance'] },

@@ -54,6 +54,12 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/dashboard/notifications',  allowed: ['super_admin', 'city_admin'] },
   { prefix: '/dashboard/disputes',       allowed: ['super_admin', 'city_admin'] },
   // Managed-marketplace portals (screens land in later phases; roles admitted now).
+  // pr.web-portal §2.8, §5.5–§5.7: verification / adjustment / reconciliation are
+  // City-Finance-only actions — City Admin sees oversight elsewhere but is not
+  // permitted here. These must precede the generic /dashboard/finance rule.
+  { prefix: '/dashboard/finance/verifications',   allowed: ['super_admin', 'city_finance'] },
+  { prefix: '/dashboard/finance/adjustments',     allowed: ['super_admin', 'city_finance'] },
+  { prefix: '/dashboard/finance/reconciliation',  allowed: ['super_admin', 'city_finance'] },
   { prefix: '/dashboard/finance',        allowed: ['super_admin', 'city_admin', 'city_finance', 'subcity_admin'] },
   { prefix: '/dashboard/call-center',    allowed: ['super_admin', 'call_center_agent'] },
   // SubCity Admin field operations (City Admin can oversee across subcities).

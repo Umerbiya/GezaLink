@@ -24,9 +24,13 @@ function createServiceClient() {
 // Scoping helpers
 // ---------------------------------------------------------------------------
 
-// Roles a given actor is allowed to create
+// Roles a given actor is allowed to create.
+// Note (pr.web-portal §2.3–§2.4): city_finance and call_center_agent staff are
+// owned by the City Admin of their city — Super Admin does NOT provision them
+// directly. Super Admin still manages super_admin/city_admin/subcity_admin
+// globally, and end-user roles (owner/tenant) for platform-wide fixes.
 const CREATABLE_ROLES: Record<string, PortalRole[]> = {
-  super_admin: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'direct_owner', 'tenant'],
+  super_admin: ['super_admin', 'city_admin', 'subcity_admin', 'direct_owner', 'tenant'],
   city_admin: ['subcity_admin', 'city_finance', 'call_center_agent', 'direct_owner', 'tenant'],
 };
 

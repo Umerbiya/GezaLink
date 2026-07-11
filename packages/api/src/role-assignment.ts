@@ -68,6 +68,24 @@ async function canManageAssignment(
       });
       return b?.primary_sub_city.city_id === adminCity;
     }
+    // City-scoped finance and call-center staff are provisioned and disciplined
+    // by their City Admin (pr.web-portal §2.3–§2.4).
+    if (target.role === 'city_finance') {
+      const cf = await prisma.cityFinanceProfile.findUnique({
+        where: { id: target.id },
+        select: { assigned_city_id: true },
+      });
+      return cf?.assigned_city_id === adminCity;
+    }
+    if (target.role === 'call_center_agent') {
+      // Agents can serve multiple cities via CallCenterAssignment; any overlap
+      // with this City Admin's city is enough to manage them.
+      const overlap = await prisma.callCenterAssignment.findFirst({
+        where: { profile_id: target.id, city_id: adminCity },
+        select: { id: true },
+      });
+      return !!overlap;
+    }
   }
   return false;
 }
