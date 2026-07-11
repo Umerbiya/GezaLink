@@ -96,7 +96,7 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [~] Remaining advisor findings (pre-existing, not auto-fixed — need per-item review): 3 `security_definer_view`, `function_search_path_mutable`, leaked-password protection
 - [ ] i18n en/am — N/A to the portal (English-only); public-web i18n is next-intl JSON, not a DB table
 
----
+----
 
 ## Retrofit debt (running)
 - [ ] Portal lint baseline red (~163 pre-existing errors, unrelated files)
