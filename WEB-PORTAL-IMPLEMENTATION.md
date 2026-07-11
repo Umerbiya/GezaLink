@@ -33,7 +33,7 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [x] **P4(1)** — Audit Log Explorer: filters (action/entity/actor/role/city/date) + cursor pagination + before/after diff (`fc1a8fe`)
 - [x] **P4(2)** — Reports: Listings, Deals, Commissions, Leakage indicators (`cb656d9`)
 - [x] **P4(2b)** — Reports: Leads funnel, Call-center performance (`e7327ad`)
-- [ ] 🔒 Blocked-fallback impact report — needs **P10** to record a fallback marker on `ShowingRequest`
+- [x] Blocked-fallback impact report — `getBlockedFallbackReport` aggregates `audit_logs` `showing_scheduled` entries where `new_value.is_fallback` is true (recorded by P10 `createShowing`) by city + parsed fallback reason; `/dashboard/reports/fallback` page + reports-index tile
 
 ## P5 — City Admin portal
 - [x] **P5(1)** — block-impact preview on the block-confirmation modal (§2.11) (`bd0d3a8`)

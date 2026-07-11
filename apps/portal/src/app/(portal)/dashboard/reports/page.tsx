@@ -13,6 +13,7 @@ const REPORTS = [
   { href: '/dashboard/reports/leakage', title: 'Leakage indicators', desc: 'Rented/sold outside platform after a showing.', icon: ShieldAlert },
   { href: '/dashboard/reports/leads-funnel', title: 'Leads funnel', desc: 'Contact attempt → lead → qualified → showing → verified.', icon: Filter },
   { href: '/dashboard/reports/call-center', title: 'Call center performance', desc: 'Attempts received/converted/expired, per-agent.', icon: PhoneCall },
+  { href: '/dashboard/reports/fallback', title: 'Blocked-fallback impact', desc: 'Showings that fell back from the primary rep, by city + reason.', icon: ShieldAlert },
 ];
 
 export default async function ReportsIndexPage() {
@@ -41,9 +42,6 @@ export default async function ReportsIndexPage() {
           </Link>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">
-        The blocked-fallback impact report arrives once the Call Center scheduling records fallback assignments.
-      </p>
     </div>
   );
 }

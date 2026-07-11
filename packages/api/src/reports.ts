@@ -417,3 +417,75 @@ export async function getCallCenterReport(filters?: {
     error: null,
   };
 }
+
+// ── Blocked-fallback impact report (pr.web-portal §4.5, §2.11) ─────────────────
+// P10 records each scheduled showing in the audit log with new_value.is_fallback
+// + a "fallback: <reason>" note when the primary rep (Premium broker) was
+// unavailable and the chain fell back (SubCity → City → escalate). This report
+// aggregates those fallback assignments by city + reason over a date range.
+
+export interface FallbackReportRow {
+  city: string;
+  reason: string;
+  count: number;
+}
+
+/** Extract the human reason from the audit note "Showing scheduled (fallback: X)". */
+function fallbackReasonFromNote(note: string | null): string {
+  if (!note) return 'Unknown';
+  const m = note.match(/fallback:\s*(.+?)\)?\s*$/i);
+  return m?.[1]?.trim() || 'Unknown';
+}
+
+export async function getBlockedFallbackReport(filters?: {
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ data: { rows: FallbackReportRow[]; total: number } | null; error: ReturnType<typeof appError> | null }> {
+  const scope = await resolveScope();
+  if (scope.error) return { data: null, error: scope.error };
+  // City admin with no assigned city → nothing to show.
+  if (scope.cityId === '__none__') return { data: { rows: [], total: 0 }, error: null };
+
+  const to = filters?.date_to ? new Date(filters.date_to) : new Date();
+  const from = filters?.date_from
+    ? new Date(filters.date_from)
+    : new Date(to.getTime() - 90 * 24 * 60 * 60 * 1000);
+  const cityFilter = scope.cityId; // null = all cities
+
+  try {
+    const raw = await prisma.$queryRaw<{ city: string; note: string | null; count: number }[]>`
+      SELECT c.name AS city, al.note AS note, COUNT(*)::int AS count
+      FROM audit_logs al
+      JOIN showing_requests sr ON sr.id = al.entity_id
+      JOIN listings l ON l.id = sr.listing_id
+      JOIN sub_cities sc ON sc.id = l.sub_city_id
+      JOIN cities c ON c.id = sc.city_id
+      WHERE al.action::text = 'showing_scheduled'
+        AND (al.new_value->>'is_fallback')::boolean IS TRUE
+        AND al.created_at >= ${from}
+        AND al.created_at < ${to}
+        AND (${cityFilter}::uuid IS NULL OR c.id = ${cityFilter}::uuid)
+      GROUP BY c.name, al.note
+      ORDER BY count DESC
+    `;
+
+    // Fold notes into human reasons (a city may have several note variants → merge).
+    const merged = new Map<string, FallbackReportRow>();
+    let total = 0;
+    for (const r of raw) {
+      const reason = fallbackReasonFromNote(r.note);
+      const key = `${r.city}|${reason}`;
+      const count = Number(r.count);
+      total += count;
+      const existing = merged.get(key);
+      if (existing) existing.count += count;
+      else merged.set(key, { city: r.city, reason, count });
+    }
+
+    const rows = [...merged.values()].sort((a, b) => b.count - a.count);
+    return { data: { rows, total }, error: null };
+  } catch (e) {
+    console.error('[getBlockedFallbackReport]', e);
+    return { data: null, error: appError('INTERNAL', 'Failed to build fallback report.') };
+  }
+}
