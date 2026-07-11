@@ -52,8 +52,8 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [x] Deal Closure switched to the P2a `getEffectiveCommissionRule` resolver: `closeListingDeal` now freezes `commission_rule_id` + stores `total_commission`, split via `computeCommissionFromRule` (replaces legacy `CommissionSetting`)
 
 ## P8 — SubCity Admin: Commission History + Listings browse
-- [~] `my-ledger` page exists; verify against §3.7 (aging, escalate)
-- [ ] Listings-in-my-sub-city browse + quick-share
+- [x] `my-ledger` §3.7: `getMyPendingCommissions` (aging buckets 0-7/8-14/15-30/30+) + `escalateCommission` (idempotent, audit-log marker) → `CommissionAging` card
+- [x] Listings-in-my-sub-city browse + quick-share — `subcity/listings` page (reuses auto-scoped `listListings`) + `ShareListingButton` (copies public URL); field-ops hub tile
 
 ## P9 — Call Center: Queue + Convert + Qualify  *(net-new portal)*
 - [x] Pending ContactAttempts queue + expiration cron (`882f549`) — realtime deferred to P14

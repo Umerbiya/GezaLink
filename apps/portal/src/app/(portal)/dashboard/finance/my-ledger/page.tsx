@@ -1,11 +1,14 @@
-import { getMyLedger } from '@Gezalink/api';
-import { notFound } from 'next/navigation';
+import { getMyLedger, getMyPendingCommissions } from '@Gezalink/api';
 import { MyLedger } from '@/components/finance/MyLedger';
+import { CommissionAging } from '@/components/finance/CommissionAging';
 
 export const metadata = { title: 'My Ledger | Gezalink Portal' };
 
 export default async function MyLedgerPage() {
-  const { data: entries, error } = await getMyLedger();
+  const [{ data: entries, error }, { data: pending }] = await Promise.all([
+    getMyLedger(),
+    getMyPendingCommissions(),
+  ]);
 
   if (error || !entries) {
     return (
@@ -17,6 +20,7 @@ export default async function MyLedgerPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+      <CommissionAging pending={pending ?? []} />
       <MyLedger ledgerEntries={entries} />
     </div>
   );

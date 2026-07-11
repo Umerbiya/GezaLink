@@ -1,5 +1,5 @@
 import { getFieldContext } from '@Gezalink/api';
-import { CalendarDays, FileCheck2, FileText, Handshake } from 'lucide-react';
+import { Building2, CalendarDays, FileCheck2, FileText, Handshake } from 'lucide-react';
 import Link from 'next/link';
 
 import { Card } from '@/components/ui/card';
@@ -9,6 +9,7 @@ export const metadata = { title: 'Field Operations | Gezalink Portal' };
 const TILES = [
   { href: '/dashboard/subcity/applications', title: 'Broker Applications', desc: 'Review & approve applicants', icon: FileText },
   { href: '/dashboard/subcity/listings/review', title: 'Listing Review', desc: 'Approve or reject listings', icon: FileCheck2 },
+  { href: '/dashboard/subcity/listings', title: 'Sub-city Listings', desc: 'Browse & quick-share properties', icon: Building2 },
   { href: '/dashboard/subcity/schedule', title: 'Showing Schedule', desc: 'Manage your calendar & showings', icon: CalendarDays },
   { href: '/dashboard/subcity/deals/close', title: 'Close a Deal', desc: 'Submit a deal closure', icon: Handshake },
 ];
