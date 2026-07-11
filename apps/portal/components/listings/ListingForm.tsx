@@ -46,11 +46,7 @@ const CONSTRUCTION_STATUSES = [
   { value: 'under_construction', label: 'Under Construction' },
   { value: 'ready_to_move', label: 'Ready to Move' },
 ];
-const FURNISHING_STATUSES = [
-  { value: 'unfurnished', label: 'Unfurnished' },
-  { value: 'semi_furnished', label: 'Semi-furnished' },
-  { value: 'fully_furnished', label: 'Fully Furnished' },
-];
+
 const LISTING_SOURCES = [
   { value: 'subcity_admin_sourced', label: 'SubCity Admin Sourced' },
   { value: 'standard_broker_sourced', label: 'Standard Broker Sourced' },
@@ -264,19 +260,7 @@ function PropertyInfo({ form, set, toggle }: {
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Furnishing" hint="What is included inside the property.">
-          <Select
-            value={(form.furnishing_status as string) ?? ''}
-            onValueChange={(v: string | null) => v && set('furnishing_status' as any, v)}
-          >
-            <SelectTrigger className={triggerCls}><SelectValue placeholder="Select furnishing..." /></SelectTrigger>
-            <SelectContent className="bg-card border-border text-foreground">
-              {FURNISHING_STATUSES.map(s => (
-                <SelectItem key={s.value} value={s.value} className="focus:bg-muted">{s.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+
         <Field label="Pricing" hint="Let seekers know the asking price is open to offers.">
           <label className="flex h-11 items-center gap-2.5 cursor-pointer group rounded-lg border border-border bg-muted/20 px-3 hover:border-border transition-colors">
             <input type="checkbox" checked={!!form.is_negotiable} onChange={() => toggle('is_negotiable' as any)}
