@@ -97,21 +97,28 @@ function CreateUserModal({
   actorRole,
   subCities,
   cities,
+  group,
 }: {
   open: boolean;
   onClose: (refreshed?: boolean) => void;
   actorRole: PortalRole;
   subCities: { id: string; name: string; city: { name: string } }[];
   cities: { id: string; name: string }[];
+  group: 'administrative' | 'tenants';
 }) {
+  // The role picker is scoped to the page the modal was opened from:
+  //   /users/administrative → staff only (pr.web-portal §2.3–§2.4)
+  //   /users/tenants        → owners + tenants only
   // pr.web-portal §2.3–§2.4: city_finance + call_center_agent are provisioned
   // by the City Admin of their city; Super Admin does not create them here.
-  const creatableRoles: PortalRole[] =
+  const staffRoles: PortalRole[] =
     actorRole === 'super_admin'
-      ? ['super_admin', 'city_admin', 'subcity_admin', 'direct_owner', 'tenant']
+      ? ['super_admin', 'city_admin', 'subcity_admin']
       : actorRole === 'city_admin'
-      ? ['subcity_admin', 'city_finance', 'call_center_agent', 'direct_owner', 'tenant']
-      : ['subcity_admin', 'direct_owner', 'tenant'];
+      ? ['subcity_admin', 'city_finance', 'call_center_agent']
+      : ['subcity_admin'];
+  const tenantRoles: PortalRole[] = ['direct_owner', 'tenant'];
+  const creatableRoles = group === 'tenants' ? tenantRoles : staffRoles;
 
   const [form, setForm] = useState<Partial<CreateUserInput>>({ role: creatableRoles[0] });
   const [useInvite, setUseInvite] = useState(true);
@@ -342,6 +349,7 @@ export function UserManager({
   subCities,
   cities,
   tabs,
+  group = 'administrative',
 }: {
   initialUsers: UserListItem[];
   total: number;
@@ -349,6 +357,7 @@ export function UserManager({
   subCities: { id: string; name: string; city: { name: string } }[];
   cities: { id: string; name: string }[];
   tabs?: React.ReactNode;
+  group?: 'administrative' | 'tenants';
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -569,6 +578,7 @@ export function UserManager({
         actorRole={actorRole}
         subCities={subCities}
         cities={cities}
+        group={group}
       />
     </div>
   );

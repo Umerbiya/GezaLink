@@ -74,6 +74,7 @@ export default async function UsersPage({ searchParams }: PageProps) {
         actorRole={actor!.role as PortalRole}
         subCities={subCities}
         cities={cities}
+        group="tenants"
       />
     </div>
   );

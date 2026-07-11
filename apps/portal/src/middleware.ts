@@ -50,8 +50,10 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/dashboard/system-config',  allowed: ['super_admin'] },
   { prefix: '/dashboard/users',          allowed: ['super_admin', 'city_admin'] },
   { prefix: '/dashboard/audit',          allowed: ['super_admin', 'city_admin'] },
-  { prefix: '/dashboard/reports',        allowed: ['super_admin', 'city_admin'] },
-  { prefix: '/dashboard/notifications',  allowed: ['super_admin', 'city_admin'] },
+  // pr.web-portal §5.6: City Finance owns financial reports.
+  { prefix: '/dashboard/reports',        allowed: ['super_admin', 'city_admin', 'city_finance'] },
+  // Notification centre is universal to all portal staff.
+  { prefix: '/dashboard/notifications',  allowed: ALL_STAFF },
   { prefix: '/dashboard/disputes',       allowed: ['super_admin', 'city_admin'] },
   // Managed-marketplace portals (screens land in later phases; roles admitted now).
   // pr.web-portal §2.8, §5.5–§5.7: verification / adjustment / reconciliation are

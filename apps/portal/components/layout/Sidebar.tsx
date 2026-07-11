@@ -65,13 +65,15 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
     {
       label: 'Marketplace',
       items: [
+        // Call Center agents own the pending-attempts queue (§4.1), lead
+        // qualification (§4.3) and showing scheduling (§4.5).
         { name: 'Call Center', href: '/dashboard/call-center', icon: PhoneCall, allowedRoles: ['super_admin', 'call_center_agent'] },
         { name: 'Brokers', href: '/dashboard/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Listings', href: '/dashboard/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
-        { name: 'Leads', href: '/dashboard/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
-        { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin'] },
+        { name: 'Leads', href: '/dashboard/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'] },
+        { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin', 'call_center_agent'] },
         { name: 'Field Ops', href: '/dashboard/subcity', icon: CalendarDays, allowedRoles: ['subcity_admin', 'city_admin'] },
-        { name: 'Transactions', href: '/dashboard/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        { name: 'Transactions', href: '/dashboard/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance'] },
         // pr.web-portal §2.8: City Admin has oversight-only access to commissions;
         // §5.5, §5.6, §5.7: Verifications / Adjustments / Reconciliation are
         // City-Finance-only actions.
@@ -91,11 +93,13 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
       items: [
         { name: 'Commission Settings', href: '/dashboard/commission', icon: Settings, allowedRoles: ['super_admin'] },
         { name: 'Commission Overrides', href: '/dashboard/commission/proposals', icon: Scale, allowedRoles: ['super_admin', 'city_admin'] },
-        { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, allowedRoles: ['super_admin', 'city_admin'] },
+        // pr.web-portal §5.6: City Finance owns the financial-reports catalog.
+        { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, allowedRoles: ['super_admin', 'city_admin', 'city_finance'] },
+        // pr.web-portal §1.8: global audit-log explorer is Super Admin only.
         { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText, allowedRoles: ['super_admin', 'city_admin'] },
-        { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, allowedRoles: ['super_admin', 'city_admin'] },
+        { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, allowedRoles: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'] },
         { name: 'System Config', href: '/dashboard/system-config', icon: Settings, allowedRoles: ['super_admin'] },
-        { name: 'Settings', href: '/dashboard/settings', icon: Settings, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        { name: 'Settings', href: '/dashboard/settings', icon: Settings, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent'] },
       ],
     },
   ];
