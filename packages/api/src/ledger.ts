@@ -4,6 +4,7 @@ import { err, appError } from './errors';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { Prisma } from '@Gezalink/database';
+import { notifyInApp } from './notifications';
 
 export async function getTransactionLedger(transactionId: string) {
   try {
@@ -227,7 +228,7 @@ export async function escalateCommission(payoutId: string) {
 
     const payout = await prisma.payoutRequest.findUnique({
       where: { id: payoutId },
-      select: { id: true, payee_id: true, status: true, transaction_id: true },
+      select: { id: true, payee_id: true, status: true, transaction_id: true, city_id: true },
     });
     if (!payout) return { data: null, error: appError('NOT_FOUND', 'Commission not found') };
     if (payout.payee_id !== actor.id) {
@@ -259,6 +260,28 @@ export async function escalateCommission(payoutId: string) {
         note: 'Escalated by payee — awaiting City Finance',
       },
     });
+
+    // §6.1 / P14 — notify City Finance for the payout's city (denorm city_id, P0).
+    if (payout.city_id) {
+      const finance = await prisma.cityFinanceProfile.findMany({
+        where: { assigned_city_id: payout.city_id },
+        select: { id: true },
+      });
+      await Promise.all(
+        finance.map((f) =>
+          notifyInApp({
+            recipientId: f.id,
+            template: 'commission_escalated',
+            title: 'Commission escalated',
+            body: 'A payee escalated an overdue commission. Please review the payout.',
+            entityType: 'payout_request',
+            entityId: payoutId,
+            deepLink: '/dashboard/finance/commissions',
+            push: false,
+          }),
+        ),
+      );
+    }
 
     return { data: { alreadyEscalated: false }, error: null };
   } catch (e: any) {

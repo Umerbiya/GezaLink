@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useState, useTransition, useEffect } from 'react';
 import Link from 'next/link';
+import { createBrowserClient } from '@supabase/ssr';
 import { getPendingVerifications, type VerificationRow } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
 import { Card, CardContent } from '@/components/ui/card';
@@ -29,6 +30,28 @@ export function VerificationQueue({ initialRows, initialNextCursor }: { initialR
       setCursor(res.nextCursor);
     });
   };
+
+  // §6.2 / P14 — live queue: refresh the first page whenever a deal's
+  // verification state changes (closed, verified, or rejected elsewhere).
+  useEffect(() => {
+    const supabase = createBrowserClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    );
+    const channel = supabase
+      .channel('finance_verifications')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'listing_transactions' }, async () => {
+        const res = await getPendingVerifications();
+        if (!res.error) {
+          setRows(res.data ?? []);
+          setCursor(res.nextCursor);
+        }
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   return (
     <div className="space-y-6">

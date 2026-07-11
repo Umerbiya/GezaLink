@@ -83,11 +83,11 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [~] Financial reports — covered by P4 Commissions/Deals reports (city-scoped)
 - [x] Bank-statement reconciliation import (CSV) (`efb8fcf`)
 
-## P14 — Cross-cutting: Notifications + Realtime
-- [~] Notification stack exists (`NotificationLog`, `InAppNotification`, push)
-- [ ] Full §6.1 fan-out matrix (push + SMS + in-app + WhatsApp)
-- [ ] Supabase Realtime channel subscriptions (queues)
-- [ ] In-flight-work-continuity integration tests
+## P14 — Cross-cutting: Notifications + Realtime  *(key-events slice)*
+- [x] Notification stack exists (`NotificationLog`, `InAppNotification`, push)
+- [x] Key events wired: showing outcome (not-interested/follow-up/owner-cancelled/no-show) → Call Center agents in the city (`completeFieldShowing`); commission escalation → City Finance (`escalateCommission`), both via `notifyInApp` using the denorm `city_id`
+- [x] Supabase Realtime: finance verification queue subscribes to `listing_transactions` changes (`VerificationQueue`), joining the existing leads + notification-bell channels
+- [ ] Full §6.1 fan-out matrix (every pr-broker §12 event; WhatsApp) + continuity tests — remaining
 
 ## P15 — Hardening
 - [ ] RLS policy audit (incl. `commission_rules`, denorm tables)

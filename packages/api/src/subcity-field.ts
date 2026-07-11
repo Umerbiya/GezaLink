@@ -608,6 +608,32 @@ export async function completeFieldShowing(showingId: string, outcome: string, n
       });
     });
 
+    // §6.1 / pr-broker §12 — notify Call Center to re-engage on non-closing
+    // outcomes. Uses the denormalized showing.city_id (P0) to find the agents
+    // assigned to that city. push:false — portal staff are web, not mobile.
+    const NOTIFY_OUTCOMES = ['not_interested', 'needs_follow_up', 'owner_cancelled', 'tenant_did_not_attend'];
+    if (NOTIFY_OUTCOMES.includes(outcome) && showing.city_id) {
+      const agents = await prisma.callCenterAssignment.findMany({
+        where: { city_id: showing.city_id },
+        select: { profile_id: true },
+      });
+      const label = outcome.replace(/_/g, ' ');
+      await Promise.all(
+        agents.map((a) =>
+          notifyInApp({
+            recipientId: a.profile_id,
+            template: 'showing_outcome',
+            title: 'Showing outcome recorded',
+            body: `A showing was marked "${label}". Re-engagement may be needed.`,
+            entityType: 'showing_request',
+            entityId: showingId,
+            deepLink: '/dashboard/call-center',
+            push: false,
+          }),
+        ),
+      );
+    }
+
     revalidatePath('/dashboard/subcity/schedule');
     revalidatePath(`/dashboard/subcity/showings/${showingId}`);
     return { data: { success: true, outcome }, error: null };
