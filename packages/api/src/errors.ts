@@ -18,7 +18,9 @@ export type AppErrorCode =
   // Financial actions require an in-session password re-entry (§6.7).
   | 'REAUTH_REQUIRED'
   // Actor's role assignment is BLOCKED/REVOKED — excluded from new work (§0.1).
-  | 'ASSIGNMENT_BLOCKED';
+  | 'ASSIGNMENT_BLOCKED'
+  // Admin role exists but has no city profile row yet — feature should be hidden.
+  | 'NO_CITY_ASSIGNMENT';
 
 export interface AppError {
   code: AppErrorCode;
@@ -49,6 +51,7 @@ const STATUS_MAP: Record<AppErrorCode, AppError['status']> = {
   BOOST_CAP_REACHED: 409,
   REAUTH_REQUIRED: 403,
   ASSIGNMENT_BLOCKED: 403,
+  NO_CITY_ASSIGNMENT: 404,
 };
 
 export function appError(code: AppErrorCode, message?: string): AppError {

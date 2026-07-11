@@ -33,7 +33,9 @@ async function resolveFinanceScope(): Promise<Scope> {
   }
   if (actor.role === 'city_admin') {
     const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
-    return ca ? { cityId: ca.assigned_city_id, canVerify: false } : { error: appError('NOT_FOUND', 'No city assignment.') };
+    // city_admin without a city profile — return a distinct code so the page
+    // can redirect/hide the feature rather than show a raw error.
+    return ca ? { cityId: ca.assigned_city_id, canVerify: false } : { error: appError('NO_CITY_ASSIGNMENT', 'No city assignment.') };
   }
   return { error: appError('FORBIDDEN', 'Finance access only.') };
 }

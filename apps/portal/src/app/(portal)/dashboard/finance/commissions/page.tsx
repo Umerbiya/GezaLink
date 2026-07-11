@@ -9,6 +9,11 @@ export default async function CommissionsPage() {
   if (!actor || !['super_admin', 'city_finance', 'city_admin'].includes(actor.role)) redirect('/dashboard');
 
   const res = await getCommissionQueue();
+
+  // city_admin without a city assignment has no commissions to oversee.
+  // Redirect them to the dashboard instead of showing a confusing error.
+  if (res.error?.code === 'NO_CITY_ASSIGNMENT') redirect('/dashboard');
+
   if (res.error) return <div className="p-6 text-red-400">Failed to load: {res.error.message}</div>;
 
   return (
