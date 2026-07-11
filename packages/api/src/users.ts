@@ -26,8 +26,8 @@ function createServiceClient() {
 
 // Roles a given actor is allowed to create
 const CREATABLE_ROLES: Record<string, PortalRole[]> = {
-  super_admin: ['super_admin', 'city_admin', 'subcity_admin', 'direct_owner', 'tenant'],
-  city_admin: ['subcity_admin', 'direct_owner', 'tenant'],
+  super_admin: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'direct_owner', 'tenant'],
+  city_admin: ['subcity_admin', 'city_finance', 'call_center_agent', 'direct_owner', 'tenant'],
 };
 
 async function ensureCanManageUsers() {
@@ -60,6 +60,10 @@ export interface UserListItem {
     is_active: boolean;
     assigned_city: { name: string };
   } | null;
+  city_finance?: {
+    is_active: boolean;
+    assigned_city: { name: string };
+  } | null;
 }
 
 export async function listUsers(filters?: {
@@ -79,12 +83,20 @@ export async function listUsers(filters?: {
   // Scope city_admin: they can only see subcity_admins in their city
   // (We resolve city from SubCityAdminProfile → city_id)
   let cityFilter: string | undefined;
+  let callCenterAgentIds: string[] = [];
   if (actor.role === 'city_admin') {
     const adminProfile = await (prisma as any).cityAdminProfile.findUnique({
       where: { id: actor.id },
       select: { assigned_city_id: true },
     });
     cityFilter = adminProfile?.assigned_city_id;
+    if (cityFilter) {
+      const assignments = await (prisma as any).callCenterAssignment.findMany({
+        where: { city_id: cityFilter },
+        select: { profile_id: true },
+      });
+      callCenterAgentIds = assignments.map((a: any) => a.profile_id);
+    }
   }
 
   try {
@@ -103,7 +115,9 @@ export async function listUsers(filters?: {
         OR: [
           { subcity_admin: { assigned_sub_city: { city_id: cityFilter } } },
           { local_broker: { primary_sub_city: { city_id: cityFilter } } },
-          { role: { notIn: ['subcity_admin', 'local_broker'] } },
+          { city_finance: { assigned_city_id: cityFilter } },
+          { id: { in: callCenterAgentIds } },
+          { role: { notIn: ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent'] } },
         ],
       }),
     };
@@ -132,6 +146,14 @@ export async function listUsers(filters?: {
             },
           },
           city_admin: {
+            select: {
+              is_active: true,
+              assigned_city: {
+                select: { name: true },
+              },
+            },
+          },
+          city_finance: {
             select: {
               is_active: true,
               assigned_city: {
@@ -251,8 +273,16 @@ export async function createUser(input: CreateUserInput) {
       }
     }
 
-    if (input.role === 'city_admin' && !input.city_id) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'City assignment is required for city_admin.') };
+    const requiresCity = ['city_admin', 'city_finance', 'call_center_agent'].includes(input.role);
+    if (requiresCity && !input.city_id) {
+      return { data: null, error: appError('VALIDATION_ERROR', `City assignment is required for ${input.role}.`) };
+    }
+
+    if (requiresCity && input.city_id && actor.role === 'city_admin') {
+      const adminProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+      if (!adminProfile || input.city_id !== adminProfile.assigned_city_id) {
+        return { data: null, error: appError('FORBIDDEN', 'You can only assign users to your assigned city.') };
+      }
     }
 
     // Duplicate phone check
@@ -310,6 +340,24 @@ export async function createUser(input: CreateUserInput) {
           data: {
             id: authUserId,
             assigned_city_id: input.city_id,
+          },
+        });
+      }
+
+      if (input.role === 'city_finance' && input.city_id) {
+        await (tx as any).cityFinanceProfile.create({
+          data: {
+            id: authUserId,
+            assigned_city_id: input.city_id,
+          },
+        });
+      }
+
+      if (input.role === 'call_center_agent' && input.city_id) {
+        await (tx as any).callCenterAssignment.create({
+          data: {
+            profile_id: authUserId,
+            city_id: input.city_id,
           },
         });
       }

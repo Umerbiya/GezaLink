@@ -28,7 +28,8 @@ export function upsertBrokerListing(id: string | null, values: ListingFormValues
       amenities: values.amenities,
       images: values.images,
       construction_status: values.construction_status,
-      furnishing_status: values.furnishing_status,
+      lat: values.lat ?? null,
+      lng: values.lng ?? null,
     },
   });
 }

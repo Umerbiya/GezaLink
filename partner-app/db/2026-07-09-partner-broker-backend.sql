@@ -13,6 +13,7 @@ drop function if exists public._broker_tier(uuid);
 drop function if exists public._slot_bounds(date, int);
 drop function if exists public._slot_index(timestamptz);
 drop function if exists public.list_sub_cities();
+drop function if exists public.list_cities();
 drop function if exists public.get_broker_context();
 drop function if exists public.submit_broker_application(jsonb);
 drop function if exists public.get_broker_dashboard();
@@ -90,15 +91,29 @@ returns int language sql immutable as $$
 $$;
 
 -- ---------------------------------------------------------------------------
+-- list_cities — for city select in listing/application forms (public).
+-- ---------------------------------------------------------------------------
+create or replace function public.list_cities()
+returns jsonb language sql security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', c.id, 'name', c.name
+  ) order by c.name), '[]'::jsonb)
+  from public.cities c
+  where c.is_active = true;
+$$;
+grant execute on function public.list_cities() to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
 -- list_sub_cities — for application + listing forms (public).
 -- ---------------------------------------------------------------------------
 create or replace function public.list_sub_cities()
 returns jsonb language sql security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object(
-    'id', sc.id, 'name', sc.name, 'city_name', c.name
+    'id', sc.id, 'name', sc.name, 'city_id', sc.city_id, 'city_name', c.name
   ) order by c.name, sc.name), '[]'::jsonb)
   from public.sub_cities sc
-  join public.cities c on c.id = sc.city_id;
+  join public.cities c on c.id = sc.city_id
+  where sc.is_active = true;
 $$;
 grant execute on function public.list_sub_cities() to anon, authenticated;
 
@@ -258,10 +273,22 @@ begin
       select jsonb_build_object(
         'id', l.id, 'title', l.title, 'description', l.description, 'price', l.price,
         'purpose', l.purpose, 'property_type', l.property_type,
-        'status', case when l.status = 'draft' and l.rejection_reason is not null then 'rejected' else l.status end,
+        'status', case when l.status = 'draft' and l.rejection_reason is not null then 'rejected' else l.status::text end,
         'subcity_id', l.sub_city_id, 'subcity_name', sc.name, 'woreda', pm.woreda,
         'bedrooms', pm.bedrooms, 'bathrooms', pm.bathrooms, 'area_sqm', pm.area_sqm,
-        'floor_count', pm.floor_count, 'amenities', '[]'::jsonb,
+        'floor_count', pm.floor_count,
+        'amenities', (
+          select coalesce(jsonb_agg(v), '[]'::jsonb)
+          from (
+            select 'Parking' as v where pm.has_parking
+            union all select 'Generator' where pm.has_generator
+            union all select 'Water Tank' where pm.has_water_tank
+            union all select 'Elevator' where pm.has_elevator
+            union all select 'Security Guard' where pm.has_security_guard
+            union all select 'Balcony / Terrace' where pm.has_balcony_terrace
+            union all select 'Furnished' where pm.is_furnished
+          ) a
+        ),
         'cover_url', (select storage_url from public.listing_media m where m.listing_id = l.id order by is_primary desc, sort_order asc limit 1),
         'images', '[]'::jsonb,
         'active_leads', (select count(*) from public.leads ld where ld.listing_id = l.id and ld.status not in ('archived','converted')),
@@ -292,10 +319,22 @@ begin
   select jsonb_build_object(
     'id', l.id, 'title', l.title, 'description', l.description, 'price', l.price,
     'purpose', l.purpose, 'property_type', l.property_type,
-    'status', case when l.status='draft' and l.rejection_reason is not null then 'rejected' else l.status end,
+    'status', case when l.status='draft' and l.rejection_reason is not null then 'rejected' else l.status::text end,
     'subcity_id', l.sub_city_id, 'subcity_name', sc.name, 'woreda', pm.woreda,
     'bedrooms', pm.bedrooms, 'bathrooms', pm.bathrooms, 'area_sqm', pm.area_sqm,
-    'floor_count', pm.floor_count, 'amenities', '[]'::jsonb,
+    'floor_count', pm.floor_count,
+    'amenities', (
+      select coalesce(jsonb_agg(v), '[]'::jsonb)
+      from (
+        select 'Parking' as v where pm.has_parking
+        union all select 'Generator' where pm.has_generator
+        union all select 'Water Tank' where pm.has_water_tank
+        union all select 'Elevator' where pm.has_elevator
+        union all select 'Security Guard' where pm.has_security_guard
+        union all select 'Balcony / Terrace' where pm.has_balcony_terrace
+        union all select 'Furnished' where pm.is_furnished
+      ) a
+    ),
     'cover_url', (select storage_url from public.listing_media m where m.listing_id=l.id order by is_primary desc, sort_order asc limit 1),
     'images', coalesce((select jsonb_agg(storage_url order by sort_order) from public.listing_media m where m.listing_id=l.id), '[]'::jsonb),
     'active_leads', (select count(*) from public.leads ld where ld.listing_id=l.id and ld.status not in ('archived','converted')),
@@ -330,17 +369,21 @@ begin
 
   if v_id is null then
     insert into public.listings (
-      title, price, is_negotiable, property_type, purpose, sub_city_id, listing_source,
-      owner_id, local_broker_id, status, is_public, activated_at, updated_at, rejection_reason
+      title, description, price, is_negotiable, property_type, purpose, sub_city_id, listing_source,
+      owner_id, local_broker_id, status, is_public, activated_at, updated_at, rejection_reason,
+      lat, lng
     ) values (
-      p_payload->>'title', (p_payload->>'price')::numeric, coalesce((p_payload->>'is_negotiable')::boolean, false), (p_payload->>'property_type')::public."PropertyType",
+      p_payload->>'title', nullif(p_payload->>'description', ''),
+      (p_payload->>'price')::numeric, coalesce((p_payload->>'is_negotiable')::boolean, false), (p_payload->>'property_type')::public."PropertyType",
       (p_payload->>'purpose')::public."ListingPurpose", (p_payload->>'subcity_id')::uuid, v_source::public."ListingSource",
       b, b, v_status::public."ListingStatus", v_public,
-      case when v_public then now() else null end, now(), null
+      case when v_public then now() else null end, now(), null,
+      nullif(p_payload->>'lat', '')::numeric, nullif(p_payload->>'lng', '')::numeric
     ) returning id into v_id;
   else
     update public.listings set
       title = p_payload->>'title',
+      description = nullif(p_payload->>'description', ''),
       price = (p_payload->>'price')::numeric,
       is_negotiable = coalesce((p_payload->>'is_negotiable')::boolean, false),
       property_type = (p_payload->>'property_type')::public."PropertyType",
@@ -348,6 +391,8 @@ begin
       sub_city_id = (p_payload->>'subcity_id')::uuid,
       status = v_status::public."ListingStatus",
       is_public = v_public,
+      lat = nullif(p_payload->>'lat', '')::numeric,
+      lng = nullif(p_payload->>'lng', '')::numeric,
       -- Keep prior rejection_reason so the SubCity review screen can show a
       -- "Resubmission" badge with context; it is cleared on approval.
       activated_at = case when v_public and activated_at is null then now() else activated_at end,
@@ -357,15 +402,32 @@ begin
   end if;
 
   -- property_metadata (1:1 with listing id)
-  insert into public.property_metadata (id, woreda, bedrooms, bathrooms, area_sqm, floor_count, updated_at)
+  insert into public.property_metadata (
+    id, woreda, bedrooms, bathrooms, area_sqm, floor_count,
+    is_furnished, has_parking, has_generator, has_water_tank, has_elevator, has_security_guard, has_balcony_terrace,
+    updated_at
+  )
   values (
     v_id, p_payload->>'woreda',
     coalesce((p_payload->>'bedrooms')::int, 0), coalesce((p_payload->>'bathrooms')::int, 0),
-    nullif(p_payload->>'area_sqm','')::numeric, coalesce((p_payload->>'floor')::int, 0), now()
+    nullif(p_payload->>'area_sqm','')::numeric, coalesce((p_payload->>'floor')::int, 0),
+    (p_payload->'amenities') ? 'Furnished',
+    (p_payload->'amenities') ? 'Parking',
+    (p_payload->'amenities') ? 'Generator',
+    (p_payload->'amenities') ? 'Water Tank',
+    (p_payload->'amenities') ? 'Elevator',
+    (p_payload->'amenities') ? 'Security Guard',
+    (p_payload->'amenities') ? 'Balcony / Terrace',
+    now()
   )
   on conflict (id) do update set
     woreda = excluded.woreda, bedrooms = excluded.bedrooms, bathrooms = excluded.bathrooms,
-    area_sqm = excluded.area_sqm, floor_count = excluded.floor_count, updated_at = now();
+    area_sqm = excluded.area_sqm, floor_count = excluded.floor_count,
+    is_furnished = excluded.is_furnished, has_parking = excluded.has_parking,
+    has_generator = excluded.has_generator, has_water_tank = excluded.has_water_tank,
+    has_elevator = excluded.has_elevator, has_security_guard = excluded.has_security_guard,
+    has_balcony_terrace = excluded.has_balcony_terrace,
+    updated_at = now();
 
   -- Replace media with the submitted ordered set.
   delete from public.listing_media where listing_id = v_id;

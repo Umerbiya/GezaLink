@@ -24,7 +24,7 @@ export default async function UsersPage({ searchParams }: PageProps) {
   if (resolvedParams.role) {
     rolesToFetch = [resolvedParams.role as PortalRole];
   } else {
-    rolesToFetch = ['city_admin', 'subcity_admin'];
+    rolesToFetch = ['city_admin', 'subcity_admin', 'city_finance', 'call_center_agent'];
   }
 
   const { data: users, error, total } = await listUsers({

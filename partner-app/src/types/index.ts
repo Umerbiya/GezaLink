@@ -1,7 +1,6 @@
 export type BrokerTier = 'standard' | 'verified' | 'premium';
 
 export type ConstructionStatus = 'off_plan' | 'under_construction' | 'ready_to_move';
-export type FurnishingStatus = 'unfurnished' | 'semi_furnished' | 'fully_furnished';
 
 export type ApplicationStatus = 'none' | 'pending' | 'approved' | 'rejected';
 
@@ -102,7 +101,8 @@ export interface ListingFormValues {
   amenities: string[];
   images: string[]; // storage object keys / urls
   construction_status: ConstructionStatus;
-  furnishing_status: FurnishingStatus;
+  lat: number | null;
+  lng: number | null;
 }
 
 export type DealBucket = 'pending' | 'active' | 'paid';
@@ -164,9 +164,15 @@ export interface CalendarSlot {
   tenant_phone: string | null;
 }
 
+export interface CityOption {
+  id: string;
+  name: string;
+}
+
 export interface SubCityOption {
   id: string;
   name: string;
+  city_id: string;
   city_name: string | null;
 }
 

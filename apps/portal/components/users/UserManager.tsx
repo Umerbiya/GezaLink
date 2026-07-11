@@ -62,6 +62,8 @@ const ROLE_LABELS: Record<string, string> = {
   super_admin: 'Super Admin',
   city_admin: 'City Admin',
   subcity_admin: 'SubCity Admin',
+  city_finance: 'City Finance',
+  call_center_agent: 'Call Center',
   local_broker: 'Local Broker',
   direct_owner: 'Direct Owner',
   tenant: 'Tenant',
@@ -71,6 +73,8 @@ const ROLE_COLORS: Record<string, string> = {
   super_admin: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
   city_admin: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
   subcity_admin: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
+  city_finance: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+  call_center_agent: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
   local_broker: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
   direct_owner: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
   tenant: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
@@ -102,7 +106,9 @@ function CreateUserModal({
 }) {
   const creatableRoles: PortalRole[] =
     actorRole === 'super_admin'
-      ? ['super_admin', 'city_admin', 'subcity_admin', 'direct_owner', 'tenant']
+      ? ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'direct_owner', 'tenant']
+      : actorRole === 'city_admin'
+      ? ['subcity_admin', 'city_finance', 'call_center_agent', 'direct_owner', 'tenant']
       : ['subcity_admin', 'direct_owner', 'tenant'];
 
   const [form, setForm] = useState<Partial<CreateUserInput>>({ role: creatableRoles[0] });
@@ -123,8 +129,9 @@ function CreateUserModal({
       setError('Sub-city assignment is required for SubCity Admin.');
       return;
     }
-    if (form.role === 'city_admin' && !form.city_id) {
-      setError('City assignment is required for City Admin.');
+    const requiresCity = ['city_admin', 'city_finance', 'call_center_agent'].includes(form.role ?? '');
+    if (requiresCity && !form.city_id) {
+      setError(`City assignment is required for ${ROLE_LABELS[form.role!]}.`);
       return;
     }
     if (!useInvite && !form.temp_password) {
@@ -240,7 +247,7 @@ function CreateUserModal({
                   </Select>
                 </div>
               )}
-              {form.role === 'city_admin' && (
+              {['city_admin', 'city_finance', 'call_center_agent'].includes(form.role ?? '') && (
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-muted-foreground">Assign City</label>
                   <Select
@@ -428,6 +435,8 @@ export function UserManager({
               ? `${user.subcity_admin.assigned_sub_city.city.name} / ${user.subcity_admin.assigned_sub_city.name}`
               : user.city_admin
               ? `${user.city_admin.assigned_city.name}`
+              : user.city_finance
+              ? `${user.city_finance.assigned_city.name}`
               : '—'}
           </span>
         );

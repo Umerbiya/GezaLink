@@ -3,7 +3,7 @@
 import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, usePathname } from 'next/navigation';
-import { Users, MapPin, Map, Building2, User } from 'lucide-react';
+import { Users, MapPin, Map, Building2, User, Headphones, Banknote } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 function UserTabsInner() {
@@ -30,6 +30,18 @@ function UserTabsInner() {
       href: '/dashboard/users/administrative?role=subcity_admin',
       icon: MapPin,
       isActive: currentGroup === 'administrative' && currentRole === 'subcity_admin',
+    },
+    {
+      name: 'City Finance',
+      href: '/dashboard/users/administrative?role=city_finance',
+      icon: Banknote,
+      isActive: currentGroup === 'administrative' && currentRole === 'city_finance',
+    },
+    {
+      name: 'Call Center',
+      href: '/dashboard/users/administrative?role=call_center_agent',
+      icon: Headphones,
+      isActive: currentGroup === 'administrative' && currentRole === 'call_center_agent',
     },
   ];
 

@@ -93,11 +93,7 @@ export const CONSTRUCTION_STATUS_OPTIONS = [
   { value: 'off_plan', label: 'Off Plan' },
 ];
 
-export const FURNISHING_STATUS_OPTIONS = [
-  { value: 'unfurnished', label: 'Unfurnished' },
-  { value: 'semi_furnished', label: 'Semi-Furnished' },
-  { value: 'fully_furnished', label: 'Fully Furnished' },
-];
+
 
 export const AMENITIES = [
   'Parking',

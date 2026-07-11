@@ -1,4 +1,4 @@
-import type { SubCityOption } from '@/types';
+import type { CityOption, SubCityOption } from '@/types';
 import { rpc } from './rpc';
 
 export interface BrokerApplicationValues {
@@ -14,6 +14,10 @@ export interface BrokerApplicationValues {
   profile_photo_url: string;
   business_license_url: string;
   additional_doc_urls: string[];
+}
+
+export function listCities() {
+  return rpc<CityOption[]>('list_cities');
 }
 
 export function listPublicSubCities() {

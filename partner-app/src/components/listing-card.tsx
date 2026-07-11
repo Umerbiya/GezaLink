@@ -47,11 +47,13 @@ export function ListingCard({ listing, onPress }: { listing: BrokerListing; onPr
         <View className="mt-0.5 flex-row items-center gap-2">
           <Badge label={LISTING_STATUS_LABEL[listing.status] ?? listing.status} tone={listingStatusTone(listing.status)} />
           {sub ? (
-            <View className="flex-row items-center gap-1">
+            <View className="flex-1 flex-row items-center gap-1">
               {listing.active_leads > 0 && listing.status === 'active' ? (
                 <Users size={11} color={colors.ink.muted} strokeWidth={2} />
               ) : null}
-              <Caption numberOfLines={1}>{sub}</Caption>
+              <Caption numberOfLines={1} className="flex-1">
+                {sub}
+              </Caption>
             </View>
           ) : null}
         </View>

@@ -78,15 +78,6 @@ enum ConstructionStatus {
   @@schema("public")
 }
 
-// Indicates what is included inside the property
-enum FurnishingStatus {
-  unfurnished
-  semi_furnished // Typically includes major appliances but no soft furniture
-  fully_furnished // Completely turnkey
-
-  @@schema("public")
-}
-
 enum BrokerTier {
   standard
   verified
@@ -721,7 +712,6 @@ model Listing {
   is_public Boolean @default(false)
 
   construction_status ConstructionStatus @default(ready_to_move)
-  furnishing_status   FurnishingStatus   @default(unfurnished)
 
   // Whether the asking price is open to negotiation. Shown as a badge on the card.
   is_negotiable Boolean @default(false)
