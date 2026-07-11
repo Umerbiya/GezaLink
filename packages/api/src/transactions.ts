@@ -10,10 +10,11 @@
 
 import { err, ok, appError } from './errors';
 import { prisma, Prisma } from '@Gezalink/database';
-import { type ListingStatus } from '@Gezalink/database';
+import { type ListingStatus, type ContractType } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
-import { computeCommissionSplit } from './commission';
+import { computeCommissionFromRule } from './commission';
+import { getEffectiveCommissionRule } from './commission-rules';
 import Decimal from 'decimal.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -111,27 +112,52 @@ export async function closeListingDeal(input: {
       }
     }
 
-    // ── Load CommissionSetting — use listing_source frozen at create time ────
+    // ── Resolve + freeze the versioned commission rule (P7) ─────────────────
+    // Replaces the legacy source-based CommissionSetting. The rule effective at
+    // close time is frozen on the transaction so later edits to rules never
+    // retroactively change a closed deal's math.
     const listingSource = listing.listing_source;
-    const commissionSetting = await prisma.commissionSetting.findUnique({
-      where: { listing_source: listingSource },
-    });
+    const closedAt = input.closedAt ?? new Date();
+    const cityId = listing.sub_city.city_id;
 
-    if (!commissionSetting) {
-      return err('NOT_FOUND', `No CommissionSetting found for source: ${listingSource}`);
+    // Contract type drives the rule lookup; derive from the listing purpose when
+    // the closure form didn't specify it.
+    const contractType: ContractType =
+      input.contractType ?? (listing.purpose === 'rent' ? 'rental' : 'sale');
+
+    const { data: rule, error: ruleError } = await getEffectiveCommissionRule(
+      cityId,
+      contractType,
+      listingSource,
+      closedAt,
+    );
+    if (ruleError || !rule) {
+      return {
+        data: null,
+        error: appError('NOT_FOUND', `No effective commission rule for ${contractType} / ${listingSource}`),
+      };
     }
 
-    // Validate sum = 100% BEFORE entering the transaction (abort early).
-    let split: ReturnType<typeof computeCommissionSplit>;
+    // Compute the split from the frozen rule (total% of price → total commission,
+    // then split by fractions summing to 1.0000). Validate BEFORE the tx.
+    let split: ReturnType<typeof computeCommissionFromRule>;
     try {
-      split = computeCommissionSplit(closingPriceDec, commissionSetting);
+      split = computeCommissionFromRule(closingPriceDec, rule);
     } catch {
-      return { data: null, error: appError('COMMISSION_SPLIT_INVALID', 'Commission shares do not sum to 100%') };
+      return {
+        data: null,
+        error: appError('COMMISSION_SPLIT_INVALID', 'Commission split fractions do not sum to 1.0000'),
+      };
     }
+
+    const brokerPctLabel = new Decimal(rule.broker_pct).times(100).toFixed(2);
+    const subcityPctLabel = new Decimal(rule.subcity_pct).times(100).toFixed(2);
+    const cityPctLabel = new Decimal(rule.city_pct).times(100).toFixed(2);
+    const companyPctLabel = new Decimal(rule.company_pct).times(100).toFixed(2);
 
     // ── Resolve payee profile IDs (outside tx — read only) ──────────────────
     const cityAdminProfile = await prisma.cityAdminProfile.findFirst({
-      where: { assigned_city_id: listing.sub_city.city_id },
+      where: { assigned_city_id: cityId },
       select: { id: true },
     });
 
@@ -140,7 +166,6 @@ export async function closeListingDeal(input: {
       select: { id: true, phone_number: true },
     });
 
-    const closedAt = input.closedAt ?? new Date();
     const newStatus: ListingStatus = listing.purpose === 'rent' ? 'rented' : 'sold';
 
     const expiresAt = new Date();
@@ -156,9 +181,12 @@ export async function closeListingDeal(input: {
           closed_at: closedAt,
           executed_by_id: actor.id,
           listing_source: listingSource,   // immutable copy — per spec
+          // Freeze the resolved commission rule + computed total (read-only).
+          commission_rule_id: rule.id,
+          total_commission: split.total_commission.toFixed(2),
           // Field Deal-Closure details (verification_status defaults to
           // pending_financial_verification).
-          ...(input.contractType ? { contract_type: input.contractType } : {}),
+          contract_type: contractType,
           ...(input.buyerName ? { buyer_name: input.buyerName } : {}),
           ...(input.buyerPhone ? { buyer_phone: input.buyerPhone } : {}),
           ...(input.paymentChannel ? { payment_channel: input.paymentChannel } : {}),
@@ -195,7 +223,7 @@ export async function closeListingDeal(input: {
             recipient_id: listing.local_broker_id!,
             amount: split.amounts.broker.toFixed(2),
             entry_type: 'commission_credit',
-            note: `Broker commission (${commissionSetting.broker_share_percentage}% of ETB ${closingPriceDec.toFixed(2)})`,
+            note: `Broker share (${brokerPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
           },
         });
 
@@ -232,7 +260,7 @@ export async function closeListingDeal(input: {
             recipient_id: actor.id,
             amount: split.amounts.subcity_admin.toFixed(2),
             entry_type: 'commission_credit',
-            note: `SubCity Admin commission (${commissionSetting.subcity_admin_share_percentage}% of ETB ${closingPriceDec.toFixed(2)})`,
+            note: `SubCity Admin share (${subcityPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
           },
         });
 
@@ -255,7 +283,7 @@ export async function closeListingDeal(input: {
             recipient_id: cityAdminProfile.id,
             amount: split.amounts.city_admin.toFixed(2),
             entry_type: 'commission_credit',
-            note: `City Admin commission (${commissionSetting.city_admin_share_percentage}% of ETB ${closingPriceDec.toFixed(2)})`,
+            note: `City Admin share (${cityPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
           },
         });
 
@@ -278,7 +306,7 @@ export async function closeListingDeal(input: {
             recipient_id: superAdmin.id,
             amount: split.amounts.company.toFixed(2),
             entry_type: 'commission_credit',
-            note: `Company commission (${commissionSetting.company_share_percentage}% of ETB ${closingPriceDec.toFixed(2)})`,
+            note: `Company share (${companyPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
           },
         });
 
@@ -340,6 +368,8 @@ export async function closeListingDeal(input: {
             listing_source: listingSource,
             new_status: newStatus,
             has_broker: hasBroker,
+            commission_rule_id: rule.id,
+            total_commission: split.total_commission.toFixed(2),
           } as Prisma.InputJsonValue,
           note: `Deal closed by SubCity Admin. Price: ETB ${closingPriceDec.toFixed(2)}`,
         },

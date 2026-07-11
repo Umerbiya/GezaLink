@@ -47,9 +47,9 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [~] Data model `CalendarSlot` exists; week-view UI + slot state machine + no-overlap validation — partly in `subcity-field.ts`; **needs consolidation/verification**
 
 ## P7 — SubCity Admin: Showings + Deal Closure
-- [~] Showing state machine (Start / Showing Code / outcomes) partly built (`subcity-field.ts`, ShowingRequest OTP handshake)
-- [ ] Negotiation management + `OfferLog`
-- [ ] Deal Closure Form on `ListingTransaction` — **must switch commission math to the P2a `getEffectiveCommissionRule` resolver + freeze `commission_rule_id`**
+- [~] Showing state machine (Start / Showing Code / outcomes) partly built (`subcity-field.ts`, ShowingRequest OTP handshake) — completion outcomes finished in P7b
+- [x] Negotiation management + `OfferLog` — `offer_logs` table + `negotiation.ts` (offer/counter/accept/reject → lead status machine) + lead-detail `NegotiationPanel`
+- [x] Deal Closure switched to the P2a `getEffectiveCommissionRule` resolver: `closeListingDeal` now freezes `commission_rule_id` + stores `total_commission`, split via `computeCommissionFromRule` (replaces legacy `CommissionSetting`)
 
 ## P8 — SubCity Admin: Commission History + Listings browse
 - [~] `my-ledger` page exists; verify against §3.7 (aging, escalate)

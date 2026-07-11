@@ -19,6 +19,7 @@ export * from './system-config-core';
 export * from './reports';
 export * from './contact-attempts';
 export * from './availability';
+export * from './negotiation';
 export * from './scheduling';
 export * from './finance';
 export * from './assignment';

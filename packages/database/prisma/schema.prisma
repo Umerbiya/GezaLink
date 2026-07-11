@@ -401,6 +401,7 @@ model Profile {
   calendar_slots         CalendarSlot[]   @relation("SlotOwner")
   blocked_calendar_slots CalendarSlot[]   @relation("SlotBlockedBy")
   invoices_issued        Invoice[]
+  offer_logs             OfferLog[]
 
   @@index([deleted_at])
   @@map("profiles")
@@ -861,6 +862,7 @@ model Listing {
 
   leads            Lead[]
   contact_attempts ContactAttempt[]
+  offer_logs       OfferLog[]
 
   // ==========================================================================
   // TIMESTAMPS
@@ -1085,11 +1087,39 @@ model Lead {
 
   showing_requests ShowingRequest[]
   contact_attempts ContactAttempt[]
+  offer_logs       OfferLog[]
 
   @@index([listing_id, created_at])
   @@index([assigned_subcity_admin_id])
   @@index([prospect_contact]) // Crucial for velocity filter (anti-spam)
   @@map("leads")
+  @@schema("public")
+}
+
+// ============================================================================
+// OFFER LOG (pr.web-portal §3 / pr-broker §8 — Stage 8 negotiation history)
+// ============================================================================
+// Append-only record of each offer / counter-offer / acceptance / rejection
+// during negotiation. Acceptance advances the Lead to `agreement_reached` and
+// unlocks deal closure. Amounts are informational; the frozen commission rule
+// (not the offer amount) drives the commission math at close.
+model OfferLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  lead_id    String   @db.Uuid
+  lead       Lead     @relation(fields: [lead_id], references: [id], onDelete: Cascade, map: "fk_offer_log_lead")
+  listing_id String   @db.Uuid
+  listing    Listing  @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_offer_log_listing")
+  actor_id   String   @db.Uuid
+  actor      Profile  @relation(fields: [actor_id], references: [id], onDelete: Restrict, map: "fk_offer_log_actor")
+
+  // offer | counter_offer | acceptance | rejection
+  offer_type String
+  amount     Decimal? @db.Decimal(14, 2)
+  note       String?  @db.Text
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([lead_id, created_at])
+  @@map("offer_logs")
   @@schema("public")
 }
 
@@ -1338,6 +1368,11 @@ model ListingTransaction {
 
   // System-calculated at close from closing_price + commission rules. Read-only.
   total_commission Decimal? @db.Decimal(15, 2)
+
+  // Versioned commission rule frozen at close time (pr.web-portal §1.4, P7).
+  // Nullable so pre-P7 rows survive; new closes always set it.
+  commission_rule_id String?         @db.Uuid
+  commission_rule    CommissionRule? @relation(fields: [commission_rule_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_commission_rule")
 
   // ==========================================================================
   // FINANCIAL VERIFICATION (Stage 10) — City Finance reviews & verifies.
@@ -1773,6 +1808,8 @@ model CommissionRule {
   // FK to profiles.id (the Super Admin who created this version) — enforced via SQL.
   created_by_id String   @db.Uuid
   created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  listing_transactions ListingTransaction[]
 
   @@index([city_id, contract_type, listing_source, effective_from])
   @@map("commission_rules")
