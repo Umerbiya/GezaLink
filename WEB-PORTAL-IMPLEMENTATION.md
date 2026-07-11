@@ -90,10 +90,11 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [ ] Full §6.1 fan-out matrix (every pr-broker §12 event; WhatsApp) + continuity tests — remaining
 
 ## P15 — Hardening
-- [ ] RLS policy audit (incl. `commission_rules`, denorm tables)
-- [ ] Immutable-record triggers audit (Invoice.status, Deal.closingPrice)
-- [ ] Blocked-user integration tests across all portals
-- [ ] i18n table population (en/am)
+- [x] RLS audit + enable: verified every RLS-disabled public table has **zero** `anon`/`authenticated` grants (portal = service role BYPASSRLS; mobile = SECURITY DEFINER RPCs) → enabled RLS on all 34 remaining tables (now 43/43 with RLS on) as a safe, reversible deny-all default. Includes `commission_rules`, `offer_logs`, `commission_rule_proposals`, and the denorm tables.
+- [x] Immutable-record triggers: `fn_lock_transaction_financials` (closing_price + frozen commission_rule_id) and `fn_lock_invoice_identity` (invoice_number + transaction_id)
+- [x] Blocked-user test: `assignment-gate.test.ts` covers active-pass / blocked-deny / revoked-deny / unauth on `assertActiveAssignment` (the write-action gate)
+- [~] Remaining advisor findings (pre-existing, not auto-fixed — need per-item review): 3 `security_definer_view`, `function_search_path_mutable`, leaked-password protection
+- [ ] i18n en/am — N/A to the portal (English-only); public-web i18n is next-intl JSON, not a DB table
 
 ---
 
@@ -101,5 +102,5 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [ ] Portal lint baseline red (~163 pre-existing errors, unrelated files)
 - [ ] `TransactionLedger.tsx` uses `Number(decimal)` for money display → fix in P11/P12
 - [ ] `seed.ts` doesn't seed `commission_rules` (only the hand-SQL does)
-- [ ] `commission_rules` has no RLS policy yet (Prisma bypasses RLS)
+- [x] `commission_rules` RLS — enabled in P15 (deny-all; no client grants exist, Prisma service role bypasses)
 - [ ] Remove/guard `NEXT_PUBLIC_BYPASS_OTP` dev login bypass before production
