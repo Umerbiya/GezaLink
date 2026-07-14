@@ -35,7 +35,7 @@ function waLink(phone: string) {
   return `https://wa.me/${intl}`;
 }
 
-export function DailyDetail({ date, rows, blocked }: { date: string; rows: Slot[]; blocked: boolean }) {
+export function DailyDetail({ date, rows, blocked, readOnly = false }: { date: string; rows: Slot[]; blocked: boolean; readOnly?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [reschedule, setReschedule] = useState<Slot | null>(null);
@@ -76,7 +76,7 @@ export function DailyDetail({ date, rows, blocked }: { date: string; rows: Slot[
               </span>
             </div>
 
-            {slot.slot_type === 'available' ? (
+            {!readOnly && slot.slot_type === 'available' ? (
               <div className="flex gap-2">
                 <Button variant="outline" className="h-11 flex-1" disabled={pending} onClick={() => act(() => blockScheduleSlot(date, cfg.index, 'personal_time'))}>
                   Block as Personal
@@ -87,7 +87,7 @@ export function DailyDetail({ date, rows, blocked }: { date: string; rows: Slot[
               </div>
             ) : null}
 
-            {(slot.slot_type === 'personal_time' || slot.slot_type === 'company_activity') && slot.id ? (
+            {!readOnly && (slot.slot_type === 'personal_time' || slot.slot_type === 'company_activity') && slot.id ? (
               <Button variant="ghost" className="h-11 w-full" disabled={pending} onClick={() => act(() => unblockScheduleSlot(slot.id))}>
                 Remove Block
               </Button>
@@ -110,14 +110,16 @@ export function DailyDetail({ date, rows, blocked }: { date: string; rows: Slot[
                     </a>
                   </div>
                 ) : null}
-                <div className="flex gap-2">
-                  <Button className="h-11 flex-1" onClick={() => router.push(`/dashboard/subcity/showings/${slot.showing_request_id}`)}>
-                    <PlayCircle className="h-4 w-4" /> Start Showing
-                  </Button>
-                  <Button variant="outline" className="h-11 flex-1" onClick={() => setReschedule(slot)}>
-                    <RefreshCw className="h-4 w-4" /> Reschedule
-                  </Button>
-                </div>
+                {!readOnly ? (
+                  <div className="flex gap-2">
+                    <Button className="h-11 flex-1" onClick={() => router.push(`/dashboard/subcity/showings/${slot.showing_request_id}`)}>
+                      <PlayCircle className="h-4 w-4" /> Start Showing
+                    </Button>
+                    <Button variant="outline" className="h-11 flex-1" onClick={() => setReschedule(slot)}>
+                      <RefreshCw className="h-4 w-4" /> Reschedule
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

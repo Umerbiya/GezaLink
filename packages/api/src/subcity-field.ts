@@ -271,14 +271,115 @@ export async function getFieldReviewListing(id: string) {
 // ============================================================================
 // 3. SCHEDULE — read + block/unblock
 // ============================================================================
+
+/**
+ * A rep a City/Super Admin may oversee (view the calendar of). Same shape whether
+ * the rep is a SubCity Admin or a Premium Broker — both keep their availability in
+ * the shared `calendar_slots` table keyed on their profiles.id, and their showings
+ * on `showing_request.assigned_rep_id`, so a single read (getFieldSchedule) renders
+ * either one.
+ */
+export interface ScheduleRep {
+  id: string; // profiles.id — the calendar owner_id
+  name: string;
+  role: 'subcity_admin' | 'premium_broker';
+  subcity_name: string | null;
+  blocked: boolean;
+}
+
+/**
+ * The reps a City Admin (their city) or Super Admin (all) can pick from to view a
+ * schedule. SubCity Admins have no oversight → empty list (their own calendar only).
+ */
+export async function getScheduleReps() {
+  try {
+    const { actor, error } = await requirePortalActor();
+    if (!actor) return { data: null, error };
+    if (!['city_admin', 'super_admin'].includes(actor.role)) return { data: [] as ScheduleRep[], error: null };
+
+    // City Admins are scoped to their assigned city; Super Admin sees everyone.
+    let cityId: string | null = null;
+    if (actor.role === 'city_admin') {
+      const cp = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
+      if (!cp) return { data: [], error: null };
+      cityId = cp.assigned_city_id;
+    }
+
+    const [subcityAdmins, brokers] = await Promise.all([
+      prisma.subCityAdminProfile.findMany({
+        where: { is_active: true, ...(cityId ? { assigned_sub_city: { city_id: cityId } } : {}) },
+        select: {
+          id: true,
+          blocked_from_showings: true,
+          assigned_sub_city: { select: { name: true } },
+          profile: { select: { full_name: true } },
+        },
+        orderBy: { assigned_sub_city: { name: 'asc' } },
+      }),
+      prisma.localBrokerProfile.findMany({
+        where: { tier: 'premium', is_active: true, ...(cityId ? { primary_sub_city: { city_id: cityId } } : {}) },
+        select: {
+          id: true,
+          assignment_status: true,
+          primary_sub_city: { select: { name: true } },
+          profile: { select: { full_name: true } },
+        },
+        orderBy: { profile: { full_name: 'asc' } },
+      }),
+    ]);
+
+    const reps: ScheduleRep[] = [
+      ...subcityAdmins.map((a) => ({
+        id: a.id,
+        name: a.profile.full_name,
+        role: 'subcity_admin' as const,
+        subcity_name: a.assigned_sub_city.name,
+        blocked: a.blocked_from_showings,
+      })),
+      ...brokers.map((b) => ({
+        id: b.id,
+        name: b.profile.full_name,
+        role: 'premium_broker' as const,
+        subcity_name: b.primary_sub_city.name,
+        blocked: b.assignment_status !== 'active',
+      })),
+    ];
+
+    return { data: reps, error: null };
+  } catch (e) {
+    console.error('[getScheduleReps]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+/**
+ * May `actor` view `targetId`'s calendar? Self is always allowed; oversight of
+ * another rep requires super_admin, or a city_admin whose city contains that rep
+ * (SubCity Admin or Premium Broker). Prevents a City Admin peeking outside their city.
+ */
+async function canOversee(actor: { id: string; role: string }, targetId: string): Promise<boolean> {
+  if (targetId === actor.id) return true;
+  if (actor.role === 'super_admin') return true;
+  if (actor.role !== 'city_admin') return false;
+
+  const cp = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
+  if (!cp) return false;
+
+  const [asSubcity, asBroker] = await Promise.all([
+    prisma.subCityAdminProfile.count({ where: { id: targetId, assigned_sub_city: { city_id: cp.assigned_city_id } } }),
+    prisma.localBrokerProfile.count({ where: { id: targetId, primary_sub_city: { city_id: cp.assigned_city_id } } }),
+  ]);
+  return asSubcity > 0 || asBroker > 0;
+}
+
 export async function getFieldSchedule(fromDate: string, toDate: string, userId?: string) {
   try {
     const { actor, error } = await requirePortalActor();
     if (!actor) return { data: null, error };
 
-    // Non-self access requires an oversight role.
+    // Non-self access requires an oversight role AND the target being in scope.
     const targetId = userId ?? actor.id;
-    if (targetId !== actor.id && !['city_admin', 'super_admin'].includes(actor.role)) {
+    if (!(await canOversee(actor, targetId))) {
       return { data: null, error: appError('FORBIDDEN', 'Not authorized') };
     }
 

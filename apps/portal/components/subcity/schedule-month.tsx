@@ -12,19 +12,32 @@ interface Slot {
   slot_type: string;
 }
 
+interface Rep {
+  id: string;
+  name: string;
+  role: 'subcity_admin' | 'premium_broker';
+  subcity_name: string | null;
+  blocked: boolean;
+}
+
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const ROLE_LABEL: Record<Rep['role'], string> = { subcity_admin: 'SubCity Admin', premium_broker: 'Premium Broker' };
 
 export function ScheduleMonth({
   year,
   month,
   slots,
   blocked,
+  reps = [],
+  selectedRepId = null,
 }: {
   year: number;
   month: number; // 0-indexed
   slots: Slot[];
   blocked: boolean;
+  reps?: Rep[];
+  selectedRepId?: string | null;
 }) {
   const router = useRouter();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -36,15 +49,44 @@ export function ScheduleMonth({
   }
 
   const pad = (n: number) => String(n).padStart(2, '0');
+  const userQuery = selectedRepId ? `&user=${selectedRepId}` : '';
   const go = (delta: number) => {
     const d = new Date(year, month + delta, 1);
-    router.push(`/dashboard/subcity/schedule?month=${d.getFullYear()}-${pad(d.getMonth() + 1)}`);
+    router.push(`/dashboard/subcity/schedule?month=${d.getFullYear()}-${pad(d.getMonth() + 1)}${userQuery}`);
+  };
+  const pickRep = (id: string) => {
+    const monthQ = `month=${year}-${pad(month + 1)}`;
+    router.push(id ? `/dashboard/subcity/schedule?${monthQ}&user=${id}` : `/dashboard/subcity/schedule?${monthQ}`);
   };
 
   const cells: (number | null)[] = [...Array(firstOffset).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
 
   return (
     <div className="space-y-3">
+      {reps.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="rep-select" className="text-xs font-medium text-muted-foreground">
+            Whose schedule
+          </label>
+          <select
+            id="rep-select"
+            value={selectedRepId ?? ''}
+            onChange={(e) => pickRep(e.target.value)}
+            className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground"
+          >
+            <option value="">My schedule</option>
+            {reps.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} — {ROLE_LABEL[r.role]}{r.subcity_name ? ` · ${r.subcity_name}` : ''}{r.blocked ? ' (blocked)' : ''}
+              </option>
+            ))}
+          </select>
+          {selectedRepId ? (
+            <p className="text-xs text-muted-foreground">Read-only view. You can only edit your own schedule.</p>
+          ) : null}
+        </div>
+      ) : null}
+
       {blocked ? (
         <div className="flex gap-2 rounded-lg bg-amber-500/10 p-3 text-amber-600">
           <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -82,7 +124,7 @@ export function ScheduleMonth({
           return (
             <button
               key={key}
-              onClick={() => router.push(`/dashboard/subcity/schedule/${key}`)}
+              onClick={() => router.push(`/dashboard/subcity/schedule/${key}${selectedRepId ? `?user=${selectedRepId}` : ''}`)}
               className="flex min-h-[52px] flex-col items-center gap-1 rounded-lg border border-border bg-card py-1.5 hover:bg-muted"
             >
               <span className="text-sm font-medium text-foreground">{day}</span>
