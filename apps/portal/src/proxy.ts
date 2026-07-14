@@ -188,7 +188,7 @@ async function fetchUserAccess(userId: string): Promise<PortalAccess | null> {
 // Middleware
 // ---------------------------------------------------------------------------
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // ── Auth pages ────────────────────────────────────────────────────────────
