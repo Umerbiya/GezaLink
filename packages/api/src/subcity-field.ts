@@ -372,6 +372,193 @@ async function canOversee(actor: { id: string; role: string }, targetId: string)
   return asSubcity > 0 || asBroker > 0;
 }
 
+// ============================================================================
+// SCHEDULE REPORT (City Admin / Super Admin oversight)
+// Per-rep utilization (booked / available / blocked slot counts) over a date
+// range, plus the flat list of showings in that window. City Admins are scoped
+// to their city (their own row is included so they can see their own load);
+// Super Admin sees every city.
+// ============================================================================
+export interface ScheduleReportRep {
+  id: string;
+  name: string;
+  role: 'subcity_admin' | 'premium_broker' | 'city_admin';
+  subcity_name: string | null;
+  blocked: boolean;
+  booked: number;
+  blocked_slots: number;
+  available: number;
+  total: number;
+}
+export interface ScheduleReportShowing {
+  id: string;
+  scheduled_at: string | null;
+  listing_title: string;
+  rep_name: string | null;
+  rep_role: string | null;
+  tenant_name: string | null;
+  subcity_name: string | null;
+  status: string;
+  outcome: string | null;
+}
+export interface ScheduleReport {
+  from: string;
+  to: string;
+  reps: ScheduleReportRep[];
+  showings: ScheduleReportShowing[];
+}
+
+export async function getScheduleReport(fromDate: string, toDate: string) {
+  try {
+    const { actor, error } = await requirePortalActor();
+    if (!actor) return { data: null, error };
+    if (!['city_admin', 'super_admin'].includes(actor.role)) {
+      return { data: null, error: appError('FORBIDDEN', 'Only City Admins can view the schedule report') };
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Invalid date range') };
+    }
+
+    // City scope.
+    let cityId: string | null = null;
+    if (actor.role === 'city_admin') {
+      const cp = await prisma.cityAdminProfile.findUnique({
+        where: { id: actor.id },
+        select: { assigned_city_id: true },
+      });
+      if (!cp) return { data: null, error: appError('FORBIDDEN', 'No city assignment') };
+      cityId = cp.assigned_city_id;
+    }
+
+    const from = new Date(`${fromDate}T00:00:00Z`);
+    const to = new Date(`${toDate}T23:59:59Z`);
+    const days = Math.max(1, Math.round((new Date(`${toDate}T00:00:00Z`).getTime() - new Date(`${fromDate}T00:00:00Z`).getTime()) / 86_400_000) + 1);
+    const SLOTS_PER_DAY = 4;
+
+    // Reps in scope: SubCity Admins + Premium Brokers (+ the acting City Admin).
+    const [subcityAdmins, brokers] = await Promise.all([
+      prisma.subCityAdminProfile.findMany({
+        where: { is_active: true, ...(cityId ? { assigned_sub_city: { city_id: cityId } } : {}) },
+        select: {
+          id: true,
+          blocked_from_showings: true,
+          assigned_sub_city: { select: { name: true } },
+          profile: { select: { full_name: true } },
+        },
+        orderBy: { assigned_sub_city: { name: 'asc' } },
+      }),
+      prisma.localBrokerProfile.findMany({
+        where: { tier: 'premium', is_active: true, ...(cityId ? { primary_sub_city: { city_id: cityId } } : {}) },
+        select: {
+          id: true,
+          assignment_status: true,
+          primary_sub_city: { select: { name: true } },
+          profile: { select: { full_name: true } },
+        },
+        orderBy: { profile: { full_name: 'asc' } },
+      }),
+    ]);
+
+    const baseReps: Omit<ScheduleReportRep, 'booked' | 'blocked_slots' | 'available' | 'total'>[] = [
+      ...subcityAdmins.map((a) => ({
+        id: a.id,
+        name: a.profile.full_name,
+        role: 'subcity_admin' as const,
+        subcity_name: a.assigned_sub_city.name,
+        blocked: a.blocked_from_showings,
+      })),
+      ...brokers.map((b) => ({
+        id: b.id,
+        name: b.profile.full_name,
+        role: 'premium_broker' as const,
+        subcity_name: b.primary_sub_city.name,
+        blocked: b.assignment_status !== 'active',
+      })),
+    ];
+
+    // Include the acting City Admin's own calendar row (they are a cascade fallback).
+    if (actor.role === 'city_admin') {
+      const cityAdmin = await prisma.cityAdminProfile.findUnique({
+        where: { id: actor.id },
+        select: { assignment_status: true, profile: { select: { full_name: true } } },
+      });
+      baseReps.unshift({
+        id: actor.id,
+        name: `${cityAdmin?.profile.full_name ?? actor.full_name} (You)`,
+        role: 'city_admin',
+        subcity_name: null,
+        blocked: cityAdmin ? cityAdmin.assignment_status !== 'active' : false,
+      });
+    }
+
+    const repIds = baseReps.map((r) => r.id);
+
+    // Slot utilization: tally calendar_slots per owner over the window.
+    const slotRows = repIds.length
+      ? await prisma.calendarSlot.findMany({
+          where: { owner_id: { in: repIds }, start_at: { gte: from, lte: to } },
+          select: { owner_id: true, slot_type: true },
+        })
+      : [];
+    const tally = new Map<string, { booked: number; blocked_slots: number }>();
+    for (const s of slotRows) {
+      const t = tally.get(s.owner_id) ?? { booked: 0, blocked_slots: 0 };
+      if (s.slot_type === 'showing_scheduled') t.booked += 1;
+      else if (s.slot_type === 'personal_time' || s.slot_type === 'company_activity') t.blocked_slots += 1;
+      tally.set(s.owner_id, t);
+    }
+
+    const total = days * SLOTS_PER_DAY;
+    const reps: ScheduleReportRep[] = baseReps.map((r) => {
+      const t = tally.get(r.id) ?? { booked: 0, blocked_slots: 0 };
+      return {
+        ...r,
+        booked: t.booked,
+        blocked_slots: t.blocked_slots,
+        available: Math.max(0, total - t.booked - t.blocked_slots),
+        total,
+      };
+    });
+
+    // Showings in the window (scoped to city).
+    const rawShowings = await prisma.showingRequest.findMany({
+      where: {
+        scheduled_at: { gte: from, lte: to },
+        ...(cityId ? { city_id: cityId } : {}),
+      },
+      select: {
+        id: true,
+        scheduled_at: true,
+        status: true,
+        outcome: true,
+        listing: { select: { title: true, sub_city: { select: { name: true } } } },
+        assigned_rep: { select: { full_name: true, role: true } },
+        client: { select: { full_name: true } },
+        lead: { select: { prospect_name: true } },
+      },
+      orderBy: { scheduled_at: 'asc' },
+      take: 500,
+    });
+
+    const showings: ScheduleReportShowing[] = rawShowings.map((s) => ({
+      id: s.id,
+      scheduled_at: s.scheduled_at ? s.scheduled_at.toISOString() : null,
+      listing_title: s.listing.title,
+      rep_name: s.assigned_rep?.full_name ?? null,
+      rep_role: s.assigned_rep?.role ?? null,
+      tenant_name: s.lead?.prospect_name ?? s.client.full_name ?? null,
+      subcity_name: s.listing.sub_city?.name ?? null,
+      status: s.status,
+      outcome: s.outcome,
+    }));
+
+    return { data: { from: fromDate, to: toDate, reps, showings } as ScheduleReport, error: null };
+  } catch (e) {
+    console.error('[getScheduleReport]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
 export async function getFieldSchedule(fromDate: string, toDate: string, userId?: string) {
   try {
     const { actor, error } = await requirePortalActor();
@@ -492,7 +679,7 @@ export async function blockScheduleSlot(date: string, slotIndex: number, type: '
       });
     });
 
-    revalidatePath('/dashboard/subcity/schedule');
+    revalidatePath('/dashboard/schedule');
     return { data: { success: true }, error: null };
   } catch (e) {
     console.error('[blockScheduleSlot]', e);
@@ -513,7 +700,7 @@ export async function unblockScheduleSlot(slotId: string) {
     if (!slot) return { data: null, error: appError('NOT_FOUND', 'Block not found') };
 
     await prisma.calendarSlot.delete({ where: { id: slotId } });
-    revalidatePath('/dashboard/subcity/schedule');
+    revalidatePath('/dashboard/schedule');
     return { data: { success: true }, error: null };
   } catch (e) {
     console.error('[unblockScheduleSlot]', e);
@@ -524,6 +711,23 @@ export async function unblockScheduleSlot(slotId: string) {
 // ============================================================================
 // 4. SHOWING EXECUTION — start → verify → complete (field flow)
 // ============================================================================
+
+// Soft-geofence radius for Start Showing (Stage 7 §7.1). A start whose GPS is
+// missing or farther than this from the listing is allowed but flagged.
+const GEOFENCE_RADIUS_M = 300;
+
+/** Great-circle distance in metres between two lat/lng points (haversine). */
+function distanceMeters(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const R = 6_371_000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(bLat - aLat);
+  const dLng = toRad(bLng - aLng);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
 async function loadOwnedShowing(showingId: string, actorId: string, role: string) {
   const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
   if (!showing) return { showing: null, denied: false };
@@ -551,6 +755,19 @@ export async function startFieldShowing(showingId: string, lat: number | null, l
       return { data: { started_at: showing.started_at?.toISOString() ?? null, located: showing.start_lat !== null }, error: null };
     }
 
+    // Soft geofence (§7.1): compare the start GPS to the listing location. A
+    // missing fix or one beyond the radius is allowed but flagged for review.
+    const listing = await prisma.listing.findUnique({
+      where: { id: showing.listing_id },
+      select: { lat: true, lng: true },
+    });
+    let distance: number | null = null;
+    let suspiciousLocation = true;
+    if (lat !== null && lng !== null && listing?.lat != null && listing?.lng != null) {
+      distance = Math.round(distanceMeters(lat, lng, Number(listing.lat), Number(listing.lng)));
+      suspiciousLocation = distance > GEOFENCE_RADIUS_M;
+    }
+
     const startedAt = new Date();
     await prisma.$transaction(async (tx) => {
       await tx.showingRequest.update({
@@ -560,6 +777,7 @@ export async function startFieldShowing(showingId: string, lat: number | null, l
           started_at: startedAt,
           start_lat: lat ?? undefined,
           start_lng: lng ?? undefined,
+          is_suspicious_location: suspiciousLocation,
         },
       });
       await tx.auditLog.create({
@@ -569,14 +787,24 @@ export async function startFieldShowing(showingId: string, lat: number | null, l
           entity_id: showingId,
           actor_id: actor.id,
           old_value: { status: showing.status } as object,
-          new_value: { status: 'in_progress', started_at: startedAt, lat, lng } as object,
+          new_value: {
+            status: 'in_progress',
+            started_at: startedAt,
+            lat,
+            lng,
+            distance_m: distance,
+            location_verified: !suspiciousLocation,
+          } as object,
         },
       });
     });
 
-    revalidatePath('/dashboard/subcity/schedule');
-    revalidatePath(`/dashboard/subcity/showings/${showingId}`);
-    return { data: { started_at: startedAt.toISOString(), located: lat !== null }, error: null };
+    revalidatePath('/dashboard/schedule');
+    revalidatePath(`/dashboard/schedule/showings/${showingId}`);
+    return {
+      data: { started_at: startedAt.toISOString(), located: lat !== null, location_verified: !suspiciousLocation },
+      error: null,
+    };
   } catch (e) {
     console.error('[startFieldShowing]', e);
     return err('INTERNAL', 'An unexpected error occurred');
@@ -631,7 +859,7 @@ export async function verifyFieldShowingCode(showingId: string, code: string) {
       });
     });
 
-    revalidatePath(`/dashboard/subcity/showings/${showingId}`);
+    revalidatePath(`/dashboard/schedule/showings/${showingId}`);
     return { data: { verified: true }, error: null };
   } catch (e) {
     console.error('[verifyFieldShowingCode]', e);
@@ -661,6 +889,10 @@ export async function completeFieldShowing(showingId: string, outcome: string, n
     }
     if (outcome !== 'tenant_did_not_attend' && !showing.code_verified_at) {
       return { data: null, error: appError('VALIDATION_ERROR', 'Verify the showing code before completing') };
+    }
+    // A no-show must record why the tenant is marked absent (§7.3).
+    if (outcome === 'tenant_did_not_attend' && !(note ?? '').trim()) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'A reason is required to mark a no-show') };
     }
 
     const finalStatus = outcome === 'owner_cancelled' ? 'cancelled' : 'completed';
@@ -725,8 +957,8 @@ export async function completeFieldShowing(showingId: string, outcome: string, n
       );
     }
 
-    revalidatePath('/dashboard/subcity/schedule');
-    revalidatePath(`/dashboard/subcity/showings/${showingId}`);
+    revalidatePath('/dashboard/schedule');
+    revalidatePath(`/dashboard/schedule/showings/${showingId}`);
     return { data: { success: true, outcome }, error: null };
   } catch (e) {
     console.error('[completeFieldShowing]', e);
@@ -756,6 +988,7 @@ export async function getFieldShowing(showingId: string) {
         outcome: s.outcome,
         started_at: s.started_at?.toISOString() ?? null,
         code_verified: s.code_verified_at !== null,
+        suspicious_location: s.is_suspicious_location,
         scheduled_at: s.scheduled_at?.toISOString() ?? null,
         property_title: s.listing.title,
         listing_id: s.listing.id,
@@ -844,7 +1077,7 @@ export async function rescheduleFieldShowing(showingId: string, date: string, sl
       });
     }
 
-    revalidatePath('/dashboard/subcity/schedule');
+    revalidatePath('/dashboard/schedule');
     return { data: { success: true }, error: null };
   } catch (e) {
     console.error('[rescheduleFieldShowing]', e);

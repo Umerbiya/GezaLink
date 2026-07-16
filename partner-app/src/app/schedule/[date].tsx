@@ -1,13 +1,25 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { CheckCircle2, MessageCircle, Phone, PlayCircle, RefreshCw } from 'lucide-react-native';
+import {
+  Briefcase,
+  CalendarOff,
+  CheckCircle2,
+  Coffee,
+  Lock,
+  MessageCircle,
+  Phone,
+  PlayCircle,
+  Plus,
+  RefreshCw,
+} from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Header } from '@/components/ui/header';
 import { Screen } from '@/components/ui/screen';
 import { LoadingScreen } from '@/components/ui/states';
+import { cn } from '@/lib/cn';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
 import { OUTCOME_LABEL, SLOT_LABEL } from '@/lib/labels';
@@ -18,7 +30,9 @@ import { blockSlot, listSlots, rescheduleShowing, unblockSlot } from '@/services
 import type { CalendarSlot, SlotType } from '@/types';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 function dotColor(colors: ReturnType<typeof useThemeColors>, type: SlotType): string {
   return {
@@ -30,6 +44,23 @@ function dotColor(colors: ReturnType<typeof useThemeColors>, type: SlotType): st
   }[type];
 }
 
+function startOfDay(d: Date): number {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+/** Diff in whole days from today (negative = past). */
+function dayDiff(date: string): number {
+  const target = startOfDay(new Date(`${date}T00:00:00`));
+  return Math.round((target - startOfDay(new Date())) / 86_400_000);
+}
+
+function relativeLabel(diff: number): string {
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  if (diff === -1) return 'Yesterday';
+  return diff > 0 ? `In ${diff} days` : `${Math.abs(diff)} days ago`;
+}
+
 export default function DailyDetail() {
   const { date } = useLocalSearchParams<{ date: string }>();
   const router = useRouter();
@@ -38,6 +69,24 @@ export default function DailyDetail() {
   const [rows, setRows] = useState<CalendarSlot[]>([]);
   const [loading, setLoading] = useState(true);
   const [reschedule, setReschedule] = useState<CalendarSlot | null>(null);
+
+  const diff = useMemo(() => dayDiff(date), [date]);
+  const readOnly = diff < 0; // past days are view-only
+  const isToday = diff === 0;
+
+  // On today, a slot whose window has already elapsed is locked too — you can't
+  // block/unblock/reschedule a time that is over (the slot currently in progress
+  // and later slots stay editable).
+  const slotEndPassed = useCallback(
+    (endHHmm: string): boolean => {
+      if (!isToday) return false;
+      const [h, m] = endHHmm.split(':').map(Number);
+      const end = new Date();
+      end.setHours(h, m, 0, 0);
+      return Date.now() >= end.getTime();
+    },
+    [isToday],
+  );
 
   const load = useCallback(async () => {
     const res = await listSlots(date, date);
@@ -63,7 +112,7 @@ export default function DailyDetail() {
   }, [rows]);
 
   const d = new Date(`${date}T00:00:00`);
-  const title = `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  const title = `${WEEKDAYS_SHORT[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
 
   const doBlock = async (idx: number, type: 'personal_time' | 'company_activity') => {
     const res = await blockSlot(date, idx, type);
@@ -71,9 +120,18 @@ export default function DailyDetail() {
     else void load();
   };
   const doUnblock = async (slotId: string) => {
-    const res = await unblockSlot(slotId);
-    if (res.error) Alert.alert('Could not remove block', res.error);
-    else void load();
+    Alert.alert('Remove block?', 'This slot becomes available for new showing assignments.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          const res = await unblockSlot(slotId);
+          if (res.error) Alert.alert('Could not remove block', res.error);
+          else void load();
+        },
+      },
+    ]);
   };
 
   if (loading) return <LoadingScreen />;
@@ -81,75 +139,61 @@ export default function DailyDetail() {
   return (
     <Screen edges="none">
       <Header title={title} />
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 32 }}>
-        {broker?.is_blocked ? (
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
+        {/* Date hero */}
+        <View
+          className={cn(
+            'flex-row items-center justify-between rounded-card border p-4',
+            diff === 0 ? 'border-2 border-brand-primary bg-brand-tint' : 'border-card-border bg-card-bg',
+          )}
+        >
+          <View>
+            <Caption className="font-semibold uppercase tracking-wider">{relativeLabel(diff)}</Caption>
+            <Heading level="h2" className="mt-0.5">
+              {WEEKDAYS[d.getDay()]}
+            </Heading>
+            <Body muted className="mt-0.5">
+              {MONTHS_LONG[d.getMonth()]} {d.getDate()}, {d.getFullYear()}
+            </Body>
+          </View>
+          {readOnly ? (
+            <View className="flex-row items-center gap-1.5 self-start rounded-pill bg-card-border/60 px-3 py-1.5">
+              <Lock size={13} color={colors.ink.secondary} strokeWidth={2} />
+              <Caption className="font-semibold text-ink-secondary">View only</Caption>
+            </View>
+          ) : null}
+        </View>
+
+        {readOnly ? (
+          <View className="flex-row items-center gap-2 rounded-field bg-neutral-bg px-3.5 py-3">
+            <CalendarOff size={16} color={colors.ink.muted} strokeWidth={2} />
+            <Caption className="flex-1 leading-5">
+              This day has passed. You can review what happened, but slots can no longer be changed.
+            </Caption>
+          </View>
+        ) : broker?.is_blocked ? (
           <Card className="bg-warning-bg">
-            <Caption className="text-warning">
+            <Caption className="leading-5 text-warning">
               City Admin has paused new showing assignments. Existing showings below are unaffected.
             </Caption>
           </Card>
         ) : null}
 
         {slots.map(({ cfg, slot }) => (
-          <Card key={cfg.index} className="gap-3">
-            <View className="flex-row items-center justify-between">
-              <Heading level="h3">
-                {cfg.start} – {cfg.end}
-              </Heading>
-              <View className="flex-row items-center gap-1.5">
-                <View style={{ backgroundColor: dotColor(colors, slot.slot_type) }} className="h-2.5 w-2.5 rounded-full" />
-                <Caption className="font-semibold">
-                  {slot.slot_type === 'completed' && slot.showing_outcome
-                    ? OUTCOME_LABEL[slot.showing_outcome] ?? SLOT_LABEL.completed
-                    : SLOT_LABEL[slot.slot_type]}
-                </Caption>
-              </View>
-            </View>
-
-            {slot.slot_type === 'available' ? (
-              <View className="flex-row gap-3">
-                <Button label="Block as Personal" variant="secondary" size="sm" className="flex-1" onPress={() => doBlock(cfg.index, 'personal_time')} />
-                <Button label="Block as Company" variant="secondary" size="sm" className="flex-1" onPress={() => doBlock(cfg.index, 'company_activity')} />
-              </View>
-            ) : null}
-
-            {(slot.slot_type === 'personal_time' || slot.slot_type === 'company_activity') && slot.id ? (
-              <Button label="Remove Block" variant="ghost" size="sm" onPress={() => doUnblock(slot.id!)} />
-            ) : null}
-
-            {slot.slot_type === 'showing_scheduled' ? (
-              <View className="gap-3 rounded-field bg-neutral-bg p-3">
-                <View className="gap-0.5">
-                  <Row label="Property" value={slot.property_title ?? '—'} />
-                  {slot.lead_ref ? <Row label="Lead Ref" value={slot.lead_ref} /> : null}
-                  <Row label="Tenant" value={slot.tenant_name ?? '—'} />
-                </View>
-                {slot.tenant_phone ? (
-                  <View className="flex-row gap-3">
-                    <Button label="Call" variant="secondary" size="sm" className="flex-1" leftIcon={<Phone size={16} color={colors.brand.dark} strokeWidth={2} />} onPress={() => Linking.openURL(`tel:${slot.tenant_phone}`)} />
-                    <Button label="WhatsApp" variant="secondary" size="sm" className="flex-1" leftIcon={<MessageCircle size={16} color={colors.brand.dark} strokeWidth={2} />} onPress={() => { const u = whatsappUrl(slot.tenant_phone); if (u) void Linking.openURL(u); }} />
-                  </View>
-                ) : null}
-                <View className="flex-row gap-3">
-                  <Button
-                    label="Start Showing"
-                    size="sm"
-                    className="flex-1"
-                    leftIcon={<PlayCircle size={16} color={colors.white} strokeWidth={2} />}
-                    onPress={() => slot.showing_request_id && router.push({ pathname: '/showing/[id]', params: { id: slot.showing_request_id } })}
-                  />
-                  <Button label="Reschedule" variant="secondary" size="sm" className="flex-1" leftIcon={<RefreshCw size={16} color={colors.brand.dark} strokeWidth={2} />} onPress={() => setReschedule(slot)} />
-                </View>
-              </View>
-            ) : null}
-
-            {slot.slot_type === 'completed' ? (
-              <View className="flex-row items-center gap-1.5">
-                <CheckCircle2 size={15} color={colors.slot.done} strokeWidth={2} />
-                <Caption>{slot.property_title ?? 'Showing conducted'}</Caption>
-              </View>
-            ) : null}
-          </Card>
+          <SlotCard
+            key={cfg.index}
+            cfg={cfg}
+            slot={slot}
+            readOnly={readOnly}
+            slotPassed={slotEndPassed(cfg.end)}
+            colors={colors}
+            onBlock={(type) => doBlock(cfg.index, type)}
+            onUnblock={() => slot.id && doUnblock(slot.id)}
+            onStart={() =>
+              slot.showing_request_id && router.push({ pathname: '/showing/[id]', params: { id: slot.showing_request_id } })
+            }
+            onReschedule={() => setReschedule(slot)}
+          />
         ))}
       </ScrollView>
 
@@ -165,11 +209,161 @@ export default function DailyDetail() {
   );
 }
 
+function SlotCard({
+  cfg,
+  slot,
+  readOnly,
+  slotPassed,
+  colors,
+  onBlock,
+  onUnblock,
+  onStart,
+  onReschedule,
+}: {
+  cfg: { index: number; start: string; end: string };
+  slot: CalendarSlot;
+  readOnly: boolean;
+  slotPassed: boolean;
+  colors: ReturnType<typeof useThemeColors>;
+  onBlock: (type: 'personal_time' | 'company_activity') => void;
+  onUnblock: () => void;
+  onStart: () => void;
+  onReschedule: () => void;
+}) {
+  // A slot is locked when the whole day is read-only (past) OR its window has
+  // already elapsed today. Completed showings are never re-editable regardless.
+  const ro = readOnly || slotPassed;
+  const color = dotColor(colors, slot.slot_type);
+  const statusLabel =
+    slot.slot_type === 'completed' && slot.showing_outcome
+      ? OUTCOME_LABEL[slot.showing_outcome] ?? SLOT_LABEL.completed
+      : SLOT_LABEL[slot.slot_type];
+
+  return (
+    <Card className={cn('gap-3 p-4', slotPassed && slot.slot_type !== 'completed' && 'opacity-60')}>
+      {/* Header: accent bar + time + status chip */}
+      <View className="flex-row items-center justify-between">
+        <View className="flex-row items-center gap-2.5">
+          <View style={{ backgroundColor: color }} className="h-9 w-1 rounded-full" />
+          <View>
+            <Heading level="h3">
+              {cfg.start} – {cfg.end}
+            </Heading>
+            <Caption>{slotPassed ? `Slot ${cfg.index} · Ended` : `Slot ${cfg.index}`}</Caption>
+          </View>
+        </View>
+        <View style={{ backgroundColor: `${color}22` }} className="flex-row items-center gap-1.5 rounded-pill px-3 py-1.5">
+          <View style={{ backgroundColor: color }} className="h-2 w-2 rounded-full" />
+          <Text style={{ color }} className="text-[12px] font-bold">
+            {statusLabel}
+          </Text>
+        </View>
+      </View>
+
+      {/* Available */}
+      {slot.slot_type === 'available' ? (
+        ro ? (
+          <Caption className="text-ink-muted">
+            {slotPassed ? 'This time has passed — nothing scheduled.' : 'No activity was scheduled.'}
+          </Caption>
+        ) : (
+          <View className="flex-row gap-3">
+            <Button
+              label="Personal"
+              variant="secondary"
+              size="sm"
+              className="flex-1"
+              leftIcon={<Coffee size={15} color={colors.brand.dark} strokeWidth={2} />}
+              onPress={() => onBlock('personal_time')}
+            />
+            <Button
+              label="Company"
+              variant="secondary"
+              size="sm"
+              className="flex-1"
+              leftIcon={<Briefcase size={15} color={colors.brand.dark} strokeWidth={2} />}
+              onPress={() => onBlock('company_activity')}
+            />
+          </View>
+        )
+      ) : null}
+
+      {/* Personal / company block */}
+      {(slot.slot_type === 'personal_time' || slot.slot_type === 'company_activity') && !ro && slot.id ? (
+        <Button label="Remove Block" variant="ghost" size="sm" onPress={onUnblock} />
+      ) : null}
+
+      {/* Scheduled showing */}
+      {slot.slot_type === 'showing_scheduled' ? (
+        <View className="gap-3 rounded-field bg-neutral-bg p-3">
+          <View className="gap-1">
+            <Row label="Property" value={slot.property_title ?? '—'} />
+            {slot.lead_ref ? <Row label="Lead Ref" value={slot.lead_ref} /> : null}
+            <Row label="Tenant" value={slot.tenant_name ?? '—'} />
+          </View>
+          {slot.tenant_phone ? (
+            <View className="flex-row gap-3">
+              <Button
+                label="Call"
+                variant="secondary"
+                size="sm"
+                className="flex-1"
+                leftIcon={<Phone size={16} color={colors.brand.dark} strokeWidth={2} />}
+                onPress={() => Linking.openURL(`tel:${slot.tenant_phone}`)}
+              />
+              <Button
+                label="WhatsApp"
+                variant="secondary"
+                size="sm"
+                className="flex-1"
+                leftIcon={<MessageCircle size={16} color={colors.brand.dark} strokeWidth={2} />}
+                onPress={() => {
+                  const u = whatsappUrl(slot.tenant_phone);
+                  if (u) void Linking.openURL(u);
+                }}
+              />
+            </View>
+          ) : null}
+          {ro ? (
+            <Caption className="text-ink-muted">This showing was not marked complete.</Caption>
+          ) : (
+            <View className="flex-row gap-3">
+              <Button
+                label="Start Showing"
+                size="sm"
+                className="flex-1"
+                leftIcon={<PlayCircle size={16} color={colors.white} strokeWidth={2} />}
+                onPress={onStart}
+              />
+              <Button
+                label="Reschedule"
+                variant="secondary"
+                size="sm"
+                className="flex-1"
+                leftIcon={<RefreshCw size={16} color={colors.brand.dark} strokeWidth={2} />}
+                onPress={onReschedule}
+              />
+            </View>
+          )}
+        </View>
+      ) : null}
+
+      {/* Completed */}
+      {slot.slot_type === 'completed' ? (
+        <View className="flex-row items-center gap-2 rounded-field bg-neutral-bg px-3 py-2.5">
+          <CheckCircle2 size={16} color={colors.slot.done} strokeWidth={2} />
+          <Caption className="flex-1">{slot.property_title ?? 'Showing conducted'}</Caption>
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <View className="flex-row justify-between">
+    <View className="flex-row justify-between gap-3">
       <Caption className="font-medium text-ink-secondary">{label}</Caption>
-      <Caption className="font-semibold text-ink" numberOfLines={1}>
+      <Caption className="flex-1 text-right font-semibold text-ink" numberOfLines={1}>
         {value}
       </Caption>
     </View>
@@ -177,21 +371,26 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 function RescheduleModal({ slot, onClose, onDone }: { slot: CalendarSlot | null; onClose: () => void; onDone: () => void }) {
+  const colors = useThemeColors();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
   const days = useMemo(() => {
-    const out: { key: string; label: string }[] = [];
+    const out: { key: string; wd: string; day: number; mon: string }[] = [];
     for (let i = 0; i < 14; i++) {
       const d = new Date();
       d.setDate(d.getDate() + i);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      out.push({ key, label: `${WEEKDAYS[d.getDay()].slice(0, 3)} ${MONTHS[d.getMonth()]} ${d.getDate()}` });
+      out.push({ key, wd: WEEKDAYS_SHORT[d.getDay()], day: d.getDate(), mon: MONTHS[d.getMonth()] });
     }
     return out;
   }, []);
 
   const [day, setDay] = useState(days[0].key);
+
+  // For today, disable slots whose start time has already passed.
+  const now = new Date();
+  const isToday = day === days[0].key;
 
   const pick = async (slotIndex: number) => {
     if (!slot?.showing_request_id) return;
@@ -205,32 +404,67 @@ function RescheduleModal({ slot, onClose, onDone }: { slot: CalendarSlot | null;
 
   return (
     <Modal visible={!!slot} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable className="flex-1 justify-end bg-black/40" onPress={onClose}>
-        <Pressable className="max-h-[80%] gap-3 rounded-t-card bg-neutral-bg p-4 pb-8" onPress={() => {}}>
+      <Pressable className="flex-1 justify-end bg-black/50" onPress={onClose}>
+        <Pressable className="max-h-[82%] gap-4 rounded-t-card bg-neutral-bg p-5 pb-8" onPress={() => {}}>
           <View className="items-center">
-            <View className="h-1 w-10 rounded-full bg-card-border" />
+            <View className="h-1.5 w-10 rounded-full bg-card-border" />
           </View>
-          <Heading level="h3">Reschedule Showing</Heading>
-          <Body muted className="text-[13px]">
-            Pick a new day and an available time slot. The tenant is notified automatically.
-          </Body>
-
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {days.map((d) => (
-              <Pressable
-                key={d.key}
-                onPress={() => setDay(d.key)}
-                className={`rounded-pill border px-3.5 py-2 ${day === d.key ? 'border-brand-primary bg-brand-primary' : 'border-card-border bg-card-bg'}`}
-              >
-                <Caption className={`font-semibold ${day === d.key ? 'text-white' : 'text-ink-secondary'}`}>{d.label}</Caption>
-              </Pressable>
-            ))}
-          </ScrollView>
+          <View className="gap-1">
+            <Heading level="h2">Reschedule Showing</Heading>
+            <Body muted className="text-[13px] leading-5">
+              Pick a new day and an available time slot. The tenant is notified automatically.
+            </Body>
+          </View>
 
           <View className="gap-2">
-            {appConfig.daySlots.map((s) => (
-              <Button key={s.index} label={`${s.start} – ${s.end}`} variant="secondary" loading={busy} onPress={() => pick(s.index)} />
-            ))}
+            <Caption className="font-bold uppercase tracking-wider">Day</Caption>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {days.map((dd) => {
+                const active = day === dd.key;
+                return (
+                  <Pressable
+                    key={dd.key}
+                    onPress={() => setDay(dd.key)}
+                    className={cn(
+                      'items-center rounded-field border px-4 py-2.5',
+                      active ? 'border-brand-primary bg-brand-primary' : 'border-card-border bg-card-bg',
+                    )}
+                  >
+                    <Caption className={cn('font-semibold', active ? 'text-white' : 'text-ink-muted')}>{dd.wd}</Caption>
+                    <Body className={cn('font-bold', active ? 'text-white' : 'text-ink')}>{dd.day}</Body>
+                    <Caption className={cn(active ? 'text-white/80' : 'text-ink-muted')}>{dd.mon}</Caption>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          <View className="gap-2">
+            <Caption className="font-bold uppercase tracking-wider">Time</Caption>
+            {appConfig.daySlots.map((s) => {
+              const [h, m] = s.start.split(':').map(Number);
+              const passed = isToday && (h < now.getHours() || (h === now.getHours() && m <= now.getMinutes()));
+              return (
+                <Pressable
+                  key={s.index}
+                  disabled={busy || passed}
+                  onPress={() => pick(s.index)}
+                  className={cn(
+                    'flex-row items-center justify-between rounded-field border px-4 py-3.5',
+                    passed ? 'border-card-border bg-neutral-bg opacity-40' : 'border-card-border bg-card-bg active:bg-brand-tint',
+                  )}
+                >
+                  <Body className="font-semibold">
+                    {s.start} – {s.end}
+                  </Body>
+                  {passed ? (
+                    <Caption>Passed</Caption>
+                  ) : (
+                    <Plus size={18} color={colors.brand.primary} strokeWidth={2} />
+                  )}
+                </Pressable>
+              );
+            })}
           </View>
 
           {error ? <Caption className="text-danger">{error}</Caption> : null}

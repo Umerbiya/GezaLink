@@ -7,6 +7,7 @@ import {
   markAvailabilityConfirmed,
   markAvailabilityUnavailable,
   getSimilarListings,
+  reengageLead,
   type LeadForQualification,
   type SimilarListing,
   type UnavailableReason,
@@ -20,7 +21,11 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink } from 'lucide-react';
+import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink, RefreshCcw } from 'lucide-react';
+
+// Non-closing showing outcomes that keep the lead alive for re-engagement (§7.5).
+const REENGAGE_OUTCOMES = ['not_interested', 'needs_follow_up', 'tenant_did_not_attend', 'owner_cancelled'];
+const NEGOTIATION_STATUSES = ['negotiating', 'offer_submitted', 'counter_offer', 'agreement_reached', 'converted'];
 
 const REASONS: { value: UnavailableReason; label: string }[] = [
   { value: 'already_rented', label: 'Already Rented' },
@@ -41,17 +46,32 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
   const [returnDate, setReturnDate] = useState('');
   const [similar, setSimilar] = useState<SimilarListing[]>([]);
 
-  const closed = lead.status === 'archived';
   const confirmed = lead.status === 'availability_confirmed';
-  const scheduled = lead.status === 'showing_scheduled';
   const canVerify = lead.status === 'qualified';
 
-  // Load similar listings when the lead is closed (so the agent can still recommend).
+  // Re-engagement (§7.5): the current listing had a non-closing showing outcome and
+  // the lead is not already negotiating/closed → offer to schedule another property.
+  const reengageable =
+    REENGAGE_OUTCOMES.includes(lead.showing_outcome ?? '') &&
+    !NEGOTIATION_STATUSES.includes(lead.status);
+  const closed = lead.status === 'archived' && !reengageable;
+  const scheduled = lead.status === 'showing_scheduled' && !reengageable;
+
+  // Load similar listings for the closed-recommendation or re-engage picker.
   useEffect(() => {
-    if (closed) {
+    if (closed || reengageable) {
       void getSimilarListings(lead.listing.id).then((r) => { if (r.data) setSimilar(r.data); });
     }
-  }, [closed, lead.listing.id]);
+  }, [closed, reengageable, lead.listing.id]);
+
+  const reengage = (listingId: string) => {
+    setError(null);
+    startTransition(async () => {
+      const res = await reengageLead(lead.id, listingId);
+      if (res.error) { setError(res.error.message); return; }
+      router.refresh();
+    });
+  };
 
   const confirmAvailable = () => {
     setError(null);
@@ -87,12 +107,50 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
       <CardHeader className="pb-3">
         <CardTitle className="text-base flex items-center gap-2">
           Availability (Stage 5)
+          {reengageable && <Badge variant="secondary" className="text-amber-500">Re-engage</Badge>}
           {confirmed && <Badge variant="secondary" className="text-emerald-500">Available</Badge>}
           {scheduled && <Badge variant="secondary" className="text-indigo-400">Showing scheduled</Badge>}
           {closed && <Badge variant="secondary" className="text-red-400">Closed — unavailable</Badge>}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {/* Re-engagement — schedule another property on the same lead (§7.5) */}
+        {reengageable && (
+          <div className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+              <RefreshCcw className="h-4 w-4" />
+              <span className="text-sm font-semibold">Schedule another property</span>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              The last showing ended as “{(lead.showing_outcome ?? '').replace(/_/g, ' ')}”. Keep this tenant&rsquo;s
+              lead alive by pointing it at another property — you&rsquo;ll re-confirm availability, then schedule.
+            </p>
+            {similar.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No similar active listings to suggest.</p>
+            ) : (
+              <div className="space-y-2">
+                {similar.map((s) => (
+                  <div key={s.id} className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2">
+                    {s.thumbnail ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={s.thumbnail} alt="" className="h-10 w-10 rounded object-cover" />
+                    ) : <div className="h-10 w-10 rounded bg-muted" />}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium text-foreground">{s.title}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {s.sub_city} · {formatETB(s.price)}{s.bedrooms != null ? ` · ${s.bedrooms} bd` : ''}
+                      </div>
+                    </div>
+                    <Button size="sm" disabled={pending} onClick={() => reengage(s.id)} className="bg-amber-600 text-white hover:bg-amber-700">
+                      {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Use this'}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {canVerify && (
           <>
             <p className="text-sm text-muted-foreground">

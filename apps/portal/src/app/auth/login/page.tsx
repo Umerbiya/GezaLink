@@ -67,6 +67,8 @@ export default function LoginPage() {
       setServerError('Your access has been revoked. Contact your Super Admin.');
     } else if (reason === 'idle') {
       setServerError('You were signed out due to inactivity. Please sign in again.');
+    } else if (reason === 'unauthorized') {
+      setServerError('Your session has expired or is invalid. Please sign in again.');
     }
   }, []);
 

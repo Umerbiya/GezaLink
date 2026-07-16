@@ -25,7 +25,7 @@ export default async function DailyPage({ params, searchParams }: { params: { da
 
   const selectedRep = user ? (reps ?? []).find((r) => r.id === user) ?? null : null;
   const monthParam = `${date.slice(0, 7)}`;
-  const backHref = `/dashboard/subcity/schedule?month=${monthParam}${user ? `&user=${user}` : ''}`;
+  const backHref = `/dashboard/schedule?month=${monthParam}${user ? `&user=${user}` : ''}`;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 pb-8">

@@ -40,6 +40,7 @@ export interface BrokerApplicationItem {
 
 export async function listBrokerApplications(filters?: {
   status?: string;
+  sub_city_id?: string;
   page?: number;
   pageSize?: number;
 }) {
@@ -64,7 +65,11 @@ export async function listBrokerApplications(filters?: {
 
     const where: any = {
       ...(filters?.status && filters.status !== 'all' && { status: filters.status }),
-      ...(subCityScope && { sub_city_id: subCityScope }),
+      // SubCity Admins are hard-scoped to their sub-city; City/Super Admins may
+      // narrow to a specific sub-city via the filter dropdown.
+      ...(subCityScope
+        ? { sub_city_id: subCityScope }
+        : filters?.sub_city_id && { sub_city_id: filters.sub_city_id }),
       ...(cityScope && { sub_city: { city_id: cityScope } }),
     };
 

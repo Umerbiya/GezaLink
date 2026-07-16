@@ -221,6 +221,10 @@ export interface LeadForQualification {
   budget_confirmed: boolean;
   qualification_notes: string | null;
   listing: { id: string; title: string; price: string; sub_city: string; city: string; is_high_value: boolean };
+  // Latest showing outcome for the CURRENT listing (Stage 7.5 re-engagement).
+  // null when the current listing hasn't been shown yet (e.g. after a re-point).
+  showing_status: string | null;
+  showing_outcome: string | null;
 }
 
 export async function getLeadForQualification(leadId: string): Promise<ServerActionResult<LeadForQualification>> {
@@ -242,6 +246,13 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
   });
   if (!lead) return err('NOT_FOUND', 'Lead not found.');
 
+  // Latest showing for the CURRENT listing — drives the Stage 7.5 re-engage panel.
+  const lastShowing = await prisma.showingRequest.findFirst({
+    where: { lead_id: leadId, listing_id: lead.listing.id },
+    orderBy: { created_at: 'desc' },
+    select: { status: true, outcome: true },
+  });
+
   return ok({
     id: lead.id,
     status: lead.status,
@@ -259,6 +270,8 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
       city: lead.listing.sub_city.city.name,
       is_high_value: lead.listing.is_high_value,
     },
+    showing_status: lastShowing?.status ?? null,
+    showing_outcome: lastShowing?.outcome ?? null,
   });
 }
 

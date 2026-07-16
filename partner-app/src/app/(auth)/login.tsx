@@ -15,18 +15,23 @@ export default function Login() {
   const router = useRouter();
   const colors = useThemeColors();
   const { signIn } = useAuth();
-  const [phone, setPhone] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
-  const canSubmit = isValidEthiopianPhone(phone) && password.length >= 6;
+  // Brokers use their phone; SubCity Admins use the email their portal account
+  // was created with. Accept either.
+  const isEmail = identifier.includes('@');
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim());
+  const canSubmit =
+    (isEmail ? validEmail : isValidEthiopianPhone(identifier)) && password.length >= 6;
 
   const handleLogin = async () => {
     setError(undefined);
     setLoading(true);
-    const res = await signIn(phone, password);
+    const res = await signIn(identifier, password);
     setLoading(false);
     if (!res.ok) setError(res.error);
     // On success the NavigationGate routes to Dashboard / status / password change.
@@ -46,13 +51,14 @@ export default function Login() {
 
           <View className="gap-4">
             <Input
-              label="Phone Number"
+              label="Phone or Email"
               required
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              placeholder="09xx xxx xxx"
-              autoComplete="tel"
+              value={identifier}
+              onChangeText={setIdentifier}
+              keyboardType={isEmail ? 'email-address' : 'phone-pad'}
+              placeholder="09xx xxx xxx  ·  admin@email.com"
+              autoCapitalize="none"
+              autoComplete="off"
             />
             <Input
               label="Password"

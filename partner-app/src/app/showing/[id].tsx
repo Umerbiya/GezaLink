@@ -33,6 +33,8 @@ export default function ShowingExecution() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [choosingOutcome, setChoosingOutcome] = useState(false);
+  const [noShowMode, setNoShowMode] = useState(false);
+  const [noShowReason, setNoShowReason] = useState('');
 
   const load = useCallback(async () => {
     const res = await getShowing(id);
@@ -64,9 +66,9 @@ export default function ShowingExecution() {
     void load();
   };
 
-  const onComplete = async (outcome: ShowingOutcome) => {
+  const onComplete = async (outcome: ShowingOutcome, note?: string) => {
     setBusy(true);
-    const res = await completeShowing(id, outcome);
+    const res = await completeShowing(id, outcome, note);
     setBusy(false);
     if (res.error) return Alert.alert('Could not complete', res.error);
     Alert.alert('Showing completed', `Outcome: ${OUTCOME_LABEL[outcome]}`);
@@ -173,19 +175,38 @@ export default function ShowingExecution() {
                   placeholder="______"
                   placeholderTextColor={colors.ink.muted}
                   className="rounded-field border border-card-border bg-neutral-bg py-3 text-center text-[24px] font-bold tracking-[8px] text-ink"
+                  editable={!noShowMode}
                 />
                 {error ? <Caption className="text-danger">{error}</Caption> : null}
-                <Button label="Verify Code" size="lg" loading={busy} disabled={code.length !== 6} onPress={onVerify} />
-                <Button
-                  label="Tenant did not attend"
-                  variant="ghost"
-                  onPress={() =>
-                    Alert.alert('No-show', 'Record that the tenant did not attend? The code was never verified.', [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Confirm', style: 'destructive', onPress: () => onComplete('tenant_did_not_attend') },
-                    ])
-                  }
-                />
+                {!noShowMode ? (
+                  <>
+                    <Button label="Verify Code" size="lg" loading={busy} disabled={code.length !== 6} onPress={onVerify} />
+                    <Button label="Tenant did not attend" variant="ghost" onPress={() => setNoShowMode(true)} />
+                  </>
+                ) : (
+                  <View className="gap-3 rounded-field border border-danger/30 bg-danger-bg p-3">
+                    <Caption className="font-semibold text-danger">Record a no-show</Caption>
+                    <Body muted className="text-[13px]">
+                      A reason is required. This is logged and the Call Center is notified to re-engage the tenant.
+                    </Body>
+                    <TextInput
+                      value={noShowReason}
+                      onChangeText={setNoShowReason}
+                      placeholder="e.g. Tenant did not arrive within 20 minutes"
+                      placeholderTextColor={colors.ink.muted}
+                      multiline
+                      className="min-h-[64px] rounded-field border border-card-border bg-neutral-bg p-3 text-[14px] text-ink"
+                    />
+                    <Button
+                      label="Confirm no-show"
+                      variant="danger"
+                      loading={busy}
+                      disabled={!noShowReason.trim()}
+                      onPress={() => onComplete('tenant_did_not_attend', noShowReason.trim())}
+                    />
+                    <Button label="Cancel" variant="ghost" onPress={() => { setNoShowMode(false); setNoShowReason(''); }} />
+                  </View>
+                )}
               </Card>
             )}
           </>

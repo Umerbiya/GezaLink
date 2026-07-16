@@ -64,8 +64,9 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/dashboard/finance/reconciliation',  allowed: ['super_admin', 'city_finance'] },
   { prefix: '/dashboard/finance',        allowed: ['super_admin', 'city_admin', 'city_finance', 'subcity_admin'] },
   { prefix: '/dashboard/call-center',    allowed: ['super_admin', 'call_center_agent'] },
-  // SubCity Admin field operations (City Admin can oversee across subcities).
-  { prefix: '/dashboard/subcity',        allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
+  // Field scheduling calendar (City Admin can oversee across subcities and be
+  // scheduled on behalf of a blocked SubCity Admin).
+  { prefix: '/dashboard/schedule',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/dashboard',                allowed: ALL_STAFF },
 ];
 
@@ -194,7 +195,8 @@ export async function proxy(request: NextRequest) {
   // ── Auth pages ────────────────────────────────────────────────────────────
   if (pathname.startsWith('/auth')) {
     const userId = extractUserIdFromCookie(request);
-    if (userId) {
+    const hasError = request.nextUrl.searchParams.has('error');
+    if (userId && !hasError) {
       const access = await fetchUserAccess(userId);
       // Only auto-bounce ACTIVE/BLOCKED staff into the dashboard. A revoked user
       // must be allowed to sit on /auth/login (they can no longer enter — §1.5).

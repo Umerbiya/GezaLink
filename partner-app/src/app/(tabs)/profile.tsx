@@ -31,6 +31,9 @@ export default function Profile() {
   const { broker, signOut } = useAuth();
   const { pref, setPref } = useTheme();
 
+  const isSubcityAdmin = broker?.role === 'subcity_admin';
+  const roleLabel = isSubcityAdmin ? 'SubCity Admin' : tierLabel(broker?.tier);
+
   const initials = (broker?.full_name ?? 'B')
     .split(' ')
     .map((w) => w[0])
@@ -52,7 +55,7 @@ export default function Profile() {
         <View className="items-center gap-1">
           <Heading level="h2">{broker?.full_name}</Heading>
           <View className="flex-row items-center gap-2">
-            <Badge label={tierLabel(broker?.tier)} tone="brand" icon={<BadgeCheck size={12} color={colors.brand.dark} strokeWidth={2.5} />} />
+            <Badge label={roleLabel} tone="brand" icon={<BadgeCheck size={12} color={colors.brand.dark} strokeWidth={2.5} />} />
             <Caption>· {broker?.subcity_name} SubCity</Caption>
           </View>
         </View>
@@ -65,15 +68,19 @@ export default function Profile() {
         <Row label="Member Since" value={broker?.member_since ? formatDate(broker.member_since) : '—'} />
       </Card>
 
-      {/* Documents */}
-      <SectionLabel>Documents</SectionLabel>
-      <Card className="mx-5 gap-3">
-        <DocRow label="National ID" verified={broker?.identity_status === 'verified'} />
-        <DocRow label="Business License" verified={broker?.license_status === 'verified'} pending={broker?.license_status !== 'verified'} />
-      </Card>
+      {/* Documents — broker-specific (SubCity Admins have none here) */}
+      {isSubcityAdmin ? null : (
+        <>
+          <SectionLabel>Documents</SectionLabel>
+          <Card className="mx-5 gap-3">
+            <DocRow label="National ID" verified={broker?.identity_status === 'verified'} />
+            <DocRow label="Business License" verified={broker?.license_status === 'verified'} pending={broker?.license_status !== 'verified'} />
+          </Card>
+        </>
+      )}
 
-      {/* Broker status */}
-      <SectionLabel>Broker Status</SectionLabel>
+      {/* Status */}
+      <SectionLabel>{isSubcityAdmin ? 'Status' : 'Broker Status'}</SectionLabel>
       <Card className="mx-5">
         {broker?.is_blocked ? (
           <View className="flex-row items-center gap-2">

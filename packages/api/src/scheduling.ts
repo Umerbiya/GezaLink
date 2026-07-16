@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { resolveAssignmentChain } from './assignment';
-import { notifyInApp } from './notifications';
+import { notifyInApp, dispatchNotification } from './notifications';
 import { DAY_SLOTS, SLOT_INDEXES, slotBounds, encodeSlotKey, decodeSlotKey } from './calendar-slots';
 
 /**
@@ -33,8 +33,22 @@ async function ensureCallCenter() {
   return profile;
 }
 
-/** `key` is "YYYY-MM-DD#index" — a synthesized slot has no DB row until booked. */
-export interface SchedulingSlot { key: string; start_at: Date; end_at: Date }
+/**
+ * Every fixed slot in the future over the booking horizon, with its live state.
+ * `key` is "YYYY-MM-DD#index" — a synthesized 🟢 slot has no DB row until booked.
+ * Only `schedulable` (🟢 available) slots may be selected; the 🔴/🟡/🔵 states are
+ * returned too so the operator sees the rep's full day (pr.md Stage 6 example).
+ */
+export type SlotState = 'available' | 'showing_scheduled' | 'personal_time' | 'company_activity';
+export interface SchedulingSlot {
+  key: string;
+  date: string; // YYYY-MM-DD
+  index: number; // 1..4
+  start_at: Date;
+  end_at: Date;
+  state: SlotState;
+  schedulable: boolean; // true ⇔ state === 'available'
+}
 
 /** Local calendar date (YYYY-MM-DD, UTC) for `offset` days from today. */
 function utcDateStr(offsetDays: number): string {
@@ -73,7 +87,7 @@ export async function getSchedulingContext(leadId: string): Promise<ServerAction
     return ok({ escalate: true, reason: chain.reason, assignee: null, slots: [], lead: leadSummary });
   }
 
-  const slots = await synthesizeAvailableSlots(chain.assignee.profileId);
+  const slots = await synthesizeCalendar(chain.assignee.profileId);
 
   return ok({
     escalate: false,
@@ -90,19 +104,23 @@ export async function getSchedulingContext(leadId: string): Promise<ServerAction
 }
 
 /**
- * Synthesize the rep's 🟢 available slots over the booking horizon: every fixed
- * daily slot that is in the future AND has no calendar_slots row (block or booking).
+ * Synthesize the rep's full calendar over the booking horizon: every fixed daily
+ * slot in the future, tagged with its live state. A slot with no calendar_slots
+ * row is 🟢 available (schedulable); a row's slot_type (showing_scheduled /
+ * personal_time / company_activity) marks it not-schedulable. Past slots on today
+ * are dropped (only future dates and times can be booked).
  */
-async function synthesizeAvailableSlots(ownerId: string): Promise<SchedulingSlot[]> {
+async function synthesizeCalendar(ownerId: string): Promise<SchedulingSlot[]> {
   const now = new Date();
   const windowEnd = new Date(now);
   windowEnd.setUTCDate(windowEnd.getUTCDate() + SCHEDULE_HORIZON_DAYS + 1);
 
-  const occupied = await prisma.calendarSlot.findMany({
+  const rows = await prisma.calendarSlot.findMany({
     where: { owner_id: ownerId, start_at: { gte: now, lt: windowEnd } },
-    select: { start_at: true },
+    select: { start_at: true, slot_type: true },
   });
-  const taken = new Set(occupied.map((s) => s.start_at.getTime()));
+  const stateByStart = new Map<number, SlotState>();
+  for (const r of rows) stateByStart.set(r.start_at.getTime(), r.slot_type as SlotState);
 
   const out: SchedulingSlot[] = [];
   for (let day = 0; day <= SCHEDULE_HORIZON_DAYS; day++) {
@@ -110,8 +128,16 @@ async function synthesizeAvailableSlots(ownerId: string): Promise<SchedulingSlot
     for (const index of SLOT_INDEXES) {
       const { start, end } = slotBounds(date, index);
       if (start <= now) continue; // past slot on today
-      if (taken.has(start.getTime())) continue; // blocked or already booked
-      out.push({ key: encodeSlotKey(date, index), start_at: start, end_at: end });
+      const state = stateByStart.get(start.getTime()) ?? 'available';
+      out.push({
+        key: encodeSlotKey(date, index),
+        date,
+        index,
+        start_at: start,
+        end_at: end,
+        state,
+        schedulable: state === 'available',
+      });
     }
   }
   return out;
@@ -123,7 +149,11 @@ export async function createShowing(leadId: string, slotKey: string): Promise<Se
 
   const lead = await prisma.lead.findUnique({
     where: { id: leadId },
-    select: { id: true, status: true, listing_id: true, authenticated_prospect_id: true, prospect_contact: true, prospect_name: true },
+    select: {
+      id: true, status: true, listing_id: true, authenticated_prospect_id: true,
+      prospect_contact: true, prospect_name: true,
+      listing: { select: { title: true } },
+    },
   });
   if (!lead) return err('NOT_FOUND', 'Lead not found.');
   if (lead.status !== 'availability_confirmed') {
@@ -189,33 +219,6 @@ export async function createShowing(leadId: string, slotKey: string): Promise<Se
 
       await tx.lead.update({ where: { id: lead.id }, data: { status: 'showing_scheduled' } });
 
-      // Assigned rep — in-app + push.
-      await notifyInApp(
-        {
-          recipientId: chain.assignee.profileId,
-          template: 'showing_scheduled_rep',
-          title: 'New showing assigned',
-          body: `A showing was scheduled for ${slotStart.toLocaleString()}.`,
-          deepLink: `/dashboard/subcity/showings`,
-          entityType: 'showing_request',
-          entityId: showing.id,
-        },
-        tx,
-      );
-
-      // Tenant — SMS with the appointment + showing code (dispatch worker sends queued logs).
-      await tx.notificationLog.create({
-        data: {
-          channel: 'sms',
-          status: 'queued',
-          recipient: lead.prospect_contact,
-          template: 'showing_scheduled_tenant',
-          payload: { showing_code: code, scheduled_at: slotStart.toISOString(), prospect_name: lead.prospect_name },
-          entity_type: 'showing_request',
-          entity_id: showing.id,
-        },
-      });
-
       await tx.auditLog.create({
         data: {
           action: 'showing_scheduled',
@@ -229,6 +232,63 @@ export async function createShowing(leadId: string, slotKey: string): Promise<Se
 
       return showing.id;
     });
+
+    // ── Notifications (post-commit, best-effort) ─────────────────────────────
+    // Assigned rep  → push + SMS + in-app.  Tenant → SMS with appointment details.
+    // Fired after the transaction commits so nothing is sent for a rolled-back
+    // booking; every path swallows its own errors so a provider hiccup never
+    // fails the confirmed showing (pr.md Stage 6).
+    try {
+      const slotDef = DAY_SLOTS.find((s) => s.index === decoded.index)!;
+      const prettyDate = new Date(`${decoded.date}T00:00:00Z`).toLocaleDateString('en-US', {
+        weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC',
+      });
+      const when = `${prettyDate}, ${slotDef.start}–${slotDef.end}`;
+      const listingTitle = lead.listing?.title ?? 'the property';
+      const tenantName = lead.prospect_name ?? '';
+      const vars = { listing_title: listingTitle, when, code, tenant_name: tenantName };
+
+      const rep = await prisma.profile.findUnique({
+        where: { id: ownerId },
+        select: { phone_number: true },
+      });
+
+      // Rep: in-app + Expo push …
+      await notifyInApp({
+        recipientId: ownerId,
+        template: 'showing_scheduled_rep',
+        title: 'New showing assigned',
+        body: `A showing for "${listingTitle}" is scheduled for ${when}.`,
+        deepLink: '/dashboard/schedule/showings',
+        entityType: 'showing_request',
+        entityId: showingId,
+      });
+      // … and SMS.
+      if (rep?.phone_number) {
+        await dispatchNotification({
+          template: 'showing_scheduled_rep',
+          channel: 'sms',
+          recipient: rep.phone_number,
+          vars,
+          entity_type: 'showing_request',
+          entity_id: showingId,
+        });
+      }
+
+      // Tenant: SMS with the appointment details + code.
+      if (lead.prospect_contact) {
+        await dispatchNotification({
+          template: 'showing_scheduled_tenant',
+          channel: 'sms',
+          recipient: lead.prospect_contact,
+          vars,
+          entity_type: 'showing_request',
+          entity_id: showingId,
+        });
+      }
+    } catch (notifyErr) {
+      console.error('[createShowing] notification dispatch failed', notifyErr);
+    }
 
     revalidatePath(`/dashboard/call-center/lead/${leadId}`);
     return ok({ showingId });

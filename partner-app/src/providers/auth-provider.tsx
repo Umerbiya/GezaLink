@@ -18,7 +18,7 @@ interface AuthContextValue {
   loadingContext: boolean;
   /** Temp-password flag set by the admin at account creation (user metadata). */
   mustChangePassword: boolean;
-  signIn: (phone: string, password: string) => Promise<SignInResult>;
+  signIn: (identifier: string, password: string) => Promise<SignInResult>;
   signOut: () => Promise<void>;
   refreshContext: () => Promise<void>;
   clearMustChangePassword: () => Promise<void>;
@@ -75,14 +75,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [fetchContext]);
 
-  const signIn = useCallback(async (phone: string, password: string): Promise<SignInResult> => {
-    const { error } = await supabase.auth.signInWithPassword({
-      phone: toE164(phone),
-      password,
-    });
+  const signIn = useCallback(async (identifier: string, password: string): Promise<SignInResult> => {
+    // Brokers sign in with an Ethiopian phone (OTP-provisioned auth); SubCity
+    // Admins are provisioned by the portal with an email + password. Route on the
+    // presence of an '@'.
+    const trimmed = identifier.trim();
+    const isEmail = trimmed.includes('@');
+    const { error } = await supabase.auth.signInWithPassword(
+      isEmail ? { email: trimmed.toLowerCase(), password } : { phone: toE164(trimmed), password },
+    );
     if (error) {
       const msg = /invalid login credentials/i.test(error.message)
-        ? 'Incorrect phone or password.'
+        ? `Incorrect ${isEmail ? 'email' : 'phone'} or password.`
         : error.message;
       return { ok: false, error: msg };
     }

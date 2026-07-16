@@ -112,7 +112,7 @@ export function DailyDetail({ date, rows, blocked, readOnly = false }: { date: s
                 ) : null}
                 {!readOnly ? (
                   <div className="flex gap-2">
-                    <Button className="h-11 flex-1" onClick={() => router.push(`/dashboard/subcity/showings/${slot.showing_request_id}`)}>
+                    <Button className="h-11 flex-1" onClick={() => router.push(`/dashboard/schedule/showings/${slot.showing_request_id}`)}>
                       <PlayCircle className="h-4 w-4" /> Start Showing
                     </Button>
                     <Button variant="outline" className="h-11 flex-1" onClick={() => setReschedule(slot)}>

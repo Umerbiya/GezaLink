@@ -44,6 +44,7 @@ interface BrokerRequestsTableProps {
   page: number;
   pageSize: number;
   actorRole: string;
+  subCities?: { id: string; name: string; city: { name: string } }[];
 }
 
 export function BrokerRequestsTable({
@@ -52,9 +53,11 @@ export function BrokerRequestsTable({
   page,
   pageSize,
   actorRole,
+  subCities = [],
 }: BrokerRequestsTableProps) {
   const router = useRouter();
   const [statusFilter, setStatusFilter] = useState('pending');
+  const [subCityFilter, setSubCityFilter] = useState('');
   const [approving, startApprove] = useTransition();
   const [rejecting, startReject] = useTransition();
 
@@ -120,7 +123,25 @@ export function BrokerRequestsTable({
             {total} application{total !== 1 ? 's' : ''} total · Review and approve new broker registrations.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {(actorRole === 'super_admin' || actorRole === 'city_admin') && subCities.length > 0 && (
+            <Select
+              value={subCityFilter || '__all__'}
+              onValueChange={(v) => { const next = v && v !== '__all__' ? v : ''; setSubCityFilter(next); updateFilter('sub_city_id', next); }}
+            >
+              <SelectTrigger className="w-52 bg-card border-border text-foreground">
+                <SelectValue placeholder="All Sub-Cities" />
+              </SelectTrigger>
+              <SelectContent className="bg-card border-border text-foreground">
+                <SelectItem value="__all__" className="focus:bg-muted">All Sub-Cities</SelectItem>
+                {subCities.map((sc) => (
+                  <SelectItem key={sc.id} value={sc.id} className="focus:bg-muted">
+                    {sc.city.name} → {sc.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Select
             value={statusFilter}
             onValueChange={(v) => { const next = v ?? 'all'; setStatusFilter(next); updateFilter('status', next); }}

@@ -1260,6 +1260,11 @@ model ShowingRequest {
   start_lat  Decimal?  @db.Decimal(10, 7)
   start_lng  Decimal?  @db.Decimal(10, 7)
 
+  // Soft geofence (Stage 7 §7.1): true when the Start-Showing GPS was missing or
+  // farther than the allowed radius from the listing. The showing is still
+  // allowed to start, but the flag surfaces for Finance / audit review.
+  is_suspicious_location Boolean @default(false)
+
   scheduled_at DateTime? @db.Timestamptz(6)
   tenant_note  String?
 

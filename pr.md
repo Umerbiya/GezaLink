@@ -434,78 +434,181 @@ The assigned representative receives
 The tenant receives
 
 * SMS
-* WhatsApp confirmation
 * Appointment details
 
 ---
 
 # Stage 7. Showing
 
-At the appointment,
+Stage 7 turns a scheduled appointment into a verified, auditable event. It is a
+strict **forward-only** state machine — a showing moves one step at a time and can
+never skip a step or move backward — so no visit can be faked:
 
-the assigned representative arrives.
+```text
+Scheduled ──► In Progress ──► Verified ──► Completed
+                   │                          ▲
+                   ├────────► Did Not Attend ──┘   (no-show, code never verified)
+                   └────────► Owner Cancelled ─┘   (calendar slot freed)
+```
 
-The representative opens GezaLink.
+**Who can act.** Only the *assigned representative* (the `assigned_rep` set in
+Stage 6 — Premium Broker, SubCity Admin, or City-Admin fallback) may start,
+verify, or complete the showing. Everyone else is read-only.
 
-Presses
+---
 
-Start Showing
+## 7.1 Arrival — Start Showing / Tenant Did Not Show Up
 
-The application records
+At the appointment the representative opens GezaLink and sees the booked showing.
+Two buttons are available:
 
-* Start time
-* GPS
-* Representative
+* **Start Showing**
+* **Tenant Did Not Show Up**
 
-When the tenant arrives,
+### Start Showing
 
-the representative asks for the generated Showing Code.
+The application records:
 
-Example
+* Start time (server timestamp — never the device clock)
+* GPS location (device)
+* Representative identity
+
+**Location check (soft geofence).** The captured GPS is compared to the property:
+
+```text
+GPS within ~300m of the property  →  location verified ✓
+GPS missing or far away            →  showing still starts,
+                                       flagged as suspicious location
+                                       for Finance / audit review
+```
+
+This deters "started from home" fraud without blocking a rep whose GPS is weak.
+
+**Guards.**
+
+* A showing already **Completed** or **Cancelled** cannot be started.
+* Pressing Start again is **idempotent** — the recorded start time and GPS are
+  never overwritten.
+* Status becomes **In Progress**, and an immutable `showing_started` audit entry
+  is written (rep, time, GPS, location flag).
+
+---
+
+## 7.2 Tenant Attendance — Showing Code
+
+When the tenant arrives, the representative asks for the 6-digit **Showing Code**
+the tenant received by SMS at scheduling.
 
 ```text
 381947
 ```
 
-The tenant reads the code.
-
-The representative enters it.
-
-The system confirms
+The tenant reads the code aloud; the representative enters it.
 
 ```text
 Showing Verified
 ```
 
-This prevents representatives from claiming a showing happened when no tenant attended.
+**Rules.**
 
-After the visit,
+* The showing must already be **In Progress** — a code cannot be verified before
+  the visit is started (enforces the real-world order).
+* Re-entering a correct code is idempotent (stays Verified).
+* A match stamps `code_verified_at` and marks the tenant confirmed.
 
-the representative selects
+The verified code is the **tamper-resistant proof** that a real tenant physically
+attended — it anchors the platform's commission claim, so a representative can
+never claim a showing happened when no one came.
+
+---
+
+## 7.3 No-Show — Tenant Did Not Attend
+
+If the tenant never arrives, the representative presses **Tenant Did Not Show Up**.
+
+* Allowed **only while the code is unverified** — once verified, attendance is
+  proven and the showing can no longer be recorded as a no-show.
+* A short **reason is required** (recorded on the showing).
+* The showing closes with outcome **Tenant Did Not Attend**, a `showing_completed`
+  audit entry is written, and the Call Center is notified to re-engage the lead.
+
+---
+
+## 7.4 Completion & Outcome
+
+After a **verified** visit the representative presses **Completed** and selects one
+outcome:
 
 ```text
 Completed
-
-↓
-
-Interested
-
-or
-
-Not Interested
-
-or
-
-Needs Follow-up
-
-or
-
-Owner Cancelled
-
-or
-
-Tenant Did Not Attend
+   │
+   ├─ Interested        →  Stage 8. Negotiation (lead → Negotiating)
+   ├─ Not Interested    →  re-engagement loop (7.5)
+   ├─ Needs Follow-up   →  re-engagement loop (7.5)
+   └─ Owner Cancelled   →  showing cancelled, calendar slot freed,
+                            listing flagged for an availability re-check
 ```
+
+**Guards.**
+
+* Completion requires the showing to be **In Progress**.
+* Every outcome except *Tenant Did Not Attend* requires a **verified code**.
+* An immutable `showing_completed` audit entry (rep, outcome, note, timestamp) is
+  written.
+* Non-closing outcomes notify the Call Center.
+
+---
+
+## 7.5 Re-engagement — Schedule Another Property
+
+A non-closing outcome (Not Interested / Needs Follow-up / No-show / Owner
+Cancelled) never kills the lead — the tenant is still looking, just not for this
+property:
+
+```text
+Non-closing outcome
+        │
+        ▼
+Lead returns to the Call Center (kept alive)
+        │
+        ▼
+Operator opens the lead → "Schedule Another Property"
+        │
+        ▼
+Picks a similar listing  →  the SAME lead is re-pointed to it
+        │                     (lead.listing_id = new property, status = Qualified)
+        ▼
+Stage 5 — re-confirm the NEW property's availability
+        │
+        ▼
+Stage 6 — schedule a fresh showing on the new property
+```
+
+The operator re-points the tenant's existing lead onto another property (chosen
+from the similar-listing recommendations) instead of re-qualifying from scratch.
+Because it is a **different** property, availability is re-verified (Stage 5)
+before a new showing is scheduled — the system never books a showing on a
+property nobody re-checked. The original showing history is preserved; the lead
+simply carries forward to the new property.
+
+**Guards.** Re-pointing is refused while a showing is still live for the lead, or
+once the lead is already in negotiation / closed. The target must be an active,
+managed (high-value) listing.
+
+---
+
+## Security & integrity summary
+
+* **Ownership** — only the assigned representative can start / verify / complete.
+* **Forward-only state machine** — Scheduled → In Progress → Verified → Completed;
+  no step can be skipped (a code can't be verified before Start).
+* **Idempotent** Start and Verify — repeat taps never rewrite recorded facts.
+* **Immutable audit trail** — one entry per transition
+  (`showing_started` / `showing_verified` / `showing_completed`).
+* **Location evidence** — GPS captured on Start; out-of-range/missing is flagged,
+  not silently trusted.
+* **Attendance proof** — the verified Showing Code is the anti-fraud anchor; a
+  no-show is only valid while that proof is absent.
 
 ---
 

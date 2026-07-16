@@ -59,9 +59,14 @@ function NavigationGate({ children }: { children: React.ReactNode }) {
     // Wait for the broker context on first load.
     if (loadingContext && broker === null) return;
 
-    const isApproved = broker?.role === 'local_broker' && !!broker?.tier;
+    // SubCity Admins have no broker application/tier — they are field operators
+    // who land straight on their Schedule (they have no broker Dashboard).
+    const isSubcityAdmin = broker?.role === 'subcity_admin';
+    const isApproved = (broker?.role === 'local_broker' && !!broker?.tier) || isSubcityAdmin;
     if (isApproved) {
-      if (!APPROVED_GROUPS.has(group ?? '')) router.replace('/(tabs)');
+      if (!APPROVED_GROUPS.has(group ?? '')) {
+        router.replace(isSubcityAdmin ? '/(tabs)/schedule' : '/(tabs)');
+      }
       return;
     }
 

@@ -22,15 +22,23 @@ export default function Dashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  // SubCity Admins have no broker Dashboard — bounce them to their Schedule.
+  const isSubcityAdmin = broker?.role === 'subcity_admin';
+
   const load = useCallback(async () => {
+    if (isSubcityAdmin) return;
     const res = await getDashboard();
     if (res.data) setStats(res.data);
-  }, []);
+  }, [isSubcityAdmin]);
 
   useFocusEffect(
     useCallback(() => {
+      if (isSubcityAdmin) {
+        router.replace('/(tabs)/schedule');
+        return;
+      }
       void load();
-    }, [load]),
+    }, [isSubcityAdmin, load, router]),
   );
 
   const onRefresh = async () => {

@@ -15,11 +15,11 @@ export default async function PortalLayout({
   const { data: profile, error } = await getMyProfile();
 
   if (error || !profile) {
-    redirect('/auth/login');
+    redirect('/auth/login?error=unauthorized');
   }
 
   if (!PORTAL_STAFF_ROLES.includes(profile.role)) {
-    redirect('/auth/login');
+    redirect('/auth/login?error=unauthorized');
   }
 
   // Revoked accounts are terminal — no portal access (defence-in-depth; the

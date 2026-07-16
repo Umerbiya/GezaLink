@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { OtpInput, OUTCOME_META } from '@/components/subcity/field-ui';
+import { AlertTriangle } from 'lucide-react';
 
 interface Showing {
   id: string;
@@ -16,6 +17,7 @@ interface Showing {
   outcome: string | null;
   started_at: string | null;
   code_verified: boolean;
+  suspicious_location: boolean;
   property_title: string;
   lead_ref: string | null;
   tenant_name: string | null;
@@ -40,6 +42,8 @@ export function ShowingExecution({ showing }: { showing: Showing }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [noShow, setNoShow] = useState(false);
+  const [reason, setReason] = useState('');
 
   const done = showing.status === 'completed' || showing.status === 'cancelled';
   const inProgress = showing.status === 'in_progress';
@@ -66,12 +70,12 @@ export function ShowingExecution({ showing }: { showing: Showing }) {
     });
   };
 
-  const complete = (outcome: string) => {
+  const complete = (outcome: string, note?: string) => {
     setError(null);
     startTransition(async () => {
-      const res = await completeFieldShowing(showing.id, outcome);
+      const res = await completeFieldShowing(showing.id, outcome, note);
       if (res.error) setError(res.error.message);
-      else router.push('/dashboard/subcity/schedule');
+      else router.push('/dashboard/schedule');
     });
   };
 
@@ -133,9 +137,15 @@ export function ShowingExecution({ showing }: { showing: Showing }) {
             {showing.started_at ? (
               <p className="text-sm text-muted-foreground">Started {new Date(showing.started_at).toLocaleTimeString()}</p>
             ) : null}
-            <p className="flex items-center gap-1.5 text-sm text-emerald-600">
-              <MapPin className="h-4 w-4" /> Location confirmed
-            </p>
+            {showing.suspicious_location ? (
+              <p className="flex items-center gap-1.5 text-sm text-amber-600">
+                <AlertTriangle className="h-4 w-4" /> Location not verified — flagged for review
+              </p>
+            ) : (
+              <p className="flex items-center gap-1.5 text-sm text-emerald-600">
+                <MapPin className="h-4 w-4" /> Location confirmed
+              </p>
+            )}
           </Card>
 
           {showing.code_verified ? (
@@ -149,15 +159,44 @@ export function ShowingExecution({ showing }: { showing: Showing }) {
             </Card>
           ) : (
             <Card className="space-y-3 p-4">
-              <p className="text-sm font-semibold text-foreground">Enter Showing Code</p>
-              <p className="text-xs text-muted-foreground">Ask the tenant for the 6-digit code from their SMS / WhatsApp.</p>
-              <OtpInput value={code} onChange={setCode} />
-              <Button className="h-12 w-full" disabled={pending || code.length !== 6} onClick={verify}>
-                {pending ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Verify Code'}
-              </Button>
-              <Button variant="ghost" className="w-full" disabled={pending} onClick={() => complete('tenant_did_not_attend')}>
-                Tenant did not attend
-              </Button>
+              {noShow ? (
+                <>
+                  <p className="text-sm font-semibold text-foreground">Record a no-show</p>
+                  <p className="text-xs text-muted-foreground">
+                    A reason is required. It is logged and the Call Center is notified to re-engage the tenant.
+                  </p>
+                  <textarea
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    rows={3}
+                    placeholder="e.g. Tenant did not arrive within 20 minutes"
+                    className="w-full rounded-lg border border-border bg-background p-3 text-sm text-foreground"
+                  />
+                  <Button
+                    variant="destructive"
+                    className="h-12 w-full"
+                    disabled={pending || !reason.trim()}
+                    onClick={() => complete('tenant_did_not_attend', reason.trim())}
+                  >
+                    {pending ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Confirm no-show'}
+                  </Button>
+                  <Button variant="ghost" className="w-full" onClick={() => { setNoShow(false); setReason(''); }}>
+                    Cancel
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold text-foreground">Enter Showing Code</p>
+                  <p className="text-xs text-muted-foreground">Ask the tenant for the 6-digit code from their SMS.</p>
+                  <OtpInput value={code} onChange={setCode} />
+                  <Button className="h-12 w-full" disabled={pending || code.length !== 6} onClick={verify}>
+                    {pending ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Verify Code'}
+                  </Button>
+                  <Button variant="ghost" className="w-full" disabled={pending} onClick={() => setNoShow(true)}>
+                    Tenant did not attend
+                  </Button>
+                </>
+              )}
             </Card>
           )}
         </>

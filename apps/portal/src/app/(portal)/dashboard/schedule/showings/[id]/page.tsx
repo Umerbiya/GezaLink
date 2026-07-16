@@ -14,7 +14,7 @@ export default async function ShowingExecutionPage({ params }: { params: { id: s
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 pb-8">
-      <Link href="/dashboard/subcity/schedule" className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+      <Link href="/dashboard/schedule" className="inline-flex items-center gap-1 text-sm text-muted-foreground">
         <ArrowLeft className="h-4 w-4" /> Schedule
       </Link>
       <h1 className="text-xl font-bold tracking-tight text-foreground">Showing</h1>

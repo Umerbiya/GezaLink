@@ -1,10 +1,11 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Lock } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Caption, Heading } from '@/components/ui/typography';
+import { cn } from '@/lib/cn';
+import { Body, Caption, Heading } from '@/components/ui/typography';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 import { listSlots } from '@/services/schedule';
@@ -23,6 +24,8 @@ function firstWeekdayOffset(year: number, month: number): number {
   return (dow + 6) % 7;
 }
 
+type DayState = 'past' | 'today' | 'future';
+
 export default function Schedule() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -32,6 +35,7 @@ export default function Schedule() {
   const [slots, setSlots] = useState<CalendarSlot[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
+  const todayKey = iso(new Date());
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -62,32 +66,40 @@ export default function Schedule() {
     return map;
   }, [slots]);
 
-  const slotColor = (type: SlotType | undefined): string => {
-    switch (type) {
-      case 'showing_scheduled':
-        return colors.slot.scheduled;
-      case 'personal_time':
-        return colors.slot.personal;
-      case 'company_activity':
-        return colors.slot.company;
-      case 'completed':
-        return colors.slot.done;
-      default:
-        return colors.slot.available; // available = no row
+  // Month roll-up shown under the calendar.
+  const summary = useMemo(() => {
+    let showings = 0;
+    let completed = 0;
+    let blocks = 0;
+    for (const s of slots) {
+      if (s.slot_type === 'showing_scheduled') showings += 1;
+      else if (s.slot_type === 'completed') completed += 1;
+      else if (s.slot_type === 'personal_time' || s.slot_type === 'company_activity') blocks += 1;
     }
-  };
+    return { showings, completed, blocks };
+  }, [slots]);
 
-  const cells: (number | null)[] = [
-    ...Array(offset).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
+  // Weeks of 7 cells (null = padding day from an adjacent month).
+  const weeks = useMemo(() => {
+    const cells: (number | null)[] = [
+      ...Array(offset).fill(null),
+      ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+    ];
+    while (cells.length % 7 !== 0) cells.push(null);
+    const out: (number | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) out.push(cells.slice(i, i + 7));
+    return out;
+  }, [offset, daysInMonth]);
 
   const shift = (delta: number) => setCursor(new Date(year, month + delta, 1));
+  const goToday = () => setCursor(new Date());
+
+  const contextLabel = broker?.role === 'subcity_admin' ? 'SubCity Admin' : 'Premium Broker';
 
   return (
     <ScrollView
       className="flex-1 bg-neutral-bg"
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 40 }}
+      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 48 }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -100,81 +112,183 @@ export default function Schedule() {
         />
       }
     >
-      <Heading level="h1" className="px-5 pb-3">
-        Schedule
-      </Heading>
+      {/* Title */}
+      <View className="px-5 pb-4">
+        <Heading level="h1">Schedule</Heading>
+        <Caption className="mt-0.5">
+          {contextLabel}
+          {broker?.subcity_name ? ` · ${broker.subcity_name} SubCity` : ''}
+        </Caption>
+      </View>
 
       {broker?.is_blocked ? (
-        <View className="mx-5 mb-3 flex-row gap-2 rounded-field bg-warning-bg p-3">
+        <View className="mx-5 mb-3 flex-row gap-2.5 rounded-field bg-warning-bg p-3.5">
           <AlertTriangle size={18} color={colors.warning} strokeWidth={2} />
-          <Caption className="flex-1 text-warning">
+          <Caption className="flex-1 leading-5 text-warning">
             You are currently restricted from new showing assignments by City Admin. Existing showings are
-            unaffected. Contact your SubCity Admin for details.
+            unaffected. Contact your {broker?.role === 'subcity_admin' ? 'City Admin' : 'SubCity Admin'} for details.
           </Caption>
         </View>
       ) : null}
 
-      {/* Month nav */}
-      <View className="flex-row items-center justify-between px-5 py-2">
-        <Pressable onPress={() => shift(-1)} className="h-9 w-9 items-center justify-center rounded-full active:bg-brand-tint">
-          <ChevronLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />
-        </Pressable>
-        <Heading level="h3">
-          {MONTHS[month]} {year}
-        </Heading>
-        <Pressable onPress={() => shift(1)} className="h-9 w-9 items-center justify-center rounded-full active:bg-brand-tint">
-          <ChevronRight size={22} color={colors.ink.DEFAULT} strokeWidth={2} />
-        </Pressable>
+      {/* Calendar card */}
+      <View className="mx-4 rounded-card border border-card-border bg-card-bg p-3">
+        {/* Month nav */}
+        <View className="flex-row items-center justify-between px-1 py-1">
+          <Pressable
+            accessibilityLabel="Previous month"
+            hitSlop={8}
+            onPress={() => shift(-1)}
+            className="h-10 w-10 items-center justify-center rounded-full active:bg-brand-tint"
+          >
+            <ChevronLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />
+          </Pressable>
+          <Pressable onPress={goToday} hitSlop={8} className="items-center px-4 py-1 active:opacity-70">
+            <Heading level="h3">
+              {MONTHS[month]} {year}
+            </Heading>
+            <Caption className="mt-0.5 font-semibold text-brand-dark">Jump to today</Caption>
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Next month"
+            hitSlop={8}
+            onPress={() => shift(1)}
+            className="h-10 w-10 items-center justify-center rounded-full active:bg-brand-tint"
+          >
+            <ChevronRight size={22} color={colors.ink.DEFAULT} strokeWidth={2} />
+          </Pressable>
+        </View>
+
+        {/* Weekday header */}
+        <View className="mt-1 flex-row">
+          {WEEKDAYS.map((d) => (
+            <View key={d} className="flex-1 items-center py-2">
+              <Caption className="text-[11px] font-bold uppercase tracking-wider">{d}</Caption>
+            </View>
+          ))}
+        </View>
+
+        {/* Grid — one flex row per week for reliable, gap-free hit targets. */}
+        <View className="gap-1.5">
+          {weeks.map((week, wi) => (
+            <View key={wi} className="flex-row gap-1.5">
+              {week.map((day, di) => {
+                if (day === null) return <View key={`e${wi}-${di}`} className="flex-1 aspect-square" />;
+                const key = iso(new Date(year, month, day));
+                const state: DayState = key === todayKey ? 'today' : key < todayKey ? 'past' : 'future';
+                return (
+                  <DayCell
+                    key={key}
+                    day={day}
+                    state={state}
+                    dayMap={byDay[key] ?? {}}
+                    onPress={() => router.push(`/schedule/${key}`)}
+                  />
+                );
+              })}
+            </View>
+          ))}
+        </View>
       </View>
 
-      {/* Weekday header */}
-      <View className="flex-row px-3">
-        {WEEKDAYS.map((d) => (
-          <View key={d} className="flex-1 items-center py-1.5">
-            <Caption className="font-semibold">{d}</Caption>
-          </View>
-        ))}
-      </View>
-
-      {/* Grid */}
-      <View className="flex-row flex-wrap px-3">
-        {cells.map((day, i) => {
-          if (day === null) return <View key={`e${i}`} style={{ width: `${100 / 7}%` }} className="p-1" />;
-          const key = iso(new Date(year, month, day));
-          const dayMap = byDay[key] ?? {};
-          return (
-            <Pressable
-              key={key}
-              onPress={() => router.push({ pathname: '/schedule/[date]', params: { date: key } })}
-              style={{ width: `${100 / 7}%` }}
-              className="p-1"
-            >
-              <View className="items-center gap-1 rounded-field border border-card-border bg-card-bg py-1.5 active:bg-brand-tint">
-                <Caption className="font-semibold text-ink">{day}</Caption>
-                <View className="flex-row gap-0.5">
-                  {[1, 2, 3, 4].map((idx) => (
-                    <View
-                      key={idx}
-                      style={{ backgroundColor: slotColor(dayMap[idx]) }}
-                      className="h-1.5 w-1.5 rounded-full"
-                    />
-                  ))}
-                </View>
-              </View>
-            </Pressable>
-          );
-        })}
+      {/* Month summary */}
+      <View className="mx-4 mt-3 flex-row gap-3">
+        <SummaryTile icon={<CalendarClock size={16} color={colors.slot.scheduled} strokeWidth={2} />} value={summary.showings} label="Upcoming" />
+        <SummaryTile value={summary.completed} label="Completed" dot={colors.slot.done} />
+        <SummaryTile value={summary.blocks} label="Blocked" dot={colors.slot.personal} />
       </View>
 
       {/* Legend */}
-      <View className="mx-5 mt-4 flex-row flex-wrap gap-x-4 gap-y-2">
+      <View className="mx-5 mt-5 flex-row flex-wrap gap-x-4 gap-y-2.5">
         <Legend color={colors.slot.available} label="Available" />
         <Legend color={colors.slot.scheduled} label="Showing" />
         <Legend color={colors.slot.personal} label="Personal" />
         <Legend color={colors.slot.company} label="Company" />
         <Legend color={colors.slot.done} label="Completed" />
       </View>
+
+      <View className="mx-5 mt-5 flex-row items-center gap-1.5">
+        <Lock size={12} color={colors.ink.muted} strokeWidth={2} />
+        <Caption>Past days are view-only. Tap today or a future day to make changes.</Caption>
+      </View>
     </ScrollView>
+  );
+}
+
+function DayCell({
+  day,
+  state,
+  dayMap,
+  onPress,
+}: {
+  day: number;
+  state: DayState;
+  dayMap: Record<number, SlotType>;
+  onPress: () => void;
+}) {
+  const colors = useThemeColors();
+  const isToday = state === 'today';
+  const isPast = state === 'past';
+
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={2}
+      android_ripple={{ color: colors.brand.light, borderless: false }}
+      className="flex-1 aspect-square active:opacity-70"
+    >
+      <View
+        className={cn(
+          'flex-1 items-center justify-center gap-1.5 rounded-field border',
+          isToday
+            ? 'border-2 border-brand-primary bg-brand-tint'
+            : 'border-card-border bg-card-bg',
+          isPast && 'opacity-40',
+        )}
+      >
+        <Body className={cn('text-[15px] font-bold', isToday ? 'text-brand-dark' : 'text-ink')}>{day}</Body>
+        <View className="flex-row gap-1">
+          {[1, 2, 3, 4].map((idx) => {
+            const type = dayMap[idx];
+            const booked = !!type && type !== 'available';
+            return (
+              <View
+                key={idx}
+                style={booked ? { backgroundColor: dotColor(colors, type) } : undefined}
+                className={cn('h-1.5 w-1.5 rounded-full', !booked && 'bg-slot-available/25')}
+              />
+            );
+          })}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+function dotColor(colors: ReturnType<typeof useThemeColors>, type: SlotType): string {
+  switch (type) {
+    case 'showing_scheduled':
+      return colors.slot.scheduled;
+    case 'personal_time':
+      return colors.slot.personal;
+    case 'company_activity':
+      return colors.slot.company;
+    case 'completed':
+      return colors.slot.done;
+    default:
+      return colors.slot.available;
+  }
+}
+
+function SummaryTile({ icon, dot, value, label }: { icon?: React.ReactNode; dot?: string; value: number; label: string }) {
+  return (
+    <View className="flex-1 gap-1 rounded-field border border-card-border bg-card-bg p-3">
+      <View className="flex-row items-center gap-1.5">
+        {icon ?? (dot ? <View style={{ backgroundColor: dot }} className="h-2.5 w-2.5 rounded-full" /> : null)}
+        <Heading level="h2">{value}</Heading>
+      </View>
+      <Caption className="font-medium">{label}</Caption>
+    </View>
   );
 }
 

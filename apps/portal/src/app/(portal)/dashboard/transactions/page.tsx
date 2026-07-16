@@ -1,5 +1,7 @@
-import { getTransactions } from '@Gezalink/api';
+import { getTransactions, getMyProfile } from '@Gezalink/api';
+import { prisma } from '@Gezalink/database';
 import { TransactionList } from '@/components/transactions/TransactionList';
+import { TransactionSubCityFilter } from '@/components/transactions/TransactionSubCityFilter';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollText } from 'lucide-react';
 
@@ -7,8 +9,30 @@ export const metadata = {
   title: 'Transactions | Gezalink Portal',
 };
 
-export default async function TransactionsPage() {
-  const { data: transactions, error } = await getTransactions();
+interface PageProps {
+  searchParams: {
+    sub_city_id?: string;
+  };
+}
+
+export default async function TransactionsPage({ searchParams }: PageProps) {
+  const resolved = await searchParams;
+  const { data: actor } = await getMyProfile();
+
+  // City/Super Admins can narrow across sub-cities; SubCity Admins are hard-scoped
+  // to their own sub-city in getTransactions, so no filter is offered to them.
+  const canFilterSubCity = actor?.role === 'super_admin' || actor?.role === 'city_admin';
+  const subCities = canFilterSubCity
+    ? await prisma.subCity.findMany({
+        ...(actor?.role === 'city_admin' && {
+          where: { city_id: (await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } }))?.assigned_city_id },
+        }),
+        orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
+        select: { id: true, name: true, city: { select: { name: true } } },
+      })
+    : [];
+
+  const { data: transactions, error } = await getTransactions({ sub_city_id: resolved.sub_city_id });
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
@@ -19,6 +43,9 @@ export default async function TransactionsPage() {
             View all closed deals and their financial ledger details.
           </p>
         </div>
+        {canFilterSubCity && subCities.length > 0 && (
+          <TransactionSubCityFilter subCities={subCities} current={resolved.sub_city_id} />
+        )}
       </div>
 
       {error ? (

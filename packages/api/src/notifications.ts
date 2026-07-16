@@ -28,7 +28,9 @@ export type NotificationTemplate =
   | 'ownership_submitted'
   | 'boost_requested'
   | 'showing_requested'
-  | 'showing_verification_code';
+  | 'showing_verification_code'
+  | 'showing_scheduled_rep'
+  | 'showing_scheduled_tenant';
 
 type TemplateMeta = {
   title: string;
@@ -46,6 +48,19 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
       `Gezalink: Your showing code for "${v.listing_title}" is ${v.code}. ` +
       `Give this code to the Gezalink agent at the property to confirm your visit. ` +
       `Do not share it before the showing.`,
+  },
+  showing_scheduled_rep: {
+    title: 'New Showing Assigned',
+    body: (v) =>
+      `Gezalink: A showing for "${v.listing_title}" has been assigned to you on ${v.when}` +
+      `${v.tenant_name ? ` with ${v.tenant_name}` : ''}. Open the Gezalink app for the appointment details.`,
+  },
+  showing_scheduled_tenant: {
+    title: 'Showing Confirmed',
+    body: (v) =>
+      `Gezalink: Your showing for "${v.listing_title}" is confirmed for ${v.when}. ` +
+      `Your showing code is ${v.code} — give it to the Gezalink agent at the property. ` +
+      `Do not share it before the visit.`,
   },
   showing_commission_claim: {
     title: 'Showing Commission Claim',

@@ -469,7 +469,7 @@ export async function closeListingDeal(input: {
 
 // ── Read: Transactions ────────────────────────────────────────────────────────
 
-export async function getTransactions(filters?: { listingId?: string }) {
+export async function getTransactions(filters?: { listingId?: string; sub_city_id?: string }) {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
@@ -503,6 +503,12 @@ export async function getTransactions(filters?: { listingId?: string }) {
           { executed_by_id: actor.id },
         ],
       };
+    }
+
+    // Optional sub-city narrowing for admins who can see across sub-cities.
+    // SubCity Admins are already hard-scoped above, so the filter is a no-op for them.
+    if (filters?.sub_city_id && ['super_admin', 'city_admin', 'city_finance'].includes(actor.role)) {
+      whereClause.sub_city_id = filters.sub_city_id;
     }
 
     const transactions = await prisma.listingTransaction.findMany({

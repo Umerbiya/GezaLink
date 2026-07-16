@@ -118,6 +118,74 @@ export async function markAvailabilityUnavailable(
   }
 }
 
+/**
+ * Stage 7.5 — Re-engagement. After a non-closing showing outcome (Not Interested
+ * / Needs Follow-up / No-show / Owner Cancelled) the lead stays alive; the Call
+ * Center points it at ANOTHER property and loops back through Stage 5→6 without
+ * re-qualifying. Re-points `lead.listing_id` and resets the lead to `qualified`
+ * so the operator re-verifies the NEW property's availability before scheduling.
+ */
+export async function reengageLead(
+  leadId: string,
+  newListingId: string,
+): Promise<ServerActionResult<{ id: string }>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { id: true, status: true, listing_id: true },
+  });
+  if (!lead) return err('NOT_FOUND', 'Lead not found.');
+  if (newListingId === lead.listing_id) return err('VALIDATION_ERROR', 'Pick a different property.');
+
+  // Not once the lead is progressing on the current property.
+  const LOCKED = ['negotiating', 'offer_submitted', 'counter_offer', 'agreement_reached', 'converted'];
+  if (LOCKED.includes(lead.status)) {
+    return { data: null, error: appError('CONFLICT', 'This lead is already in negotiation or closed.') };
+  }
+  // Not while a showing is still live for this lead.
+  const active = await prisma.showingRequest.findFirst({
+    where: { lead_id: leadId, status: { in: ['requested', 'scheduled', 'in_progress'] } },
+    select: { id: true },
+  });
+  if (active) {
+    return { data: null, error: appError('CONFLICT', 'Finish the current showing before re-pointing this lead.') };
+  }
+
+  // The new property must be an active, managed (high-value) listing.
+  const target = await prisma.listing.findUnique({
+    where: { id: newListingId },
+    select: { id: true, status: true, is_high_value: true },
+  });
+  if (!target) return err('NOT_FOUND', 'Selected property not found.');
+  if (target.status !== 'active') return { data: null, error: appError('CONFLICT', 'That property is not active.') };
+  if (!target.is_high_value) {
+    return { data: null, error: appError('CONFLICT', 'Only managed (high-value) properties can be scheduled here.') };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.lead.update({
+      where: { id: leadId },
+      data: { status: 'qualified', listing_id: newListingId },
+    });
+    await tx.auditLog.create({
+      data: {
+        action: 'status_change',
+        entity_type: 'lead',
+        entity_id: leadId,
+        actor_id: actor.id,
+        old_value: { listing_id: lead.listing_id, status: lead.status } as object,
+        new_value: { listing_id: newListingId, status: 'qualified' } as object,
+        note: 'Lead re-engaged onto another property (Stage 7.5)',
+      },
+    });
+  });
+
+  revalidatePath(`/dashboard/call-center/lead/${leadId}`);
+  return ok({ id: leadId });
+}
+
 export interface SimilarListing {
   id: string;
   title: string;

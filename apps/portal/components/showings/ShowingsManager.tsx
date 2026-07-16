@@ -282,7 +282,7 @@ function ShowingCard({ showing, isSelected, onSelect, actorRole, subcityAdmins }
               calendar (Stage 6). This screen is read-only; use the calendar to book. */}
           <p className="text-xs text-muted-foreground bg-muted/40 border border-border/60 rounded px-3 py-2">
             Showings are scheduled from the availability calendar. This view is for oversight.{' '}
-            <Link href="/dashboard/subcity/schedule" className="text-indigo-400 hover:underline">Open the calendar</Link>.
+            <Link href="/dashboard/schedule" className="text-indigo-400 hover:underline">Open the calendar</Link>.
           </p>
 
           {/* Quick actions */}

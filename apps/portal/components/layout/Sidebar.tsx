@@ -72,7 +72,9 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Listings', href: '/dashboard/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Leads', href: '/dashboard/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'] },
         { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin', 'call_center_agent'] },
-        { name: 'Field Ops', href: '/dashboard/subcity', icon: CalendarDays, allowedRoles: ['subcity_admin', 'city_admin'] },
+        // Field scheduling calendar — SubCity Admins manage their own; City Admins
+        // oversee (and can be scheduled on behalf of a blocked SubCity Admin).
+        { name: 'Schedule', href: '/dashboard/schedule', icon: CalendarDays, allowedRoles: ['subcity_admin', 'city_admin'] },
         { name: 'Transactions', href: '/dashboard/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance'] },
         // pr.web-portal §2.8: City Admin has oversight-only access to commissions;
         // §5.5, §5.6, §5.7: Verifications / Adjustments / Reconciliation are
