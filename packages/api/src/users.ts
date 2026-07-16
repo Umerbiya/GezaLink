@@ -196,6 +196,7 @@ export async function getUserDetail(profileId: string) {
           full_name: true,
           phone_number: true,
           role: true,
+          is_owner: true,
           assignment_status: true,
           identity_verification_status: true,
           identity_verified_at: true,

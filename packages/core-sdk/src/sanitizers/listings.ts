@@ -19,6 +19,9 @@ export function sanitizeListingPayload(listing: any, session: AuthSession): any 
   const price = sanitized.price ? Number(sanitized.price) : 0;
 
   // 2. CLIENT ACCESS RULES
+  // `direct_owner` is retired — owning/listing is a capability on top of `tenant`,
+  // not a distinct role. Kept in the OR for defence against any residual stale
+  // sessions/records still carrying the old role value.
   if (session.role === 'tenant' || session.role === 'direct_owner') {
     const isOwner = sanitized.owner_id === session.userId;
     // Strip exact coordinates unless they are the owner

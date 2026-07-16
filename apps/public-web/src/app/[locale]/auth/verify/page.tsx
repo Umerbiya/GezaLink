@@ -115,7 +115,7 @@ function VerifyOTPClient() {
       // Wait, let's just query profiles since they are authenticated now.
       const { data: profile } = await supabase
         .from('profiles')
-        .select('id, role')
+        .select('id, role, is_owner')
         .eq('id', result.user?.id)
         .single();
 
@@ -127,7 +127,11 @@ function VerifyOTPClient() {
       const registrationRole = searchParams.get('registration_role');
 
       if (profile) {
-        if (registrationRole && profile.role !== registrationRole) {
+        // Owning/listing is a capability layered on top of `tenant`, not a distinct
+        // role — any existing profile is a valid target for owner registration.
+        // (No other registration_role values exist today; this guard is now a no-op
+        // but kept for defence if one is ever introduced.)
+        if (registrationRole && registrationRole !== 'direct_owner' && profile.role !== registrationRole) {
           setError('This phone is already registered as a different role. Please sign in.');
           setIsLoading(false);
           return;
@@ -136,6 +140,10 @@ function VerifyOTPClient() {
         if (profile.role === 'local_broker') {
           router.push('/broker/dashboard');
           router.refresh();
+        } else if (registrationRole === 'direct_owner' && !profile.is_owner) {
+          // Existing tenant becoming an owner for the first time — still needs the
+          // name-capture step, which is what actually grants owner capability.
+          router.push('/auth/register/profile');
         } else if (registrationRole === 'direct_owner') {
           router.push('/owner/listings');
           router.refresh();

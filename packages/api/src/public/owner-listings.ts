@@ -41,7 +41,7 @@ export async function createOwnerListingDraft(input: OwnerCreateListingInput): P
   if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
 
   const profile = await prisma.profile.findUnique({ where: { id: user.id } });
-  if (!profile || profile.role !== 'direct_owner') return { error: 'UNAUTHORIZED' };
+  if (!profile || !profile.is_owner) return { error: 'UNAUTHORIZED' };
 
   try {
     const listing = await prisma.listing.create({
@@ -145,7 +145,7 @@ export async function submitOwnerListingForReview(id: string): Promise<Result> {
   if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
 
   const profile = await prisma.profile.findUnique({ where: { id: user.id } });
-  if (!profile || profile.role !== 'direct_owner') return { error: 'UNAUTHORIZED' };
+  if (!profile || !profile.is_owner) return { error: 'UNAUTHORIZED' };
 
   const listing = await prisma.listing.findUnique({ where: { id } });
   if (!listing) return { error: 'NOT_FOUND' };

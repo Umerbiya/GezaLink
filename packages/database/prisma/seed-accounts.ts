@@ -84,6 +84,7 @@ const ACCOUNTS: Array<{
   fullName: string;
   phone: string;
   role: UserRole;
+  isOwner?: boolean;
 }> = [
     {
       email: 'superadmin@Gezalink.test',
@@ -110,10 +111,13 @@ const ACCOUNTS: Array<{
       role: UserRole.local_broker,
     },
     {
+      // "Direct Owner" is a capability layered on top of `tenant` (Profile.is_owner),
+      // not a distinct role — this account is a tenant with is_owner: true.
       email: 'owner@Gezalink.test',
       fullName: 'Direct Owner Test',
       phone: '+251900000005',
-      role: UserRole.direct_owner,
+      role: UserRole.tenant,
+      isOwner: true,
     },
     {
       email: 'tenant@Gezalink.test',
@@ -406,6 +410,7 @@ async function main() {
         full_name: account.fullName,
         phone_number: account.phone,
         role: account.role,
+        is_owner: account.isOwner ?? false,
         identity_verification_status: 'verified',
       },
     });
@@ -464,7 +469,8 @@ async function main() {
   console.log(`${'ROLE'.padEnd(20)} ${'EMAIL'.padEnd(35)} ${'PASSWORD'}`);
   console.log('─'.repeat(75));
   for (const acct of created) {
-    console.log(`${acct.role.padEnd(20)} ${acct.email.padEnd(35)} ${TEST_PASSWORD}`);
+    const label = acct.isOwner ? `${acct.role} (owner)` : acct.role;
+    console.log(`${label.padEnd(20)} ${acct.email.padEnd(35)} ${TEST_PASSWORD}`);
   }
   console.log('═══════════════════════════════════════════════════════════════════════\n');
 }

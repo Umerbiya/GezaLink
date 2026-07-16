@@ -23,7 +23,7 @@ export default async function OwnerLayout({
     where: { id: user.id },
   });
 
-  if (!profile || profile.role !== 'direct_owner') {
+  if (!profile || !profile.is_owner) {
     redirect('/');
   }
 

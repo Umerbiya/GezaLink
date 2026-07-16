@@ -25,11 +25,7 @@ export default function RegisterProfilePage() {
     try {
       const res = await createOwnerProfile({ fullName: fullName.trim() });
       if (res.error) {
-        if (res.error === 'ROLE_CONFLICT') {
-          setError('This phone number is already registered as a different role. Please sign in normally.');
-        } else {
-          setError(res.error);
-        }
+        setError(res.error);
         setIsLoading(false);
         return;
       }

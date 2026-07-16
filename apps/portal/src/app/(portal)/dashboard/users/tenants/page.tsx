@@ -9,7 +9,7 @@ export const metadata = {
 
 interface PageProps {
   searchParams: {
-    role?: string;
+    owners?: string;
     search?: string;
     page?: string;
   };
@@ -19,16 +19,15 @@ export default async function UsersPage({ searchParams }: PageProps) {
   const resolvedParams = await searchParams as any;
   const { data: actor } = await getMyProfile();
 
-  let rolesToFetch: PortalRole[] | undefined = undefined;
-
-  if (resolvedParams.role) {
-    rolesToFetch = [resolvedParams.role as PortalRole];
-  } else {
-    rolesToFetch = ['direct_owner', 'tenant'];
-  }
+  // "Owning/listing" is a capability (`is_owner`) layered on top of `tenant`, not a
+  // distinct role — the "Owner"/"Tenants" tabs filter on that flag instead of role.
+  let isOwnerFilter: boolean | undefined;
+  if (resolvedParams.owners === 'true') isOwnerFilter = true;
+  else if (resolvedParams.owners === 'false') isOwnerFilter = false;
 
   const { data: users, error, total } = await listUsers({
-    roles: rolesToFetch,
+    role: 'tenant',
+    is_owner: isOwnerFilter,
     search: resolvedParams.search,
     page: resolvedParams.page ? parseInt(resolvedParams.page) : 1,
   });

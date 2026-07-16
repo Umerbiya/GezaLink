@@ -43,11 +43,19 @@ function getListingSourceForBroker(tier: string): string {
 async function resolveOwnerFromPhone(phone: string): Promise<string> {
   const existing = await prisma.profile.findUnique({
     where: { phone_number: phone },
-    select: { id: true },
+    select: { id: true, is_owner: true },
   });
-  if (existing) return existing.id;
+  if (existing) {
+    // Grant owner capability if this profile doesn't have it yet, so they can
+    // later manage the listing being attributed to them via the owner-gated
+    // public-web/mobile views.
+    if (!existing.is_owner) {
+      await prisma.profile.update({ where: { id: existing.id }, data: { is_owner: true } });
+    }
+    return existing.id;
+  }
 
-  // Create stub direct_owner profile via service-role admin API
+  // Create a stub owner profile via service-role admin API
   const { data: authData, error: authError } = await getSupabaseAdmin().auth.admin.createUser({
     phone,
     phone_confirm: true,
@@ -59,7 +67,8 @@ async function resolveOwnerFromPhone(phone: string): Promise<string> {
       id: authData.user.id,
       full_name: 'Property Owner',
       phone_number: phone,
-      role: 'direct_owner',
+      role: 'tenant',
+      is_owner: true,
     },
   });
   return newProfile.id;

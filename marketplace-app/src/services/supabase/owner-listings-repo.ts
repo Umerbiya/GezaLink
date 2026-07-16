@@ -33,7 +33,7 @@ export function friendlyListingError(err: unknown): string {
   return ERROR_MESSAGES[message] ?? 'Something went wrong. Please try again.';
 }
 
-/** Promote the signed-in tenant to a direct_owner; returns the resulting role. */
+/** Grant the signed-in tenant owner capability (idempotent); returns their role. */
 export async function becomeOwner(): Promise<string> {
   const { data, error } = await supabase.rpc('become_owner');
   if (error) throw error;

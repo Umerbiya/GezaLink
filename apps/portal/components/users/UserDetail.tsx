@@ -103,6 +103,7 @@ interface UserDetailProps {
     full_name: string;
     phone_number: string;
     role: string;
+    is_owner: boolean;
     assignment_status?: string;
     identity_verification_status: string;
     identity_verified_at: Date | null;
@@ -278,12 +279,21 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                 </div>
                 <div className="text-center">
                   <p className="text-lg font-semibold text-foreground">{profile.full_name}</p>
-                  <Badge
-                    variant="outline"
-                    className={`mt-2 ${ROLE_COLORS[profile.role] ?? ROLE_COLORS.tenant}`}
-                  >
-                    {ROLE_LABELS[profile.role] ?? profile.role}
-                  </Badge>
+                  <div className="mt-2 flex items-center justify-center gap-1.5">
+                    <Badge
+                      variant="outline"
+                      className={ROLE_COLORS[profile.role] ?? ROLE_COLORS.tenant}
+                    >
+                      {ROLE_LABELS[profile.role] ?? profile.role}
+                    </Badge>
+                    {/* Owning/listing is a capability layered on top of `tenant`, not a
+                        distinct role — surface it as a badge so it isn't lost from view. */}
+                    {profile.is_owner && (
+                      <Badge variant="outline" className={ROLE_COLORS.direct_owner}>
+                        {ROLE_LABELS.direct_owner}
+                      </Badge>
+                    )}
+                  </div>
                 </div>
 
                 <Separator className="bg-muted w-full" />

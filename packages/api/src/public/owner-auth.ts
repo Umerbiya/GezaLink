@@ -18,10 +18,21 @@ export async function createOwnerProfile(input: {
   });
 
   if (existingProfile) {
-    if (existingProfile.role !== 'direct_owner') {
-      return { error: 'ROLE_CONFLICT' }; // This phone is registered as another role
+    if (existingProfile.is_owner) {
+      return { data: undefined }; // Already an owner, idempotent
     }
-    return { data: undefined }; // Already owner, idempotent
+    // Grant owner capability on top of whatever role this profile already has
+    // (normally `tenant`) — owning/listing property is additive, not exclusive.
+    try {
+      await prisma.profile.update({
+        where: { id: user.id },
+        data: { is_owner: true },
+      });
+      return { data: undefined };
+    } catch (err: any) {
+      console.error('Owner profile upgrade error:', err);
+      return { error: 'INTERNAL_SERVER_ERROR' };
+    }
   }
 
   try {
@@ -30,7 +41,8 @@ export async function createOwnerProfile(input: {
         id: user.id,
         full_name: input.fullName,
         phone_number: user.phone || '',
-        role: 'direct_owner',
+        role: 'tenant',
+        is_owner: true,
       },
     });
 
@@ -91,7 +103,7 @@ export async function submitIdentityDocument(input: {
     where: { id: user.id },
   });
 
-  if (!profile || profile.role !== 'direct_owner') {
+  if (!profile || !profile.is_owner) {
     return { error: 'UNAUTHORIZED' };
   }
 

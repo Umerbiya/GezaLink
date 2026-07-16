@@ -24,12 +24,13 @@ export async function submitPublicListing(payload: PublicListingPayload) {
       // 1. Upsert Profile
       const owner = await tx.profile.upsert({
         where: { phone_number: data.ownerPhone },
-        update: { full_name: data.ownerName },
+        update: { full_name: data.ownerName, is_owner: true },
         create: {
           id: crypto.randomUUID(),
           phone_number: data.ownerPhone,
           full_name: data.ownerName,
-          role: 'direct_owner', // Owner acts as direct owner when self-listing
+          role: 'tenant',
+          is_owner: true, // Owner acts as direct owner when self-listing
         },
       });
 

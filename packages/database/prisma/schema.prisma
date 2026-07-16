@@ -351,6 +351,12 @@ model Profile {
   phone_number String   @unique(map: "uq_profiles_phone_number")
   role         UserRole @default(tenant)
 
+  // Owner capability flag — a tenant who has listed (or is listing) property.
+  // `direct_owner` is retired as an active role value; owning/listing is a capability
+  // layered on top of `tenant`, not a mutually-exclusive identity. See `role` above:
+  // a user can browse/rent AND list property at the same time.
+  is_owner Boolean @default(false)
+
   // Auth-gate mirror of the acting per-role profile's assignment_status (§0.1).
   // Kept in sync by block/unblock/revoke actions. `revoked` denies portal login;
   // `blocked` allows login (read-only) with a persistent banner. The per-role

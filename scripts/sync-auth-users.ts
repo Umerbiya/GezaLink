@@ -41,13 +41,16 @@ const HEADERS = {
   apikey: SERVICE_ROLE_KEY,
 };
 
+// "Direct Owner" is a capability layered on top of `tenant` (Profile.is_owner), not a
+// distinct role — both the owner and plain tenant seed accounts now share role="tenant",
+// so `isOwner` is required to disambiguate which mock profile row to match below.
 const TEST_ACCOUNTS = [
   { email: 'superadmin@Gezalink.test', password: 'Gezalink@2025', role: 'super_admin' },
   { email: 'cityadmin@Gezalink.test', password: 'Gezalink@2025', role: 'city_admin' },
   { email: 'subcityadmin@Gezalink.test', password: 'Gezalink@2025', role: 'subcity_admin' },
   { email: 'broker@Gezalink.test', password: 'Gezalink@2025', role: 'local_broker' },
-  { email: 'owner@Gezalink.test', password: 'Gezalink@2025', role: 'direct_owner' },
-  { email: 'tenant@Gezalink.test', password: 'Gezalink@2025', role: 'tenant' },
+  { email: 'owner@Gezalink.test', password: 'Gezalink@2025', role: 'tenant', isOwner: true },
+  { email: 'tenant@Gezalink.test', password: 'Gezalink@2025', role: 'tenant', isOwner: false },
 ];
 
 // ── Admin REST helpers ─────────────────────────────────────────────────────
@@ -90,7 +93,8 @@ async function main() {
 
   for (const account of TEST_ACCOUNTS) {
     const { email, password, role } = account;
-    process.stdout.write(`  ▸ ${email} (${role}) … `);
+    const isOwner = 'isOwner' in account ? account.isOwner : undefined;
+    process.stdout.write(`  ▸ ${email} (${role}${isOwner ? ' owner' : ''}) … `);
 
     try {
       // Step 1: find or create the auth user
@@ -104,14 +108,15 @@ async function main() {
 
       const realAuthId = authUser.id;
 
-      // Step 2: find the existing profile for this role
+      // Step 2: find the existing profile for this role (+ is_owner, to disambiguate
+      // the owner vs. plain tenant mock rows now that both share role="tenant")
       const existing = await (prisma as any).profile.findFirst({
-        where: { role },
+        where: { role, ...(isOwner !== undefined && { is_owner: isOwner }) },
         select: { id: true },
       });
 
       if (!existing) {
-        console.log(`⚠️   No profile row with role="${role}" — skipping.`);
+        console.log(`⚠️   No profile row with role="${role}"${isOwner ? ' is_owner=true' : ''} — skipping.`);
         continue;
       }
 
