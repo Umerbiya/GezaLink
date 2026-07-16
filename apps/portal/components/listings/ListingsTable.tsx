@@ -27,7 +27,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -257,52 +257,54 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
                 <MoreHorizontal className="h-4 w-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="bg-background border-border text-foreground">
-                <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-muted" />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                  <DropdownMenuSeparator className="bg-muted" />
 
-                {l.status === 'pending_verification' && isAdmin && (
-                  <>
-                    <DropdownMenuItem onClick={() => runAction(l.id, approveListing)} className="focus:bg-emerald-500/20 focus:text-emerald-400 cursor-pointer">
-                      <CheckCircle className="mr-2 h-4 w-4" /> Approve
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleReject(l.id)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
-                      <XCircle className="mr-2 h-4 w-4" /> Reject
-                    </DropdownMenuItem>
-                  </>
-                )}
-
-                {l.status === 'active' && (
-                  <>
-                    <DropdownMenuItem onClick={() => runAction(l.id, renewListing)} className="focus:bg-indigo-500/20 focus:text-indigo-400 cursor-pointer">
-                      <RefreshCw className="mr-2 h-4 w-4" /> Renew (30 days)
-                    </DropdownMenuItem>
-                    {!l.is_boosted && isAdmin && (
-                      <DropdownMenuItem onClick={() => runAction(l.id, boostListing)} className="focus:bg-amber-500/20 focus:text-amber-400 cursor-pointer">
-                        <Zap className="mr-2 h-4 w-4" /> Boost (7 days)
+                  {l.status === 'pending_verification' && isAdmin && (
+                    <>
+                      <DropdownMenuItem onClick={() => runAction(l.id, approveListing)} className="focus:bg-emerald-500/20 focus:text-emerald-400 cursor-pointer">
+                        <CheckCircle className="mr-2 h-4 w-4" /> Approve
                       </DropdownMenuItem>
-                    )}
-                  </>
-                )}
-
-                {l.status !== 'closed' && (
-                  <>
-                    <DropdownMenuSeparator className="bg-muted" />
-                    <Link href={`/dashboard/listings/${l.id}/close`}>
-                      <DropdownMenuItem className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
-                        <XOctagon className="mr-2 h-4 w-4" /> Close Deal
+                      <DropdownMenuItem onClick={() => handleReject(l.id)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
+                        <XCircle className="mr-2 h-4 w-4" /> Reject
                       </DropdownMenuItem>
-                    </Link>
-                  </>
-                )}
+                    </>
+                  )}
 
-                {!['active', 'pending_verification'].includes(l.status) && (
-                  <>
-                    <DropdownMenuSeparator className="bg-muted" />
-                    <DropdownMenuItem onClick={() => handleDelete(l)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
-                      <Trash2 className="mr-2 h-4 w-4" /> Delete
-                    </DropdownMenuItem>
-                  </>
-                )}
+                  {l.status === 'active' && (
+                    <>
+                      <DropdownMenuItem onClick={() => runAction(l.id, renewListing)} className="focus:bg-indigo-500/20 focus:text-indigo-400 cursor-pointer">
+                        <RefreshCw className="mr-2 h-4 w-4" /> Renew (30 days)
+                      </DropdownMenuItem>
+                      {!l.is_boosted && isAdmin && (
+                        <DropdownMenuItem onClick={() => runAction(l.id, boostListing)} className="focus:bg-amber-500/20 focus:text-amber-400 cursor-pointer">
+                          <Zap className="mr-2 h-4 w-4" /> Boost (7 days)
+                        </DropdownMenuItem>
+                      )}
+                    </>
+                  )}
+
+                  {l.status !== 'closed' && (
+                    <>
+                      <DropdownMenuSeparator className="bg-muted" />
+                      <Link href={`/dashboard/listings/${l.id}/close`}>
+                        <DropdownMenuItem className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
+                          <XOctagon className="mr-2 h-4 w-4" /> Close Deal
+                        </DropdownMenuItem>
+                      </Link>
+                    </>
+                  )}
+
+                  {!['active', 'pending_verification'].includes(l.status) && (
+                    <>
+                      <DropdownMenuSeparator className="bg-muted" />
+                      <DropdownMenuItem onClick={() => handleDelete(l)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
+                        <Trash2 className="mr-2 h-4 w-4" /> Delete
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

@@ -17,7 +17,7 @@ import {
   SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -240,36 +240,38 @@ export function BrokersTable({ initialBrokers, total, subCities, actorRole }: Br
                           <span className="sr-only">Open menu</span>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-44 bg-background border-border text-foreground">
-                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                          <DropdownMenuSeparator className="bg-muted" />
-                          <DropdownMenuItem
-                            onClick={() => router.push(`/dashboard/brokers/${broker.id}`)}
-                            className="cursor-pointer focus:bg-muted"
-                          >
-                            <Pencil className="mr-2 h-4 w-4" /> Edit
-                          </DropdownMenuItem>
-                          {broker.is_active ? (
+                          <DropdownMenuGroup>
+                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                            <DropdownMenuSeparator className="bg-muted" />
                             <DropdownMenuItem
-                              onClick={() => handleToggleStatus(broker)}
-                              className="cursor-pointer text-amber-500 focus:bg-amber-500/10 focus:text-amber-400"
+                              onClick={() => router.push(`/dashboard/brokers/${broker.id}`)}
+                              className="cursor-pointer focus:bg-muted"
                             >
-                              <Snowflake className="mr-2 h-4 w-4" /> Freeze account
+                              <Pencil className="mr-2 h-4 w-4" /> Edit
                             </DropdownMenuItem>
-                          ) : (
+                            {broker.is_active ? (
+                              <DropdownMenuItem
+                                onClick={() => handleToggleStatus(broker)}
+                                className="cursor-pointer text-amber-500 focus:bg-amber-500/10 focus:text-amber-400"
+                              >
+                                <Snowflake className="mr-2 h-4 w-4" /> Freeze account
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem
+                                onClick={() => handleToggleStatus(broker)}
+                                className="cursor-pointer text-emerald-500 focus:bg-emerald-500/10 focus:text-emerald-400"
+                              >
+                                <CheckCircle2 className="mr-2 h-4 w-4" /> Approve
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuSeparator className="bg-muted" />
                             <DropdownMenuItem
-                              onClick={() => handleToggleStatus(broker)}
-                              className="cursor-pointer text-emerald-500 focus:bg-emerald-500/10 focus:text-emerald-400"
+                              onClick={() => { setActionError(null); setDeleteTarget(broker); }}
+                              className="cursor-pointer text-red-500 focus:bg-red-500/10 focus:text-red-400"
                             >
-                              <CheckCircle2 className="mr-2 h-4 w-4" /> Approve
+                              <Trash2 className="mr-2 h-4 w-4" /> Delete
                             </DropdownMenuItem>
-                          )}
-                          <DropdownMenuSeparator className="bg-muted" />
-                          <DropdownMenuItem
-                            onClick={() => { setActionError(null); setDeleteTarget(broker); }}
-                            className="cursor-pointer text-red-500 focus:bg-red-500/10 focus:text-red-400"
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" /> Delete
-                          </DropdownMenuItem>
+                          </DropdownMenuGroup>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>

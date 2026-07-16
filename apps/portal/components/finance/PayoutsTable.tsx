@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MoreHorizontal, CheckCircle, XCircle, Building, AlertTriangle } from 'lucide-react';
 
@@ -216,34 +216,36 @@ export function PayoutsTable({ payouts, myId }: { payouts: any[], myId: string }
                             <MoreHorizontal className="h-4 w-4" />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="bg-background border-border text-foreground">
-                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                            <DropdownMenuSeparator className="bg-muted" />
+                            <DropdownMenuGroup>
+                              <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                              <DropdownMenuSeparator className="bg-muted" />
 
-                            {canApprove && (
-                              <>
-                                <DropdownMenuItem onClick={() => handleApprove(payout.id)} className="focus:bg-indigo-500/20 focus:text-indigo-400 cursor-pointer">
-                                  <CheckCircle className="mr-2 h-4 w-4" /> Approve Payout
+                              {canApprove && (
+                                <>
+                                  <DropdownMenuItem onClick={() => handleApprove(payout.id)} className="focus:bg-indigo-500/20 focus:text-indigo-400 cursor-pointer">
+                                    <CheckCircle className="mr-2 h-4 w-4" /> Approve Payout
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => openRejectDialog(payout.id)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
+                                    <XCircle className="mr-2 h-4 w-4" /> Reject
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+
+                              {canSettle && (
+                                <DropdownMenuItem
+                                  onClick={() => { setActivePayoutId(payout.id); setSettleOpen(true); }}
+                                  className="focus:bg-emerald-500/20 focus:text-emerald-400 cursor-pointer"
+                                >
+                                  <Building className="mr-2 h-4 w-4" /> Mark as Settled
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => openRejectDialog(payout.id)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
-                                  <XCircle className="mr-2 h-4 w-4" /> Reject
+                              )}
+
+                              {payout.status === 'pending' && payout.payee_id === myId && (
+                                <DropdownMenuItem disabled className="text-muted-foreground">
+                                  Cannot approve own payout
                                 </DropdownMenuItem>
-                              </>
-                            )}
-
-                            {canSettle && (
-                              <DropdownMenuItem
-                                onClick={() => { setActivePayoutId(payout.id); setSettleOpen(true); }}
-                                className="focus:bg-emerald-500/20 focus:text-emerald-400 cursor-pointer"
-                              >
-                                <Building className="mr-2 h-4 w-4" /> Mark as Settled
-                              </DropdownMenuItem>
-                            )}
-
-                            {payout.status === 'pending' && payout.payee_id === myId && (
-                              <DropdownMenuItem disabled className="text-muted-foreground">
-                                Cannot approve own payout
-                              </DropdownMenuItem>
-                            )}
+                              )}
+                            </DropdownMenuGroup>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>
