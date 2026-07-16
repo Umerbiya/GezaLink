@@ -299,10 +299,22 @@ export async function createUser(input: CreateUserInput) {
 
     const supabase = createServiceClient();
 
-    // Use invite or createUser depending on whether temp_password was supplied
+    // Check if an orphaned auth user already exists for this email (from a previous failed attempt).
+    // If so, reuse their ID rather than trying to create a duplicate.
     let authUserId: string;
+    let isOrphan = false;
 
-    if (input.temp_password) {
+    const { data: existingAuthList } = await supabase.auth.admin.listUsers();
+    const orphanedUser = existingAuthList?.users?.find(
+      (u) => u.email?.toLowerCase() === input.email.toLowerCase()
+    );
+
+    if (orphanedUser) {
+      // Reuse the orphaned auth user instead of failing with "already registered"
+      authUserId = orphanedUser.id;
+      isOrphan = true;
+      console.warn('[createUser] Found orphaned auth user for email, reusing:', authUserId);
+    } else if (input.temp_password) {
       const { data, error } = await supabase.auth.admin.createUser({
         email: input.email,
         password: input.temp_password,
@@ -325,73 +337,83 @@ export async function createUser(input: CreateUserInput) {
       authUserId = data.user.id;
     }
 
-    // Create profile + optional sub-profile in one transaction
-    await prisma.$transaction(async (tx) => {
-      // The Supabase trigger `handle_new_user` auto-creates a tenant profile on Auth signup.
-      // We use upsert to overwrite it with the actual provided role and phone number, 
-      // avoiding a Unique Constraint violation.
-      await tx.profile.upsert({
-        where: { id: authUserId },
-        create: {
-          id: authUserId,
-          full_name: input.full_name,
-          phone_number: input.phone_number,
-          role: input.role as any,
-        },
-        update: {
-          full_name: input.full_name,
-          phone_number: input.phone_number,
-          role: input.role as any,
-        },
+    // Create profile + optional sub-profile in one transaction.
+    // If this fails, we delete the auth user to prevent orphan accumulation.
+    try {
+      await prisma.$transaction(async (tx) => {
+        // The Supabase trigger `handle_new_user` auto-creates a tenant profile row on auth signup.
+        // We use upsert to overwrite that placeholder with the actual role and phone number.
+        await tx.profile.upsert({
+          where: { id: authUserId },
+          create: {
+            id: authUserId,
+            full_name: input.full_name,
+            phone_number: input.phone_number,
+            role: input.role as any,
+          },
+          update: {
+            full_name: input.full_name,
+            phone_number: input.phone_number,
+            role: input.role as any,
+          },
+        });
+
+        if (input.role === 'subcity_admin' && input.sub_city_id) {
+          await (tx as any).subCityAdminProfile.upsert({
+            where: { id: authUserId },
+            create: { id: authUserId, assigned_sub_city_id: input.sub_city_id },
+            update: { assigned_sub_city_id: input.sub_city_id },
+          });
+        }
+
+        if (input.role === 'city_admin' && input.city_id) {
+          await (tx as any).cityAdminProfile.upsert({
+            where: { id: authUserId },
+            create: { id: authUserId, assigned_city_id: input.city_id },
+            update: { assigned_city_id: input.city_id },
+          });
+        }
+
+        if (input.role === 'city_finance' && input.city_id) {
+          await (tx as any).cityFinanceProfile.upsert({
+            where: { id: authUserId },
+            create: { id: authUserId, assigned_city_id: input.city_id },
+            update: { assigned_city_id: input.city_id },
+          });
+        }
+
+        if (input.role === 'call_center_agent' && input.city_id) {
+          // callCenterAssignment has a unique([profile_id, city_id]) constraint — use upsert
+          await (tx as any).callCenterAssignment.upsert({
+            where: { profile_id_city_id: { profile_id: authUserId, city_id: input.city_id } },
+            create: { profile_id: authUserId, city_id: input.city_id },
+            update: {},
+          });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            action: 'admin_override',
+            entity_type: 'profile',
+            entity_id: authUserId,
+            actor_id: actor.id,
+            new_value: { role: input.role, full_name: input.full_name } as any,
+            note: `User created with role ${input.role} by ${actor.role}`,
+          },
+        });
       });
-
-      if (input.role === 'subcity_admin' && input.sub_city_id) {
-        await (tx as any).subCityAdminProfile.create({
-          data: {
-            id: authUserId,
-            assigned_sub_city_id: input.sub_city_id,
-          },
+    } catch (txError: any) {
+      // Prisma transaction failed — if we just created a fresh auth user, delete it
+      // so the admin can retry with the same email without getting "already registered".
+      if (!isOrphan) {
+        console.error('[createUser] Prisma transaction failed, cleaning up auth user', authUserId);
+        await supabase.auth.admin.deleteUser(authUserId).catch((cleanupErr) => {
+          console.error('[createUser] Failed to cleanup orphaned auth user', cleanupErr);
         });
       }
-
-      if (input.role === 'city_admin' && input.city_id) {
-        await (tx as any).cityAdminProfile.create({
-          data: {
-            id: authUserId,
-            assigned_city_id: input.city_id,
-          },
-        });
-      }
-
-      if (input.role === 'city_finance' && input.city_id) {
-        await (tx as any).cityFinanceProfile.create({
-          data: {
-            id: authUserId,
-            assigned_city_id: input.city_id,
-          },
-        });
-      }
-
-      if (input.role === 'call_center_agent' && input.city_id) {
-        await (tx as any).callCenterAssignment.create({
-          data: {
-            profile_id: authUserId,
-            city_id: input.city_id,
-          },
-        });
-      }
-
-      await tx.auditLog.create({
-        data: {
-          action: 'admin_override',
-          entity_type: 'profile',
-          entity_id: authUserId,
-          actor_id: actor.id,
-          new_value: { role: input.role, full_name: input.full_name } as any,
-          note: `User created with role ${input.role} by ${actor.role}`,
-        },
-      });
-    });
+      console.error('[createUser] Transaction error:', txError);
+      return { data: null, error: appError('INTERNAL', `Failed to create user profile: ${txError?.message ?? 'unknown error'}`) };
+    }
 
     revalidatePath('/dashboard/users');
     return { data: { id: authUserId }, error: null };
