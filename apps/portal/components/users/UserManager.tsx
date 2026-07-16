@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition, useCallback, useMemo } from 'react';
+import React, { useState, useTransition, useMemo } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -8,6 +8,8 @@ import {
   updateUserRole,
   deactivateUser,
   reactivateUser,
+  updateUserProfile,
+  deleteUserProfile,
   type UserListItem,
   type CreateUserInput,
   type PortalRole,
@@ -41,6 +43,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { DataTable } from '@/components/ui/data-table';
 import { ColumnDef } from '@tanstack/react-table';
 import {
@@ -52,6 +63,11 @@ import {
   ShieldCheck,
   ShieldAlert,
   Loader2,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+  Snowflake,
+  CheckCircle2,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -106,11 +122,6 @@ function CreateUserModal({
   cities: { id: string; name: string }[];
   group: 'administrative' | 'tenants';
 }) {
-  // The role picker is scoped to the page the modal was opened from:
-  //   /users/administrative → staff only (pr.web-portal §2.3–§2.4)
-  //   /users/tenants        → owners + tenants only
-  // pr.web-portal §2.3–§2.4: city_finance + call_center_agent are provisioned
-  // by the City Admin of their city; Super Admin does not create them here.
   const staffRoles: PortalRole[] =
     actorRole === 'super_admin'
       ? ['super_admin', 'city_admin', 'subcity_admin']
@@ -338,6 +349,86 @@ function CreateUserModal({
   );
 }
 
+// ---------------------------------------------------------------------------
+// Edit User Modal
+// ---------------------------------------------------------------------------
+
+function EditUserModal({
+  user,
+  open,
+  onClose,
+}: {
+  user: UserListItem | null;
+  open: boolean;
+  onClose: (refreshed?: boolean) => void;
+}) {
+  const [form, setForm] = useState({ full_name: user?.full_name ?? '', phone_number: user?.phone_number ?? '' });
+  const [loading, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  // update form when user changes
+  React.useEffect(() => {
+    if (user) setForm({ full_name: user.full_name, phone_number: user.phone_number });
+  }, [user]);
+
+  const handleSubmit = () => {
+    if (!form.full_name || !form.phone_number) {
+      setError('Name and phone are required.');
+      return;
+    }
+    if (!user) return;
+    
+    setError(null);
+    startTransition(async () => {
+      const res = await updateUserProfile(user.id, form);
+      if (res.error) {
+        const e = res.error as any;
+        setError(typeof e === 'string' ? e : e?.message ?? 'Failed to update user.');
+      } else {
+        onClose(true);
+      }
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={() => onClose()}>
+      <DialogContent className="bg-background border-border text-foreground">
+        <DialogHeader>
+          <DialogTitle>Edit User Profile</DialogTitle>
+          <DialogDescription>Update the basic information for this user.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">Full Name</label>
+            <Input
+              value={form.full_name}
+              onChange={(e) => setForm(f => ({ ...f, full_name: e.target.value }))}
+              placeholder="Abebe Girma"
+              className="bg-background border-border focus-visible:ring-primary"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">Phone Number</label>
+            <Input
+              value={form.phone_number}
+              onChange={(e) => setForm(f => ({ ...f, phone_number: e.target.value }))}
+              placeholder="+251912345678"
+              className="bg-background border-border focus-visible:ring-primary"
+            />
+          </div>
+          {error && <p className="text-sm text-red-400">{error}</p>}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onClose()} disabled={loading} className="text-muted-foreground">Cancel</Button>
+          <Button onClick={handleSubmit} disabled={loading} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+            {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+            Save Changes
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Main UserManager Component
@@ -361,10 +452,7 @@ export function UserManager({
   group?: 'administrative' | 'tenants';
 }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
 
-  // Filter out super admins if the actor is subcity admin
   const displayUsers = useMemo(() => {
     if (actorRole === 'subcity_admin') {
       return initialUsers.filter((u) => u.role !== 'super_admin');
@@ -374,31 +462,47 @@ export function UserManager({
 
   const [users, setUsers] = useState(displayUsers);
 
-  // Sync state if initialUsers changes (e.g. pagination or server refresh)
   React.useEffect(() => {
     setUsers(displayUsers);
   }, [displayUsers]);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<UserListItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<UserListItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [actionLoading, startAction] = useTransition();
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const handleDeactivate = (user: UserListItem) => {
+  const handleToggleStatus = (user: UserListItem) => {
     setActionError(null);
+    setBusyId(user.id);
     startAction(async () => {
       const fn = user.deleted_at ? reactivateUser : deactivateUser;
       const res = await fn(user.id);
+      setBusyId(null);
       if (res.error) {
         const e = res.error as any;
         setActionError(typeof e === 'string' ? e : e?.message ?? 'Action failed.');
       } else {
-        setUsers((prev) =>
-          prev.map((u) =>
-            u.id === user.id
-              ? { ...u, deleted_at: user.deleted_at ? null : new Date() }
-              : u
-          )
-        );
+        router.refresh();
+      }
+    });
+  };
+
+  const handleDelete = () => {
+    if (!deleteTarget) return;
+    setActionError(null);
+    setDeleting(true);
+    startAction(async () => {
+      const res = await deleteUserProfile(deleteTarget.id);
+      setDeleting(false);
+      if (res.error) {
+        const e = res.error as any;
+        setActionError(typeof e === 'string' ? e : e?.message ?? 'Delete failed.');
+      } else {
+        setDeleteTarget(null);
+        router.refresh();
       }
     });
   };
@@ -416,7 +520,7 @@ export function UserManager({
             </div>
             <div>
               <p className="text-sm font-medium text-foreground">{user.full_name}</p>
-              <p className="text-xs text-muted-foreground">{user.phone_number}</p>
+              <p className="text-xs text-muted-foreground font-mono">{user.phone_number}</p>
             </div>
           </div>
         );
@@ -428,12 +532,21 @@ export function UserManager({
       cell: ({ row }) => {
         const user = row.original;
         return (
-          <Badge
-            variant="outline"
-            className={`text-xs ${ROLE_COLORS[user.role] ?? ROLE_COLORS.tenant}`}
-          >
-            {ROLE_LABELS[user.role] ?? user.role}
-          </Badge>
+          <div className="flex items-center gap-1.5">
+            <Badge
+              variant="outline"
+              className={`text-xs ${ROLE_COLORS[user.role] ?? ROLE_COLORS.tenant}`}
+            >
+              {ROLE_LABELS[user.role] ?? user.role}
+            </Badge>
+            {/* Owning/listing is a capability layered on top of `tenant`, not a
+                distinct role — surface it as a badge so it isn't lost from view. */}
+            {user.is_owner && (
+              <Badge variant="outline" className={`text-xs ${ROLE_COLORS.direct_owner}`}>
+                {ROLE_LABELS.direct_owner}
+              </Badge>
+            )}
+          </div>
         );
       },
     },
@@ -463,7 +576,7 @@ export function UserManager({
         return (
           <Badge
             variant="outline"
-            className={`text-xs ${
+            className={`text-xs capitalize ${
               VERIFICATION_COLORS[user.identity_verification_status] ??
               VERIFICATION_COLORS.unverified
             }`}
@@ -503,38 +616,63 @@ export function UserManager({
       cell: ({ row }) => {
         const user = row.original;
         return (
-          <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-            <Link href={`/dashboard/users/${user.id}`}>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
+          <div className="flex items-center justify-end">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={busyId === user.id}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
               >
-                <ExternalLink className="h-4 w-4" />
-              </Button>
-            </Link>
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={actionLoading}
-              onClick={() => handleDeactivate(user)}
-              className={`h-8 w-8 ${
-                user.deleted_at
-                  ? 'text-muted-foreground hover:text-emerald-400 hover:bg-emerald-400/10'
-                  : 'text-muted-foreground hover:text-red-400 hover:bg-red-400/10'
-              }`}
-            >
-              {user.deleted_at ? (
-                <UserCheck className="h-4 w-4" />
-              ) : (
-                <UserX className="h-4 w-4" />
-              )}
-            </Button>
+                {busyId === user.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+                <span className="sr-only">Open menu</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44 bg-background border-border text-foreground">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                  <DropdownMenuSeparator className="bg-muted" />
+                  <DropdownMenuItem
+                    onClick={() => setEditTarget(user)}
+                    className="cursor-pointer focus:bg-muted"
+                  >
+                    <Pencil className="mr-2 h-4 w-4" /> Edit
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => router.push(`/dashboard/users/${user.id}`)}
+                    className="cursor-pointer focus:bg-muted"
+                  >
+                    <ExternalLink className="mr-2 h-4 w-4" /> Detail
+                  </DropdownMenuItem>
+                  
+                  {!user.deleted_at ? (
+                    <DropdownMenuItem
+                      onClick={() => handleToggleStatus(user)}
+                      className="cursor-pointer text-amber-500 focus:bg-amber-500/10 focus:text-amber-400"
+                    >
+                      <Snowflake className="mr-2 h-4 w-4" /> Deactivate
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem
+                      onClick={() => handleToggleStatus(user)}
+                      className="cursor-pointer text-emerald-500 focus:bg-emerald-500/10 focus:text-emerald-400"
+                    >
+                      <CheckCircle2 className="mr-2 h-4 w-4" /> Reactivate
+                    </DropdownMenuItem>
+                  )}
+                  
+                  <DropdownMenuSeparator className="bg-muted" />
+                  <DropdownMenuItem
+                    onClick={() => { setActionError(null); setDeleteTarget(user); }}
+                    className="cursor-pointer text-red-500 focus:bg-red-500/10 focus:text-red-400"
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" /> Delete
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         );
       },
     },
-  ], [handleDeactivate, actionLoading]);
+  ], [handleToggleStatus, busyId, router]);
 
 
   return (
@@ -556,8 +694,6 @@ export function UserManager({
         </Button>
       </div>
 
-      {/* Filters removed since they are handled by UserTabs */}
-
       {actionError && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-md px-4 py-3 text-sm text-red-400">
           {actionError}
@@ -571,6 +707,7 @@ export function UserManager({
         searchKey="full_name"
         searchPlaceholder="Search by name..."
       />
+
       <CreateUserModal
         open={createOpen}
         onClose={(refreshed) => {
@@ -582,6 +719,44 @@ export function UserManager({
         cities={cities}
         group={group}
       />
+
+      <EditUserModal
+        user={editTarget}
+        open={!!editTarget}
+        onClose={(refreshed) => {
+          setEditTarget(null);
+          if (refreshed) router.refresh();
+        }}
+      />
+
+      {/* Delete confirmation dialog */}
+      <Dialog open={!!deleteTarget} onOpenChange={(v) => { if (!v && !deleting) { setDeleteTarget(null); setActionError(null); } }}>
+        <DialogContent className="max-w-md bg-background border-border text-foreground">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-500">
+              <Trash2 className="h-4 w-4" /> Delete User
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              Are you sure you want to delete{' '}
+              <span className="font-medium text-foreground">{deleteTarget?.full_name}</span>?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-500">
+            If this user has dependent records (like listings or showings), their account will be <span className="font-medium">soft-deleted</span> (kept for history) instead of permanently removed.
+          </div>
+          {actionError && (
+            <p className="text-sm text-red-500">{actionError}</p>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" onClick={() => { setDeleteTarget(null); setActionError(null); }} disabled={deleting} className="text-muted-foreground">Cancel</Button>
+            <Button className="bg-red-600 hover:bg-red-700 text-white" onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              Delete User
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
+

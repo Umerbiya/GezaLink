@@ -52,6 +52,7 @@ export interface UserListItem {
   full_name: string;
   phone_number: string;
   role: PortalRole;
+  is_owner: boolean;
   identity_verification_status: string;
   identity_verified_at: Date | null;
   deleted_at: Date | null;
@@ -73,6 +74,7 @@ export interface UserListItem {
 export async function listUsers(filters?: {
   role?: PortalRole;
   roles?: PortalRole[];
+  is_owner?: boolean;
   search?: string;
   page?: number;
   pageSize?: number;
@@ -108,6 +110,7 @@ export async function listUsers(filters?: {
       deleted_at: null,
       ...(filters?.role && { role: filters.role }),
       ...(filters?.roles && { role: { in: filters.roles } }),
+      ...(filters?.is_owner !== undefined && { is_owner: filters.is_owner }),
       ...(filters?.search && {
         OR: [
           { full_name: { contains: filters.search, mode: 'insensitive' } },
@@ -137,6 +140,7 @@ export async function listUsers(filters?: {
           full_name: true,
           phone_number: true,
           role: true,
+          is_owner: true,
           identity_verification_status: true,
           identity_verified_at: true,
           deleted_at: true,
@@ -345,6 +349,11 @@ export async function createUser(input: CreateUserInput) {
       authUserId = data.user.id;
     }
 
+    // "Direct Owner" is a capability layered on top of `tenant`, not a distinct role —
+    // translate the picker's selection into the underlying role + flag.
+    const effectiveRole = input.role === 'direct_owner' ? 'tenant' : input.role;
+    const effectiveIsOwner = input.role === 'direct_owner';
+
     // Create profile + optional sub-profile in one transaction.
     // If this fails, we delete the auth user to prevent orphan accumulation.
     try {
@@ -357,12 +366,14 @@ export async function createUser(input: CreateUserInput) {
             id: authUserId,
             full_name: input.full_name,
             phone_number: input.phone_number,
-            role: input.role as any,
+            role: effectiveRole as any,
+            is_owner: effectiveIsOwner,
           },
           update: {
             full_name: input.full_name,
             phone_number: input.phone_number,
-            role: input.role as any,
+            role: effectiveRole as any,
+            is_owner: effectiveIsOwner,
           },
         });
 
@@ -443,11 +454,18 @@ export async function updateUserRole(profileId: string, newRole: PortalRole) {
       return { data: null, error: `Your role cannot assign the role: ${newRole}` };
     }
 
+    // "Direct Owner" is a capability layered on top of `tenant`, not a distinct role —
+    // translate the picker's selection into the underlying role + flag.
+    const effectiveRole = newRole === 'direct_owner' ? 'tenant' : newRole;
+
     const updated = await prisma.$transaction(async (tx) => {
       const old = await tx.profile.findUniqueOrThrow({ where: { id: profileId } });
       const result = await tx.profile.update({
         where: { id: profileId },
-        data: { role: newRole as any },
+        data: {
+          role: effectiveRole as any,
+          ...(newRole === 'direct_owner' && { is_owner: true }),
+        },
       });
       await tx.auditLog.create({
         data: {
@@ -531,5 +549,138 @@ export async function reactivateUser(profileId: string) {
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Edit Profile
+// ---------------------------------------------------------------------------
+
+export async function updateUserProfile(profileId: string, data: { full_name: string; phone_number: string }) {
+  try {
+    const actor = await ensureCanManageUsers();
+    
+    // Check for phone duplicate
+    if (data.phone_number) {
+      const existing = await prisma.profile.findUnique({ where: { phone_number: data.phone_number } });
+      if (existing && existing.id !== profileId) {
+        return { data: null, error: appError('CONFLICT', 'Phone number is already in use by another user.') };
+      }
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.profile.update({
+        where: { id: profileId },
+        data: {
+          full_name: data.full_name,
+          phone_number: data.phone_number,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'profile',
+          entity_id: profileId,
+          actor_id: actor.id,
+          note: `Profile updated by admin`,
+        },
+      });
+
+      return result;
+    });
+
+    revalidatePath('/dashboard/users');
+    revalidatePath(`/dashboard/users/${profileId}`);
+    return { data: updated, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Delete Profile
+// ---------------------------------------------------------------------------
+
+export async function deleteUserProfile(profileId: string) {
+  try {
+    const actor = await ensureCanManageUsers();
+    
+    // Check if there are related records that prevent hard deletion
+    const [listingsCount, showingsCount] = await Promise.all([
+      prisma.listing.count({ where: { owner_id: profileId } }),
+      (prisma as any).showingRequest?.count({ where: { client_id: profileId } }).catch(() => 0),
+    ]);
+
+    const hasRelatedRecords = listingsCount > 0 || (showingsCount && showingsCount > 0);
+
+    await prisma.$transaction(async (tx) => {
+      if (hasRelatedRecords) {
+        // Soft delete
+        await tx.profile.update({
+          where: { id: profileId },
+          data: { deleted_at: new Date() },
+        });
+        await tx.auditLog.create({
+          data: {
+            action: 'admin_override',
+            entity_type: 'profile',
+            entity_id: profileId,
+            actor_id: actor.id,
+            note: 'User soft-deleted due to existing related records',
+          },
+        });
+      } else {
+        // Try to hard delete
+        try {
+          await tx.profile.delete({
+            where: { id: profileId },
+          });
+          await tx.auditLog.create({
+            data: {
+              action: 'admin_override',
+              entity_type: 'profile',
+              entity_id: profileId,
+              actor_id: actor.id,
+              note: 'User hard-deleted',
+            },
+          });
+        } catch (delErr: any) {
+          // Fallback to soft delete if FK constraint fails
+          if (delErr.code === 'P2003') {
+            await tx.profile.update({
+              where: { id: profileId },
+              data: { deleted_at: new Date() },
+            });
+            await tx.auditLog.create({
+              data: {
+                action: 'admin_override',
+                entity_type: 'profile',
+                entity_id: profileId,
+                actor_id: actor.id,
+                note: 'User soft-deleted (fallback from FK constraint)',
+              },
+            });
+          } else {
+            throw delErr;
+          }
+        }
+      }
+    });
+
+    if (!hasRelatedRecords) {
+      // Also delete auth user if it was hard deleted
+      const supabase = createServiceClient();
+      await supabase.auth.admin.deleteUser(profileId).catch((err) => {
+        console.error('[deleteUserProfile] Failed to delete auth user:', err);
+      });
+    }
+
+    revalidatePath('/dashboard/users');
+    return { data: true, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred during deletion');
   }
 }
