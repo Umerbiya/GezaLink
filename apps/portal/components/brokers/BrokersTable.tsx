@@ -89,7 +89,7 @@ export function BrokersTable({ initialBrokers, total, subCities, actorRole }: Br
       const res = await deleteBroker(deleteTarget.id);
       setDeleting(false);
       if (res.error) {
-        setActionError(typeof res.error === 'string' ? res.error : res.error.message);
+        setActionError(res.error.message);
       } else {
         setDeleteTarget(null);
         router.refresh();
