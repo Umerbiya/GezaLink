@@ -159,7 +159,8 @@ function CreateUserModal({
         temp_password: useInvite ? undefined : form.temp_password,
       });
       if (res.error) {
-        setError(res.error as any);
+        const e = res.error as any;
+        setError(typeof e === 'string' ? e : e?.message ?? 'Failed to create user.');
       } else {
         setSuccess(true);
         setTimeout(() => {
@@ -388,7 +389,8 @@ export function UserManager({
       const fn = user.deleted_at ? reactivateUser : deactivateUser;
       const res = await fn(user.id);
       if (res.error) {
-        setActionError(res.error as any);
+        const e = res.error as any;
+        setActionError(typeof e === 'string' ? e : e?.message ?? 'Action failed.');
       } else {
         setUsers((prev) =>
           prev.map((u) =>

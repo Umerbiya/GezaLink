@@ -61,8 +61,9 @@ export default async function UsersPage({ searchParams }: PageProps) {
   });
 
   if (error || !users) {
+    const errMsg = typeof error === 'string' ? error : (error as any)?.message ?? 'Unknown error';
     return (
-      <div className="p-6 text-red-400">Failed to load users: {error as any}</div>
+      <div className="p-6 text-red-400">Failed to load users: {errMsg}</div>
     );
   }
 
