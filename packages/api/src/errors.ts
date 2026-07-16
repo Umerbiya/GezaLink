@@ -69,3 +69,15 @@ export function ok<T>(data: T): ServerActionResult<T> {
 export function err(code: AppErrorCode, message?: string): ServerActionResult<never> {
   return { data: null, error: appError(code, message) };
 }
+
+/**
+ * Server actions across this codebase inconsistently return a plain string or
+ * an AppError object for `error`. Rendering that value directly as JSX
+ * crashes with "Objects are not valid as a React child" — this normalizes
+ * either shape to a displayable string.
+ */
+export function errorMessage(e: unknown): string {
+  if (typeof e === 'string') return e;
+  if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
+  return 'An unexpected error occurred';
+}

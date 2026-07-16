@@ -6,6 +6,7 @@ import {
   updateSubCityPhone,
   updateSubCityBankDetails,
   clearSubCityBankDetails,
+  errorMessage,
 } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -79,7 +80,7 @@ function RoutingCard({ phone, onPhoneChange }: {
     startSave(async () => {
       const res = await updateSubCityPhone(adminId, phone);
       if (res.error) {
-        setError(res.error as any);
+        setError(errorMessage(res.error));
       } else {
         setCommittedPhone(phone);
         setSuccess(true);
@@ -140,7 +141,7 @@ export function ProfileSettings({ subProfile, actorId }: {
     startPhoneSave(async () => {
       const res = await updateSubCityPhone(subProfile.id, phone);
       if (res.error) {
-        setPhoneError(res.error as any);
+        setPhoneError(errorMessage(res.error));
       } else {
         setCommittedPhone(phone);
         setPhoneSuccess(true);
@@ -159,7 +160,7 @@ export function ProfileSettings({ subProfile, actorId }: {
         bank_name: bankName,
       });
       if (res.error) {
-        setBankError(res.error as any);
+        setBankError(errorMessage(res.error));
       } else {
         setBankSuccess(true);
         setTimeout(() => setBankSuccess(false), 3000);

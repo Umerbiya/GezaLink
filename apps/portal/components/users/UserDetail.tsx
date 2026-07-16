@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { updateUserRole, deactivateUser, reactivateUser, blockStaff, unblockStaff, revokeStaff, getBlockImpact, type PortalRole, type BlockImpact } from '@Gezalink/api';
+import { updateUserRole, deactivateUser, reactivateUser, blockStaff, unblockStaff, revokeStaff, getBlockImpact, errorMessage, type PortalRole, type BlockImpact } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -171,7 +171,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
     startRoleTransition(async () => {
       const res = await updateUserRole(profile.id, selectedRole);
       if (res.error) {
-        setRoleError(res.error as any);
+        setRoleError(errorMessage(res.error));
         setSelectedRole(profile.role as PortalRole);
       } else {
         router.refresh();
@@ -185,7 +185,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
       const fn = profile.deleted_at ? reactivateUser : deactivateUser;
       const res = await fn(profile.id);
       if (res.error) {
-        setStatusError(res.error as any);
+        setStatusError(errorMessage(res.error));
       } else {
         setDeactivateConfirmOpen(false);
         router.refresh();

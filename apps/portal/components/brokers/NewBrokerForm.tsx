@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { createBroker } from '@Gezalink/api';
+import { createBroker, errorMessage } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -44,7 +44,7 @@ export function NewBrokerForm({ subCities, actorRole }: NewBrokerFormProps) {
         phone_number: form.phone_number.startsWith('+251') ? form.phone_number : `+251${form.phone_number.replace(/^0/, '')}`,
       });
       if (res.error) {
-        setError(res.error as any);
+        setError(errorMessage(res.error));
       } else {
         router.push('/dashboard/brokers');
       }
@@ -144,7 +144,7 @@ export function NewBrokerForm({ subCities, actorRole }: NewBrokerFormProps) {
 
             {error && (
               <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-md text-sm text-red-400">
-                {error as any}
+                {error}
               </div>
             )}
 

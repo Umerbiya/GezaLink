@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { approveBrokerApplication, rejectBrokerApplication } from '@Gezalink/api';
+import { approveBrokerApplication, rejectBrokerApplication, errorMessage } from '@Gezalink/api';
 import type { BrokerApplicationItem } from '@Gezalink/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -133,7 +133,7 @@ export function BrokerRequestsTable({
     startApprove(async () => {
       const res = await approveBrokerApplication(app.id);
       if (res.error) {
-        setActionError(res.error as any);
+        setActionError(errorMessage(res.error));
       } else {
         setDetailOpen(false);
         router.refresh();
@@ -147,7 +147,7 @@ export function BrokerRequestsTable({
     startReject(async () => {
       const res = await rejectBrokerApplication(selectedApp.id, rejectReason.trim());
       if (res.error) {
-        setActionError(res.error as any);
+        setActionError(errorMessage(res.error));
       } else {
         setRejectOpen(false);
         setDetailOpen(false);

@@ -4,7 +4,7 @@ import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { BrokerListItem } from '@Gezalink/api';
-import { deleteBroker, toggleBrokerStatus } from '@Gezalink/api';
+import { deleteBroker, toggleBrokerStatus, errorMessage } from '@Gezalink/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -74,7 +74,7 @@ export function BrokersTable({ initialBrokers, total, subCities, actorRole }: Br
       const res = await toggleBrokerStatus(broker.id, !broker.is_active);
       setBusyId(null);
       if (res.error) {
-        setActionError(typeof res.error === 'string' ? res.error : res.error.message);
+        setActionError(errorMessage(res.error));
       } else {
         router.refresh();
       }
@@ -89,7 +89,7 @@ export function BrokersTable({ initialBrokers, total, subCities, actorRole }: Br
       const res = await deleteBroker(deleteTarget.id);
       setDeleting(false);
       if (res.error) {
-        setActionError(res.error.message);
+        setActionError(errorMessage(res.error));
       } else {
         setDeleteTarget(null);
         router.refresh();

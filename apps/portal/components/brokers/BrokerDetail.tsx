@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { updateBrokerTier, toggleBrokerStatus, toggleComplianceFlag } from '@Gezalink/api';
+import { updateBrokerTier, toggleBrokerStatus, toggleComplianceFlag, errorMessage } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -44,7 +44,7 @@ export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
     setTierError(null);
     startTierTransition(async () => {
       const res = await updateBrokerTier(broker.id, tierModal as any);
-      if (res.error) setTierError(res.error as any);
+      if (res.error) setTierError(errorMessage(res.error));
       else setTierModal(null);
     });
   };
@@ -53,7 +53,7 @@ export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
     setStatusError(null);
     startStatusTransition(async () => {
       const res = await toggleBrokerStatus(broker.id, checked);
-      if (res.error) setStatusError(res.error as any);
+      if (res.error) setStatusError(errorMessage(res.error));
     });
   };
 
