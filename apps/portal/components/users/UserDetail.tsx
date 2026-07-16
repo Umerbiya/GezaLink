@@ -35,6 +35,7 @@ import {
   Clock,
   MapPin,
   Phone,
+  Mail,
   CalendarDays,
   Loader2,
 } from 'lucide-react';
@@ -102,6 +103,7 @@ interface UserDetailProps {
     id: string;
     full_name: string;
     phone_number: string;
+    email?: string | null;
     role: string;
     is_owner: boolean;
     assignment_status?: string;
@@ -303,6 +305,12 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                     <Phone className="h-4 w-4 shrink-0" />
                     <span>{profile.phone_number}</span>
                   </div>
+                  {profile.email && (
+                    <div className="flex items-center gap-3 text-muted-foreground">
+                      <Mail className="h-4 w-4 shrink-0" />
+                      <span className="break-all">{profile.email}</span>
+                    </div>
+                  )}
                   {profile.subcity_admin && (
                     <div className="flex items-center gap-3 text-muted-foreground">
                       <MapPin className="h-4 w-4 shrink-0" />

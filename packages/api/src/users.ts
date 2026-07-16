@@ -236,7 +236,18 @@ export async function getUserDetail(profileId: string) {
     ]);
 
     if (!profile) return { data: null, error: appError('NOT_FOUND', 'Profile not found') };
-    return { data: { profile, auditLogs }, error: null };
+
+    // Fetch email from Supabase Auth (stored there, not in public.profiles)
+    let email: string | null = null;
+    try {
+      const supabase = createServiceClient();
+      const { data: authUser } = await supabase.auth.admin.getUserById(profileId);
+      email = authUser?.user?.email ?? null;
+    } catch {
+      // Non-fatal — just leave email null
+    }
+
+    return { data: { profile: { ...profile, email }, auditLogs }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
