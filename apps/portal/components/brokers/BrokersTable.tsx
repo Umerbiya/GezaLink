@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { BrokerListItem } from '@Gezalink/api';
+import { deleteBroker, toggleBrokerStatus } from '@Gezalink/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,8 +16,19 @@ import {
   Select, SelectContent, SelectItem,
   SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  Dialog, DialogContent, DialogHeader,
+  DialogTitle, DialogFooter, DialogDescription,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Plus, Search, Shield, MapPin, AlertTriangle, Star, CheckCircle2, Building2 } from 'lucide-react';
+import {
+  Plus, Search, Shield, MapPin, AlertTriangle, Star, CheckCircle2, Building2,
+  MoreHorizontal, Pencil, Trash2, Snowflake, Loader2, XCircle,
+} from 'lucide-react';
 import { BrokerTabs } from './BrokerTabs';
 
 const TIER_COLORS: Record<string, string> = {
@@ -37,6 +49,12 @@ export function BrokersTable({ initialBrokers, total, subCities, actorRole }: Br
   const [search, setSearch] = useState('');
   const [subCityFilter, setSubCityFilter] = useState('');
 
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [, startAction] = useTransition();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BrokerListItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const updateFilter = (key: string, value: string) => {
     const params = new URLSearchParams(window.location.search);
     if (value && value !== '__all__') params.set(key, value);
@@ -47,6 +65,36 @@ export function BrokersTable({ initialBrokers, total, subCities, actorRole }: Br
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     updateFilter('search', search);
+  };
+
+  const handleToggleStatus = (broker: BrokerListItem) => {
+    setActionError(null);
+    setBusyId(broker.id);
+    startAction(async () => {
+      const res = await toggleBrokerStatus(broker.id, !broker.is_active);
+      setBusyId(null);
+      if (res.error) {
+        setActionError(typeof res.error === 'string' ? res.error : res.error.message);
+      } else {
+        router.refresh();
+      }
+    });
+  };
+
+  const handleDelete = () => {
+    if (!deleteTarget) return;
+    setActionError(null);
+    setDeleting(true);
+    startAction(async () => {
+      const res = await deleteBroker(deleteTarget.id);
+      setDeleting(false);
+      if (res.error) {
+        setActionError(typeof res.error === 'string' ? res.error : res.error.message);
+      } else {
+        setDeleteTarget(null);
+        router.refresh();
+      }
+    });
   };
 
   return (
@@ -96,6 +144,14 @@ export function BrokersTable({ initialBrokers, total, subCities, actorRole }: Br
           </Select>
         )}
       </div>
+
+      {/* Error banner */}
+      {actionError && (
+        <div className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-500">
+          <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>{actionError}</p>
+        </div>
+      )}
 
       {/* Table */}
       <Card className="bg-card border-border shadow-none">
@@ -173,11 +229,49 @@ export function BrokersTable({ initialBrokers, total, subCities, actorRole }: Br
                       </div>
                     </TableCell>
                     <TableCell className="text-right pr-6">
-                      <Link href={`/dashboard/brokers/${broker.id}`}>
-                        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-indigo-400">
-                          Manage
-                        </Button>
-                      </Link>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          disabled={busyId === broker.id}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                        >
+                          {busyId === broker.id
+                            ? <Loader2 className="h-4 w-4 animate-spin" />
+                            : <MoreHorizontal className="h-4 w-4" />}
+                          <span className="sr-only">Open menu</span>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44 bg-background border-border text-foreground">
+                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                          <DropdownMenuSeparator className="bg-muted" />
+                          <DropdownMenuItem
+                            onClick={() => router.push(`/dashboard/brokers/${broker.id}`)}
+                            className="cursor-pointer focus:bg-muted"
+                          >
+                            <Pencil className="mr-2 h-4 w-4" /> Edit
+                          </DropdownMenuItem>
+                          {broker.is_active ? (
+                            <DropdownMenuItem
+                              onClick={() => handleToggleStatus(broker)}
+                              className="cursor-pointer text-amber-500 focus:bg-amber-500/10 focus:text-amber-400"
+                            >
+                              <Snowflake className="mr-2 h-4 w-4" /> Freeze account
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem
+                              onClick={() => handleToggleStatus(broker)}
+                              className="cursor-pointer text-emerald-500 focus:bg-emerald-500/10 focus:text-emerald-400"
+                            >
+                              <CheckCircle2 className="mr-2 h-4 w-4" /> Approve
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuSeparator className="bg-muted" />
+                          <DropdownMenuItem
+                            onClick={() => { setActionError(null); setDeleteTarget(broker); }}
+                            className="cursor-pointer text-red-500 focus:bg-red-500/10 focus:text-red-400"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))
@@ -186,6 +280,52 @@ export function BrokersTable({ initialBrokers, total, subCities, actorRole }: Br
           </Table>
         </CardContent>
       </Card>
+
+      {/* Delete confirmation */}
+      <Dialog open={!!deleteTarget} onOpenChange={(v) => { if (!v && !deleting) { setDeleteTarget(null); setActionError(null); } }}>
+        <DialogContent className="max-w-md bg-background border-border text-foreground">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-500">
+              <Trash2 className="h-4 w-4" /> Delete Broker
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              Are you sure you want to delete{' '}
+              <span className="font-medium text-foreground">{deleteTarget?.full_name}</span>? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-500">
+            If this broker has any closed deals, their record is <span className="font-medium">archived</span> (kept for
+            financial history) instead of permanently removed. Otherwise the account is fully deleted and demoted to a
+            regular user.
+          </div>
+
+          {actionError && (
+            <p className="flex items-start gap-2 text-sm text-red-500">
+              <XCircle className="mt-0.5 h-4 w-4 shrink-0" /> {actionError}
+            </p>
+          )}
+
+          <DialogFooter className="gap-2">
+            <Button
+              variant="ghost"
+              className="text-muted-foreground"
+              onClick={() => { setDeleteTarget(null); setActionError(null); }}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={handleDelete}
+              disabled={deleting}
+            >
+              {deleting && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              Delete Broker
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

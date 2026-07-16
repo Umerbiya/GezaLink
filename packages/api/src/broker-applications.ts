@@ -28,14 +28,35 @@ export interface BrokerApplicationItem {
   applicant_id: string;
   applicant_name: string | null;
   phone: string;
+  email: string | null;
+  company_name: string | null;
+  years_experience: string | null;
+  national_id_number: string | null;
+  business_license_no: string | null;
   sub_city: { id: string; name: string; city: { name: string } };
   note: string | null;
   property_count: number;
   status: string;
+  // Resolved, browser-openable URLs for the applicant's uploaded documents.
+  national_id_url: string | null;
+  business_license_url: string | null;
+  profile_photo_url: string | null;
   rejection_reason: string | null;
   reviewed_by_id: string | null;
   reviewed_at: Date | null;
   created_at: Date;
+}
+
+/**
+ * Resolve a Supabase Storage object key (bucket `media`) to a browser-openable
+ * URL. Legacy rows that already stored a full URL are passed through untouched.
+ */
+function resolveMediaUrl(key: string | null | undefined): string | null {
+  if (!key) return null;
+  if (/^https?:\/\//i.test(key)) return key;
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!base) return null;
+  return `${base.replace(/\/$/, '')}/storage/v1/object/public/media/${key.replace(/^\/+/, '')}`;
 }
 
 export async function listBrokerApplications(filters?: {
@@ -99,12 +120,20 @@ export async function listBrokerApplications(filters?: {
     const serialized: BrokerApplicationItem[] = applications.map((a: any) => ({
       id: a.id,
       applicant_id: a.applicant_id,
-      applicant_name: profileMap[a.applicant_id] ?? null,
+      applicant_name: a.full_name ?? profileMap[a.applicant_id] ?? null,
       phone: a.phone,
+      email: a.email ?? null,
+      company_name: a.company_name ?? null,
+      years_experience: a.years_experience ?? null,
+      national_id_number: a.national_id_number ?? null,
+      business_license_no: a.business_license_no ?? null,
       sub_city: a.sub_city,
       note: a.note ?? null,
       property_count: a.property_count ?? 0,
       status: a.status,
+      national_id_url: resolveMediaUrl(a.national_id_url),
+      business_license_url: resolveMediaUrl(a.business_license_url),
+      profile_photo_url: resolveMediaUrl(a.profile_photo_url),
       rejection_reason: a.rejection_reason ?? null,
       reviewed_by_id: a.reviewed_by_id ?? null,
       reviewed_at: a.reviewed_at ?? null,

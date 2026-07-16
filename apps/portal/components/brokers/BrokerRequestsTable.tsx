@@ -21,6 +21,7 @@ import {
 import {
   CheckCircle2, XCircle, MapPin, Phone, Building2,
   Clock, User, FileText, Loader2, MessageSquare, ChevronLeft, ChevronRight,
+  Download, ExternalLink, IdCard, ScrollText, ImageIcon, Mail, Briefcase,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { BrokerTabs } from './BrokerTabs';
@@ -36,6 +37,56 @@ function formatDate(d: Date | string) {
     year: 'numeric', month: 'short', day: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });
+}
+
+/** Append Supabase Storage's `download` flag so the browser saves the file. */
+function withDownload(url: string) {
+  return url.includes('?') ? `${url}&download=` : `${url}?download=`;
+}
+
+function DocumentRow({
+  icon: Icon,
+  label,
+  url,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  url: string | null;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-indigo-500/10 text-indigo-400">
+          <Icon className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-foreground">{label}</p>
+          <p className="text-xs text-muted-foreground">{url ? 'Uploaded' : 'Not provided'}</p>
+        </div>
+      </div>
+      {url ? (
+        <div className="flex shrink-0 items-center gap-1">
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            <ExternalLink className="h-3.5 w-3.5" /> View
+          </a>
+          <a
+            href={withDownload(url)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title={`Download ${label}`}
+          >
+            <Download className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      ) : (
+        <span className="text-xs italic text-muted-foreground/60">—</span>
+      )}
+    </div>
+  );
 }
 
 interface BrokerRequestsTableProps {
@@ -367,6 +418,53 @@ export function BrokerRequestsTable({
                   </p>
                   <p className="text-2xl font-bold text-foreground">{selectedApp.property_count}</p>
                 </div>
+              </div>
+
+              {/* Contact & business details */}
+              {(selectedApp.email || selectedApp.company_name || selectedApp.years_experience ||
+                selectedApp.national_id_number || selectedApp.business_license_no) && (
+                <div className="grid grid-cols-2 gap-3">
+                  {selectedApp.email && (
+                    <div className="p-3 rounded-lg bg-muted/30 border border-border space-y-1">
+                      <p className="text-xs text-muted-foreground flex items-center gap-1"><Mail className="h-3 w-3" /> Email</p>
+                      <p className="text-sm text-foreground break-all">{selectedApp.email}</p>
+                    </div>
+                  )}
+                  {selectedApp.company_name && (
+                    <div className="p-3 rounded-lg bg-muted/30 border border-border space-y-1">
+                      <p className="text-xs text-muted-foreground flex items-center gap-1"><Briefcase className="h-3 w-3" /> Company</p>
+                      <p className="text-sm text-foreground">{selectedApp.company_name}</p>
+                    </div>
+                  )}
+                  {selectedApp.years_experience && (
+                    <div className="p-3 rounded-lg bg-muted/30 border border-border space-y-1">
+                      <p className="text-xs text-muted-foreground">Experience</p>
+                      <p className="text-sm text-foreground">{selectedApp.years_experience}</p>
+                    </div>
+                  )}
+                  {selectedApp.national_id_number && (
+                    <div className="p-3 rounded-lg bg-muted/30 border border-border space-y-1">
+                      <p className="text-xs text-muted-foreground">National ID No.</p>
+                      <p className="text-sm font-mono text-foreground break-all">{selectedApp.national_id_number}</p>
+                    </div>
+                  )}
+                  {selectedApp.business_license_no && (
+                    <div className="p-3 rounded-lg bg-muted/30 border border-border space-y-1">
+                      <p className="text-xs text-muted-foreground">Business License No.</p>
+                      <p className="text-sm font-mono text-foreground break-all">{selectedApp.business_license_no}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Documents — view / download */}
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+                  <FileText className="h-3 w-3" /> Documents
+                </p>
+                <DocumentRow icon={IdCard} label="Digital ID" url={selectedApp.national_id_url} />
+                <DocumentRow icon={ScrollText} label="Business License" url={selectedApp.business_license_url} />
+                <DocumentRow icon={ImageIcon} label="Profile Photo" url={selectedApp.profile_photo_url} />
               </div>
 
               {/* Note */}

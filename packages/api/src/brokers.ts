@@ -73,6 +73,8 @@ export async function listBrokers(filters?: {
 
   try {
     const where: any = {
+      // Soft-deleted brokers (assignment_status = revoked) are hidden from the roster.
+      assignment_status: { not: 'revoked' },
       ...(filters?.tier && { tier: filters.tier }),
       ...(filters?.sub_city_id && { primary_sub_city_id: filters.sub_city_id }),
       ...(subCityScope && { primary_sub_city_id: subCityScope }),
@@ -333,6 +335,121 @@ export async function toggleBrokerStatus(brokerId: string, isActive: boolean) {
     return { data: true, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Delete Broker (soft when they carry transaction history, hard otherwise)
+// ---------------------------------------------------------------------------
+/**
+ * Confirm the actor is allowed to act on this broker and return the broker's
+ * city/sub-city for scoping. Throws on out-of-scope access.
+ */
+async function assertBrokerInScope(
+  actor: { id: string; role: string },
+  brokerId: string,
+) {
+  const broker = await (prisma as any).localBrokerProfile.findUnique({
+    where: { id: brokerId },
+    select: {
+      id: true,
+      primary_sub_city_id: true,
+      primary_sub_city: { select: { city_id: true } },
+    },
+  });
+  if (!broker) return null;
+
+  if (actor.role === 'super_admin') return broker;
+  if (actor.role === 'city_admin') {
+    const ca = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+    if (!ca || ca.assigned_city_id !== broker.primary_sub_city.city_id) {
+      throw new Error('FORBIDDEN');
+    }
+    return broker;
+  }
+  if (actor.role === 'subcity_admin') {
+    const sa = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+    if (!sa || sa.assigned_sub_city_id !== broker.primary_sub_city_id) {
+      throw new Error('FORBIDDEN');
+    }
+    return broker;
+  }
+  throw new Error('FORBIDDEN');
+}
+
+export async function deleteBroker(brokerId: string) {
+  try {
+    const actor = await ensureCanManageBrokers();
+
+    let broker;
+    try {
+      broker = await assertBrokerInScope(actor, brokerId);
+    } catch {
+      return { data: null, error: appError('FORBIDDEN', 'You cannot delete a broker outside your jurisdiction.') };
+    }
+    if (!broker) return { data: null, error: appError('NOT_FOUND', 'Broker not found.') };
+
+    // A broker tied to any closed deal (as the listing broker or the executor)
+    // is archived rather than destroyed, so financial history stays intact.
+    const transactionCount = await prisma.listingTransaction.count({
+      where: {
+        OR: [
+          { listing: { local_broker_id: brokerId } },
+          { executed_by_id: brokerId },
+        ],
+      },
+    });
+
+    if (transactionCount > 0) {
+      // Soft delete: mark the profile revoked (terminal) and inactive. The row —
+      // and its links to historical transactions — is preserved.
+      await prisma.$transaction(async (tx) => {
+        await (tx as any).localBrokerProfile.update({
+          where: { id: brokerId },
+          data: {
+            assignment_status: 'revoked',
+            is_active: false,
+            blocked_by_id: actor.id,
+            blocked_at: new Date(),
+            block_reason: 'Broker deleted by admin (archived — has transaction history).',
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            action: 'admin_override',
+            entity_type: 'local_broker',
+            entity_id: brokerId,
+            actor_id: actor.id,
+            note: `Broker soft-deleted (archived) — ${transactionCount} transaction(s) on record.`,
+          },
+        });
+      });
+
+      revalidatePath('/dashboard/brokers');
+      return { data: { soft: true }, error: null };
+    }
+
+    // Hard delete: remove the broker profile and demote the account back to a
+    // plain tenant. Listings / showings fall to NULL via their SetNull FKs.
+    await prisma.$transaction(async (tx) => {
+      await (tx as any).localBrokerProfile.delete({ where: { id: brokerId } });
+      await tx.profile.update({ where: { id: brokerId }, data: { role: 'tenant' } });
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'local_broker',
+          entity_id: brokerId,
+          actor_id: actor.id,
+          note: 'Broker hard-deleted (no transaction history); account demoted to tenant.',
+        },
+      });
+    });
+
+    revalidatePath('/dashboard/brokers');
+    return { data: { soft: false }, error: null };
+  } catch (e: any) {
+    console.error('[deleteBroker]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }
