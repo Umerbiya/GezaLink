@@ -20,6 +20,7 @@ import { UserTabs } from './UserTabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import {
   Table,
   TableBody,
@@ -128,10 +129,14 @@ function CreateUserModal({
       : actorRole === 'city_admin'
       ? ['subcity_admin', 'city_finance', 'call_center_agent']
       : ['subcity_admin'];
-  const tenantRoles: PortalRole[] = ['direct_owner', 'tenant'];
-  const creatableRoles = group === 'tenants' ? tenantRoles : staffRoles;
+  const creatableRoles = staffRoles;
 
-  const [form, setForm] = useState<Partial<CreateUserInput>>({ role: creatableRoles[0] });
+  // Every account in the "tenants" group is a tenant — owning/listing is a
+  // capability (is_owner), not a separate role, so there's no role picker here.
+  const [form, setForm] = useState<Partial<CreateUserInput>>(
+    group === 'tenants' ? { role: 'tenant' } : { role: creatableRoles[0] }
+  );
+  const [isOwner, setIsOwner] = useState(false);
   const [useInvite, setUseInvite] = useState(true);
   const [loading, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -164,7 +169,9 @@ function CreateUserModal({
         full_name: form.full_name!,
         phone_number: form.phone_number!,
         email: form.email!,
-        role: form.role as PortalRole,
+        // The "Direct Owner" role value is a picker-only signal — createUser()
+        // translates it into role=tenant + is_owner=true under the hood.
+        role: (group === 'tenants' ? (isOwner ? 'direct_owner' : 'tenant') : form.role) as PortalRole,
         sub_city_id: form.sub_city_id,
         city_id: form.city_id,
         temp_password: useInvite ? undefined : form.temp_password,
@@ -176,7 +183,8 @@ function CreateUserModal({
         setSuccess(true);
         setTimeout(() => {
           setSuccess(false);
-          setForm({ role: creatableRoles[0] });
+          setForm(group === 'tenants' ? { role: 'tenant' } : { role: creatableRoles[0] });
+          setIsOwner(false);
           onClose(true);
         }, 1200);
       }
@@ -229,24 +237,33 @@ function CreateUserModal({
                   className="h-9 bg-background border-border focus-visible:ring-primary"
                 />
               </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">Role</label>
-                <Select
-                  value={form.role ?? ''}
-                  onValueChange={(v: string | null) => v && set('role', v)}
-                >
-                  <SelectTrigger className="h-9 bg-background border-border text-foreground">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-background border-border text-foreground">
-                    {creatableRoles.map((r) => (
-                      <SelectItem key={r} value={r} className="focus:bg-muted focus:text-foreground">
-                        {ROLE_LABELS[r]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              {group === 'tenants' ? (
+                <div className="flex items-center justify-between rounded-md border border-border h-9 px-3">
+                  <label htmlFor="create-user-is-owner" className="text-sm text-foreground">
+                    Property owner
+                  </label>
+                  <Switch id="create-user-is-owner" checked={isOwner} onCheckedChange={setIsOwner} />
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">Role</label>
+                  <Select
+                    value={form.role ?? ''}
+                    onValueChange={(v: string | null) => v && set('role', v)}
+                  >
+                    <SelectTrigger className="h-9 bg-background border-border text-foreground">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-background border-border text-foreground">
+                      {creatableRoles.map((r) => (
+                        <SelectItem key={r} value={r} className="focus:bg-muted focus:text-foreground">
+                          {ROLE_LABELS[r]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
 
               {form.role === 'subcity_admin' && (
                 <div className="space-y-1.5">

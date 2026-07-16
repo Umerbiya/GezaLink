@@ -3,7 +3,7 @@
 import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, usePathname } from 'next/navigation';
-import { Users, MapPin, Map, Building2, User, Headphones, Banknote } from 'lucide-react';
+import { Users, MapPin, Map, Headphones, Banknote } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 function UserTabsInner({ actorRole }: { actorRole?: string }) {
@@ -12,7 +12,15 @@ function UserTabsInner({ actorRole }: { actorRole?: string }) {
   const currentGroup = pathname.includes('/tenants') ? 'tenants' : 'administrative';
   const currentRole = searchParams.get('role');
 
-  // ── Role sub-tabs ──────────────────────────────────────────────
+  // Tenants & Owners has no role sub-tabs: owning/listing is a capability
+  // (Profile.is_owner), not a distinct role, so there's nothing left to split
+  // this group into — every row here is a "tenant", with an inline badge for
+  // the ones who also own/list property. Nothing to render for that group.
+  if (currentGroup === 'tenants') {
+    return null;
+  }
+
+  // ── Role sub-tabs (Administrative only — these remain genuinely distinct roles) ──
   const adminTabs = [
     {
       name: 'All Admin',
@@ -51,33 +59,10 @@ function UserTabsInner({ actorRole }: { actorRole?: string }) {
     },
   ].filter(tab => !actorRole || tab.allowedRoles.includes(actorRole));
 
-  const tenantTabs = [
-    {
-      name: 'All',
-      href: '/dashboard/users/tenants',
-      icon: Users,
-      isActive: currentGroup === 'tenants' && !currentOwners,
-    },
-    {
-      name: 'Owner',
-      href: '/dashboard/users/tenants?owners=true',
-      icon: Building2,
-      isActive: currentGroup === 'tenants' && currentOwners === 'true',
-    },
-    {
-      name: 'Tenants',
-      href: '/dashboard/users/tenants?owners=false',
-      icon: User,
-      isActive: currentGroup === 'tenants' && currentOwners === 'false',
-    },
-  ];
-
-  const activeTabs = currentGroup === 'administrative' ? adminTabs : tenantTabs;
-
   return (
     <div className="w-full border-b border-border mb-6">
       <div className="flex items-center gap-6 overflow-x-auto no-scrollbar">
-        {activeTabs.map((tab) => {
+        {adminTabs.map((tab) => {
           const Icon = tab.icon;
           return (
             <Link
