@@ -214,8 +214,26 @@ export async function createBroker(input: CreateBrokerInput) {
 
     const supabase = createServiceClient();
     let authUserId: string;
+    let isOrphan = false;
 
-    if (input.temp_password) {
+    // Check if an orphaned auth user already exists for this email (from a previous failed
+    // attempt). Reuse it ONLY if nobody has ever signed into it — matching by email alone
+    // isn't safe, since a real tenant/owner/admin account could legitimately share that
+    // email; overwriting their profile via upsert below would hijack their account.
+    const { data: existingAuthList } = await supabase.auth.admin.listUsers();
+    const matchedUser = existingAuthList?.users?.find(
+      (u) => u.email?.toLowerCase() === input.email.toLowerCase()
+    );
+    if (matchedUser && matchedUser.last_sign_in_at) {
+      return { data: null, error: appError('CONFLICT', 'A user with this email address is already registered and active.') };
+    }
+    const orphanedUser = matchedUser && !matchedUser.last_sign_in_at ? matchedUser : undefined;
+
+    if (orphanedUser) {
+      authUserId = orphanedUser.id;
+      isOrphan = true;
+      console.warn('[createBroker] Found orphaned auth user for email, reusing:', authUserId);
+    } else if (input.temp_password) {
       const { data, error } = await supabase.auth.admin.createUser({
         email: input.email,
         password: input.temp_password,
@@ -238,35 +256,62 @@ export async function createBroker(input: CreateBrokerInput) {
       authUserId = data.user.id;
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.profile.create({
-        data: {
-          id: authUserId,
-          full_name: input.full_name,
-          phone_number: input.phone_number,
-          role: 'local_broker',
-        },
-      });
+    // Create profile + broker sub-profile in one transaction. If this fails, delete the
+    // freshly-created auth user so the admin can retry with the same email.
+    try {
+      await prisma.$transaction(async (tx) => {
+        // The Supabase trigger `handle_new_user` auto-creates a placeholder tenant profile
+        // row on auth signup — upsert overwrites it with the actual role/phone instead of
+        // hitting a unique-constraint violation on a plain `create`.
+        await tx.profile.upsert({
+          where: { id: authUserId },
+          create: {
+            id: authUserId,
+            full_name: input.full_name,
+            phone_number: input.phone_number,
+            role: 'local_broker',
+          },
+          update: {
+            full_name: input.full_name,
+            phone_number: input.phone_number,
+            role: 'local_broker',
+          },
+        });
 
-      await (tx as any).localBrokerProfile.create({
-        data: {
-          id: authUserId,
-          primary_sub_city_id: assignedSubCityId,
-          managed_by_subcity_admin_id: managingAdminId,
-          tier: 'standard',
-        },
-      });
+        await (tx as any).localBrokerProfile.upsert({
+          where: { id: authUserId },
+          create: {
+            id: authUserId,
+            primary_sub_city_id: assignedSubCityId,
+            managed_by_subcity_admin_id: managingAdminId,
+            tier: 'standard',
+          },
+          update: {
+            primary_sub_city_id: assignedSubCityId,
+            managed_by_subcity_admin_id: managingAdminId,
+          },
+        });
 
-      await tx.auditLog.create({
-        data: {
-          action: 'admin_override',
-          entity_type: 'local_broker',
-          entity_id: authUserId,
-          actor_id: actor.id,
-          note: `Broker created and assigned to admin ${managingAdminId}`,
-        },
+        await tx.auditLog.create({
+          data: {
+            action: 'admin_override',
+            entity_type: 'local_broker',
+            entity_id: authUserId,
+            actor_id: actor.id,
+            note: `Broker created and assigned to admin ${managingAdminId}`,
+          },
+        });
       });
-    });
+    } catch (txError: any) {
+      if (!isOrphan) {
+        console.error('[createBroker] Prisma transaction failed, cleaning up auth user', authUserId);
+        await supabase.auth.admin.deleteUser(authUserId).catch((cleanupErr) => {
+          console.error('[createBroker] Failed to cleanup orphaned auth user', cleanupErr);
+        });
+      }
+      console.error('[createBroker] Transaction error:', txError);
+      return { data: null, error: appError('INTERNAL', `Failed to create broker profile: ${txError?.message ?? 'unknown error'}`) };
+    }
 
     revalidatePath('/dashboard/brokers');
     return { data: { id: authUserId }, error: null };

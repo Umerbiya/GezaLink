@@ -299,15 +299,23 @@ export async function createUser(input: CreateUserInput) {
 
     const supabase = createServiceClient();
 
-    // Check if an orphaned auth user already exists for this email (from a previous failed attempt).
-    // If so, reuse their ID rather than trying to create a duplicate.
+    // Check if an orphaned auth user already exists for this email (from a previous failed
+    // attempt). Reuse it ONLY if nobody has ever signed into it (last_sign_in_at is null) —
+    // matching by email alone isn't safe, since a real tenant/broker/owner account could
+    // legitimately share that email; overwriting their profile via upsert below would hijack
+    // their account and role. An untouched auth row with no sign-in is unambiguously a leftover
+    // from a prior failed admin-creation attempt, never a live account.
     let authUserId: string;
     let isOrphan = false;
 
     const { data: existingAuthList } = await supabase.auth.admin.listUsers();
-    const orphanedUser = existingAuthList?.users?.find(
+    const matchedUser = existingAuthList?.users?.find(
       (u) => u.email?.toLowerCase() === input.email.toLowerCase()
     );
+    if (matchedUser && matchedUser.last_sign_in_at) {
+      return { data: null, error: appError('CONFLICT', 'A user with this email address is already registered and active.') };
+    }
+    const orphanedUser = matchedUser && !matchedUser.last_sign_in_at ? matchedUser : undefined;
 
     if (orphanedUser) {
       // Reuse the orphaned auth user instead of failing with "already registered"
