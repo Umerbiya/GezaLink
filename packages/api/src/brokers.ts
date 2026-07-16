@@ -222,13 +222,19 @@ export async function createBroker(input: CreateBrokerInput) {
         email_confirm: true,
         user_metadata: { full_name: input.full_name },
       });
-      if (error || !data.user) return { data: null, error: appError('INTERNAL', 'Auth creation failed') };
+      if (error || !data.user) {
+        console.error('[createBroker] Supabase auth.admin.createUser failed', error);
+        return { data: null, error: appError('INTERNAL', `Auth creation failed: ${error?.message ?? 'unknown error'}`) };
+      }
       authUserId = data.user.id;
     } else {
       const { data, error } = await supabase.auth.admin.inviteUserByEmail(input.email, {
         data: { full_name: input.full_name },
       });
-      if (error || !data.user) return { data: null, error: appError('INTERNAL', 'Invite failed') };
+      if (error || !data.user) {
+        console.error('[createBroker] Supabase auth.admin.inviteUserByEmail failed', error);
+        return { data: null, error: appError('INTERNAL', `Invite failed: ${error?.message ?? 'unknown error'}`) };
+      }
       authUserId = data.user.id;
     }
 

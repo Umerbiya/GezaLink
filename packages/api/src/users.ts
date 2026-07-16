@@ -120,8 +120,9 @@ export async function listUsers(filters?: {
           { subcity_admin: { assigned_sub_city: { city_id: cityFilter } } },
           { local_broker: { primary_sub_city: { city_id: cityFilter } } },
           { city_finance: { assigned_city_id: cityFilter } },
+          { city_admin: { assigned_city_id: cityFilter } },
           { id: { in: callCenterAgentIds } },
-          { role: { notIn: ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent'] } },
+          { role: { notIn: ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent', 'city_admin'] } },
         ],
       }),
     };
@@ -309,13 +310,19 @@ export async function createUser(input: CreateUserInput) {
         email_confirm: true,
         user_metadata: { full_name: input.full_name },
       });
-      if (error || !data.user) return { data: null, error: appError('INTERNAL', 'Auth creation failed') };
+      if (error || !data.user) {
+        console.error('[createUser] Supabase auth.admin.createUser failed', error);
+        return { data: null, error: appError('INTERNAL', `Auth creation failed: ${error?.message ?? 'unknown error'}`) };
+      }
       authUserId = data.user.id;
     } else {
       const { data, error } = await supabase.auth.admin.inviteUserByEmail(input.email, {
         data: { full_name: input.full_name },
       });
-      if (error || !data.user) return { data: null, error: appError('INTERNAL', 'Invite failed') };
+      if (error || !data.user) {
+        console.error('[createUser] Supabase auth.admin.inviteUserByEmail failed', error);
+        return { data: null, error: appError('INTERNAL', `Invite failed: ${error?.message ?? 'unknown error'}`) };
+      }
       authUserId = data.user.id;
     }
 
