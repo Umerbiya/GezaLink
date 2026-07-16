@@ -327,9 +327,18 @@ export async function createUser(input: CreateUserInput) {
 
     // Create profile + optional sub-profile in one transaction
     await prisma.$transaction(async (tx) => {
-      await tx.profile.create({
-        data: {
+      // The Supabase trigger `handle_new_user` auto-creates a tenant profile on Auth signup.
+      // We use upsert to overwrite it with the actual provided role and phone number, 
+      // avoiding a Unique Constraint violation.
+      await tx.profile.upsert({
+        where: { id: authUserId },
+        create: {
           id: authUserId,
+          full_name: input.full_name,
+          phone_number: input.phone_number,
+          role: input.role as any,
+        },
+        update: {
           full_name: input.full_name,
           phone_number: input.phone_number,
           role: input.role as any,
