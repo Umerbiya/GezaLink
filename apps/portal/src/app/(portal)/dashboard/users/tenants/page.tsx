@@ -53,6 +53,7 @@ export default async function UsersPage({ searchParams }: PageProps) {
   });
 
   const cities = await prisma.city.findMany({
+    where: cityFilter ? { id: cityFilter } : undefined,
     orderBy: { name: 'asc' },
     select: {
       id: true,

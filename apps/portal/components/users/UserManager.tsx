@@ -539,7 +539,7 @@ export function UserManager({
 
   return (
     <div className="space-y-6">
-      <UserTabs />
+      <UserTabs actorRole={actorRole} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>

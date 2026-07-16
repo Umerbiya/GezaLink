@@ -6,7 +6,7 @@ import { useSearchParams, usePathname } from 'next/navigation';
 import { Users, MapPin, Map, Building2, User, Headphones, Banknote } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-function UserTabsInner() {
+function UserTabsInner({ actorRole }: { actorRole?: string }) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const currentGroup = pathname.includes('/tenants') ? 'tenants' : 'administrative';
@@ -18,32 +18,37 @@ function UserTabsInner() {
       href: '/dashboard/users/administrative',
       icon: Users,
       isActive: currentGroup === 'administrative' && !currentRole,
+      allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'],
     },
     {
       name: 'City Admins',
       href: '/dashboard/users/administrative?role=city_admin',
       icon: Map,
       isActive: currentGroup === 'administrative' && currentRole === 'city_admin',
+      allowedRoles: ['super_admin'],
     },
     {
       name: 'SubCity Admins',
       href: '/dashboard/users/administrative?role=subcity_admin',
       icon: MapPin,
       isActive: currentGroup === 'administrative' && currentRole === 'subcity_admin',
+      allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'],
     },
     {
       name: 'City Finance',
       href: '/dashboard/users/administrative?role=city_finance',
       icon: Banknote,
       isActive: currentGroup === 'administrative' && currentRole === 'city_finance',
+      allowedRoles: ['super_admin', 'city_admin'],
     },
     {
       name: 'Call Center',
       href: '/dashboard/users/administrative?role=call_center_agent',
       icon: Headphones,
       isActive: currentGroup === 'administrative' && currentRole === 'call_center_agent',
+      allowedRoles: ['super_admin', 'city_admin'],
     },
-  ];
+  ].filter(tab => !actorRole || tab.allowedRoles.includes(actorRole));
 
   const tenantTabs = [
     {
@@ -97,10 +102,10 @@ function UserTabsInner() {
   );
 }
 
-export function UserTabs() {
+export function UserTabs({ actorRole }: { actorRole?: string }) {
   return (
     <Suspense fallback={<div className="h-[45px] w-full border-b border-border mb-6 animate-pulse bg-muted/20" />}>
-      <UserTabsInner />
+      <UserTabsInner actorRole={actorRole} />
     </Suspense>
   );
 }

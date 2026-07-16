@@ -120,7 +120,6 @@ export async function listUsers(filters?: {
           { subcity_admin: { assigned_sub_city: { city_id: cityFilter } } },
           { local_broker: { primary_sub_city: { city_id: cityFilter } } },
           { city_finance: { assigned_city_id: cityFilter } },
-          { city_admin: { assigned_city_id: cityFilter } },
           { id: { in: callCenterAgentIds } },
           { role: { notIn: ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent', 'city_admin'] } },
         ],

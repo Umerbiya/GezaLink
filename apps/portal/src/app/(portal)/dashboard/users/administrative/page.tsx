@@ -24,7 +24,13 @@ export default async function UsersPage({ searchParams }: PageProps) {
   if (resolvedParams.role) {
     rolesToFetch = [resolvedParams.role as PortalRole];
   } else {
-    rolesToFetch = ['city_admin', 'subcity_admin', 'city_finance', 'call_center_agent'];
+    rolesToFetch = actor?.role === 'super_admin'
+      ? ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent']
+      : ['subcity_admin', 'city_finance', 'call_center_agent'];
+  }
+  
+  if (actor?.role === 'city_admin') {
+    rolesToFetch = rolesToFetch.filter(r => r !== 'city_admin' && r !== 'super_admin');
   }
 
   const { data: users, error, total } = await listUsers({
@@ -53,6 +59,7 @@ export default async function UsersPage({ searchParams }: PageProps) {
   });
 
   const cities = await prisma.city.findMany({
+    where: cityFilter ? { id: cityFilter } : undefined,
     orderBy: { name: 'asc' },
     select: {
       id: true,
