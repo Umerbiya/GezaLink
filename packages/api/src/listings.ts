@@ -942,6 +942,15 @@ export async function boostListing(listingId: string) {
       if (!existing || existing.status !== 'active') throw new Error('LISTING_NOT_ACTIVE');
       if (existing.is_boosted) throw new Error('ALREADY_BOOSTED');
 
+      // A paid bank-transfer request is already queued for this listing — resolve
+      // it on the Boost Requests page instead of stacking a second, disconnected
+      // record (would silently orphan the owner's pending payment).
+      const pendingRequest = await tx.listingBoostRecord.findFirst({
+        where: { listing_id: listingId, status: 'pending' },
+        select: { id: true },
+      });
+      if (pendingRequest) throw new Error('PENDING_REQUEST_EXISTS');
+
       // §6.6 Boost governance — per-subcity Featured cap. Serialize concurrent
       // boost activations within the same subcity with a transaction-scoped
       // advisory lock so the count-then-activate check is race-free (two admins
@@ -965,6 +974,10 @@ export async function boostListing(listingId: string) {
         data: {
           listing_id: listingId,
           requested_by_id: actor.id,
+          duration_days: 7,
+          status: 'confirmed',
+          approved_by_id: actor.id,
+          approved_at: now,
           expires_at: expiresAt,
         },
       });
@@ -992,6 +1005,11 @@ export async function boostListing(listingId: string) {
         return { data: null, error: appError('LISTING_NOT_ACTIVE', 'Only active listings can be boosted.') };
       case 'ALREADY_BOOSTED':
         return { data: null, error: appError('CONFLICT', 'Listing is already boosted.') };
+      case 'PENDING_REQUEST_EXISTS':
+        return {
+          data: null,
+          error: appError('CONFLICT', 'This listing has a pending boost payment request. Review it on the Boost Requests page instead.'),
+        };
       case 'BOOST_CAP_REACHED':
         return {
           data: null,
@@ -1170,15 +1188,6 @@ export async function deleteListing(listingId: string) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized to delete this listing.') };
     }
 
-    // A live public listing must be closed first, so it isn't yanked out from
-    // under seekers with active interest.
-    if (existing.status === 'active' || existing.status === 'pending_verification') {
-      return {
-        data: null,
-        error: appError('VALIDATION_ERROR', 'Close or reject this listing before deleting it.'),
-      };
-    }
-
     const [leadCount, contactAttemptCount, offerLogCount, showingCount, transactionCount, leaseCount, ownershipDocCount] =
       await Promise.all([
         prisma.lead.count({ where: { listing_id: listingId } }),
@@ -1193,10 +1202,13 @@ export async function deleteListing(listingId: string) {
       leadCount + contactAttemptCount + offerLogCount + showingCount + transactionCount + leaseCount + ownershipDocCount > 0;
 
     if (hasInteractions) {
+      // Soft delete also flips status → closed so the record reads
+      // unambiguously (not left showing e.g. "active" with just a hidden
+      // deleted_at flag) — same as an explicit Close, just via the delete flow.
       await prisma.$transaction(async (tx) => {
         await tx.listing.update({
           where: { id: listingId },
-          data: { deleted_at: new Date(), is_public: false },
+          data: { deleted_at: new Date(), is_public: false, status: 'closed' },
         });
 
         await tx.auditLog.create({
@@ -1206,8 +1218,8 @@ export async function deleteListing(listingId: string) {
             entity_id: listingId,
             actor_id: actor.id,
             old_value: { status: existing.status } as Prisma.InputJsonValue,
-            new_value: { deleted_at: new Date().toISOString() } as Prisma.InputJsonValue,
-            note: 'Listing soft-deleted (has interaction history)',
+            new_value: { status: 'closed', deleted_at: new Date().toISOString() } as Prisma.InputJsonValue,
+            note: 'Listing soft-deleted and closed (has interaction history)',
           },
         });
       });

@@ -387,6 +387,7 @@ model Profile {
   showing_requests   ShowingRequest[]     @relation("ShowingClient")
   conducted_showings ShowingRequest[]     @relation("ShowingRep")
   boost_requests     ListingBoostRecord[]
+  boost_approvals    ListingBoostRecord[]   @relation("BoostApprovals")
   identity_documents IdentityVerification[]
 
   listing_transactions_executed ListingTransaction[]
@@ -1913,6 +1914,20 @@ model ListingBoostRecord {
   duration_days Int           @default(7)
   status        PaymentStatus @default(pending)
 
+  // Bank-transfer purchase details (mobile owner flow + portal admin review;
+  // see db/2026-07-05-boost-and-listing-media.sql and sql/2026-07-17-boost-admin-backend.sql).
+  package_id      String?           @db.Uuid
+  package         BoostPackage?     @relation(fields: [package_id], references: [id])
+  bank_account_id String?           @db.Uuid
+  bank_account    BoostBankAccount? @relation(fields: [bank_account_id], references: [id])
+  bank_name       String?
+  bank_reference  String?
+  payment_channel PaymentChannel?   @default(bank_transfer)
+
+  approved_by_id String?   @db.Uuid
+  approved_by    Profile?  @relation("BoostApprovals", fields: [approved_by_id], references: [id])
+  approved_at    DateTime? @db.Timestamptz(6)
+
   created_at DateTime  @default(now()) @db.Timestamptz(6)
   expires_at DateTime? @db.Timestamptz(6)
 
@@ -1934,6 +1949,8 @@ model BoostBankAccount {
   sort_order     Int      @default(0)
   created_at     DateTime @default(now()) @db.Timestamptz(6)
 
+  boost_records ListingBoostRecord[]
+
   @@map("boost_bank_accounts")
   @@schema("public")
 }
@@ -1947,6 +1964,8 @@ model BoostPackage {
   is_active     Boolean  @default(true)
   sort_order    Int      @default(0)
   created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  boost_records ListingBoostRecord[]
 
   @@map("boost_packages")
   @@schema("public")

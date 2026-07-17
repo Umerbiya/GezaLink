@@ -1,5 +1,8 @@
+import Link from 'next/link';
 import { getSystemConfig, getMyProfile } from '@Gezalink/api';
 import { SystemConfigForm } from '@/components/settings/SystemConfigForm';
+import { Button } from '@/components/ui/button';
+import { Tag } from 'lucide-react';
 import { redirect } from 'next/navigation';
 
 export const metadata = {
@@ -18,11 +21,20 @@ export default async function SystemConfigPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">System Configuration</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage global settings like anti-leakage threshold and default company commission.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">System Configuration</h1>
+          <p className="text-sm text-muted-foreground">
+            Manage global settings like anti-leakage threshold and default company commission.
+          </p>
+        </div>
+        {actor.role === 'super_admin' && (
+          <Link href="/dashboard/system-config/boost-packages">
+            <Button variant="outline" className="border-border">
+              <Tag className="h-3.5 w-3.5" /> Boost Pricing
+            </Button>
+          </Link>
+        )}
       </div>
 
       {config ? (

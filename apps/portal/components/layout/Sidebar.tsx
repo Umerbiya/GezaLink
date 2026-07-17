@@ -23,6 +23,8 @@ import {
   PhoneCall,
   Scale,
   ScanLine,
+  Zap,
+  Tag,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -70,6 +72,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Call Center', href: '/dashboard/call-center', icon: PhoneCall, allowedRoles: ['super_admin', 'call_center_agent'] },
         { name: 'Brokers', href: '/dashboard/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Listings', href: '/dashboard/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        { name: 'Boost Requests', href: '/dashboard/listings/boost-requests', icon: Zap, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Leads', href: '/dashboard/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'] },
         { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin', 'call_center_agent'] },
         // Field scheduling calendar — SubCity Admins manage their own; City Admins
@@ -101,6 +104,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText, allowedRoles: ['super_admin', 'city_admin'] },
         { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, allowedRoles: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'] },
         { name: 'System Config', href: '/dashboard/system-config', icon: Settings, allowedRoles: ['super_admin'] },
+        { name: 'Boost Pricing', href: '/dashboard/system-config/boost-packages', icon: Tag, allowedRoles: ['super_admin'] },
         { name: 'Settings', href: '/dashboard/settings', icon: Settings, allowedRoles: ['super_admin', 'subcity_admin'] },
       ],
     },

@@ -6,6 +6,7 @@ export * from './users';
 export * from './subcity-profile';
 export * from './subcity-field';
 export * from './listings';
+export * from './boost';
 export * from './brokers';
 export * from './broker-applications';
 export * from './media';
