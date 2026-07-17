@@ -90,8 +90,8 @@ function CreateUserModal({
     actorRole === 'super_admin'
       ? ['super_admin', 'city_admin', 'subcity_admin']
       : actorRole === 'city_admin'
-      ? ['subcity_admin', 'city_finance', 'call_center_agent']
-      : ['subcity_admin'];
+        ? ['subcity_admin', 'city_finance', 'call_center_agent']
+        : ['subcity_admin'];
   const creatableRoles = staffRoles;
 
   // Every account in the "tenants" group is a tenant — owning/listing is a
@@ -290,18 +290,16 @@ function CreateUserModal({
                 <button
                   type="button"
                   onClick={() => setUseInvite(true)}
-                  className={`flex-1 text-sm py-1.5 rounded-[calc(var(--radius-md)-2px)] font-medium transition-colors ${
-                    useInvite ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                  }`}
+                  className={`flex-1 text-sm py-1.5 rounded-[calc(var(--radius-md)-2px)] font-medium transition-colors ${useInvite ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                    }`}
                 >
                   Email invite
                 </button>
                 <button
                   type="button"
                   onClick={() => setUseInvite(false)}
-                  className={`flex-1 text-sm py-1.5 rounded-[calc(var(--radius-md)-2px)] font-medium transition-colors ${
-                    !useInvite ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                  }`}
+                  className={`flex-1 text-sm py-1.5 rounded-[calc(var(--radius-md)-2px)] font-medium transition-colors ${!useInvite ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                    }`}
                 >
                   Temporary password
                 </button>
@@ -436,7 +434,7 @@ const GROUP_META: Record<'administrative' | 'tenants', { title: string; descript
     description: 'Staff accounts — city/subcity admins, finance, and call center.',
   },
   tenants: {
-    title: 'Tenants & owners',
+    title: 'Tenants',
     description: 'End-user accounts. Owners are tenants who also list property.',
   },
 };
@@ -585,10 +583,10 @@ export function UserManager({
           const label = user.subcity_admin
             ? `${user.subcity_admin.assigned_sub_city.city.name} / ${user.subcity_admin.assigned_sub_city.name}`
             : user.city_admin
-            ? user.city_admin.assigned_city.name
-            : user.city_finance
-            ? user.city_finance.assigned_city.name
-            : null;
+              ? user.city_admin.assigned_city.name
+              : user.city_finance
+                ? user.city_finance.assigned_city.name
+                : null;
           return <span className="text-sm text-muted-foreground">{label ?? '—'}</span>;
         },
       },

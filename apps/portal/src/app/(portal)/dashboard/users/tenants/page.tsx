@@ -4,7 +4,7 @@ import { UserManager } from '@/components/users/UserManager';
 import type { PortalRole } from '@Gezalink/api';
 
 export const metadata = {
-  title: 'Tenants & Owners | Gezalink Portal',
+  title: 'Tenants | Gezalink Portal',
 };
 
 interface PageProps {

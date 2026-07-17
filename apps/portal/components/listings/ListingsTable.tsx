@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  approveListing, rejectListing, renewListing, deleteListing,
+  renewListing, deleteListing, closeListing, reopenListing,
   setListingMapVisibility,
   type ListingListItem,
 } from '@Gezalink/api';
@@ -32,14 +32,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   Plus, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal,
-  CheckCircle, XCircle, RefreshCw, XOctagon, Image as ImageIcon, ExternalLink,
+  CheckCircle, XCircle, RefreshCw, XOctagon, Eye, Pencil,
   Trash2, ArrowUpDown, ChevronLeft, ChevronRight, Search, ChevronsLeft, ChevronsRight,
 } from 'lucide-react';
 import { ListingTabs } from './ListingTabs';
 import { ListingStatusBadge, ListingTierBadge, SOURCE_LABELS } from './listing-meta';
-import { formatETB } from '@/lib/utils';
+import { formatETB, daysUntil } from '@/lib/utils';
 
-const ADMIN_ROLES = ['super_admin', 'city_admin', 'subcity_admin'];
 // Only these roles may flip the anti-leakage `show_map` guard (matches the
 // setListingMapVisibility server action's own RBAC check).
 const MAP_ADMIN_ROLES = ['super_admin', 'city_admin'];
@@ -77,7 +76,6 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
   const [globalFilter, setGlobalFilter] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
-  const isAdmin = ADMIN_ROLES.includes(actorRole);
   const canToggleMap = MAP_ADMIN_ROLES.includes(actorRole);
 
   const runAction = (id: string, fn: ListingAction) => {
@@ -92,11 +90,6 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
         router.refresh();
       }
     });
-  };
-
-  const handleReject = (id: string) => {
-    const reason = window.prompt('Reason for rejection:');
-    if (reason?.trim()) runAction(id, (lid) => rejectListing(lid, reason.trim()));
   };
 
   // Anti-leakage toggle — optimistically flips the row, then persists. Reverts
@@ -161,7 +154,22 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
     }),
     columnHelper.accessor('status', {
       header: ({ column }) => <SortHeader label="Status" column={column} />,
-      cell: (info) => <ListingStatusBadge status={info.getValue()} />,
+      cell: (info) => {
+        const l = info.row.original;
+        return (
+          <div className="flex items-center gap-1.5">
+            <ListingStatusBadge status={l.status} />
+            {l.status === 'active' && l.expires_at && (
+              <span
+                className="text-xs text-muted-foreground tabular-nums"
+                title={`Expires ${new Date(l.expires_at).toLocaleDateString()}`}
+              >
+                {daysUntil(l.expires_at)}
+              </span>
+            )}
+          </div>
+        );
+      },
     }),
     columnHelper.accessor('listing_tier', {
       header: 'Tier',
@@ -209,16 +217,6 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
         const rowBusy = isPending && busyId === l.id;
         return (
           <div className="flex items-center justify-end gap-1">
-            <Link href={`/dashboard/listings/${l.id}`}>
-              <Button variant="ghost" size="icon-sm" title="View details" className="text-muted-foreground hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10">
-                <ExternalLink className="h-4 w-4" />
-              </Button>
-            </Link>
-            <Link href={`/dashboard/listings/${l.id}/media`}>
-              <Button variant="ghost" size="icon-sm" title="Photos" className="text-muted-foreground hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10">
-                <ImageIcon className="h-4 w-4" />
-              </Button>
-            </Link>
             {l.status === 'active' && (
               <Button
                 variant="ghost"
@@ -241,23 +239,34 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
                   <DropdownMenuLabel>Actions</DropdownMenuLabel>
                   <DropdownMenuSeparator />
 
-                  {l.status === 'pending_verification' && isAdmin && (
-                    <>
-                      <DropdownMenuItem onClick={() => runAction(l.id, approveListing)}>
-                        <CheckCircle className="mr-2 h-4 w-4" /> Approve
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleReject(l.id)} variant="destructive">
-                        <XCircle className="mr-2 h-4 w-4" /> Reject
-                      </DropdownMenuItem>
-                    </>
-                  )}
+                  <Link href={`/dashboard/listings/${l.id}`}>
+                    <DropdownMenuItem>
+                      <Eye className="mr-2 h-4 w-4" /> Detail
+                    </DropdownMenuItem>
+                  </Link>
+                  <Link href={`/dashboard/listings/${l.id}/edit`}>
+                    <DropdownMenuItem>
+                      <Pencil className="mr-2 h-4 w-4" /> Edit
+                    </DropdownMenuItem>
+                  </Link>
 
-                  {l.status === 'active' && (
+                  {l.status === 'active' && actorRole === 'subcity_admin' && (
                     <Link href={`/dashboard/listings/${l.id}/close`}>
-                      <DropdownMenuItem variant="destructive">
+                      <DropdownMenuItem>
                         <XOctagon className="mr-2 h-4 w-4" /> Close Deal
                       </DropdownMenuItem>
                     </Link>
+                  )}
+
+                  {l.status === 'active' && (
+                    <DropdownMenuItem onClick={() => runAction(l.id, closeListing)}>
+                      <XCircle className="mr-2 h-4 w-4" /> Close
+                    </DropdownMenuItem>
+                  )}
+                  {l.status === 'closed' && (
+                    <DropdownMenuItem onClick={() => runAction(l.id, reopenListing)}>
+                      <CheckCircle className="mr-2 h-4 w-4" /> Active
+                    </DropdownMenuItem>
                   )}
 
                   {!['active', 'pending_verification'].includes(l.status) && (
@@ -276,7 +285,7 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [isAdmin, canToggleMap, isPending, busyId]);
+  ], [actorRole, canToggleMap, isPending, busyId]);
 
   const table = useReactTable({
     data,

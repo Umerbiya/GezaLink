@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { TiptapEditor } from './TiptapEditor';
 import { MediaUploader, type MediaItem } from './MediaUploader';
 import {
-  createListing, updateListing, submitListingForReview,
+  createListing, updateListing, publishListing,
   type CreateListingInput,
 } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -468,22 +468,22 @@ export function ListingForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form, savedId, hasRequiredForDraft]);
 
-  const handleSubmitForReview = () => {
+  const handlePublish = () => {
     if (!savedId) {
       setShowErrors(true);
-      setError('Save the listing as a draft before submitting for review.');
+      setError('Save the listing as a draft before publishing.');
       return;
     }
     setError(null);
     startSubmit(async () => {
-      const res = await submitListingForReview(savedId);
+      const res = await publishListing(savedId);
       if ((res as any).complianceBlocked) {
         setComplianceBlock(true);
       } else if (res.error) {
         setError(res.error.message);
       } else {
         setSubmitSuccess(true);
-        setTimeout(() => router.push('/dashboard/listings'), 1500);
+        setTimeout(() => router.push(`/dashboard/listings/${savedId}`), 1500);
       }
     });
   };
@@ -517,7 +517,7 @@ export function ListingForm({
             </h1>
             <p className="text-sm text-muted-foreground">
               {mode === 'create'
-                ? 'Fill in all the details below, then submit for review.'
+                ? 'Fill in all the details below, then publish — it goes live immediately.'
                 : 'Update listing details and save.'}
             </p>
           </div>
@@ -575,10 +575,10 @@ export function ListingForm({
               {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
               {saving ? 'Saving…' : 'Save Draft'}
             </Button>
-            <Button onClick={handleSubmitForReview} disabled={submitting || !savedId || submitSuccess}
+            <Button onClick={handlePublish} disabled={submitting || !savedId || submitSuccess}
               className="bg-emerald-600 hover:bg-emerald-700 text-white">
               {submitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Send className="h-4 w-4 mr-2" />}
-              {submitSuccess ? 'Submitted!' : 'Submit for Review'}
+              {submitSuccess ? 'Published!' : 'Publish Listing'}
             </Button>
           </div>
         </div>
@@ -592,7 +592,7 @@ export function ListingForm({
               <AlertTriangle className="h-5 w-5" /> Compliance Flag Active
             </DialogTitle>
             <DialogDescription>
-              The assigned broker has an active compliance flag. This listing cannot be submitted for review until the flag is resolved by a City Admin or Super Admin.
+              The assigned broker has an active compliance flag. This listing cannot be published until the flag is resolved by a City Admin or Super Admin.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -12,7 +12,7 @@ function UserTabsInner({ actorRole }: { actorRole?: string }) {
   const currentGroup = pathname.includes('/tenants') ? 'tenants' : 'administrative';
   const currentRole = searchParams.get('role');
 
-  // Tenants & Owners has no role sub-tabs: owning/listing is a capability
+  // Tenants has no role sub-tabs: owning/listing is a capability
   // (Profile.is_owner), not a distinct role, so there's nothing left to split
   // this group into — every row here is a "tenant", with an inline badge for
   // the ones who also own/list property. Nothing to render for that group.

@@ -30,6 +30,7 @@ export interface ListingListItem {
   property_type: string;
   purpose: string;
   created_at: Date;
+  expires_at: Date | null;
   sub_city: { name: string; city: { name: string } };
   sourcing_admin: { profile: { full_name: string } } | null;
   local_broker: { profile: { full_name: string }; tier: string } | null;
@@ -174,6 +175,7 @@ export async function listListings(filters?: {
           property_type: true,
           purpose: true,
           created_at: true,
+          expires_at: true,
           is_boosted: true,
           is_demoted: true,
           ownership_verification_status: true,
@@ -491,10 +493,16 @@ export async function updateListing(listingId: string, input: Partial<CreateList
 }
 
 // ---------------------------------------------------------------------------
-// Submit for Review
+// Publish — the portal's create form is staff/broker-operated (ensureListingActor
+// already gates it to super_admin/city_admin/subcity_admin/local_broker), so
+// listings entered here are administrator-curated and go straight to `active`
+// with no separate pending_verification review step. (Standard-tier brokers
+// submitting from the mobile partner app go through a different code path —
+// the `upsert_broker_listing`/`set_broker_listing_status` RPCs — and still land
+// in `pending_verification` for review via approveListing/rejectListing.)
 // ---------------------------------------------------------------------------
 
-export async function submitListingForReview(listingId: string) {
+export async function publishListing(listingId: string) {
   try {
     const actor = await ensureListingActor();
 
@@ -509,39 +517,27 @@ export async function submitListingForReview(listingId: string) {
     }
 
     if (listing.status !== 'draft') {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Only draft listings can be submitted for review.') };
+      return { data: null, error: appError('VALIDATION_ERROR', 'Only draft listings can be published.') };
     }
 
     // Compliance guard
     if (listing.local_broker?.compliance_flag) {
       return {
         data: null,
-        error: appError('VALIDATION_ERROR', 'This broker has an active compliance flag. Listing cannot be submitted until the flag is resolved.'),
+        error: appError('VALIDATION_ERROR', 'This broker has an active compliance flag. Listing cannot be published until the flag is resolved.'),
         complianceBlocked: true,
       };
-    }
-
-    let finalStatus = 'pending_verification';
-    if (listing.local_broker && ['verified', 'premium'].includes(listing.local_broker.tier)) {
-      if (listing.listing_tier === 'tier_2_premium' && listing.ownership_verification_status !== 'verified') {
-        // Fallback to queue if missing verification for Tier 2
-        finalStatus = 'pending_verification';
-      } else {
-        finalStatus = 'active';
-      }
     }
 
     await prisma.$transaction(async (tx) => {
       await tx.listing.update({
         where: { id: listingId },
         data: {
-          status: finalStatus as any,
-          ...(finalStatus === 'active' && {
-            is_public: true,
-            activated_at: new Date(),
-            last_renewed_at: new Date(),
-            expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-          })
+          status: 'active',
+          is_public: true,
+          activated_at: new Date(),
+          last_renewed_at: new Date(),
+          expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
         },
       });
 
@@ -552,14 +548,15 @@ export async function submitListingForReview(listingId: string) {
           entity_id: listingId,
           actor_id: actor.id,
           old_value: { status: 'draft' } as any,
-          new_value: { status: finalStatus } as any,
-          note: finalStatus === 'active' ? 'Auto-approved due to broker tier/status' : 'Submitted for review by creator',
+          new_value: { status: 'active' } as any,
+          note: 'Published directly by portal admin — no review queue for portal-created listings',
         },
       });
     });
 
     revalidatePath('/dashboard/listings');
-    revalidatePath(`/dashboard/listings/${listingId}/edit`);
+    revalidatePath(`/dashboard/listings/${listingId}`);
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // now active/public immediately
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -907,15 +904,67 @@ export async function closeListing(listingId: string) {
           actor_id: actor.id,
           old_value: { status: existing.status } as any,
           new_value: { status: 'closed' } as any,
-          note: 'Listing permanently closed',
+          note: 'Listing closed by admin',
         },
       });
     });
 
     revalidatePath('/dashboard/listings');
+    revalidatePath(`/dashboard/listings/${listingId}`);
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — closed leaves public view
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// Reverses closeListing — brings a closed listing back to active. Distinct
+// from approveListing (which only applies to pending_verification) and
+// renewListing (which only applies to already-active listings).
+export async function reopenListing(listingId: string) {
+  try {
+    const actor = await ensureListingActor();
+
+    await prisma.$transaction(async (tx) => {
+      const existing = await tx.listing.findUnique({ where: { id: listingId } });
+      if (!existing) throw new Error('Listing not found');
+      if (existing.status !== 'closed') throw new Error('NOT_CLOSED');
+      if (existing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
+        throw new Error('Not authorized');
+      }
+
+      await tx.listing.update({
+        where: { id: listingId },
+        data: {
+          status: 'active',
+          is_public: true,
+          last_renewed_at: new Date(),
+          expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: 'status_change',
+          entity_type: 'listing',
+          entity_id: listingId,
+          actor_id: actor.id,
+          old_value: { status: 'closed' } as any,
+          new_value: { status: 'active' } as any,
+          note: 'Listing reactivated by admin',
+        },
+      });
+    });
+
+    revalidatePath('/dashboard/listings');
+    revalidatePath(`/dashboard/listings/${listingId}`);
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]);
+    return { data: { id: listingId }, error: null };
+  } catch (e: any) {
+    if (e?.message === 'NOT_CLOSED') {
+      return { data: null, error: appError('CONFLICT', 'Only closed listings can be reactivated.') };
+    }
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

@@ -172,7 +172,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
   // and breadcrumb should return to wherever this profile actually lives.
   const isEndUser = profile.role === 'tenant';
   const listHref = isEndUser ? '/dashboard/users/tenants' : '/dashboard/users/administrative';
-  const listLabel = isEndUser ? 'Tenants & Owners' : 'Administrative Users';
+  const listLabel = isEndUser ? 'Tenants' : 'Administrative Users';
 
   // Roles this actor may re-assign a user to via the Role Assignment card.
   // Mirrors CREATABLE_ROLES in packages/api/src/users.ts.
@@ -180,8 +180,8 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
     actorRole === 'super_admin'
       ? ['super_admin', 'city_admin', 'subcity_admin']
       : actorRole === 'city_admin'
-      ? ['subcity_admin', 'city_finance', 'call_center_agent']
-      : ['subcity_admin'];
+        ? ['subcity_admin', 'city_finance', 'call_center_agent']
+        : ['subcity_admin'];
 
   const handleRoleUpdate = () => {
     if (selectedRole === profile.role) return;
@@ -370,13 +370,12 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
               <CardContent className="space-y-3">
                 <Badge
                   variant="outline"
-                  className={`w-full justify-center py-1.5 ${
-                    assignmentStatus === 'active'
+                  className={`w-full justify-center py-1.5 ${assignmentStatus === 'active'
                       ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400'
                       : assignmentStatus === 'blocked'
                         ? 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400'
                         : 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400'
-                  }`}
+                    }`}
                 >
                   {assignmentStatus === 'active' ? 'Active' : assignmentStatus === 'blocked' ? 'Blocked' : 'Revoked'}
                 </Badge>

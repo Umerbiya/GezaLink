@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   approveListing, rejectListing, renewListing, boostListing, unboostListing,
-  deleteListing, setListingMapVisibility, errorMessage,
+  closeListing, reopenListing, deleteListing, setListingMapVisibility, errorMessage,
 } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -25,7 +25,7 @@ import {
   AMENITY_LABELS, type AmenityFlags,
 } from './listing-meta';
 import { formatDate } from '@/components/users/user-meta';
-import { formatETB, cn } from '@/lib/utils';
+import { formatETB, listingMediaUrl, daysUntil, cn } from '@/lib/utils';
 
 const ADMIN_ROLES = ['super_admin', 'city_admin', 'subcity_admin'];
 const MAP_ADMIN_ROLES = ['super_admin', 'city_admin'];
@@ -184,7 +184,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
               {primaryMedia ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={primaryMedia.watermarked_url ?? primaryMedia.storage_url}
+                  src={listingMediaUrl(primaryMedia)}
                   alt=""
                   className="h-20 w-20 rounded-xl object-cover shadow-lg shrink-0 ring-1 ring-border"
                 />
@@ -291,7 +291,30 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
                       </Button>
                     </Link>
                   )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-muted-foreground"
+                    disabled={isPending}
+                    onClick={() => run('close', () => closeListing(listing.id))}
+                  >
+                    {busy === 'close' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
+                    Close
+                  </Button>
                 </>
+              )}
+
+              {listing.status === 'closed' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-emerald-600 hover:text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 border-emerald-500/20"
+                  disabled={isPending}
+                  onClick={() => run('reopen', () => reopenListing(listing.id))}
+                >
+                  {busy === 'reopen' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" />}
+                  Activate
+                </Button>
               )}
 
               <Link href={`/dashboard/listings/${listing.id}/edit`}>
@@ -338,7 +361,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       key={m.id}
-                      src={m.watermarked_url ?? m.storage_url}
+                      src={listingMediaUrl(m)}
                       alt=""
                       className={cn(
                         'aspect-square rounded-lg object-cover ring-1 ring-border',
@@ -523,7 +546,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
               )}
               {listing.expires_at && listing.status === 'active' && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Listing expires {formatDate(listing.expires_at)}
+                  Listing expires {formatDate(listing.expires_at)} ({daysUntil(listing.expires_at)})
                   {listing.last_renewed_at && ` — last renewed ${formatDate(listing.last_renewed_at)}`}.
                 </p>
               )}
