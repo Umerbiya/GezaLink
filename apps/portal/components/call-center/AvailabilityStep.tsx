@@ -7,7 +7,7 @@ import {
   markAvailabilityConfirmed,
   markAvailabilityUnavailable,
   getSimilarListings,
-  reengageLead,
+  swapLeadProperty,
   type LeadForQualification,
   type SimilarListing,
   type UnavailableReason,
@@ -21,11 +21,14 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink, RefreshCcw, Phone } from 'lucide-react';
+import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink, RefreshCcw, Phone, CalendarClock, Repeat, Lock } from 'lucide-react';
 
 // Non-closing showing outcomes that keep the lead alive for re-engagement (§7.5).
 const REENGAGE_OUTCOMES = ['not_interested', 'needs_follow_up', 'tenant_did_not_attend', 'owner_cancelled'];
 const NEGOTIATION_STATUSES = ['negotiating', 'offer_submitted', 'counter_offer', 'agreement_reached', 'converted'];
+
+const fmtWhen = (d: Date | string) =>
+  new Date(d).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 
 const REASONS: { value: UnavailableReason; label: string }[] = [
   { value: 'already_rented', label: 'Already Rented' },
@@ -49,25 +52,34 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
   const confirmed = lead.status === 'availability_confirmed';
   const canVerify = lead.status === 'qualified';
 
-  // Re-engagement (§7.5): the current listing had a non-closing showing outcome and
-  // the lead is not already negotiating/closed → offer to schedule another property.
+  // Re-engagement (§7.5.2): the current listing had a non-closing showing outcome
+  // and the lead is not already negotiating/closed → offer to swap to another property.
   const reengageable =
     REENGAGE_OUTCOMES.includes(lead.showing_outcome ?? '') &&
     !NEGOTIATION_STATUSES.includes(lead.status);
   const closed = lead.status === 'archived' && !reengageable;
   const scheduled = lead.status === 'showing_scheduled' && !reengageable;
 
-  // Load similar listings for the closed-recommendation or re-engage picker.
+  // Stage 7.5 gate: once the tenant is verified at the property, the live showing
+  // can no longer be rescheduled or swapped.
+  const liveVerified = scheduled && lead.showing_code_verified;
+  // Reschedule only a live, not-yet-started showing (§7.5.1).
+  const canReschedule = scheduled && lead.showing_status === 'scheduled' && !liveVerified;
+  // Swap is offered after a non-closing outcome, or while a live showing hasn't
+  // been verified yet (§7.5.2).
+  const showSwap = reengageable || (scheduled && !liveVerified);
+
+  // Load similar listings for the closed-recommendation or swap picker.
   useEffect(() => {
-    if (closed || reengageable) {
+    if (closed || showSwap) {
       void getSimilarListings(lead.listing.id).then((r) => { if (r.data) setSimilar(r.data); });
     }
-  }, [closed, reengageable, lead.listing.id]);
+  }, [closed, showSwap, lead.listing.id]);
 
-  const reengage = (listingId: string) => {
+  const swap = (listingId: string) => {
     setError(null);
     startTransition(async () => {
-      const res = await reengageLead(lead.id, listingId);
+      const res = await swapLeadProperty(lead.id, listingId);
       if (res.error) { setError(res.error.message); return; }
       router.refresh();
     });
@@ -107,10 +119,10 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
       <CardHeader className="pb-3">
         <CardTitle className="text-base flex items-center gap-2">
           Availability (Stage 5)
-          {reengageable && <Badge variant="secondary" className="text-amber-500">Re-engage</Badge>}
-          {confirmed && <Badge variant="secondary" className="text-emerald-500">Available</Badge>}
-          {scheduled && <Badge variant="secondary" className="text-indigo-400">Showing scheduled</Badge>}
-          {closed && <Badge variant="secondary" className="text-red-400">Closed — unavailable</Badge>}
+          {reengageable && <Badge variant="outline" className="font-medium bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400">Re-engage</Badge>}
+          {confirmed && <Badge variant="outline" className="font-medium bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400">Available</Badge>}
+          {scheduled && <Badge variant="outline" className="font-medium bg-primary/10 text-primary border-primary/20">Showing scheduled</Badge>}
+          {closed && <Badge variant="outline" className="font-medium bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400">Closed — unavailable</Badge>}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -133,16 +145,23 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
           </a>
         </div>
 
-        {/* Re-engagement — schedule another property on the same lead (§7.5) */}
-        {reengageable && (
+        {/* Swap property — re-point the lead onto another listing (§7.5.2). Shown
+            after a non-closing outcome (re-engagement) or while a live showing is
+            not yet verified. */}
+        {showSwap && (
           <div className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
             <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
-              <RefreshCcw className="h-4 w-4" />
-              <span className="text-sm font-semibold">Schedule another property</span>
+              <Repeat className="h-4 w-4" />
+              <span className="text-sm font-semibold">Swap to another property</span>
             </div>
             <p className="text-sm text-muted-foreground">
-              The last showing ended as “{(lead.showing_outcome ?? '').replace(/_/g, ' ')}”. Keep this tenant&rsquo;s
-              lead alive by pointing it at another property — you&rsquo;ll re-confirm availability, then schedule.
+              {reengageable ? (
+                <>The last showing ended as “{(lead.showing_outcome ?? '').replace(/_/g, ' ')}”. Keep this tenant&rsquo;s
+                lead alive by pointing it at another property — you&rsquo;ll re-confirm availability, then schedule.</>
+              ) : (
+                <>The tenant doesn&rsquo;t want this property. Point their lead at another one — the current
+                showing is cancelled and its slot freed, then you re-confirm availability and schedule afresh.</>
+              )}
             </p>
             {similar.length === 0 ? (
               <p className="text-sm text-muted-foreground">No similar active listings to suggest.</p>
@@ -160,7 +179,7 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
                         {s.sub_city} · {formatETB(s.price)}{s.bedrooms != null ? ` · ${s.bedrooms} bd` : ''}
                       </div>
                     </div>
-                    <Button size="sm" disabled={pending} onClick={() => reengage(s.id)} className="bg-amber-600 text-white hover:bg-amber-700">
+                    <Button size="sm" disabled={pending} onClick={() => swap(s.id)} className="bg-amber-600 text-white hover:bg-amber-700">
                       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Use this'}
                     </Button>
                   </div>
@@ -175,33 +194,57 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
             <p className="text-sm text-muted-foreground">
               Confirm availability with the owner/broker by phone, then record the outcome.
             </p>
-            <div className="flex gap-3">
-              <Button onClick={confirmAvailable} disabled={pending} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-                {pending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
+            <div className="flex flex-wrap gap-3">
+              <Button onClick={confirmAvailable} disabled={pending} className="bg-emerald-600 text-white hover:bg-emerald-700">
+                {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                 Available (Proceed)
               </Button>
-              <Button onClick={() => { setError(null); setUnavailOpen(true); }} variant="outline" className="border-red-500/40 text-red-400 hover:bg-red-500/10">
-                <XCircle className="h-4 w-4 mr-2" /> Unavailable (Handle & Close)
+              <Button onClick={() => { setError(null); setUnavailOpen(true); }} variant="outline" className="border-destructive/30 text-destructive hover:bg-destructive/10">
+                <XCircle className="h-4 w-4" /> Unavailable (Handle &amp; Close)
               </Button>
             </div>
           </>
         )}
 
         {confirmed && (
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">Availability confirmed. Book a showing on the rep&rsquo;s calendar.</p>
-            <Link
-              href={`/dashboard/call-center/lead/${lead.id}/schedule`}
-              className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-            >
-              <CalendarPlus className="h-4 w-4" /> Schedule a showing
+            <Link href={`/dashboard/call-center/lead/${lead.id}/schedule`} className="shrink-0">
+              <Button>
+                <CalendarPlus className="h-4 w-4" /> Schedule a showing
+              </Button>
             </Link>
           </div>
         )}
 
-        {scheduled && <p className="text-sm text-muted-foreground">A showing has been scheduled for this lead.</p>}
+        {scheduled && (
+          <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm text-foreground">
+                <CalendarClock className="h-4 w-4 text-muted-foreground" />
+                <span>
+                  Showing scheduled
+                  {lead.showing_scheduled_at ? <span className="text-muted-foreground"> · {fmtWhen(lead.showing_scheduled_at)}</span> : null}
+                </span>
+              </div>
+              {canReschedule && (
+                <Link href={`/dashboard/call-center/lead/${lead.id}/reschedule`}>
+                  <Button variant="outline" size="sm">
+                    <RefreshCcw className="h-3.5 w-3.5" /> Reschedule
+                  </Button>
+                </Link>
+              )}
+            </div>
+            {liveVerified && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Lock className="h-3 w-3" />
+                The tenant has been verified at this property — it can no longer be rescheduled or swapped.
+              </p>
+            )}
+          </div>
+        )}
 
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
 
         {/* Similar-listing recommendations (§4.7) */}
         {closed && (
@@ -221,7 +264,7 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
                       <div className="truncate text-sm font-medium text-foreground">{s.title}</div>
                       <div className="text-xs text-muted-foreground">{s.sub_city} · {formatETB(s.price)}{s.bedrooms != null ? ` · ${s.bedrooms} bd` : ''}</div>
                     </div>
-                    <a href={`/listings/${s.id}`} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-indigo-400" title="Open public listing">
+                    <a href={`/listings/${s.id}`} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary" title="Open public listing">
                       <ExternalLink className="h-4 w-4" />
                     </a>
                   </div>
@@ -236,7 +279,9 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
       <Dialog open={unavailOpen} onOpenChange={setUnavailOpen}>
         <DialogContent className="bg-background border-border text-foreground">
           <DialogHeader>
-            <DialogTitle className="text-red-400">Mark unavailable</DialogTitle>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <XCircle className="h-4 w-4" /> Mark unavailable
+            </DialogTitle>
             <DialogDescription>Records the reason, updates the listing status, and closes the lead.</DialogDescription>
           </DialogHeader>
           <div className="py-2 space-y-3">
@@ -262,12 +307,12 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
                 <Input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} className="bg-card border-border" />
               </div>
             )}
-            {error && <p className="text-sm text-red-400">{error}</p>}
+            {error && <p className="text-sm text-destructive">{error}</p>}
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setUnavailOpen(false)} className="text-muted-foreground">Cancel</Button>
-            <Button onClick={submitUnavailable} disabled={pending} className="bg-red-600 hover:bg-red-700 text-white">
-              {pending && <Loader2 className="h-4 w-4 animate-spin mr-2" />} Confirm &amp; Close
+            <Button variant="destructive" onClick={submitUnavailable} disabled={pending}>
+              {pending && <Loader2 className="h-4 w-4 animate-spin" />} Confirm &amp; Close
             </Button>
           </DialogFooter>
         </DialogContent>

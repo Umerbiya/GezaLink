@@ -1,6 +1,7 @@
 import { redirect, notFound } from 'next/navigation';
 import { getMyProfile, getContactAttemptDetail } from '@Gezalink/api';
 import { ContactAttemptDetail } from '@/components/call-center/ContactAttemptDetail';
+import { PipelineProgress } from '@/components/call-center/PipelineProgress';
 
 export const metadata = { title: 'Contact Request | Gezalink Portal' };
 
@@ -15,7 +16,8 @@ export default async function ContactAttemptPage({ params }: PageProps) {
   if (error || !data) notFound();
 
   return (
-    <div className="max-w-5xl mx-auto py-2 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="max-w-5xl mx-auto py-2 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <PipelineProgress status={data.status === 'converted' ? 'new' : 'contact'} />
       <ContactAttemptDetail attempt={data} />
     </div>
   );

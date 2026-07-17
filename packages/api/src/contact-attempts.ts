@@ -279,6 +279,12 @@ export interface LeadForQualification {
   // null when the current listing hasn't been shown yet (e.g. after a re-point).
   showing_status: string | null;
   showing_outcome: string | null;
+  // The lead's LIVE showing on the current listing (Stage 7.5 reschedule/swap):
+  // present only while a non-terminal showing exists. `code_verified` closes the
+  // gate — a verified showing can no longer be rescheduled or swapped.
+  showing_id: string | null;
+  showing_scheduled_at: Date | null;
+  showing_code_verified: boolean;
 }
 
 export async function getLeadForQualification(leadId: string): Promise<ServerActionResult<LeadForQualification>> {
@@ -306,8 +312,13 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
   const lastShowing = await prisma.showingRequest.findFirst({
     where: { lead_id: leadId, listing_id: lead.listing.id },
     orderBy: { created_at: 'desc' },
-    select: { status: true, outcome: true },
+    select: { id: true, status: true, outcome: true, scheduled_at: true, code_verified_at: true },
   });
+
+  // Is the latest showing still live (non-terminal)? Only then can it be
+  // rescheduled/swapped (Stage 7.5).
+  const TERMINAL = ['completed', 'cancelled', 'bypassed'];
+  const liveShowing = lastShowing && !TERMINAL.includes(lastShowing.status) ? lastShowing : null;
 
   return ok({
     id: lead.id,
@@ -332,6 +343,9 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
     },
     showing_status: lastShowing?.status ?? null,
     showing_outcome: lastShowing?.outcome ?? null,
+    showing_id: liveShowing?.id ?? null,
+    showing_scheduled_at: liveShowing?.scheduled_at ?? null,
+    showing_code_verified: liveShowing?.code_verified_at != null,
   });
 }
 

@@ -3,7 +3,7 @@
 import React, { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createShowing, type SchedulingContext } from '@Gezalink/api';
+import { createShowing, rescheduleShowing, type SchedulingContext } from '@Gezalink/api';
 import { cn } from '@/lib/utils';
 import { SLOT_META } from '@/components/subcity/field-ui';
 import { Card, CardContent } from '@/components/ui/card';
@@ -23,8 +23,18 @@ const fmtTime = (d: Date) =>
 
 const roleLabel = (r: string) => r.replace(/_/g, ' ');
 
-export function SchedulingView({ leadId, context }: { leadId: string; context: SchedulingContext }) {
+export function SchedulingView({
+  leadId,
+  context,
+  reschedule,
+}: {
+  leadId: string;
+  context: SchedulingContext;
+  /** Present in reschedule mode (§7.5.1): move an existing showing, not create one. */
+  reschedule?: { showingId: string; currentSlotKey: string | null };
+}) {
   const router = useRouter();
+  const isReschedule = !!reschedule;
   const [selected, setSelected] = useState<Slot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -75,7 +85,9 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
     if (!selected) return;
     setError(null);
     startTransition(async () => {
-      const res = await createShowing(leadId, selected.key);
+      const res = reschedule
+        ? await rescheduleShowing(reschedule.showingId, selected.key)
+        : await createShowing(leadId, selected.key);
       if (res.error) {
         setError(res.error.message);
         setSelected(null);
@@ -95,7 +107,9 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
           </Button>
         </Link>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Schedule a showing</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            {isReschedule ? 'Reschedule the showing' : 'Schedule a showing'}
+          </h1>
           <p className="text-sm text-muted-foreground">{context.lead.listing_title}</p>
         </div>
       </div>
@@ -104,10 +118,13 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
         <Card className="max-w-lg border-emerald-500/30 bg-emerald-500/5 shadow-none">
           <CardContent className="space-y-3 p-6 text-center">
             <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
-            <h2 className="text-lg font-semibold text-foreground">Showing scheduled</h2>
+            <h2 className="text-lg font-semibold text-foreground">
+              {isReschedule ? 'Showing rescheduled' : 'Showing scheduled'}
+            </h2>
             <p className="text-sm text-muted-foreground">
-              The assigned rep was notified by push, SMS &amp; in-app. The tenant received the appointment
-              details and a 6-digit showing code by SMS.
+              {isReschedule
+                ? 'The old slot was freed and the assigned rep and tenant were notified of the new time. The showing code stays the same.'
+                : 'The assigned rep was notified by push, SMS & in-app. The tenant received the appointment details and a 6-digit showing code by SMS.'}
             </p>
             <Button onClick={() => router.push(`/dashboard/call-center/lead/${leadId}`)}>
               Back to lead
@@ -228,6 +245,7 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
                   <div className="divide-y divide-border">
                     {daySlots.map((s) => {
                       const meta = SLOT_META[s.state];
+                      const isCurrent = reschedule?.currentSlotKey === s.key;
                       return (
                         <div key={s.key} className="flex items-center gap-3 px-4 py-3">
                           <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', meta.dot)} />
@@ -236,7 +254,9 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
                           </span>
                           <span className={cn('text-sm font-medium', meta.text)}>{meta.label}</span>
                           <div className="ml-auto">
-                            {s.schedulable ? (
+                            {isCurrent ? (
+                              <Badge variant="secondary" className="text-primary">Current slot</Badge>
+                            ) : s.schedulable ? (
                               <Button
                                 size="sm"
                                 onClick={() => {
@@ -244,7 +264,7 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
                                   setSelected(s);
                                 }}
                               >
-                                Select
+                                {isReschedule ? 'Move here' : 'Select'}
                               </Button>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -267,22 +287,32 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
         <DialogContent className="border-border bg-background text-foreground">
           <DialogHeader>
-            <DialogTitle>Create showing</DialogTitle>
+            <DialogTitle>{isReschedule ? 'Move showing' : 'Create showing'}</DialogTitle>
             <DialogDescription>
               {selected && `${fmtDayFull(selected.date)} · ${fmtTime(selected.start_at)}–${fmtTime(selected.end_at)}`}
             </DialogDescription>
           </DialogHeader>
           <p className="py-2 text-sm text-muted-foreground">
-            Books this slot for <span className="font-medium capitalize text-foreground">{!context.escalate && context.assignee.name}</span>,
-            notifies the rep (push · SMS · in-app), and sends the tenant a 6-digit showing code with the
-            appointment details by SMS.
+            {isReschedule ? (
+              <>
+                Moves the showing to this slot for{' '}
+                <span className="font-medium capitalize text-foreground">{!context.escalate && context.assignee.name}</span>,
+                frees the old slot, and re-notifies the rep and tenant. The showing code stays the same.
+              </>
+            ) : (
+              <>
+                Books this slot for <span className="font-medium capitalize text-foreground">{!context.escalate && context.assignee.name}</span>,
+                notifies the rep (push · SMS · in-app), and sends the tenant a 6-digit showing code with the
+                appointment details by SMS.
+              </>
+            )}
           </p>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setSelected(null)} className="text-muted-foreground">
               Cancel
             </Button>
             <Button onClick={book} disabled={pending}>
-              {pending && <Loader2 className="h-4 w-4 animate-spin" />} Create showing
+              {pending && <Loader2 className="h-4 w-4 animate-spin" />} {isReschedule ? 'Move showing' : 'Create showing'}
             </Button>
           </DialogFooter>
         </DialogContent>

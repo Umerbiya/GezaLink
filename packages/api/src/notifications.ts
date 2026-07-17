@@ -30,7 +30,11 @@ export type NotificationTemplate =
   | 'showing_requested'
   | 'showing_verification_code'
   | 'showing_scheduled_rep'
-  | 'showing_scheduled_tenant';
+  | 'showing_scheduled_tenant'
+  | 'showing_rescheduled_rep'
+  | 'showing_rescheduled_tenant'
+  | 'showing_cancelled_rep'
+  | 'showing_cancelled_tenant';
 
 type TemplateMeta = {
   title: string;
@@ -61,6 +65,30 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
       `Gezalink: Your showing for "${v.listing_title}" is confirmed for ${v.when}. ` +
       `Your showing code is ${v.code} — give it to the Gezalink agent at the property. ` +
       `Do not share it before the visit.`,
+  },
+  showing_rescheduled_rep: {
+    title: 'Showing Rescheduled',
+    body: (v) =>
+      `Gezalink: The showing for "${v.listing_title}"${v.tenant_name ? ` with ${v.tenant_name}` : ''} ` +
+      `has been moved to ${v.when}. Open the Gezalink app for the updated appointment.`,
+  },
+  showing_rescheduled_tenant: {
+    title: 'Showing Rescheduled',
+    body: (v) =>
+      `Gezalink: Your showing for "${v.listing_title}" has been moved to ${v.when}. ` +
+      `Your showing code stays ${v.code} — give it to the Gezalink agent at the property.`,
+  },
+  showing_cancelled_rep: {
+    title: 'Showing Cancelled',
+    body: (v) =>
+      `Gezalink: The showing for "${v.listing_title}"${v.when ? ` on ${v.when}` : ''} has been cancelled ` +
+      `and your calendar slot is free again. No action is needed.`,
+  },
+  showing_cancelled_tenant: {
+    title: 'Showing Cancelled',
+    body: (v) =>
+      `Gezalink: Your showing for "${v.listing_title}" has been cancelled. ` +
+      `Our team is lining up another property for you and will be in touch shortly.`,
   },
   showing_commission_claim: {
     title: 'Showing Commission Claim',

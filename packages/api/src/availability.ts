@@ -6,6 +6,18 @@ import { revalidatePath } from 'next/cache';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
+import { notifyInApp, dispatchNotification } from './notifications';
+
+/** Showing statuses that are still "live" (not terminal) — a swap must clear these. */
+const LIVE_SHOWING_STATUSES = ['requested', 'dispatched', 'scheduled', 'confirmed', 'in_progress'] as const;
+
+/** Human "Fri, Jul 18, 14:00" for a scheduled_at, for cancellation notices. */
+function prettyWhen(d: Date | null): string {
+  if (!d) return '';
+  return d.toLocaleString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+  });
+}
 
 /**
  * Call Center — Property Availability Verification (pr.web-portal §4.4, Stage 5)
@@ -119,13 +131,26 @@ export async function markAvailabilityUnavailable(
 }
 
 /**
- * Stage 7.5 — Re-engagement. After a non-closing showing outcome (Not Interested
- * / Needs Follow-up / No-show / Owner Cancelled) the lead stays alive; the Call
- * Center points it at ANOTHER property and loops back through Stage 5→6 without
- * re-qualifying. Re-points `lead.listing_id` and resets the lead to `qualified`
- * so the operator re-verifies the NEW property's availability before scheduling.
+ * Stage 7.5.2 — Swap Property. The tenant doesn't want this property — whether
+ * they say so on the phone before ever visiting, or after a showing that didn't
+ * work out. Either way the lead is NEVER discarded: it is re-pointed to another
+ * listing and looped back through Stage 5→6 without re-qualifying.
+ *
+ * Re-points `lead.listing_id` and resets the lead to `qualified` so the operator
+ * re-verifies the NEW property's availability (Stage 5) before scheduling.
+ *
+ * Any LIVE but not-yet-verified showing on the old listing is cancelled and its
+ * calendar slot freed as part of the swap, so the lead never points at two
+ * properties at once. The swap is refused only when:
+ *   • a live showing has already been VERIFIED (tenant is mid-visit — that's a
+ *     fact in progress, finish it first), or
+ *   • the lead is already negotiating / closed, or
+ *   • the target isn't an active, managed (high-value) listing.
+ *
+ * (Kept named `reengageLead` for the post-outcome re-engagement path, but it now
+ * covers both entry points — see pr.md §7.5.2.)
  */
-export async function reengageLead(
+export async function swapLeadProperty(
   leadId: string,
   newListingId: string,
 ): Promise<ServerActionResult<{ id: string }>> {
@@ -134,7 +159,11 @@ export async function reengageLead(
 
   const lead = await prisma.lead.findUnique({
     where: { id: leadId },
-    select: { id: true, status: true, listing_id: true },
+    select: {
+      id: true, status: true, listing_id: true,
+      prospect_name: true, prospect_contact: true,
+      listing: { select: { title: true } },
+    },
   });
   if (!lead) return err('NOT_FOUND', 'Lead not found.');
   if (newListingId === lead.listing_id) return err('VALIDATION_ERROR', 'Pick a different property.');
@@ -144,13 +173,15 @@ export async function reengageLead(
   if (LOCKED.includes(lead.status)) {
     return { data: null, error: appError('CONFLICT', 'This lead is already in negotiation or closed.') };
   }
-  // Not while a showing is still live for this lead.
-  const active = await prisma.showingRequest.findFirst({
-    where: { lead_id: leadId, status: { in: ['requested', 'scheduled', 'in_progress'] } },
-    select: { id: true },
+
+  // Live (non-terminal) showings on the lead. A VERIFIED one is a mid-visit fact
+  // and blocks the swap; unverified ones are cancelled + freed below.
+  const liveShowings = await prisma.showingRequest.findMany({
+    where: { lead_id: leadId, status: { in: [...LIVE_SHOWING_STATUSES] } },
+    select: { id: true, status: true, code_verified_at: true, assigned_rep_id: true, scheduled_at: true, client_id: true },
   });
-  if (active) {
-    return { data: null, error: appError('CONFLICT', 'Finish the current showing before re-pointing this lead.') };
+  if (liveShowings.some((s) => s.code_verified_at)) {
+    return { data: null, error: appError('CONFLICT', 'The tenant has already been verified at this property — finish that showing before swapping.') };
   }
 
   // The new property must be an active, managed (high-value) listing.
@@ -164,26 +195,104 @@ export async function reengageLead(
     return { data: null, error: appError('CONFLICT', 'Only managed (high-value) properties can be scheduled here.') };
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.lead.update({
-      where: { id: leadId },
-      data: { status: 'qualified', listing_id: newListingId },
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Cancel every live showing on the old listing and free its calendar slot
+      // (availability is implicit — deleting the 🔴 row makes the slot 🟢 again).
+      for (const s of liveShowings) {
+        await tx.showingRequest.update({ where: { id: s.id }, data: { status: 'cancelled' } });
+        await tx.calendarSlot.deleteMany({ where: { showing_request_id: s.id } });
+        await tx.auditLog.create({
+          data: {
+            action: 'status_change',
+            entity_type: 'showing_request',
+            entity_id: s.id,
+            actor_id: actor.id,
+            old_value: { status: s.status } as object,
+            new_value: { status: 'cancelled' } as object,
+            note: 'Showing cancelled — lead swapped to another property (Stage 7.5.2)',
+          },
+        });
+      }
+
+      await tx.lead.update({
+        where: { id: leadId },
+        data: { status: 'qualified', listing_id: newListingId },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'status_change',
+          entity_type: 'lead',
+          entity_id: leadId,
+          actor_id: actor.id,
+          old_value: { listing_id: lead.listing_id, status: lead.status } as object,
+          new_value: { listing_id: newListingId, status: 'qualified' } as object,
+          note: 'Lead swapped onto another property (Stage 7.5.2)',
+        },
+      });
     });
-    await tx.auditLog.create({
-      data: {
-        action: 'status_change',
-        entity_type: 'lead',
-        entity_id: leadId,
-        actor_id: actor.id,
-        old_value: { listing_id: lead.listing_id, status: lead.status } as object,
-        new_value: { listing_id: newListingId, status: 'qualified' } as object,
-        note: 'Lead re-engaged onto another property (Stage 7.5)',
-      },
-    });
-  });
+  } catch (e) {
+    console.error('[swapLeadProperty]', e);
+    return err('INTERNAL', 'Failed to swap the property.');
+  }
+
+  // ── Notify the cancelled showings' reps + the tenant (post-commit, best-effort) ─
+  if (liveShowings.length > 0) {
+    try {
+      const oldTitle = lead.listing.title;
+      for (const s of liveShowings) {
+        if (s.assigned_rep_id) {
+          const rep = await prisma.profile.findUnique({ where: { id: s.assigned_rep_id }, select: { phone_number: true } });
+          await notifyInApp({
+            recipientId: s.assigned_rep_id,
+            template: 'showing_cancelled_rep',
+            title: 'Showing cancelled',
+            body: `The showing for "${oldTitle}"${s.scheduled_at ? ` on ${prettyWhen(s.scheduled_at)}` : ''} was cancelled; your slot is free again.`,
+            deepLink: '/dashboard/schedule/showings',
+            entityType: 'showing_request',
+            entityId: s.id,
+          });
+          if (rep?.phone_number) {
+            await dispatchNotification({
+              template: 'showing_cancelled_rep', channel: 'sms', recipient: rep.phone_number,
+              vars: { listing_title: oldTitle, when: prettyWhen(s.scheduled_at) },
+              entity_type: 'showing_request', entity_id: s.id,
+            });
+          }
+        }
+      }
+      // One tenant SMS — a property is being lined up next.
+      const tenantPhone = lead.prospect_contact
+        ?? (liveShowings[0]?.client_id
+          ? (await prisma.profile.findUnique({ where: { id: liveShowings[0].client_id }, select: { phone_number: true } }))?.phone_number
+          : undefined);
+      if (tenantPhone) {
+        await dispatchNotification({
+          template: 'showing_cancelled_tenant', channel: 'sms', recipient: tenantPhone,
+          vars: { listing_title: lead.listing.title },
+          entity_type: 'lead', entity_id: leadId,
+        });
+      }
+    } catch (notifyErr) {
+      console.error('[swapLeadProperty] notification dispatch failed', notifyErr);
+    }
+  }
 
   revalidatePath(`/dashboard/call-center/lead/${leadId}`);
+  revalidatePath('/dashboard/schedule');
+  revalidatePath('/dashboard/showings');
   return ok({ id: leadId });
+}
+
+/**
+ * @deprecated Use {@link swapLeadProperty}. Kept as a thin alias for the existing
+ * post-outcome re-engagement call site (pr.md §7.5.2 unified both entry points).
+ */
+export async function reengageLead(
+  leadId: string,
+  newListingId: string,
+): Promise<ServerActionResult<{ id: string }>> {
+  return swapLeadProperty(leadId, newListingId);
 }
 
 export interface SimilarListing {

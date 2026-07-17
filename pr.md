@@ -579,12 +579,18 @@ Reschedule   Swap Property
  new slot)    re-verify + re-schedule)
 ```
 
-**The gate — "not yet verified."** Both actions are available from the moment
-a showing is Scheduled, through Arrival/Start (7.1) and up to Tenant Attendance
-(7.2) — but close the instant the Showing Code is verified. A verified visit is
-proof the tenant physically attended, so at that point it's a fact of record,
-not a plan, and can no longer be moved or swapped. (`Completed`, `Cancelled`,
-and `Did Not Attend` are already terminal and are unaffected by this section.)
+**The gate — "not yet verified."** Both actions treat a **live, verified**
+showing as untouchable: once the Showing Code is verified the tenant is
+confirmed physically at the property, so that specific visit is a fact in
+progress, not a plan.
+
+* **Reschedule** applies only to a live showing that has not started
+  (`scheduled`). Once the rep starts it, or it finishes, it can no longer be
+  rescheduled — the field flow (7.1–7.4) owns it from there.
+* **Swap** stays available right up to that same gate, and — crucially —
+  *also after a showing has finished with a non-closing outcome* (that is the
+  re-engagement path, §7.5.2). It is blocked only while a live showing is
+  mid-visit (verified) or the lead has moved into negotiation.
 
 ---
 
@@ -656,12 +662,20 @@ is preserved; the lead simply carries forward to the new property.
 
 **Guards.** Swapping is refused when:
 
-* The current showing (if any) is already past the gate above — **verified**,
-  i.e. the tenant already physically attended. That visit is a closed fact;
-  the *next* property gets its own fresh Stage 5→6 cycle, not a redo of this one.
+* A **live** showing on the current listing has already been **verified** — the
+  tenant is confirmed physically present at that property right now. That visit
+  is a fact in progress, not a plan, so it can't be swapped out from under; the
+  rep must finish it first. (A *finished* showing never blocks a swap — a
+  completed visit with a non-closing outcome is exactly the re-engagement path,
+  and its `code_verified` flag is irrelevant here.)
 * The lead is already in **negotiation** or **closed** (`negotiating` /
   `offer_submitted` / `counter_offer` / `agreement_reached` / `converted`).
-* The target must be an **active, managed (high-value)** listing.
+* The target must be an **active, managed (high-value)** listing, and different
+  from the current one.
+
+Any **live but not-yet-verified** showing on the old listing is cancelled and
+its calendar slot freed as part of the swap (the assigned rep and tenant are
+notified) — the lead is never left pointing at two properties at once.
 
 ---
 

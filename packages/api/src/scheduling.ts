@@ -8,7 +8,7 @@ import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { resolveAssignmentChain } from './assignment';
 import { notifyInApp, dispatchNotification } from './notifications';
-import { DAY_SLOTS, SLOT_INDEXES, slotBounds, encodeSlotKey, decodeSlotKey } from './calendar-slots';
+import { DAY_SLOTS, SLOT_INDEXES, slotBounds, slotIndexOf, encodeSlotKey, decodeSlotKey, type SlotIndex } from './calendar-slots';
 
 /**
  * Call Center — Showing Scheduling (pr.web-portal §4.5, Stage 6). The calendar the
@@ -300,5 +300,200 @@ export async function createShowing(leadId: string, slotKey: string): Promise<Se
     }
     console.error('[createShowing]', e);
     return err('INTERNAL', 'Failed to schedule the showing.');
+  }
+}
+
+// ── Reschedule (pr.md §7.5.1) ──────────────────────────────────────────────────
+// The tenant wants the SAME property, just a different time. Only the date/time
+// changes — the assigned rep stays put — so the operator schedules against that
+// same rep's calendar, not a freshly re-resolved chain.
+
+/** Human "Fri, Jul 18, 14:00–17:00" for a slot, for notifications. */
+function formatSlotWhen(date: string, index: SlotIndex): string {
+  const slotDef = DAY_SLOTS.find((s) => s.index === index);
+  const prettyDate = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC',
+  });
+  return slotDef ? `${prettyDate}, ${slotDef.start}–${slotDef.end}` : prettyDate;
+}
+
+export type RescheduleContext = {
+  /** The showing being moved. */
+  showingId: string;
+  /** Slot key of the showing's CURRENT booking, so the UI can flag it. */
+  currentSlotKey: string | null;
+  /** The fixed assigned rep whose calendar we reschedule against. */
+  assignee: { name: string; role: string };
+  slots: SchedulingSlot[];
+  lead: { id: string; listing_title: string };
+};
+
+/**
+ * Load the reschedule context for a lead's live, not-yet-started showing: the
+ * assigned rep's synthesized calendar plus the current booking. Only a
+ * `scheduled` showing can be rescheduled (once the rep starts it, the field flow
+ * owns it — §7.5.1).
+ */
+export async function getRescheduleContext(leadId: string): Promise<ServerActionResult<RescheduleContext>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const showing = await prisma.showingRequest.findFirst({
+    where: { lead_id: leadId, status: 'scheduled' },
+    orderBy: { created_at: 'desc' },
+    select: {
+      id: true, assigned_rep_id: true, scheduled_at: true,
+      listing: { select: { title: true } },
+    },
+  });
+  if (!showing) return err('NOT_FOUND', 'No scheduled showing to reschedule.');
+  if (!showing.assigned_rep_id) return err('CONFLICT', 'This showing has no assigned rep.');
+
+  const rep = await prisma.profile.findUnique({
+    where: { id: showing.assigned_rep_id },
+    select: { full_name: true, role: true },
+  });
+
+  const slots = await synthesizeCalendar(showing.assigned_rep_id);
+
+  // Current booking → slot key, so the picker can flag it as "current".
+  let currentSlotKey: string | null = null;
+  if (showing.scheduled_at) {
+    const idx = slotIndexOf(showing.scheduled_at);
+    if (idx !== 0) currentSlotKey = encodeSlotKey(showing.scheduled_at.toISOString().slice(0, 10), idx);
+  }
+
+  return ok({
+    showingId: showing.id,
+    currentSlotKey,
+    assignee: { name: rep?.full_name ?? 'Assigned rep', role: rep?.role ?? 'rep' },
+    slots,
+    lead: { id: leadId, listing_title: showing.listing.title },
+  });
+}
+
+/**
+ * Move a scheduled showing to a new slot on the SAME rep's calendar (§7.5.1).
+ * Guards: Call-Center only, showing must be `scheduled` (not started/finished)
+ * and unverified. Frees the old slot and books the new one atomically; the
+ * unique(owner_id, start_at) constraint is the race guard.
+ */
+export async function rescheduleShowing(showingId: string, slotKey: string): Promise<ServerActionResult<{ showingId: string }>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const showing = await prisma.showingRequest.findUnique({
+    where: { id: showingId },
+    select: {
+      id: true, status: true, assigned_rep_id: true, scheduled_at: true,
+      code_verified_at: true, client_id: true, verification_code: true,
+      lead: { select: { id: true, prospect_name: true, prospect_contact: true } },
+      listing: { select: { title: true } },
+    },
+  });
+  if (!showing) return err('NOT_FOUND', 'Showing not found.');
+  if (showing.status === 'in_progress' || showing.code_verified_at) {
+    return { data: null, error: appError('CONFLICT', 'The rep has already started this showing — it can no longer be rescheduled.') };
+  }
+  if (showing.status !== 'scheduled') {
+    return { data: null, error: appError('CONFLICT', 'Only a scheduled showing can be rescheduled.') };
+  }
+  if (!showing.assigned_rep_id) return err('CONFLICT', 'This showing has no assigned rep.');
+
+  const decoded = decodeSlotKey(slotKey);
+  if (!decoded) return err('VALIDATION_ERROR', 'Invalid slot.');
+  const { start: newStart, end: newEnd } = slotBounds(decoded.date, decoded.index);
+  if (newStart <= new Date()) {
+    return { data: null, error: appError('CONFLICT', 'That time has passed. Please pick another slot.') };
+  }
+  if (showing.scheduled_at && newStart.getTime() === showing.scheduled_at.getTime()) {
+    return err('VALIDATION_ERROR', 'That is the current slot — pick a different time.');
+  }
+
+  const ownerId = showing.assigned_rep_id;
+
+  // Target slot must be free: exactly one calendar row exists per (owner, start),
+  // so anything there that isn't THIS showing's own slot is a conflict.
+  const clash = await prisma.calendarSlot.findFirst({
+    where: { owner_id: ownerId, start_at: newStart },
+    select: { slot_type: true, showing_request_id: true },
+  });
+  if (clash && clash.showing_request_id !== showingId) {
+    const msg = clash.slot_type === 'showing_scheduled' ? 'That slot already has a showing.' : 'That slot is blocked.';
+    return { data: null, error: appError('CONFLICT', msg) };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.showingRequest.update({ where: { id: showingId }, data: { scheduled_at: newStart } });
+      // Move the booked slot with the showing (create one if legacy/missing).
+      const moved = await tx.calendarSlot.updateMany({
+        where: { showing_request_id: showingId },
+        data: { start_at: newStart, end_at: newEnd },
+      });
+      if (moved.count === 0) {
+        await tx.calendarSlot.create({
+          data: { owner_id: ownerId, slot_type: 'showing_scheduled', start_at: newStart, end_at: newEnd, showing_request_id: showingId },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          action: 'status_change',
+          entity_type: 'showing_request',
+          entity_id: showingId,
+          actor_id: actor.id,
+          old_value: { scheduled_at: showing.scheduled_at?.toISOString() ?? null } as object,
+          new_value: { scheduled_at: newStart.toISOString() } as object,
+          note: 'Showing rescheduled by Call Center (Stage 7.5.1)',
+        },
+      });
+    });
+
+    // ── Notifications (post-commit, best-effort) ─────────────────────────────
+    try {
+      const when = formatSlotWhen(decoded.date, decoded.index);
+      const listingTitle = showing.listing.title;
+      const code = showing.verification_code ?? '';
+      const vars = { listing_title: listingTitle, when, code, tenant_name: showing.lead?.prospect_name ?? '' };
+
+      const rep = await prisma.profile.findUnique({ where: { id: ownerId }, select: { phone_number: true } });
+      await notifyInApp({
+        recipientId: ownerId,
+        template: 'showing_rescheduled_rep',
+        title: 'Showing rescheduled',
+        body: `The showing for "${listingTitle}" was moved to ${when}.`,
+        deepLink: '/dashboard/schedule/showings',
+        entityType: 'showing_request',
+        entityId: showingId,
+      });
+      if (rep?.phone_number) {
+        await dispatchNotification({
+          template: 'showing_rescheduled_rep', channel: 'sms', recipient: rep.phone_number, vars,
+          entity_type: 'showing_request', entity_id: showingId,
+        });
+      }
+      // Tenant SMS (prospect_contact is the number they called from / registered).
+      const tenantPhone = showing.lead?.prospect_contact
+        ?? (await prisma.profile.findUnique({ where: { id: showing.client_id }, select: { phone_number: true } }))?.phone_number;
+      if (tenantPhone) {
+        await dispatchNotification({
+          template: 'showing_rescheduled_tenant', channel: 'sms', recipient: tenantPhone, vars,
+          entity_type: 'showing_request', entity_id: showingId,
+        });
+      }
+    } catch (notifyErr) {
+      console.error('[rescheduleShowing] notification dispatch failed', notifyErr);
+    }
+
+    if (showing.lead?.id) revalidatePath(`/dashboard/call-center/lead/${showing.lead.id}`);
+    revalidatePath('/dashboard/schedule');
+    revalidatePath('/dashboard/showings');
+    return ok({ showingId });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      return { data: null, error: appError('CONFLICT', 'That slot was just booked. Please pick another.') };
+    }
+    console.error('[rescheduleShowing]', e);
+    return err('INTERNAL', 'Failed to reschedule the showing.');
   }
 }

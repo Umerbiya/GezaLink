@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getMyProfile, getSchedulingContext } from '@Gezalink/api';
 import { SchedulingView } from '@/components/call-center/SchedulingView';
+import { PipelineProgress } from '@/components/call-center/PipelineProgress';
 
 export const metadata = { title: 'Schedule Showing | Gezalink Portal' };
 
@@ -18,7 +19,8 @@ export default async function SchedulePage({ params }: PageProps) {
   }
 
   return (
-    <div className="max-w-4xl mx-auto py-2 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="max-w-4xl mx-auto py-2 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <PipelineProgress status="availability_confirmed" />
       <SchedulingView leadId={leadId} context={data} />
     </div>
   );
