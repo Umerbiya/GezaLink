@@ -1,4 +1,5 @@
 'use server';
+import { z } from 'zod';
 import { err, appError } from './errors';
 
 import { prisma } from '@Gezalink/database';
@@ -359,6 +360,13 @@ export async function getListing(listingId: string) {
 export async function getListingDetail(listingId: string) {
   const actor = await ensureListingActor().catch(() => null);
   if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+  // Guard against non-UUID route params (e.g. a stray "*.webp" image request
+  // resolving against /dashboard/listings/[listingId]). Both the id lookup and
+  // the entity_id audit filter are uuid columns — a bad value throws P2007.
+  if (!z.string().uuid().safeParse(listingId).success) {
+    return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
+  }
 
   try {
     const [listing, auditLogs] = await Promise.all([

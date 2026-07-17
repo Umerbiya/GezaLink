@@ -44,9 +44,10 @@ export async function getDashboardMetrics() {
       prisma.lead.count({
         where: { ...leadWhere, status: { in: ['new', 'unlocked'] } }
       }),
-      // Pending verifications
+      // Pending verifications — OwnershipVerification has no sub_city_id column;
+      // scope through its listing relation instead.
       prisma.ownershipVerification.count({
-        where: { ...listingWhere, status: 'pending' }
+        where: { listing: { ...listingWhere }, status: 'pending' }
       }),
       // Pending payouts
       ['city_admin', 'super_admin'].includes(actor.role) ? prisma.payoutRequest.count({
