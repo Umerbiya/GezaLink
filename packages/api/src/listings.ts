@@ -109,43 +109,57 @@ function tierFromSource(source: string): string {
 // List Listings
 // ---------------------------------------------------------------------------
 
+// Jurisdiction scoping shared between listListings and getListingStats so a
+// stat tile's count always matches exactly what clicking it filters to.
+async function resolveListingScope(actor: { id: string; role: string }) {
+  let subCityScope: string | undefined;
+  if (actor.role === 'subcity_admin') {
+    const ap = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+    subCityScope = ap?.assigned_sub_city_id;
+  }
+  let brokerScope: string | undefined;
+  if (actor.role === 'local_broker') {
+    brokerScope = actor.id;
+  }
+  // city_admin: only listings in their city's sub-cities (§2.6).
+  let cityScope: string | undefined;
+  let emptyScope = false;
+  if (actor.role === 'city_admin') {
+    const ca = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+    // A city_admin with no assigned city can see nothing. Signal that rather
+    // than injecting a non-UUID sentinel into the city_id filter (which
+    // Postgres rejects with "invalid input syntax for type uuid").
+    if (!ca?.assigned_city_id) {
+      emptyScope = true;
+    } else {
+      cityScope = ca.assigned_city_id;
+    }
+  }
+  return { subCityScope, brokerScope, cityScope, emptyScope };
+}
+
 export async function listListings(filters?: {
+  search?: string;
   status?: string;
   sub_city_id?: string;
   listing_tier?: string;
   listing_source?: string;
+  expiringSoon?: boolean;
   cursor?: string;
+  page?: number;
   pageSize?: number;
 }) {
   const actor = await ensureListingActor().catch(() => null);
   if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized'), total: 0 };
 
   const cursor = filters?.cursor;
+  const page = filters?.page ?? 1;
   const pageSize = filters?.pageSize ?? 20;
 
   try {
-    // Scope for subcity_admin: only their sub-city listings
-    let subCityScope: string | undefined;
-    if (actor.role === 'subcity_admin') {
-      const ap = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
-      subCityScope = ap?.assigned_sub_city_id;
-    }
-    // local_broker: only their own listings
-    let brokerScope: string | undefined;
-    if (actor.role === 'local_broker') {
-      brokerScope = actor.id;
-    }
-    // city_admin: only listings in their city's sub-cities (§2.6).
-    let cityScope: string | undefined;
-    if (actor.role === 'city_admin') {
-      const ca = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
-      // A city_admin with no assigned city can see nothing. Return an empty
-      // result rather than injecting a non-UUID sentinel into the city_id
-      // filter (which Postgres rejects with "invalid input syntax for type uuid").
-      if (!ca?.assigned_city_id) {
-        return { data: [] as ListingListItem[], error: null, total: 0 };
-      }
-      cityScope = ca.assigned_city_id;
+    const { subCityScope, brokerScope, cityScope, emptyScope } = await resolveListingScope(actor);
+    if (emptyScope) {
+      return { data: [] as ListingListItem[], error: null, total: 0 };
     }
 
     const where: any = {
@@ -154,15 +168,19 @@ export async function listListings(filters?: {
       ...(filters?.listing_tier && { listing_tier: filters.listing_tier as any }),
       ...(filters?.listing_source && { listing_source: filters.listing_source as any }),
       ...(filters?.sub_city_id && { sub_city_id: filters.sub_city_id }),
+      ...(filters?.expiringSoon && {
+        expires_at: { not: null, lte: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
+      }),
       ...(subCityScope && { sub_city_id: subCityScope }),
       ...(brokerScope && { local_broker_id: brokerScope }),
       ...(cityScope && { sub_city: { city_id: cityScope } }),
+      ...(filters?.search && { title: { contains: filters.search, mode: 'insensitive' } }),
     };
 
     const [listings, total] = await Promise.all([
       prisma.listing.findMany({
         where,
-        ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : { skip: (page - 1) * pageSize }),
         take: pageSize,
         orderBy: { created_at: 'desc' },
         select: {
@@ -201,6 +219,51 @@ export async function listListings(filters?: {
   } catch (e: any) {
     console.error('[listListings]', e);
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred'), total: 0 };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Listing Stats — jurisdiction-scoped counts for the stat-tile filters.
+// Shares resolveListingScope with listListings so a tile's number always
+// matches exactly what clicking it filters the table to.
+// ---------------------------------------------------------------------------
+export interface ListingStats {
+  total: number;
+  active: number;
+  pendingVerification: number;
+  expiringSoon: number;
+}
+
+export async function getListingStats() {
+  const actor = await ensureListingActor().catch(() => null);
+  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+  try {
+    const { subCityScope, brokerScope, cityScope, emptyScope } = await resolveListingScope(actor);
+    if (emptyScope) {
+      return { data: { total: 0, active: 0, pendingVerification: 0, expiringSoon: 0 } as ListingStats, error: null };
+    }
+
+    const base: any = {
+      deleted_at: null,
+      ...(subCityScope && { sub_city_id: subCityScope }),
+      ...(brokerScope && { local_broker_id: brokerScope }),
+      ...(cityScope && { sub_city: { city_id: cityScope } }),
+    };
+
+    const soon = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+    const [total, active, pendingVerification, expiringSoon] = await Promise.all([
+      prisma.listing.count({ where: base }),
+      prisma.listing.count({ where: { ...base, status: 'active' } }),
+      prisma.listing.count({ where: { ...base, status: 'pending_verification' } }),
+      prisma.listing.count({ where: { ...base, status: 'active', expires_at: { not: null, lte: soon } } }),
+    ]);
+
+    return { data: { total, active, pendingVerification, expiringSoon } as ListingStats, error: null };
+  } catch (e: any) {
+    console.error('[getListingStats]', e);
+    return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
 }
 

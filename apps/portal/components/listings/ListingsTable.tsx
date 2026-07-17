@@ -1,27 +1,15 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useState, useTransition, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import {
   renewListing, deleteListing, closeListing, reopenListing,
-  setListingMapVisibility,
-  type ListingListItem,
+  setListingMapVisibility, errorMessage,
+  type ListingListItem, type ListingStats,
 } from '@Gezalink/api';
-import {
-  createColumnHelper, flexRender, getCoreRowModel, getFilteredRowModel,
-  getPaginationRowModel, getSortedRowModel, useReactTable,
-  type Column, type ColumnFiltersState, type SortingState,
-} from '@tanstack/react-table';
-
-type ListingAction = (id: string) => Promise<{ error?: { message?: string } | null }>;
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
 import { Switch } from '@/components/ui/switch';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -31,9 +19,15 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
+} from '@/components/ui/dialog';
+import { DataTable } from '@/components/ui/data-table';
+import { StatTile } from '@/components/ui/stat-tile';
+import { ColumnDef } from '@tanstack/react-table';
+import {
   Plus, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal,
-  CheckCircle, XCircle, RefreshCw, XOctagon, Eye, Pencil,
-  Trash2, ArrowUpDown, ChevronLeft, ChevronRight, Search, ChevronsLeft, ChevronsRight,
+  CheckCircle, XCircle, RefreshCw, XOctagon, Eye, Pencil, Clock, Trash2,
+  Search, X, SearchX, Loader2,
 } from 'lucide-react';
 import { ListingTabs } from './ListingTabs';
 import { ListingStatusBadge, ListingTierBadge, SOURCE_LABELS } from './listing-meta';
@@ -43,422 +37,492 @@ import { formatETB, daysUntil } from '@/lib/utils';
 // setListingMapVisibility server action's own RBAC check).
 const MAP_ADMIN_ROLES = ['super_admin', 'city_admin'];
 
-const STATUSES = ['draft', 'pending_verification', 'active', 'expired', 'closed'];
-
 interface ListingsTableProps {
   initialListings: ListingListItem[];
   total: number;
+  stats: ListingStats;
   subCities: { id: string; name: string; city: { name: string } }[];
   actorRole: string;
 }
 
-/** Sortable column header button. */
-function SortHeader<TValue>({ label, column }: { label: string; column: Column<ListingListItem, TValue> }) {
-  const sorted = column.getIsSorted();
-  return (
-    <button
-      onClick={() => column.toggleSorting(sorted === 'asc')}
-      className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
-    >
-      {label}
-      <ArrowUpDown className={`h-3.5 w-3.5 ${sorted ? 'text-indigo-600 dark:text-indigo-400' : 'text-muted-foreground/70'}`} />
-    </button>
-  );
-}
-
-const columnHelper = createColumnHelper<ListingListItem>();
-
-export function ListingsTable({ initialListings, subCities, actorRole }: ListingsTableProps) {
+export function ListingsTable({ initialListings, total, stats, subCities, actorRole }: ListingsTableProps) {
   const router = useRouter();
-  const [data, setData] = useState<ListingListItem[]>(initialListings);
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const [globalFilter, setGlobalFilter] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [isPending, startTransition] = React.useTransition();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [isNavPending, startNav] = useTransition();
   const canToggleMap = MAP_ADMIN_ROLES.includes(actorRole);
 
-  const runAction = (id: string, fn: ListingAction) => {
+  const page = Number(searchParams.get('page') ?? '1') || 1;
+  const pageSize = Number(searchParams.get('pageSize') ?? '20') || 20;
+  const status = searchParams.get('status') ?? '';
+  const tier = searchParams.get('tier') ?? '';
+  const subCityId = searchParams.get('sub_city_id') ?? '';
+  const expiring = searchParams.get('expiring') === 'true';
+  const searchQuery = searchParams.get('search') ?? '';
+
+  const [searchInput, setSearchInput] = useState(searchQuery);
+  useEffect(() => setSearchInput(searchQuery), [searchQuery]);
+
+  const updateParams = (patch: Record<string, string | null>, opts?: { resetPage?: boolean }) => {
+    const params = new URLSearchParams(searchParams.toString());
+    Object.entries(patch).forEach(([k, v]) => {
+      if (v === null || v === '') params.delete(k);
+      else params.set(k, v);
+    });
+    if (opts?.resetPage !== false) params.set('page', '1');
+    startNav(() => {
+      router.push(`${pathname}?${params.toString()}`, { scroll: false });
+    });
+  };
+
+  useEffect(() => {
+    if (searchInput === searchQuery) return;
+    const t = setTimeout(() => {
+      updateParams({ search: searchInput || null });
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput]);
+
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [, startAction] = useTransition();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ListingListItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const runAction = (id: string, fn: (id: string) => Promise<{ error?: unknown }>) => {
+    setActionError(null);
     setBusyId(id);
-    startTransition(async () => {
+    startAction(async () => {
       const res = await fn(id);
       setBusyId(null);
       if (res?.error) {
-        alert(res.error.message ?? 'Something went wrong.');
+        setActionError(errorMessage(res.error));
       } else {
-        // Reflect the change locally, then refresh server data.
         router.refresh();
       }
     });
   };
 
-  // Anti-leakage toggle — optimistically flips the row, then persists. Reverts
-  // the local state if the server rejects the change.
   const handleToggleMap = (id: string, next: boolean) => {
+    setActionError(null);
     setBusyId(id);
-    setData((prev) => prev.map((l) => (l.id === id ? { ...l, show_map: next } : l)));
-    startTransition(async () => {
+    startAction(async () => {
       const res = await setListingMapVisibility(id, next);
       setBusyId(null);
       if (res?.error) {
-        alert(res.error.message ?? 'Could not update map visibility.');
-        setData((prev) => prev.map((l) => (l.id === id ? { ...l, show_map: !next } : l)));
+        setActionError(errorMessage(res.error));
       } else {
         router.refresh();
       }
     });
   };
 
-  const handleDelete = (listing: ListingListItem) => {
-    if (!window.confirm(`Delete "${listing.title}"? This removes it from all listing views and cannot be undone.`)) return;
-    runAction(listing.id, deleteListing);
+  const handleDelete = () => {
+    if (!deleteTarget) return;
+    setActionError(null);
+    setDeleting(true);
+    startAction(async () => {
+      const res = await deleteListing(deleteTarget.id);
+      setDeleting(false);
+      if (res.error) {
+        setActionError(errorMessage(res.error));
+      } else {
+        setDeleteTarget(null);
+        router.refresh();
+      }
+    });
   };
 
-  const columns = useMemo(() => [
-    columnHelper.accessor('title', {
-      header: ({ column }) => <SortHeader label="Listing" column={column} />,
-      cell: (info) => {
-        const l = info.row.original;
-        return (
-          <Link href={`/dashboard/listings/${l.id}`} className="flex items-center gap-3 group">
-            <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-              <Building2 className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground line-clamp-1 flex items-center gap-2 group-hover:underline">
-                {l.title}
-                {l.is_boosted && <span title="Boosted"><TrendingUp className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" /></span>}
-                {l.is_demoted && <span title="Demoted"><TrendingDown className="h-3.5 w-3.5 text-red-500 dark:text-red-400" /></span>}
-              </p>
-              <p className="text-xs text-muted-foreground capitalize">{l.property_type} · {l.purpose}</p>
-            </div>
-          </Link>
-        );
-      },
-    }),
-    columnHelper.accessor((r) => Number(r.price), {
-      id: 'price',
-      header: ({ column }) => <SortHeader label="Price" column={column} />,
-      cell: (info) => <span className="text-sm font-medium text-foreground">{formatETB(info.row.original.price)}</span>,
-    }),
-    columnHelper.accessor((r) => `${r.sub_city.city.name} / ${r.sub_city.name}`, {
-      id: 'location',
-      header: 'Location',
-      filterFn: (row, _id, value) => row.original.sub_city.name === value,
-      cell: (info) => (
-        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-          {info.getValue()}
-        </div>
-      ),
-    }),
-    columnHelper.accessor('status', {
-      header: ({ column }) => <SortHeader label="Status" column={column} />,
-      cell: (info) => {
-        const l = info.row.original;
-        return (
-          <div className="flex items-center gap-1.5">
-            <ListingStatusBadge status={l.status} />
-            {l.status === 'active' && l.expires_at && (
-              <span
-                className="text-xs text-muted-foreground tabular-nums"
-                title={`Expires ${new Date(l.expires_at).toLocaleDateString()}`}
-              >
-                {daysUntil(l.expires_at)}
-              </span>
-            )}
-          </div>
-        );
-      },
-    }),
-    columnHelper.accessor('listing_tier', {
-      header: 'Tier',
-      cell: (info) => <ListingTierBadge tier={info.getValue()} />,
-    }),
-    columnHelper.accessor('listing_source', {
-      header: 'Source',
-      cell: (info) => <span className="text-xs text-muted-foreground">{SOURCE_LABELS[info.getValue()] ?? info.getValue()}</span>,
-    }),
-    columnHelper.accessor('show_map', {
-      header: () => (
-        <span className="inline-flex items-center gap-1.5" title="Exact map location visibility (anti-leakage guard)">
-          <MapPin className="h-3.5 w-3.5" /> Map
-        </span>
-      ),
-      cell: (info) => {
-        const l = info.row.original;
-        const on = !!l.show_map;
-        if (!canToggleMap) {
-          // Read-only for roles that can't govern leakage (e.g. subcity_admin).
-          return (
-            <Badge variant="outline" className={`text-xs ${on ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400' : 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20'}`}>
-              {on ? 'Exact' : 'Area only'}
-            </Badge>
-          );
-        }
-        return (
-          <div className="flex items-center gap-2">
-            <Switch
-              checked={on}
-              disabled={isPending && busyId === l.id}
-              onCheckedChange={(v) => handleToggleMap(l.id, v)}
-              aria-label={on ? 'Hide exact map location' : 'Show exact map location'}
-            />
-            <span className="text-xs text-muted-foreground">{on ? 'Exact' : 'Area only'}</span>
-          </div>
-        );
-      },
-    }),
-    columnHelper.display({
-      id: 'actions',
-      header: () => <span className="sr-only">Actions</span>,
-      cell: (info) => {
-        const l = info.row.original;
-        const rowBusy = isPending && busyId === l.id;
-        return (
-          <div className="flex items-center justify-end gap-1">
-            {l.status === 'active' && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title="Renew (30 days)"
-                disabled={rowBusy}
-                onClick={() => runAction(l.id, renewListing)}
-                className="text-muted-foreground hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10"
-              >
-                <RefreshCw className="h-4 w-4" />
-              </Button>
-            )}
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={rowBusy} />}>
-                <MoreHorizontal className="h-4 w-4" />
-                <span className="sr-only">Open menu</span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
+  const hasActiveFilters = Boolean(searchQuery || status || tier || subCityId || expiring);
+  const clearFilters = () => {
+    setSearchInput('');
+    updateParams({ search: null, status: null, tier: null, sub_city_id: null, expiring: null });
+  };
 
-                  <Link href={`/dashboard/listings/${l.id}`}>
-                    <DropdownMenuItem>
+  const columns: ColumnDef<ListingListItem>[] = React.useMemo(
+    () => [
+      {
+        accessorKey: 'title',
+        header: 'Listing',
+        cell: ({ row }) => {
+          const l = row.original;
+          return (
+            <Link href={`/dashboard/listings/${l.id}`} className="flex items-center gap-3 group">
+              <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                <Building2 className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground line-clamp-1 flex items-center gap-2 group-hover:underline">
+                  {l.title}
+                  {l.is_boosted && <span title="Boosted"><TrendingUp className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400 shrink-0" /></span>}
+                  {l.is_demoted && <span title="Demoted"><TrendingDown className="h-3.5 w-3.5 text-red-500 dark:text-red-400 shrink-0" /></span>}
+                </p>
+                <p className="text-xs text-muted-foreground capitalize">{l.property_type} &middot; {l.purpose}</p>
+              </div>
+            </Link>
+          );
+        },
+      },
+      {
+        id: 'price',
+        header: 'Price',
+        cell: ({ row }) => <span className="text-sm font-medium text-foreground">{formatETB(row.original.price)}</span>,
+      },
+      {
+        id: 'location',
+        header: 'Location',
+        cell: ({ row }) => (
+          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            {row.original.sub_city.city.name} &rarr; {row.original.sub_city.name}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'status',
+        header: 'Status',
+        cell: ({ row }) => {
+          const l = row.original;
+          return (
+            <div className="flex items-center gap-1.5">
+              <ListingStatusBadge status={l.status} />
+              {l.status === 'active' && l.expires_at && (
+                <span
+                  className="text-xs text-muted-foreground tabular-nums"
+                  title={`Expires ${new Date(l.expires_at).toLocaleDateString()}`}
+                >
+                  {daysUntil(l.expires_at)}
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'listing_tier',
+        header: 'Tier',
+        cell: ({ row }) => <ListingTierBadge tier={row.original.listing_tier} />,
+      },
+      {
+        accessorKey: 'listing_source',
+        header: 'Source',
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {SOURCE_LABELS[row.original.listing_source] ?? row.original.listing_source}
+          </span>
+        ),
+      },
+      {
+        id: 'map',
+        header: () => (
+          <span className="inline-flex items-center gap-1.5" title="Exact map location visibility (anti-leakage guard)">
+            <MapPin className="h-3.5 w-3.5" /> Map
+          </span>
+        ),
+        cell: ({ row }) => {
+          const l = row.original;
+          const on = !!l.show_map;
+          if (!canToggleMap) {
+            return (
+              <span className={`text-xs ${on ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+                {on ? 'Exact' : 'Area only'}
+              </span>
+            );
+          }
+          return (
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={on}
+                disabled={busyId === l.id}
+                onCheckedChange={(v) => handleToggleMap(l.id, v)}
+                aria-label={on ? 'Hide exact map location' : 'Show exact map location'}
+              />
+              <span className="text-xs text-muted-foreground">{on ? 'Exact' : 'Area only'}</span>
+            </div>
+          );
+        },
+      },
+      {
+        id: 'actions',
+        header: () => <div className="text-right">Actions</div>,
+        cell: ({ row }) => {
+          const l = row.original;
+          const rowBusy = busyId === l.id;
+          return (
+            <div className="flex items-center justify-end gap-1">
+              {l.status === 'active' && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Renew (30 days)"
+                  disabled={rowBusy}
+                  onClick={() => runAction(l.id, renewListing)}
+                  className="text-muted-foreground hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10"
+                >
+                  {rowBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                </Button>
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={rowBusy} />}>
+                  <MoreHorizontal className="h-4 w-4" />
+                  <span className="sr-only">Open menu</span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+
+                    <DropdownMenuItem onClick={() => router.push(`/dashboard/listings/${l.id}`)}>
                       <Eye className="mr-2 h-4 w-4" /> Detail
                     </DropdownMenuItem>
-                  </Link>
-                  <Link href={`/dashboard/listings/${l.id}/edit`}>
-                    <DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push(`/dashboard/listings/${l.id}/edit`)}>
                       <Pencil className="mr-2 h-4 w-4" /> Edit
                     </DropdownMenuItem>
-                  </Link>
 
-                  {l.status === 'active' && actorRole === 'subcity_admin' && (
-                    <Link href={`/dashboard/listings/${l.id}/close`}>
-                      <DropdownMenuItem>
+                    {l.status === 'active' && actorRole === 'subcity_admin' && (
+                      <DropdownMenuItem onClick={() => router.push(`/dashboard/listings/${l.id}/close`)}>
                         <XOctagon className="mr-2 h-4 w-4" /> Close Deal
                       </DropdownMenuItem>
-                    </Link>
-                  )}
+                    )}
 
-                  {l.status === 'active' && (
-                    <DropdownMenuItem onClick={() => runAction(l.id, closeListing)}>
-                      <XCircle className="mr-2 h-4 w-4" /> Close
-                    </DropdownMenuItem>
-                  )}
-                  {l.status === 'closed' && (
-                    <DropdownMenuItem onClick={() => runAction(l.id, reopenListing)}>
-                      <CheckCircle className="mr-2 h-4 w-4" /> Active
-                    </DropdownMenuItem>
-                  )}
-
-                  {!['active', 'pending_verification'].includes(l.status) && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => handleDelete(l)} variant="destructive">
-                        <Trash2 className="mr-2 h-4 w-4" /> Delete
+                    {l.status === 'active' && (
+                      <DropdownMenuItem onClick={() => runAction(l.id, closeListing)}>
+                        <XCircle className="mr-2 h-4 w-4" /> Close
                       </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        );
+                    )}
+                    {l.status === 'closed' && (
+                      <DropdownMenuItem onClick={() => runAction(l.id, reopenListing)}>
+                        <CheckCircle className="mr-2 h-4 w-4" /> Active
+                      </DropdownMenuItem>
+                    )}
+
+                    {!['active', 'pending_verification'].includes(l.status) && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => { setActionError(null); setDeleteTarget(l); }}
+                          variant="destructive"
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" /> Delete
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        },
       },
-    }),
+    ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [actorRole, canToggleMap, isPending, busyId]);
-
-  const table = useReactTable({
-    data,
-    columns,
-    state: { sorting, columnFilters, globalFilter },
-    onSortingChange: setSorting,
-    onColumnFiltersChange: setColumnFilters,
-    onGlobalFilterChange: setGlobalFilter,
-    globalFilterFn: (row, _id, value) =>
-      row.original.title.toLowerCase().includes(String(value).toLowerCase()),
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    initialState: { pagination: { pageSize: 10 } },
-  });
-
-  // Keep local data in sync if the server prop changes (after router.refresh()).
-  React.useEffect(() => setData(initialListings), [initialListings]);
-
-  const statusFilter = (table.getColumn('status')?.getFilterValue() as string) ?? '';
-  const locationFilter = (table.getColumn('location')?.getFilterValue() as string) ?? '';
-  const rows = table.getRowModel().rows;
+    [busyId, canToggleMap, actorRole, router]
+  );
 
   return (
     <div className="space-y-6">
       <ListingTabs />
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Listings</h1>
-          <p className="text-sm text-muted-foreground">
-            {table.getFilteredRowModel().rows.length} of {data.length} listings
-          </p>
+          <p className="text-sm text-muted-foreground">{total} listings on the platform.</p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <Link href="/dashboard/listings/new">
-            <Button>
-              <Plus className="h-4 w-4" /> New Listing
-            </Button>
-          </Link>
-        </div>
+        <Link href="/dashboard/listings/new">
+          <Button className="shrink-0">
+            <Plus className="h-4 w-4" /> New Listing
+          </Button>
+        </Link>
       </div>
+
+      {/* Stat tiles — click to filter the table below */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile
+          label="Total listings"
+          value={stats.total}
+          icon={Building2}
+          tone="neutral"
+          active={!status && !expiring}
+          onClick={() => updateParams({ status: null, expiring: null })}
+        />
+        <StatTile
+          label="Active"
+          value={stats.active}
+          icon={CheckCircle}
+          tone="emerald"
+          active={status === 'active' && !expiring}
+          onClick={() => updateParams({ status: 'active', expiring: null })}
+        />
+        <StatTile
+          label="Pending approval"
+          value={stats.pendingVerification}
+          icon={Clock}
+          tone="amber"
+          active={status === 'pending_verification'}
+          onClick={() => updateParams({ status: 'pending_verification', expiring: null })}
+        />
+        <StatTile
+          label="Expiring within 7d"
+          value={stats.expiringSoon}
+          icon={RefreshCw}
+          tone="red"
+          active={expiring}
+          onClick={() => updateParams({ status: 'active', expiring: 'true' })}
+        />
+      </div>
+
+      {actionError && (
+        <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {actionError}
+        </div>
+      )}
 
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px] max-w-sm">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            value={globalFilter}
-            onChange={(e) => setGlobalFilter(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search listings by title…"
-            className="h-10 pl-9 bg-card border-border text-foreground"
+            className="pl-9 h-9"
           />
         </div>
-
-        <Select
-          value={statusFilter || '__all__'}
-          onValueChange={(v: string | null) =>
-            table.getColumn('status')?.setFilterValue(v && v !== '__all__' ? v : undefined)}
-        >
-          <SelectTrigger className="w-44 h-10 bg-card border-border text-foreground">
-            <SelectValue placeholder="All Statuses" />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border text-foreground">
-            <SelectItem value="__all__" className="focus:bg-muted">All Statuses</SelectItem>
-            {STATUSES.map((s) => (
-              <SelectItem key={s} value={s} className="focus:bg-muted capitalize">{s.replace('_', ' ')}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={locationFilter || '__all__'}
-          onValueChange={(v: string | null) =>
-            table.getColumn('location')?.setFilterValue(v && v !== '__all__' ? v : undefined)}
-        >
-          <SelectTrigger className="w-52 h-10 bg-card border-border text-foreground">
-            <SelectValue placeholder="All Sub-Cities" />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border text-foreground">
-            <SelectItem value="__all__" className="focus:bg-muted">All Sub-Cities</SelectItem>
-            {subCities.map((sc) => (
-              <SelectItem key={sc.id} value={sc.name} className="focus:bg-muted">
-                {sc.city.name} → {sc.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* Table */}
-      <Card className="bg-card border-border shadow-none">
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader className="border-border">
-              {table.getHeaderGroups().map((hg) => (
-                <TableRow key={hg.id} className="border-border hover:bg-transparent">
-                  {hg.headers.map((header) => (
-                    <TableHead key={header.id} className="text-muted-foreground first:pl-6 last:pr-6 last:text-right">
-                      {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {rows.length === 0 ? (
-                <TableRow className="border-border">
-                  <TableCell colSpan={columns.length} className="text-center py-16 text-muted-foreground">
-                    <Building2 className="h-10 w-10 mx-auto mb-3 opacity-30" />
-                    No listings match your filters.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                rows.map((row) => (
-                  <TableRow key={row.id} className="border-border hover:bg-muted/40">
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id} className="first:pl-6 last:pr-6 last:text-right">
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
-      {/* Pagination */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <span>Rows per page</span>
+        <div className="flex flex-wrap items-center gap-2">
           <Select
-            value={String(table.getState().pagination.pageSize)}
-            onValueChange={(v: string | null) => v && table.setPageSize(Number(v))}
+            value={status || 'any'}
+            onValueChange={(v: string | null) => v && updateParams({ status: v === 'any' ? null : v, expiring: null })}
           >
-            <SelectTrigger className="w-[72px] h-8 bg-card border-border text-foreground">
-              <SelectValue />
+            <SelectTrigger className="h-9 w-[150px]">
+              <SelectValue placeholder="Status" />
             </SelectTrigger>
-            <SelectContent className="bg-card border-border text-foreground">
-              {[10, 20, 50, 100].map((n) => (
-                <SelectItem key={n} value={String(n)} className="focus:bg-muted">{n}</SelectItem>
+            <SelectContent>
+              <SelectItem value="any">Any status</SelectItem>
+              <SelectItem value="draft">Draft</SelectItem>
+              <SelectItem value="pending_verification">Pending Approval</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="expired">Expired</SelectItem>
+              <SelectItem value="closed">Closed</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={tier || 'any'}
+            onValueChange={(v: string | null) => v && updateParams({ tier: v === 'any' ? null : v })}
+          >
+            <SelectTrigger className="h-9 w-[130px]">
+              <SelectValue placeholder="Tier" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">Any tier</SelectItem>
+              <SelectItem value="tier_1_free">Free</SelectItem>
+              <SelectItem value="tier_2_premium">Premium</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={subCityId || 'any'}
+            onValueChange={(v: string | null) => v && updateParams({ sub_city_id: v === 'any' ? null : v })}
+          >
+            <SelectTrigger className="h-9 w-[180px]">
+              <SelectValue placeholder="All sub-cities" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">All sub-cities</SelectItem>
+              {subCities.map((sc) => (
+                <SelectItem key={sc.id} value={sc.id}>
+                  {sc.city.name} &rarr; {sc.name}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <span className="text-sm text-muted-foreground">
-            Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}
-          </span>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" className="h-8 w-8 border-border text-muted-foreground"
-              onClick={() => table.setPageIndex(0)} disabled={!table.getCanPreviousPage()}>
-              <ChevronsLeft className="h-4 w-4" />
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="text-muted-foreground">
+              <X className="h-3.5 w-3.5" /> Clear
             </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8 border-border text-muted-foreground"
-              onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8 border-border text-muted-foreground"
-              onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8 border-border text-muted-foreground"
-              onClick={() => table.setPageIndex(table.getPageCount() - 1)} disabled={!table.getCanNextPage()}>
-              <ChevronsRight className="h-4 w-4" />
-            </Button>
-          </div>
+          )}
         </div>
       </div>
+
+      {/* Table */}
+      <DataTable
+        columns={columns}
+        data={initialListings}
+        isLoading={isNavPending}
+        pagination={{
+          page,
+          pageSize,
+          total,
+          onPageChange: (p) => updateParams({ page: `${p}` }, { resetPage: false }),
+          onPageSizeChange: (size) => updateParams({ pageSize: `${size}` }),
+        }}
+        emptyState={
+          hasActiveFilters ? (
+            <div className="flex flex-col items-center gap-2 py-6">
+              <SearchX className="h-8 w-8 text-muted-foreground/60" />
+              <p className="text-sm font-medium text-foreground">No matching listings</p>
+              <p className="text-xs text-muted-foreground">Try a different search term or filter.</p>
+              <Button variant="outline" size="sm" onClick={clearFilters} className="mt-1">
+                Clear filters
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2 py-6">
+              <Building2 className="h-8 w-8 text-muted-foreground/60" />
+              <p className="text-sm font-medium text-foreground">No listings yet</p>
+              <p className="text-xs text-muted-foreground">Get started by creating the first listing.</p>
+              <Link href="/dashboard/listings/new">
+                <Button size="sm" className="mt-1">
+                  <Plus className="h-4 w-4" /> New Listing
+                </Button>
+              </Link>
+            </div>
+          )
+        }
+      />
+
+      {/* Delete confirmation */}
+      <Dialog open={!!deleteTarget} onOpenChange={(v) => { if (!v && !deleting) { setDeleteTarget(null); setActionError(null); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-4 w-4" /> Delete listing
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete{' '}
+              <span className="font-medium text-foreground">{deleteTarget?.title}</span>? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-600 dark:text-amber-400">
+            If this listing has any leads, showings, offers, a transaction, a lease, or an ownership-verification
+            submission, it is <span className="font-medium">archived</span> (soft-deleted) instead of permanently
+            removed. Otherwise it is deleted outright.
+          </div>
+
+          {actionError && (
+            <p className="text-sm text-destructive">{actionError}</p>
+          )}
+
+          <DialogFooter className="gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => { setDeleteTarget(null); setActionError(null); }}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDelete}
+              disabled={deleting}
+            >
+              {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Delete listing
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
