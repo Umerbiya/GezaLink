@@ -38,3 +38,41 @@ export async function storageObjectExists(path: string, bucket = MEDIA_BUCKET): 
   if (error || !data) return false;
   return data.some((obj) => obj.name === fileName);
 }
+
+/**
+ * Best-effort deletion of the storage objects backing a set of ListingMedia
+ * rows. Call this with a snapshot of `storage_url`/`watermarked_url` taken
+ * BEFORE a cascading DB delete removes the rows — this function only talks
+ * to Storage, not Prisma. Failures are logged and swallowed: a stray file
+ * isn't worth failing the caller's delete over, since the DB record (the
+ * thing that matters for correctness) is already gone.
+ */
+export async function deleteStorageObjectsForMedia(
+  media: Array<{ storage_url: string; watermarked_url: string | null }>,
+  bucket = MEDIA_BUCKET,
+): Promise<void> {
+  if (media.length === 0) return;
+
+  const paths = new Set<string>();
+  for (const m of media) {
+    if (m.storage_url) paths.add(m.storage_url);
+    if (m.watermarked_url) {
+      try {
+        const pathname = new URL(m.watermarked_url).pathname;
+        const marker = `/storage/v1/object/public/${bucket}/`;
+        const idx = pathname.indexOf(marker);
+        if (idx !== -1) paths.add(pathname.slice(idx + marker.length));
+      } catch {
+        // Not a full URL — nothing to extract.
+      }
+    }
+  }
+  if (paths.size === 0) return;
+
+  try {
+    const { error } = await getSupabaseAdmin().storage.from(bucket).remove(Array.from(paths));
+    if (error) console.error('[deleteStorageObjectsForMedia]', error);
+  } catch (e) {
+    console.error('[deleteStorageObjectsForMedia]', e);
+  }
+}

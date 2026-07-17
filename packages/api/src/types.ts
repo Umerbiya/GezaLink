@@ -51,3 +51,14 @@ export const PORTAL_STAFF_ROLES: PortalRole[] = [
 /** Mirrors the ConstructionStatus enum values from schema.prisma. */
 export const CONSTRUCTION_STATUS_VALUES = ['off_plan', 'under_construction', 'ready_to_move'] as const;
 export type ConstructionStatusValue = (typeof CONSTRUCTION_STATUS_VALUES)[number];
+
+// Which LocalBrokerProfile.tier a given broker-facing ListingSource requires.
+// Lives here (not listings.ts) because that file is 'use server' — every
+// export from a 'use server' file must be an async function, and this is a
+// plain object shared by both server-side validation and the portal form's
+// broker-tier filtering.
+export const BROKER_TIER_BY_SOURCE: Record<string, string> = {
+  standard_broker_sourced: 'standard',
+  verified_broker_sourced: 'verified',
+  premium_broker_sourced: 'premium',
+};

@@ -37,7 +37,7 @@ export default async function EditListingPage({ params }: PageProps) {
     actor.role !== 'local_broker'
       ? (prisma as any).localBrokerProfile.findMany({
         where: { is_active: true, compliance_flag: false },
-        include: { profile: { select: { full_name: true } } },
+        select: { id: true, tier: true, profile: { select: { full_name: true, phone_number: true } } },
         orderBy: { profile: { full_name: 'asc' } },
       })
       : [],
@@ -70,6 +70,7 @@ export default async function EditListingPage({ params }: PageProps) {
     has_security_guard: listing.property_metadata?.has_security_guard ?? false,
     has_balcony_terrace: listing.property_metadata?.has_balcony_terrace ?? false,
     local_broker_id: listing.local_broker_id ?? '',
+    owner_id: listing.listing_source === 'owner_self_listed' ? listing.owner_id : '',
   };
 
   return (
@@ -79,6 +80,11 @@ export default async function EditListingPage({ params }: PageProps) {
         listingId={listingId}
         currentStatus={listing.status}
         initialData={initialData as any}
+        initialOwner={listing.listing_source === 'owner_self_listed' && listing.owner ? {
+          id: listing.owner.id,
+          full_name: listing.owner.full_name,
+          phone_number: listing.owner.phone_number,
+        } : undefined}
         initialMedia={(media ?? []) as any}
         subCities={subCities}
         brokers={brokers}

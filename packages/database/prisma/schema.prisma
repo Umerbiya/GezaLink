@@ -302,9 +302,10 @@ enum LegalDocumentType {
 // Drives commission split selection and fraud pattern detection.
 enum ListingSource {
   owner_self_listed // owner created listing directly via the app
-  subcity_admin_sourced // subcity admin logged it (no broker involved)
-  standard_broker_sourced // came via a standard broker
-  premium_broker_sourced // came via a premium broker
+  subcity_admin_sourced // retired — no longer offered on new listings; kept for historical rows
+  standard_broker_sourced // came via a standard-tier broker
+  verified_broker_sourced // came via a verified-tier broker
+  premium_broker_sourced // came via a premium-tier broker
 
   @@schema("public")
 }

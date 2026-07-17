@@ -281,18 +281,27 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
                     </DropdownMenuItem>
 
                     {l.status === 'active' && actorRole === 'subcity_admin' && (
-                      <DropdownMenuItem onClick={() => router.push(`/dashboard/listings/${l.id}/close`)}>
+                      <DropdownMenuItem
+                        onClick={() => router.push(`/dashboard/listings/${l.id}/close`)}
+                        className="text-amber-600 focus:bg-amber-500/10 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 [&_svg]:text-amber-600 dark:[&_svg]:text-amber-400"
+                      >
                         <XOctagon className="mr-2 h-4 w-4" /> Close Deal
                       </DropdownMenuItem>
                     )}
 
                     {l.status === 'active' && (
-                      <DropdownMenuItem onClick={() => runAction(l.id, closeListing)}>
+                      <DropdownMenuItem
+                        onClick={() => runAction(l.id, closeListing)}
+                        className="text-amber-600 focus:bg-amber-500/10 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 [&_svg]:text-amber-600 dark:[&_svg]:text-amber-400"
+                      >
                         <XCircle className="mr-2 h-4 w-4" /> Close
                       </DropdownMenuItem>
                     )}
                     {l.status === 'closed' && (
-                      <DropdownMenuItem onClick={() => runAction(l.id, reopenListing)}>
+                      <DropdownMenuItem
+                        onClick={() => runAction(l.id, reopenListing)}
+                        className="text-emerald-600 focus:bg-emerald-500/10 focus:text-emerald-600 dark:text-emerald-400 dark:focus:text-emerald-400 [&_svg]:text-emerald-600 dark:[&_svg]:text-emerald-400"
+                      >
                         <CheckCircle className="mr-2 h-4 w-4" /> Active
                       </DropdownMenuItem>
                     )}
@@ -497,7 +506,7 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
           <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-600 dark:text-amber-400">
             If this listing has any leads, showings, offers, a transaction, a lease, or an ownership-verification
             submission, it is <span className="font-medium">archived</span> (soft-deleted) instead of permanently
-            removed. Otherwise it is deleted outright.
+            removed. Otherwise it&apos;s deleted outright and its photos are removed from storage.
           </div>
 
           {actionError && (

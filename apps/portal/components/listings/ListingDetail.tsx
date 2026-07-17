@@ -662,7 +662,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
           <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-600 dark:text-amber-400">
             If this listing has any leads, showings, offers, a transaction, a lease, or an ownership-verification
             submission, it is <span className="font-medium">archived</span> (soft-deleted) instead of permanently
-            removed. Otherwise it is deleted outright.
+            removed. Otherwise it&apos;s deleted outright and its photos are removed from storage.
           </div>
           {actionError && <p className="text-sm text-destructive">{actionError}</p>}
           <DialogFooter>

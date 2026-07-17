@@ -31,7 +31,7 @@ export default async function NewListingPage() {
     actor.role !== 'local_broker'
       ? (prisma as any).localBrokerProfile.findMany({
         where: { is_active: true, compliance_flag: false },
-        select: { id: true, profile: { select: { full_name: true } } },
+        select: { id: true, tier: true, profile: { select: { full_name: true, phone_number: true } } },
         orderBy: { profile: { full_name: 'asc' } },
       })
       : [],

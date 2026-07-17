@@ -7,7 +7,8 @@ import dynamic from 'next/dynamic';
 import { TiptapEditor } from './TiptapEditor';
 import { MediaUploader, type MediaItem } from './MediaUploader';
 import {
-  createListing, updateListing, publishListing,
+  createListing, updateListing, publishListing, searchOwnerCandidates,
+  BROKER_TIER_BY_SOURCE,
   type CreateListingInput,
 } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -17,6 +18,7 @@ import {
   Select, SelectContent, SelectItem,
   SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import {
   Dialog, DialogContent, DialogHeader,
   DialogTitle, DialogFooter, DialogDescription,
@@ -37,7 +39,8 @@ const ListingMapPicker = dynamic(() => import('./ListingMapPicker'), {
 // ---------------------------------------------------------------------------
 
 interface SubCity { id: string; name: string; city: { name: string } }
-interface Broker { id: string; profile: { full_name: string } }
+interface Broker { id: string; tier: string; profile: { full_name: string; phone_number: string } }
+interface OwnerCandidate { id: string; full_name: string; phone_number: string }
 
 const PROPERTY_TYPES = ['house', 'apartment', 'condo', 'commercial', 'land'];
 const PURPOSES = ['rent', 'sale'];
@@ -48,11 +51,14 @@ const CONSTRUCTION_STATUSES = [
   { value: 'ready_to_move', label: 'Ready to Move' },
 ];
 
+// SubCity Admin Sourced is retired — every listing now traces back to either
+// a real broker or the actual property owner, never a staff member typing it
+// in (no ghost listings). Order mirrors the broker tier ladder.
 const LISTING_SOURCES = [
-  { value: 'subcity_admin_sourced', label: 'SubCity Admin Sourced' },
-  { value: 'standard_broker_sourced', label: 'Standard Broker Sourced' },
-  { value: 'premium_broker_sourced', label: 'Premium Broker Sourced' },
   { value: 'owner_self_listed', label: 'Owner Self-Listed' },
+  { value: 'standard_broker_sourced', label: 'Standard Broker Sourced' },
+  { value: 'verified_broker_sourced', label: 'Verified Broker Sourced' },
+  { value: 'premium_broker_sourced', label: 'Premium Broker Sourced' },
 ];
 
 // Numeric columns on PropertyMetadata (Prisma `Int`). The form stores raw input
@@ -322,18 +328,36 @@ function LocationSection({ form, set }: {
   );
 }
 
-function Attribution({ form, set, brokers, actorRole, errors }: {
+function Attribution({ form, set, brokers, actorRole, errors, initialOwner }: {
   form: Partial<CreateListingInput>;
   set: (k: keyof CreateListingInput, v: any) => void;
   brokers: Broker[];
   actorRole: string;
   errors: Record<string, string>;
+  initialOwner?: OwnerCandidate;
 }) {
+  const source = form.listing_source ?? '';
+  const requiredTier = BROKER_TIER_BY_SOURCE[source];
+  const tierBrokers = requiredTier ? brokers.filter((b) => b.tier === requiredTier) : [];
+
+  // Switching source categories invalidates whichever attribution was picked
+  // under the old one — never leave a stale broker/owner id pointing at the
+  // wrong category behind.
+  const handleSourceChange = (v: string) => {
+    set('listing_source', v);
+    set('local_broker_id', '');
+    set('owner_id', '');
+  };
+
+  const ownerOptions: SearchableSelectOption[] = initialOwner
+    ? [{ value: initialOwner.id, label: initialOwner.full_name, sublabel: initialOwner.phone_number }]
+    : [];
+
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Listing Source *" error={errors.listing_source} hint="This cannot be changed after the listing is created.">
-          <Select value={form.listing_source ?? ''} onValueChange={(v: string | null) => v && set('listing_source', v)}>
+          <Select value={source} onValueChange={(v: string | null) => v && handleSourceChange(v)}>
             <SelectTrigger className={triggerCls}><SelectValue placeholder="Select source..." /></SelectTrigger>
             <SelectContent>
               {LISTING_SOURCES.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
@@ -341,14 +365,47 @@ function Attribution({ form, set, brokers, actorRole, errors }: {
           </Select>
         </Field>
 
-        {['standard_broker_sourced', 'premium_broker_sourced'].includes(form.listing_source ?? '') && brokers.length > 0 && actorRole !== 'local_broker' && (
-          <Field label="Assign Broker">
-            <Select value={form.local_broker_id ?? ''} onValueChange={(v: string | null) => v && set('local_broker_id', v)}>
-              <SelectTrigger className={triggerCls}><SelectValue placeholder="Select broker..." /></SelectTrigger>
-              <SelectContent>
-                {brokers.map(b => <SelectItem key={b.id} value={b.id}>{b.profile.full_name}</SelectItem>)}
-              </SelectContent>
-            </Select>
+        {requiredTier && actorRole !== 'local_broker' && (
+          <Field
+            label="Assign Broker *"
+            error={errors.local_broker_id}
+            hint={tierBrokers.length === 0 ? `No ${requiredTier}-tier brokers available.` : undefined}
+          >
+            <SearchableSelect
+              value={form.local_broker_id || null}
+              onChange={(v) => set('local_broker_id', v ?? '')}
+              options={tierBrokers.map(b => ({ value: b.id, label: b.profile.full_name, sublabel: b.profile.phone_number }))}
+              placeholder="Search brokers by name or phone..."
+              searchPlaceholder="Search brokers..."
+              emptyText={`No ${requiredTier}-tier brokers match.`}
+              disabled={tierBrokers.length === 0}
+            />
+          </Field>
+        )}
+
+        {source === 'owner_self_listed' && (
+          <Field
+            label="Property Owner *"
+            error={errors.owner_id}
+            hint="Search by name or phone — the owner must already have an account."
+          >
+            <SearchableSelect
+              value={form.owner_id || null}
+              onChange={(v) => set('owner_id', v ?? '')}
+              onSearch={async (query) => {
+                const res = await searchOwnerCandidates(query);
+                return (res.data ?? []).map((p) => ({
+                  value: p.id,
+                  label: p.full_name,
+                  sublabel: p.phone_number,
+                }));
+              }}
+              options={ownerOptions.length > 0 ? ownerOptions : undefined}
+              selectedLabel={initialOwner?.full_name}
+              placeholder="Search owners by name or phone..."
+              searchPlaceholder="Type a name or phone number..."
+              emptyText="No matching owner accounts."
+            />
           </Field>
         )}
       </div>
@@ -384,7 +441,7 @@ function PhotosSection({ listingId, media, setMedia, onSaveDraft, saving }: {
 // Field-level required checks for a draft. The initial `createListing` writes
 // every non-nullable Listing column, so all of these must be present before a
 // draft can be created; once a draft exists, partial updates are safe.
-function validateDraft(form: Partial<CreateListingInput>): Record<string, string> {
+function validateDraft(form: Partial<CreateListingInput>, actorRole: string): Record<string, string> {
   const errors: Record<string, string> = {};
   const title = (form.title ?? '').trim();
   if (title.length < 10) errors.title = 'Title must be at least 10 characters.';
@@ -397,6 +454,13 @@ function validateDraft(form: Partial<CreateListingInput>): Record<string, string
   if (!form.property_type) errors.property_type = 'Select a property type.';
   if (!form.sub_city_id) errors.sub_city_id = 'Select a sub-city.';
   if (!form.listing_source) errors.listing_source = 'Select a listing source.';
+
+  // No ghost listings — every listing links to a real owner or broker.
+  if (form.listing_source === 'owner_self_listed' && !form.owner_id) {
+    errors.owner_id = 'Search for and select the property owner.';
+  } else if (BROKER_TIER_BY_SOURCE[form.listing_source ?? ''] && actorRole !== 'local_broker' && !form.local_broker_id) {
+    errors.local_broker_id = 'Select a broker to assign.';
+  }
   return errors;
 }
 
@@ -410,6 +474,8 @@ interface ListingFormProps {
   /** Current DB status when editing — decides Save Draft+Publish vs. a single Save Changes. */
   currentStatus?: string;
   initialData?: Partial<CreateListingInput>;
+  /** The currently-linked owner profile, for display when editing an owner-listed listing. */
+  initialOwner?: OwnerCandidate;
   initialMedia?: MediaItem[];
   subCities: SubCity[];
   brokers: Broker[];
@@ -418,7 +484,7 @@ interface ListingFormProps {
 }
 
 export function ListingForm({
-  mode, listingId, currentStatus, initialData, initialMedia, subCities, brokers, actorRole, assignedSubCityId
+  mode, listingId, currentStatus, initialData, initialOwner, initialMedia, subCities, brokers, actorRole, assignedSubCityId
 }: ListingFormProps) {
   const router = useRouter();
   const [form, setForm] = useState<Partial<CreateListingInput>>(initialData ?? {
@@ -442,7 +508,7 @@ export function ListingForm({
     setForm(f => ({ ...f, [k]: !f[k] }));
   }, []);
 
-  const fieldErrors = useMemo(() => validateDraft(form), [form]);
+  const fieldErrors = useMemo(() => validateDraft(form, actorRole), [form, actorRole]);
   const hasRequiredForDraft = Object.keys(fieldErrors).length === 0;
   // Only surface field-level errors after the user has attempted a save.
   const visibleErrors = showErrors ? fieldErrors : {};
@@ -576,7 +642,7 @@ export function ListingForm({
       </Section>
 
       <Section icon={Tag} title="Attribution" description="Source and ownership of this listing.">
-        <Attribution form={form} set={set} brokers={brokers} actorRole={actorRole} errors={visibleErrors} />
+        <Attribution form={form} set={set} brokers={brokers} actorRole={actorRole} errors={visibleErrors} initialOwner={initialOwner} />
       </Section>
 
       <Section icon={Images} title="Photos" description="Save a draft to unlock uploads, then add photos.">

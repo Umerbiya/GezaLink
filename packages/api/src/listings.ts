@@ -10,7 +10,8 @@ import { Prisma } from '@Gezalink/database';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
 import { notifyInApp } from './notifications';
-import type { ConstructionStatusValue } from './types';
+import { deleteStorageObjectsForMedia } from './storage';
+import { BROKER_TIER_BY_SOURCE, type ConstructionStatusValue } from './types';
 
 // Fallback per-subcity Featured cap used only when the SystemConfiguration
 // singleton row is missing (unseeded env). Mirrors the schema default.
@@ -70,7 +71,12 @@ export interface CreateListingInput {
   lat?: string;
   lng?: string;
   // Step 4 — attribution
+  // Broker-sourced listings: the assigned broker (required unless the actor
+  // IS the broker). Owner-listed listings: the linked direct-owner profile
+  // (required) — a listing is never attributed to the staff member who
+  // merely typed it into the portal.
   local_broker_id?: string;
+  owner_id?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -103,6 +109,41 @@ async function resolveSubCityConstraint(actorId: string, actorRole: string, requ
 function tierFromSource(source: string): string {
   if (source === 'premium_broker_sourced') return 'tier_2_premium';
   return 'tier_1_free';
+}
+
+// ---------------------------------------------------------------------------
+// Search direct-owner candidates — powers the searchable "link an owner"
+// picker on owner-listed submissions. Deliberately NOT the users.ts
+// listUsers() action (gated to super_admin/city_admin only); this needs to
+// be reachable by subcity_admin and local_broker too, so it's scoped to
+// ensureListingActor and returns only the minimal fields needed to link.
+// ---------------------------------------------------------------------------
+export async function searchOwnerCandidates(query: string) {
+  const actor = await ensureListingActor().catch(() => null);
+  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+  try {
+    const q = query.trim();
+    const profiles = await prisma.profile.findMany({
+      where: {
+        role: 'tenant',
+        deleted_at: null,
+        ...(q && {
+          OR: [
+            { full_name: { contains: q, mode: 'insensitive' } },
+            { phone_number: { contains: q } },
+          ],
+        }),
+      },
+      take: 8,
+      orderBy: { full_name: 'asc' },
+      select: { id: true, full_name: true, phone_number: true, is_owner: true },
+    });
+    return { data: profiles, error: null };
+  } catch (e: any) {
+    console.error('[searchOwnerCandidates]', e);
+    return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -283,6 +324,7 @@ export async function getListing(listingId: string) {
         property_metadata: true,
         sourcing_admin: { include: { profile: true } },
         local_broker: { include: { profile: true } },
+        owner: { select: { id: true, full_name: true, phone_number: true } },
       },
     });
 
@@ -398,9 +440,47 @@ export async function createListing(input: CreateListingInput) {
     const sourcingAdminId = actor.role === 'subcity_admin' ? actor.id : undefined;
     const localBrokerId = actor.role === 'local_broker' ? actor.id : input.local_broker_id;
 
+    // Never attribute a listing to the staff member who happened to type it
+    // in — it must link to either the assigned broker (broker-sourced) or a
+    // real direct-owner profile (owner-listed). Matches the mobile app's own
+    // upsert_broker_listing RPC, which sets owner_id = the broker's id.
+    let ownerId: string;
+    if (input.listing_source === 'owner_self_listed') {
+      if (!input.owner_id) {
+        return { data: null, error: appError('VALIDATION_ERROR', 'Select the property owner to link this listing to.') };
+      }
+      const ownerProfile = await prisma.profile.findUnique({ where: { id: input.owner_id }, select: { id: true, role: true, deleted_at: true } });
+      if (!ownerProfile || ownerProfile.deleted_at || ownerProfile.role !== 'tenant') {
+        return { data: null, error: appError('VALIDATION_ERROR', 'Selected owner is not a valid account.') };
+      }
+      ownerId = input.owner_id;
+    } else if (BROKER_TIER_BY_SOURCE[input.listing_source]) {
+      if (!localBrokerId) {
+        return { data: null, error: appError('VALIDATION_ERROR', 'Select a broker to assign this listing to.') };
+      }
+      const broker = await (prisma as any).localBrokerProfile.findUnique({ where: { id: localBrokerId }, select: { tier: true } });
+      if (!broker) {
+        return { data: null, error: appError('VALIDATION_ERROR', 'Selected broker was not found.') };
+      }
+      if (broker.tier !== BROKER_TIER_BY_SOURCE[input.listing_source]) {
+        return { data: null, error: appError('VALIDATION_ERROR', `Selected broker is not a ${BROKER_TIER_BY_SOURCE[input.listing_source]}-tier broker.`) };
+      }
+      ownerId = localBrokerId;
+    } else {
+      // Legacy sources (e.g. subcity_admin_sourced on old clients) — preserve
+      // prior behavior rather than hard-failing on a value we still accept.
+      ownerId = actor.id;
+    }
+
     const tier = tierFromSource(input.listing_source);
 
     const listing = await prisma.$transaction(async (tx) => {
+      // If we're newly linking a tenant as this listing's owner, promote
+      // their is_owner capability flag so they show up as an owner elsewhere too.
+      if (input.listing_source === 'owner_self_listed') {
+        await tx.profile.updateMany({ where: { id: ownerId, is_owner: false }, data: { is_owner: true } });
+      }
+
       const newListing = await tx.listing.create({
         data: {
           title: input.title,
@@ -412,7 +492,7 @@ export async function createListing(input: CreateListingInput) {
           listing_source: input.listing_source as any,
           listing_tier: tier as any,
           status: 'draft',
-          owner_id: actor.id,
+          owner_id: ownerId,
           // show_map is intentionally omitted — it stays at its DB default (false)
           // and can only be flipped later by an admin via setListingMapVisibility.
           ...(input.construction_status && { construction_status: input.construction_status as any }),
@@ -483,7 +563,43 @@ export async function updateListing(listingId: string, input: Partial<CreateList
 
     const priceDecimal = input.price ? new Prisma.Decimal(input.price) : undefined;
 
+    // listing_source is immutable after creation (see the Attribution field's
+    // own hint text) — only who it's attributed to within that source can change.
+    const effectiveSource = existing.listing_source;
+    let ownerIdUpdate: string | undefined;
+    let localBrokerIdUpdate: string | undefined;
+
+    if (effectiveSource === 'owner_self_listed' && input.owner_id !== undefined) {
+      if (!input.owner_id) {
+        return { data: null, error: appError('VALIDATION_ERROR', 'Select the property owner to link this listing to.') };
+      }
+      const ownerProfile = await prisma.profile.findUnique({ where: { id: input.owner_id }, select: { id: true, role: true, deleted_at: true } });
+      if (!ownerProfile || ownerProfile.deleted_at || ownerProfile.role !== 'tenant') {
+        return { data: null, error: appError('VALIDATION_ERROR', 'Selected owner is not a valid account.') };
+      }
+      ownerIdUpdate = input.owner_id;
+    } else if (BROKER_TIER_BY_SOURCE[effectiveSource] && actor.role !== 'local_broker' && input.local_broker_id !== undefined) {
+      if (!input.local_broker_id) {
+        return { data: null, error: appError('VALIDATION_ERROR', 'Select a broker to assign this listing to.') };
+      }
+      const broker = await (prisma as any).localBrokerProfile.findUnique({ where: { id: input.local_broker_id }, select: { tier: true } });
+      if (!broker) {
+        return { data: null, error: appError('VALIDATION_ERROR', 'Selected broker was not found.') };
+      }
+      if (broker.tier !== BROKER_TIER_BY_SOURCE[effectiveSource]) {
+        return { data: null, error: appError('VALIDATION_ERROR', `Selected broker is not a ${BROKER_TIER_BY_SOURCE[effectiveSource]}-tier broker.`) };
+      }
+      // owner_id mirrors the assigned broker, matching createListing and the
+      // mobile app's upsert_broker_listing RPC — never a ghost/staff owner.
+      localBrokerIdUpdate = input.local_broker_id;
+      ownerIdUpdate = input.local_broker_id;
+    }
+
     await prisma.$transaction(async (tx) => {
+      if (ownerIdUpdate && effectiveSource === 'owner_self_listed') {
+        await tx.profile.updateMany({ where: { id: ownerIdUpdate, is_owner: false }, data: { is_owner: true } });
+      }
+
       await tx.listing.update({
         where: { id: listingId },
         data: {
@@ -495,10 +611,8 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           ...(input.construction_status !== undefined && { construction_status: input.construction_status as any }),
           ...(input.is_negotiable !== undefined && { is_negotiable: input.is_negotiable }),
           ...(input.sub_city_id && { sub_city_id: input.sub_city_id }),
-          // Broker reassignment (admins only — a local_broker owns their own listings).
-          ...(actor.role !== 'local_broker' && input.local_broker_id !== undefined && {
-            local_broker_id: input.local_broker_id || null,
-          }),
+          ...(localBrokerIdUpdate && { local_broker_id: localBrokerIdUpdate }),
+          ...(ownerIdUpdate && { owner_id: ownerIdUpdate }),
           ...(input.lat && { lat: new Prisma.Decimal(input.lat) }),
           ...(input.lng && { lng: new Prisma.Decimal(input.lng) }),
         },
@@ -1098,6 +1212,14 @@ export async function deleteListing(listingId: string) {
         });
       });
     } else {
+      // Snapshot media BEFORE the cascade wipes the listing_media rows — the
+      // storage objects themselves live outside Postgres and won't be freed
+      // by the DB cascade, so they're deleted separately below.
+      const media = await prisma.listingMedia.findMany({
+        where: { listing_id: listingId },
+        select: { storage_url: true, watermarked_url: true },
+      });
+
       // Hard delete — property_metadata/listing_media/boost_records/user_favorites/
       // legal_documents all cascade; the counted tables above are RESTRICT and are
       // already confirmed empty.
@@ -1114,6 +1236,10 @@ export async function deleteListing(listingId: string) {
         });
         await tx.listing.delete({ where: { id: listingId } });
       });
+
+      // Free up storage space now that the DB rows are gone. Best-effort —
+      // the delete has already succeeded regardless of storage cleanup outcome.
+      await deleteStorageObjectsForMedia(media);
     }
 
     revalidatePath('/dashboard/listings');
