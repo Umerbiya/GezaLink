@@ -1,17 +1,20 @@
-import { listUsers, getMyProfile } from '@Gezalink/api';
+import { listUsers, getUserStats, getMyProfile } from '@Gezalink/api';
 import { prisma } from '@Gezalink/database';
 import { UserManager } from '@/components/users/UserManager';
 import type { PortalRole } from '@Gezalink/api';
 
 export const metadata = {
-  title: 'User Management | Gezalink Portal',
+  title: 'Administrative Users | Gezalink Portal',
 };
 
 interface PageProps {
   searchParams: {
     role?: string;
     search?: string;
+    status?: string;
+    verification?: string;
     page?: string;
+    pageSize?: string;
   };
 }
 
@@ -28,16 +31,24 @@ export default async function UsersPage({ searchParams }: PageProps) {
       ? ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent']
       : ['subcity_admin', 'city_finance', 'call_center_agent'];
   }
-  
+
   if (actor?.role === 'city_admin') {
     rolesToFetch = rolesToFetch.filter(r => r !== 'city_admin' && r !== 'super_admin');
   }
 
-  const { data: users, error, total } = await listUsers({
-    roles: rolesToFetch,
-    search: resolvedParams.search,
-    page: resolvedParams.page ? parseInt(resolvedParams.page) : 1,
-  });
+  const scope = { roles: rolesToFetch };
+
+  const [{ data: users, error, total }, { data: stats }] = await Promise.all([
+    listUsers({
+      ...scope,
+      search: resolvedParams.search,
+      status: resolvedParams.status as 'active' | 'deactivated' | 'all' | undefined,
+      verification: resolvedParams.verification as 'verified' | 'pending' | 'unverified' | 'rejected' | undefined,
+      page: resolvedParams.page ? parseInt(resolvedParams.page) : 1,
+      pageSize: resolvedParams.pageSize ? parseInt(resolvedParams.pageSize) : 20,
+    }),
+    getUserStats(scope),
+  ]);
 
   let cityFilter: string | undefined;
   if (actor?.role === 'city_admin') {
@@ -79,6 +90,7 @@ export default async function UsersPage({ searchParams }: PageProps) {
       <UserManager
         initialUsers={users}
         total={total}
+        stats={stats ?? { total: 0, active: 0, deactivated: 0, verified: 0, pending: 0 }}
         actorRole={actor!.role as PortalRole}
         subCities={subCities}
         cities={cities}

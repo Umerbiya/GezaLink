@@ -3,13 +3,25 @@
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { updateUserRole, deactivateUser, reactivateUser, blockStaff, unblockStaff, revokeStaff, getBlockImpact, errorMessage, type PortalRole, type BlockImpact } from '@Gezalink/api';
+import {
+  updateUserRole,
+  deactivateUser,
+  reactivateUser,
+  blockStaff,
+  unblockStaff,
+  revokeStaff,
+  getBlockImpact,
+  errorMessage,
+  type PortalRole,
+  type BlockImpact,
+} from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
+import { RoleBadge, UserAvatar, ROLE_LABELS, formatDate } from './user-meta';
 import {
   Select,
   SelectContent,
@@ -38,33 +50,14 @@ import {
   Mail,
   CalendarDays,
   Loader2,
+  Copy,
+  Check,
+  ChevronRight,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
-// Helpers (duplicated from UserManager for component isolation)
+// Helpers
 // ---------------------------------------------------------------------------
-
-const ROLE_LABELS: Record<string, string> = {
-  super_admin: 'Super Admin',
-  city_admin: 'City Admin',
-  subcity_admin: 'SubCity Admin',
-  city_finance: 'City Finance',
-  call_center_agent: 'Call Center',
-  local_broker: 'Local Broker',
-  direct_owner: 'Direct Owner',
-  tenant: 'Tenant',
-};
-
-const ROLE_COLORS: Record<string, string> = {
-  super_admin: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
-  city_admin: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
-  subcity_admin: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
-  city_finance: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-  call_center_agent: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-  local_broker: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  direct_owner: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-  tenant: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
-};
 
 const AUDIT_ACTION_LABELS: Record<string, string> = {
   status_change: 'Status Change',
@@ -83,15 +76,23 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   payout_settled: 'Payout Settled',
 };
 
-function formatDate(d: Date | string | null) {
-  if (!d) return '—';
-  return new Date(d).toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function CopyButton({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard.writeText(value).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+      className="text-muted-foreground/60 hover:text-foreground transition-colors shrink-0"
+      title="Copy to clipboard"
+    >
+      {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+    </button>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -158,6 +159,12 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
   const [roleError, setRoleError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [deactivateConfirmOpen, setDeactivateConfirmOpen] = useState(false);
+
+  // Tenants/owners and staff live under different list pages — the back link
+  // and breadcrumb should return to wherever this profile actually lives.
+  const isEndUser = profile.role === 'tenant';
+  const listHref = isEndUser ? '/dashboard/users/tenants' : '/dashboard/users/administrative';
+  const listLabel = isEndUser ? 'Tenants & Owners' : 'Administrative Users';
 
   // Roles this actor may re-assign a user to via the Role Assignment card.
   // Mirrors CREATABLE_ROLES in packages/api/src/users.ts.
@@ -256,16 +263,22 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* Back nav */}
-      <div className="flex items-center gap-4">
-        <Link href="/dashboard/users">
+      {/* Breadcrumb + back nav */}
+      <div className="flex items-center gap-3">
+        <Link href={listHref}>
           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
         <div>
+          <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Link href={listHref} className="hover:text-foreground transition-colors">
+              {listLabel}
+            </Link>
+            <ChevronRight className="h-3 w-3" />
+            <span className="text-foreground">{profile.full_name}</span>
+          </nav>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">{profile.full_name}</h1>
-          <p className="text-sm text-muted-foreground">Profile detail &amp; administration</p>
         </div>
       </div>
 
@@ -273,42 +286,31 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
         {/* Left column — identity card */}
         <div className="lg:col-span-1 space-y-4">
           {/* Avatar + status */}
-          <Card className="bg-card border-border shadow-none">
-            <CardContent className="pt-6">
+          <Card className="shadow-none">
+            <CardContent className="pt-2">
               <div className="flex flex-col items-center gap-4">
-                <div className="h-20 w-20 rounded-full bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white text-3xl font-bold shadow-lg shadow-indigo-500/20">
-                  {profile.full_name.charAt(0).toUpperCase()}
-                </div>
+                <UserAvatar id={profile.id} name={profile.full_name} size="lg" className="shadow-lg" />
                 <div className="text-center">
                   <p className="text-lg font-semibold text-foreground">{profile.full_name}</p>
-                  <div className="mt-2 flex items-center justify-center gap-1.5">
-                    <Badge
-                      variant="outline"
-                      className={ROLE_COLORS[profile.role] ?? ROLE_COLORS.tenant}
-                    >
-                      {ROLE_LABELS[profile.role] ?? profile.role}
-                    </Badge>
-                    {/* Owning/listing is a capability layered on top of `tenant`, not a
-                        distinct role — surface it as a badge so it isn't lost from view. */}
-                    {profile.is_owner && (
-                      <Badge variant="outline" className={ROLE_COLORS.direct_owner}>
-                        {ROLE_LABELS.direct_owner}
-                      </Badge>
-                    )}
+                  <div className="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
+                    <RoleBadge role={profile.role} />
+                    {profile.is_owner && <RoleBadge role="direct_owner" />}
                   </div>
                 </div>
 
-                <Separator className="bg-muted w-full" />
+                <Separator className="w-full" />
 
                 <div className="w-full space-y-3 text-sm">
                   <div className="flex items-center gap-3 text-muted-foreground">
                     <Phone className="h-4 w-4 shrink-0" />
-                    <span>{profile.phone_number}</span>
+                    <span className="flex-1 truncate">{profile.phone_number}</span>
+                    <CopyButton value={profile.phone_number} />
                   </div>
                   {profile.email && (
                     <div className="flex items-center gap-3 text-muted-foreground">
                       <Mail className="h-4 w-4 shrink-0" />
-                      <span className="break-all">{profile.email}</span>
+                      <span className="flex-1 truncate">{profile.email}</span>
+                      <CopyButton value={profile.email} />
                     </div>
                   )}
                   {profile.subcity_admin && (
@@ -326,15 +328,15 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                   </div>
                 </div>
 
-                <Separator className="bg-muted w-full" />
+                <Separator className="w-full" />
 
                 {/* Status toggle */}
                 <div className="w-full">
                   <Badge
                     variant="outline"
                     className={`w-full justify-center py-1.5 ${isActive
-                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                        : 'bg-red-500/10 text-red-400 border-red-500/20'
+                        ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400'
+                        : 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400'
                       }`}
                   >
                     {isActive ? <UserCheck className="h-3.5 w-3.5 mr-2" /> : <UserX className="h-3.5 w-3.5 mr-2" />}
@@ -344,7 +346,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="w-full mt-2 text-red-400 hover:text-red-300 hover:bg-red-400/10 text-xs"
+                      className="w-full mt-2 text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 text-xs"
                       onClick={() => setDeactivateConfirmOpen(true)}
                     >
                       Deactivate Account
@@ -354,7 +356,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="w-full mt-2 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-400/10 text-xs"
+                      className="w-full mt-2 text-emerald-600 hover:text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 text-xs"
                       disabled={statusLoading}
                       onClick={handleStatusToggle}
                     >
@@ -362,7 +364,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                       Reactivate Account
                     </Button>
                   )}
-                  {statusError && <p className="text-xs text-red-400 mt-2">{statusError}</p>}
+                  {statusError && <p className="text-xs text-destructive mt-2">{statusError}</p>}
                 </div>
               </div>
             </CardContent>
@@ -370,7 +372,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
 
           {/* Access Control (§1.5) */}
           {canManageAccess && (
-            <Card className="bg-card border-border shadow-none">
+            <Card className="shadow-none">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Access Control</CardTitle>
                 <CardDescription className="text-xs">
@@ -382,10 +384,10 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                   variant="outline"
                   className={`w-full justify-center py-1.5 ${
                     assignmentStatus === 'active'
-                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400'
                       : assignmentStatus === 'blocked'
-                        ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                        : 'bg-red-500/10 text-red-400 border-red-500/20'
+                        ? 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400'
+                        : 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400'
                   }`}
                 >
                   {assignmentStatus === 'active' ? 'Active' : assignmentStatus === 'blocked' ? 'Blocked' : 'Revoked'}
@@ -402,7 +404,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="w-full text-amber-400 hover:text-amber-300 hover:bg-amber-400/10 text-xs"
+                      className="w-full text-amber-600 hover:text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 text-xs"
                       onClick={openBlockDialog}
                     >
                       Block Access
@@ -410,7 +412,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="w-full text-red-400 hover:text-red-300 hover:bg-red-400/10 text-xs"
+                      className="w-full text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 text-xs"
                       onClick={() => { setReason(''); setAccessError(null); setRevokeOpen(true); }}
                     >
                       Revoke Access
@@ -422,7 +424,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="w-full text-emerald-400 hover:text-emerald-300 hover:bg-emerald-400/10 text-xs"
+                    className="w-full text-emerald-600 hover:text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 text-xs"
                     disabled={accessLoading}
                     onClick={handleUnblock}
                   >
@@ -435,13 +437,13 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                   <p className="text-xs text-muted-foreground">Access has been permanently revoked.</p>
                 )}
 
-                {accessError && <p className="text-xs text-red-400">{accessError}</p>}
+                {accessError && <p className="text-xs text-destructive">{accessError}</p>}
               </CardContent>
             </Card>
           )}
 
           {/* Identity Verification Panel */}
-          <Card className="bg-card border-border shadow-none">
+          <Card className="shadow-none">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
                 Identity Verification
@@ -451,9 +453,9 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
             <CardContent className="space-y-3">
               <div className="flex items-center gap-3">
                 {profile.identity_verification_status === 'verified' ? (
-                  <ShieldCheck className="h-5 w-5 text-emerald-400 shrink-0" />
+                  <ShieldCheck className="h-5 w-5 text-emerald-500 shrink-0" />
                 ) : profile.identity_verification_status === 'pending' ? (
-                  <ShieldAlert className="h-5 w-5 text-amber-400 shrink-0" />
+                  <ShieldAlert className="h-5 w-5 text-amber-500 shrink-0" />
                 ) : (
                   <ShieldX className="h-5 w-5 text-muted-foreground shrink-0" />
                 )}
@@ -470,7 +472,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
               </div>
               <div className="flex justify-end pt-2">
                 <Link href={`/dashboard/users/${profile.id}/verify`}>
-                  <Button variant="outline" size="sm" className="border-border text-muted-foreground hover:text-foreground hover:bg-muted">
+                  <Button variant="outline" size="sm">
                     Manage Verification
                   </Button>
                 </Link>
@@ -482,11 +484,11 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
         {/* Right column — role editor + audit trail */}
         <div className="lg:col-span-2 space-y-6">
           {/* Role editor */}
-          <Card className="bg-card border-border shadow-none">
+          <Card className="shadow-none">
             <CardHeader>
               <CardTitle className="text-base font-medium text-foreground">Role Assignment</CardTitle>
-              <CardDescription className="text-muted-foreground">
-                Changing a user's role is audited and takes effect immediately.
+              <CardDescription>
+                Changing a user&apos;s role is audited and takes effect immediately.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -497,16 +499,12 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                     value={selectedRole}
                     onValueChange={(v: string | null) => v && setSelectedRole(v as PortalRole)}
                   >
-                    <SelectTrigger className="bg-background border-border text-foreground">
+                    <SelectTrigger className="w-full">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="bg-card border-border text-foreground">
+                    <SelectContent>
                       {creatableRoles.map((r) => (
-                        <SelectItem
-                          key={r}
-                          value={r}
-                          className="focus:bg-muted focus:text-foreground"
-                        >
+                        <SelectItem key={r} value={r}>
                           {ROLE_LABELS[r]}
                         </SelectItem>
                       ))}
@@ -516,23 +514,21 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                 <Button
                   onClick={handleRoleUpdate}
                   disabled={roleLoading || selectedRole === profile.role}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0"
+                  className="shrink-0"
                 >
-                  {roleLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                  {roleLoading && <Loader2 className="h-4 w-4 animate-spin" />}
                   Update Role
                 </Button>
               </div>
-              {roleError && <p className="text-sm text-red-400 mt-3">{roleError}</p>}
+              {roleError && <p className="text-sm text-destructive mt-3">{roleError}</p>}
             </CardContent>
           </Card>
 
           {/* Audit Trail */}
-          <Card className="bg-card border-border shadow-none">
+          <Card className="shadow-none">
             <CardHeader>
               <CardTitle className="text-base font-medium text-foreground">Audit Trail</CardTitle>
-              <CardDescription className="text-muted-foreground">
-                Last 20 actions performed by this user.
-              </CardDescription>
+              <CardDescription>Last 20 actions performed by this user.</CardDescription>
             </CardHeader>
             <CardContent>
               {auditLogs.length === 0 ? (
@@ -542,12 +538,12 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
               ) : (
                 <div className="relative">
                   {/* Timeline line */}
-                  <div className="absolute left-3.5 top-0 bottom-0 w-px bg-muted" />
+                  <div className="absolute left-3.5 top-0 bottom-0 w-px bg-border" />
 
                   <div className="space-y-5">
                     {auditLogs.map((log) => (
                       <div key={log.id} className="flex gap-4 relative">
-                        <div className="h-7 w-7 rounded-full bg-muted border border-border flex items-center justify-center shrink-0 z-10">
+                        <div className="h-7 w-7 rounded-full bg-muted ring-1 ring-border flex items-center justify-center shrink-0 z-10">
                           <Clock className="h-3 w-3 text-muted-foreground" />
                         </div>
                         <div className="flex-1 pb-1">
@@ -555,7 +551,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                             <span className="text-sm font-medium text-foreground">
                               {AUDIT_ACTION_LABELS[log.action] ?? log.action}
                             </span>
-                            <Badge variant="outline" className="text-xs text-muted-foreground border-border">
+                            <Badge variant="outline" className="text-xs text-muted-foreground">
                               {log.entity_type}
                             </Badge>
                           </div>
@@ -576,22 +572,21 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
 
       {/* Deactivate confirm dialog */}
       <Dialog open={deactivateConfirmOpen} onOpenChange={setDeactivateConfirmOpen}>
-        <DialogContent className="bg-background border-border text-foreground">
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-red-400">Deactivate Account</DialogTitle>
-            <DialogDescription className="text-muted-foreground">
+            <DialogTitle className="text-destructive">Deactivate Account</DialogTitle>
+            <DialogDescription>
               This will soft-delete <strong className="text-foreground">{profile.full_name}</strong>'s
               account. They will no longer be able to log in. You can reactivate at any time.
             </DialogDescription>
           </DialogHeader>
           {statusError && (
-            <p className="text-sm text-red-400">{statusError}</p>
+            <p className="text-sm text-destructive">{statusError}</p>
           )}
           <DialogFooter>
             <Button
               variant="ghost"
               onClick={() => setDeactivateConfirmOpen(false)}
-              className="text-muted-foreground"
             >
               Cancel
             </Button>
@@ -599,9 +594,8 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
               variant="destructive"
               onClick={handleStatusToggle}
               disabled={statusLoading}
-              className="bg-red-600 hover:bg-red-700"
             >
-              {statusLoading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              {statusLoading && <Loader2 className="h-4 w-4 animate-spin" />}
               Deactivate
             </Button>
           </DialogFooter>
@@ -610,9 +604,9 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
 
       {/* Block reason dialog */}
       <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
-        <DialogContent className="bg-background border-border text-foreground">
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-amber-400">Block {profile.full_name}</DialogTitle>
+            <DialogTitle className="text-amber-600 dark:text-amber-400">Block {profile.full_name}</DialogTitle>
             <DialogDescription>
               They keep read access and can view their history, but are excluded from new work
               assignments. This is reversible. A reason is required and is recorded in the audit log.
@@ -642,14 +636,13 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
               onChange={(e) => setReason(e.target.value)}
               placeholder="Reason for blocking…"
               rows={3}
-              className="bg-card border-border"
             />
-            {accessError && <p className="text-sm text-red-400">{accessError}</p>}
+            {accessError && <p className="text-sm text-destructive">{accessError}</p>}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setBlockOpen(false)} className="text-muted-foreground">Cancel</Button>
+            <Button variant="ghost" onClick={() => setBlockOpen(false)}>Cancel</Button>
             <Button onClick={handleBlock} disabled={accessLoading} className="bg-amber-600 hover:bg-amber-700 text-white">
-              {accessLoading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              {accessLoading && <Loader2 className="h-4 w-4 animate-spin" />}
               Block
             </Button>
           </DialogFooter>
@@ -658,9 +651,9 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
 
       {/* Revoke reason dialog → password re-entry */}
       <Dialog open={revokeOpen} onOpenChange={setRevokeOpen}>
-        <DialogContent className="bg-background border-border text-foreground">
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-red-400">Revoke {profile.full_name}’s access</DialogTitle>
+            <DialogTitle className="text-destructive">Revoke {profile.full_name}'s access</DialogTitle>
             <DialogDescription>
               This is <strong>terminal</strong> — the user can no longer sign in to the portal. You will
               be asked to re-enter your password to confirm. A reason is required.
@@ -672,14 +665,13 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
               onChange={(e) => setReason(e.target.value)}
               placeholder="Reason for revoking…"
               rows={3}
-              className="bg-card border-border"
             />
-            {accessError && <p className="text-sm text-red-400">{accessError}</p>}
+            {accessError && <p className="text-sm text-destructive">{accessError}</p>}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setRevokeOpen(false)} className="text-muted-foreground">Cancel</Button>
+            <Button variant="ghost" onClick={() => setRevokeOpen(false)}>Cancel</Button>
             <Button
-              className="bg-red-600 hover:bg-red-700 text-white"
+              variant="destructive"
               onClick={() => {
                 if (!reason.trim()) { setAccessError('A reason is required.'); return; }
                 setRevokeOpen(false);
@@ -696,7 +688,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
         open={reauthOpen}
         onOpenChange={setReauthOpen}
         title="Confirm revoke"
-        description="Re-enter your password to permanently revoke this user’s access."
+        description="Re-enter your password to permanently revoke this user's access."
         confirmLabel="Revoke access"
         onConfirmed={async () => {
           const res = await revokeStaff(profile.id, reason.trim());

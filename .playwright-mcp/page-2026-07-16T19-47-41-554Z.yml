@@ -1,0 +1,43 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - generic [ref=e14]: Gezalink
+        - generic [ref=e15]: Portal
+      - generic [ref=e16]:
+        - generic [ref=e17]: Internal Management Platform
+        - heading "Manage properties with precision." [level=1] [ref=e20]: Manage propertieswith precision.
+        - paragraph [ref=e21]: Full-stack administration for listings, leases, brokers, and compliance — built for Gezalink operations teams.
+        - generic [ref=e22]:
+          - generic [ref=e23]:
+            - generic [ref=e24]: 2.4K+
+            - generic [ref=e25]: Active Listings
+          - generic [ref=e26]:
+            - generic [ref=e27]: 380+
+            - generic [ref=e28]: Verified Brokers
+          - generic [ref=e29]:
+            - generic [ref=e30]: "12"
+            - generic [ref=e31]: Cities Covered
+      - paragraph [ref=e32]: © 2026 Gezalink. Restricted access — authorised personnel only.
+    - generic [ref=e36]:
+      - generic [ref=e37]:
+        - heading "Welcome back" [level=2] [ref=e38]
+        - paragraph [ref=e39]: Sign in to your portal account to continue.
+      - generic [ref=e40]:
+        - generic [ref=e41]:
+          - generic [ref=e42]: Email address
+          - textbox "Email address" [ref=e44]:
+            - /placeholder: you@example.com
+        - generic [ref=e45]:
+          - generic [ref=e46]:
+            - generic [ref=e47]: Password
+            - link "Forgot password?" [ref=e48] [cursor=pointer]:
+              - /url: /auth/forgot-password
+          - generic [ref=e49]:
+            - textbox "Password" [ref=e50]:
+              - /placeholder: ••••••••
+            - button "Show password" [ref=e51]
+        - button "Sign in to Portal" [ref=e55] [cursor=pointer]
+      - paragraph [ref=e59]: Access is restricted to authorised Gezalink personnel only.
+  - button "Open Next.js Dev Tools" [ref=e65] [cursor=pointer]
+  - alert [ref=e69]

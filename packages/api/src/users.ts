@@ -71,23 +71,15 @@ export interface UserListItem {
   } | null;
 }
 
-export async function listUsers(filters?: {
+export interface UserScopeFilters {
   role?: PortalRole;
   roles?: PortalRole[];
   is_owner?: boolean;
-  search?: string;
-  page?: number;
-  pageSize?: number;
-}) {
-  const actor = await ensureCanManageUsers().catch(() => null);
-  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized'), total: 0 };
+}
 
-  const page = filters?.page ?? 1;
-  const pageSize = filters?.pageSize ?? 20;
-  const skip = (page - 1) * pageSize;
-
-  // Scope city_admin: they can only see subcity_admins in their city
-  // (We resolve city from SubCityAdminProfile → city_id)
+// Shared by listUsers/getUserStats — resolves the actor's jurisdiction (if any)
+// and builds the base `where` clause every query in this scope must apply.
+async function buildScopedWhere(actor: { id: string; role: string }, filters?: UserScopeFilters) {
   let cityFilter: string | undefined;
   let callCenterAgentIds: string[] = [];
   if (actor.role === 'city_admin') {
@@ -105,26 +97,56 @@ export async function listUsers(filters?: {
     }
   }
 
+  const where: any = {
+    ...(filters?.role && { role: filters.role }),
+    ...(filters?.roles && { role: { in: filters.roles } }),
+    ...(filters?.is_owner !== undefined && { is_owner: filters.is_owner }),
+    // For city_admin scoping — apply city filter to roles that are city-bound
+    ...(cityFilter && {
+      OR: [
+        { subcity_admin: { assigned_sub_city: { city_id: cityFilter } } },
+        { local_broker: { primary_sub_city: { city_id: cityFilter } } },
+        { city_finance: { assigned_city_id: cityFilter } },
+        { id: { in: callCenterAgentIds } },
+        { role: { notIn: ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent', 'city_admin'] } },
+      ],
+    }),
+  };
+
+  return where;
+}
+
+export async function listUsers(filters?: UserScopeFilters & {
+  search?: string;
+  /** Defaults to 'active' — matches the historical behavior of hiding deactivated accounts. */
+  status?: 'active' | 'deactivated' | 'all';
+  verification?: 'verified' | 'pending' | 'unverified' | 'rejected';
+  page?: number;
+  pageSize?: number;
+}) {
+  const actor = await ensureCanManageUsers().catch(() => null);
+  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized'), total: 0 };
+
+  const page = filters?.page ?? 1;
+  const pageSize = filters?.pageSize ?? 20;
+  const skip = (page - 1) * pageSize;
+
   try {
+    const scoped = await buildScopedWhere(actor, filters);
+    const status = filters?.status ?? 'active';
     const where: any = {
-      deleted_at: null,
-      ...(filters?.role && { role: filters.role }),
-      ...(filters?.roles && { role: { in: filters.roles } }),
-      ...(filters?.is_owner !== undefined && { is_owner: filters.is_owner }),
+      ...scoped,
+      ...(status === 'active' && { deleted_at: null }),
+      ...(status === 'deactivated' && { deleted_at: { not: null } }),
+      ...(filters?.verification && { identity_verification_status: filters.verification }),
       ...(filters?.search && {
-        OR: [
-          { full_name: { contains: filters.search, mode: 'insensitive' } },
-          { phone_number: { contains: filters.search } },
-        ],
-      }),
-      // For city_admin scoping — apply city filter to roles that are city-bound
-      ...(cityFilter && {
-        OR: [
-          { subcity_admin: { assigned_sub_city: { city_id: cityFilter } } },
-          { local_broker: { primary_sub_city: { city_id: cityFilter } } },
-          { city_finance: { assigned_city_id: cityFilter } },
-          { id: { in: callCenterAgentIds } },
-          { role: { notIn: ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent', 'city_admin'] } },
+        AND: [
+          {
+            OR: [
+              { full_name: { contains: filters.search, mode: 'insensitive' } },
+              { phone_number: { contains: filters.search } },
+            ],
+          },
         ],
       }),
     };
@@ -177,6 +199,41 @@ export async function listUsers(filters?: {
     return { data: users as UserListItem[], error: null, total };
   } catch (e: any) {
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred'), total: 0 };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Aggregate counts for the list page's stat tiles — reflects the same role/
+// jurisdiction scope as listUsers but ignores search/status/verification so
+// each tile is a stable, one-click filter regardless of the current filter.
+// ---------------------------------------------------------------------------
+
+export interface UserStats {
+  /** All profiles in scope, active + deactivated. */
+  total: number;
+  active: number;
+  deactivated: number;
+  verified: number;
+  pending: number;
+}
+
+export async function getUserStats(filters?: UserScopeFilters) {
+  const actor = await ensureCanManageUsers().catch(() => null);
+  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+  try {
+    const scoped = await buildScopedWhere(actor, filters);
+    const [total, deactivated, verified, pending] = await Promise.all([
+      prisma.profile.count({ where: scoped }),
+      prisma.profile.count({ where: { ...scoped, deleted_at: { not: null } } }),
+      prisma.profile.count({ where: { ...scoped, identity_verification_status: 'verified' } }),
+      prisma.profile.count({ where: { ...scoped, identity_verification_status: 'pending' } }),
+    ]);
+
+    const stats: UserStats = { total, active: total - deactivated, deactivated, verified, pending };
+    return { data: stats, error: null };
+  } catch (e: any) {
+    return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
 }
 

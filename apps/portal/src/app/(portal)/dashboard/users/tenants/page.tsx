@@ -1,17 +1,20 @@
-import { listUsers, getMyProfile } from '@Gezalink/api';
+import { listUsers, getUserStats, getMyProfile } from '@Gezalink/api';
 import { prisma } from '@Gezalink/database';
 import { UserManager } from '@/components/users/UserManager';
 import type { PortalRole } from '@Gezalink/api';
 
 export const metadata = {
-  title: 'User Management | Gezalink Portal',
+  title: 'Tenants & Owners | Gezalink Portal',
 };
 
 interface PageProps {
   searchParams: {
     owners?: string;
     search?: string;
+    status?: string;
+    verification?: string;
     page?: string;
+    pageSize?: string;
   };
 }
 
@@ -25,12 +28,19 @@ export default async function UsersPage({ searchParams }: PageProps) {
   if (resolvedParams.owners === 'true') isOwnerFilter = true;
   else if (resolvedParams.owners === 'false') isOwnerFilter = false;
 
-  const { data: users, error, total } = await listUsers({
-    role: 'tenant',
-    is_owner: isOwnerFilter,
-    search: resolvedParams.search,
-    page: resolvedParams.page ? parseInt(resolvedParams.page) : 1,
-  });
+  const scope = { role: 'tenant' as PortalRole, is_owner: isOwnerFilter };
+
+  const [{ data: users, error, total }, { data: stats }] = await Promise.all([
+    listUsers({
+      ...scope,
+      search: resolvedParams.search,
+      status: resolvedParams.status as 'active' | 'deactivated' | 'all' | undefined,
+      verification: resolvedParams.verification as 'verified' | 'pending' | 'unverified' | 'rejected' | undefined,
+      page: resolvedParams.page ? parseInt(resolvedParams.page) : 1,
+      pageSize: resolvedParams.pageSize ? parseInt(resolvedParams.pageSize) : 20,
+    }),
+    getUserStats(scope),
+  ]);
 
   let cityFilter: string | undefined;
   if (actor?.role === 'city_admin') {
@@ -71,6 +81,7 @@ export default async function UsersPage({ searchParams }: PageProps) {
       <UserManager
         initialUsers={users}
         total={total}
+        stats={stats ?? { total: 0, active: 0, deactivated: 0, verified: 0, pending: 0 }}
         actorRole={actor!.role as PortalRole}
         subCities={subCities}
         cities={cities}
