@@ -4,6 +4,8 @@ import React, { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createShowing, type SchedulingContext } from '@Gezalink/api';
+import { cn } from '@/lib/utils';
+import { SLOT_META } from '@/components/subcity/field-ui';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -11,19 +13,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { ArrowLeft, AlertTriangle, CheckCircle2, Loader2, Lock, UserRound, ShieldAlert } from 'lucide-react';
 
 type Slot = Exclude<SchedulingContext, { escalate: true }>['slots'][number];
-type SlotState = Slot['state'];
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const fmtDayFull = (d: string) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
 const fmtTime = (d: Date) =>
   new Date(d).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
-
-const SLOT_META: Record<SlotState, { label: string; dot: string; chip: string }> = {
-  available: { label: 'Available', dot: 'bg-emerald-500', chip: 'text-emerald-600 dark:text-emerald-400' },
-  showing_scheduled: { label: 'Showing booked', dot: 'bg-rose-500', chip: 'text-rose-600 dark:text-rose-400' },
-  personal_time: { label: 'Personal time', dot: 'bg-amber-500', chip: 'text-amber-600 dark:text-amber-400' },
-  company_activity: { label: 'Company activity', dot: 'bg-sky-500', chip: 'text-sky-600 dark:text-sky-400' },
-};
 
 const roleLabel = (r: string) => r.replace(/_/g, ' ');
 
@@ -35,16 +31,44 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
   const [pending, startTransition] = useTransition();
 
   const byDay = useMemo(() => {
-    if (context.escalate) return [] as Array<[string, Slot[]]>;
-    const groups = new Map<string, Slot[]>();
-    for (const s of context.slots) {
-      const arr = groups.get(s.date) ?? [];
-      arr.push(s);
-      groups.set(s.date, arr);
+    const map = new Map<string, Slot[]>();
+    if (!context.escalate) {
+      for (const s of context.slots) {
+        const arr = map.get(s.date) ?? [];
+        arr.push(s);
+        map.set(s.date, arr);
+      }
     }
-    return [...groups.entries()];
+    return map;
   }, [context]);
 
+  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const days = useMemo(() => [...byDay.keys()].sort(), [byDay]);
+
+  // Calendar grid: align the rolling 15-day booking horizon into real weekday
+  // columns (Mon-first), same visual language as the SubCity/City Admin
+  // Schedule and the broker mobile app's calendar (§4.5 / pr-subcity §3).
+  const weeks = useMemo(() => {
+    if (days.length === 0) return [] as (string | null)[][];
+    const firstDow = new Date(`${days[0]}T00:00:00Z`).getUTCDay();
+    const offset = (firstDow + 6) % 7;
+    const cells: (string | null)[] = [...Array(offset).fill(null), ...days];
+    while (cells.length % 7 !== 0) cells.push(null);
+    const out: (string | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) out.push(cells.slice(i, i + 7));
+    return out;
+  }, [days]);
+
+  const [activeDay, setActiveDay] = useState<string | null>(() => {
+    if (context.escalate) return null;
+    const withAvailable = [...new Set(context.slots.map((s) => s.date))]
+      .sort()
+      .find((d) => context.slots.some((s) => s.date === d && s.schedulable));
+    return withAvailable ?? context.slots[0]?.date ?? null;
+  });
+
+  const daySlots = (activeDay ? byDay.get(activeDay) : undefined) ?? [];
   const totalAvailable = context.escalate ? 0 : context.slots.filter((s) => s.schedulable).length;
 
   const book = () => {
@@ -85,10 +109,7 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
               The assigned rep was notified by push, SMS &amp; in-app. The tenant received the appointment
               details and a 6-digit showing code by SMS.
             </p>
-            <Button
-              onClick={() => router.push(`/dashboard/call-center/lead/${leadId}`)}
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
-            >
+            <Button onClick={() => router.push(`/dashboard/call-center/lead/${leadId}`)}>
               Back to lead
             </Button>
           </CardContent>
@@ -108,7 +129,7 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
           {/* Whose calendar + fallback */}
           <Card className="border-border bg-card shadow-none">
             <CardContent className="flex flex-wrap items-center gap-3 p-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-500/10 text-indigo-500">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <UserRound className="h-5 w-5" />
               </div>
               <div className="mr-auto">
@@ -135,22 +156,85 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-3">
-              {byDay.map(([day, slots]) => (
-                <Card key={day} className="overflow-hidden border-border bg-card shadow-none">
+            <div className="space-y-4">
+              {/* Calendar grid — same visual language as the Admin Schedule / broker app */}
+              <div className="rounded-xl border border-border bg-card p-4">
+                <div className="grid grid-cols-7">
+                  {WEEKDAYS.map((d) => (
+                    <div key={d} className="py-1 text-center text-xs font-semibold text-muted-foreground">
+                      {d}
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-1 grid grid-cols-7 gap-1.5">
+                  {weeks.flat().map((date, i) => {
+                    if (date === null) return <div key={`e${i}`} />;
+                    const slotsForDay = byDay.get(date) ?? [];
+                    const dayNum = Number(date.slice(8, 10));
+                    const isToday = date === todayStr;
+                    const isActive = date === activeDay;
+                    const hasAvailable = slotsForDay.some((s) => s.schedulable);
+                    return (
+                      <button
+                        key={date}
+                        type="button"
+                        onClick={() => setActiveDay(date)}
+                        className={cn(
+                          'flex min-h-[56px] flex-col items-center justify-center gap-1.5 rounded-lg border py-1.5 transition-colors',
+                          isActive
+                            ? 'border-primary bg-primary/10'
+                            : isToday
+                              ? 'border-primary/50 bg-card'
+                              : 'border-border bg-card hover:bg-muted',
+                          !hasAvailable && !isActive && 'opacity-60',
+                        )}
+                      >
+                        <span className="text-sm font-medium text-foreground">{dayNum}</span>
+                        <span className="flex gap-0.5">
+                          {[1, 2, 3, 4].map((idx) => {
+                            const slot = slotsForDay.find((s) => s.index === idx);
+                            return (
+                              <span
+                                key={idx}
+                                className={cn(
+                                  'h-1.5 w-1.5 rounded-full',
+                                  slot ? SLOT_META[slot.state].dot : 'bg-muted-foreground/20',
+                                )}
+                              />
+                            );
+                          })}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Legend */}
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-border pt-3">
+                  {(['available', 'showing_scheduled', 'personal_time', 'company_activity'] as const).map((k) => (
+                    <span key={k} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className={cn('h-2.5 w-2.5 rounded-full', SLOT_META[k].dot)} /> {SLOT_META[k].label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Selected day's slots */}
+              {activeDay && (
+                <Card className="overflow-hidden border-border bg-card shadow-none">
                   <div className="border-b border-border bg-muted/40 px-4 py-2.5 text-sm font-semibold text-foreground">
-                    {fmtDayFull(day)}
+                    {fmtDayFull(activeDay)}
                   </div>
                   <div className="divide-y divide-border">
-                    {slots.map((s) => {
+                    {daySlots.map((s) => {
                       const meta = SLOT_META[s.state];
                       return (
                         <div key={s.key} className="flex items-center gap-3 px-4 py-3">
-                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${meta.dot}`} />
+                          <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', meta.dot)} />
                           <span className="w-28 shrink-0 font-medium tabular-nums text-foreground">
                             {fmtTime(s.start_at)}–{fmtTime(s.end_at)}
                           </span>
-                          <span className={`text-sm font-medium ${meta.chip}`}>{meta.label}</span>
+                          <span className={cn('text-sm font-medium', meta.text)}>{meta.label}</span>
                           <div className="ml-auto">
                             {s.schedulable ? (
                               <Button
@@ -159,7 +243,6 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
                                   setError(null);
                                   setSelected(s);
                                 }}
-                                className="bg-emerald-600 text-white hover:bg-emerald-700"
                               >
                                 Select
                               </Button>
@@ -174,7 +257,7 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
                     })}
                   </div>
                 </Card>
-              ))}
+              )}
             </div>
           )}
         </>
@@ -198,8 +281,8 @@ export function SchedulingView({ leadId, context }: { leadId: string; context: S
             <Button variant="ghost" onClick={() => setSelected(null)} className="text-muted-foreground">
               Cancel
             </Button>
-            <Button onClick={book} disabled={pending} className="bg-indigo-600 text-white hover:bg-indigo-700">
-              {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Create showing
+            <Button onClick={book} disabled={pending}>
+              {pending && <Loader2 className="h-4 w-4 animate-spin" />} Create showing
             </Button>
           </DialogFooter>
         </DialogContent>

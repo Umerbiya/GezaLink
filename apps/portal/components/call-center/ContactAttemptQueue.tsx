@@ -9,6 +9,7 @@ import {
   type ContactAttemptStats,
 } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
+import { listingMediaUrl } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -217,7 +218,7 @@ export function ContactAttemptQueue({
                       <div className="flex items-center gap-3 min-w-0">
                         {r.listing.thumbnail ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={r.listing.thumbnail} alt="" className="h-11 w-11 rounded-lg object-cover shrink-0" />
+                          <img src={listingMediaUrl(r.listing.thumbnail)} alt="" className="h-11 w-11 rounded-lg object-cover shrink-0" />
                         ) : (
                           <div className="h-11 w-11 rounded-lg bg-muted shrink-0" />
                         )}

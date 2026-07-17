@@ -1,31 +1,45 @@
 'use client';
 
-import React, { useTransition } from 'react';
+import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { cancelShowing, flagBypass } from '@Gezalink/api';
+import { cancelShowing, flagBypass, type ShowingDetailItem } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { ArrowLeft, User, Phone, MapPin, Building2, ShieldAlert } from 'lucide-react';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { ArrowLeft, User, Phone, MapPin, Building2, ShieldAlert, XCircle, Loader2 } from 'lucide-react';
+import { ShowingStatusBadge } from '@/components/showings/showing-meta';
 
-export function ShowingDetail({ showing }: { showing: any }) {
+const CLOSED_STATUSES = ['completed', 'cancelled'];
+
+export function ShowingDetail({ showing }: { showing: ShowingDetailItem }) {
   const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [bypassOpen, setBypassOpen] = useState(false);
+  const [bypassReason, setBypassReason] = useState('');
 
   const handleCancel = () => {
-    const note = prompt('Cancellation reason (optional):');
-    if (note === null) return;
+    setError(null);
     startTransition(async () => {
-      const res = await cancelShowing(showing.id, note);
-      if (res?.error) alert(res.error);
+      const res = await cancelShowing(showing.id, cancelReason.trim() || undefined);
+      if (res?.error) { setError(res.error.message); return; }
+      setCancelOpen(false);
+      setCancelReason('');
     });
   };
 
   const handleBypass = () => {
-    const note = prompt('Reason for suspecting bypass (required):');
-    if (!note) return;
+    if (!bypassReason.trim()) return;
+    setError(null);
     startTransition(async () => {
-      const res = await flagBypass(showing.id, note);
-      if (res?.error) alert(res.error);
+      const res = await flagBypass(showing.id, bypassReason.trim());
+      if (res?.error) { setError(res.error.message); return; }
+      setBypassOpen(false);
+      setBypassReason('');
     });
   };
 
@@ -49,9 +63,7 @@ export function ShowingDetail({ showing }: { showing: any }) {
             <CardHeader className="border-b border-border pb-4">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-lg font-medium text-foreground">Oversight</CardTitle>
-                <Badge variant="outline" className="bg-background border-border text-muted-foreground capitalize">
-                  Status: {showing.status}
-                </Badge>
+                <ShowingStatusBadge status={showing.status} />
               </div>
             </CardHeader>
             <CardContent className="pt-6 space-y-6">
@@ -62,24 +74,26 @@ export function ShowingDetail({ showing }: { showing: any }) {
                 exception handling is available here.
               </p>
 
+              {error && <p className="text-sm text-destructive">{error}</p>}
+
               <div className="flex flex-col gap-3 pt-2">
-                <p className="text-sm font-medium text-red-400">Exception Handling</p>
+                <p className="text-sm font-medium text-destructive">Exception Handling</p>
                 <div className="flex gap-3">
                   <Button
-                    onClick={handleCancel}
-                    disabled={isPending || showing.status === 'completed' || showing.status === 'cancelled'}
+                    onClick={() => setCancelOpen(true)}
+                    disabled={isPending || CLOSED_STATUSES.includes(showing.status)}
                     variant="outline"
-                    className="border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="text-muted-foreground"
                   >
-                    Cancel Showing
+                    <XCircle className="h-4 w-4" /> Cancel Showing
                   </Button>
                   <Button
-                    onClick={handleBypass}
-                    disabled={isPending || showing.status === 'completed' || showing.status === 'cancelled' || showing.is_suspicious_bypass}
+                    onClick={() => setBypassOpen(true)}
+                    disabled={isPending || CLOSED_STATUSES.includes(showing.status) || showing.is_suspicious_bypass}
                     variant="outline"
-                    className="border-red-500/50 text-red-400 hover:bg-red-500/10"
+                    className="border-destructive/30 text-destructive hover:bg-destructive/10"
                   >
-                    <ShieldAlert className="h-4 w-4 mr-2" /> Flag Suspicious Bypass
+                    <ShieldAlert className="h-4 w-4" /> Flag Suspicious Bypass
                   </Button>
                 </div>
               </div>
@@ -133,7 +147,7 @@ export function ShowingDetail({ showing }: { showing: any }) {
                 <div className="flex items-start gap-3">
                   <Building2 className="h-4 w-4 text-muted-foreground mt-0.5" />
                   <div>
-                    <Link href={`/dashboard/listings/${showing.listing_id}/edit`} className="text-sm text-indigo-400 hover:underline">
+                    <Link href={`/dashboard/listings/${showing.listing_id}/edit`} className="text-sm text-primary hover:underline">
                       {showing.listing.title}
                     </Link>
                     <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
@@ -154,10 +168,10 @@ export function ShowingDetail({ showing }: { showing: any }) {
 
               {showing.bypass_note && (
                 <div className="pt-4 border-t border-border">
-                  <p className="text-xs font-medium text-red-400 flex items-center gap-1 mb-1">
+                  <p className="text-xs font-medium text-destructive flex items-center gap-1 mb-1">
                     <ShieldAlert className="h-3.5 w-3.5" /> Bypass Note
                   </p>
-                  <p className="text-xs text-muted-foreground bg-red-500/5 p-2 rounded border border-red-500/10">
+                  <p className="text-xs text-muted-foreground bg-destructive/5 p-2 rounded border border-destructive/10">
                     {showing.bypass_note}
                   </p>
                 </div>
@@ -166,6 +180,56 @@ export function ShowingDetail({ showing }: { showing: any }) {
           </Card>
         </div>
       </div>
+
+      {/* Cancel confirmation */}
+      <Dialog open={cancelOpen} onOpenChange={(o) => { if (!isPending) setCancelOpen(o); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <XCircle className="h-4 w-4" /> Cancel showing
+            </DialogTitle>
+            <DialogDescription>
+              Cancels the appointment with <span className="font-medium text-foreground">{showing.client.full_name}</span> for{' '}
+              <span className="font-medium text-foreground">{showing.listing.title}</span>. The assigned rep&rsquo;s calendar slot is freed.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">Reason (optional)</label>
+            <Textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} rows={3} />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" onClick={() => setCancelOpen(false)} disabled={isPending}>Back</Button>
+            <Button variant="destructive" onClick={handleCancel} disabled={isPending}>
+              {isPending && <Loader2 className="h-4 w-4 animate-spin" />} Cancel showing
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Flag bypass */}
+      <Dialog open={bypassOpen} onOpenChange={(o) => { if (!isPending) setBypassOpen(o); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <ShieldAlert className="h-4 w-4" /> Flag suspicious bypass
+            </DialogTitle>
+            <DialogDescription>
+              Marks this showing as a suspected off-platform deal. High-value listings freeze the
+              platform&rsquo;s commission share and open a dispute automatically.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">Reason (required)</label>
+            <Textarea value={bypassReason} onChange={(e) => setBypassReason(e.target.value)} rows={3} placeholder="What suggests the parties bypassed the platform?" />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" onClick={() => setBypassOpen(false)} disabled={isPending}>Back</Button>
+            <Button variant="destructive" onClick={handleBypass} disabled={isPending || !bypassReason.trim()}>
+              {isPending && <Loader2 className="h-4 w-4 animate-spin" />} Flag bypass
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

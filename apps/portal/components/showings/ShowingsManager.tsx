@@ -3,61 +3,24 @@
 import React, { useState, useTransition, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { cancelShowing } from '@Gezalink/api';
+import { cancelShowing, type ShowingListItem, type SubcityAdminOption, type PortalRole } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { StatTile } from '@/components/ui/stat-tile';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import {
   ChevronLeft, ChevronRight, CalendarDays, User, MapPin, Clock,
   ArrowRight, CheckCircle2, AlertCircle, ShieldAlert, UserCheck,
-  XCircle, Filter, Users, Send,
+  XCircle, Filter, Users, Send, Loader2, Inbox,
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { ShowingStatusBadge, showingStatusMeta } from '@/components/showings/showing-meta';
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-
-type SubcityAdmin = {
-  id: string;
-  profile: { id: string; full_name: string; phone_number: string };
-  assigned_sub_city: { id: string; name: string; city: { name: string } };
-  is_active: boolean;
-};
-
-type Showing = {
-  id: string;
-  status: string;
-  scheduled_at: string | null;
-  created_at: string;
-  tenant_note: string | null;
-  is_suspicious_bypass: boolean;
-  last_client_interaction_at: string | null;
-  owner_confirmed: boolean;
-  client_confirmed: boolean;
-  listing: { title: string; price: string; sub_city: { name: string } };
-  client: { full_name: string; phone_number: string };
-  assigned_subcity_admin: { profile: { full_name: string } } | null;
-};
-
-// ─── Constants ───────────────────────────────────────────────────────────────
-
-const STATUS_COLORS: Record<string, string> = {
-  requested: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
-  dispatched: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  confirmed: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-  completed: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
-  cancelled: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
-  bypassed: 'bg-red-500/10 text-red-400 border-red-500/20',
-};
-
-const STATUS_DOT: Record<string, string> = {
-  requested: 'bg-indigo-400',
-  dispatched: 'bg-amber-400',
-  confirmed: 'bg-emerald-400',
-  completed: 'bg-cyan-400',
-  cancelled: 'bg-zinc-500',
-  bypassed: 'bg-red-400',
-};
+type Showing = ShowingListItem;
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -109,17 +72,17 @@ function ShowingCalendar({ showings, selectedDate, onSelectDate }: {
       <CardHeader className="border-b border-border pb-4">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-indigo-400" />
+            <CalendarDays className="h-4 w-4 text-primary" />
             Showing Calendar
           </CardTitle>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={prevMonth}>
+            <Button variant="ghost" size="icon-sm" onClick={prevMonth}>
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span className="text-sm font-medium min-w-[130px] text-center">
               {MONTH_NAMES[viewMonth]} {viewYear}
             </span>
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={nextMonth}>
+            <Button variant="ghost" size="icon-sm" onClick={nextMonth}>
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -152,9 +115,9 @@ function ShowingCalendar({ showings, selectedDate, onSelectDate }: {
                 className={cn(
                   'relative flex flex-col items-center justify-start pt-1 pb-1 rounded-lg min-h-[52px] transition-all text-sm',
                   isSelected
-                    ? 'bg-indigo-500 text-white'
+                    ? 'bg-primary text-primary-foreground'
                     : isToday
-                    ? 'bg-indigo-500/10 text-indigo-400 ring-1 ring-indigo-500/30'
+                    ? 'bg-primary/10 text-primary ring-1 ring-primary/30'
                     : isPast
                     ? 'opacity-35 cursor-default hover:opacity-50'
                     : 'hover:bg-muted/50 text-foreground',
@@ -164,7 +127,7 @@ function ShowingCalendar({ showings, selectedDate, onSelectDate }: {
                 {dayShowings.length > 0 && (
                   <div className="flex flex-wrap justify-center gap-0.5 mt-0.5 px-0.5">
                     {dayShowings.slice(0, 3).map((s, i) => (
-                      <span key={i} className={cn('h-1.5 w-1.5 rounded-full', isSelected ? 'bg-white/80' : (STATUS_DOT[s.status] ?? 'bg-zinc-500'))} />
+                      <span key={i} className={cn('h-1.5 w-1.5 rounded-full', isSelected ? 'bg-white/80' : showingStatusMeta(s.status).dot)} />
                     ))}
                     {dayShowings.length > 3 && (
                       <span className={cn('text-[8px] leading-none', isSelected ? 'text-white/70' : 'text-muted-foreground')}>
@@ -179,9 +142,9 @@ function ShowingCalendar({ showings, selectedDate, onSelectDate }: {
         </div>
         {/* Legend */}
         <div className="flex flex-wrap gap-3 mt-3 pt-3 border-t border-border">
-          {Object.entries(STATUS_DOT).map(([s, c]) => (
+          {['requested', 'dispatched', 'confirmed', 'completed', 'cancelled', 'bypassed'].map((s) => (
             <div key={s} className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-              <span className={cn('h-2 w-2 rounded-full', c)} />
+              <span className={cn('h-2 w-2 rounded-full', showingStatusMeta(s).dot)} />
               <span className="capitalize">{s}</span>
             </div>
           ))}
@@ -193,28 +156,35 @@ function ShowingCalendar({ showings, selectedDate, onSelectDate }: {
 
 // ─── Showing Card ─────────────────────────────────────────────────────────────
 
-function ShowingCard({ showing, isSelected, onSelect, actorRole, subcityAdmins }: {
+/** A dispatched showing with no client interaction in 48h needs salesperson follow-up. */
+function isStaleShowing(showing: Showing): boolean {
+  return (
+    showing.status === 'dispatched' &&
+    !!showing.last_client_interaction_at &&
+    new Date(showing.last_client_interaction_at).getTime() < Date.now() - 48 * 60 * 60 * 1000
+  );
+}
+
+function ShowingCard({ showing, isSelected, onSelect }: {
   showing: Showing;
   isSelected: boolean;
   onSelect: () => void;
-  actorRole: string;
-  subcityAdmins: SubcityAdmin[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
-  const isStale = showing.status === 'dispatched' &&
-    showing.last_client_interaction_at &&
-    new Date(showing.last_client_interaction_at).getTime() < Date.now() - 48 * 60 * 60 * 1000;
+  const isStale = isStaleShowing(showing);
 
-  const act = useCallback((fn: () => Promise<{ data: any; error: any }>, msg: string) => {
+  const act = useCallback((fn: () => Promise<{ data: unknown; error: { message: string } | null }>, msg: string) => {
     setActionError(null); setActionSuccess(null);
     startTransition(async () => {
       const res = await fn();
       if (res?.error) {
-        setActionError(typeof res.error === 'string' ? res.error : 'Action failed');
+        setActionError(res.error.message ?? 'Action failed');
       } else {
         setActionSuccess(msg);
         router.refresh();
@@ -223,12 +193,18 @@ function ShowingCard({ showing, isSelected, onSelect, actorRole, subcityAdmins }
     });
   }, [router]);
 
+  const confirmCancel = () => {
+    setCancelOpen(false);
+    act(() => cancelShowing(showing.id, cancelReason.trim() || undefined), 'Cancelled');
+    setCancelReason('');
+  };
+
   return (
     <div
       className={cn(
         'rounded-xl border transition-all',
         isSelected
-          ? 'border-indigo-500/50 bg-indigo-500/5 shadow-sm'
+          ? 'border-primary/50 bg-primary/5 shadow-sm'
           : 'border-border bg-card hover:border-border/70 hover:bg-muted/20',
       )}
     >
@@ -244,9 +220,9 @@ function ShowingCard({ showing, isSelected, onSelect, actorRole, subcityAdmins }
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {showing.is_suspicious_bypass && <span title="Suspicious bypass"><ShieldAlert className="h-4 w-4 text-red-400" /></span>}
-          {isStale && <span title="Stale 48h"><AlertCircle className="h-4 w-4 text-amber-400" /></span>}
-          <Badge variant="outline" className={cn('capitalize text-xs', STATUS_COLORS[showing.status])}>{showing.status}</Badge>
+          {showing.is_suspicious_bypass && <span title="Suspicious bypass"><ShieldAlert className="h-4 w-4 text-red-500" /></span>}
+          {isStale && <span title="Stale 48h"><AlertCircle className="h-4 w-4 text-amber-500" /></span>}
+          <ShowingStatusBadge status={showing.status} />
         </div>
       </div>
 
@@ -271,9 +247,9 @@ function ShowingCard({ showing, isSelected, onSelect, actorRole, subcityAdmins }
       {/* Expanded panel */}
       {isSelected && (
         <div className="border-t border-border/60 px-4 py-4 space-y-4" onClick={(e) => e.stopPropagation()}>
-          {actionError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 px-3 py-2 rounded">{actionError}</p>}
+          {actionError && <p className="text-xs text-destructive bg-destructive/10 border border-destructive/20 px-3 py-2 rounded">{actionError}</p>}
           {actionSuccess && (
-            <p className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-2 rounded flex items-center gap-2">
+            <p className="text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-2 rounded flex items-center gap-2">
               <CheckCircle2 className="h-3.5 w-3.5" />{actionSuccess}
             </p>
           )}
@@ -282,22 +258,61 @@ function ShowingCard({ showing, isSelected, onSelect, actorRole, subcityAdmins }
               calendar (Stage 6). This screen is read-only; use the calendar to book. */}
           <p className="text-xs text-muted-foreground bg-muted/40 border border-border/60 rounded px-3 py-2">
             Showings are scheduled from the availability calendar. This view is for oversight.{' '}
-            <Link href="/dashboard/schedule" className="text-indigo-400 hover:underline">Open the calendar</Link>.
+            <Link href="/dashboard/schedule" className="text-primary hover:underline">Open the calendar</Link>.
           </p>
 
           {/* Quick actions */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button size="sm" variant="outline" disabled={isPending || ['completed','cancelled','bypassed'].includes(showing.status)} onClick={() => { const n = window.prompt('Cancellation reason:'); if (n === null) return; act(() => cancelShowing(showing.id, n ?? undefined), 'Cancelled'); }} className="border-border text-muted-foreground hover:bg-muted h-8 text-xs">
-              <XCircle className="h-3.5 w-3.5 mr-1.5" />Cancel
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={isPending || ['completed', 'cancelled', 'bypassed'].includes(showing.status)}
+              onClick={() => setCancelOpen(true)}
+              className="text-muted-foreground"
+            >
+              <XCircle className="h-3.5 w-3.5" />Cancel
             </Button>
             <Link href={`/dashboard/showings/${showing.id}`} className="ml-auto">
-              <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground h-8 text-xs">
-                Full Detail <ArrowRight className="h-3.5 w-3.5 ml-1" />
+              <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground">
+                Full Detail <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             </Link>
           </div>
         </div>
       )}
+
+      {/* Cancel confirmation */}
+      <Dialog open={cancelOpen} onOpenChange={(o) => { if (!isPending) setCancelOpen(o); }}>
+        <DialogContent className="max-w-md" onClick={(e) => e.stopPropagation()}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <XCircle className="h-4 w-4" /> Cancel showing
+            </DialogTitle>
+            <DialogDescription>
+              Cancels the appointment with <span className="font-medium text-foreground">{showing.client.full_name}</span> for{' '}
+              <span className="font-medium text-foreground">{showing.listing.title}</span>. The assigned rep&rsquo;s calendar slot is freed.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">Reason (optional)</label>
+            <Textarea
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="e.g. Tenant rescheduled directly with the owner"
+              rows={3}
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" onClick={() => setCancelOpen(false)} disabled={isPending}>
+              Back
+            </Button>
+            <Button variant="destructive" onClick={confirmCancel} disabled={isPending}>
+              {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Cancel showing
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -306,8 +321,8 @@ function ShowingCard({ showing, isSelected, onSelect, actorRole, subcityAdmins }
 
 export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAdminId }: {
   showings: Showing[];
-  actorRole: string;
-  subcityAdmins: SubcityAdmin[];
+  actorRole: PortalRole;
+  subcityAdmins: SubcityAdminOption[];
   selectedAdminId: string | null;
 }) {
   const router = useRouter();
@@ -350,6 +365,8 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
     scheduled: showings.filter(s => s.scheduled_at).length,
   }), [showings]);
 
+  const setStatus = (s: string) => setStatusFilter((prev) => (prev === s ? '__all__' : s));
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -370,17 +387,17 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
           <CardContent className="p-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
               <div className="flex items-center gap-2 text-sm font-medium text-foreground shrink-0">
-                <Users className="h-4 w-4 text-indigo-400" />
+                <Users className="h-4 w-4 text-primary" />
                 View by SubCity Admin
               </div>
               <Select value={selectedAdminId ?? '__all__'} onValueChange={(v) => pushParam('admin', v === '__all__' ? null : v)}>
-                <SelectTrigger className="w-64 h-9 bg-background border-border text-foreground text-sm">
+                <SelectTrigger className="w-64 h-9">
                   <SelectValue placeholder="All admins" />
                 </SelectTrigger>
-                <SelectContent className="bg-background border-border text-foreground">
+                <SelectContent>
                   <SelectItem value="__all__">All Admins (City Overview)</SelectItem>
                   {subcityAdmins.map(a => (
-                    <SelectItem key={a.id} value={a.id} className="focus:bg-muted">
+                    <SelectItem key={a.id} value={a.id}>
                       {a.profile.full_name} — {a.assigned_sub_city.name}
                     </SelectItem>
                   ))}
@@ -388,7 +405,7 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
               </Select>
               {selectedAdmin && (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/40 px-3 py-1.5 rounded-full border border-border">
-                  <UserCheck className="h-3 w-3 text-cyan-400" />
+                  <UserCheck className="h-3 w-3 text-primary" />
                   Viewing: <span className="text-foreground font-medium">{selectedAdmin.profile.full_name}</span>
                   <span className="text-muted-foreground/60">·</span>
                   {selectedAdmin.assigned_sub_city.name}
@@ -399,26 +416,40 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
         </Card>
       )}
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[
-          { label: 'Requested', value: stats.requested, color: 'text-indigo-400', bg: 'bg-indigo-500/10', icon: Clock },
-          { label: 'Dispatched', value: stats.dispatched, color: 'text-amber-400', bg: 'bg-amber-500/10', icon: Send },
-          { label: 'Confirmed', value: stats.confirmed, color: 'text-emerald-400', bg: 'bg-emerald-500/10', icon: CheckCircle2 },
-          { label: 'Scheduled', value: stats.scheduled, color: 'text-cyan-400', bg: 'bg-cyan-500/10', icon: CalendarDays },
-        ].map(({ label, value, color, bg, icon: Icon }) => (
-          <Card key={label} className="bg-card border-border shadow-none">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className={cn('h-9 w-9 rounded-lg flex items-center justify-center shrink-0', bg)}>
-                <Icon className={cn('h-4 w-4', color)} />
-              </div>
-              <div>
-                <p className={cn('text-xl font-bold', color)}>{value}</p>
-                <p className="text-xs text-muted-foreground">{label}</p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+      {/* Stats — click to filter the list below */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile
+          label="Requested"
+          value={stats.requested}
+          icon={Clock}
+          tone="neutral"
+          active={statusFilter === 'requested'}
+          onClick={() => setStatus('requested')}
+        />
+        <StatTile
+          label="Dispatched"
+          value={stats.dispatched}
+          icon={Send}
+          tone="amber"
+          active={statusFilter === 'dispatched'}
+          onClick={() => setStatus('dispatched')}
+        />
+        <StatTile
+          label="Confirmed"
+          value={stats.confirmed}
+          icon={CheckCircle2}
+          tone="emerald"
+          active={statusFilter === 'confirmed'}
+          onClick={() => setStatus('confirmed')}
+        />
+        <StatTile
+          label="Scheduled"
+          value={stats.scheduled}
+          icon={CalendarDays}
+          tone="neutral"
+          active={false}
+          onClick={() => {}}
+        />
       </div>
 
       {/* Main: calendar + list side by side */}
@@ -442,10 +473,10 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
           <div className="flex items-center gap-3">
             <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
             <Select value={statusFilter} onValueChange={(val) => setStatusFilter(val ?? '__all__')}>
-              <SelectTrigger className="w-48 h-9 bg-card border-border text-foreground text-sm">
+              <SelectTrigger className="w-48 h-9">
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
-              <SelectContent className="bg-card border-border text-foreground">
+              <SelectContent>
                 <SelectItem value="__all__">All Showings</SelectItem>
                 <SelectItem value="requested">Requested</SelectItem>
                 <SelectItem value="dispatched">Dispatched</SelectItem>
@@ -463,8 +494,8 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
 
           {filteredShowings.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground bg-card border border-border rounded-xl">
-              <CalendarDays className="h-10 w-10 mb-3 opacity-30" />
-              <p className="font-medium">No showings found</p>
+              <Inbox className="h-8 w-8 mb-3 text-muted-foreground/60" />
+              <p className="font-medium text-foreground">No showings found</p>
               <p className="text-sm mt-1">{selectedDate ? 'No showings scheduled for this date.' : 'Adjust filters or check back later.'}</p>
             </div>
           ) : (
@@ -475,8 +506,6 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
                   showing={showing}
                   isSelected={selectedId === showing.id}
                   onSelect={() => setSelectedId(prev => prev === showing.id ? null : showing.id)}
-                  actorRole={actorRole}
-                  subcityAdmins={subcityAdmins}
                 />
               ))}
             </div>

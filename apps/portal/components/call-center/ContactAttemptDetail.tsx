@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { convertContactAttemptToLead, type ContactAttemptDetail as Detail } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
+import { listingMediaUrl } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -58,9 +59,9 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
             <CardContent className="space-y-3">
               {l.media.length > 0 && (
                 <div className="grid grid-cols-3 gap-2">
-                  {l.media.slice(0, 6).map((src, i) => (
+                  {l.media.slice(0, 6).map((m, i) => (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img key={i} src={src} alt="" className="aspect-square w-full rounded-lg object-cover" />
+                    <img key={i} src={listingMediaUrl(m)} alt="" className="aspect-square w-full rounded-lg object-cover" />
                   ))}
                 </div>
               )}

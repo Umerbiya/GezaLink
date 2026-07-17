@@ -21,7 +21,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink, RefreshCcw } from 'lucide-react';
+import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink, RefreshCcw, Phone } from 'lucide-react';
 
 // Non-closing showing outcomes that keep the lead alive for re-engagement (§7.5).
 const REENGAGE_OUTCOMES = ['not_interested', 'needs_follow_up', 'tenant_did_not_attend', 'owner_cancelled'];
@@ -114,6 +114,25 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {/* Who to call — the broker for broker-sourced listings, else the owner directly. */}
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">
+              {lead.listing.broker ? `${lead.listing.broker.tier} broker` : 'Property owner'}
+            </p>
+            <p className="truncate text-sm font-medium text-foreground">
+              {lead.listing.broker ? lead.listing.broker.full_name : lead.listing.owner.full_name}
+            </p>
+          </div>
+          <a
+            href={`tel:${lead.listing.broker ? lead.listing.broker.phone_number : lead.listing.owner.phone_number}`}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/80"
+          >
+            <Phone className="h-3.5 w-3.5" />
+            {lead.listing.broker ? lead.listing.broker.phone_number : lead.listing.owner.phone_number}
+          </a>
+        </div>
+
         {/* Re-engagement — schedule another property on the same lead (§7.5) */}
         {reengageable && (
           <div className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">

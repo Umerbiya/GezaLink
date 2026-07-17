@@ -15,8 +15,11 @@ import { getMyProfile } from './profile';
  * converts an attempt to a Lead, then qualifies it (Stage 4, P9(2)).
  *
  * Anti-leakage (§4.8): the operator never sees the owner/broker's raw phone; the
- * tenant's identity is shown as a short hash until conversion. Media exposes only
- * watermarked_url, never storage_url.
+ * tenant's identity is shown as a short hash until conversion. Media returns both
+ * storage_url and watermarked_url — the portal resolves via listingMediaUrl()
+ * (falls back to storage_url until the watermark background job completes), same
+ * as every other internal listing view. This is a staff-only screen, not the
+ * tenant-facing app, so the raw (pre-watermark) image is not a leakage concern.
  *
  * Scoping note: `call_center_agent` has no per-agent city-assignment model yet, so
  * the queue is currently global (super_admin + call_center_agent). Per-city
@@ -61,7 +64,10 @@ export interface ContactAttemptRow {
   expires_at: Date;
   is_high_value: boolean;
   tenant_tag: string;
-  listing: { id: string; title: string; price: string; sub_city: string; city: string; thumbnail: string | null };
+  listing: {
+    id: string; title: string; price: string; sub_city: string; city: string;
+    thumbnail: { storage_url: string; watermarked_url: string | null } | null;
+  };
 }
 
 export async function getPendingContactAttempts(filters?: {
@@ -98,7 +104,7 @@ export async function getPendingContactAttempts(filters?: {
         select: {
           id: true, title: true, price: true, is_high_value: true,
           sub_city: { select: { name: true, city: { select: { name: true } } } },
-          media: { where: { is_primary: true }, select: { watermarked_url: true }, take: 1 },
+          media: { where: { is_primary: true }, select: { storage_url: true, watermarked_url: true }, take: 1 },
         },
       },
     },
@@ -116,7 +122,7 @@ export async function getPendingContactAttempts(filters?: {
       price: a.listing.price.toString(),
       sub_city: a.listing.sub_city.name,
       city: a.listing.sub_city.city.name,
-      thumbnail: a.listing.media[0]?.watermarked_url ?? null,
+      thumbnail: a.listing.media[0] ?? null,
     },
   }));
 
@@ -165,7 +171,7 @@ export interface ContactAttemptDetail {
     property_type: string; purpose: string; listing_source: string; is_high_value: boolean;
     sub_city: string; city: string;
     broker: string | null;
-    media: string[];
+    media: Array<{ storage_url: string; watermarked_url: string | null }>;
   };
 }
 
@@ -185,7 +191,7 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
           sub_city: { select: { name: true, city: { select: { id: true, name: true } } } },
           // §4.8 — expose the assigned broker NAME only, never a phone number.
           local_broker: { select: { profile: { select: { full_name: true } } } },
-          media: { orderBy: { sort_order: 'asc' }, select: { watermarked_url: true } },
+          media: { orderBy: { sort_order: 'asc' }, select: { storage_url: true, watermarked_url: true } },
         },
       },
     },
@@ -217,7 +223,7 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
       sub_city: a.listing.sub_city.name,
       city: a.listing.sub_city.city.name,
       broker: a.listing.local_broker?.profile.full_name ?? null,
-      media: a.listing.media.map((m) => m.watermarked_url).filter((u): u is string => !!u),
+      media: a.listing.media,
     },
   });
 }
@@ -262,7 +268,13 @@ export interface LeadForQualification {
   occupant_count: number | null;
   budget_confirmed: boolean;
   qualification_notes: string | null;
-  listing: { id: string; title: string; price: string; sub_city: string; city: string; is_high_value: boolean };
+  listing: {
+    id: string; title: string; price: string; sub_city: string; city: string; is_high_value: boolean;
+    // Stage 5 — who the operator calls to confirm availability. `broker` is set for
+    // every broker-sourced listing; `owner` is the fallback for owner_self_listed.
+    owner: { full_name: string; phone_number: string };
+    broker: { full_name: string; phone_number: string; tier: string } | null;
+  };
   // Latest showing outcome for the CURRENT listing (Stage 7.5 re-engagement).
   // null when the current listing hasn't been shown yet (e.g. after a re-point).
   showing_status: string | null;
@@ -282,6 +294,8 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
         select: {
           id: true, title: true, price: true, is_high_value: true,
           sub_city: { select: { name: true, city: { select: { name: true } } } },
+          owner: { select: { full_name: true, phone_number: true } },
+          local_broker: { select: { tier: true, profile: { select: { full_name: true, phone_number: true } } } },
         },
       },
     },
@@ -311,6 +325,10 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
       sub_city: lead.listing.sub_city.name,
       city: lead.listing.sub_city.city.name,
       is_high_value: lead.listing.is_high_value,
+      owner: lead.listing.owner,
+      broker: lead.listing.local_broker
+        ? { full_name: lead.listing.local_broker.profile.full_name, phone_number: lead.listing.local_broker.profile.phone_number, tier: lead.listing.local_broker.tier }
+        : null,
     },
     showing_status: lastShowing?.status ?? null,
     showing_outcome: lastShowing?.outcome ?? null,

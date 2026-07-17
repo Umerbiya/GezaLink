@@ -1,6 +1,6 @@
+import { redirect } from 'next/navigation';
 import { getShowings, getMyProfile, getSubcityAdminsForCity } from '@Gezalink/api';
 import { ShowingsManager } from '@/components/showings/ShowingsManager';
-import type { PortalRole } from '@Gezalink/api';
 
 export const metadata = { title: 'Showing Requests | Gezalink Portal' };
 
@@ -12,28 +12,29 @@ interface PageProps {
 }
 
 export default async function ShowingsPage({ searchParams }: PageProps) {
-  const resolved = await searchParams as any;
+  const resolved = await searchParams;
 
-  const [{ data: showings, error }, { data: actor }, { data: subcityAdmins }] = await Promise.all([
+  const { data: actor } = await getMyProfile();
+  if (!actor) redirect('/auth/login');
+  if (!['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'].includes(actor.role)) {
+    redirect('/dashboard');
+  }
+
+  const [{ data: showings, error }, { data: subcityAdmins }] = await Promise.all([
     getShowings({ status: resolved.status, subcityAdminId: resolved.admin }),
-    getMyProfile(),
     getSubcityAdminsForCity(),
   ]);
 
   if (error || !showings) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <p className="text-muted-foreground">Failed to load showings: {error as any}</p>
-      </div>
-    );
+    return <div className="p-6 text-destructive">Failed to load showings: {error?.message}</div>;
   }
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+    <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <ShowingsManager
-        showings={showings as any}
-        actorRole={actor?.role as PortalRole}
-        subcityAdmins={(subcityAdmins ?? []) as any}
+        showings={showings}
+        actorRole={actor.role}
+        subcityAdmins={subcityAdmins ?? []}
         selectedAdminId={resolved.admin ?? null}
       />
     </div>

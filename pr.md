@@ -559,24 +559,87 @@ Completed
 
 ---
 
-## 7.5 Re-engagement — Schedule Another Property
+## 7.5 Call Center Adjustments — Reschedule & Property Swap
 
-A non-closing outcome (Not Interested / Needs Follow-up / No-show / Owner
-Cancelled) never kills the lead — the tenant is still looking, just not for this
-property:
+A tenant does not only speak to the field rep — they can call the Call Center
+at any point after a showing exists (Stage 6) to ask for a different time, or
+to say they don't want to see this property at all. Two independent,
+**Call-Center-only** actions cover this:
 
 ```text
-Non-closing outcome
+Showing exists (Stage 6)
         │
         ▼
-Lead returns to the Call Center (kept alive)
+Tenant calls the Call Center
+        │
+   ┌────┴────┐
+   ▼         ▼
+Reschedule   Swap Property
+(same rep,   (different listing,
+ new slot)    re-verify + re-schedule)
+```
+
+**The gate — "not yet verified."** Both actions are available from the moment
+a showing is Scheduled, through Arrival/Start (7.1) and up to Tenant Attendance
+(7.2) — but close the instant the Showing Code is verified. A verified visit is
+proof the tenant physically attended, so at that point it's a fact of record,
+not a plan, and can no longer be moved or swapped. (`Completed`, `Cancelled`,
+and `Did Not Attend` are already terminal and are unaffected by this section.)
+
+---
+
+### 7.5.1 Reschedule Showing
+
+The tenant wants the same property, just a different time.
+
+```text
+Operator opens the showing
         │
         ▼
-Operator opens the lead → "Schedule Another Property"
+Picks a new slot on the SAME assigned rep's calendar
+        │
+        ▼
+Old slot freed  🔴 → 🟢
+New slot booked 🟢 → 🔴
+        │
+        ▼
+Rep notified (push · SMS · in-app)
+Tenant notified (SMS, new appointment details)
+```
+
+* The assigned representative does **not** change — only the date/time.
+* The new slot must be 🟢 Available on that same rep's calendar (Stage 6 rules
+  apply unchanged: only `available` slots are schedulable).
+* An immutable audit entry records the old slot, the new slot, the actor, and
+  the timestamp.
+* Refused once the showing is past the gate above (verified or terminal).
+
+---
+
+### 7.5.2 Swap Property
+
+The tenant does not want to see this property — whether they say so on the
+phone before ever visiting, or after a showing that didn't work out. Either
+way, the **lead is never discarded**; it is re-pointed to a different listing.
+
+```text
+Tenant says "not interested" (by phone, any time before the gate) OR
+Showing outcome is Not Interested / Needs Follow-up /
+                   Tenant Did Not Attend / Owner Cancelled
+        │
+        ▼
+Lead stays alive, (returns to) the Call Center queue
+        │
+        ▼
+Operator opens the lead → "Swap Property"
         │
         ▼
 Picks a similar listing  →  the SAME lead is re-pointed to it
         │                     (lead.listing_id = new property, status = Qualified)
+        ▼
+If a showing is still live on the old listing, it is cancelled and its
+calendar slot freed automatically as part of the swap
+        │
         ▼
 Stage 5 — re-confirm the NEW property's availability
         │
@@ -585,30 +648,38 @@ Stage 6 — schedule a fresh showing on the new property
 ```
 
 The operator re-points the tenant's existing lead onto another property (chosen
-from the similar-listing recommendations) instead of re-qualifying from scratch.
-Because it is a **different** property, availability is re-verified (Stage 5)
-before a new showing is scheduled — the system never books a showing on a
-property nobody re-checked. The original showing history is preserved; the lead
-simply carries forward to the new property.
+from the similar-listing recommendations, §4.7) instead of re-qualifying from
+scratch. Because it is a **different** property, availability is always
+re-verified (Stage 5) before a new showing is scheduled — the system never
+books a showing on a property nobody re-checked. The original showing history
+is preserved; the lead simply carries forward to the new property.
 
-**Guards.** Re-pointing is refused while a showing is still live for the lead, or
-once the lead is already in negotiation / closed. The target must be an active,
-managed (high-value) listing.
+**Guards.** Swapping is refused when:
+
+* The current showing (if any) is already past the gate above — **verified**,
+  i.e. the tenant already physically attended. That visit is a closed fact;
+  the *next* property gets its own fresh Stage 5→6 cycle, not a redo of this one.
+* The lead is already in **negotiation** or **closed** (`negotiating` /
+  `offer_submitted` / `counter_offer` / `agreement_reached` / `converted`).
+* The target must be an **active, managed (high-value)** listing.
 
 ---
 
 ## Security & integrity summary
 
-* **Ownership** — only the assigned representative can start / verify / complete.
+* **Ownership** — only the assigned representative can start / verify / complete
+  a showing; only the Call Center can reschedule or swap-property (§7.5).
 * **Forward-only state machine** — Scheduled → In Progress → Verified → Completed;
   no step can be skipped (a code can't be verified before Start).
 * **Idempotent** Start and Verify — repeat taps never rewrite recorded facts.
 * **Immutable audit trail** — one entry per transition
-  (`showing_started` / `showing_verified` / `showing_completed`).
+  (`showing_started` / `showing_verified` / `showing_completed` /
+  `showing_rescheduled` / `lead_property_swapped`).
 * **Location evidence** — GPS captured on Start; out-of-range/missing is flagged,
   not silently trusted.
 * **Attendance proof** — the verified Showing Code is the anti-fraud anchor; a
-  no-show is only valid while that proof is absent.
+  no-show is only valid while that proof is absent, and it's the same anchor
+  that locks a showing against reschedule/swap once crossed (§7.5).
 
 ---
 

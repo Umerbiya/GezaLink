@@ -13,12 +13,39 @@ function _generateShowingCode(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
 }
 
-export async function getShowings(filters?: { status?: string; subcityAdminId?: string }) {
+const SHOWING_LIST_INCLUDE = {
+  listing: { select: { title: true, price: true, sub_city: { select: { name: true } } } },
+  client: { select: { full_name: true, phone_number: true } },
+  assigned_subcity_admin: { select: { profile: { select: { full_name: true } } } },
+} satisfies Prisma.ShowingRequestInclude;
+
+type SerializedListing<T extends { price: Prisma.Decimal }> = Omit<T, 'price'> & { price: string };
+
+export type ShowingListItem = Omit<
+  Prisma.ShowingRequestGetPayload<{ include: typeof SHOWING_LIST_INCLUDE }>,
+  'listing'
+> & {
+  listing: SerializedListing<Prisma.ShowingRequestGetPayload<{ include: typeof SHOWING_LIST_INCLUDE }>['listing']>;
+};
+
+/** Roles permitted to view the showings oversight screen (pr.web-portal §4.5–§4.9). */
+const SHOWINGS_ROLES = ['subcity_admin', 'city_admin', 'super_admin', 'call_center_agent'] as const;
+
+/** Cities a call_center_agent is assigned to (mirrors contact-attempts.ts). Empty = sees nothing. */
+async function callCenterCityIds(profileId: string): Promise<string[]> {
+  const rows = await prisma.callCenterAssignment.findMany({ where: { profile_id: profileId }, select: { city_id: true } });
+  return rows.map((r) => r.city_id);
+}
+
+export async function getShowings(filters?: { status?: string; subcityAdminId?: string }): Promise<{ data: ShowingListItem[] | null; error: ReturnType<typeof appError> | null }> {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!SHOWINGS_ROLES.includes(actor.role as (typeof SHOWINGS_ROLES)[number])) {
+      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    }
 
-    let where: any = {};
+    const where: Prisma.ShowingRequestWhereInput = {};
 
     if (actor.role === 'subcity_admin') {
       // SubCity admins only see showings assigned to them OR in their subcity
@@ -31,7 +58,7 @@ export async function getShowings(filters?: { status?: string; subcityAdminId?: 
       }
     } else if (actor.role === 'city_admin') {
       // City admins see all showings in their city
-      const actorProfile = await (prisma as any).cityAdminProfile.findUnique({
+      const actorProfile = await prisma.cityAdminProfile.findUnique({
         where: { id: actor.id },
         select: { assigned_city_id: true },
       });
@@ -43,71 +70,101 @@ export async function getShowings(filters?: { status?: string; subcityAdminId?: 
       if (filters?.subcityAdminId) {
         where.assigned_subcity_admin_id = filters.subcityAdminId;
       }
+    } else if (actor.role === 'call_center_agent') {
+      // Same per-agent city scoping as the ContactAttempt queue (§9) — an agent
+      // with no assignments sees nothing rather than everything.
+      const cityIds = await callCenterCityIds(actor.id);
+      where.city_id = { in: cityIds };
     } else if (actor.role === 'super_admin') {
       // Super admins see everything, optional subcityAdminId filter
       if (filters?.subcityAdminId) {
         where.assigned_subcity_admin_id = filters.subcityAdminId;
       }
-    } else {
-      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
     if (filters?.status && filters.status !== '__all__') {
-      where.status = filters.status;
+      where.status = filters.status as Prisma.ShowingRequestWhereInput['status'];
     }
 
     const showings = await prisma.showingRequest.findMany({
       where,
-      include: {
-        listing: { select: { title: true, price: true, sub_city: { select: { name: true } } } },
-        client: { select: { full_name: true, phone_number: true } },
-        assigned_subcity_admin: { select: { profile: { select: { full_name: true } } } },
-      },
-      orderBy: { created_at: 'desc' }
+      include: SHOWING_LIST_INCLUDE,
+      orderBy: { created_at: 'desc' },
     });
 
-    const serialized = showings.map((s) => ({
+    const serialized: ShowingListItem[] = showings.map((s) => ({
       ...s,
       listing: {
         ...s.listing,
         price: s.listing.price.toString(),
-      }
+      },
     }));
 
     return { data: serialized, error: null };
-  } catch (e: any) {
+  } catch (e) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }
 
+const SHOWING_DETAIL_INCLUDE = {
+  listing: {
+    select: {
+      title: true, price: true,
+      sub_city: { select: { name: true, city: { select: { name: true } } } },
+      owner: { select: { full_name: true, phone_number: true } },
+    },
+  },
+  client: { select: { full_name: true, phone_number: true } },
+  assigned_subcity_admin: { select: { profile: { select: { full_name: true } } } },
+} satisfies Prisma.ShowingRequestInclude;
 
-export async function getShowingDetail(showingId: string) {
+export type ShowingDetailItem = Omit<
+  Prisma.ShowingRequestGetPayload<{ include: typeof SHOWING_DETAIL_INCLUDE }>,
+  'listing'
+> & {
+  listing: SerializedListing<Prisma.ShowingRequestGetPayload<{ include: typeof SHOWING_DETAIL_INCLUDE }>['listing']>;
+};
+
+export async function getShowingDetail(showingId: string): Promise<{ data: ShowingDetailItem | null; error: ReturnType<typeof appError> | null }> {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!SHOWINGS_ROLES.includes(actor.role as (typeof SHOWINGS_ROLES)[number])) {
+      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    }
 
     const showing = await prisma.showingRequest.findUnique({
       where: { id: showingId },
-      include: {
-        listing: { select: { title: true, price: true, sub_city: { select: { name: true, city: { select: { name: true } } } }, owner: { select: { full_name: true, phone_number: true } } } },
-        client: { select: { full_name: true, phone_number: true } },
-        assigned_subcity_admin: { select: { profile: { select: { full_name: true } } } },
-      }
+      include: SHOWING_DETAIL_INCLUDE,
     });
 
     if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found.') };
 
-    const serialized = {
+    // Scope checks — mirror getShowings so a role can't view a showing outside
+    // its territory just by guessing an id.
+    if (actor.role === 'subcity_admin') {
+      const adminProfile = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
+      const inScope = showing.assigned_subcity_admin_id === actor.id || showing.sub_city_id === adminProfile?.assigned_sub_city_id;
+      if (!inScope) return { data: null, error: appError('NOT_FOUND', 'Showing not found.') };
+    } else if (actor.role === 'city_admin') {
+      const actorProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
+      if (showing.city_id !== actorProfile?.assigned_city_id) return { data: null, error: appError('NOT_FOUND', 'Showing not found.') };
+    } else if (actor.role === 'call_center_agent') {
+      const cityIds = await callCenterCityIds(actor.id);
+      if (!showing.city_id || !cityIds.includes(showing.city_id)) return { data: null, error: appError('NOT_FOUND', 'Showing not found.') };
+    }
+
+    const serialized: ShowingDetailItem = {
       ...showing,
       listing: {
         ...showing.listing,
         price: showing.listing.price.toString(),
-      }
+      },
     };
 
     return { data: serialized, error: null };
-  } catch (e: any) {
+  } catch (e) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -594,15 +651,24 @@ export async function assignShowingToAdmin(showingId: string, subcityAdminId: st
 // ---------------------------------------------------------------------------
 // Get subcity admins for city admin's city (for assignment dropdown)
 // ---------------------------------------------------------------------------
-export async function getSubcityAdminsForCity() {
+const SUBCITY_ADMIN_OPTION_SELECT = {
+  id: true,
+  is_active: true,
+  assigned_sub_city: { select: { id: true, name: true, city: { select: { name: true } } } },
+  profile: { select: { id: true, full_name: true, phone_number: true } },
+} satisfies Prisma.SubCityAdminProfileSelect;
+
+export type SubcityAdminOption = Prisma.SubCityAdminProfileGetPayload<{ select: typeof SUBCITY_ADMIN_OPTION_SELECT }>;
+
+export async function getSubcityAdminsForCity(): Promise<{ data: SubcityAdminOption[] | null; error: ReturnType<typeof appError> | null }> {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
 
-    let where: any = { is_active: true };
+    const where: Prisma.SubCityAdminProfileWhereInput = { is_active: true };
 
     if (actor.role === 'city_admin') {
-      const actorProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+      const actorProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
       if (!actorProfile) return { data: [], error: null };
       where.assigned_sub_city = { city_id: actorProfile.assigned_city_id };
     } else if (actor.role !== 'super_admin') {
@@ -611,17 +677,12 @@ export async function getSubcityAdminsForCity() {
 
     const admins = await prisma.subCityAdminProfile.findMany({
       where,
-      select: {
-        id: true,
-        is_active: true,
-        assigned_sub_city: { select: { id: true, name: true, city: { select: { name: true } } } },
-        profile: { select: { id: true, full_name: true, phone_number: true } },
-      },
+      select: SUBCITY_ADMIN_OPTION_SELECT,
       orderBy: { assigned_sub_city: { name: 'asc' } },
     });
 
     return { data: admins, error: null };
-  } catch (e: any) {
+  } catch (e) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
