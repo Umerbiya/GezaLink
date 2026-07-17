@@ -10,7 +10,7 @@ import { Prisma } from '@Gezalink/database';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
 import { notifyInApp } from './notifications';
-import type { ConstructionStatusValue, FurnishingStatusValue } from './types';
+import type { ConstructionStatusValue } from './types';
 
 // Fallback per-subcity Featured cap used only when the SystemConfiguration
 // singleton row is missing (unseeded env). Mirrors the schema default.
@@ -58,7 +58,6 @@ export interface CreateListingInput {
   floor_count?: number;
   is_furnished?: boolean;
   construction_status?: ConstructionStatusValue;
-  furnishing_status?: FurnishingStatusValue;
   is_negotiable?: boolean;
   has_parking?: boolean;
   has_generator?: boolean;
@@ -246,6 +245,76 @@ export async function getListing(listingId: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Get Single Listing — full detail page (richer than getListing: media,
+// interaction counts, latest boost window, audit trail).
+// ---------------------------------------------------------------------------
+
+export async function getListingDetail(listingId: string) {
+  const actor = await ensureListingActor().catch(() => null);
+  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+  try {
+    const [listing, auditLogs] = await Promise.all([
+      prisma.listing.findUnique({
+        where: { id: listingId },
+        include: {
+          sub_city: { include: { city: true } },
+          property_metadata: true,
+          owner: { select: { id: true, full_name: true, phone_number: true } },
+          sourcing_admin: { include: { profile: { select: { full_name: true } } } },
+          local_broker: { include: { profile: { select: { full_name: true, phone_number: true } } } },
+          media: { orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }] },
+          boost_records: { orderBy: { created_at: 'desc' }, take: 1 },
+          _count: {
+            select: {
+              leads: true,
+              contact_attempts: true,
+              showing_requests: true,
+              lease_contracts: true,
+              user_favorites: true,
+            },
+          },
+        },
+      }),
+      prisma.auditLog.findMany({
+        where: { entity_type: 'listing', entity_id: listingId },
+        orderBy: { created_at: 'desc' },
+        take: 20,
+      }),
+    ]);
+
+    if (!listing) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
+
+    const transaction = await prisma.listingTransaction.findUnique({
+      where: { listing_id: listingId },
+      select: { id: true, closing_price: true, closed_at: true },
+    });
+
+    return {
+      data: {
+        ...listing,
+        price: listing.price.toString(),
+        lat: listing.lat?.toString() ?? null,
+        lng: listing.lng?.toString() ?? null,
+        property_metadata: listing.property_metadata
+          ? { ...listing.property_metadata, area_sqm: listing.property_metadata.area_sqm?.toString() ?? null }
+          : null,
+        boost_records: listing.boost_records.map((b) => ({
+          ...b,
+          amount: b.amount?.toString() ?? null,
+        })),
+        transaction: transaction ? { ...transaction, closing_price: transaction.closing_price.toString() } : null,
+        auditLogs,
+      },
+      error: null,
+    };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Create (Draft)
 // ---------------------------------------------------------------------------
 
@@ -282,7 +351,6 @@ export async function createListing(input: CreateListingInput) {
           // show_map is intentionally omitted — it stays at its DB default (false)
           // and can only be flipped later by an admin via setListingMapVisibility.
           ...(input.construction_status && { construction_status: input.construction_status as any }),
-          ...(input.furnishing_status && { furnishing_status: input.furnishing_status as any }),
           is_negotiable: input.is_negotiable ?? false,
           ...(sourcingAdminId && { sourcing_admin_id: sourcingAdminId }),
           ...(localBrokerId && { local_broker_id: localBrokerId }),
@@ -365,7 +433,6 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           ...(input.property_type && { property_type: input.property_type as any }),
           ...(input.purpose && { purpose: input.purpose as any }),
           ...(input.construction_status !== undefined && { construction_status: input.construction_status as any }),
-          ...(input.furnishing_status !== undefined && { furnishing_status: input.furnishing_status as any }),
           ...(input.is_negotiable !== undefined && { is_negotiable: input.is_negotiable }),
           ...(input.sub_city_id && { sub_city_id: input.sub_city_id }),
           // Broker reassignment (admins only — a local_broker owns their own listings).
@@ -772,6 +839,50 @@ export async function boostListing(listingId: string) {
   }
 }
 
+export async function unboostListing(listingId: string) {
+  try {
+    const actor = await ensureListingActor();
+    if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
+      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const existing = await tx.listing.findUnique({
+        where: { id: listingId },
+        select: { id: true, is_boosted: true },
+      });
+      if (!existing || !existing.is_boosted) throw new Error('NOT_BOOSTED');
+
+      await tx.listing.update({
+        where: { id: listingId },
+        data: { is_boosted: false },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: 'status_change',
+          entity_type: 'listing',
+          entity_id: listingId,
+          actor_id: actor.id,
+          old_value: { is_boosted: true } as Prisma.InputJsonValue,
+          new_value: { is_boosted: false } as Prisma.InputJsonValue,
+          note: 'boost_deactivated',
+        },
+      });
+    });
+
+    revalidatePath('/dashboard/listings');
+    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings, PUBLIC_CACHE_TAGS.featured]);
+    return { data: { id: listingId }, error: null };
+  } catch (e: any) {
+    if (e?.message === 'NOT_BOOSTED') {
+      return { data: null, error: appError('CONFLICT', 'Listing is not currently boosted.') };
+    }
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
 export async function closeListing(listingId: string) {
   try {
     const actor = await ensureListingActor();
@@ -811,13 +922,15 @@ export async function closeListing(listingId: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Delete (soft) — the "D" in CRUD.
+// Delete — conditional hard/soft delete.
 // ---------------------------------------------------------------------------
 //
-// Listings are never hard-deleted: transactions, leads, showings and audit rows
-// reference them, and `listListings` already scopes on `deleted_at: null`. We
-// stamp `deleted_at` so the row leaves every listing view while its history and
-// foreign-key relationships stay intact.
+// A listing nobody has ever engaged with (no leads, contact attempts, offers,
+// showings, transaction, lease, or ownership-verification submission) carries
+// no history worth preserving, so it is hard-deleted outright. The moment any
+// of that exists, we fall back to a soft delete (stamp `deleted_at`) so the
+// row leaves every listing view while its history and FK relationships
+// (several of which are RESTRICT anyway) stay intact.
 export async function deleteListing(listingId: string) {
   try {
     const actor = await ensureListingActor();
@@ -844,30 +957,62 @@ export async function deleteListing(listingId: string) {
       };
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.listing.update({
-        where: { id: listingId },
-        data: { deleted_at: new Date(), is_public: false },
-      });
+    const [leadCount, contactAttemptCount, offerLogCount, showingCount, transactionCount, leaseCount, ownershipDocCount] =
+      await Promise.all([
+        prisma.lead.count({ where: { listing_id: listingId } }),
+        prisma.contactAttempt.count({ where: { listing_id: listingId } }),
+        prisma.offerLog.count({ where: { listing_id: listingId } }),
+        prisma.showingRequest.count({ where: { listing_id: listingId } }),
+        prisma.listingTransaction.count({ where: { listing_id: listingId } }),
+        prisma.leaseContract.count({ where: { listing_id: listingId } }),
+        prisma.ownershipVerification.count({ where: { listing_id: listingId } }),
+      ]);
+    const hasInteractions =
+      leadCount + contactAttemptCount + offerLogCount + showingCount + transactionCount + leaseCount + ownershipDocCount > 0;
 
-      await tx.auditLog.create({
-        data: {
-          action: 'listing_edit',
-          entity_type: 'listing',
-          entity_id: listingId,
-          actor_id: actor.id,
-          old_value: { status: existing.status } as Prisma.InputJsonValue,
-          new_value: { deleted_at: new Date().toISOString() } as Prisma.InputJsonValue,
-          note: 'Listing soft-deleted',
-        },
+    if (hasInteractions) {
+      await prisma.$transaction(async (tx) => {
+        await tx.listing.update({
+          where: { id: listingId },
+          data: { deleted_at: new Date(), is_public: false },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            action: 'listing_edit',
+            entity_type: 'listing',
+            entity_id: listingId,
+            actor_id: actor.id,
+            old_value: { status: existing.status } as Prisma.InputJsonValue,
+            new_value: { deleted_at: new Date().toISOString() } as Prisma.InputJsonValue,
+            note: 'Listing soft-deleted (has interaction history)',
+          },
+        });
       });
-    });
+    } else {
+      // Hard delete — property_metadata/listing_media/boost_records/user_favorites/
+      // legal_documents all cascade; the counted tables above are RESTRICT and are
+      // already confirmed empty.
+      await prisma.$transaction(async (tx) => {
+        await tx.auditLog.create({
+          data: {
+            action: 'listing_edit',
+            entity_type: 'listing',
+            entity_id: listingId,
+            actor_id: actor.id,
+            old_value: { status: existing.status, title: null } as Prisma.InputJsonValue,
+            note: 'Listing hard-deleted (no interaction history)',
+          },
+        });
+        await tx.listing.delete({ where: { id: listingId } });
+      });
+    }
 
     revalidatePath('/dashboard/listings');
     if (existing.is_public) {
       await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — removed from public view
     }
-    return { data: { id: listingId }, error: null };
+    return { data: { id: listingId, hardDeleted: !hasInteractions }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

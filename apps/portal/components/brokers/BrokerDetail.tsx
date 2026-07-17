@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { updateBrokerTier, toggleBrokerStatus, toggleComplianceFlag, errorMessage } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 import {
   Dialog, DialogContent, DialogHeader,
   DialogTitle, DialogFooter, DialogDescription,
@@ -14,18 +15,79 @@ import {
   SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Loader2, Shield, MapPin, AlertTriangle, Star, CheckCircle2, TrendingUp, XCircle } from 'lucide-react';
+import {
+  Loader2, MapPin, AlertTriangle, Star, CheckCircle2, Snowflake,
+  ArrowLeft, ChevronRight, Phone, Mail, CalendarDays, Copy, Check, Clock,
+} from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { UserAvatar, StatusBadge, VerificationBadge, formatDate } from '@/components/users/user-meta';
+import { TierBadge, formatETB } from './broker-meta';
 
-const TIER_COLORS: Record<string, string> = {
-  standard: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
-  verified: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
-  premium: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  admin_override: 'Admin Action',
+  broker_tier_changed: 'Tier Changed',
+  status_change: 'Status Change',
 };
 
+const AUDIT_TONE: Record<string, string> = {
+  broker_tier_changed: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400',
+  admin_override: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+};
+
+function CopyButton({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard.writeText(value).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+      className="text-muted-foreground/60 hover:text-foreground transition-colors shrink-0"
+      title="Copy to clipboard"
+    >
+      {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Props
+// ---------------------------------------------------------------------------
+
 interface BrokerDetailProps {
-  broker: any;
+  broker: {
+    id: string;
+    tier: string;
+    performance_rating: string;
+    is_active: boolean;
+    compliance_flag: boolean;
+    created_at: Date;
+    profile: {
+      full_name: string;
+      phone_number: string;
+      email?: string | null;
+      identity_verification_status: string;
+      identity_verified_at: Date | null;
+    };
+    primary_sub_city: { name: string; city: { name: string } };
+    managed_by_subcity_admin: { id: string; profile: { full_name: string } };
+    _count: { listings: number };
+    dealHistory: Array<{ id: string; listing_title: string; closing_price: string; closed_at: Date }>;
+    auditLogs: Array<{ id: string; action: string; note: string | null; created_at: Date }>;
+  };
   actorRole: string;
 }
+
+// ---------------------------------------------------------------------------
+// Component
+// ---------------------------------------------------------------------------
 
 export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
   const [tierLoading, startTierTransition] = useTransition();
@@ -34,8 +96,8 @@ export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
 
   const [tierModal, setTierModal] = useState<string | null>(null);
   const [tierError, setTierError] = useState<string | null>(null);
-
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [freezeConfirmOpen, setFreezeConfirmOpen] = useState(false);
 
   const canEditTier = actorRole === 'super_admin' || actorRole === 'city_admin';
 
@@ -49,11 +111,15 @@ export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
     });
   };
 
-  const handleStatusToggle = (checked: boolean) => {
+  const handleStatusToggle = () => {
     setStatusError(null);
     startStatusTransition(async () => {
-      const res = await toggleBrokerStatus(broker.id, checked);
-      if (res.error) setStatusError(errorMessage(res.error));
+      const res = await toggleBrokerStatus(broker.id, !broker.is_active);
+      if (res.error) {
+        setStatusError(errorMessage(res.error));
+      } else {
+        setFreezeConfirmOpen(false);
+      }
     });
   };
 
@@ -64,178 +130,325 @@ export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center text-muted-foreground text-2xl font-bold shrink-0">
-            {broker.profile.full_name.charAt(0).toUpperCase()}
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-              {broker.profile.full_name}
-              {broker.compliance_flag && (
-                <Badge variant="outline" className="bg-red-500/10 text-red-400 border-red-500/20 ml-2">
-                  <AlertTriangle className="h-3 w-3 mr-1" /> Flagged
-                </Badge>
-              )}
-            </h1>
-            <p className="text-sm text-muted-foreground flex items-center gap-2 mt-1">
-              <MapPin className="h-4 w-4" />
-              {broker.primary_sub_city.name}, {broker.primary_sub_city.city.name}
-            </p>
-          </div>
-        </div>
-      </div>
+    <div className="space-y-6">
+      {/* Breadcrumb */}
+      <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Link href="/dashboard/brokers" className="hover:text-foreground transition-colors">
+          Brokers
+        </Link>
+        <ChevronRight className="h-3 w-3" />
+        <span className="text-foreground">{broker.profile.full_name}</span>
+      </nav>
 
-      {statusError && (
-        <div className="p-4 rounded-lg border border-red-500/20 bg-red-500/10 text-red-400 text-sm flex items-start gap-2">
-          <XCircle className="h-5 w-5 shrink-0" />
-          <p>{statusError}</p>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Main Info */}
-        <div className="md:col-span-2 space-y-6">
-          <Card className="bg-card border-border shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base text-foreground flex items-center gap-2">
-                <Shield className="h-4 w-4 text-indigo-400" /> Account Status
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">Current Tier</p>
-                  <div className="flex items-center gap-3">
-                    <Badge variant="outline" className={`capitalize ${TIER_COLORS[broker.tier]}`}>
-                      {broker.tier}
+      {/* Profile hero */}
+      <Card className="shadow-none">
+        <CardContent className="pt-6">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-4 min-w-0">
+              <Link href="/dashboard/brokers" className="mt-1 shrink-0">
+                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground -ml-2">
+                  <ArrowLeft className="h-5 w-5" />
+                </Button>
+              </Link>
+              <UserAvatar id={broker.id} name={broker.profile.full_name} size="lg" className="shadow-lg shrink-0" />
+              <div className="min-w-0 pt-0.5">
+                <h1 className="text-2xl font-bold tracking-tight text-foreground truncate">{broker.profile.full_name}</h1>
+                <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                  <TierBadge tier={broker.tier} />
+                  <StatusBadge active={broker.is_active} />
+                  {broker.compliance_flag && (
+                    <Badge variant="outline" className="font-medium bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400">
+                      <AlertTriangle className="h-3 w-3" /> Flagged
                     </Badge>
-                    {canEditTier && (
-                      <Button variant="ghost" size="sm" onClick={() => setTierModal(broker.tier)} className="text-xs text-indigo-400 hover:text-indigo-300">
-                        Change
-                      </Button>
-                    )}
-                  </div>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">Performance Rating</p>
-                  <div className="flex items-center gap-1.5">
-                    <Star className="h-4 w-4 text-amber-400 fill-amber-400" />
-                    <span className="text-lg font-medium text-foreground">{broker.performance_rating}</span>
-                    <span className="text-xs text-muted-foreground">/ 5.00</span>
-                  </div>
+                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5 shrink-0" />
+                    {broker.profile.phone_number}
+                    <CopyButton value={broker.profile.phone_number} />
+                  </span>
+                  {broker.profile.email && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Mail className="h-3.5 w-3.5 shrink-0" />
+                      {broker.profile.email}
+                      <CopyButton value={broker.profile.email} />
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 shrink-0" />
+                    {broker.primary_sub_city.city.name} &rarr; {broker.primary_sub_city.name}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                    Joined {formatDate(broker.created_at)}
+                  </span>
                 </div>
               </div>
+            </div>
 
-              <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 rounded-lg bg-background border border-border">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">Active Status</p>
-                    <p className="text-xs text-muted-foreground">Broker can log in and manage listings.</p>
-                  </div>
-                  <Switch checked={broker.is_active} onCheckedChange={handleStatusToggle} disabled={statusLoading} />
-                </div>
+            <div className="shrink-0 self-start">
+              {broker.is_active ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-amber-600 hover:text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 border-amber-500/20"
+                  onClick={() => setFreezeConfirmOpen(true)}
+                >
+                  <Snowflake className="h-3.5 w-3.5" />
+                  Freeze
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-emerald-600 hover:text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 border-emerald-500/20"
+                  disabled={statusLoading}
+                  onClick={handleStatusToggle}
+                >
+                  {statusLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                  Approve
+                </Button>
+              )}
+            </div>
+          </div>
+          {statusError && <p className="text-xs text-destructive mt-3">{statusError}</p>}
+        </CardContent>
+      </Card>
 
-                <div className="flex items-center justify-between p-4 rounded-lg bg-background border border-border">
-                  <div>
-                    <p className="text-sm font-medium text-red-400 flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4" /> Compliance Flag
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1">Blocks broker from creating new listings.</p>
-                  </div>
-                  <Switch checked={broker.compliance_flag} onCheckedChange={handleComplianceToggle} disabled={complianceLoading} />
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        {/* Left column — tier, verification, management */}
+        <div className="xl:col-span-1 space-y-6">
+          <Card className="shadow-none">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground">Tier & Performance</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between">
+                <TierBadge tier={broker.tier} />
+                {canEditTier && (
+                  <Button variant="ghost" size="sm" onClick={() => setTierModal(broker.tier)} className="text-xs">
+                    Change
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Star className="h-4 w-4 text-amber-500 fill-amber-500" />
+                <span className="text-lg font-medium text-foreground">{broker.performance_rating}</span>
+                <span className="text-xs text-muted-foreground">/ 5.00</span>
+              </div>
+
+              <Separator />
+
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-foreground flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5 text-red-500 dark:text-red-400" />
+                    Compliance flag
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Blocks new listing creation.</p>
                 </div>
+                <Switch checked={broker.compliance_flag} onCheckedChange={handleComplianceToggle} disabled={complianceLoading} />
               </div>
             </CardContent>
           </Card>
 
-          <Card className="bg-card border-border shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base text-foreground flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-indigo-400" /> Activity Summary
+          {/* Identity Verification Panel */}
+          <Card className="shadow-none">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                Identity Verification
+                <span className="text-xs text-muted-foreground font-normal">(read-only)</span>
               </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <VerificationBadge status={broker.profile.identity_verification_status} className="py-1.5" />
+              {broker.profile.identity_verified_at && (
+                <p className="text-xs text-muted-foreground">
+                  Verified {formatDate(broker.profile.identity_verified_at)}
+                </p>
+              )}
+              <div className="flex justify-end pt-1">
+                <Link href={`/dashboard/users/${broker.id}/verify`}>
+                  <Button variant="outline" size="sm">
+                    Manage Verification
+                  </Button>
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="shadow-none">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground">Managed By</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center gap-2.5">
+                <UserAvatar
+                  id={broker.managed_by_subcity_admin.id}
+                  name={broker.managed_by_subcity_admin.profile.full_name}
+                  size="sm"
+                />
+                <span className="text-sm text-foreground">{broker.managed_by_subcity_admin.profile.full_name}</span>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right column — activity, deals, audit trail */}
+        <div className="xl:col-span-2 space-y-6">
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle className="text-base font-medium text-foreground">Activity Summary</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 rounded-lg bg-background border border-border">
-                  <p className="text-xs text-muted-foreground mb-1">Managed Listings</p>
+                <div className="rounded-lg border border-border bg-muted/30 p-4">
+                  <p className="text-xs text-muted-foreground mb-1">Managed listings</p>
                   <p className="text-2xl font-bold text-foreground">{broker._count.listings}</p>
                 </div>
-                <div className="p-4 rounded-lg bg-background border border-border">
-                  <p className="text-xs text-muted-foreground mb-1">Closed Deals</p>
+                <div className="rounded-lg border border-border bg-muted/30 p-4">
+                  <p className="text-xs text-muted-foreground mb-1">Closed deals</p>
                   <p className="text-2xl font-bold text-foreground">{broker.dealHistory.length}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
-        </div>
 
-        {/* Sidebar Info */}
-        <div className="space-y-6">
-          <Card className="bg-card border-border shadow-none">
+          <Card className="shadow-none">
             <CardHeader>
-              <CardTitle className="text-sm text-foreground">Contact & Management</CardTitle>
+              <CardTitle className="text-base font-medium text-foreground">Recent Deals</CardTitle>
+              <CardDescription>Last 10 transactions closed by this broker.</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4 text-sm">
-              <div>
-                <p className="text-xs text-muted-foreground mb-1">Phone Number</p>
-                <p className="font-mono text-foreground">{broker.profile.phone_number}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground mb-1">Registered On</p>
-                <p className="text-foreground">{new Date(broker.created_at).toLocaleDateString()}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground mb-1">Managed By (SubCity Admin)</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <div className="h-6 w-6 rounded-full bg-muted flex items-center justify-center text-xs text-muted-foreground">
-                    {broker.managed_by_subcity_admin.profile.full_name.charAt(0)}
-                  </div>
-                  <span className="text-foreground">{broker.managed_by_subcity_admin.profile.full_name}</span>
+            <CardContent>
+              {broker.dealHistory.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground text-sm">
+                  No closed deals yet.
                 </div>
-              </div>
+              ) : (
+                <div>
+                  {broker.dealHistory.map((deal) => (
+                    <div
+                      key={deal.id}
+                      className="flex items-center justify-between gap-4 py-2.5 border-b border-border last:border-0"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-foreground truncate">{deal.listing_title}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{formatDate(deal.closed_at)}</p>
+                      </div>
+                      <p className="text-sm font-semibold text-foreground shrink-0">{formatETB(deal.closing_price)}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Audit Trail */}
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle className="text-base font-medium text-foreground">Audit Trail</CardTitle>
+              <CardDescription>Last 20 actions on this broker.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {broker.auditLogs.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground text-sm">
+                  No audit activity recorded yet.
+                </div>
+              ) : (
+                <div className="relative">
+                  <div className="absolute left-3.5 top-0 bottom-0 w-px bg-border" />
+                  <div className="space-y-5">
+                    {broker.auditLogs.map((log) => (
+                      <div key={log.id} className="flex gap-4 relative">
+                        <div
+                          className={`h-7 w-7 rounded-full ring-1 ring-border flex items-center justify-center shrink-0 z-10 ${
+                            AUDIT_TONE[log.action] ?? 'bg-muted text-muted-foreground'
+                          }`}
+                        >
+                          <Clock className="h-3 w-3" />
+                        </div>
+                        <div className="flex-1 pb-1">
+                          <span className="text-sm font-medium text-foreground">
+                            {AUDIT_ACTION_LABELS[log.action] ?? log.action}
+                          </span>
+                          {log.note && (
+                            <p className="text-xs text-muted-foreground mt-0.5">{log.note}</p>
+                          )}
+                          <p className="text-xs text-muted-foreground/70 mt-1">{formatDate(log.created_at)}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
       </div>
 
-      {/* Tier Modal */}
-      <Dialog open={!!tierModal} onOpenChange={() => setTierModal(null)}>
-        <DialogContent className="bg-background border-border text-foreground">
+      {/* Freeze confirm dialog */}
+      <Dialog open={freezeConfirmOpen} onOpenChange={setFreezeConfirmOpen}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>Change Broker Tier</DialogTitle>
-            <DialogDescription className="text-muted-foreground">
-              Update the broker's operational tier. Promoting to Premium will affect commission splits.
+            <DialogTitle className="text-amber-600 dark:text-amber-400">Freeze account</DialogTitle>
+            <DialogDescription>
+              This will prevent <strong className="text-foreground">{broker.profile.full_name}</strong> from logging in
+              and managing listings. You can approve them again at any time.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-4 space-y-4">
-            <Select value={tierModal!} onValueChange={setTierModal}>
-              <SelectTrigger className="bg-card border-border text-foreground">
+          {statusError && <p className="text-sm text-destructive">{statusError}</p>}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setFreezeConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+              onClick={handleStatusToggle}
+              disabled={statusLoading}
+            >
+              {statusLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+              Freeze account
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Tier Modal */}
+      <Dialog open={!!tierModal} onOpenChange={() => setTierModal(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Change broker tier</DialogTitle>
+            <DialogDescription>
+              Update the broker&apos;s operational tier. Promoting to Premium will affect commission splits.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2 space-y-4">
+            <Select value={tierModal ?? undefined} onValueChange={setTierModal}>
+              <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent className="bg-card border-border text-foreground">
-                <SelectItem value="standard" className="focus:bg-muted">Standard</SelectItem>
-                <SelectItem value="verified" className="focus:bg-muted">Verified</SelectItem>
-                <SelectItem value="premium" className="focus:bg-muted">Premium</SelectItem>
+              <SelectContent>
+                <SelectItem value="standard">Standard</SelectItem>
+                <SelectItem value="verified">Verified</SelectItem>
+                <SelectItem value="premium">Premium</SelectItem>
               </SelectContent>
             </Select>
 
             {tierModal === 'premium' && broker.tier !== 'premium' && (
-              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-md text-amber-400 text-sm flex items-start gap-2">
-                <AlertTriangle className="h-5 w-5 shrink-0" />
-                <p>Promoting to Premium will grant this broker priority access and higher commission splits. Please ensure all off-platform verifications are complete.</p>
+              <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-600 dark:text-amber-400 flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <p>Promoting to Premium grants priority access and higher commission splits. Ensure off-platform verifications are complete.</p>
               </div>
             )}
 
-            {tierError && <p className="text-sm text-red-400">{tierError}</p>}
+            {tierError && <p className="text-sm text-destructive">{tierError}</p>}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setTierModal(null)} className="text-muted-foreground">Cancel</Button>
-            <Button onClick={handleTierUpdate} disabled={tierLoading || tierModal === broker.tier} className="bg-indigo-600 hover:bg-indigo-700 text-white">
-              {tierLoading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Update Tier
+            <Button variant="ghost" onClick={() => setTierModal(null)}>Cancel</Button>
+            <Button onClick={handleTierUpdate} disabled={tierLoading || tierModal === broker.tier}>
+              {tierLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+              Update tier
             </Button>
           </DialogFooter>
         </DialogContent>

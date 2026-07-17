@@ -30,6 +30,23 @@ async function ensureCanManageBrokers() {
   return profile;
 }
 
+// Jurisdiction scoping shared between listBrokers and getBrokerStats so a
+// stat tile's count always matches exactly what clicking it filters to.
+async function resolveBrokerJurisdiction(actor: { id: string; role: string }) {
+  let subCityScope: string | undefined;
+  let cityScope: string | undefined;
+
+  if (actor.role === 'subcity_admin') {
+    const ap = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+    subCityScope = ap?.assigned_sub_city_id;
+  } else if (actor.role === 'city_admin') {
+    const ap = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+    cityScope = ap?.assigned_city_id;
+  }
+
+  return { subCityScope, cityScope };
+}
+
 // ---------------------------------------------------------------------------
 // List Brokers
 // ---------------------------------------------------------------------------
@@ -50,6 +67,8 @@ export async function listBrokers(filters?: {
   search?: string;
   tier?: BrokerTier;
   sub_city_id?: string;
+  status?: 'active' | 'inactive' | 'all';
+  flagged?: boolean;
   page?: number;
   pageSize?: number;
 }) {
@@ -59,17 +78,9 @@ export async function listBrokers(filters?: {
   const page = filters?.page ?? 1;
   const pageSize = filters?.pageSize ?? 20;
   const skip = (page - 1) * pageSize;
+  const status = filters?.status ?? 'active';
 
-  let subCityScope: string | undefined;
-  let cityScope: string | undefined;
-
-  if (actor.role === 'subcity_admin') {
-    const ap = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
-    subCityScope = ap?.assigned_sub_city_id;
-  } else if (actor.role === 'city_admin') {
-    const ap = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
-    cityScope = ap?.assigned_city_id;
-  }
+  const { subCityScope, cityScope } = await resolveBrokerJurisdiction(actor);
 
   try {
     const where: any = {
@@ -79,6 +90,9 @@ export async function listBrokers(filters?: {
       ...(filters?.sub_city_id && { primary_sub_city_id: filters.sub_city_id }),
       ...(subCityScope && { primary_sub_city_id: subCityScope }),
       ...(cityScope && { primary_sub_city: { city_id: cityScope } }),
+      ...(status === 'active' && { is_active: true }),
+      ...(status === 'inactive' && { is_active: false }),
+      ...(filters?.flagged !== undefined && { compliance_flag: filters.flagged }),
       ...(filters?.search && {
         profile: {
           OR: [
@@ -124,6 +138,45 @@ export async function listBrokers(filters?: {
 }
 
 // ---------------------------------------------------------------------------
+// Broker Stats — jurisdiction-scoped counts for the stat-tile filters.
+// Shares resolveBrokerJurisdiction with listBrokers so a tile's number always
+// matches exactly what clicking it filters the table to.
+// ---------------------------------------------------------------------------
+export interface BrokerStats {
+  total: number;
+  active: number;
+  inactive: number;
+  premium: number;
+  flagged: number;
+}
+
+export async function getBrokerStats() {
+  const actor = await ensureCanManageBrokers().catch(() => null);
+  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+  try {
+    const { subCityScope, cityScope } = await resolveBrokerJurisdiction(actor);
+    const base: any = {
+      assignment_status: { not: 'revoked' },
+      ...(subCityScope && { primary_sub_city_id: subCityScope }),
+      ...(cityScope && { primary_sub_city: { city_id: cityScope } }),
+    };
+
+    const [total, inactive, premium, flagged] = await Promise.all([
+      (prisma as any).localBrokerProfile.count({ where: base }),
+      (prisma as any).localBrokerProfile.count({ where: { ...base, is_active: false } }),
+      (prisma as any).localBrokerProfile.count({ where: { ...base, tier: 'premium' } }),
+      (prisma as any).localBrokerProfile.count({ where: { ...base, compliance_flag: true } }),
+    ]);
+
+    const stats: BrokerStats = { total, active: total - inactive, inactive, premium, flagged };
+    return { data: stats, error: null };
+  } catch (e: any) {
+    return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Get Single Broker
 // ---------------------------------------------------------------------------
 export async function getBrokerDetail(brokerId: string) {
@@ -146,21 +199,43 @@ export async function getBrokerDetail(brokerId: string) {
     if (!broker) return { data: null, error: appError('NOT_FOUND', 'Broker not found') };
 
     // Deal history (transactions executed by this broker)
-    const dealHistory = await prisma.listingTransaction.findMany({
-      where: { executed_by_id: brokerId },
-      orderBy: { closed_at: 'desc' },
-      take: 10,
-      include: {
-        listing: { select: { title: true } },
-      },
-    });
+    const [dealHistory, auditLogs] = await Promise.all([
+      prisma.listingTransaction.findMany({
+        where: { executed_by_id: brokerId },
+        orderBy: { closed_at: 'desc' },
+        take: 10,
+        include: {
+          listing: { select: { title: true } },
+        },
+      }),
+      prisma.auditLog.findMany({
+        where: { entity_type: 'local_broker', entity_id: brokerId },
+        orderBy: { created_at: 'desc' },
+        take: 20,
+      }),
+    ]);
+
+    // Email lives in Supabase Auth, not public.profiles.
+    let email: string | null = null;
+    try {
+      const supabase = createServiceClient();
+      const { data: authUser } = await supabase.auth.admin.getUserById(brokerId);
+      email = authUser?.user?.email ?? null;
+    } catch {
+      // Non-fatal — just leave email null
+    }
 
     const serialized = {
       ...broker,
       performance_rating: broker.performance_rating.toString(),
+      profile: { ...broker.profile, email },
       dealHistory: dealHistory.map((d) => ({
+        id: d.id,
+        listing_title: d.listing.title,
         closing_price: d.closing_price.toString(),
+        closed_at: d.closed_at,
       })),
+      auditLogs,
     };
 
     return { data: serialized, error: null };

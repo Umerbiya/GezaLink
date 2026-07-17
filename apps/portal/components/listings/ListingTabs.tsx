@@ -9,10 +9,10 @@ import { cn } from '@/lib/utils';
 function ListingTabsInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  
+
   const currentTier = searchParams.get('tier');
   const currentStatus = searchParams.get('status');
-  
+
   const isAll = !currentTier && !currentStatus;
 
   const tabs = [
@@ -23,13 +23,13 @@ function ListingTabsInner() {
       isActive: isAll,
     },
     {
-      name: 'Premium (Tier 2)',
+      name: 'Premium',
       href: '/dashboard/listings?tier=tier_2_premium',
       icon: Star,
       isActive: currentTier === 'tier_2_premium',
     },
     {
-      name: 'Free (Tier 1)',
+      name: 'Free',
       href: '/dashboard/listings?tier=tier_1_free',
       icon: Shield,
       isActive: currentTier === 'tier_1_free',

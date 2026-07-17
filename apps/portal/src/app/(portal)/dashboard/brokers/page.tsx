@@ -1,4 +1,4 @@
-import { listBrokers, getMyProfile } from '@Gezalink/api';
+import { listBrokers, getBrokerStats, getMyProfile } from '@Gezalink/api';
 import { prisma } from '@Gezalink/database';
 import { BrokersTable } from '@/components/brokers/BrokersTable';
 import { redirect } from 'next/navigation';
@@ -10,7 +10,10 @@ interface PageProps {
     search?: string;
     tier?: string;
     sub_city_id?: string;
+    status?: string;
+    flagged?: string;
     page?: string;
+    pageSize?: string;
   };
 }
 
@@ -23,13 +26,17 @@ export default async function BrokersPage({ searchParams }: PageProps) {
 
   const resolved = await searchParams;
 
-  const [{ data: brokers, error, total }, subCities] = await Promise.all([
+  const [{ data: brokers, error, total }, { data: stats }, subCities] = await Promise.all([
     listBrokers({
       search: resolved.search,
       tier: resolved.tier as any,
       sub_city_id: resolved.sub_city_id,
+      status: resolved.status as 'active' | 'inactive' | 'all' | undefined,
+      flagged: resolved.flagged === 'true' ? true : undefined,
       page: resolved.page ? parseInt(resolved.page) : 1,
+      pageSize: resolved.pageSize ? parseInt(resolved.pageSize) : 20,
     }),
+    getBrokerStats(),
     (actor.role === 'super_admin' || actor.role === 'city_admin')
       ? prisma.subCity.findMany({
         ...(actor.role === 'city_admin' && {
@@ -42,12 +49,18 @@ export default async function BrokersPage({ searchParams }: PageProps) {
   ]);
 
   if (error || !brokers) {
-    return <div className="p-6 text-red-400">Failed to load brokers: {typeof error === 'object' ? JSON.stringify(error) : error}</div>;
+    return <div className="p-6 text-destructive">Failed to load brokers: {typeof error === 'object' ? JSON.stringify(error) : error}</div>;
   }
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <BrokersTable initialBrokers={brokers} total={total} subCities={subCities} actorRole={actor.role} />
+    <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+      <BrokersTable
+        initialBrokers={brokers}
+        total={total}
+        stats={stats ?? { total: 0, active: 0, inactive: 0, premium: 0, flagged: 0 }}
+        subCities={subCities}
+        actorRole={actor.role}
+      />
     </div>
   );
 }

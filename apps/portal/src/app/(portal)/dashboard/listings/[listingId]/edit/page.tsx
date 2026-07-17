@@ -73,7 +73,7 @@ export default async function EditListingPage({ params }: PageProps) {
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+    <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <ListingForm
         mode="edit"
         listingId={listingId}

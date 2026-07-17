@@ -2,42 +2,24 @@
 
 import React, { Suspense } from 'react';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
-import { Shield, ClipboardList, CheckCircle2, Star, Users } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { ClipboardList, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 function BrokerTabsInner() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  
-  const currentTier = searchParams.get('tier') || 'all';
+
   const isBrokersRoute = pathname === '/dashboard/brokers';
   const isRequestsRoute = pathname === '/dashboard/brokers/requests';
 
+  // Tier is a filter (stat tile / Select), not a distinct sub-page — only the
+  // two genuinely separate routes get tabs here.
   const tabs = [
     {
       name: 'All Brokers',
       href: '/dashboard/brokers',
       icon: Users,
-      isActive: isBrokersRoute && currentTier === 'all',
-    },
-    {
-      name: 'Standard',
-      href: '/dashboard/brokers?tier=standard',
-      icon: Shield,
-      isActive: isBrokersRoute && currentTier === 'standard',
-    },
-    {
-      name: 'Verified',
-      href: '/dashboard/brokers?tier=verified',
-      icon: CheckCircle2,
-      isActive: isBrokersRoute && currentTier === 'verified',
-    },
-    {
-      name: 'Premium',
-      href: '/dashboard/brokers?tier=premium',
-      icon: Star,
-      isActive: isBrokersRoute && currentTier === 'premium',
+      isActive: isBrokersRoute,
     },
     {
       name: 'Broker Requests',

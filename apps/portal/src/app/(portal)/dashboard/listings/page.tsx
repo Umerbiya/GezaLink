@@ -28,11 +28,11 @@ export default async function ListingsPage({ searchParams }: PageProps) {
   ]);
 
   if (error || !listings || !actor) {
-    return <div className="p-6 text-red-400">Failed to load listings: {error?.message ?? 'Unknown error'}</div>;
+    return <div className="p-6 text-destructive">Failed to load listings: {error?.message ?? 'Unknown error'}</div>;
   }
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <ListingsTable initialListings={listings} total={total} subCities={subCities} actorRole={actor.role} />
     </div>
   );

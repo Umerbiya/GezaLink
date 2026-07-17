@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  approveListing, rejectListing, renewListing, boostListing, deleteListing,
+  approveListing, rejectListing, renewListing, deleteListing,
   setListingMapVisibility,
   type ListingListItem,
 } from '@Gezalink/api';
@@ -31,44 +31,20 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  Plus, Edit2, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal,
-  CheckCircle, XCircle, RefreshCw, Zap, XOctagon, Image as ImageIcon,
+  Plus, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal,
+  CheckCircle, XCircle, RefreshCw, XOctagon, Image as ImageIcon, ExternalLink,
   Trash2, ArrowUpDown, ChevronLeft, ChevronRight, Search, ChevronsLeft, ChevronsRight,
 } from 'lucide-react';
 import { ListingTabs } from './ListingTabs';
+import { ListingStatusBadge, ListingTierBadge, SOURCE_LABELS } from './listing-meta';
+import { formatETB } from '@/lib/utils';
 
 const ADMIN_ROLES = ['super_admin', 'city_admin', 'subcity_admin'];
 // Only these roles may flip the anti-leakage `show_map` guard (matches the
 // setListingMapVisibility server action's own RBAC check).
 const MAP_ADMIN_ROLES = ['super_admin', 'city_admin'];
 
-const STATUS_COLORS: Record<string, string> = {
-  draft: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
-  active: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-  pending_verification: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  expired: 'bg-red-500/10 text-red-400 border-red-500/20',
-  closed: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
-};
-
-const TIER_COLORS: Record<string, string> = {
-  tier_1_free: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
-  tier_2_premium: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
-};
-
-const SOURCE_LABELS: Record<string, string> = {
-  subcity_admin_sourced: 'SubCity Admin',
-  standard_broker_sourced: 'Standard Broker',
-  premium_broker_sourced: 'Premium Broker',
-  owner_self_listed: 'Owner',
-};
-
 const STATUSES = ['draft', 'pending_verification', 'active', 'expired', 'closed'];
-
-function formatETB(price: string) {
-  return new Intl.NumberFormat('en-ET', {
-    style: 'currency', currency: 'ETB', maximumFractionDigits: 0,
-  }).format(Number(price));
-}
 
 interface ListingsTableProps {
   initialListings: ListingListItem[];
@@ -86,7 +62,7 @@ function SortHeader<TValue>({ label, column }: { label: string; column: Column<L
       className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
     >
       {label}
-      <ArrowUpDown className={`h-3.5 w-3.5 ${sorted ? 'text-indigo-400' : 'text-muted-foreground/70'}`} />
+      <ArrowUpDown className={`h-3.5 w-3.5 ${sorted ? 'text-indigo-600 dark:text-indigo-400' : 'text-muted-foreground/70'}`} />
     </button>
   );
 }
@@ -151,19 +127,19 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
       cell: (info) => {
         const l = info.row.original;
         return (
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-indigo-400 shrink-0">
+          <Link href={`/dashboard/listings/${l.id}`} className="flex items-center gap-3 group">
+            <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
               <Building2 className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground line-clamp-1 flex items-center gap-2">
+              <p className="text-sm font-medium text-foreground line-clamp-1 flex items-center gap-2 group-hover:underline">
                 {l.title}
-                {l.is_boosted && <span title="Boosted"><TrendingUp className="h-3.5 w-3.5 text-amber-400" /></span>}
-                {l.is_demoted && <span title="Demoted"><TrendingDown className="h-3.5 w-3.5 text-red-400" /></span>}
+                {l.is_boosted && <span title="Boosted"><TrendingUp className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" /></span>}
+                {l.is_demoted && <span title="Demoted"><TrendingDown className="h-3.5 w-3.5 text-red-500 dark:text-red-400" /></span>}
               </p>
               <p className="text-xs text-muted-foreground capitalize">{l.property_type} · {l.purpose}</p>
             </div>
-          </div>
+          </Link>
         );
       },
     }),
@@ -185,19 +161,11 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
     }),
     columnHelper.accessor('status', {
       header: ({ column }) => <SortHeader label="Status" column={column} />,
-      cell: (info) => (
-        <Badge variant="outline" className={`text-xs capitalize ${STATUS_COLORS[info.getValue()] ?? ''}`}>
-          {info.getValue().replace('_', ' ')}
-        </Badge>
-      ),
+      cell: (info) => <ListingStatusBadge status={info.getValue()} />,
     }),
     columnHelper.accessor('listing_tier', {
       header: 'Tier',
-      cell: (info) => (
-        <Badge variant="outline" className={`text-xs ${TIER_COLORS[info.getValue()] ?? ''}`}>
-          {info.getValue() === 'tier_1_free' ? 'Free' : 'Premium'}
-        </Badge>
-      ),
+      cell: (info) => <ListingTierBadge tier={info.getValue()} />,
     }),
     columnHelper.accessor('listing_source', {
       header: 'Source',
@@ -215,7 +183,7 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
         if (!canToggleMap) {
           // Read-only for roles that can't govern leakage (e.g. subcity_admin).
           return (
-            <Badge variant="outline" className={`text-xs ${on ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20'}`}>
+            <Badge variant="outline" className={`text-xs ${on ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400' : 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20'}`}>
               {on ? 'Exact' : 'Area only'}
             </Badge>
           );
@@ -241,65 +209,61 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
         const rowBusy = isPending && busyId === l.id;
         return (
           <div className="flex items-center justify-end gap-1">
+            <Link href={`/dashboard/listings/${l.id}`}>
+              <Button variant="ghost" size="icon-sm" title="View details" className="text-muted-foreground hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10">
+                <ExternalLink className="h-4 w-4" />
+              </Button>
+            </Link>
             <Link href={`/dashboard/listings/${l.id}/media`}>
-              <Button variant="ghost" size="icon" title="Photos" className="h-8 w-8 text-muted-foreground hover:text-indigo-400 hover:bg-indigo-400/10">
+              <Button variant="ghost" size="icon-sm" title="Photos" className="text-muted-foreground hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10">
                 <ImageIcon className="h-4 w-4" />
               </Button>
             </Link>
-            <Link href={`/dashboard/listings/${l.id}/edit`}>
-              <Button variant="ghost" size="icon" title="Edit" className="h-8 w-8 text-muted-foreground hover:text-indigo-400 hover:bg-indigo-400/10">
-                <Edit2 className="h-4 w-4" />
+            {l.status === 'active' && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Renew (30 days)"
+                disabled={rowBusy}
+                onClick={() => runAction(l.id, renewListing)}
+                className="text-muted-foreground hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10"
+              >
+                <RefreshCw className="h-4 w-4" />
               </Button>
-            </Link>
+            )}
             <DropdownMenu>
-              <DropdownMenuTrigger disabled={rowBusy} className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted text-muted-foreground focus:outline-none disabled:opacity-50">
-                <span className="sr-only">Open menu</span>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={rowBusy} />}>
                 <MoreHorizontal className="h-4 w-4" />
+                <span className="sr-only">Open menu</span>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="bg-background border-border text-foreground">
+              <DropdownMenuContent align="end">
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                  <DropdownMenuSeparator className="bg-muted" />
+                  <DropdownMenuSeparator />
 
                   {l.status === 'pending_verification' && isAdmin && (
                     <>
-                      <DropdownMenuItem onClick={() => runAction(l.id, approveListing)} className="focus:bg-emerald-500/20 focus:text-emerald-400 cursor-pointer">
+                      <DropdownMenuItem onClick={() => runAction(l.id, approveListing)}>
                         <CheckCircle className="mr-2 h-4 w-4" /> Approve
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleReject(l.id)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
+                      <DropdownMenuItem onClick={() => handleReject(l.id)} variant="destructive">
                         <XCircle className="mr-2 h-4 w-4" /> Reject
                       </DropdownMenuItem>
                     </>
                   )}
 
                   {l.status === 'active' && (
-                    <>
-                      <DropdownMenuItem onClick={() => runAction(l.id, renewListing)} className="focus:bg-indigo-500/20 focus:text-indigo-400 cursor-pointer">
-                        <RefreshCw className="mr-2 h-4 w-4" /> Renew (30 days)
+                    <Link href={`/dashboard/listings/${l.id}/close`}>
+                      <DropdownMenuItem variant="destructive">
+                        <XOctagon className="mr-2 h-4 w-4" /> Close Deal
                       </DropdownMenuItem>
-                      {!l.is_boosted && isAdmin && (
-                        <DropdownMenuItem onClick={() => runAction(l.id, boostListing)} className="focus:bg-amber-500/20 focus:text-amber-400 cursor-pointer">
-                          <Zap className="mr-2 h-4 w-4" /> Boost (7 days)
-                        </DropdownMenuItem>
-                      )}
-                    </>
-                  )}
-
-                  {l.status !== 'closed' && (
-                    <>
-                      <DropdownMenuSeparator className="bg-muted" />
-                      <Link href={`/dashboard/listings/${l.id}/close`}>
-                        <DropdownMenuItem className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
-                          <XOctagon className="mr-2 h-4 w-4" /> Close Deal
-                        </DropdownMenuItem>
-                      </Link>
-                    </>
+                    </Link>
                   )}
 
                   {!['active', 'pending_verification'].includes(l.status) && (
                     <>
-                      <DropdownMenuSeparator className="bg-muted" />
-                      <DropdownMenuItem onClick={() => handleDelete(l)} className="focus:bg-red-500/20 focus:text-red-400 cursor-pointer">
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => handleDelete(l)} variant="destructive">
                         <Trash2 className="mr-2 h-4 w-4" /> Delete
                       </DropdownMenuItem>
                     </>
@@ -350,8 +314,8 @@ export function ListingsTable({ initialListings, subCities, actorRole }: Listing
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <Link href="/dashboard/listings/new">
-            <Button className="bg-indigo-600 hover:bg-indigo-700 text-white">
-              <Plus className="mr-2 h-4 w-4" /> New Listing
+            <Button>
+              <Plus className="h-4 w-4" /> New Listing
             </Button>
           </Link>
         </div>

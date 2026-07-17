@@ -2,6 +2,7 @@
 
 import React, { useState, useTransition, useCallback, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { TiptapEditor } from './TiptapEditor';
 import { MediaUploader, type MediaItem } from './MediaUploader';
@@ -23,7 +24,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import {
   Loader2, MapPin, Building2, Info, Tag, Send,
-  AlertTriangle, Images, CheckCircle2,
+  AlertTriangle, Images, CheckCircle2, ArrowLeft,
 } from 'lucide-react';
 
 const ListingMapPicker = dynamic(() => import('./ListingMapPicker'), {
@@ -104,7 +105,7 @@ function Section({
       <CardHeader className="pb-4">
         <CardTitle className="text-base text-foreground flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 border border-indigo-500/20">
-            <Icon className="h-4 w-4 text-indigo-400" />
+            <Icon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
           </span>
           {title}
         </CardTitle>
@@ -125,7 +126,7 @@ function Field({ label, hint, error, className = '', children }: {
       <label className={labelCls}>{label}</label>
       {children}
       {error
-        ? <p className="text-xs text-red-400">{error}</p>
+        ? <p className="text-xs text-destructive">{error}</p>
         : hint && <p className="text-xs text-muted-foreground/70">{hint}</p>}
     </div>
   );
@@ -208,19 +209,21 @@ function CoreDetails({ form, set, subCities, actorRole, errors }: {
   );
 }
 
+function AmenityCheckBox({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
+  return (
+    <label className="flex items-center gap-2.5 cursor-pointer group rounded-lg border border-border bg-muted/20 px-3 py-2.5 hover:border-border transition-colors">
+      <input type="checkbox" checked={checked} onChange={onChange}
+        className="h-4 w-4 rounded border-border bg-card checked:bg-indigo-500 checked:border-indigo-500 accent-indigo-500" />
+      <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors">{label}</span>
+    </label>
+  );
+}
+
 function PropertyInfo({ form, set, toggle }: {
   form: Partial<CreateListingInput>;
   set: (k: keyof CreateListingInput, v: string) => void;
   toggle: (k: keyof CreateListingInput) => void;
 }) {
-  const CheckBox = ({ label, field }: { label: string; field: keyof CreateListingInput }) => (
-    <label className="flex items-center gap-2.5 cursor-pointer group rounded-lg border border-border bg-muted/20 px-3 py-2.5 hover:border-border transition-colors">
-      <input type="checkbox" checked={!!form[field]} onChange={() => toggle(field)}
-        className="h-4 w-4 rounded border-border bg-card checked:bg-indigo-500 checked:border-indigo-500 accent-indigo-500" />
-      <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors">{label}</span>
-    </label>
-  );
-
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
@@ -275,13 +278,13 @@ function PropertyInfo({ form, set, toggle }: {
       <div>
         <p className="text-xs font-medium text-muted-foreground mb-3">Amenities & Features</p>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
-          <CheckBox label="Furnished" field="is_furnished" />
-          <CheckBox label="Parking" field="has_parking" />
-          <CheckBox label="Generator" field="has_generator" />
-          <CheckBox label="Water Tank" field="has_water_tank" />
-          <CheckBox label="Elevator" field="has_elevator" />
-          <CheckBox label="Security Guard" field="has_security_guard" />
-          <CheckBox label="Balcony / Terrace" field="has_balcony_terrace" />
+          <AmenityCheckBox label="Furnished" checked={!!form.is_furnished} onChange={() => toggle('is_furnished')} />
+          <AmenityCheckBox label="Parking" checked={!!form.has_parking} onChange={() => toggle('has_parking')} />
+          <AmenityCheckBox label="Generator" checked={!!form.has_generator} onChange={() => toggle('has_generator')} />
+          <AmenityCheckBox label="Water Tank" checked={!!form.has_water_tank} onChange={() => toggle('has_water_tank')} />
+          <AmenityCheckBox label="Elevator" checked={!!form.has_elevator} onChange={() => toggle('has_elevator')} />
+          <AmenityCheckBox label="Security Guard" checked={!!form.has_security_guard} onChange={() => toggle('has_security_guard')} />
+          <AmenityCheckBox label="Balcony / Terrace" checked={!!form.has_balcony_terrace} onChange={() => toggle('has_balcony_terrace')} />
         </div>
       </div>
     </div>
@@ -363,8 +366,8 @@ function PhotosSection({ listingId, media, setMedia, onSaveDraft, saving }: {
   if (!listingId) {
     return (
       <div className="p-6 border border-dashed border-border rounded-lg bg-muted/20 text-center space-y-3">
-        <p className="text-sm text-amber-400">Save this listing as a draft first to enable photo uploads.</p>
-        <Button onClick={onSaveDraft} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+        <p className="text-sm text-amber-600 dark:text-amber-400">Save this listing as a draft first to enable photo uploads.</p>
+        <Button onClick={onSaveDraft} disabled={saving}>
           {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
           {saving ? 'Saving…' : 'Save Draft'}
         </Button>
@@ -496,30 +499,39 @@ export function ListingForm({
     }
   }, [form, submitting, submitSuccess, savedId, hasRequiredForDraft, handleSaveDraft]);
 
+  const backHref = mode === 'edit' && listingId ? `/dashboard/listings/${listingId}` : '/dashboard/listings';
+
   return (
     <div className="w-full space-y-6 px-1 pb-28 sm:px-2">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            {mode === 'create' ? 'Create New Listing' : 'Edit Listing'}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {mode === 'create'
-              ? 'Fill in all the details below, then submit for review.'
-              : 'Update listing details and save.'}
-          </p>
+        <div className="flex items-start gap-3">
+          <Link href={backHref} className="mt-1 shrink-0">
+            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground -ml-2">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              {mode === 'create' ? 'Create New Listing' : 'Edit Listing'}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {mode === 'create'
+                ? 'Fill in all the details below, then submit for review.'
+                : 'Update listing details and save.'}
+            </p>
+          </div>
         </div>
         {savedId && (
           <span className="shrink-0 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
             Draft ID: <span className="font-mono text-muted-foreground">{savedId.slice(0, 8)}…</span>
-            {saved && <span className="ml-2 text-emerald-400">✓ Saved</span>}
+            {saved && <span className="ml-2 text-emerald-600 dark:text-emerald-400">✓ Saved</span>}
           </span>
         )}
       </div>
 
       {error && (
-        <div className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-md text-sm text-red-400">
+        <div className="flex items-start gap-2 p-3 bg-destructive/10 border border-destructive/20 rounded-md text-sm text-destructive">
           <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
@@ -550,7 +562,7 @@ export function ListingForm({
         <div className="flex w-full items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             {saved ? (
-              <span className="flex items-center gap-1.5 text-emerald-400">
+              <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" /> Draft saved
               </span>
             ) : (
@@ -574,17 +586,17 @@ export function ListingForm({
 
       {/* Compliance block modal */}
       <Dialog open={complianceBlock} onOpenChange={setComplianceBlock}>
-        <DialogContent className="bg-background border-border text-foreground">
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-amber-400 flex items-center gap-2">
+            <DialogTitle className="text-amber-600 dark:text-amber-400 flex items-center gap-2">
               <AlertTriangle className="h-5 w-5" /> Compliance Flag Active
             </DialogTitle>
-            <DialogDescription className="text-muted-foreground">
+            <DialogDescription>
               The assigned broker has an active compliance flag. This listing cannot be submitted for review until the flag is resolved by a City Admin or Super Admin.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button onClick={() => setComplianceBlock(false)} className="bg-muted text-foreground hover:bg-muted-foreground/20">
+            <Button variant="ghost" onClick={() => setComplianceBlock(false)}>
               Understood
             </Button>
           </DialogFooter>
