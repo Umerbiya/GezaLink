@@ -110,6 +110,15 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
     },
   ];
 
+  // Nested routes (e.g. /dashboard/listings/boost-requests under /dashboard/listings)
+  // would otherwise match both a parent and a child item's prefix check and highlight
+  // both at once — pick only the most specific (longest href) match across every
+  // visible item so exactly one nav entry is ever active.
+  const activeHref = navSections
+    .flatMap((section) => section.items.filter((item) => item.allowedRoles.includes(role)))
+    .filter((item) => (item.href === '/dashboard' ? pathname === '/dashboard' : pathname === item.href || pathname.startsWith(`${item.href}/`)))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+
   return (
     <aside className={cn("w-64 flex-shrink-0 bg-background border-r border-border hidden md:flex flex-col h-full", className)}>
       {/* Logo */}
@@ -137,9 +146,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
               </p>
               <div className="space-y-0.5">
                 {visibleItems.map((item) => {
-                  const isActive = item.href === '/dashboard'
-                    ? pathname === '/dashboard'
-                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const isActive = item.href === activeHref;
                   const Icon = item.icon;
                   return (
                     <Link key={item.name} href={item.href}>

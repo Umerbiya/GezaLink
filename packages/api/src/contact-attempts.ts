@@ -37,9 +37,16 @@ async function callCenterCityIds(profile: { id: string; role: string }): Promise
   return rows.map((r) => r.city_id);
 }
 
-/** Prisma listing-scope clause for the agent's cities (empty array → matches nothing). */
-function cityScopeClause(cityIds: string[] | null) {
-  return cityIds !== null ? { listing: { sub_city: { city_id: { in: cityIds } } } } : {};
+/**
+ * Prisma listing-scope clause for the agent's cities (empty array → matches
+ * nothing), optionally narrowed to high-value listings only — shared by the
+ * queue, the stat tiles, and the phone-match lookup so they stay in sync.
+ */
+function cityScopeClause(cityIds: string[] | null, opts?: { highValueOnly?: boolean }) {
+  const listing: Record<string, unknown> = {};
+  if (cityIds !== null) listing.sub_city = { city_id: { in: cityIds } };
+  if (opts?.highValueOnly) listing.is_high_value = true;
+  return Object.keys(listing).length ? { listing } : {};
 }
 
 /** Short, non-reversible tenant tag for the queue (never the raw phone). */
@@ -61,6 +68,7 @@ export async function getPendingContactAttempts(filters?: {
   cursor?: string;
   sort?: 'newest' | 'expiring';
   pageSize?: number;
+  highValueOnly?: boolean;
 }): Promise<{ data: ContactAttemptRow[] | null; nextCursor: string | null; error: ReturnType<typeof appError> | null }> {
   const actor = await ensureCallCenter();
   if (!actor) return { data: null, nextCursor: null, error: appError('UNAUTHORIZED', 'Call Center only.') };
@@ -75,7 +83,11 @@ export async function getPendingContactAttempts(filters?: {
   const cityIds = await callCenterCityIds(actor);
 
   const rows = await prisma.contactAttempt.findMany({
-    where: { status: 'pending', expires_at: { gt: new Date() }, ...cityScopeClause(cityIds) },
+    where: {
+      status: 'pending',
+      expires_at: { gt: new Date() },
+      ...cityScopeClause(cityIds, { highValueOnly: filters?.highValueOnly }),
+    },
     orderBy: [...orderBy],
     take: pageSize,
     ...(filters?.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
@@ -109,6 +121,36 @@ export async function getPendingContactAttempts(filters?: {
   }));
 
   return { data, nextCursor: rows.length === pageSize ? rows[rows.length - 1].id : null, error: null };
+}
+
+export interface ContactAttemptStats {
+  pending: number;
+  expiringSoon: number;
+  highValue: number;
+}
+
+/** Summary counts for the queue's stat tiles — same city scoping as the queue itself. */
+export async function getContactAttemptStats(): Promise<{ data: ContactAttemptStats | null; error: ReturnType<typeof appError> | null }> {
+  const actor = await ensureCallCenter();
+  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Call Center only.') };
+
+  const cityIds = await callCenterCityIds(actor);
+  const now = new Date();
+  const soon = new Date(now.getTime() + 30 * 60 * 1000);
+
+  const [pending, expiringSoon, highValue] = await Promise.all([
+    prisma.contactAttempt.count({
+      where: { status: 'pending', expires_at: { gt: now }, ...cityScopeClause(cityIds) },
+    }),
+    prisma.contactAttempt.count({
+      where: { status: 'pending', expires_at: { gt: now, lte: soon }, ...cityScopeClause(cityIds) },
+    }),
+    prisma.contactAttempt.count({
+      where: { status: 'pending', expires_at: { gt: now }, ...cityScopeClause(cityIds, { highValueOnly: true }) },
+    }),
+  ]);
+
+  return { data: { pending, expiringSoon, highValue }, error: null };
 }
 
 export interface ContactAttemptDetail {

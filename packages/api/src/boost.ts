@@ -252,24 +252,58 @@ async function resolveBoostScope(): Promise<Scope> {
   return { error: appError('FORBIDDEN', 'Listing admin access only.') };
 }
 
-export async function getBoostRequests(filters?: { status?: string }): Promise<ServerActionResult<BoostRequestRow[]> & { canReview?: boolean }> {
+export interface BoostRequestStats {
+  total: number;
+  pending: number;
+  confirmed: number;
+  rejected: number;
+}
+
+export async function getBoostRequestStats(): Promise<ServerActionResult<BoostRequestStats>> {
+  const scope = await resolveBoostScope();
+  if ('error' in scope) return { data: null, error: scope.error };
+
+  const [total, pending, confirmed, rejected] = await Promise.all([
+    prisma.listingBoostRecord.count({ where: scope.where }),
+    prisma.listingBoostRecord.count({ where: { ...scope.where, status: 'pending' } }),
+    prisma.listingBoostRecord.count({ where: { ...scope.where, status: 'confirmed' } }),
+    prisma.listingBoostRecord.count({ where: { ...scope.where, status: 'failed' } }),
+  ]);
+
+  return ok({ total, pending, confirmed, rejected });
+}
+
+export async function getBoostRequests(filters?: {
+  status?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<ServerActionResult<BoostRequestRow[]> & { canReview?: boolean; total?: number }> {
   const scope = await resolveBoostScope();
   if ('error' in scope) return { data: null, error: scope.error };
 
   const where: Prisma.ListingBoostRecordWhereInput = { ...scope.where };
   if (filters?.status) where.status = filters.status as any;
+  if (filters?.search?.trim()) where.listing = { title: { contains: filters.search.trim(), mode: 'insensitive' } };
 
-  const rows = await prisma.listingBoostRecord.findMany({
-    where,
-    orderBy: { created_at: 'desc' },
-    take: 200,
-    include: {
-      listing: { select: { id: true, title: true, is_boosted: true, sub_city: { select: { name: true, city: { select: { name: true } } } } } },
-      requested_by: { select: { full_name: true } },
-      approved_by: { select: { full_name: true } },
-      package: { select: { label: true } },
-    },
-  });
+  const page = Math.max(1, filters?.page ?? 1);
+  const pageSize = Math.max(1, Math.min(100, filters?.pageSize ?? 20));
+
+  const [rows, total] = await Promise.all([
+    prisma.listingBoostRecord.findMany({
+      where,
+      orderBy: { created_at: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        listing: { select: { id: true, title: true, is_boosted: true, sub_city: { select: { name: true, city: { select: { name: true } } } } } },
+        requested_by: { select: { full_name: true } },
+        approved_by: { select: { full_name: true } },
+        package: { select: { label: true } },
+      },
+    }),
+    prisma.listingBoostRecord.count({ where }),
+  ]);
 
   return {
     data: rows.map((r) => ({
@@ -293,6 +327,7 @@ export async function getBoostRequests(filters?: { status?: string }): Promise<S
     })),
     error: null,
     canReview: scope.canReview,
+    total,
   };
 }
 

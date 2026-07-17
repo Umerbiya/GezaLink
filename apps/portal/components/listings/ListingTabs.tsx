@@ -3,17 +3,18 @@
 import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Building2, Star, Shield, Clock } from 'lucide-react';
+import { Building2, Star, Shield, Clock, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 function ListingTabsInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const onListingsPage = pathname === '/dashboard/listings';
   const currentTier = searchParams.get('tier');
   const currentStatus = searchParams.get('status');
 
-  const isAll = !currentTier && !currentStatus;
+  const isAll = onListingsPage && !currentTier && !currentStatus;
 
   const tabs = [
     {
@@ -26,20 +27,26 @@ function ListingTabsInner() {
       name: 'Premium',
       href: '/dashboard/listings?tier=tier_2_premium',
       icon: Star,
-      isActive: currentTier === 'tier_2_premium',
+      isActive: onListingsPage && currentTier === 'tier_2_premium',
     },
     {
       name: 'Free',
       href: '/dashboard/listings?tier=tier_1_free',
       icon: Shield,
-      isActive: currentTier === 'tier_1_free',
+      isActive: onListingsPage && currentTier === 'tier_1_free',
     },
     {
       name: 'Pending Approval',
       href: '/dashboard/listings?status=pending_verification',
       icon: Clock,
-      isActive: currentStatus === 'pending_verification',
-    }
+      isActive: onListingsPage && currentStatus === 'pending_verification',
+    },
+    {
+      name: 'Boost Requests',
+      href: '/dashboard/listings/boost-requests',
+      icon: Zap,
+      isActive: pathname === '/dashboard/listings/boost-requests',
+    },
   ];
 
   return (

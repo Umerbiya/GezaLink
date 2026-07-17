@@ -48,7 +48,11 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
                 {l.title}
-                {l.is_high_value && <Badge variant="secondary" className="text-amber-500">High-value</Badge>}
+                {l.is_high_value && (
+                  <Badge variant="outline" className="font-medium bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400">
+                    High-value
+                  </Badge>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -79,24 +83,23 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
             <CardContent className="space-y-3">
               {alreadyConverted ? (
                 <>
-                  <Badge variant="secondary" className="text-emerald-500">Already converted</Badge>
+                  <Badge variant="outline" className="font-medium bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400">
+                    Already converted
+                  </Badge>
                   {attempt.converted_lead_id && (
-                    <Link
-                      href={`/dashboard/call-center/lead/${attempt.converted_lead_id}`}
-                      className="flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-                    >
-                      Open lead
+                    <Link href={`/dashboard/call-center/lead/${attempt.converted_lead_id}`} className="block">
+                      <Button className="w-full">Open lead</Button>
                     </Link>
                   )}
                 </>
               ) : (
                 <>
                   <p className="text-xs text-muted-foreground">Creates a Lead and opens it for qualification (Stage 4).</p>
-                  <Button onClick={convert} disabled={pending} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white">
-                    {pending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <UserPlus className="h-4 w-4 mr-2" />}
+                  <Button onClick={convert} disabled={pending} className="w-full">
+                    {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
                     Convert to Lead
                   </Button>
-                  {error && <p className="text-sm text-red-400">{error}</p>}
+                  {error && <p className="text-sm text-destructive">{error}</p>}
                 </>
               )}
             </CardContent>
