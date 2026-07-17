@@ -77,6 +77,7 @@ export default async function EditListingPage({ params }: PageProps) {
       <ListingForm
         mode="edit"
         listingId={listingId}
+        currentStatus={listing.status}
         initialData={initialData as any}
         initialMedia={(media ?? []) as any}
         subCities={subCities}

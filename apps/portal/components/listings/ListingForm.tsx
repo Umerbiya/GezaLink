@@ -167,8 +167,8 @@ function CoreDetails({ form, set, subCities, actorRole, errors }: {
         <Field label="Purpose *" error={errors.purpose}>
           <Select value={form.purpose ?? ''} onValueChange={(v: string | null) => v && set('purpose', v)}>
             <SelectTrigger className={triggerCls}><SelectValue placeholder="Select..." /></SelectTrigger>
-            <SelectContent className="bg-card border-border text-foreground">
-              {PURPOSES.map(p => <SelectItem key={p} value={p} className="focus:bg-muted capitalize">{p}</SelectItem>)}
+            <SelectContent>
+              {PURPOSES.map(p => <SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -176,8 +176,8 @@ function CoreDetails({ form, set, subCities, actorRole, errors }: {
         <Field label="Property Type *" error={errors.property_type}>
           <Select value={form.property_type ?? ''} onValueChange={(v: string | null) => v && set('property_type', v)}>
             <SelectTrigger className={triggerCls}><SelectValue placeholder="Select..." /></SelectTrigger>
-            <SelectContent className="bg-card border-border text-foreground">
-              {PROPERTY_TYPES.map(t => <SelectItem key={t} value={t} className="focus:bg-muted capitalize">{t}</SelectItem>)}
+            <SelectContent>
+              {PROPERTY_TYPES.map(t => <SelectItem key={t} value={t} className="capitalize">{t}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -195,9 +195,9 @@ function CoreDetails({ form, set, subCities, actorRole, errors }: {
             <SelectTrigger className={triggerCls}>
               <SelectValue placeholder="Select sub-city..." />
             </SelectTrigger>
-            <SelectContent className="bg-card border-border text-foreground">
+            <SelectContent>
               {subCities.map(sc => (
-                <SelectItem key={sc.id} value={sc.id} className="focus:bg-muted">
+                <SelectItem key={sc.id} value={sc.id}>
                   {sc.city.name} → {sc.name}
                 </SelectItem>
               ))}
@@ -256,9 +256,9 @@ function PropertyInfo({ form, set, toggle }: {
             onValueChange={(v: string | null) => v && set('construction_status' as any, v)}
           >
             <SelectTrigger className={triggerCls}><SelectValue placeholder="Select status..." /></SelectTrigger>
-            <SelectContent className="bg-card border-border text-foreground">
+            <SelectContent>
               {CONSTRUCTION_STATUSES.map(s => (
-                <SelectItem key={s.value} value={s.value} className="focus:bg-muted">{s.label}</SelectItem>
+                <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -335,8 +335,8 @@ function Attribution({ form, set, brokers, actorRole, errors }: {
         <Field label="Listing Source *" error={errors.listing_source} hint="This cannot be changed after the listing is created.">
           <Select value={form.listing_source ?? ''} onValueChange={(v: string | null) => v && set('listing_source', v)}>
             <SelectTrigger className={triggerCls}><SelectValue placeholder="Select source..." /></SelectTrigger>
-            <SelectContent className="bg-card border-border text-foreground">
-              {LISTING_SOURCES.map(s => <SelectItem key={s.value} value={s.value} className="focus:bg-muted">{s.label}</SelectItem>)}
+            <SelectContent>
+              {LISTING_SOURCES.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -345,8 +345,8 @@ function Attribution({ form, set, brokers, actorRole, errors }: {
           <Field label="Assign Broker">
             <Select value={form.local_broker_id ?? ''} onValueChange={(v: string | null) => v && set('local_broker_id', v)}>
               <SelectTrigger className={triggerCls}><SelectValue placeholder="Select broker..." /></SelectTrigger>
-              <SelectContent className="bg-card border-border text-foreground">
-                {brokers.map(b => <SelectItem key={b.id} value={b.id} className="focus:bg-muted">{b.profile.full_name}</SelectItem>)}
+              <SelectContent>
+                {brokers.map(b => <SelectItem key={b.id} value={b.id}>{b.profile.full_name}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -407,6 +407,8 @@ function validateDraft(form: Partial<CreateListingInput>): Record<string, string
 interface ListingFormProps {
   mode: 'create' | 'edit';
   listingId?: string;
+  /** Current DB status when editing — decides Save Draft+Publish vs. a single Save Changes. */
+  currentStatus?: string;
   initialData?: Partial<CreateListingInput>;
   initialMedia?: MediaItem[];
   subCities: SubCity[];
@@ -416,7 +418,7 @@ interface ListingFormProps {
 }
 
 export function ListingForm({
-  mode, listingId, initialData, initialMedia, subCities, brokers, actorRole, assignedSubCityId
+  mode, listingId, currentStatus, initialData, initialMedia, subCities, brokers, actorRole, assignedSubCityId
 }: ListingFormProps) {
   const router = useRouter();
   const [form, setForm] = useState<Partial<CreateListingInput>>(initialData ?? {
@@ -444,6 +446,12 @@ export function ListingForm({
   const hasRequiredForDraft = Object.keys(fieldErrors).length === 0;
   // Only surface field-level errors after the user has attempted a save.
   const visibleErrors = showErrors ? fieldErrors : {};
+
+  // A listing that's already live (or in the review queue) doesn't go through
+  // Save Draft → Publish again — edits just save in place. Only a listing
+  // that's never been published (create flow, or an editable draft) uses the
+  // two-step flow.
+  const isDraftFlow = mode === 'create' || currentStatus === 'draft';
 
   const handleSaveDraft = useCallback(() => {
     setError(null);
@@ -488,21 +496,39 @@ export function ListingForm({
     });
   };
 
-  // Auto-save draft every 30 seconds — only once a save can actually succeed
-  // (a draft already exists, or all required fields are present).
+  // Edits to an already-live listing save in place — no draft/publish step.
+  const handleSaveChanges = () => {
+    if (!savedId) return;
+    setError(null);
+    startSubmit(async () => {
+      const res = await updateListing(savedId, toPayload(form));
+      if (res.error) {
+        setError(res.error.message);
+      } else {
+        setSubmitSuccess(true);
+        setTimeout(() => router.push(`/dashboard/listings/${savedId}`), 1200);
+      }
+    });
+  };
+
+  // Auto-save draft every 30 seconds — only for the draft flow, and only once
+  // a save can actually succeed (a draft already exists, or all required
+  // fields are present). Edits to an already-live listing require an
+  // explicit Save Changes so nothing publishes silently in the background.
   useEffect(() => {
+    if (!isDraftFlow) return;
     if (!submitting && !submitSuccess && (savedId || hasRequiredForDraft)) {
       const timer = setTimeout(() => {
         handleSaveDraft();
       }, 30000);
       return () => clearTimeout(timer);
     }
-  }, [form, submitting, submitSuccess, savedId, hasRequiredForDraft, handleSaveDraft]);
+  }, [form, submitting, submitSuccess, savedId, hasRequiredForDraft, handleSaveDraft, isDraftFlow]);
 
   const backHref = mode === 'edit' && listingId ? `/dashboard/listings/${listingId}` : '/dashboard/listings';
 
   return (
-    <div className="w-full space-y-6 px-1 pb-28 sm:px-2">
+    <div className="w-full space-y-6 px-1 sm:px-2">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex items-start gap-3">
@@ -516,13 +542,13 @@ export function ListingForm({
               {mode === 'create' ? 'Create New Listing' : 'Edit Listing'}
             </h1>
             <p className="text-sm text-muted-foreground">
-              {mode === 'create'
-                ? 'Fill in all the details below, then publish — it goes live immediately.'
-                : 'Update listing details and save.'}
+              {isDraftFlow
+                ? 'Fill in the details below, then publish — it goes live immediately.'
+                : 'Changes save directly to the live listing.'}
             </p>
           </div>
         </div>
-        {savedId && (
+        {isDraftFlow && savedId && (
           <span className="shrink-0 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
             Draft ID: <span className="font-mono text-muted-foreground">{savedId.slice(0, 8)}…</span>
             {saved && <span className="ml-2 text-emerald-600 dark:text-emerald-400">✓ Saved</span>}
@@ -557,32 +583,52 @@ export function ListingForm({
         <PhotosSection listingId={savedId} media={media} setMedia={setMedia} onSaveDraft={handleSaveDraft} saving={saving} />
       </Section>
 
-      {/* Sticky action bar */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/70">
-        <div className="flex w-full items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      {/* Action footer — sits at the bottom of the form, in normal flow */}
+      <Card className="shadow-none">
+        <CardContent className="flex flex-col-reverse items-center justify-between gap-3 py-4 sm:flex-row">
+          <div className="text-xs text-muted-foreground">
             {saved ? (
               <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" /> Draft saved
               </span>
+            ) : submitSuccess ? (
+              <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="h-4 w-4" /> {isDraftFlow ? 'Published' : 'Saved'} — returning to the listing…
+              </span>
+            ) : isDraftFlow ? (
+              <span>Auto-saves every 30s once required fields are set.</span>
             ) : (
-              <span>{mode === 'create' ? 'Auto-saves every 30s once required fields are set.' : ''}</span>
+              <span>Editing a live listing — nothing publishes again, this just updates it.</span>
             )}
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={handleSaveDraft} disabled={saving}
-              className="border-border text-muted-foreground hover:bg-muted">
-              {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-              {saving ? 'Saving…' : 'Save Draft'}
-            </Button>
-            <Button onClick={handlePublish} disabled={submitting || !savedId || submitSuccess}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white">
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Send className="h-4 w-4 mr-2" />}
-              {submitSuccess ? 'Published!' : 'Publish Listing'}
-            </Button>
+            {isDraftFlow ? (
+              <>
+                <Button variant="outline" onClick={handleSaveDraft} disabled={saving}>
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {saving ? 'Saving…' : 'Save Draft'}
+                </Button>
+                <Button onClick={handlePublish} disabled={submitting || !savedId || submitSuccess}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  {submitSuccess ? 'Published!' : 'Publish Listing'}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Link href={backHref}>
+                  <Button variant="outline">Cancel</Button>
+                </Link>
+                <Button onClick={handleSaveChanges} disabled={submitting || submitSuccess}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                  {submitSuccess ? 'Saved!' : 'Save Changes'}
+                </Button>
+              </>
+            )}
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       {/* Compliance block modal */}
       <Dialog open={complianceBlock} onOpenChange={setComplianceBlock}>

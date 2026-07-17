@@ -471,7 +471,7 @@ export async function updateListing(listingId: string, input: Partial<CreateList
     const actor = await ensureListingActor();
 
     const existing = await prisma.listing.findUnique({ where: { id: listingId } });
-    if (!existing) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
+    if (!existing || existing.deleted_at) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
 
     // Ownership: only creator/admin can update
     if (
@@ -479,11 +479,6 @@ export async function updateListing(listingId: string, input: Partial<CreateList
       !['super_admin', 'city_admin'].includes(actor.role)
     ) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized to edit this listing.') };
-    }
-
-    // Can only edit drafts (or pending_verification)
-    if (!['draft', 'pending_verification'].includes(existing.status)) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Only draft listings can be edited.') };
     }
 
     const priceDecimal = input.price ? new Prisma.Decimal(input.price) : undefined;
@@ -547,6 +542,7 @@ export async function updateListing(listingId: string, input: Partial<CreateList
     });
 
     revalidatePath(`/dashboard/listings/${listingId}/edit`);
+    revalidatePath(`/dashboard/listings/${listingId}`);
     revalidatePath('/dashboard/listings');
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
