@@ -18,10 +18,10 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
-import { RoleBadge, UserAvatar, ROLE_LABELS, formatDate } from './user-meta';
+import { RoleBadge, StatusBadge, VerificationBadge, UserAvatar, ROLE_LABELS, formatDate } from './user-meta';
+import { cn } from '@/lib/utils';
 import {
   Select,
   SelectContent,
@@ -39,9 +39,6 @@ import {
 } from '@/components/ui/dialog';
 import {
   ArrowLeft,
-  ShieldCheck,
-  ShieldAlert,
-  ShieldX,
   UserCheck,
   UserX,
   Clock,
@@ -74,6 +71,17 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   listing_closeout_committed: 'Listing Closed',
   payout_requested: 'Payout Requested',
   payout_settled: 'Payout Settled',
+};
+
+// Tints the timeline dot per action severity so the trail is scannable at a glance.
+const AUDIT_TONE: Record<string, string> = {
+  verification_approved: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+  waas_approval: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+  verification_rejected: 'bg-red-500/15 text-red-600 dark:text-red-400',
+  admin_override: 'bg-red-500/15 text-red-600 dark:text-red-400',
+  bypass_flagged: 'bg-red-500/15 text-red-600 dark:text-red-400',
+  status_change: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+  showing_unlock: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
 };
 
 function CopyButton({ value }: { value: string }) {
@@ -262,114 +270,94 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
   const handleUnblock = () => runAccess(() => unblockStaff(profile.id));
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* Breadcrumb + back nav */}
-      <div className="flex items-center gap-3">
-        <Link href={listHref}>
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
+    <div className="space-y-6">
+      {/* Breadcrumb */}
+      <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Link href={listHref} className="hover:text-foreground transition-colors">
+          {listLabel}
         </Link>
-        <div>
-          <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Link href={listHref} className="hover:text-foreground transition-colors">
-              {listLabel}
-            </Link>
-            <ChevronRight className="h-3 w-3" />
-            <span className="text-foreground">{profile.full_name}</span>
-          </nav>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{profile.full_name}</h1>
-        </div>
-      </div>
+        <ChevronRight className="h-3 w-3" />
+        <span className="text-foreground">{profile.full_name}</span>
+      </nav>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left column — identity card */}
-        <div className="lg:col-span-1 space-y-4">
-          {/* Avatar + status */}
-          <Card className="shadow-none">
-            <CardContent className="pt-2">
-              <div className="flex flex-col items-center gap-4">
-                <UserAvatar id={profile.id} name={profile.full_name} size="lg" className="shadow-lg" />
-                <div className="text-center">
-                  <p className="text-lg font-semibold text-foreground">{profile.full_name}</p>
-                  <div className="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
-                    <RoleBadge role={profile.role} />
-                    {profile.is_owner && <RoleBadge role="direct_owner" />}
-                  </div>
+      {/* Profile hero */}
+      <Card className="shadow-none">
+        <CardContent className="pt-6">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-4 min-w-0">
+              <Link href={listHref} className="mt-1 shrink-0">
+                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground -ml-2">
+                  <ArrowLeft className="h-5 w-5" />
+                </Button>
+              </Link>
+              <UserAvatar id={profile.id} name={profile.full_name} size="lg" className="shadow-lg shrink-0" />
+              <div className="min-w-0 pt-0.5">
+                <h1 className="text-2xl font-bold tracking-tight text-foreground truncate">{profile.full_name}</h1>
+                <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                  <RoleBadge role={profile.role} />
+                  {profile.is_owner && <RoleBadge role="direct_owner" />}
+                  <StatusBadge active={isActive} />
                 </div>
-
-                <Separator className="w-full" />
-
-                <div className="w-full space-y-3 text-sm">
-                  <div className="flex items-center gap-3 text-muted-foreground">
-                    <Phone className="h-4 w-4 shrink-0" />
-                    <span className="flex-1 truncate">{profile.phone_number}</span>
+                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5 shrink-0" />
+                    {profile.phone_number}
                     <CopyButton value={profile.phone_number} />
-                  </div>
+                  </span>
                   {profile.email && (
-                    <div className="flex items-center gap-3 text-muted-foreground">
-                      <Mail className="h-4 w-4 shrink-0" />
-                      <span className="flex-1 truncate">{profile.email}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Mail className="h-3.5 w-3.5 shrink-0" />
+                      {profile.email}
                       <CopyButton value={profile.email} />
-                    </div>
+                    </span>
                   )}
                   {profile.subcity_admin && (
-                    <div className="flex items-center gap-3 text-muted-foreground">
-                      <MapPin className="h-4 w-4 shrink-0" />
-                      <span>
-                        {profile.subcity_admin.assigned_sub_city.city.name} &rarr;{' '}
-                        {profile.subcity_admin.assigned_sub_city.name}
-                      </span>
-                    </div>
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 shrink-0" />
+                      {profile.subcity_admin.assigned_sub_city.city.name} &rarr;{' '}
+                      {profile.subcity_admin.assigned_sub_city.name}
+                    </span>
                   )}
-                  <div className="flex items-center gap-3 text-muted-foreground">
-                    <CalendarDays className="h-4 w-4 shrink-0" />
-                    <span>Joined {formatDate(profile.created_at)}</span>
-                  </div>
-                </div>
-
-                <Separator className="w-full" />
-
-                {/* Status toggle */}
-                <div className="w-full">
-                  <Badge
-                    variant="outline"
-                    className={`w-full justify-center py-1.5 ${isActive
-                        ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400'
-                        : 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400'
-                      }`}
-                  >
-                    {isActive ? <UserCheck className="h-3.5 w-3.5 mr-2" /> : <UserX className="h-3.5 w-3.5 mr-2" />}
-                    {isActive ? 'Active Account' : 'Deactivated'}
-                  </Badge>
-                  {!profile.deleted_at && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="w-full mt-2 text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 text-xs"
-                      onClick={() => setDeactivateConfirmOpen(true)}
-                    >
-                      Deactivate Account
-                    </Button>
-                  )}
-                  {profile.deleted_at && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="w-full mt-2 text-emerald-600 hover:text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 text-xs"
-                      disabled={statusLoading}
-                      onClick={handleStatusToggle}
-                    >
-                      {statusLoading && <Loader2 className="h-3 w-3 animate-spin mr-1.5" />}
-                      Reactivate Account
-                    </Button>
-                  )}
-                  {statusError && <p className="text-xs text-destructive mt-2">{statusError}</p>}
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                    Joined {formatDate(profile.created_at)}
+                  </span>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
 
+            <div className="shrink-0 self-start">
+              {!profile.deleted_at ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 border-red-500/20"
+                  onClick={() => setDeactivateConfirmOpen(true)}
+                >
+                  <UserX className="h-3.5 w-3.5" />
+                  Deactivate
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-emerald-600 hover:text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 border-emerald-500/20"
+                  disabled={statusLoading}
+                  onClick={handleStatusToggle}
+                >
+                  {statusLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}
+                  Reactivate
+                </Button>
+              )}
+            </div>
+          </div>
+          {statusError && <p className="text-xs text-destructive mt-3">{statusError}</p>}
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        {/* Left column — access & verification */}
+        <div className="xl:col-span-1 space-y-6">
           {/* Access Control (§1.5) */}
           {canManageAccess && (
             <Card className="shadow-none">
@@ -451,26 +439,13 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex items-center gap-3">
-                {profile.identity_verification_status === 'verified' ? (
-                  <ShieldCheck className="h-5 w-5 text-emerald-500 shrink-0" />
-                ) : profile.identity_verification_status === 'pending' ? (
-                  <ShieldAlert className="h-5 w-5 text-amber-500 shrink-0" />
-                ) : (
-                  <ShieldX className="h-5 w-5 text-muted-foreground shrink-0" />
-                )}
-                <div>
-                  <p className="text-sm font-medium text-foreground capitalize">
-                    {profile.identity_verification_status}
-                  </p>
-                  {profile.identity_verified_at && (
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Verified {formatDate(profile.identity_verified_at)}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="flex justify-end pt-2">
+              <VerificationBadge status={profile.identity_verification_status} className="py-1.5" />
+              {profile.identity_verified_at && (
+                <p className="text-xs text-muted-foreground">
+                  Verified {formatDate(profile.identity_verified_at)}
+                </p>
+              )}
+              <div className="flex justify-end pt-1">
                 <Link href={`/dashboard/users/${profile.id}/verify`}>
                   <Button variant="outline" size="sm">
                     Manage Verification
@@ -482,7 +457,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
         </div>
 
         {/* Right column — role editor + audit trail */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="xl:col-span-2 space-y-6">
           {/* Role editor */}
           <Card className="shadow-none">
             <CardHeader>
@@ -543,8 +518,13 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                   <div className="space-y-5">
                     {auditLogs.map((log) => (
                       <div key={log.id} className="flex gap-4 relative">
-                        <div className="h-7 w-7 rounded-full bg-muted ring-1 ring-border flex items-center justify-center shrink-0 z-10">
-                          <Clock className="h-3 w-3 text-muted-foreground" />
+                        <div
+                          className={cn(
+                            'h-7 w-7 rounded-full ring-1 ring-border flex items-center justify-center shrink-0 z-10',
+                            AUDIT_TONE[log.action] ?? 'bg-muted text-muted-foreground'
+                          )}
+                        >
+                          <Clock className="h-3 w-3" />
                         </div>
                         <div className="flex-1 pb-1">
                           <div className="flex items-center gap-2 flex-wrap">

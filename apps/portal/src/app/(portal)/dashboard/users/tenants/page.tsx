@@ -77,7 +77,7 @@ export default async function UsersPage({ searchParams }: PageProps) {
   }
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <UserManager
         initialUsers={users}
         total={total}
