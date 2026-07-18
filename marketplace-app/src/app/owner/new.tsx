@@ -39,7 +39,7 @@ import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { fetchSubCities } from '@/services/supabase/geography-repo';
-import { type LocalPhoto } from '@/services/supabase/media-upload';
+import { uploadListingPhoto, type LocalPhoto } from '@/services/supabase/media-upload';
 import {
   becomeOwner,
   createListing,
@@ -48,7 +48,6 @@ import {
   submitListingForReview,
   updateListing,
 } from '@/services/supabase/owner-listings-repo';
-import { uploadListingPhoto } from '@/services/supabase/media-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import {
   PROPERTY_TYPE_OPTIONS,

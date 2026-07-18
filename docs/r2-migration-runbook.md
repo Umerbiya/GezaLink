@@ -112,11 +112,23 @@ uploads land in R2 in real time (server-side) or within 5 minutes (mobile,
 via the `mirror-to-r2` cron), and this bulk script catches everything from
 before dual-write was enabled.
 
-## Phase 4 — read flip — TODO
+## Phase 4 — read flip — IN PROGRESS (dev done, prod pending)
 
-- Set `NEXT_PUBLIC_MEDIA_CDN_BASE=https://cdn.dangts.et` in preview env first.
-- QA gallery, listing detail, saved, leads, portal dashboard.
-- Roll to production. Supabase remains in `remotePatterns` + CSP as fallback during the transition.
+**Done:**
+- [x] `NEXT_PUBLIC_MEDIA_CDN_BASE` / `EXPO_PUBLIC_MEDIA_CDN_BASE` set to `https://cdn.dangts.et` in all four apps' local `.env` (`apps/portal`, `apps/public-web`, `marketplace-app`, `partner-app`). Local dev now reads media through R2/CDN, not Supabase.
+- [x] Verified the CDN serves real migrated objects correctly:
+  ```bash
+  curl -sI https://cdn.dangts.et/listings/74d71049-3497-4f74-a296-10cce44dc3e0/1783357158784-81fwk1.webp
+  # HTTP/2 200, content-type: image/webp, cf-cache-status: MISS → HIT on 2nd request
+  ```
+- [x] `pnpm --filter @Gezalink/portal type-check` clean after env changes.
+
+**Still TODO before production cutover:**
+- [ ] Manual QA pass in local dev: portal listing gallery/dashboard, public-web listing detail + saved + leads pages, marketplace-app + partner-app listing screens. Confirm images render (not just that the URL 200s — check the actual `<Image>`/`next/image` component renders).
+- [ ] Set `NEXT_PUBLIC_MEDIA_CDN_BASE` + the four `R2_*` vars in the **Preview** deployment target (Vercel) for portal and public-web. Click through the same pages there.
+- [ ] Roll to **Production** env vars. Supabase stays whitelisted in `next.config.ts` `remotePatterns` + CSP as a fallback — do not remove until Phase 6.
+- [ ] EAS build profiles for marketplace-app / partner-app: add `EXPO_PUBLIC_MEDIA_CDN_BASE` to the relevant `eas.json` build profile (or OTA-push via `expo publish`/EAS Update if using a channel that doesn't require a full rebuild).
+- [ ] Monitor error rate / 404s on `/_next/image` and mobile image-load failures for ~48h after each environment flip before calling Phase 4 done.
 
 ## Phase 5 — remove Supabase writes — TODO
 
