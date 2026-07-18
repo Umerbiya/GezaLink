@@ -22,7 +22,7 @@ export default async function LeadDetailPage({ params }: PageProps) {
   const { data: offers } = await getOfferHistory(resolved.leadId);
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+    <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <LeadDetail lead={lead} />
       <NegotiationPanel leadId={lead.id} status={lead.status} initialOffers={offers ?? []} />
     </div>

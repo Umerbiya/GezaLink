@@ -1,168 +1,346 @@
 'use client';
 
-import React, { useTransition } from 'react';
+import React, { useState, useEffect, useTransition } from 'react';
 import Link from 'next/link';
-import { updateLeadStatus } from '@Gezalink/api';
+import { updateLeadStatus, errorMessage } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { ArrowLeft, User, Phone, MapPin, Building2, CheckCircle, Clock, AlertTriangle, ShieldCheck, PhoneCall, Mail } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
+import {
+  ArrowLeft, ChevronRight, User, Phone, Mail, MapPin, Building2, Clock, AlertTriangle,
+  ShieldCheck, PhoneCall, Unlock, CheckCircle2, Archive, MessageSquare, CalendarDays,
+  Users, Wallet, ClipboardList, Loader2,
+} from 'lucide-react';
+import { LeadStatusBadge, LEAD_PIPELINE, pipelineIndex, slaState } from './lead-meta';
+import { formatETB, cn } from '@/lib/utils';
+import { formatDate } from '@/components/users/user-meta';
 
 export function LeadDetail({ lead }: { lead: any }) {
   const [isPending, startTransition] = useTransition();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
-  const handleStatusUpdate = (status: 'unlocked' | 'contacted' | 'converted' | 'archived') => {
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const run = (key: string, status: 'unlocked' | 'contacted' | 'converted' | 'archived') => {
+    setError(null);
+    setBusy(key);
     startTransition(async () => {
       const res = await updateLeadStatus(lead.id, status);
-      if (res?.error) {
-        alert(res.error);
-      }
+      setBusy(null);
+      if (res?.error) setError(errorMessage(res.error as any));
     });
   };
 
-  const diff = new Date(lead.sla_due_at).getTime() - Date.now();
-  const isBreached = lead.sla_breached || diff < 0;
+  const sla = slaState(lead, now);
+  const isNew = lead.status === 'new';
+  const isArchived = lead.status === 'archived';
+  const isConverted = lead.status === 'converted';
+  const activeIdx = pipelineIndex(lead.status);
+  const contactRevealed = !isNew;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link href="/dashboard/leads">
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Lead Detail</h1>
-          <p className="text-sm text-muted-foreground">Manage prospect communication and update status.</p>
-        </div>
-      </div>
+      {/* Breadcrumb */}
+      <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Link href="/dashboard/leads" className="hover:text-foreground transition-colors">Leads</Link>
+        <ChevronRight className="h-3 w-3" />
+        <span className="text-foreground truncate max-w-[280px]">{lead.prospect_name}</span>
+      </nav>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="md:col-span-2 space-y-6">
-          <Card className="bg-card border-border shadow-none">
-            <CardHeader className="border-b border-border pb-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <CardTitle className="text-lg font-medium text-foreground">Prospect Message</CardTitle>
+      {/* Hero */}
+      <Card className="shadow-none">
+        <CardContent className="pt-6">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex items-start gap-4 min-w-0">
+              <Link href="/dashboard/leads" className="mt-1 shrink-0">
+                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground -ml-2">
+                  <ArrowLeft className="h-5 w-5" />
+                </Button>
+              </Link>
+              <div className="h-16 w-16 rounded-xl bg-muted flex items-center justify-center shrink-0 shadow-lg ring-1 ring-border">
+                <User className="h-7 w-7 text-muted-foreground" />
+              </div>
+              <div className="min-w-0 pt-0.5">
+                <h1 className="text-2xl font-bold tracking-tight text-foreground">{lead.prospect_name}</h1>
+                <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                  <LeadStatusBadge status={lead.status} withIcon />
                   {lead.allow_direct_call && (
-                    <Badge variant="outline" className="bg-rose-500/10 text-rose-400 border-rose-500/20 text-xs gap-1 py-1">
-                      <PhoneCall className="h-3 w-3" /> Call Now Priority
+                    <Badge variant="outline" className="font-medium bg-rose-500/10 text-rose-600 border-rose-500/20 dark:text-rose-400">
+                      <PhoneCall className="h-3 w-3" /> Direct Call OK
+                    </Badge>
+                  )}
+                  {lead.escalated_at && (
+                    <Badge variant="outline" className="font-medium bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400">
+                      <AlertTriangle className="h-3 w-3" /> Escalated
                     </Badge>
                   )}
                 </div>
-                <Badge variant="outline" className="bg-background border-border text-muted-foreground">
-                  Received {new Date(lead.created_at).toLocaleString()}
-                </Badge>
+                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5 shrink-0" />
+                    {contactRevealed ? lead.prospect_contact : 'Unlock to view contact'}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 shrink-0" />
+                    {lead.listing.sub_city.name}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                    Received {formatDate(lead.created_at)}
+                  </span>
+                </div>
               </div>
-            </CardHeader>
-            <CardContent className="pt-6">
-              <p className="text-muted-foreground whitespace-pre-wrap">{lead.message}</p>
+            </div>
 
+            {/* Primary actions */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                disabled={isPending || !isNew}
+                onClick={() => run('unlock', 'unlocked')}
+              >
+                {busy === 'unlock' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Unlock className="h-3.5 w-3.5" />}
+                Unlock
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-amber-600 hover:text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 border-amber-500/20"
+                disabled={isPending || isConverted || isArchived}
+                onClick={() => run('contact', 'contacted')}
+              >
+                {busy === 'contact' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PhoneCall className="h-3.5 w-3.5" />}
+                Contacted
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-cyan-600 hover:text-cyan-600 hover:bg-cyan-500/10 dark:text-cyan-400 border-cyan-500/20"
+                disabled={isPending || isConverted || isArchived}
+                onClick={() => run('convert', 'converted')}
+              >
+                {busy === 'convert' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                Convert
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-muted-foreground"
+                disabled={isPending || isArchived}
+                onClick={() => run('archive', 'archived')}
+              >
+                {busy === 'archive' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
+                Archive
+              </Button>
+            </div>
+          </div>
+          {error && <p className="text-xs text-destructive mt-3">{error}</p>}
+
+          {/* Pipeline stepper */}
+          {!isArchived && (
+            <div className="mt-6 flex items-center gap-1.5 overflow-x-auto pb-1">
+              {LEAD_PIPELINE.map((stage, i) => {
+                const done = i < activeIdx;
+                const current = i === activeIdx;
+                return (
+                  <React.Fragment key={stage.key}>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={cn(
+                          'flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold ring-1 shrink-0',
+                          done && 'bg-emerald-500/15 text-emerald-600 ring-emerald-500/30 dark:text-emerald-400',
+                          current && 'bg-primary text-primary-foreground ring-primary',
+                          !done && !current && 'bg-muted text-muted-foreground ring-border',
+                        )}
+                      >
+                        {done ? <CheckCircle2 className="h-3 w-3" /> : i + 1}
+                      </span>
+                      <span className={cn('text-xs whitespace-nowrap', current ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+                        {stage.label}
+                      </span>
+                    </div>
+                    {i < LEAD_PIPELINE.length - 1 && (
+                      <span className={cn('h-px w-5 shrink-0', done ? 'bg-emerald-500/40' : 'bg-border')} />
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        {/* Left column */}
+        <div className="xl:col-span-1 space-y-6">
+          {/* Prospect */}
+          <Card className="shadow-none">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground">Prospect</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <div>
+                <p className="text-xs text-muted-foreground">Name</p>
+                <p className="text-foreground">{lead.prospect_name}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Phone</p>
+                {contactRevealed ? (
+                  <p className="text-foreground inline-flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5 text-muted-foreground" /> {lead.prospect_contact}
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground italic">Unlock the lead to reveal</p>
+                )}
+              </div>
+              {lead.prospect_email && (
+                <div>
+                  <p className="text-xs text-muted-foreground">Email</p>
+                  {contactRevealed ? (
+                    <p className="text-foreground inline-flex items-center gap-1.5">
+                      <Mail className="h-3.5 w-3.5 text-muted-foreground" /> {lead.prospect_email}
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground italic">Hidden</p>
+                  )}
+                </div>
+              )}
               {lead.tc_accepted_at && (
-                <div className="mt-6 flex items-center gap-2 text-xs text-emerald-500/80 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/20">
-                  <ShieldCheck className="h-4 w-4" />
-                  Anti-Leakage Protocol Terms Accepted: {new Date(lead.tc_accepted_at).toLocaleString()}
+                <div className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2.5 rounded-lg border border-emerald-500/20">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>Anti-Leak T&amp;C accepted {formatDate(lead.tc_accepted_at)}</span>
                 </div>
               )}
             </CardContent>
           </Card>
 
-          <Card className="bg-card border-border shadow-none">
-            <CardHeader className="border-b border-border pb-4">
-              <CardTitle className="text-lg font-medium text-foreground">Status Update</CardTitle>
+          {/* SLA */}
+          <Card className="shadow-none">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground">Response SLA</CardTitle>
+              <CardDescription className="text-xs">2-hour window from when the lead was routed.</CardDescription>
             </CardHeader>
-            <CardContent className="pt-6">
-              <div className="flex flex-wrap gap-3">
-                <Button
-                  onClick={() => handleStatusUpdate('unlocked')}
-                  disabled={isPending || lead.status !== 'new'}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                >
-                  Mark Unlocked
-                </Button>
-                <Button
-                  onClick={() => handleStatusUpdate('contacted')}
-                  disabled={isPending || lead.status === 'converted' || lead.status === 'archived'}
-                  variant="outline"
-                  className="border-amber-500/50 text-amber-500 hover:bg-amber-500/10"
-                >
-                  Mark Contacted
-                </Button>
-                <Button
-                  onClick={() => handleStatusUpdate('converted')}
-                  disabled={isPending || lead.status === 'converted' || lead.status === 'archived'}
-                  variant="outline"
-                  className="border-cyan-500/50 text-cyan-500 hover:bg-cyan-500/10"
-                >
-                  Mark Converted
-                </Button>
-                <Button
-                  onClick={() => handleStatusUpdate('archived')}
-                  disabled={isPending || lead.status === 'archived'}
-                  variant="outline"
-                  className="border-border text-muted-foreground hover:bg-muted"
-                >
-                  Archive Lead
-                </Button>
+            <CardContent className="space-y-3">
+              <div
+                className={cn(
+                  'flex items-center gap-2.5 rounded-lg border p-3',
+                  sla.breached
+                    ? 'bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400'
+                    : sla.critical
+                      ? 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400'
+                      : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400',
+                )}
+              >
+                {sla.breached ? <AlertTriangle className="h-5 w-5 shrink-0" /> : <Clock className="h-5 w-5 shrink-0" />}
+                <div>
+                  <p className="text-sm font-semibold">
+                    {sla.breached ? 'SLA Breached' : sla.critical ? 'Closing soon' : 'Within SLA'}
+                  </p>
+                  {!sla.breached && lead.sla_due_at && (
+                    <p className="text-xs opacity-80">{sla.label} remaining</p>
+                  )}
+                </div>
               </div>
+              {lead.sla_due_at && (
+                <p className="text-xs text-muted-foreground">Due {formatDate(lead.sla_due_at)}</p>
+              )}
+              {lead.escalated_at && (
+                <p className="text-xs text-red-600 dark:text-red-400">Escalated to City Admin {formatDate(lead.escalated_at)}</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Target property */}
+          <Card className="shadow-none">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground">Target Property</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                  <Building2 className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <Link href={`/dashboard/listings/${lead.listing_id}`} className="text-sm font-medium text-foreground hover:underline line-clamp-2">
+                    {lead.listing.title}
+                  </Link>
+                  <p className="text-sm font-semibold text-foreground mt-1">{formatETB(lead.listing.price)}</p>
+                  <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                    <MapPin className="h-3 w-3" /> {lead.listing.sub_city.name}
+                  </p>
+                </div>
+              </div>
+              <Link href={`/dashboard/listings/${lead.listing_id}`}>
+                <Button variant="outline" size="sm" className="w-full">View listing</Button>
+              </Link>
             </CardContent>
           </Card>
         </div>
 
-        <div className="space-y-6">
-          <Card className="bg-card border-border shadow-none">
-            <CardContent className="pt-6 space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center">
-                  <User className="h-5 w-5 text-muted-foreground" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-foreground">{lead.prospect_name}</p>
-                  <div className="flex items-center gap-1.5 mt-0.5 text-xs text-muted-foreground">
-                    <Phone className="h-3 w-3" />
-                    {lead.status === 'new' ? 'Unlock to view contact' : lead.prospect_contact}
-                  </div>
-                  {lead.status !== 'new' && lead.prospect_email && (
-                    <div className="flex items-center gap-1.5 mt-0.5 text-xs text-muted-foreground">
-                      <Mail className="h-3 w-3" />
-                      {lead.prospect_email}
-                    </div>
-                  )}
-                </div>
-              </div>
+        {/* Right column */}
+        <div className="xl:col-span-2 space-y-6">
+          {/* Message */}
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle className="text-base font-medium text-foreground flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-muted-foreground" /> Prospect Message
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {lead.message ? (
+                <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">{lead.message}</p>
+              ) : (
+                <p className="text-sm text-muted-foreground">No message provided.</p>
+              )}
             </CardContent>
           </Card>
 
-          <Card className="bg-card border-border shadow-none">
-            <CardContent className="pt-6 space-y-4">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">SLA Status</p>
-                <div className={`flex items-center gap-2 p-3 rounded border ${isBreached ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-background border-border text-emerald-400'}`}>
-                  {isBreached ? <AlertTriangle className="h-5 w-5" /> : <Clock className="h-5 w-5" />}
-                  <span className="text-sm font-medium">
-                    {isBreached ? 'SLA Breached' : 'Within SLA'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Target Property</p>
-                <div className="flex items-start gap-3">
-                  <Building2 className="h-4 w-4 text-muted-foreground mt-0.5" />
-                  <div>
-                    <Link href={`/dashboard/listings/${lead.listing_id}/edit`} className="text-sm text-indigo-400 hover:underline">
-                      {lead.listing.title}
-                    </Link>
-                    <p className="text-xs text-muted-foreground mt-1">{lead.listing.price} ETB</p>
-                    <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                      <MapPin className="h-3 w-3" />
-                      {lead.listing.sub_city.name}
+          {/* Qualification (populated by the call-center at Stage 4) */}
+          {(lead.qualified_at || lead.desired_move_in_date || lead.occupant_count != null || lead.qualification_notes || lead.budget_confirmed) && (
+            <Card className="shadow-none">
+              <CardHeader>
+                <CardTitle className="text-base font-medium text-foreground flex items-center gap-2">
+                  <ClipboardList className="h-4 w-4 text-muted-foreground" /> Qualification
+                </CardTitle>
+                {lead.qualified_at && (
+                  <CardDescription>Qualified {formatDate(lead.qualified_at)}</CardDescription>
+                )}
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                  <div className="rounded-lg border border-border bg-muted/30 p-4">
+                    <CalendarDays className="h-4 w-4 text-muted-foreground mb-2" />
+                    <p className="text-sm font-semibold text-foreground">
+                      {lead.desired_move_in_date ? formatDate(lead.desired_move_in_date) : '—'}
                     </p>
+                    <p className="text-xs text-muted-foreground">Desired move-in</p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-muted/30 p-4">
+                    <Users className="h-4 w-4 text-muted-foreground mb-2" />
+                    <p className="text-sm font-semibold text-foreground">{lead.occupant_count ?? '—'}</p>
+                    <p className="text-xs text-muted-foreground">Occupants</p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-muted/30 p-4">
+                    <Wallet className="h-4 w-4 text-muted-foreground mb-2" />
+                    <p className="text-sm font-semibold text-foreground">{lead.budget_confirmed ? 'Confirmed' : 'Unconfirmed'}</p>
+                    <p className="text-xs text-muted-foreground">Budget</p>
                   </div>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
+                {lead.qualification_notes && (
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Notes</p>
+                    <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">{lead.qualification_notes}</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
     </div>

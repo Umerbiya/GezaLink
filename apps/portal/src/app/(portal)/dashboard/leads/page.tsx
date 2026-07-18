@@ -11,8 +11,11 @@ interface PageProps {
 }
 
 export default async function LeadsPage({ searchParams }: PageProps) {
-  const resolved = await searchParams;
-  const { data: leads, error } = await getLeads({ status: resolved.status });
+  await searchParams;
+  // Fetch the full set (unfiltered): the table filters, searches and computes
+  // its stat tiles client-side, which keeps them accurate under the realtime
+  // INSERT/UPDATE subscription without an extra round-trip per filter change.
+  const { data: leads, error } = await getLeads();
 
   const { data: profile } = await getMyProfile();
 
@@ -25,7 +28,7 @@ export default async function LeadsPage({ searchParams }: PageProps) {
   }
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+    <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <LeadsTable initialLeads={leads} adminProfileId={profile.id} />
     </div>
   );

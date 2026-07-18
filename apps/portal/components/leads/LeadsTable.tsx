@@ -1,207 +1,345 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import { getLeadDetail } from '@Gezalink/api';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowRight, Clock, MapPin, User, AlertTriangle, PhoneCall } from 'lucide-react';
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import { DataTable } from '@/components/ui/data-table';
+import { StatTile } from '@/components/ui/stat-tile';
+import { ColumnDef } from '@tanstack/react-table';
+import {
+  Inbox, Sparkles, CheckCircle2, AlertTriangle, Clock, MapPin, User, PhoneCall,
+  Search, X, SearchX, ArrowRight,
+} from 'lucide-react';
+import { LeadStatusBadge, LEAD_STATUS_LABELS, slaState } from './lead-meta';
+import { formatETB } from '@/lib/utils';
+import { formatDateShort } from '@/components/users/user-meta';
 
-const STATUS_COLORS: Record<string, string> = {
-  new: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
-  unlocked: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-  contacted: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  converted: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
-  archived: 'bg-zinc-500/10 text-muted-foreground border-muted-foreground/20',
-};
-
-function formatTimeRemaining(dueAt: string) {
-  const diff = new Date(dueAt).getTime() - Date.now();
-  if (diff < 0) return 'Breached';
-  const hours = Math.floor(diff / (1000 * 60 * 60));
-  const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-  return `${hours}h ${mins}m`;
+interface LeadRow {
+  id: string;
+  prospect_name: string;
+  prospect_contact: string;
+  status: string;
+  allow_direct_call: boolean;
+  sla_due_at: string | Date | null;
+  sla_breached: boolean;
+  escalated_at: string | Date | null;
+  created_at: string | Date;
+  listing: { title: string; price: string; sub_city: { name: string } };
 }
 
-export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: any[]; adminProfileId: string }) {
+// Statuses offered in the toolbar dropdown, in pipeline order.
+const FILTERABLE_STATUSES = [
+  'new', 'unlocked', 'contacted', 'qualified', 'showing_scheduled',
+  'negotiating', 'agreement_reached', 'converted', 'archived',
+];
+
+export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: LeadRow[]; adminProfileId: string }) {
   const router = useRouter();
-  const [statusFilter, setStatusFilter] = useState('');
-  const [leads, setLeads] = useState(initialLeads);
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
-  // Keep local state in sync with server state changes (e.g. status filter)
-  React.useEffect(() => {
-    setLeads(initialLeads);
-  }, [initialLeads]);
+  const [leads, setLeads] = useState<LeadRow[]>(initialLeads);
+  const [searchInput, setSearchInput] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  // Ticks once a minute so the live SLA countdown re-renders without a refetch.
+  const [now, setNow] = useState(() => Date.now());
 
-  React.useEffect(() => {
+  const statusFilter = searchParams.get('status') ?? '';
+  const slaFilter = searchParams.get('sla') ?? ''; // '' | 'breached'
+
+  React.useEffect(() => setLeads(initialLeads), [initialLeads]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Realtime: keep the SubCity admin's board live as leads are routed / updated.
+  useEffect(() => {
     const supabase = createBrowserClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
     );
-
     const channel = supabase.channel('subcity_leads')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'leads',
-          filter: `assigned_subcity_admin_id=eq.${adminProfileId}`
-        },
-        async (payload) => {
-          const { data: fullLead } = await getLeadDetail(payload.new.id);
-          if (fullLead) {
-            setLeads((prev) => [fullLead, ...prev]);
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'leads',
-          filter: `assigned_subcity_admin_id=eq.${adminProfileId}`
-        },
-        async (payload) => {
-          const { data: fullLead } = await getLeadDetail(payload.new.id);
-          if (fullLead) {
-            setLeads((prev) => prev.map(l => l.id === payload.new.id ? fullLead : l));
-          }
-        }
-      )
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'leads',
+        filter: `assigned_subcity_admin_id=eq.${adminProfileId}`,
+      }, async (payload) => {
+        const { data: fullLead } = await getLeadDetail(payload.new.id);
+        if (fullLead) setLeads((prev) => [fullLead as unknown as LeadRow, ...prev.filter((l) => l.id !== fullLead.id)]);
+      })
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'leads',
+        filter: `assigned_subcity_admin_id=eq.${adminProfileId}`,
+      }, async (payload) => {
+        const { data: fullLead } = await getLeadDetail(payload.new.id);
+        if (fullLead) setLeads((prev) => prev.map((l) => (l.id === payload.new.id ? (fullLead as unknown as LeadRow) : l)));
+      })
       .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => { supabase.removeChannel(channel); };
   }, [adminProfileId]);
 
-  const updateFilter = (value: string | null) => {
-    setStatusFilter(value ?? '');
-    const params = new URLSearchParams(window.location.search);
-    if (value && value !== '__all__') params.set('status', value);
-    else params.delete('status');
-    router.push(`/dashboard/leads?${params.toString()}`);
+  const updateParams = (patch: Record<string, string | null>) => {
+    const params = new URLSearchParams(searchParams.toString());
+    Object.entries(patch).forEach(([k, v]) => {
+      if (v === null || v === '') params.delete(k);
+      else params.set(k, v);
+    });
+    setPage(1);
+    router.push(`${pathname}?${params.toString()}`, { scroll: false });
   };
+
+  // ── Stats computed from the full (unfiltered) set ─────────────────────────
+  const stats = useMemo(() => {
+    let newCount = 0, converted = 0, breached = 0;
+    for (const l of leads) {
+      if (l.status === 'new') newCount++;
+      if (l.status === 'converted') converted++;
+      const s = slaState(l, now);
+      if (s.breached && l.status !== 'converted' && l.status !== 'archived') breached++;
+    }
+    return { total: leads.length, newCount, converted, breached };
+  }, [leads, now]);
+
+  // ── Filter + search ───────────────────────────────────────────────────────
+  const filtered = useMemo(() => {
+    const q = searchInput.trim().toLowerCase();
+    return leads.filter((l) => {
+      if (statusFilter && l.status !== statusFilter) return false;
+      if (slaFilter === 'breached') {
+        const s = slaState(l, now);
+        if (!s.breached || l.status === 'converted' || l.status === 'archived') return false;
+      }
+      if (q) {
+        const hay = `${l.prospect_name} ${l.prospect_contact} ${l.listing.title}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [leads, statusFilter, slaFilter, searchInput, now]);
+
+  const hasActiveFilters = Boolean(statusFilter || slaFilter || searchInput.trim());
+  const clearFilters = () => {
+    setSearchInput('');
+    updateParams({ status: null, sla: null });
+  };
+
+  const total = filtered.length;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, pageCount);
+  const pageRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const columns: ColumnDef<LeadRow>[] = useMemo(() => [
+    {
+      accessorKey: 'prospect_name',
+      header: 'Prospect',
+      cell: ({ row }) => {
+        const l = row.original;
+        return (
+          <Link href={`/dashboard/leads/${l.id}`} className="flex items-center gap-3 group">
+            <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+              <User className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground line-clamp-1 flex items-center gap-2 group-hover:underline">
+                {l.prospect_name}
+                {l.allow_direct_call && (
+                  <span title="Prospect opted in to a direct call">
+                    <PhoneCall className="h-3.5 w-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+                  </span>
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">{formatDateShort(l.created_at)}</p>
+            </div>
+          </Link>
+        );
+      },
+    },
+    {
+      id: 'listing',
+      header: 'Listing',
+      cell: ({ row }) => (
+        <div className="min-w-0">
+          <p className="text-sm text-foreground line-clamp-1">{row.original.listing.title}</p>
+          <p className="text-xs text-muted-foreground">{formatETB(row.original.listing.price)}</p>
+        </div>
+      ),
+    },
+    {
+      id: 'location',
+      header: 'Sub-City',
+      cell: ({ row }) => (
+        <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          <MapPin className="h-3.5 w-3.5 shrink-0" />
+          {row.original.listing.sub_city.name}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'status',
+      header: 'Status',
+      cell: ({ row }) => <LeadStatusBadge status={row.original.status} />,
+    },
+    {
+      id: 'sla',
+      header: 'SLA Timer',
+      cell: ({ row }) => {
+        const l = row.original;
+        const s = slaState(l, now);
+        const done = l.status === 'converted' || l.status === 'archived';
+        if (done) return <span className="text-xs text-muted-foreground">—</span>;
+        return (
+          <div className="flex items-center gap-1.5">
+            {s.breached ? (
+              <AlertTriangle className={`h-4 w-4 ${s.iconTone}`} />
+            ) : (
+              <Clock className={`h-4 w-4 ${s.iconTone}`} />
+            )}
+            <span className={`text-sm font-medium tabular-nums ${s.tone}`}>{s.label}</span>
+            {l.escalated_at && (
+              <span title="Escalated to City Admin">
+                <AlertTriangle className="h-3.5 w-3.5 text-red-500 ml-0.5" />
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      id: 'actions',
+      header: () => <div className="text-right">Action</div>,
+      cell: ({ row }) => (
+        <div className="flex justify-end">
+          <Link href={`/dashboard/leads/${row.original.id}`}>
+            <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+              View <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
+        </div>
+      ),
+    },
+  ], [now]);
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Leads</h1>
-          <p className="text-sm text-muted-foreground">Manage incoming tenant leads and enforce SLA.</p>
+          <p className="text-sm text-muted-foreground">
+            {stats.total} {stats.total === 1 ? 'lead' : 'leads'} routed to your desk — enforce the 2-hour SLA.
+          </p>
         </div>
-        <Select value={statusFilter} onValueChange={updateFilter}>
-          <SelectTrigger className="w-48 bg-card border-border text-foreground">
-            <SelectValue placeholder="Filter by status" />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border text-foreground">
-            <SelectItem value="__all__">All Leads</SelectItem>
-            <SelectItem value="new">New</SelectItem>
-            <SelectItem value="unlocked">Unlocked</SelectItem>
-            <SelectItem value="contacted">Contacted</SelectItem>
-            <SelectItem value="converted">Converted</SelectItem>
-            <SelectItem value="archived">Archived</SelectItem>
-          </SelectContent>
-        </Select>
       </div>
 
-      <Card className="bg-card border-border shadow-none">
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader className="border-border">
-              <TableRow className="border-border hover:bg-transparent">
-                <TableHead className="text-muted-foreground pl-6">Prospect</TableHead>
-                <TableHead className="text-muted-foreground">Listing</TableHead>
-                <TableHead className="text-muted-foreground">Sub-City</TableHead>
-                <TableHead className="text-muted-foreground">Status</TableHead>
-                <TableHead className="text-muted-foreground">SLA Timer</TableHead>
-                <TableHead className="text-muted-foreground text-right pr-6">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {leads.length === 0 ? (
-                <TableRow className="border-border">
-                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
-                    No leads found.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                leads.map((lead) => {
-                  const diff = new Date(lead.sla_due_at).getTime() - Date.now();
-                  const isBreached = lead.sla_breached || diff < 0;
-                  const isCritical = diff > 0 && diff < 30 * 60 * 1000; // < 30 mins
+      {/* Stat tiles — click to filter the table below */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile
+          label="Total leads"
+          value={stats.total}
+          icon={Inbox}
+          tone="neutral"
+          active={!statusFilter && !slaFilter}
+          onClick={() => updateParams({ status: null, sla: null })}
+        />
+        <StatTile
+          label="Awaiting action"
+          value={stats.newCount}
+          icon={Sparkles}
+          tone="amber"
+          active={statusFilter === 'new'}
+          onClick={() => updateParams({ status: 'new', sla: null })}
+        />
+        <StatTile
+          label="SLA breached"
+          value={stats.breached}
+          icon={AlertTriangle}
+          tone="red"
+          active={slaFilter === 'breached'}
+          onClick={() => updateParams({ status: null, sla: 'breached' })}
+        />
+        <StatTile
+          label="Converted"
+          value={stats.converted}
+          icon={CheckCircle2}
+          tone="emerald"
+          active={statusFilter === 'converted'}
+          onClick={() => updateParams({ status: 'converted', sla: null })}
+        />
+      </div>
 
-                  return (
-                    <TableRow key={lead.id} className="border-border hover:bg-muted/40 group">
-                      <TableCell className="pl-6">
-                        <div className="flex items-center gap-2">
-                          <User className="h-4 w-4 text-muted-foreground" />
-                          <span className="text-sm font-medium text-foreground">{lead.prospect_name}</span>
-                          {lead.allow_direct_call && (
-                            <Badge variant="outline" className="bg-rose-500/10 text-rose-400 border-rose-500/20 text-[10px] px-1.5 py-0 uppercase">
-                              Call Now
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">{new Date(lead.created_at).toLocaleDateString()}</p>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {lead.listing.title}
-                        <p className="text-xs text-muted-foreground mt-0.5">{lead.listing.price} ETB</p>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        <div className="flex items-center gap-1.5">
-                          <MapPin className="h-3.5 w-3.5" />
-                          {lead.listing.sub_city.name}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={`capitalize ${STATUS_COLORS[lead.status]}`}>
-                          {lead.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Clock className={`h-4 w-4 ${isBreached ? 'text-red-500' : isCritical ? 'text-amber-500' : 'text-emerald-500'}`} />
-                          <span className={`text-sm font-medium ${isBreached ? 'text-red-400' : isCritical ? 'text-amber-400' : 'text-emerald-400'}`}>
-                            {isBreached ? 'Breached' : formatTimeRemaining(lead.sla_due_at)}
-                          </span>
-                          {lead.escalated_at && (
-                            <span title="Escalated to City Admin">
-                              <AlertTriangle className="h-4 w-4 text-red-500 ml-1" />
-                            </span>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right pr-6">
-                        <Link href={`/dashboard/leads/${lead.id}`}>
-                          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground hover:bg-muted">
-                            View <ArrowRight className="h-4 w-4 ml-2" />
-                          </Button>
-                        </Link>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      {/* Toolbar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            value={searchInput}
+            onChange={(e) => { setSearchInput(e.target.value); setPage(1); }}
+            placeholder="Search by prospect, contact or listing…"
+            className="pl-9 h-9"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={statusFilter || 'any'}
+            onValueChange={(v: string | null) => v && updateParams({ status: v === 'any' ? null : v, sla: null })}
+          >
+            <SelectTrigger className="h-9 w-[180px]">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">Any status</SelectItem>
+              {FILTERABLE_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>{LEAD_STATUS_LABELS[s]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="text-muted-foreground">
+              <X className="h-3.5 w-3.5" /> Clear
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Table */}
+      <DataTable
+        columns={columns}
+        data={pageRows}
+        pagination={{
+          page: safePage,
+          pageSize,
+          total,
+          onPageChange: setPage,
+          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+        }}
+        emptyState={
+          hasActiveFilters ? (
+            <div className="flex flex-col items-center gap-2 py-6">
+              <SearchX className="h-8 w-8 text-muted-foreground/60" />
+              <p className="text-sm font-medium text-foreground">No matching leads</p>
+              <p className="text-xs text-muted-foreground">Try a different search term or filter.</p>
+              <Button variant="outline" size="sm" onClick={clearFilters} className="mt-1">
+                Clear filters
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2 py-6">
+              <Inbox className="h-8 w-8 text-muted-foreground/60" />
+              <p className="text-sm font-medium text-foreground">No leads yet</p>
+              <p className="text-xs text-muted-foreground">New tenant enquiries routed to you will appear here.</p>
+            </div>
+          )
+        }
+      />
     </div>
   );
 }
