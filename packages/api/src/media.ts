@@ -6,6 +6,7 @@ import { prisma } from '@Gezalink/database';
 import { ensureListingActor } from './listings';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
+import { putDualWrite, deleteR2Mirror } from './storage/mirror';
 
 // Service role client for bypassing RLS to generate signed upload URLs
 const getAdminSupabase = () => {
@@ -58,14 +59,9 @@ export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Ar
 
     const path = `listings/${listingId}/${crypto.randomBytes(16).toString('hex')}.webp`;
 
-    const supabase = getAdminSupabase();
-    const { error: uploadError } = await supabase.storage
-      .from('media')
-      .upload(path, Buffer.from(webpBytes), { contentType: 'image/webp', upsert: false });
-
-    if (uploadError) throw new Error('Failed to store image: ' + uploadError.message);
-
-    const publicUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${path}`;
+    // Dual-write: upload to Supabase (source of truth) + R2 mirror. R2 side is
+    // best-effort and no-ops if not configured — see storage/mirror.ts.
+    await putDualWrite(path, Buffer.from(webpBytes), 'image/webp');
 
     // First image on a listing becomes the primary/cover photo.
     const existingMediaCount = await prisma.listingMedia.count({ where: { listing_id: listingId } });
@@ -74,10 +70,10 @@ export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Ar
       data: {
         listing_id: listingId,
         storage_url: path,
-        // Watermarking now happens synchronously before storage, so the stored object
-        // is already the final asset — mark it applied and record its public URL.
+        // Watermarking now happens synchronously before storage. Store the same
+        // bare key in both columns; resolveMediaUrl() turns them into full URLs.
         watermark_status: 'applied',
-        watermarked_url: publicUrl,
+        watermarked_url: path,
         upload_source: uploadSource,
         uploaded_by_id: actor.id,
         is_primary: existingMediaCount === 0,
@@ -183,18 +179,27 @@ export async function deleteMedia(listingId: string, mediaId: string) {
     if (!media || media.listing_id !== listingId) throw new Error('Media not found');
 
     const supabase = getAdminSupabase();
-    await supabase.storage.from('media').remove([media.storage_url]);
-
+    const toRemove = new Set<string>();
+    if (media.storage_url) toRemove.add(media.storage_url);
     if (media.watermarked_url) {
-      // Assuming watermarked URL is just another path, we should delete it too
-      // The path would be in the same bucket. We'll extract the path
-      // if it's a full URL, we extract the path
-      const urlObj = new URL(media.watermarked_url);
-      const pathParts = urlObj.pathname.split('/storage/v1/object/public/media/');
-      if (pathParts.length === 2) {
-        await supabase.storage.from('media').remove([pathParts[1]]);
+      // Legacy rows may still hold a full Supabase URL here; extract the key.
+      if (media.watermarked_url.startsWith('http')) {
+        try {
+          const urlObj = new URL(media.watermarked_url);
+          const pathParts = urlObj.pathname.split('/storage/v1/object/public/media/');
+          if (pathParts.length === 2) toRemove.add(pathParts[1]);
+        } catch {
+          // ignore unparseable URLs
+        }
+      } else {
+        toRemove.add(media.watermarked_url);
       }
     }
+
+    const keys = Array.from(toRemove);
+    await supabase.storage.from('media').remove(keys);
+    // Mirror the delete to R2 (best-effort; no-op if R2 not configured).
+    await deleteR2Mirror(keys);
 
     await prisma.listingMedia.delete({
       where: { id: mediaId }

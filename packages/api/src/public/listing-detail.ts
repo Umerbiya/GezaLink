@@ -4,6 +4,7 @@ import { Prisma } from '@Gezalink/database';
 import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
 import { logger } from '../logger';
+import { resolveMediaUrl } from '../media-url';
 import * as Sentry from '@sentry/nextjs';
 
 export interface PublicListingDetail {
@@ -229,7 +230,12 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
           karta_id: maskedKartaId,
         } : null,
 
-        media: listing.media,
+        // Resolve bare object keys to full display URLs at the API boundary so
+        // page components can render them directly. Legacy full URLs pass through.
+        media: listing.media.map((m) => ({
+          ...m,
+          watermarked_url: resolveMediaUrl(m.watermarked_url),
+        })),
 
         show_direct_contact,
         whatsapp_link,
@@ -312,7 +318,7 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
     listing_tier: row.listing_tier,
     is_boosted: row.is_boosted,
     sub_city: row.sub_city,
-    primary_image_url: row.media[0]?.watermarked_url ?? null,
+    primary_image_url: resolveMediaUrl(row.media[0]?.watermarked_url),
     bedrooms: row.property_metadata?.bedrooms ?? 0,
     bathrooms: row.property_metadata?.bathrooms ?? 0,
     area_sqm: row.property_metadata?.area_sqm?.toString() ?? null,

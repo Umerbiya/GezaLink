@@ -14,6 +14,19 @@ const supabaseRef =
   process.env.SUPABASE_PROJECT_REF ??
   'axsprpztosatvolqnyvm';
 
+// Optional CDN in front of media storage (Cloudflare R2 custom domain, etc.).
+// When set, it's automatically added to next/image remotePatterns + CSP img-src
+// so flipping the read host is a one-env-var change.
+const mediaCdnHostname = (() => {
+  const raw = process.env.NEXT_PUBLIC_MEDIA_CDN_BASE;
+  if (!raw) return null;
+  try {
+    return new URL(raw).hostname;
+  } catch {
+    return null;
+  }
+})();
+
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
 const nextConfig: NextConfig = {
@@ -50,6 +63,15 @@ const nextConfig: NextConfig = {
         hostname: 'images.unsplash.com',
         pathname: '/**',
       },
+      ...(mediaCdnHostname
+        ? [
+            {
+              protocol: 'https' as const,
+              hostname: mediaCdnHostname,
+              pathname: '/**',
+            },
+          ]
+        : []),
     ],
     formats: ['image/webp', 'image/avif'],
   },
@@ -65,7 +87,7 @@ const nextConfig: NextConfig = {
             // connect-src includes wss:// for Supabase Realtime.
             value: [
               "default-src 'self'",
-              `img-src 'self' data: https://${supabaseRef}.supabase.co https://images.unsplash.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com`,
+              `img-src 'self' data: https://${supabaseRef}.supabase.co https://images.unsplash.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}`,
               `script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://us-assets.i.posthog.com${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com",

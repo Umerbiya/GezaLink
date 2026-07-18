@@ -1,18 +1,34 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, Check, ChevronRight, MapPin, Minus, Plus } from 'lucide-react-native';
+import {
+  ArrowLeft,
+  Bath,
+  Bed,
+  Building2,
+  Check,
+  ChevronDown,
+  Info,
+  Layers,
+  MapPin,
+  Minus,
+  Plus,
+  Send,
+  Sparkles,
+  Square,
+} from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
+  Text,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 
 import { ListingMediaManager } from '@/components/listing-media-manager';
 import { MapPicker } from '@/components/map-picker';
@@ -23,7 +39,7 @@ import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { fetchSubCities } from '@/services/supabase/geography-repo';
-import { uploadListingPhoto, type LocalPhoto } from '@/services/supabase/media-upload';
+import { type LocalPhoto } from '@/services/supabase/media-upload';
 import {
   becomeOwner,
   createListing,
@@ -32,6 +48,7 @@ import {
   submitListingForReview,
   updateListing,
 } from '@/services/supabase/owner-listings-repo';
+import { uploadListingPhoto } from '@/services/supabase/media-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import {
   PROPERTY_TYPE_OPTIONS,
@@ -52,55 +69,191 @@ const AMENITIES = [
 
 type AmenityKey = (typeof AMENITIES)[number]['key'];
 
-const STEPS = [
-  { id: 'basics', title: 'Basic Details', subtitle: 'What are you listing?' },
-  { id: 'location', title: 'Location', subtitle: 'Where is it located?' },
-  { id: 'features', title: 'Features', subtitle: 'Tell us about the property' },
-  { id: 'media', title: 'Media & Description', subtitle: 'Add photos and a description' },
-];
+/** Section wrapper with a title, optional icon, and card surface. */
+function Section({
+  icon,
+  title,
+  subtitle,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View className="gap-4 rounded-card border border-card-border bg-card-bg p-5">
+      <View className="flex-row items-center gap-3">
+        <View className="h-9 w-9 items-center justify-center rounded-full bg-brand-tint">
+          {icon}
+        </View>
+        <View className="flex-1">
+          <Body className="text-[15px] font-semibold">{title}</Body>
+          {subtitle ? (
+            <Caption className="mt-0.5 text-ink-secondary">{subtitle}</Caption>
+          ) : null}
+        </View>
+      </View>
+      <View className="gap-4">{children}</View>
+    </View>
+  );
+}
 
-function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+/** Compact form-field label rendered above a control. */
+function FieldLabel({ label, required }: { label: string; required?: boolean }) {
+  return (
+    <Caption className="font-medium text-ink-secondary">
+      {label}
+      {required ? <Caption className="text-brand-primary"> *</Caption> : null}
+    </Caption>
+  );
+}
+
+/** Chip used for chip-based single/multi selectors. */
+function Chip({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       onPress={onPress}
       className={cn(
-        'rounded-pill border px-4 py-2',
-        active ? 'border-brand-primary bg-brand-primary' : 'border-card-border bg-card-bg',
+        'rounded-pill border px-3.5 py-2',
+        active
+          ? 'border-brand-primary bg-brand-primary'
+          : 'border-card-border bg-neutral-bg',
       )}
-      style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
+      style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
     >
-      <Caption className={cn('font-semibold', active ? 'text-white' : 'text-ink')}>{label}</Caption>
+      <Caption
+        className={cn(
+          'font-semibold',
+          active ? 'text-white' : 'text-ink-secondary',
+        )}
+      >
+        {label}
+      </Caption>
     </Pressable>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+/** Numeric +/- stepper with an inline icon. */
+function Stepper({
+  icon,
+  label,
+  value,
+  onChange,
+  min = 0,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  min?: number;
+}) {
+  const colors = useThemeColors();
   return (
-    <View className="gap-2">
-      <Body className="text-[14px] font-semibold">{label}</Body>
-      {children}
+    <View className="flex-1 rounded-field border border-card-border bg-neutral-bg p-3">
+      <View className="mb-2 flex-row items-center gap-2">
+        {icon}
+        <Caption className="font-medium text-ink-secondary">{label}</Caption>
+      </View>
+      <View className="flex-row items-center justify-between">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Decrease ${label}`}
+          onPress={() => onChange(Math.max(min, value - 1))}
+          className="h-9 w-9 items-center justify-center rounded-full border border-card-border bg-card-bg"
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+        >
+          <Minus size={16} color={colors.ink.DEFAULT} strokeWidth={2.4} />
+        </Pressable>
+        <Body className="text-[17px] font-semibold">{value}</Body>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Increase ${label}`}
+          onPress={() => onChange(value + 1)}
+          className="h-9 w-9 items-center justify-center rounded-full border border-card-border bg-card-bg"
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+        >
+          <Plus size={16} color={colors.ink.DEFAULT} strokeWidth={2.4} />
+        </Pressable>
+      </View>
     </View>
   );
 }
 
-function Stepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+/** Bottom-sheet single-select (used for the SubCity picker). */
+function SubCitySheet({
+  visible,
+  options,
+  value,
+  onSelect,
+  onClose,
+}: {
+  visible: boolean;
+  options: SubCityOption[];
+  value: string | undefined;
+  onSelect: (id: string) => void;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   return (
-    <View className="flex-row items-center gap-4">
-      <IconButton
-        accessibilityLabel="Decrease"
-        onPress={() => onChange(Math.max(0, value - 1))}
-        icon={<Minus size={18} color={colors.ink.DEFAULT} strokeWidth={2} />}
-      />
-      <Body className="min-w-[24px] text-center text-[16px] font-semibold">{value}</Body>
-      <IconButton
-        accessibilityLabel="Increase"
-        onPress={() => onChange(value + 1)}
-        icon={<Plus size={18} color={colors.ink.DEFAULT} strokeWidth={2} />}
-      />
-    </View>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable className="flex-1 justify-end bg-black/40" onPress={onClose}>
+        <Pressable
+          className="max-h-[75%] rounded-t-card bg-neutral-bg p-4"
+          style={{ paddingBottom: Math.max(insets.bottom, 16) }}
+          onPress={() => {}}
+        >
+          <View className="items-center pb-2">
+            <View className="h-1 w-10 rounded-full bg-card-border" />
+          </View>
+          <Heading level="h3" className="mb-3 px-1">
+            Select subcity
+          </Heading>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {options.map((s) => {
+              const active = s.id === value;
+              return (
+                <Pressable
+                  key={s.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    onSelect(s.id);
+                    onClose();
+                  }}
+                  className="flex-row items-center justify-between rounded-field px-3 py-3.5 active:bg-brand-tint"
+                >
+                  <View className="flex-1">
+                    <Body
+                      className={cn(
+                        'text-[15px]',
+                        active ? 'font-semibold text-brand-dark' : 'text-ink',
+                      )}
+                    >
+                      {s.subcityName}
+                    </Body>
+                    <Caption className="text-ink-secondary">{s.cityName}</Caption>
+                  </View>
+                  {active ? (
+                    <Check size={18} color={colors.brand.primary} strokeWidth={2.5} />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -111,8 +264,6 @@ export default function NewListingScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const isEdit = typeof id === 'string' && id.length > 0;
-
-  const [stepIndex, setStepIndex] = useState(0);
 
   const [title, setTitle] = useState('');
   const [purpose, setPurpose] = useState<ListingPurpose>('rent');
@@ -127,6 +278,7 @@ export default function NewListingScreen() {
   const [woreda, setWoreda] = useState('');
   const [location, setLocation] = useState<LatLng | null>(null);
   const [mapVisible, setMapVisible] = useState(false);
+  const [subCitySheetVisible, setSubCitySheetVisible] = useState(false);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [amenities, setAmenities] = useState<Record<AmenityKey, boolean>>({
     hasParking: false,
@@ -162,7 +314,6 @@ export default function NewListingScreen() {
     };
   }, []);
 
-  // Edit mode: prefill the form from the existing listing.
   useEffect(() => {
     if (!isEdit) return;
     let active = true;
@@ -206,37 +357,21 @@ export default function NewListingScreen() {
   }, [isEdit, id]);
 
   const priceNum = Number(price.replace(/[^0-9.]/g, ''));
-
-  const isStep0Valid = title.trim().length >= 10 && priceNum > 0 && !!propertyType && !!purpose;
-  const isStep1Valid = !!subCityId;
-  const isStep2Valid = true; 
-  const isStep3Valid = true;
-
-  const valid = isStep0Valid && isStep1Valid && isStep2Valid && isStep3Valid;
-
-  const canGoNext = () => {
-    if (stepIndex === 0) return isStep0Valid;
-    if (stepIndex === 1) return isStep1Valid;
-    if (stepIndex === 2) return isStep2Valid;
-    return false;
-  };
-
-  const handleNext = () => {
-    if (canGoNext() && stepIndex < STEPS.length - 1) {
-      setStepIndex((s) => s + 1);
-    }
-  };
-
-  const handleBack = () => {
-    if (stepIndex > 0) {
-      setStepIndex((s) => s - 1);
-    } else {
-      router.back();
-    }
-  };
+  const isResidential = propertyType !== 'land';
+  const valid =
+    title.trim().length >= 10 &&
+    priceNum > 0 &&
+    !!propertyType &&
+    !!purpose &&
+    !!subCityId;
 
   const toggleAmenity = (key: AmenityKey) =>
     setAmenities((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  const subCityLabel = useMemo(
+    () => subCities.find((s) => s.id === subCityId),
+    [subCities, subCityId],
+  );
 
   const save = async (mode: 'draft' | 'review') => {
     if (!valid || !subCityId) {
@@ -247,8 +382,8 @@ export default function NewListingScreen() {
     setSubmitting(mode);
     setStatusMsg('Saving listing…');
     try {
-      await becomeOwner(); // idempotent: ensures the caller can self-list
-      const id = await createListing({
+      await becomeOwner();
+      const newId = await createListing({
         title,
         description,
         price: priceNum,
@@ -265,14 +400,12 @@ export default function NewListingScreen() {
         ...amenities,
       });
 
-      // Upload photos (best-effort): the listing is already created, so a photo
-      // failure shouldn't discard the listing — we surface a warning instead.
       let uploadFailures = 0;
       let firstUploadError: string | undefined;
       for (let i = 0; i < photos.length; i++) {
         setStatusMsg(`Uploading photo ${i + 1} of ${photos.length}…`);
         try {
-          await uploadListingPhoto(id, photos[i], i === 0, i);
+          await uploadListingPhoto(newId, photos[i], i === 0, i);
         } catch (err) {
           uploadFailures += 1;
           if (!firstUploadError) {
@@ -286,7 +419,7 @@ export default function NewListingScreen() {
 
       if (mode === 'review') {
         setStatusMsg('Submitting for review…');
-        await submitListingForReview(id);
+        await submitListingForReview(newId);
       }
       setSubmitting(null);
       setStatusMsg(undefined);
@@ -335,8 +468,6 @@ export default function NewListingScreen() {
         ...amenities,
       });
 
-      // Any newly-picked photos are appended (best-effort, non-primary so the
-      // existing cover is preserved).
       let uploadFailures = 0;
       let firstUploadError: string | undefined;
       for (let i = 0; i < photos.length; i++) {
@@ -376,36 +507,22 @@ export default function NewListingScreen() {
   };
 
   const busy = submitting !== null;
-  const subCityLabel = useMemo(
-    () => subCities.find((s) => s.id === subCityId),
-    [subCities, subCityId],
-  );
-
-  const progressPercent = ((stepIndex + 1) / STEPS.length) * 100;
-  const progressStyle = useAnimatedStyle(() => ({
-    width: withSpring(`${progressPercent}%`, { damping: 15, stiffness: 120 }),
-  }));
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <View className="px-4 pb-2 pt-2">
-        <View className="flex-row items-center gap-2">
-          <IconButton
-            accessibilityLabel="Go back"
-            onPress={handleBack}
-            icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
-          />
-          <View className="flex-1">
-            <Caption className="text-brand-primary uppercase tracking-widest font-bold text-[10px]">
-              Step {stepIndex + 1} of {STEPS.length}
-            </Caption>
-            <Heading level="h3">{isEdit ? 'Edit Listing' : STEPS[stepIndex].title}</Heading>
-          </View>
+      {/* Header */}
+      <View className="flex-row items-center gap-3 border-b border-card-border bg-card-bg px-4 py-3">
+        <IconButton
+          accessibilityLabel="Go back"
+          onPress={() => router.back()}
+          icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
+        />
+        <View className="flex-1">
+          <Caption className="text-brand-primary uppercase tracking-widest font-bold text-[10px]">
+            {isEdit ? 'Edit' : 'New Listing'}
+          </Caption>
+          <Heading level="h3">{isEdit ? 'Edit Listing' : 'List Your Property'}</Heading>
         </View>
-        <View className="mt-4 h-1.5 w-full bg-card-border rounded-full overflow-hidden">
-          <Animated.View className="h-full bg-brand-primary" style={progressStyle} />
-        </View>
-        {!isEdit && <Caption className="mt-2 text-ink-secondary">{STEPS[stepIndex].subtitle}</Caption>}
       </View>
 
       {isEdit && loadingListing ? (
@@ -416,229 +533,267 @@ export default function NewListingScreen() {
         <KeyboardAvoidingView
           className="flex-1"
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
         >
           <ScrollView
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: 40 }}
+            contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}
           >
-            {stepIndex === 0 && (
-              <Animated.View className="gap-6">
-                <Field label="Purpose">
-                  <View className="flex-row gap-2">
-                    <Chip label="For rent" active={purpose === 'rent'} onPress={() => setPurpose('rent')} />
-                    <Chip label="For sale" active={purpose === 'sale'} onPress={() => setPurpose('sale')} />
-                  </View>
-                </Field>
-
-                <Field label="Property type">
-                  <View className="flex-row flex-wrap gap-2">
-                    {PROPERTY_TYPE_OPTIONS.map((opt) => (
-                      <Chip
-                        key={opt.value}
-                        label={opt.label}
-                        active={propertyType === opt.value}
-                        onPress={() => setPropertyType(opt.value)}
-                      />
-                    ))}
-                  </View>
-                </Field>
-
-                <InputField
-                  label="Listing title"
-                  value={title}
-                  onChangeText={setTitle}
-                  autoCapitalize="sentences"
-                />
-
-                <InputField
-                  label={purpose === 'rent' ? 'Monthly price (ETB)' : 'Sale price (ETB)'}
-                  value={price}
-                  onChangeText={setPrice}
-                  keyboardType="number-pad"
-                />
-              </Animated.View>
-            )}
-
-            {stepIndex === 1 && (
-              <Animated.View className="gap-6">
-                <Field label="Subcity">
-                  {loadingSubCities ? (
-                    <View className="flex-row items-center gap-2 py-2">
-                      <ActivityIndicator color={colors.brand.primary} />
-                      <Caption>Loading locations…</Caption>
-                    </View>
-                  ) : (
-                    <View className="flex-row flex-wrap gap-2">
-                      {subCities.map((s) => (
-                        <Chip
-                          key={s.id}
-                          label={s.subcityName}
-                          active={subCityId === s.id}
-                          onPress={() => setSubCityId(s.id)}
-                        />
-                      ))}
-                    </View>
-                  )}
-                  {subCityLabel ? (
-                    <Caption className="ml-1">
-                      {subCityLabel.subcityName}, {subCityLabel.cityName}
+            {/* Photos */}
+            <Section
+              icon={<Sparkles size={18} color={colors.brand.primary} strokeWidth={2} />}
+              title="Photos"
+              subtitle="High-quality images help your listing stand out. The first photo becomes the cover."
+            >
+              {isEdit ? (
+                <View className="gap-3">
+                  <ListingMediaManager listingId={id} />
+                  <View className="flex-row items-start gap-2 rounded-field bg-brand-tint px-3 py-2.5">
+                    <Info size={14} color={colors.brand.primary} strokeWidth={2} />
+                    <Caption className="flex-1 text-brand-dark">
+                      Add more photos below — they will be appended when you save.
                     </Caption>
-                  ) : null}
-                </Field>
-
-                <Field label="Map location (optional)">
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setMapVisible(true)}
-                    className="flex-row items-center gap-3 rounded-field border border-card-border bg-card-bg px-4 py-3.5"
-                    style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-                  >
-                    <View className="h-9 w-9 items-center justify-center rounded-full bg-brand-tint">
-                      <MapPin size={18} color={colors.brand.primary} strokeWidth={2} />
-                    </View>
-                    <View className="flex-1">
-                      <Body className="text-[14px] font-medium">
-                        {location ? 'Location pinned' : 'Pin on map'}
-                      </Body>
-                      <Caption className="mt-0.5">
-                        {location
-                          ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`
-                          : 'Tap to set the exact spot for the map & search'}
-                      </Caption>
-                    </View>
-                    {location ? <Check size={18} color={colors.brand.primary} strokeWidth={2.4} /> : null}
-                  </Pressable>
-                </Field>
-
-                <InputField
-                  label="Woreda (optional)"
-                  value={woreda}
-                  onChangeText={setWoreda}
-                  autoCapitalize="words"
-                />
-              </Animated.View>
-            )}
-
-            {stepIndex === 2 && (
-              <Animated.View className="gap-6">
-                {propertyType !== 'land' ? (
-                  <View className="flex-row justify-between gap-4">
-                    <Field label="Bedrooms">
-                      <Stepper value={bedrooms} onChange={setBedrooms} />
-                    </Field>
-                    <Field label="Bathrooms">
-                      <Stepper value={bathrooms} onChange={setBathrooms} />
-                    </Field>
                   </View>
-                ) : null}
-
-                <View className="flex-row justify-between gap-4">
-                  <Field label="Floors">
-                    <Stepper value={floorCount} onChange={setFloorCount} />
-                  </Field>
-                  <View className="flex-1">
-                    <InputField
-                      label="Area (sqm)"
-                      value={area}
-                      onChangeText={setArea}
-                      keyboardType="number-pad"
-                    />
-                  </View>
-                </View>
-
-                <Field label="Amenities">
-                  <View className="flex-row flex-wrap gap-2">
-                    {AMENITIES.map((a) => (
-                      <Chip
-                        key={a.key}
-                        label={a.label}
-                        active={amenities[a.key]}
-                        onPress={() => toggleAmenity(a.key)}
-                      />
-                    ))}
-                  </View>
-                </Field>
-              </Animated.View>
-            )}
-
-            {stepIndex === 3 && (
-              <Animated.View className="gap-6">
-                <InputField
-                  label="Description"
-                  value={description}
-                  onChangeText={setDescription}
-                  multiline
-                  autoCapitalize="sentences"
-                />
-
-                <View>
-                  {isEdit ? (
-                    <>
-                      <ListingMediaManager listingId={id} />
-                      <Caption className="text-ink-secondary mt-2">
-                        Add more photos below — they are appended when you save.
-                      </Caption>
-                    </>
-                  ) : (
-                    <Field label="Photos">
-                      <Caption className="mb-2 text-ink-secondary">Upload high-quality images to make your listing stand out.</Caption>
-                    </Field>
-                  )}
                   <PhotoPicker photos={photos} onChange={setPhotos} />
                 </View>
+              ) : (
+                <PhotoPicker photos={photos} onChange={setPhotos} />
+              )}
+            </Section>
 
-                {error ? <Caption className="text-danger mt-2">{error}</Caption> : null}
-                {statusMsg ? (
-                  <View className="flex-row items-center justify-center gap-2 mt-2">
+            {/* Basic Information */}
+            <Section
+              icon={<Building2 size={18} color={colors.brand.primary} strokeWidth={2} />}
+              title="Basic Information"
+              subtitle="The essentials that tenants and buyers see first."
+            >
+              <View className="gap-2">
+                <FieldLabel label="Purpose" required />
+                <View className="flex-row gap-2">
+                  <Chip label="For rent" active={purpose === 'rent'} onPress={() => setPurpose('rent')} />
+                  <Chip label="For sale" active={purpose === 'sale'} onPress={() => setPurpose('sale')} />
+                </View>
+              </View>
+
+              <View className="gap-2">
+                <FieldLabel label="Property type" required />
+                <View className="flex-row flex-wrap gap-2">
+                  {PROPERTY_TYPE_OPTIONS.map((opt) => (
+                    <Chip
+                      key={opt.value}
+                      label={opt.label}
+                      active={propertyType === opt.value}
+                      onPress={() => setPropertyType(opt.value)}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              <InputField
+                label="Listing title"
+                value={title}
+                onChangeText={setTitle}
+                autoCapitalize="sentences"
+              />
+
+              <InputField
+                label={purpose === 'rent' ? 'Monthly price (ETB)' : 'Sale price (ETB)'}
+                value={price}
+                onChangeText={setPrice}
+                keyboardType="number-pad"
+              />
+            </Section>
+
+            {/* Location */}
+            <Section
+              icon={<MapPin size={18} color={colors.brand.primary} strokeWidth={2} />}
+              title="Location"
+              subtitle="Help buyers find your property."
+            >
+              <View className="gap-2">
+                <FieldLabel label="Subcity" required />
+                {loadingSubCities ? (
+                  <View className="flex-row items-center gap-2 py-2">
                     <ActivityIndicator color={colors.brand.primary} />
-                    <Caption>{statusMsg}</Caption>
+                    <Caption>Loading locations…</Caption>
                   </View>
-                ) : null}
-              </Animated.View>
-            )}
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setSubCitySheetVisible(true)}
+                    className="flex-row items-center justify-between rounded-field border border-card-border bg-neutral-bg px-4 py-3.5"
+                    style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+                  >
+                    {subCityLabel ? (
+                      <View className="flex-1">
+                        <Body className="text-[15px] font-medium">{subCityLabel.subcityName}</Body>
+                        <Caption className="text-ink-secondary">{subCityLabel.cityName}</Caption>
+                      </View>
+                    ) : (
+                      <Text style={{ color: colors.ink.muted, fontSize: 15 }}>
+                        Select a subcity
+                      </Text>
+                    )}
+                    <ChevronDown size={18} color={colors.ink.muted} strokeWidth={2} />
+                  </Pressable>
+                )}
+              </View>
+
+              <View className="gap-2">
+                <FieldLabel label="Map location (optional)" />
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setMapVisible(true)}
+                  className="flex-row items-center gap-3 rounded-field border border-card-border bg-neutral-bg px-4 py-3.5"
+                  style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+                >
+                  <View className="h-9 w-9 items-center justify-center rounded-full bg-brand-tint">
+                    <MapPin size={18} color={colors.brand.primary} strokeWidth={2} />
+                  </View>
+                  <View className="flex-1">
+                    <Body className="text-[14px] font-medium">
+                      {location ? 'Location pinned' : 'Pin on map'}
+                    </Body>
+                    <Caption className="mt-0.5 text-ink-secondary">
+                      {location
+                        ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`
+                        : 'Tap to set the exact spot for the map & search'}
+                    </Caption>
+                  </View>
+                  {location ? (
+                    <Check size={18} color={colors.brand.primary} strokeWidth={2.4} />
+                  ) : null}
+                </Pressable>
+              </View>
+
+              <InputField
+                label="Woreda (optional)"
+                value={woreda}
+                onChangeText={setWoreda}
+                autoCapitalize="words"
+              />
+            </Section>
+
+            {/* Property Features */}
+            <Section
+              icon={<Layers size={18} color={colors.brand.primary} strokeWidth={2} />}
+              title="Property Features"
+              subtitle="Rooms, size, and floor details."
+            >
+              {isResidential ? (
+                <View className="flex-row gap-3">
+                  <Stepper
+                    icon={<Bed size={14} color={colors.ink.secondary} strokeWidth={2} />}
+                    label="Bedrooms"
+                    value={bedrooms}
+                    onChange={setBedrooms}
+                  />
+                  <Stepper
+                    icon={<Bath size={14} color={colors.ink.secondary} strokeWidth={2} />}
+                    label="Bathrooms"
+                    value={bathrooms}
+                    onChange={setBathrooms}
+                  />
+                </View>
+              ) : null}
+
+              <View className="flex-row gap-3">
+                <Stepper
+                  icon={<Layers size={14} color={colors.ink.secondary} strokeWidth={2} />}
+                  label="Floors"
+                  value={floorCount}
+                  onChange={setFloorCount}
+                />
+                <View className="flex-1">
+                  <InputField
+                    label="Area (sqm)"
+                    value={area}
+                    onChangeText={setArea}
+                    keyboardType="number-pad"
+                    leftIcon={<Square size={16} color={colors.ink.muted} strokeWidth={2} />}
+                  />
+                </View>
+              </View>
+            </Section>
+
+            {/* Amenities */}
+            <Section
+              icon={<Sparkles size={18} color={colors.brand.primary} strokeWidth={2} />}
+              title="Amenities"
+              subtitle="Select all the features your property offers."
+            >
+              <View className="flex-row flex-wrap gap-2">
+                {AMENITIES.map((a) => (
+                  <Chip
+                    key={a.key}
+                    label={a.label}
+                    active={amenities[a.key]}
+                    onPress={() => toggleAmenity(a.key)}
+                  />
+                ))}
+              </View>
+            </Section>
+
+            {/* Description */}
+            <Section
+              icon={<Info size={18} color={colors.brand.primary} strokeWidth={2} />}
+              title="Description"
+              subtitle="Highlight what makes this property special."
+            >
+              <InputField
+                label="Description"
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                autoCapitalize="sentences"
+              />
+            </Section>
+
+            {error ? (
+              <View className="rounded-field border border-danger bg-danger-bg px-4 py-3">
+                <Caption className="text-danger">{error}</Caption>
+              </View>
+            ) : null}
+            {statusMsg ? (
+              <View className="flex-row items-center justify-center gap-2">
+                <ActivityIndicator color={colors.brand.primary} />
+                <Caption>{statusMsg}</Caption>
+              </View>
+            ) : null}
           </ScrollView>
 
-          {/* Persistent Footer with Action Buttons */}
+          {/* Persistent footer */}
           <View
             style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-            className="p-4 bg-card-bg border-t border-card-border"
+            className="border-t border-card-border bg-card-bg px-4 pt-4"
           >
-            {stepIndex < STEPS.length - 1 ? (
+            {isEdit ? (
               <Button
-                label="Continue"
-                rightIcon={<ChevronRight size={18} color={canGoNext() ? colors.white : colors.ink.muted} strokeWidth={2.4} />}
-                onPress={handleNext}
-                disabled={!canGoNext()}
+                label="Save changes"
+                size="lg"
+                leftIcon={<Check size={18} color={colors.white} strokeWidth={2.4} />}
+                loading={submitting === 'save'}
+                disabled={!valid || busy}
+                onPress={saveEdit}
               />
             ) : (
               <View className="gap-3">
-                {isEdit ? (
-                  <Button
-                    label="Save changes"
-                    leftIcon={<Check size={18} color={colors.white} strokeWidth={2.4} />}
-                    loading={submitting === 'save'}
-                    disabled={!valid || busy}
-                    onPress={saveEdit}
-                  />
-                ) : (
-                  <>
-                    <Button
-                      label="Submit for review"
-                      leftIcon={<Check size={18} color={colors.white} strokeWidth={2.4} />}
-                      loading={submitting === 'review'}
-                      disabled={!valid || busy}
-                      onPress={() => save('review')}
-                    />
-                    <Button
-                      label="Save as draft"
-                      variant="secondary"
-                      loading={submitting === 'draft'}
-                      disabled={!valid || busy}
-                      onPress={() => save('draft')}
-                    />
-                  </>
-                )}
+                <Button
+                  label="Submit for review"
+                  size="lg"
+                  leftIcon={<Send size={18} color={colors.white} strokeWidth={2.4} />}
+                  loading={submitting === 'review'}
+                  disabled={!valid || busy}
+                  onPress={() => save('review')}
+                />
+                <Button
+                  label="Save as draft"
+                  variant="secondary"
+                  loading={submitting === 'draft'}
+                  disabled={!valid || busy}
+                  onPress={() => save('draft')}
+                />
               </View>
             )}
           </View>
@@ -654,6 +809,14 @@ export default function NewListingScreen() {
           setLocation(point);
           setMapVisible(false);
         }}
+      />
+
+      <SubCitySheet
+        visible={subCitySheetVisible}
+        options={subCities}
+        value={subCityId}
+        onSelect={setSubCityId}
+        onClose={() => setSubCitySheetVisible(false)}
       />
     </SafeAreaView>
   );

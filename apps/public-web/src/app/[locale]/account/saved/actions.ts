@@ -1,5 +1,6 @@
 'use server';
 import { prisma } from '@Gezalink/database';
+import { resolveMediaUrl } from '@Gezalink/api/media-url';
 
 export async function getSavedListings(ids: string[]) {
   if (!ids || ids.length === 0) return [];
@@ -44,7 +45,7 @@ export async function getSavedListings(ids: string[]) {
     listing_tier: row.listing_tier,
     is_boosted: row.is_boosted,
     sub_city_name: row.sub_city.name,
-    primary_image_url: row.media[0]?.watermarked_url ?? null,
+    primary_image_url: resolveMediaUrl(row.media[0]?.watermarked_url),
     bedrooms: row.property_metadata?.bedrooms ?? 0,
     bathrooms: row.property_metadata?.bathrooms ?? 0,
     area_sqm: row.property_metadata?.area_sqm?.toString() ?? null,

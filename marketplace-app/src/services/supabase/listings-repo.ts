@@ -61,13 +61,17 @@ const FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=70';
 
 // Cloudflare R2 / CDN base (project.md §5.6). Absolute URLs pass through; bare
-// object keys are prefixed with the CDN base when configured.
+// object keys are prefixed with the CDN base when configured, else resolved via
+// Supabase Storage's public URL (partner-app broker uploads write bare keys —
+// owner uploads write full URLs, so both formats coexist in listing_media).
 const MEDIA_CDN_BASE = process.env.EXPO_PUBLIC_MEDIA_CDN_BASE;
+const MEDIA_BUCKET = 'media';
 
 function resolveMediaUrl(url: string): string {
   if (/^https?:\/\//i.test(url)) return url;
-  if (!MEDIA_CDN_BASE) return url;
-  return `${MEDIA_CDN_BASE.replace(/\/+$/, '')}/${url.replace(/^\/+/, '')}`;
+  const key = url.replace(/^\/+/, '');
+  if (MEDIA_CDN_BASE) return `${MEDIA_CDN_BASE.replace(/\/+$/, '')}/${key}`;
+  return supabase.storage.from(MEDIA_BUCKET).getPublicUrl(key).data.publicUrl;
 }
 
 const TYPE_MAP: Record<string, PropertyType> = {

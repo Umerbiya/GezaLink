@@ -22,6 +22,7 @@ import prisma from '@Gezalink/database/client';
 import { unstable_cache } from 'next/cache';
 import { Prisma } from '@Gezalink/database';
 import { PUBLIC_CACHE_TAGS } from '@Gezalink/api/cache-tags';
+import { resolveMediaUrl } from '@Gezalink/api/media-url';
 
 // Re-export types from zero-dep file so page.tsx has a single import
 export type {
@@ -99,8 +100,10 @@ function serialize(raw: RawPublicListing): PublicListing {
     listing_tier: raw.listing_tier as ListingTier,
     is_boosted: raw.is_boosted,
     sub_city: { id: raw.sub_city.id, name: raw.sub_city.name },
-    // Only watermarked_url — storage_url never leaves this module
-    primary_image_url: raw.media[0]?.watermarked_url ?? null,
+    // Only watermarked_url — storage_url never leaves this module. Resolved
+    // through the media-url helper so bare keys are turned into full URLs
+    // (post-2026-07-18 canonical storage_url format).
+    primary_image_url: resolveMediaUrl(raw.media[0]?.watermarked_url),
     bedrooms: raw.property_metadata?.bedrooms ?? 0,
     bathrooms: raw.property_metadata?.bathrooms ?? 0,
     area_sqm: raw.property_metadata?.area_sqm?.toString() ?? null,

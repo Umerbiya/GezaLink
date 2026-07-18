@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import { resolveListingMediaUrl } from "@Gezalink/api/media-url"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -13,12 +14,12 @@ export function formatETB(price: string | number) {
   }).format(Number(price));
 }
 
-// `storage_url` on ListingMedia is a relative Supabase Storage path, not a
-// full URL — only `watermarked_url` (once watermarking completes) is
-// absolute. Media that hasn't been watermarked yet must be resolved through
-// this helper or the <img> src is broken.
+// Resolve a listing media row to a display URL. Accepts bare object keys
+// (the post-2026-07-18 canonical format) as well as legacy full URLs, and
+// swaps to NEXT_PUBLIC_MEDIA_CDN_BASE when set so a Cloudflare R2 cutover
+// is a one-line env change.
 export function listingMediaUrl(media: { storage_url: string; watermarked_url: string | null }) {
-  return media.watermarked_url || `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${media.storage_url}`;
+  return resolveListingMediaUrl(media) ?? '';
 }
 
 // Compact "days left" label for an expiring listing, e.g. "4d" / "Today" / "Expired".

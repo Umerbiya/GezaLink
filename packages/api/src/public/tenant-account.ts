@@ -2,6 +2,7 @@
 
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
+import { resolveMediaUrl } from '../media-url';
 import { revalidatePath } from 'next/cache';
 
 export type Result<T = void> = { data?: T; error?: string };
@@ -75,7 +76,19 @@ export async function getTenantLeads(tenantId: string): Promise<Result<any[]>> {
       orderBy: { created_at: 'desc' }
     });
 
-    return { data: leads };
+    // Resolve bare object keys to display URLs at the API boundary.
+    const resolved = leads.map((lead) => ({
+      ...lead,
+      listing: {
+        ...lead.listing,
+        media: lead.listing.media.map((m) => ({
+          ...m,
+          watermarked_url: resolveMediaUrl(m.watermarked_url),
+        })),
+      },
+    }));
+
+    return { data: resolved };
   } catch (err) {
     console.error('getTenantLeads error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };

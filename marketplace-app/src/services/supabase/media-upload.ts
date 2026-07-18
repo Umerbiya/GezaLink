@@ -91,7 +91,8 @@ function extensionFor(mimeType: string): string {
 }
 
 /**
- * Upload one photo for a listing and attach it. Returns the public URL.
+ * Upload one photo for a listing and attach it. Returns the bare object key
+ * (host-portable — resolved to a URL at read time via resolveMediaUrl).
  * `isPrimary` marks the listing cover; `sortOrder` orders the gallery.
  */
 export async function uploadListingPhoto(
@@ -112,12 +113,9 @@ export async function uploadListingPhoto(
     throw new Error(`Storage upload failed: ${uploadError.message}`);
   }
 
-  const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
-  const publicUrl = data.publicUrl;
-
   const { error: attachError } = await supabase.rpc('owner_add_listing_media', {
     p_listing_id: listingId,
-    p_storage_url: publicUrl,
+    p_storage_url: path,
     p_is_primary: isPrimary,
     p_sort_order: sortOrder,
   });
@@ -125,7 +123,7 @@ export async function uploadListingPhoto(
     throw new Error(`Attach photo failed: ${attachError.message}`);
   }
 
-  return publicUrl;
+  return path;
 }
 
 export { MAX_PHOTOS };

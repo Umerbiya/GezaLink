@@ -21,6 +21,7 @@
 // ============================================================================
 
 import { Prisma } from '@Gezalink/database';
+import { resolveMediaUrl } from '@Gezalink/api/media-url';
 
 // ============================================================================
 // CANONICAL TYPES — mirror the Prisma select shape exactly
@@ -166,9 +167,12 @@ function sanitizeListing(raw: RawListingPayload): SanitizedListing {
 
   // ── Media ──────────────────────────────────────────────────────────────
   const primaryMedia = raw.media.find((m) => m.is_primary);
-  // Always serve watermarked_url first; only fall back to storage_url for Tier 1
-  const primaryImageUrl = primaryMedia?.watermarked_url
+  // Always serve watermarked_url first; only fall back to storage_url for Tier 1.
+  // Values in the DB may be bare keys (post-normalization) or legacy full URLs;
+  // resolveMediaUrl handles both.
+  const rawPrimary = primaryMedia?.watermarked_url
     ?? (isFree ? primaryMedia?.storage_url ?? null : null);
+  const primaryImageUrl = resolveMediaUrl(rawPrimary);
 
   return {
     id: raw.id,

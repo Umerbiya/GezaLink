@@ -4,6 +4,7 @@ import { z } from 'zod';
 import prisma from '@Gezalink/database/client';
 import type { MediaUploadSource } from '@Gezalink/database';
 import { Prisma } from '@Gezalink/database';
+import { mirrorSupabaseObjectToR2 } from '@Gezalink/api/storage/mirror';
 
 import { publicListingSchema, PublicListingPayload } from './schema';
 
@@ -107,6 +108,12 @@ export async function submitPublicListing(payload: PublicListingPayload) {
 
       return listing.id;
     });
+
+    // Dual-write mirror: the guest client already uploaded photos to Supabase
+    // Storage before calling this action. Mirror those keys to R2 so reads can
+    // be flipped later without a bulk backfill. Best-effort; the mirror cron
+    // sweeps stragglers.
+    await Promise.allSettled(data.mediaUrls.map((key) => mirrorSupabaseObjectToR2(key)));
 
     return {
       success: true,
