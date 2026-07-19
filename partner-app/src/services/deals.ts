@@ -1,7 +1,7 @@
-import type { BrokerDeal, CommissionPreview, DealBucket, DealClosureValues, PaymentAccountRow } from '@/types';
+import type { BrokerDeal, CommissionPreview, DealClosureValues, DealFilterBucket, PaymentAccountRow } from '@/types';
 import { rpc } from './rpc';
 
-export function listBrokerDeals(bucket: DealBucket) {
+export function listBrokerDeals(bucket: DealFilterBucket) {
   return rpc<BrokerDeal[]>('list_broker_deals', { p_bucket: bucket });
 }
 

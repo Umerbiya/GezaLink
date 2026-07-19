@@ -41,6 +41,31 @@ export function relativeDayLabel(date: Date): string {
   return WEEKDAYS[date.getDay()];
 }
 
+/** "Today" / "Tomorrow" / "Sat, Jul 5" — compact date label for an appointment card. */
+export function formatAppointmentDate(epochMs: number): string {
+  const d = new Date(epochMs);
+  const day = relativeDayLabel(d);
+  if (day === 'Today' || day === 'Tomorrow') return day;
+  return `${WEEKDAYS_SHORT[d.getDay()]}, ${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
+}
+
+/** "Today" / "Tomorrow" / "Saturday, Jul 5" — full date label for a detail-page hero. */
+export function formatAppointmentDateLong(epochMs: number): string {
+  const d = new Date(epochMs);
+  const day = relativeDayLabel(d);
+  if (day === 'Today' || day === 'Tomorrow') return day;
+  return `${WEEKDAYS[d.getDay()]}, ${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
+}
+
+/** "3:00 PM" in local time, without relying on Intl (Hermes-safe). */
+export function formatAppointmentTime(epochMs: number): string {
+  const d = new Date(epochMs);
+  const hours24 = d.getHours();
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  const period = hours24 < 12 ? 'AM' : 'PM';
+  return `${hours12}:${pad(d.getMinutes())} ${period}`;
+}
+
 /** "just now" / "5m ago" / "3h ago" / "2d ago" / "Jul 5" */
 export function formatRelativeTime(epochMs: number): string {
   const seconds = Math.floor((Date.now() - epochMs) / 1000);

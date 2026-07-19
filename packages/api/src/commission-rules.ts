@@ -239,6 +239,7 @@ export async function createCommissionRule(
 export interface CommissionProposalDTO {
   id: string;
   city_id: string;
+  city_name: string;
   contract_type: string;
   listing_source: string;
   total_commission_pct: string;
@@ -249,22 +250,28 @@ export interface CommissionProposalDTO {
   reason: string | null;
   status: string;
   proposed_by_id: string;
+  proposed_by_name: string;
   review_note: string | null;
   reviewed_at: Date | null;
   published_rule_id: string | null;
   created_at: Date;
 }
 
-function serializeProposal(r: {
-  id: string; city_id: string; contract_type: string; listing_source: string;
-  total_commission_pct: { toString(): string }; company_pct: { toString(): string };
-  city_pct: { toString(): string }; subcity_pct: { toString(): string }; broker_pct: { toString(): string };
-  reason: string | null; status: string; proposed_by_id: string; review_note: string | null;
-  reviewed_at: Date | null; published_rule_id: string | null; created_at: Date;
-}): CommissionProposalDTO {
+function serializeProposal(
+  r: {
+    id: string; city_id: string; contract_type: string; listing_source: string;
+    total_commission_pct: { toString(): string }; company_pct: { toString(): string };
+    city_pct: { toString(): string }; subcity_pct: { toString(): string }; broker_pct: { toString(): string };
+    reason: string | null; status: string; proposed_by_id: string; review_note: string | null;
+    reviewed_at: Date | null; published_rule_id: string | null; created_at: Date;
+  },
+  cityNames: Map<string, string>,
+  proposerNames: Map<string, string>,
+): CommissionProposalDTO {
   return {
     id: r.id,
     city_id: r.city_id,
+    city_name: cityNames.get(r.city_id) ?? 'Unknown city',
     contract_type: r.contract_type,
     listing_source: r.listing_source,
     total_commission_pct: r.total_commission_pct.toString(),
@@ -275,6 +282,7 @@ function serializeProposal(r: {
     reason: r.reason,
     status: r.status,
     proposed_by_id: r.proposed_by_id,
+    proposed_by_name: proposerNames.get(r.proposed_by_id) ?? 'Unknown',
     review_note: r.review_note,
     reviewed_at: r.reviewed_at,
     published_rule_id: r.published_rule_id,
@@ -351,7 +359,12 @@ export async function proposeCommissionOverride(
       },
     });
     revalidatePath('/dashboard/commission/proposals');
-    return ok(serializeProposal(row));
+    const city = await prisma.city.findUnique({ where: { id: ca.assigned_city_id }, select: { name: true } });
+    return ok(serializeProposal(
+      row,
+      new Map([[ca.assigned_city_id, city?.name ?? 'Unknown city']]),
+      new Map([[actor.id, actor.full_name]]),
+    ));
   } catch (e) {
     console.error('[proposeCommissionOverride]', e);
     return err('INTERNAL', 'Failed to submit proposal.');
@@ -377,7 +390,17 @@ export async function getCommissionProposals(status?: 'pending' | 'approved' | '
       where: { ...(status ? { status } : {}), ...(cityScope ? { city_id: cityScope } : {}) },
       orderBy: { created_at: 'desc' },
     });
-    return ok(rows.map(serializeProposal));
+
+    const cityIds = [...new Set(rows.map((r) => r.city_id))];
+    const proposerIds = [...new Set(rows.map((r) => r.proposed_by_id))];
+    const [cities, proposers] = await Promise.all([
+      cityIds.length ? prisma.city.findMany({ where: { id: { in: cityIds } }, select: { id: true, name: true } }) : Promise.resolve([]),
+      proposerIds.length ? prisma.profile.findMany({ where: { id: { in: proposerIds } }, select: { id: true, full_name: true } }) : Promise.resolve([]),
+    ]);
+    const cityNames = new Map(cities.map((c) => [c.id, c.name]));
+    const proposerNames = new Map(proposers.map((p) => [p.id, p.full_name]));
+
+    return ok(rows.map((r) => serializeProposal(r, cityNames, proposerNames)));
   } catch (e) {
     console.error('[getCommissionProposals]', e);
     return err('INTERNAL', 'Failed to load proposals.');

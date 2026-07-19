@@ -378,6 +378,13 @@ model Profile {
   // read status in a single cheap query.
   assignment_status AssignmentStatus @default(active)
 
+  // Profile photo — object key in the `media` bucket (broker avatar, pr-broker Part 11).
+  avatar_url String?
+
+  // Per-user notification preferences (pr-broker Part 11). JSON of booleans:
+  // { push_enabled, listings, deals, showings, account }. Null = all enabled.
+  notification_prefs Json?
+
   // Identity verification — gates Tier 2 listing creation for owners.
   // Reviewed by admin against national ID or business registration.
   identity_verification_status VerificationStatus @default(unverified)
@@ -1258,6 +1265,10 @@ model ShowingRequest {
 
   scheduled_at DateTime? @db.Timestamptz(6)
   tenant_note  String?
+
+  // Set when the "1 hour before" reminder push has been sent to the assigned rep
+  // (pr-broker Part 12), so the reminder cron never double-fires for a showing.
+  reminder_sent_at DateTime? @db.Timestamptz(6)
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)

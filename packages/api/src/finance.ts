@@ -587,27 +587,73 @@ export interface AdjustmentRow {
   reason: string;
   status: string;
   requested_by_id: string;
+  requested_by_name: string;
   created_at: Date;
 }
 
-export async function getAdjustments(filters?: { status?: string; cursor?: string }): Promise<{ data: AdjustmentRow[] | null; nextCursor: string | null; error: ReturnType<typeof appError> | null }> {
-  const scope = await resolveFinanceScope();
-  if ('error' in scope) return { data: null, nextCursor: null, error: scope.error };
+export interface AdjustmentStats {
+  total: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+}
 
-  const PAGE = 50;
-  const rows = await prisma.ledgerAdjustment.findMany({
-    where: {
-      ...(filters?.status ? { status: filters.status as Prisma.LedgerAdjustmentWhereInput['status'] } : {}),
-      transaction: cityWhere(scope.cityId),
+export async function getAdjustmentStats(): Promise<ServerActionResult<AdjustmentStats>> {
+  const scope = await resolveFinanceScope();
+  if ('error' in scope) return { data: null, error: scope.error };
+
+  const base: Prisma.LedgerAdjustmentWhereInput = { transaction: cityWhere(scope.cityId) };
+  const [total, pending, approved, rejected] = await Promise.all([
+    prisma.ledgerAdjustment.count({ where: base }),
+    prisma.ledgerAdjustment.count({ where: { ...base, status: 'pending' } }),
+    prisma.ledgerAdjustment.count({ where: { ...base, status: 'approved' } }),
+    prisma.ledgerAdjustment.count({ where: { ...base, status: 'rejected' } }),
+  ]);
+
+  return ok({ total, pending, approved, rejected });
+}
+
+export async function getAdjustments(filters?: {
+  search?: string;
+  status?: string;
+  kind?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<{ data: AdjustmentRow[] | null; total: number; error: ReturnType<typeof appError> | null }> {
+  const scope = await resolveFinanceScope();
+  if ('error' in scope) return { data: null, total: 0, error: scope.error };
+
+  const page = Math.max(1, filters?.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, filters?.pageSize ?? 20));
+
+  const where: Prisma.LedgerAdjustmentWhereInput = {
+    ...(filters?.status ? { status: filters.status as Prisma.LedgerAdjustmentWhereInput['status'] } : {}),
+    ...(filters?.kind ? { kind: filters.kind as Prisma.LedgerAdjustmentWhereInput['kind'] } : {}),
+    transaction: {
+      ...cityWhere(scope.cityId),
+      ...(filters?.search?.trim() ? { listing: { title: { contains: filters.search.trim(), mode: 'insensitive' } } } : {}),
     },
-    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
-    take: PAGE,
-    ...(filters?.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
-    select: {
-      id: true, transaction_id: true, kind: true, amount: true, reason: true, status: true, requested_by_id: true, created_at: true,
-      transaction: { select: { listing: { select: { title: true } } } },
-    },
-  });
+  };
+
+  const [rows, total] = await Promise.all([
+    prisma.ledgerAdjustment.findMany({
+      where,
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true, transaction_id: true, kind: true, amount: true, reason: true, status: true, requested_by_id: true, created_at: true,
+        transaction: { select: { listing: { select: { title: true } } } },
+      },
+    }),
+    prisma.ledgerAdjustment.count({ where }),
+  ]);
+
+  const requesterIds = [...new Set(rows.map((a) => a.requested_by_id))];
+  const requesters = requesterIds.length
+    ? await prisma.profile.findMany({ where: { id: { in: requesterIds } }, select: { id: true, full_name: true } })
+    : [];
+  const requesterNames = new Map(requesters.map((p) => [p.id, p.full_name]));
 
   const data = rows.map((a) => ({
     id: a.id,
@@ -618,10 +664,11 @@ export async function getAdjustments(filters?: { status?: string; cursor?: strin
     reason: a.reason,
     status: a.status,
     requested_by_id: a.requested_by_id,
+    requested_by_name: requesterNames.get(a.requested_by_id) ?? 'Unknown',
     created_at: a.created_at,
   }));
 
-  return { data, nextCursor: rows.length === PAGE ? rows[rows.length - 1].id : null, error: null };
+  return { data, total, error: null };
 }
 
 export async function requestAdjustment(transactionId: string, input: { amount: string; recipient_id?: string; reason: string }): Promise<ServerActionResult<{ id: string }>> {

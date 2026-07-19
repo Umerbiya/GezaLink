@@ -13,9 +13,10 @@ import { formatDate, formatEtb } from '@/lib/format';
 import { COMMISSION_STATUS_LABEL, commissionTone } from '@/lib/labels';
 import { useThemeColors } from '@/providers/theme-provider';
 import { listBrokerDeals } from '@/services/deals';
-import type { BrokerDeal, DealBucket } from '@/types';
+import type { BrokerDeal, DealFilterBucket } from '@/types';
 
 const BUCKETS = [
+  { value: 'all', label: 'All' },
   { value: 'pending', label: 'Pending' },
   { value: 'active', label: 'Active' },
   { value: 'paid', label: 'Paid' },
@@ -26,12 +27,12 @@ export default function Deals() {
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const params = useLocalSearchParams<{ bucket?: string }>();
-  const [bucket, setBucket] = useState<DealBucket>((params.bucket as DealBucket) ?? 'pending');
+  const [bucket, setBucket] = useState<DealFilterBucket>((params.bucket as DealFilterBucket) ?? 'all');
   const [items, setItems] = useState<BrokerDeal[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async (b: DealBucket) => {
+  const load = useCallback(async (b: DealFilterBucket) => {
     const res = await listBrokerDeals(b);
     setItems(res.data ?? []);
     setLoading(false);
@@ -44,9 +45,9 @@ export default function Deals() {
   );
 
   const onBucket = (b: string) => {
-    setBucket(b as DealBucket);
+    setBucket(b as DealFilterBucket);
     setLoading(true);
-    void load(b as DealBucket);
+    void load(b as DealFilterBucket);
   };
 
   const onRefresh = async () => {

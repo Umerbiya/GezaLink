@@ -16,6 +16,27 @@ export interface BrokerApplicationValues {
   additional_doc_urls: string[];
 }
 
+/** Full fields of the current user's most recent application, for reapply pre-fill. */
+export interface LastBrokerApplication {
+  status: string;
+  full_name: string | null;
+  phone: string | null;
+  email: string | null;
+  subcity_id: string | null;
+  company_name: string | null;
+  years_experience: string | null;
+  national_id_number: string | null;
+  business_license_no: string | null;
+  national_id_url: string | null;
+  profile_photo_url: string | null;
+  business_license_url: string | null;
+  additional_doc_urls: string[];
+}
+
+export function getMyLastApplication() {
+  return rpc<LastBrokerApplication | null>('get_my_last_broker_application');
+}
+
 export function listCities() {
   return rpc<CityOption[]>('list_cities');
 }

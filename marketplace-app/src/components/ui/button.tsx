@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, type PressableProps, Text } from 'react-n
 import { cn } from '@/lib/cn';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'md' | 'lg';
 
 export interface ButtonProps extends Omit<PressableProps, 'children' | 'style' | 'disabled'> {
@@ -23,12 +23,14 @@ const containerStyles: Record<ButtonVariant, string> = {
   primary: 'bg-brand-primary',
   secondary: 'bg-brand-light',
   ghost: 'bg-transparent',
+  danger: 'bg-danger-bg',
 };
 
 const labelStyles: Record<ButtonVariant, string> = {
   primary: 'text-white',
   secondary: 'text-brand-dark',
   ghost: 'text-brand-primary',
+  danger: 'text-danger',
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
@@ -50,7 +52,8 @@ export function Button({
 }: ButtonProps) {
   const colors = useThemeColors();
   const isDisabled = disabled || loading;
-  const spinnerColor = variant === 'primary' ? colors.white : colors.brand.primary;
+  const spinnerColor =
+    variant === 'primary' ? colors.white : variant === 'danger' ? colors.danger : colors.brand.primary;
 
   return (
     <Pressable

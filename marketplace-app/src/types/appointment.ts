@@ -5,6 +5,15 @@
 
 export type AppointmentStatus = 'upcoming' | 'completed' | 'cancelled';
 
+/** Raw `showing_requests.status` value from the server — drives the stage stepper. */
+export type AppointmentRawStatus =
+  | 'requested'
+  | 'dispatched'
+  | 'confirmed'
+  | 'completed'
+  | 'cancelled'
+  | 'bypassed';
+
 export type AppointmentType = 'property_viewing';
 
 export interface Appointment {
@@ -18,11 +27,18 @@ export interface Appointment {
   scheduledAt: number;
   /** 'property_viewing' for now — extensible. */
   type: AppointmentType;
+  /** Coarse bucket used for the Upcoming/Completed/Cancelled tabs. */
   status: AppointmentStatus;
+  /** Exact server-side stage — used for the detail page's stepper and messaging. */
+  rawStatus: AppointmentRawStatus;
   /** Whether the client has confirmed attendance. */
   clientConfirmed: boolean;
   /** Whether the owner/agent confirmed the viewing. */
   ownerConfirmed: boolean;
   /** Server-side showing_request.id if synced. */
-  serverId?: string;
+  serverId: string;
+  /** Listing price, ETB (monthly or sale — see `priceUnit`). */
+  price?: number;
+  /** 'rent' | 'sale' as returned by the listing (mirrors Property['purpose']). */
+  purpose?: string;
 }

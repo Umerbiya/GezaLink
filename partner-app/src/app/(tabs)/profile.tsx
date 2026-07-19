@@ -1,7 +1,9 @@
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import {
   BadgeCheck,
   Bell,
+  BellRing,
   ChevronRight,
   Clock3,
   KeyRound,
@@ -21,6 +23,7 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatDate } from '@/lib/format';
 import { tierLabel } from '@/lib/labels';
 import { formatPhoneLocal as phoneLocal } from '@/lib/phone';
+import { publicUrl } from '@/services/storage';
 import { useAuth } from '@/providers/auth-provider';
 import { useTheme, useThemeColors } from '@/providers/theme-provider';
 
@@ -39,6 +42,7 @@ export default function Profile() {
     .map((w) => w[0])
     .slice(0, 2)
     .join('');
+  const avatarUrl = publicUrl(broker?.avatar_url);
 
   return (
     <ScrollView
@@ -47,11 +51,19 @@ export default function Profile() {
     >
       {/* Identity */}
       <View className="items-center gap-3 px-5">
-        <View className="h-20 w-20 items-center justify-center rounded-full bg-brand-primary">
-          <Heading level="h1" className="text-white">
-            {initials}
-          </Heading>
-        </View>
+        {avatarUrl ? (
+          <Image
+            source={{ uri: avatarUrl }}
+            style={{ width: 80, height: 80, borderRadius: 40 }}
+            contentFit="cover"
+          />
+        ) : (
+          <View className="h-20 w-20 items-center justify-center rounded-full bg-brand-primary">
+            <Heading level="h1" className="text-white">
+              {initials}
+            </Heading>
+          </View>
+        )}
         <View className="items-center gap-1">
           <Heading level="h2">{broker?.full_name}</Heading>
           <View className="flex-row items-center gap-2">
@@ -101,6 +113,7 @@ export default function Profile() {
         <MenuItem icon={<User size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Edit Profile" onPress={() => router.push('/edit-profile')} />
         <MenuItem icon={<KeyRound size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Change Password" onPress={() => router.push('/change-password')} />
         <MenuItem icon={<Bell size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Notifications" onPress={() => router.push('/notifications')} />
+        <MenuItem icon={<BellRing size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Notification Preferences" onPress={() => router.push('/notification-preferences')} />
       </Card>
 
       {/* Appearance */}

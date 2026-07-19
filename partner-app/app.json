@@ -55,6 +55,12 @@
         {
           "locationWhenInUsePermission": "GezaLink Partner records your location when you start a showing to confirm you are on-site."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#F0555C"
+        }
       ]
     ],
     "experiments": {

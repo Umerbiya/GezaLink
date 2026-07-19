@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
-import { Calendar, ChevronLeft } from 'lucide-react-native';
+import { Calendar, ChevronLeft, RefreshCw } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppointmentCard } from '@/components/appointment-card';
+import { Button } from '@/components/ui/button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { useAppointments } from '@/providers/appointments-provider';
@@ -20,17 +21,24 @@ const tabs: { key: AppointmentStatus; label: string }[] = [
 export default function AppointmentsScreen() {
   const router = useRouter();
   const colors = useThemeColors();
-  const { getByStatus, hydrated } = useAppointments();
+  const { getByStatus, hydrated, error, reload } = useAppointments();
   const [activeTab, setActiveTab] = useState<AppointmentStatus>('upcoming');
+  const [refreshing, setRefreshing] = useState(false);
 
   const data = getByStatus(activeTab);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  }, [reload]);
 
   const renderItem = useCallback(
     ({ item }: { item: Appointment }) => (
       <AppointmentCard
         appointment={item}
         onPress={() =>
-          router.push({ pathname: '/listing/[id]', params: { id: item.listingId } })
+          router.push({ pathname: '/appointments/[id]', params: { id: item.id } })
         }
       />
     ),
@@ -88,27 +96,41 @@ export default function AppointmentsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32 }}
         ItemSeparatorComponent={() => <View className="h-3" />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />
+        }
         ListEmptyComponent={
           <View className="items-center gap-3 rounded-card border border-card-border bg-card-bg py-16">
             <View className="h-12 w-12 items-center justify-center rounded-full bg-brand-tint">
-              <Calendar size={22} color={colors.brand.primary} strokeWidth={2} />
+              {error && hydrated ? (
+                <RefreshCw size={22} color={colors.danger} strokeWidth={2} />
+              ) : (
+                <Calendar size={22} color={colors.brand.primary} strokeWidth={2} />
+              )}
             </View>
             <Body className="font-semibold">
               {!hydrated
                 ? 'Loading…'
-                : activeTab === 'upcoming'
-                  ? 'No upcoming appointments'
-                  : activeTab === 'completed'
-                    ? 'No completed viewings yet'
-                    : 'No cancelled appointments'}
+                : error
+                  ? "Couldn't load your appointments"
+                  : activeTab === 'upcoming'
+                    ? 'No upcoming appointments'
+                    : activeTab === 'completed'
+                      ? 'No completed viewings yet'
+                      : 'No cancelled appointments'}
             </Body>
             <Caption className="px-8 text-center">
-              {activeTab === 'upcoming'
-                ? 'When you schedule a property viewing, it will appear here.'
-                : activeTab === 'completed'
-                  ? 'Once a viewing is complete, it shows up here.'
-                  : 'Cancelled appointments are listed here for your records.'}
+              {error && hydrated
+                ? 'Check your connection and try again.'
+                : activeTab === 'upcoming'
+                  ? 'When you schedule a property viewing, it will appear here.'
+                  : activeTab === 'completed'
+                    ? 'Once a viewing is complete, it shows up here.'
+                    : 'Cancelled appointments are listed here for your records.'}
             </Caption>
+            {error && hydrated ? (
+              <Button label="Retry" variant="secondary" onPress={() => void reload()} />
+            ) : null}
           </View>
         }
       />

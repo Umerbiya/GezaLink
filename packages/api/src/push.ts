@@ -26,16 +26,53 @@ type PushMessage = {
   data?: Record<string, unknown>;
 };
 
+/** Notification category a message belongs to, for per-user preference gating. */
+export type PushCategory = 'listings' | 'deals' | 'showings' | 'account';
+
+type PushOptions = {
+  /** When set, recipients who disabled this category (or push entirely) are skipped. */
+  category?: PushCategory;
+};
+
+/**
+ * Filter recipients down to those who still allow a push for this category.
+ * Preferences default to enabled (null column / missing key). The in-app row is
+ * unaffected — this only gates the Expo push courtesy layer.
+ */
+async function allowedRecipients(ids: string[], category?: PushCategory): Promise<string[]> {
+  if (!category) return ids;
+  try {
+    const profiles = await prisma.profile.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, notification_prefs: true },
+    });
+    const prefById = new Map(profiles.map((p) => [p.id, (p.notification_prefs ?? null) as any]));
+    return ids.filter((id) => {
+      const prefs = prefById.get(id);
+      if (!prefs) return true; // no prefs row → all enabled
+      if (prefs.push_enabled === false) return false; // master switch off
+      return prefs[category] !== false; // category off → skip
+    });
+  } catch {
+    return ids; // on any error, don't suppress delivery
+  }
+}
+
 /**
  * Send an Expo push to every device registered for the given profile(s).
  * Silently no-ops when there are no tokens or the request fails.
+ * Pass `opts.category` to honor per-user notification preferences.
  */
 export async function sendExpoPush(
   profileIds: string[],
   message: PushMessage,
+  opts?: PushOptions,
 ): Promise<void> {
   try {
-    const ids = Array.from(new Set(profileIds.filter(Boolean)));
+    let ids = Array.from(new Set(profileIds.filter(Boolean)));
+    if (ids.length === 0) return;
+
+    ids = await allowedRecipients(ids, opts?.category);
     if (ids.length === 0) return;
 
     const rows = await prisma.devicePushToken.findMany({

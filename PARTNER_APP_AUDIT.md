@@ -1,0 +1,68 @@
+# GezaLink Partner (`partner-app`) — Audit vs. `pr-broker.md`
+
+Audited against the authoritative spec at `pr-broker.md` by reading every screen under `partner-app/src/app/`, every service in `partner-app/src/services/`, and cross-checking RPCs against the live Supabase project (`axsprpztosatvolqnyvm`) via direct SQL (`pg_proc`, `information_schema.columns`).
+
+Most of the spec is implemented, in several places (deal closure, showing execution, schedule) to a *higher* standard than the spec describes. The items below are the confirmed gaps.
+
+---
+
+## Missing / Unimplemented
+
+### 1. Push notifications — no infrastructure at all
+`expo-notifications` is listed in `package.json` but there is **zero code** that requests permission, registers for an Expo push token, or stores one.
+- `grep -rn "Notifications\.\|registerForPushNotifications\|expo-notifications"` across `src/` → no matches.
+- `profiles` table has no push-token column (checked via `information_schema.columns`).
+
+Spec Part 12 requires push for: listing approved/rejected/suspended, showing assigned/rescheduled/reminder, deal verified/paid, tier upgraded, blocked/unblocked. None of these can currently reach a broker's device — only the SMS and in-app channels work (confirmed separately for showings/deals in a prior session).
+
+### 2. Delete / Archive listing — missing end-to-end
+Spec Part 13 permission matrix lists "Delete / Archive listing: Yes" for every tier. There is:
+- No UI action for it anywhere (`listings.tsx`, `listing/[id].tsx` only expose "Change Status" and "Reactivate").
+- No backend RPC for it — `select proname from pg_proc where proname ilike '%listing%'` returns `upsert_broker_listing`, `set_broker_listing_status`, `get_broker_listing`, `list_broker_listings`, etc., but nothing resembling delete/archive for brokers (`owner_delete_listing` exists only for the tenant-facing owner-self-listing flow, a different persona).
+
+### 3. Showing reminder — "1 hour before slot" — no cron exists
+Spec Part 12: "Showing reminder — 1 hour before slot (push)." No such job exists in `packages/api/src/cron/` or `apps/portal/src/app/api/cron/`; CLAUDE.md's own documented cron list (`listing-lifecycle`, `boost-expiry`, `lease-renewal`, `fomo-closeout`, `notifications`) confirms it was never added.
+
+### 4. Tier-upgrade / block / unblock — broker is never notified
+`packages/api/src/brokers.ts`:
+- `updateBrokerTier()` (line ~402) only writes an `AuditLog` row.
+- `toggleComplianceFlag()` (line ~583, used to block/unblock a broker) also only writes an `AuditLog` row.
+
+Neither sends SMS, push, or an in-app notification. Spec Part 12 (Account Events) requires push+SMS for all three ("Tier upgraded", "Blocked by City Admin", "Block lifted"). The broker only discovers a tier change or restriction by noticing the badge/banner change next time they open the app.
+
+### 5. Language switch (Amharic / English) — not built
+Spec Part 11 lists "Language (Amharic / English)" under the Profile → Account section. There is:
+- No i18n framework in partner-app (unlike `apps/public-web`, which uses `next-intl` with `en`/`am` message files).
+- Only a single unused placeholder: `storageKeys.locale = 'gzp_locale'` in `src/config/app-config.ts` — reserved but never read or written anywhere.
+- Profile screen (`(tabs)/profile.tsx`) only has a light/dark/system Theme toggle, no language control.
+
+### 6. Notification Preferences — missing (inbox exists, settings don't)
+Spec Part 11 lists "Notification Preferences" as a distinct Account menu item. In the app, Profile → "Notifications" (`profile.tsx` → `router.push('/notifications')`) opens the **notification inbox** (`notifications.tsx`) — a read/mark-as-read list, not a preferences screen. There is no way for a broker to opt in/out of channels or categories.
+
+### 7. Profile photo — required at signup, never shown or editable afterward
+The 3-step application form (`apply/documents.tsx`) requires a **Profile Photo** upload (`profile_photo_url`) as a mandatory field before submission. After approval:
+- `BrokerContext` (`src/types/index.ts`) has no `profile_photo_url` field at all — it's dropped from the broker context entirely.
+- `(tabs)/profile.tsx` always renders a colored circle with the broker's initials.
+- `edit-profile.tsx` only allows editing `full_name`; there's no way to view or replace the photo post-approval.
+
+Spec Part 11 shows `[Profile Photo]` at the top of the Profile screen — currently unreachable.
+
+### 8. Reapply flow only pre-fills 3 of the ~12 application fields
+Spec Part 4: "Tapping Reapply re-opens the 3-step application form with previously entered data pre-filled." Actual behavior (`apply/index.tsx`, `useEffect` keyed on `session`):
+```ts
+update({
+  phone_verified: true,
+  phone: form.phone || broker?.phone || '',
+  full_name: form.full_name || broker?.full_name || '',
+  email: form.email || broker?.email || '',
+});
+```
+Only name/phone/email carry over. `company_name`, `years_experience`, `national_id_number`, `business_license_no`, `subcity_id`, and all four document uploads (`national_id_url`, `profile_photo_url`, `business_license_url`, `additional_doc_urls`) reset to empty — a rejected broker has to redo Steps 2 and 3 from scratch, including re-uploading documents.
+
+---
+
+## Notes on scope
+
+- This audit covers `partner-app` only (the standalone broker Expo app), matched against `pr-broker.md`.
+- Items already fixed in the current session (an `_layout.tsx` navigation-gate gap that blocked `edit-profile` / `change-password` from ever being reachable, and a `change-password.tsx` UX fix for voluntary vs. forced password changes) are **not** listed above since they're resolved.
+- Areas *not* re-audited here because prior sessions already verified them working end-to-end (per project memory): showing-started SMS/in-app notifications, deal closure commission calculation, schedule blocking/rescheduling, SubCity Admin schedule oversight.

@@ -1,24 +1,46 @@
-import { getPayouts, getMyProfile } from '@Gezalink/api';
+import { redirect } from 'next/navigation';
+import { getPayouts, getPayoutStats, getMyProfile } from '@Gezalink/api';
 import { PayoutsTable } from '@/components/finance/PayoutsTable';
 
 export const metadata = { title: 'Payout Management | Gezalink Portal' };
 
-export default async function PayoutsPage({ searchParams }: { searchParams: { status?: string } }) {
-  const resolved = await searchParams;
-  const { data: actor } = await getMyProfile();
-  const { data: payouts, error } = await getPayouts({ status: resolved.status });
+interface PageProps {
+  searchParams: Promise<{
+    search?: string;
+    status?: string;
+    payoutType?: string;
+    page?: string;
+    pageSize?: string;
+  }>;
+}
 
-  if (error || !payouts || !actor) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <p className="text-muted-foreground">Failed to load payouts: {error as any}</p>
-      </div>
-    );
-  }
+export default async function PayoutsPage({ searchParams }: PageProps) {
+  const { data: actor } = await getMyProfile();
+  if (!actor || !['super_admin', 'city_finance'].includes(actor.role)) redirect('/dashboard');
+
+  const resolved = await searchParams;
+
+  const [{ data: payouts, total, error }, { data: stats }] = await Promise.all([
+    getPayouts({
+      search: resolved.search,
+      status: resolved.status,
+      payoutType: resolved.payoutType,
+      page: resolved.page ? parseInt(resolved.page) : 1,
+      pageSize: resolved.pageSize ? parseInt(resolved.pageSize) : 20,
+    }),
+    getPayoutStats(),
+  ]);
+
+  if (error || !payouts) return <div className="p-6 text-destructive">Failed to load payouts: {error?.message}</div>;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
-      <PayoutsTable payouts={payouts} myId={actor.id} />
+    <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+      <PayoutsTable
+        initialPayouts={payouts}
+        total={total}
+        stats={stats ?? { total: 0, pending: 0, approved: 0, settled: 0, rejected: 0 }}
+        myId={actor.id}
+      />
     </div>
   );
 }

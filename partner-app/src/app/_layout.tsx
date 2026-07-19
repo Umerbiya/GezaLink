@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { storageKeys } from '@/config/app-config';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
+import { PushProvider } from '@/providers/push-provider';
 import { ThemeProvider, useTheme } from '@/providers/theme-provider';
 import { LoadingScreen } from '@/components/ui/states';
 
@@ -21,6 +22,9 @@ const APPROVED_GROUPS = new Set([
   'schedule',
   'showing',
   'notifications',
+  'notification-preferences',
+  'edit-profile',
+  'change-password',
 ]);
 
 function NavigationGate({ children }: { children: React.ReactNode }) {
@@ -89,10 +93,12 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider>
           <AuthProvider>
-            <ThemedStatusBar />
-            <NavigationGate>
-              <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />
-            </NavigationGate>
+            <PushProvider>
+              <ThemedStatusBar />
+              <NavigationGate>
+                <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />
+              </NavigationGate>
+            </PushProvider>
           </AuthProvider>
         </ThemeProvider>
       </SafeAreaProvider>

@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { AlertTriangle, Pencil, RefreshCw, Settings2, Users } from 'lucide-react-native';
+import { AlertTriangle, Pencil, RefreshCw, Settings2, Trash2, Users } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, View } from 'react-native';
 
@@ -14,7 +14,7 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatEtb } from '@/lib/format';
 import { LISTING_STATUS_LABEL, listingStatusTone } from '@/lib/labels';
 import { useThemeColors } from '@/providers/theme-provider';
-import { getBrokerListing, setListingStatus } from '@/services/listings';
+import { deleteBrokerListing, getBrokerListing, setListingStatus } from '@/services/listings';
 import { publicUrl } from '@/services/storage';
 import type { BrokerListing } from '@/types';
 
@@ -61,6 +61,33 @@ export default function ListingDetail() {
     const res = await setListingStatus(listing.id, status);
     if (res.error) Alert.alert('Could not update', res.error);
     else void load();
+  };
+
+  const confirmDelete = () => {
+    Alert.alert(
+      'Delete listing?',
+      'This removes the listing from your account and the marketplace. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await deleteBrokerListing(listing.id);
+            if (res.error) {
+              Alert.alert(
+                'Could not delete',
+                /active_deal/.test(res.error)
+                  ? 'This listing has a deal in progress and can’t be deleted. Contact your SubCity Admin.'
+                  : res.error,
+              );
+            } else {
+              router.back();
+            }
+          },
+        },
+      ],
+    );
   };
 
   return (
@@ -148,6 +175,17 @@ export default function ListingDetail() {
           ) : null}
           {reactivatable ? (
             <Button label="Reactivate Listing" leftIcon={<RefreshCw size={18} color={colors.white} strokeWidth={2} />} onPress={() => changeStatus('reactivate')} />
+          ) : null}
+
+          {listing.status !== 'closed' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={confirmDelete}
+              className="mt-2 flex-row items-center justify-center gap-2 rounded-field border border-danger/30 bg-danger-bg py-3.5 active:opacity-80"
+            >
+              <Trash2 size={18} color={colors.danger} strokeWidth={2} />
+              <Body className="font-semibold text-danger">Delete Listing</Body>
+            </Pressable>
           ) : null}
         </View>
       </ScrollView>

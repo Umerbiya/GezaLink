@@ -4,8 +4,17 @@ import { err, appError } from './errors';
 import { createServerClient } from '@supabase/ssr';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
+import { notifyInApp } from './notifications';
 import { revalidatePath } from 'next/cache';
 import { BrokerTier } from '@Gezalink/database';
+
+/** Ordered broker tiers — used to tell an upgrade from a downgrade. */
+const TIER_RANK: Record<string, number> = { standard: 0, verified: 1, premium: 2 };
+const TIER_LABEL: Record<string, string> = {
+  standard: 'Standard Broker',
+  verified: 'Verified Broker',
+  premium: 'Premium Broker',
+};
 
 // ---------------------------------------------------------------------------
 // Service-role Supabase client
@@ -424,12 +433,28 @@ export async function updateBrokerTier(brokerId: string, newTier: BrokerTier) {
           note: `Tier changed from ${old.tier} to ${newTier}`,
         },
       });
-      return result;
+      return { result, oldTier: old.tier as string };
+    });
+
+    // Notify the broker on their mobile app (in-app center + Expo push).
+    // Best-effort, fired after commit (pr-broker Part 12 — Account Events).
+    const isUpgrade = (TIER_RANK[newTier] ?? 0) > (TIER_RANK[updated.oldTier] ?? 0);
+    await notifyInApp({
+      recipientId: brokerId,
+      template: 'broker_tier_changed',
+      title: isUpgrade ? 'Tier Upgraded' : 'Tier Updated',
+      body: isUpgrade
+        ? `Congratulations — you are now a ${TIER_LABEL[newTier] ?? newTier}. New capabilities are available in the app.`
+        : `Your broker tier is now ${TIER_LABEL[newTier] ?? newTier}.`,
+      deepLink: '/(tabs)/profile',
+      entityType: 'local_broker',
+      entityId: brokerId,
+      payload: { tier: newTier, previous_tier: updated.oldTier },
     });
 
     revalidatePath('/dashboard/brokers');
     revalidatePath(`/dashboard/brokers/${brokerId}`);
-    return { data: updated, error: null };
+    return { data: updated.result, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
@@ -598,6 +623,22 @@ export async function toggleComplianceFlag(brokerId: string, isFlagged: boolean)
         },
       });
     });
+
+    // Notify the broker: blocked = restricted from new showing assignments;
+    // unblocked = assignments resumed (pr-broker Part 12 — Account Events).
+    await notifyInApp({
+      recipientId: brokerId,
+      template: isFlagged ? 'broker_blocked' : 'broker_unblocked',
+      title: isFlagged ? 'Restricted by City Admin' : 'Restriction Lifted',
+      body: isFlagged
+        ? 'You are currently restricted from new showing assignments by City Admin. Existing showings are unaffected. Contact your SubCity Admin for details.'
+        : 'Your restriction has been lifted — you can receive new showing assignments again.',
+      deepLink: '/(tabs)/profile',
+      entityType: 'local_broker',
+      entityId: brokerId,
+      payload: { is_blocked: isFlagged },
+    });
+
     revalidatePath('/dashboard/brokers');
     revalidatePath(`/dashboard/brokers/${brokerId}`);
     return { data: true, error: null };

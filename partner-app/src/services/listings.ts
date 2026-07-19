@@ -41,3 +41,8 @@ export function setListingStatus(id: string, status: string) {
     p_status: status,
   });
 }
+
+/** Soft-delete / archive a listing the broker owns (pr-broker Part 13). */
+export function deleteBrokerListing(id: string) {
+  return rpc<{ id: string; deleted: boolean }>('delete_broker_listing', { p_id: id });
+}

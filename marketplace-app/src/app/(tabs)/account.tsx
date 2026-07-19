@@ -75,7 +75,8 @@ function MenuRow({ item, first, last }: { item: MenuItem; first: boolean; last: 
 export default function AccountScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const { appointments } = useAppointments();
+  const { getByStatus } = useAppointments();
+  const upcomingAppointments = getByStatus('upcoming');
   const { searches } = useSavedSearches();
   const { unreadCount } = useNotifications();
   const { t, locale, setLocale } = useTranslation();
@@ -105,8 +106,8 @@ export default function AccountScreen() {
       icon: CalendarDays,
       label: 'My appointments',
       hint:
-        appointments.length > 0
-          ? `${appointments.length} scheduled`
+        upcomingAppointments.length > 0
+          ? `${upcomingAppointments.length} upcoming`
           : 'Track your property viewings',
       onPress: () => router.push('/appointments'),
     },

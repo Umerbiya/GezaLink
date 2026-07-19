@@ -22,7 +22,7 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   refreshContext: () => Promise<void>;
   clearMustChangePassword: () => Promise<void>;
-  updateProfile: (fields: { full_name?: string }) => Promise<{ error?: string; ok?: boolean }>;
+  updateProfile: (fields: { full_name?: string; avatar_url?: string }) => Promise<{ error?: string; ok?: boolean }>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -104,9 +104,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSession(data.session);
   }, []);
 
-  const updateProfile = useCallback(async (fields: { full_name?: string }) => {
-    if (fields.full_name) {
-      const { error } = await supabase.rpc('update_partner_profile', { p_full_name: fields.full_name });
+  const updateProfile = useCallback(async (fields: { full_name?: string; avatar_url?: string }) => {
+    if (fields.full_name !== undefined || fields.avatar_url !== undefined) {
+      const { error } = await supabase.rpc('update_partner_profile', {
+        p_full_name: fields.full_name ?? null,
+        p_avatar_url: fields.avatar_url ?? null,
+      });
       if (error) return { error: error.message };
     }
     await fetchContext(session);

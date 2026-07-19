@@ -13,7 +13,7 @@ import { isValidEthiopianPhone, toE164 } from '@/lib/phone';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
-import { listPublicSubCities } from '@/services/applications';
+import { getMyLastApplication, listPublicSubCities } from '@/services/applications';
 import { ApplyStepper } from '@/components/apply-stepper';
 import { useApplyForm } from './_layout';
 
@@ -34,16 +34,33 @@ export default function ApplyPersonal() {
     });
   }, []);
 
-  // A re-applying broker is already authenticated: prefill and skip OTP.
+  // A re-applying broker is already authenticated: restore their last application
+  // (all 3 steps) and skip OTP so they don't re-enter professional info or
+  // re-upload documents (pr-broker Part 4).
   useEffect(() => {
-    if (session && !form.phone_verified) {
+    if (!session || form.phone_verified) return;
+    void (async () => {
+      const res = await getMyLastApplication();
+      const prev = res.data;
       update({
         phone_verified: true,
-        phone: form.phone || broker?.phone || '',
-        full_name: form.full_name || broker?.full_name || '',
-        email: form.email || broker?.email || '',
+        phone: form.phone || prev?.phone || broker?.phone || '',
+        full_name: form.full_name || prev?.full_name || broker?.full_name || '',
+        email: form.email || prev?.email || broker?.email || '',
+        subcity_id: form.subcity_id || prev?.subcity_id || '',
+        company_name: form.company_name || prev?.company_name || '',
+        years_experience: form.years_experience || prev?.years_experience || '',
+        national_id_number: form.national_id_number || prev?.national_id_number || '',
+        business_license_no: form.business_license_no || prev?.business_license_no || '',
+        national_id_url: form.national_id_url || prev?.national_id_url || '',
+        profile_photo_url: form.profile_photo_url || prev?.profile_photo_url || '',
+        business_license_url: form.business_license_url || prev?.business_license_url || '',
+        additional_doc_urls:
+          form.additional_doc_urls.length > 0
+            ? form.additional_doc_urls
+            : prev?.additional_doc_urls ?? [],
       });
-    }
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 

@@ -13,7 +13,7 @@
  * Idempotency guards are applied at the start of every transition.
  */
 
-import { err, ok, appError } from './errors';
+import { err, ok, appError, type ServerActionResult } from './errors';
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
@@ -33,7 +33,7 @@ import { reportError } from './observability';
  *
  * State transition: 'approved' → 'settled'
  */
-export async function settlePayout(payoutId: string, bankReferenceId: string) {
+export async function settlePayout(payoutId: string, bankReferenceId: string): Promise<ServerActionResult<{ settled: true }>> {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
@@ -205,7 +205,7 @@ export async function settlePayout(payoutId: string, bankReferenceId: string) {
  *
  * State transition: 'pending' | 'approved' → 'rejected'
  */
-export async function rejectPayout(payoutId: string, reason: string) {
+export async function rejectPayout(payoutId: string, reason: string): Promise<ServerActionResult<{ rejected: true }>> {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
@@ -304,68 +304,110 @@ export async function rejectPayout(payoutId: string, reason: string) {
 
 // ── Read ──────────────────────────────────────────────────────────────────────
 
+export interface PayoutRow {
+  id: string;
+  payee: { id: string; full_name: string; role: string; phone_number: string };
+  transaction: { id: string; listing_source: string; closed_at: Date; listing: { id: string; title: string }; closing_price: string };
+  amount: string;
+  status: string;
+  payout_type: string;
+  bank_reference_id: string | null;
+  resolved_by: { full_name: string } | null;
+  created_at: Date;
+}
+
+export interface PayoutStats {
+  total: number;
+  pending: number;
+  approved: number;
+  settled: number;
+  rejected: number;
+}
+
+function payoutScopeWhere(actor: { id: string; role: string }): Promise<Prisma.PayoutRequestWhereInput> {
+  if (actor.role !== 'city_admin') return Promise.resolve({});
+  return prisma.cityAdminProfile
+    .findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } })
+    .then(async (cityAdmin) => {
+      if (!cityAdmin) return {};
+      const subcities = await prisma.subCity.findMany({ where: { city_id: cityAdmin.assigned_city_id }, select: { id: true } });
+      return { transaction: { listing: { sub_city_id: { in: subcities.map((sc) => sc.id) } } } };
+    });
+}
+
+export async function getPayoutStats(): Promise<ServerActionResult<PayoutStats>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
+  if (!['city_finance', 'super_admin'].includes(actor.role)) return err('FORBIDDEN', 'Insufficient permissions');
+
+  const base = await payoutScopeWhere(actor);
+  const [total, pending, approved, settled, rejected] = await Promise.all([
+    prisma.payoutRequest.count({ where: base }),
+    prisma.payoutRequest.count({ where: { ...base, status: 'pending' } }),
+    prisma.payoutRequest.count({ where: { ...base, status: 'approved' } }),
+    prisma.payoutRequest.count({ where: { ...base, status: 'settled' } }),
+    prisma.payoutRequest.count({ where: { ...base, status: 'rejected' } }),
+  ]);
+
+  return ok({ total, pending, approved, settled, rejected });
+}
+
 export async function getPayouts(filters?: {
   status?: string;
-  transactionId?: string;
   payoutType?: string;
-}) {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<{ data: PayoutRow[] | null; total: number; error: ReturnType<typeof appError> | null }> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return { data: null, total: 0, error: appError('UNAUTHORIZED', 'Unauthorized') };
+  if (!['city_finance', 'super_admin'].includes(actor.role)) {
+    return { data: null, total: 0, error: appError('FORBIDDEN', 'Insufficient permissions') };
+  }
+
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
+    const page = Math.max(1, filters?.page ?? 1);
+    const pageSize = Math.min(100, Math.max(1, filters?.pageSize ?? 20));
+    const scope = await payoutScopeWhere(actor);
 
-    if (!['city_finance', 'super_admin'].includes(actor.role)) {
-      return err('FORBIDDEN', 'Insufficient permissions');
-    }
+    const whereClause: Prisma.PayoutRequestWhereInput = {
+      ...scope,
+      ...(filters?.status && filters.status !== '__all__' ? { status: filters.status as Prisma.PayoutRequestWhereInput['status'] } : {}),
+      ...(filters?.payoutType && filters.payoutType !== '__all__' ? { payout_type: filters.payoutType as Prisma.PayoutRequestWhereInput['payout_type'] } : {}),
+      ...(filters?.search?.trim()
+        ? {
+            OR: [
+              { payee: { full_name: { contains: filters.search.trim(), mode: 'insensitive' } } },
+              { transaction: { listing: { title: { contains: filters.search.trim(), mode: 'insensitive' } } } },
+            ],
+          }
+        : {}),
+    };
 
-    let whereClause: Prisma.PayoutRequestWhereInput = {};
-
-    if (filters?.status && filters.status !== '__all__') {
-      whereClause.status = filters.status as any;
-    }
-    if (filters?.transactionId) {
-      whereClause.transaction_id = filters.transactionId;
-    }
-    if (filters?.payoutType && filters.payoutType !== '__all__') {
-      whereClause.payout_type = filters.payoutType as any;
-    }
-
-    if (actor.role === 'city_admin') {
-      const cityAdmin = await prisma.cityAdminProfile.findUnique({
-        where: { id: actor.id },
-        select: { assigned_city_id: true },
-      });
-      if (cityAdmin) {
-        const subcities = await prisma.subCity.findMany({
-          where: { city_id: cityAdmin.assigned_city_id },
-          select: { id: true },
-        });
-        const subcityIds = subcities.map((sc) => sc.id);
-        whereClause = {
-          ...whereClause,
-          transaction: { listing: { sub_city_id: { in: subcityIds } } },
-        };
-      }
-    }
-
-    const payouts = await prisma.payoutRequest.findMany({
-      where: whereClause,
-      include: {
-        payee: { select: { id: true, full_name: true, role: true, phone_number: true } },
-        transaction: {
-          select: {
-            id: true,
-            closing_price: true,
-            listing_source: true,
-            closed_at: true,
-            listing: { select: { id: true, title: true } },
+    const [payouts, total] = await Promise.all([
+      prisma.payoutRequest.findMany({
+        where: whereClause,
+        include: {
+          payee: { select: { id: true, full_name: true, role: true, phone_number: true } },
+          transaction: {
+            select: {
+              id: true,
+              closing_price: true,
+              listing_source: true,
+              closed_at: true,
+              listing: { select: { id: true, title: true } },
+            },
           },
+          resolved_by: { select: { full_name: true } },
         },
-        resolved_by: { select: { full_name: true } },
-      },
-      orderBy: { created_at: 'desc' },
-    });
+        orderBy: { created_at: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      prisma.payoutRequest.count({ where: whereClause }),
+    ]);
 
-    const serialized = payouts.map((p) => ({
+    const data = payouts.map((p) => ({
       ...p,
       amount: p.amount.toString(),
       transaction: {
@@ -374,10 +416,10 @@ export async function getPayouts(filters?: {
       },
     }));
 
-    return ok(serialized);
+    return { data, total, error: null };
   } catch (e: any) {
     console.error('[getPayouts]', e);
-    return err('INTERNAL', 'Failed to fetch payouts');
+    return { data: null, total: 0, error: appError('INTERNAL', 'Failed to fetch payouts') };
   }
 }
 
@@ -389,7 +431,7 @@ export async function getPayouts(filters?: {
  * Administrative override — bulk-approves outside the standard verifyDeal
  * (finance.ts) flow.
  */
-export async function approvePayout(payoutIds: string | string[]) {
+export async function approvePayout(payoutIds: string | string[]): Promise<ServerActionResult<{ approved: true }>> {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');

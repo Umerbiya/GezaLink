@@ -5,7 +5,7 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { reportAlert } from './observability';
-import { sendExpoPush } from './push';
+import { sendExpoPush, type PushCategory } from './push';
 
 // ============================================================================
 // TEMPLATE REGISTRY
@@ -507,11 +507,27 @@ export async function notifyInApp(
   }
 
   if (input.push === false) return;
-  await sendExpoPush([input.recipientId], {
-    title: input.title,
-    body: input.body,
-    data: { deepLink: input.deepLink ?? null, template: input.template, entityId: input.entityId ?? null },
-  });
+  await sendExpoPush(
+    [input.recipientId],
+    {
+      title: input.title,
+      body: input.body,
+      data: { deepLink: input.deepLink ?? null, template: input.template, entityId: input.entityId ?? null },
+    },
+    { category: pushCategoryForTemplate(input.template) },
+  );
+}
+
+/**
+ * Map a notification template to its preference category so per-user push
+ * settings can gate delivery (get_notification_prefs). Unknown templates map to
+ * 'account' — a conservative default the user can still silence.
+ */
+function pushCategoryForTemplate(template: string): PushCategory {
+  if (template.startsWith('listing')) return 'listings';
+  if (template.startsWith('payout') || template.startsWith('deal') || template.startsWith('commission')) return 'deals';
+  if (template.startsWith('showing') || template.startsWith('lead') || template.startsWith('sla')) return 'showings';
+  return 'account';
 }
 
 // ============================================================================

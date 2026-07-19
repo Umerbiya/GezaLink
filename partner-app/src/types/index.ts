@@ -10,6 +10,7 @@ export interface BrokerContext {
   full_name: string;
   phone: string;
   email: string | null;
+  avatar_url: string | null;
   role: string;
   tier: BrokerTier | null;
   subcity_id: string | null;
@@ -105,6 +106,7 @@ export interface ListingFormValues {
 }
 
 export type DealBucket = 'pending' | 'active' | 'paid';
+export type DealFilterBucket = 'all' | DealBucket;
 export type CommissionStatus = 'pending' | 'approved' | 'payment_submitted' | 'rejected' | 'settled';
 
 export interface BrokerDeal {
@@ -211,4 +213,12 @@ export interface AppNotification {
   deep_link: string | null;
   is_read: boolean;
   created_at: string;
+}
+
+export interface NotificationPrefs {
+  push_enabled: boolean;
+  listings: boolean;
+  deals: boolean;
+  showings: boolean;
+  account: boolean;
 }
