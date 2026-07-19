@@ -1,4 +1,5 @@
 import { getMyLedger, getMyPendingCommissions, getMyCommissions } from '@Gezalink/api';
+import { LedgerSummary } from '@/components/finance/LedgerSummary';
 import { MyLedger } from '@/components/finance/MyLedger';
 import { MyCommissions } from '@/components/finance/MyCommissions';
 import { CommissionAging } from '@/components/finance/CommissionAging';
@@ -22,6 +23,7 @@ export default async function MyLedgerPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+      <LedgerSummary commissions={commissions ?? []} />
       <CommissionAging pending={pending ?? []} />
       <MyCommissions commissions={commissions ?? []} />
       <MyLedger ledgerEntries={entries} />

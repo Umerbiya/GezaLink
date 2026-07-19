@@ -28,7 +28,7 @@ export function MyCommissions({ commissions }: { commissions: MyCommission[] }) 
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">My Commissions</h1>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">Commissions by Deal</h2>
         <p className="text-sm text-muted-foreground">Your commission on every verified deal, with live payment status.</p>
       </div>
 

@@ -158,14 +158,14 @@ enum LeadStatus {
   new
   unlocked
   contacted
-  // Call-center qualification + negotiation pipeline (Stage 4–6, 8).
+  // Call-center qualification pipeline (Stage 4–6).
   qualified
   availability_confirmed // owner/broker confirmed availability (Stage 5, Scenario B)
   showing_scheduled // a showing has been booked on a rep's calendar (Stage 6)
+  // Interested after a showing — negotiation happens manually by phone
+  // (Stage 8, no in-system offer tracking). The rep closes the deal
+  // (Stage 9) directly from here, which sets the lead to `converted`.
   negotiating
-  offer_submitted
-  counter_offer
-  agreement_reached
   converted
   archived
 
@@ -401,7 +401,6 @@ model Profile {
   calendar_slots         CalendarSlot[]   @relation("SlotOwner")
   blocked_calendar_slots CalendarSlot[]   @relation("SlotBlockedBy")
   invoices_issued        Invoice[]
-  offer_logs             OfferLog[]
 
   @@index([deleted_at])
   @@map("profiles")
@@ -861,7 +860,6 @@ model Listing {
 
   leads            Lead[]
   contact_attempts ContactAttempt[]
-  offer_logs       OfferLog[]
 
   // ==========================================================================
   // TIMESTAMPS
@@ -1089,9 +1087,9 @@ model Lead {
   city_id     String? @db.Uuid
   sub_city_id String? @db.Uuid
 
-  showing_requests ShowingRequest[]
-  contact_attempts ContactAttempt[]
-  offer_logs       OfferLog[]
+  showing_requests    ShowingRequest[]
+  contact_attempts    ContactAttempt[]
+  listing_transaction ListingTransaction[]
 
   @@index([listing_id, created_at])
   @@index([assigned_subcity_admin_id])
@@ -1099,33 +1097,6 @@ model Lead {
   @@index([city_id])
   @@index([sub_city_id])
   @@map("leads")
-  @@schema("public")
-}
-
-// ============================================================================
-// OFFER LOG (pr.web-portal §3 / pr-broker §8 — Stage 8 negotiation history)
-// ============================================================================
-// Append-only record of each offer / counter-offer / acceptance / rejection
-// during negotiation. Acceptance advances the Lead to `agreement_reached` and
-// unlocks deal closure. Amounts are informational; the frozen commission rule
-// (not the offer amount) drives the commission math at close.
-model OfferLog {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  lead_id    String   @db.Uuid
-  lead       Lead     @relation(fields: [lead_id], references: [id], onDelete: Cascade, map: "fk_offer_log_lead")
-  listing_id String   @db.Uuid
-  listing    Listing  @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_offer_log_listing")
-  actor_id   String   @db.Uuid
-  actor      Profile  @relation(fields: [actor_id], references: [id], onDelete: Restrict, map: "fk_offer_log_actor")
-
-  // offer | counter_offer | acceptance | rejection
-  offer_type String
-  amount     Decimal? @db.Decimal(14, 2)
-  note       String?  @db.Text
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([lead_id, created_at])
-  @@map("offer_logs")
   @@schema("public")
 }
 
@@ -1388,14 +1359,25 @@ model ListingTransaction {
 
   // ==========================================================================
   // DEAL CLOSURE FORM (Stage 9) — factual details recorded by the rep only;
-  // the rep may NOT edit any calculated financial value.
+  // the rep may NOT edit any calculated financial value. Negotiation itself
+  // (Stage 8) happens manually by phone; buyer/seller/price/terms recorded
+  // here are what the two parties agreed to, and drive the generated legal
+  // agreement document + commission invoice.
   // ==========================================================================
   contract_type     ContractType?
   buyer_name        String?
   buyer_phone       String?
+  seller_name       String?
+  seller_phone      String?
   payment_channel   PaymentChannel?
   payment_reference String? // bank / Telebirr / Chapa transaction reference
   remarks           String?         @db.Text
+
+  // Linked Lead this deal concludes (optional — a deal may be closed without
+  // ever having gone through a Lead). Closing transitions the lead to
+  // `converted`.
+  lead_id String? @db.Uuid
+  lead    Lead?   @relation(fields: [lead_id], references: [id], onDelete: SetNull, map: "fk_listing_transaction_lead")
 
   // System-calculated at close from closing_price + commission rules. Read-only.
   total_commission Decimal? @db.Decimal(15, 2)
@@ -1427,6 +1409,7 @@ model ListingTransaction {
   @@index([verification_status])
   @@index([city_id])
   @@index([sub_city_id])
+  @@index([lead_id])
   @@map("listing_transactions")
   @@schema("public")
 }

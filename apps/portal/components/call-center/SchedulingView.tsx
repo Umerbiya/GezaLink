@@ -27,11 +27,17 @@ export function SchedulingView({
   leadId,
   context,
   reschedule,
+  embedded,
+  onBooked,
 }: {
   leadId: string;
   context: SchedulingContext;
   /** Present in reschedule mode (§7.5.1): move an existing showing, not create one. */
   reschedule?: { showingId: string; currentSlotKey: string | null };
+  /** Rendered inside a parent workflow (e.g. LeadWorkflow's Schedule tab) — skip the own header. */
+  embedded?: boolean;
+  /** Called instead of navigating away once a showing is booked (embedded mode). */
+  onBooked?: () => void;
 }) {
   const router = useRouter();
   const isReschedule = !!reschedule;
@@ -100,19 +106,21 @@ export function SchedulingView({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link href={`/dashboard/call-center/lead/${leadId}`}>
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            {isReschedule ? 'Reschedule the showing' : 'Schedule a showing'}
-          </h1>
-          <p className="text-sm text-muted-foreground">{context.lead.listing_title}</p>
+      {!embedded && (
+        <div className="flex items-center gap-4">
+          <Link href={`/dashboard/call-center/lead/${leadId}`}>
+            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              {isReschedule ? 'Reschedule the showing' : 'Schedule a showing'}
+            </h1>
+            <p className="text-sm text-muted-foreground">{context.lead.listing_title}</p>
+          </div>
         </div>
-      </div>
+      )}
 
       {done ? (
         <Card className="max-w-lg border-emerald-500/30 bg-emerald-500/5 shadow-none">
@@ -126,8 +134,8 @@ export function SchedulingView({
                 ? 'The old slot was freed and the assigned rep and tenant were notified of the new time. The showing code stays the same.'
                 : 'The assigned rep was notified by push, SMS & in-app. The tenant received the appointment details and a 6-digit showing code by SMS.'}
             </p>
-            <Button onClick={() => router.push(`/dashboard/call-center/lead/${leadId}`)}>
-              Back to lead
+            <Button onClick={() => (onBooked ? onBooked() : router.push(`/dashboard/call-center/lead/${leadId}`))}>
+              {isReschedule ? 'Done' : 'View showing'}
             </Button>
           </CardContent>
         </Card>

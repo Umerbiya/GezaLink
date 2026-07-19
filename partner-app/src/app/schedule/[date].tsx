@@ -1,8 +1,10 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
+  AlertTriangle,
   Briefcase,
   CalendarOff,
   CheckCircle2,
+  Clock,
   Coffee,
   Lock,
   MessageCircle,
@@ -26,7 +28,7 @@ import { OUTCOME_LABEL, SLOT_LABEL } from '@/lib/labels';
 import { whatsappUrl } from '@/lib/phone';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
-import { blockSlot, listSlots, rescheduleShowing, unblockSlot } from '@/services/schedule';
+import { blockSlot, listSlots, notifyOverdueShowings, rescheduleShowing, unblockSlot } from '@/services/schedule';
 import type { CalendarSlot, SlotType } from '@/types';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -90,9 +92,24 @@ export default function DailyDetail() {
 
   const load = useCallback(async () => {
     const res = await listSlots(date, date);
-    setRows(res.data ?? []);
+    const data = res.data ?? [];
+    setRows(data);
     setLoading(false);
-  }, [date]);
+    // If this is today and there is at least one overdue unstarted showing,
+    // fan-out notifications to city admins and call center (deduped server-side).
+    if (isToday) {
+      const now = new Date();
+      const hasOverdue = data.some((s) => {
+        if (s.slot_type !== 'showing_scheduled') return false;
+        if (s.showing_status === 'completed' || s.showing_status === 'cancelled' || s.showing_status === 'in_progress') return false;
+        const [h, m] = (s.end_at?.slice(11, 16) ?? '').split(':').map(Number);
+        if (isNaN(h)) return false;
+        const end = new Date(s.end_at);
+        return Date.now() >= end.getTime();
+      });
+      if (hasOverdue) void notifyOverdueShowings();
+    }
+  }, [date, isToday]);
 
   useFocusEffect(
     useCallback(() => {
@@ -168,7 +185,7 @@ export default function DailyDetail() {
           <View className="flex-row items-center gap-2 rounded-field bg-neutral-bg px-3.5 py-3">
             <CalendarOff size={16} color={colors.ink.muted} strokeWidth={2} />
             <Caption className="flex-1 leading-5">
-              This day has passed. You can review what happened, but slots can no longer be changed.
+              This day has passed. Unstarted showings can still be rescheduled.
             </Caption>
           </View>
         ) : broker?.is_blocked ? (
@@ -230,8 +247,6 @@ function SlotCard({
   onStart: () => void;
   onReschedule: () => void;
 }) {
-  // A slot is locked when the whole day is read-only (past) OR its window has
-  // already elapsed today. Completed showings are never re-editable regardless.
   const ro = readOnly || slotPassed;
   const color = dotColor(colors, slot.slot_type);
   const statusLabel =
@@ -239,12 +254,23 @@ function SlotCard({
       ? OUTCOME_LABEL[slot.showing_outcome] ?? SLOT_LABEL.completed
       : SLOT_LABEL[slot.slot_type];
 
+  // For showing_scheduled slots we always want to surface action buttons —
+  // the only hard exception is a cancelled showing (nothing actionable).
+  const showingCancelled = slot.slot_type === 'showing_scheduled' && slot.showing_status === 'cancelled';
+  // Slot time has passed on today AND showing is still actionable.
+  const isOverdue = slot.slot_type === 'showing_scheduled' && !showingCancelled && slotPassed && !readOnly;
+  // Past day with an unstarted (or unfinished) showing.
+  const isPastUnstarted = slot.slot_type === 'showing_scheduled' && !showingCancelled && readOnly;
+
+  // Dim only non-showing past slots; overdue showings keep full opacity so they stand out.
+  const dimCard = slotPassed && slot.slot_type !== 'completed' && slot.slot_type !== 'showing_scheduled';
+
   return (
-    <Card className={cn('gap-3 p-4', slotPassed && slot.slot_type !== 'completed' && 'opacity-60')}>
+    <Card className={cn('gap-3 p-4', dimCard && 'opacity-60')}>
       {/* Header: accent bar + time + status chip */}
       <View className="flex-row items-center justify-between">
         <View className="flex-row items-center gap-2.5">
-          <View style={{ backgroundColor: color }} className="h-9 w-1 rounded-full" />
+          <View style={{ backgroundColor: isOverdue || isPastUnstarted ? colors.warning : color }} className="h-9 w-1 rounded-full" />
           <View>
             <Heading level="h3">
               {cfg.start} – {cfg.end}
@@ -252,10 +278,13 @@ function SlotCard({
             <Caption>{slotPassed ? `Slot ${cfg.index} · Ended` : `Slot ${cfg.index}`}</Caption>
           </View>
         </View>
-        <View style={{ backgroundColor: `${color}22` }} className="flex-row items-center gap-1.5 rounded-pill px-3 py-1.5">
-          <View style={{ backgroundColor: color }} className="h-2 w-2 rounded-full" />
-          <Text style={{ color }} className="text-[12px] font-bold">
-            {statusLabel}
+        <View
+          style={{ backgroundColor: isOverdue || isPastUnstarted ? `${colors.warning}22` : `${color}22` }}
+          className="flex-row items-center gap-1.5 rounded-pill px-3 py-1.5"
+        >
+          <View style={{ backgroundColor: isOverdue || isPastUnstarted ? colors.warning : color }} className="h-2 w-2 rounded-full" />
+          <Text style={{ color: isOverdue || isPastUnstarted ? colors.warning : color }} className="text-[12px] font-bold">
+            {isOverdue || isPastUnstarted ? 'Not Started' : statusLabel}
           </Text>
         </View>
       </View>
@@ -324,9 +353,56 @@ function SlotCard({
               />
             </View>
           ) : null}
-          {ro ? (
-            <Caption className="text-ink-muted">This showing was not marked complete.</Caption>
+
+          {showingCancelled ? (
+            <Caption className="text-ink-muted">This showing was cancelled.</Caption>
+          ) : isOverdue ? (
+            // Today's slot time has passed — tenant may be running late.
+            // Both Start (if tenant arrives) and Reschedule are available.
+            <>
+              <View className="flex-row items-center gap-2 rounded-field border border-warning/30 bg-warning-bg px-3 py-2.5">
+                <Clock size={14} color={colors.warning} strokeWidth={2} />
+                <Caption className="flex-1 leading-5 text-warning">
+                  Scheduled time has passed. Start if the tenant is present, or reschedule.
+                </Caption>
+              </View>
+              <View className="flex-row gap-3">
+                <Button
+                  label="Start Showing"
+                  size="sm"
+                  className="flex-1"
+                  leftIcon={<PlayCircle size={16} color={colors.white} strokeWidth={2} />}
+                  onPress={onStart}
+                />
+                <Button
+                  label="Reschedule"
+                  variant="secondary"
+                  size="sm"
+                  className="flex-1"
+                  leftIcon={<RefreshCw size={16} color={colors.brand.dark} strokeWidth={2} />}
+                  onPress={onReschedule}
+                />
+              </View>
+            </>
+          ) : isPastUnstarted ? (
+            // Past day showing never started — reschedule to a new time.
+            <>
+              <View className="flex-row items-center gap-2 rounded-field border border-warning/30 bg-warning-bg px-3 py-2.5">
+                <AlertTriangle size={14} color={colors.warning} strokeWidth={2} />
+                <Caption className="flex-1 leading-5 text-warning">
+                  This showing was not started. Reschedule to a new time.
+                </Caption>
+              </View>
+              <Button
+                label="Reschedule"
+                variant="secondary"
+                size="sm"
+                leftIcon={<RefreshCw size={16} color={colors.brand.dark} strokeWidth={2} />}
+                onPress={onReschedule}
+              />
+            </>
           ) : (
+            // Normal upcoming or in-progress showing.
             <View className="flex-row gap-3">
               <Button
                 label="Start Showing"

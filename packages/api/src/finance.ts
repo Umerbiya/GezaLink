@@ -92,11 +92,13 @@ export async function getPendingVerifications(filters?: { cursor?: string }): Pr
 export interface VerificationDetail extends VerificationRow {
   buyer_name: string | null;
   buyer_phone: string | null;
+  seller_name: string | null;
+  seller_phone: string | null;
   remarks: string | null;
   verification_status: string;
   total_commission: string | null;
   distribution: { recipient: string; type: string; amount: string }[];
-  documents: { id: string; doc_type: string }[];
+  documents: { id: string; doc_type: string; storage_url: string; created_at: Date }[];
   invoice_number: string | null;
 }
 
@@ -108,7 +110,8 @@ export async function getVerificationDetail(transactionId: string): Promise<Serv
     where: { id: transactionId, ...cityWhere(scope.cityId) },
     select: {
       id: true, closing_price: true, contract_type: true, payment_channel: true, payment_reference: true, closed_at: true,
-      buyer_name: true, buyer_phone: true, remarks: true, verification_status: true, total_commission: true, listing_id: true,
+      buyer_name: true, buyer_phone: true, seller_name: true, seller_phone: true,
+      remarks: true, verification_status: true, total_commission: true, listing_id: true,
       listing: { select: { title: true } },
       executed_by: { select: { full_name: true } },
       payout_requests: { select: { amount: true, payout_type: true, payee: { select: { full_name: true } } } },
@@ -119,7 +122,8 @@ export async function getVerificationDetail(transactionId: string): Promise<Serv
 
   const documents = await prisma.legalDocument.findMany({
     where: { listing_id: t.listing_id },
-    select: { id: true, doc_type: true },
+    orderBy: { created_at: 'desc' },
+    select: { id: true, doc_type: true, storage_url: true, created_at: true },
   });
 
   return ok({
@@ -134,6 +138,8 @@ export async function getVerificationDetail(transactionId: string): Promise<Serv
     aging_hours: Math.floor((Date.now() - t.closed_at.getTime()) / 3_600_000),
     buyer_name: t.buyer_name,
     buyer_phone: t.buyer_phone,
+    seller_name: t.seller_name,
+    seller_phone: t.seller_phone,
     remarks: t.remarks,
     verification_status: t.verification_status,
     total_commission: t.total_commission?.toString() ?? null,

@@ -1,11 +1,26 @@
 import type { PropertyType } from './property';
 
+/** A city option for the city selector. */
+export interface CityOption {
+  id: string;
+  name: string;
+}
+
 /** A sub-city option for the listing-location picker (`mobile_sub_cities`). */
 export interface SubCityOption {
   id: string;
+  cityId: string;
   subcityName: string;
   cityName: string;
 }
+
+export type ConstructionStatus = 'off_plan' | 'under_construction' | 'ready_to_move';
+
+export const CONSTRUCTION_STATUS_OPTIONS: { value: ConstructionStatus; label: string }[] = [
+  { value: 'ready_to_move', label: 'Ready to Move' },
+  { value: 'under_construction', label: 'Under Construction' },
+  { value: 'off_plan', label: 'Off Plan' },
+];
 
 export type ListingPurpose = 'rent' | 'sale';
 
@@ -57,6 +72,8 @@ export interface EditableListing {
   purpose: ListingPurpose;
   subCityId: string;
   status: ListingStatus;
+  isNegotiable: boolean;
+  constructionStatus: ConstructionStatus;
   bedrooms: number;
   bathrooms: number;
   areaSqm?: number;
@@ -87,7 +104,7 @@ export interface LatLng {
   lng: number;
 }
 
-/** Input for `owner_create_listing`. */
+/** Input for `owner_create_listing` and `owner_update_listing`. */
 export interface CreateListingInput {
   title: string;
   description?: string;
@@ -95,6 +112,8 @@ export interface CreateListingInput {
   propertyType: string;
   purpose: ListingPurpose;
   subCityId: string;
+  isNegotiable: boolean;
+  constructionStatus: ConstructionStatus;
   bedrooms: number;
   bathrooms: number;
   areaSqm?: number;

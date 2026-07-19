@@ -9,7 +9,7 @@ import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/com
 import {
   ArrowLeft, ChevronRight, User, Phone, Mail, MapPin, Building2, Clock, AlertTriangle,
   ShieldCheck, PhoneCall, Unlock, CheckCircle2, Archive, MessageSquare, CalendarDays,
-  Users, Wallet, ClipboardList, Loader2,
+  Users, Wallet, ClipboardList, Loader2, Handshake, FileSignature,
 } from 'lucide-react';
 import { LeadStatusBadge, LEAD_PIPELINE, pipelineIndex, slaState } from './lead-meta';
 import { formatETB, cn } from '@/lib/utils';
@@ -285,6 +285,32 @@ export function LeadDetail({ lead }: { lead: any }) {
 
         {/* Right column */}
         <div className="xl:col-span-2 space-y-6">
+          {/* Negotiation is manual (by phone) — once terms are agreed, close the
+              deal here to generate the legal agreement + commission invoice. */}
+          {lead.status === 'negotiating' && (
+            <Card className="shadow-none border-amber-500/30 bg-amber-500/5">
+              <CardContent className="flex flex-wrap items-center justify-between gap-4 pt-6">
+                <div className="flex items-start gap-3">
+                  <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                    <Handshake className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-foreground">Negotiating by phone</p>
+                    <p className="text-xs text-muted-foreground max-w-md">
+                      Once the tenant/buyer and the owner/seller agree on price and terms, close the deal
+                      to record it, generate the signed-terms agreement, and start the commission invoice.
+                    </p>
+                  </div>
+                </div>
+                <Link href={`/dashboard/listings/${lead.listing_id}/close?leadId=${lead.id}`} className="shrink-0">
+                  <Button className="bg-amber-600 hover:bg-amber-700 text-white">
+                    <FileSignature className="h-4 w-4" /> Close Deal
+                  </Button>
+                </Link>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Message */}
           <Card className="shadow-none">
             <CardHeader>

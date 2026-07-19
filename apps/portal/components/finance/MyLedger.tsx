@@ -27,8 +27,8 @@ export function MyLedger({ ledgerEntries }: { ledgerEntries: any[] }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">My Ledger</h1>
-        <p className="text-sm text-muted-foreground">View your commission credits, payouts, and running balance.</p>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">Ledger Entries</h2>
+        <p className="text-sm text-muted-foreground">Every commission credit, payout, and adjustment with your running balance.</p>
       </div>
 
       <Card className="bg-card border-border shadow-none">

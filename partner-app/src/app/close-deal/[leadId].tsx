@@ -22,6 +22,8 @@ const EMPTY: DealClosureValues = {
   contract_type: 'rental',
   buyer_name: '',
   buyer_phone: '',
+  seller_name: '',
+  seller_phone: '',
   payment_channel: 'bank_transfer',
   payment_reference: '',
   documents: [],
@@ -43,6 +45,8 @@ export default function CloseDeal() {
     Number(form.closing_price) > 0 &&
     form.buyer_name.trim().length > 1 &&
     form.buyer_phone.trim().length >= 9 &&
+    form.seller_name.trim().length > 1 &&
+    form.seller_phone.trim().length >= 9 &&
     form.payment_reference.trim().length > 0;
 
   const submit = async () => {
@@ -94,6 +98,8 @@ export default function CloseDeal() {
 
           <Input label="Buyer / Tenant Name" required value={form.buyer_name} onChangeText={(v) => set({ buyer_name: v })} autoCapitalize="words" />
           <Input label="Buyer / Tenant Phone" required value={form.buyer_phone} onChangeText={(v) => set({ buyer_phone: v })} keyboardType="phone-pad" />
+          <Input label="Seller / Owner Name" required value={form.seller_name} onChangeText={(v) => set({ seller_name: v })} autoCapitalize="words" />
+          <Input label="Seller / Owner Phone" required value={form.seller_phone} onChangeText={(v) => set({ seller_phone: v })} keyboardType="phone-pad" />
 
           <Select
             label="Payment Method"

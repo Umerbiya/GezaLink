@@ -324,13 +324,16 @@ export async function getLeadsFunnelReport(filters?: {
   const created = dateRange(filters?.date_from, filters?.date_to);
   const withCreated = created ? { created_at: created } : {};
 
-  const [attempts, leads, qualified, withShowing, interested, agreement, verified] = await Promise.all([
+  const [attempts, leads, qualified, withShowing, interested, closed, verified] = await Promise.all([
     prisma.contactAttempt.count({ where: { listing: listingScope, ...withCreated } }),
     prisma.lead.count({ where: { listing: listingScope, ...withCreated } }),
-    prisma.lead.count({ where: { listing: listingScope, ...withCreated, status: { in: ['qualified', 'negotiating', 'offer_submitted', 'counter_offer', 'agreement_reached', 'converted'] } } }),
+    prisma.lead.count({ where: { listing: listingScope, ...withCreated, status: { in: ['qualified', 'availability_confirmed', 'showing_scheduled', 'negotiating', 'converted'] } } }),
     prisma.lead.count({ where: { listing: listingScope, ...withCreated, showing_requests: { some: {} } } }),
     prisma.showingRequest.count({ where: { listing: listingScope, outcome: 'interested' } }),
-    prisma.lead.count({ where: { listing: listingScope, ...withCreated, status: { in: ['agreement_reached', 'converted'] } } }),
+    // Negotiation (Stage 8) is manual/off-platform — "Agreement" is no longer a
+    // tracked lead status. A closed ListingTransaction (Stage 9) is the real
+    // signal that terms were agreed and the deal was recorded.
+    prisma.listingTransaction.count({ where: { listing: listingScope, ...(created ? { closed_at: created } : {}) } }),
     prisma.listingTransaction.count({ where: { listing: listingScope, verification_status: 'verified' } }),
   ]);
 
@@ -340,7 +343,7 @@ export async function getLeadsFunnelReport(filters?: {
     ['Qualified', qualified],
     ['Showing', withShowing],
     ['Interested', interested],
-    ['Agreement', agreement],
+    ['Closed', closed],
     ['Verified', verified],
   ];
 

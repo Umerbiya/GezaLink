@@ -126,6 +126,8 @@ export interface BrokerDeal {
   commission_status: CommissionStatus | null;
   buyer_name: string | null;
   buyer_phone: string | null;
+  seller_name: string | null;
+  seller_phone: string | null;
   bucket: DealBucket;
   closed_at: string | null;
 }
@@ -135,6 +137,8 @@ export interface DealClosureValues {
   contract_type: 'rental' | 'sale';
   buyer_name: string;
   buyer_phone: string;
+  seller_name: string;
+  seller_phone: string;
   payment_channel: 'bank_transfer' | 'telebirr' | 'chapa' | 'cash';
   payment_reference: string;
   documents: string[];

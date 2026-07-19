@@ -14,6 +14,19 @@ const supabaseRef =
   process.env.SUPABASE_PROJECT_REF ??
   'axsprpztosatvolqnyvm';
 
+// Optional CDN in front of media storage (Cloudflare R2 custom domain, etc.).
+// When set, it's automatically added to next/image remotePatterns + CSP img-src
+// so flipping the read host is a one-env-var change. Mirrors apps/public-web.
+const mediaCdnHostname = (() => {
+  const raw = process.env.NEXT_PUBLIC_MEDIA_CDN_BASE;
+  if (!raw) return null;
+  try {
+    return new URL(raw).hostname;
+  } catch {
+    return null;
+  }
+})();
+
 const nextConfig: NextConfig = {
   transpilePackages: ['@Gezalink/api', '@Gezalink/core-sdk'],
   serverExternalPackages: [
@@ -65,6 +78,15 @@ const nextConfig: NextConfig = {
         hostname: `${supabaseRef}.supabase.co`,
         pathname: '/render/image/**',
       },
+      ...(mediaCdnHostname
+        ? [
+            {
+              protocol: 'https' as const,
+              hostname: mediaCdnHostname,
+              pathname: '/**',
+            },
+          ]
+        : []),
     ],
     formats: ['image/webp', 'image/avif'],
   },
@@ -79,7 +101,7 @@ const nextConfig: NextConfig = {
             // blob: retained for react-dropzone object URLs (file previews).
             value: [
               "default-src 'self'",
-              `img-src 'self' blob: data: https://${supabaseRef}.supabase.co https://*.tile.openstreetmap.org`,
+              `img-src 'self' blob: data: https://${supabaseRef}.supabase.co https://*.tile.openstreetmap.org${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}`,
               `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",

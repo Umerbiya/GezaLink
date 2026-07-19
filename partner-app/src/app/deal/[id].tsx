@@ -73,6 +73,12 @@ export default function DealDetail() {
           <Row label="Phone" value={deal.buyer_phone ?? '—'} />
         </Section>
 
+        {/* Seller */}
+        <Section title="Seller / Owner">
+          <Row label="Name" value={deal.seller_name ?? '—'} />
+          <Row label="Phone" value={deal.seller_phone ?? '—'} />
+        </Section>
+
         {/* Commission */}
         <Section title="Your Commission">
           <View className="flex-row items-center justify-between">

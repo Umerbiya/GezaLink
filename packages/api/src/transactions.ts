@@ -55,11 +55,19 @@ export async function closeListingDeal(input: {
   contractType?: 'rental' | 'sale';
   buyerName?: string;
   buyerPhone?: string;
+  sellerName?: string;
+  sellerPhone?: string;
   paymentChannel?: 'bank_transfer' | 'telebirr' | 'chapa' | 'cash';
   paymentReference?: string;
   remarks?: string;
   /** Supporting-document storage keys (signed agreement / receipt). */
   documents?: string[];
+  /**
+   * The Lead this deal concludes (Stage 8 negotiation was manual/off-platform;
+   * this is the moment it's recorded as won). Closing transitions the lead to
+   * `converted`. Optional — a deal may be closed without ever having a Lead.
+   */
+  leadId?: string;
 }) {
   try {
     const { data: actor } = await getMyProfile();
@@ -82,6 +90,8 @@ export async function closeListingDeal(input: {
     //    factual details; all are mandatory except Remarks & documents. ────────
     if (!input.buyerName?.trim()) return err('VALIDATION_ERROR', 'Buyer / Tenant name is required');
     if (!input.buyerPhone?.trim()) return err('VALIDATION_ERROR', 'Buyer / Tenant phone is required');
+    if (!input.sellerName?.trim()) return err('VALIDATION_ERROR', 'Seller / Owner name is required');
+    if (!input.sellerPhone?.trim()) return err('VALIDATION_ERROR', 'Seller / Owner phone is required');
     if (!input.paymentChannel) return err('VALIDATION_ERROR', 'Payment method is required');
     if (!input.paymentReference?.trim()) return err('VALIDATION_ERROR', 'Payment transaction reference is required');
 
@@ -124,6 +134,14 @@ export async function closeListingDeal(input: {
       if (!showing) return err('NOT_FOUND', 'Showing request not found');
       if (showing.status !== 'completed') {
         return err('VALIDATION_ERROR', 'Attached showing request must be in completed status');
+      }
+    }
+
+    if (input.leadId) {
+      const lead = await prisma.lead.findUnique({ where: { id: input.leadId }, select: { listing_id: true } });
+      if (!lead) return err('NOT_FOUND', 'Lead not found');
+      if (lead.listing_id !== input.listingId) {
+        return err('VALIDATION_ERROR', "The lead's listing doesn't match the listing being closed");
       }
     }
 
@@ -230,11 +248,20 @@ export async function closeListingDeal(input: {
           contract_type: contractType,
           ...(input.buyerName ? { buyer_name: input.buyerName } : {}),
           ...(input.buyerPhone ? { buyer_phone: input.buyerPhone } : {}),
+          ...(input.sellerName ? { seller_name: input.sellerName } : {}),
+          ...(input.sellerPhone ? { seller_phone: input.sellerPhone } : {}),
           ...(input.paymentChannel ? { payment_channel: input.paymentChannel } : {}),
           ...(input.paymentReference ? { payment_reference: input.paymentReference } : {}),
           ...(input.remarks ? { remarks: input.remarks } : {}),
+          ...(input.leadId ? { lead_id: input.leadId } : {}),
         },
       });
+
+      // Stage 8 negotiation was manual/off-platform — closing the deal is the
+      // moment the lead is actually won.
+      if (input.leadId) {
+        await tx.lead.update({ where: { id: input.leadId }, data: { status: 'converted' } });
+      }
 
       // Supporting documents → LegalDocument rows (best-fit doc_type per contract).
       if (input.documents?.length) {
@@ -406,6 +433,7 @@ export async function closeListingDeal(input: {
           actor_id: actor.id,
           new_value: {
             listing_id: input.listingId,
+            lead_id: input.leadId ?? null,
             closing_price: closingPriceDec.toFixed(2),
             listing_source: listingSource,
             new_status: newStatus,
@@ -445,7 +473,7 @@ export async function closeListingDeal(input: {
             template: 'deal_pending_verification',
             title: 'Deal awaiting financial verification',
             body: `A deal closed for ETB ${closingPriceDec.toFixed(2)} is pending your verification.`,
-            deepLink: '/dashboard/pending-deals',
+            deepLink: '/dashboard/finance/verifications',
             entityType: 'listing_transaction',
             entityId: transaction.id,
             push: false,
@@ -460,6 +488,11 @@ export async function closeListingDeal(input: {
     revalidatePath('/dashboard/listings');
     revalidatePath(`/dashboard/listings/${input.listingId}`);
     revalidatePath('/dashboard/payouts');
+    if (input.leadId) {
+      revalidatePath('/dashboard/leads');
+      revalidatePath(`/dashboard/leads/${input.leadId}`);
+      revalidatePath(`/dashboard/call-center/lead/${input.leadId}`);
+    }
     return ok({ transactionId: result.transactionId });
   } catch (e: any) {
     console.error('[closeListingDeal]', e);
@@ -547,6 +580,7 @@ export async function getTransactions(filters?: { listingId?: string; sub_city_i
     const serialized = transactions.map((t) => ({
       ...t,
       closing_price: t.closing_price.toString(),
+      total_commission: t.total_commission?.toString() ?? null,
       payout_requests: t.payout_requests.map((p) => ({
         ...p,
         amount: p.amount.toString(),
@@ -578,7 +612,7 @@ export async function getTransaction(transactionId: string) {
             property_type: true,
             purpose: true,
             status: true,
-            sub_city: { select: { name: true } },
+            sub_city: { select: { name: true, city: { select: { name: true } } } },
             owner: { select: { full_name: true } },
             local_broker: { select: { profile: { select: { full_name: true } } } },
           },
@@ -593,6 +627,16 @@ export async function getTransaction(transactionId: string) {
           orderBy: { created_at: 'asc' },
         },
         payments: { orderBy: { created_at: 'desc' } },
+        // Stage 10 — issued at verification; the rep can print it from the
+        // transaction's pages once City Finance verifies the deal.
+        invoice: {
+          select: {
+            invoice_number: true,
+            status: true,
+            issued_at: true,
+            issued_by: { select: { full_name: true } },
+          },
+        },
       },
     });
 
@@ -601,6 +645,7 @@ export async function getTransaction(transactionId: string) {
     const serialized = {
       ...tx,
       closing_price: tx.closing_price.toString(),
+      total_commission: tx.total_commission?.toString() ?? null,
       payout_requests: tx.payout_requests.map((p) => ({
         ...p,
         amount: p.amount.toString(),

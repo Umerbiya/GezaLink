@@ -1,28 +1,30 @@
 import { getMyProfile } from '@Gezalink/api';
-import { getListing, getCompletedShowings } from '@Gezalink/api';
+import { getListing, getCompletedShowings, getEffectiveCommissionRule } from '@Gezalink/api';
 import { notFound, redirect } from 'next/navigation';
 import { DealClosedForm } from '@/components/transactions/DealClosedForm';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft } from 'lucide-react';
-import { prisma } from '@Gezalink/database';
+import { ArrowLeft, Handshake } from 'lucide-react';
 
 interface PageProps {
   params: Promise<{ listingId: string }>;
+  searchParams: Promise<{ leadId?: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps) {
+export async function generateMetadata() {
   return { title: `Close Deal | Gezalink Portal` };
 }
 
 const NO_BROKER_SOURCES = new Set(['owner_self_listed', 'subcity_admin_sourced']);
+// Matches closeListingDeal's allowed closer roles (packages/api/src/transactions.ts).
+const CLOSER_ROLES = ['subcity_admin', 'city_admin', 'local_broker', 'super_admin'];
 
-export default async function CloseDealPage({ params }: PageProps) {
+export default async function CloseDealPage({ params, searchParams }: PageProps) {
   const resolved = await params;
+  const { leadId } = await searchParams;
 
-  // RBAC: only subcity_admin can close deals
   const { data: actor } = await getMyProfile();
-  if (!actor || actor.role !== 'subcity_admin') {
+  if (!actor || !CLOSER_ROLES.includes(actor.role)) {
     redirect('/dashboard');
   }
 
@@ -42,24 +44,23 @@ export default async function CloseDealPage({ params }: PageProps) {
     );
   }
 
-  // Load commission setting for this listing's source so we can preview splits
-  const commissionSetting = await prisma.commissionSetting.findUnique({
-    where: { listing_source: listing.listing_source as any },
-    select: {
-      broker_share_percentage: true,
-      subcity_admin_share_percentage: true,
-      city_admin_share_percentage: true,
-      company_share_percentage: true,
-    },
-  });
+  // The exact versioned rule closeListingDeal will freeze on the transaction —
+  // the preview and the real split can never diverge (replaces the legacy
+  // CommissionSetting lookup, which used a different table than the close).
+  const contractType = listing.purpose === 'rent' ? ('rental' as const) : ('sale' as const);
+  const { data: rule } = await getEffectiveCommissionRule(
+    listing.sub_city?.city_id ?? null,
+    contractType,
+    listing.listing_source,
+  );
 
-  // Serialise Decimals to strings for the client component
-  const serialisedSetting = commissionSetting
+  const commissionRule = rule
     ? {
-      broker_share_percentage: commissionSetting.broker_share_percentage.toString(),
-      subcity_admin_share_percentage: commissionSetting.subcity_admin_share_percentage.toString(),
-      city_admin_share_percentage: commissionSetting.city_admin_share_percentage.toString(),
-      company_share_percentage: commissionSetting.company_share_percentage.toString(),
+      total_commission_pct: rule.total_commission_pct,
+      broker_pct: rule.broker_pct,
+      subcity_pct: rule.subcity_pct,
+      city_pct: rule.city_pct,
+      company_pct: rule.company_pct,
     }
     : null;
 
@@ -69,25 +70,33 @@ export default async function CloseDealPage({ params }: PageProps) {
   return (
     <div className="max-w-2xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <div className="flex items-center gap-4">
-        <Link href={`/dashboard/listings/${resolved.listingId}`}>
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" />
+        <Link href={leadId ? `/dashboard/leads/${leadId}` : `/dashboard/listings/${resolved.listingId}`}>
+          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground -ml-2">
+            <ArrowLeft className="h-4 w-4" /> {leadId ? 'Back to Lead' : 'Back to Listing'}
           </Button>
         </Link>
+      </div>
+      <div className="flex items-start gap-3">
+        <div className="mt-0.5 flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-500/10">
+          <Handshake className="h-5 w-5 text-indigo-400" />
+        </div>
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Close Deal</h1>
           <p className="text-sm text-muted-foreground">{listing.title}</p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Record the price and terms both parties agreed to by phone. The system computes all
+            commissions and generates the legal agreement for signatures.
+          </p>
         </div>
       </div>
 
-      <div className="bg-card border border-border rounded-lg p-6">
-        <DealClosedForm
-          listing={listing}
-          completedShowings={showings || []}
-          commissionSetting={serialisedSetting}
-          hasBroker={hasBroker}
-        />
-      </div>
+      <DealClosedForm
+        listing={listing}
+        completedShowings={showings || []}
+        commissionRule={commissionRule}
+        hasBroker={hasBroker}
+        leadId={leadId}
+      />
     </div>
   );
 }

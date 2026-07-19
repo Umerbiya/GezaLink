@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { CheckCircle2, Ghost, HelpCircle, MapPin, PlayCircle, RotateCcw, XCircle } from 'lucide-react-native';
+import { CheckCircle2, Ghost, Handshake, HelpCircle, MapPin, PlayCircle, RotateCcw, XCircle } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { Alert, TextInput, View } from 'react-native';
 
@@ -71,6 +71,21 @@ export default function ShowingExecution() {
     const res = await completeShowing(id, outcome, note);
     setBusy(false);
     if (res.error) return Alert.alert('Could not complete', res.error);
+
+    // Interested → the lead is now `negotiating` (Stage 8). Negotiation happens
+    // manually off-platform; once terms are agreed the broker closes the deal.
+    if (outcome === 'interested' && showing?.lead_id) {
+      const leadId = showing.lead_id;
+      return Alert.alert(
+        'Tenant is interested',
+        'Once you agree on the price and terms with both parties, close the deal to record it and start your commission.',
+        [
+          { text: 'Later', style: 'cancel', onPress: () => router.back() },
+          { text: 'Close Deal', onPress: () => router.replace({ pathname: '/close-deal/[leadId]', params: { leadId } }) },
+        ],
+      );
+    }
+
     Alert.alert('Showing completed', `Outcome: ${OUTCOME_LABEL[outcome]}`);
     router.back();
   };
@@ -106,6 +121,15 @@ export default function ShowingExecution() {
             <CheckCircle2 size={40} color={colors.slot.done} strokeWidth={2} />
             <Heading level="h3">Showing {showing.status === 'cancelled' ? 'Cancelled' : 'Completed'}</Heading>
             {showing.outcome ? <Caption>Outcome: {OUTCOME_LABEL[showing.outcome]}</Caption> : null}
+            {showing.outcome === 'interested' && showing.lead_id ? (
+              <Button
+                label="Close Deal"
+                size="lg"
+                className="mt-3 w-full"
+                leftIcon={<Handshake size={18} color={colors.white} strokeWidth={2} />}
+                onPress={() => router.push({ pathname: '/close-deal/[leadId]', params: { leadId: showing.lead_id! } })}
+              />
+            ) : null}
           </Card>
         ) : !inProgress ? (
           // Idle → Start Showing

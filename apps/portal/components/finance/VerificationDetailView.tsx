@@ -11,9 +11,15 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
-import { ArrowLeft, FileText, Loader2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, FileText, Loader2 } from 'lucide-react';
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
+
+/** Supporting documents live in the public `media` bucket (same as listing photos). */
+function docUrl(storageKey: string) {
+  if (/^https?:\/\//.test(storageKey)) return storageKey;
+  return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${storageKey}`;
+}
 
 export function VerificationDetailView({ deal, canVerify }: { deal: VerificationDetail; canVerify: boolean }) {
   const router = useRouter();
@@ -63,6 +69,8 @@ export function VerificationDetailView({ deal, canVerify }: { deal: Verification
               <Meta label="Reference" value={deal.payment_reference ?? '—'} mono />
               <Meta label="Buyer/Tenant" value={deal.buyer_name ?? '—'} />
               <Meta label="Buyer phone" value={deal.buyer_phone ?? '—'} mono />
+              <Meta label="Seller/Owner" value={deal.seller_name ?? '—'} />
+              <Meta label="Seller phone" value={deal.seller_phone ?? '—'} mono />
               {deal.invoice_number && <Meta label="Invoice" value={deal.invoice_number} mono />}
               {deal.remarks && <div className="col-span-full"><Meta label="Remarks" value={deal.remarks} /></div>}
             </CardContent>
@@ -70,9 +78,24 @@ export function VerificationDetailView({ deal, canVerify }: { deal: Verification
 
           <Card className="bg-card border-border shadow-none">
             <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2"><FileText className="h-4 w-4" /> Documents ({deal.documents.length})</CardTitle></CardHeader>
-            <CardContent className="space-y-1">
+            <CardContent className="space-y-1.5">
               {deal.documents.length === 0 ? <p className="text-sm text-muted-foreground">No documents attached.</p> :
-                deal.documents.map((d) => <div key={d.id} className="text-sm capitalize text-muted-foreground">{humanize(d.doc_type)}</div>)}
+                deal.documents.map((d) => (
+                  <a
+                    key={d.id}
+                    href={docUrl(d.storage_url)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm hover:bg-muted/40 transition-colors"
+                  >
+                    <span className="capitalize text-foreground flex items-center gap-2">
+                      <FileText className="h-3.5 w-3.5 text-muted-foreground" /> {humanize(d.doc_type)}
+                    </span>
+                    <span className="text-xs text-muted-foreground inline-flex items-center gap-1">
+                      {new Date(d.created_at).toLocaleDateString()} <ExternalLink className="h-3 w-3" />
+                    </span>
+                  </a>
+                ))}
             </CardContent>
           </Card>
         </div>

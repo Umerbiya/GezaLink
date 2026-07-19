@@ -63,6 +63,8 @@ export async function createListing(input: CreateListingInput): Promise<string> 
     p_lng: input.lng ?? null,
     p_floor_count: input.floorCount,
     p_woreda: input.woreda?.trim() || null,
+    p_is_negotiable: input.isNegotiable,
+    p_construction_status: input.constructionStatus,
   });
   if (error) throw error;
   return data as string;
@@ -110,6 +112,8 @@ export async function updateListing(
     p_lng: input.lng ?? null,
     p_floor_count: input.floorCount,
     p_woreda: input.woreda?.trim() || null,
+    p_is_negotiable: input.isNegotiable,
+    p_construction_status: input.constructionStatus,
   });
   if (error) throw error;
   return data as ListingStatus;
@@ -126,6 +130,8 @@ interface EditableListingRow {
   status: string;
   lat: string | null;
   lng: string | null;
+  is_negotiable: boolean | null;
+  construction_status: string | null;
   bedrooms: number | null;
   bathrooms: number | null;
   area_sqm: string | null;
@@ -155,6 +161,8 @@ export async function fetchListingForEdit(id: string): Promise<EditableListing |
     purpose: r.purpose === 'sale' ? 'sale' : 'rent',
     subCityId: r.sub_city_id,
     status: r.status as ListingStatus,
+    isNegotiable: !!r.is_negotiable,
+    constructionStatus: (r.construction_status ?? 'ready_to_move') as EditableListing['constructionStatus'],
     bedrooms: r.bedrooms ?? 0,
     bathrooms: r.bathrooms ?? 0,
     areaSqm: r.area_sqm != null ? Number(r.area_sqm) : undefined,

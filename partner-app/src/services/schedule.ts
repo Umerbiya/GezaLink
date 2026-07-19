@@ -28,3 +28,12 @@ export function rescheduleShowing(showingId: string, date: string, slotIndex: nu
     p_slot_index: slotIndex,
   });
 }
+
+/**
+ * Fan-out overdue showing notifications to the rep, city admins, and call
+ * center agents. Deduped server-side (8 h window). Call when today's schedule
+ * loads and at least one slot-time has passed with an unstarted showing.
+ */
+export function notifyOverdueShowings() {
+  return rpc<{ notified: number }>('notify_overdue_showings');
+}

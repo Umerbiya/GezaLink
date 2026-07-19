@@ -1,8 +1,7 @@
 import { redirect } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
 import { getMyProfile, getCommissionRules, listCities } from '@Gezalink/api';
 import { CommissionRuleManager } from '@/components/system/CommissionRuleManager';
+import { CommissionTabs } from '@/components/commission/CommissionTabs';
 
 export const metadata = { title: 'Commission Rules | Gezalink Portal' };
 
@@ -24,13 +23,8 @@ export default async function CommissionRulesPage() {
   const cityOptions = (cities ?? []).map((c) => ({ id: c.id, name: c.name }));
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
-      <Link
-        href="/dashboard/commission"
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" /> Back to commission settings
-      </Link>
+    <div className="max-w-5xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
+      <CommissionTabs role={actor.role} />
       <CommissionRuleManager initialRules={rules} cities={cityOptions} />
     </div>
   );

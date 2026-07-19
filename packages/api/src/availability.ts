@@ -169,7 +169,7 @@ export async function swapLeadProperty(
   if (newListingId === lead.listing_id) return err('VALIDATION_ERROR', 'Pick a different property.');
 
   // Not once the lead is progressing on the current property.
-  const LOCKED = ['negotiating', 'offer_submitted', 'counter_offer', 'agreement_reached', 'converted'];
+  const LOCKED = ['negotiating', 'converted'];
   if (LOCKED.includes(lead.status)) {
     return { data: null, error: appError('CONFLICT', 'This lead is already in negotiation or closed.') };
   }

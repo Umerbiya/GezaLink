@@ -1,6 +1,6 @@
 import {
   Sparkles, Unlock, PhoneCall, ClipboardCheck, CalendarCheck, CalendarClock,
-  Handshake, Send, ArrowLeftRight, BadgeCheck, CheckCircle2, Archive,
+  Handshake, CheckCircle2, Archive,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -17,9 +17,6 @@ export const LEAD_STATUS_LABELS: Record<string, string> = {
   availability_confirmed: 'Availability Confirmed',
   showing_scheduled: 'Showing Scheduled',
   negotiating: 'Negotiating',
-  offer_submitted: 'Offer Submitted',
-  counter_offer: 'Counter Offer',
-  agreement_reached: 'Agreement Reached',
   converted: 'Converted',
   archived: 'Archived',
 };
@@ -32,9 +29,6 @@ const LEAD_STATUS_META: Record<string, string> = {
   availability_confirmed: 'bg-sky-500/10 text-sky-600 border-sky-500/20 dark:text-sky-400',
   showing_scheduled: 'bg-violet-500/10 text-violet-600 border-violet-500/20 dark:text-violet-400',
   negotiating: 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400',
-  offer_submitted: 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400',
-  counter_offer: 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400',
-  agreement_reached: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400',
   converted: 'bg-cyan-500/10 text-cyan-600 border-cyan-500/20 dark:text-cyan-400',
   archived: 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20',
 };
@@ -47,9 +41,6 @@ const LEAD_STATUS_ICON: Record<string, React.ComponentType<{ className?: string 
   availability_confirmed: CalendarCheck,
   showing_scheduled: CalendarClock,
   negotiating: Handshake,
-  offer_submitted: Send,
-  counter_offer: ArrowLeftRight,
-  agreement_reached: BadgeCheck,
   converted: CheckCircle2,
   archived: Archive,
 };
@@ -81,13 +72,14 @@ export const LEAD_PIPELINE: { key: string; label: string }[] = [
   { key: 'qualified', label: 'Qualified' },
   { key: 'showing_scheduled', label: 'Showing' },
   { key: 'negotiating', label: 'Negotiating' },
-  { key: 'agreement_reached', label: 'Agreement' },
   { key: 'converted', label: 'Converted' },
 ];
 
 // Maps every status onto its nearest pipeline stage index so intermediate
-// states (offer_submitted, counter_offer, availability_confirmed…) still light
-// up the right amount of the stepper.
+// states (availability_confirmed…) still light up the right amount of the
+// stepper. Negotiation (Stage 8) is manual/off-platform — there's no
+// in-system sub-state between "negotiating" and "converted" (Stage 9, Close
+// Deal).
 const PIPELINE_INDEX: Record<string, number> = {
   new: 0,
   unlocked: 1,
@@ -96,10 +88,7 @@ const PIPELINE_INDEX: Record<string, number> = {
   availability_confirmed: 3,
   showing_scheduled: 4,
   negotiating: 5,
-  offer_submitted: 5,
-  counter_offer: 5,
-  agreement_reached: 6,
-  converted: 7,
+  converted: 6,
   archived: -1,
 };
 

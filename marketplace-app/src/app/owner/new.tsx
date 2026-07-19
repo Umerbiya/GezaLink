@@ -6,6 +6,8 @@ import {
   Building2,
   Check,
   ChevronDown,
+  DollarSign,
+  HardHat,
   Info,
   Layers,
   MapPin,
@@ -25,6 +27,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -50,7 +53,10 @@ import {
 } from '@/services/supabase/owner-listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import {
+  CONSTRUCTION_STATUS_OPTIONS,
   PROPERTY_TYPE_OPTIONS,
+  type CityOption,
+  type ConstructionStatus,
   type LatLng,
   type ListingPurpose,
   type SubCityOption,
@@ -189,7 +195,66 @@ function Stepper({
   );
 }
 
-/** Bottom-sheet single-select (used for the SubCity picker). */
+/** Generic bottom-sheet single-select. */
+function PickerSheet<T extends string>({
+  visible,
+  title,
+  options,
+  value,
+  onSelect,
+  onClose,
+}: {
+  visible: boolean;
+  title: string;
+  options: { value: T; label: string; subtitle?: string }[];
+  value: T | undefined;
+  onSelect: (v: T) => void;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable className="flex-1 justify-end bg-black/40" onPress={onClose}>
+        <Pressable
+          className="max-h-[75%] rounded-t-card bg-neutral-bg p-4"
+          style={{ paddingBottom: Math.max(insets.bottom, 16) }}
+          onPress={() => {}}
+        >
+          <View className="items-center pb-2">
+            <View className="h-1 w-10 rounded-full bg-card-border" />
+          </View>
+          <Heading level="h3" className="mb-3 px-1">{title}</Heading>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {options.map((opt) => {
+              const active = opt.value === value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  accessibilityRole="button"
+                  onPress={() => { onSelect(opt.value); onClose(); }}
+                  className="flex-row items-center justify-between rounded-field px-3 py-3.5 active:bg-brand-tint"
+                >
+                  <View className="flex-1">
+                    <Body className={cn('text-[15px]', active ? 'font-semibold text-brand-dark' : 'text-ink')}>
+                      {opt.label}
+                    </Body>
+                    {opt.subtitle ? (
+                      <Caption className="text-ink-secondary">{opt.subtitle}</Caption>
+                    ) : null}
+                  </View>
+                  {active ? <Check size={18} color={colors.brand.primary} strokeWidth={2.5} /> : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/** SubCity bottom-sheet — shows subcities filtered to the selected city. */
 function SubCitySheet({
   visible,
   options,
@@ -216,9 +281,7 @@ function SubCitySheet({
           <View className="items-center pb-2">
             <View className="h-1 w-10 rounded-full bg-card-border" />
           </View>
-          <Heading level="h3" className="mb-3 px-1">
-            Select subcity
-          </Heading>
+          <Heading level="h3" className="mb-3 px-1">Select subcity</Heading>
           <ScrollView showsVerticalScrollIndicator={false}>
             {options.map((s) => {
               const active = s.id === value;
@@ -226,26 +289,15 @@ function SubCitySheet({
                 <Pressable
                   key={s.id}
                   accessibilityRole="button"
-                  onPress={() => {
-                    onSelect(s.id);
-                    onClose();
-                  }}
+                  onPress={() => { onSelect(s.id); onClose(); }}
                   className="flex-row items-center justify-between rounded-field px-3 py-3.5 active:bg-brand-tint"
                 >
                   <View className="flex-1">
-                    <Body
-                      className={cn(
-                        'text-[15px]',
-                        active ? 'font-semibold text-brand-dark' : 'text-ink',
-                      )}
-                    >
+                    <Body className={cn('text-[15px]', active ? 'font-semibold text-brand-dark' : 'text-ink')}>
                       {s.subcityName}
                     </Body>
-                    <Caption className="text-ink-secondary">{s.cityName}</Caption>
                   </View>
-                  {active ? (
-                    <Check size={18} color={colors.brand.primary} strokeWidth={2.5} />
-                  ) : null}
+                  {active ? <Check size={18} color={colors.brand.primary} strokeWidth={2.5} /> : null}
                 </Pressable>
               );
             })}
@@ -268,6 +320,9 @@ export default function NewListingScreen() {
   const [purpose, setPurpose] = useState<ListingPurpose>('rent');
   const [propertyType, setPropertyType] = useState('apartment');
   const [price, setPrice] = useState('');
+  const [isNegotiable, setIsNegotiable] = useState(false);
+  const [constructionStatus, setConstructionStatus] = useState<ConstructionStatus>('ready_to_move');
+  const [selectedCityId, setSelectedCityId] = useState<string | undefined>();
   const [subCityId, setSubCityId] = useState<string | undefined>();
   const [description, setDescription] = useState('');
   const [bedrooms, setBedrooms] = useState(1);
@@ -278,6 +333,7 @@ export default function NewListingScreen() {
   const [location, setLocation] = useState<LatLng | null>(null);
   const [mapVisible, setMapVisible] = useState(false);
   const [subCitySheetVisible, setSubCitySheetVisible] = useState(false);
+  const [constructionSheetVisible, setConstructionSheetVisible] = useState(false);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [amenities, setAmenities] = useState<Record<AmenityKey, boolean>>({
     hasParking: false,
@@ -289,7 +345,7 @@ export default function NewListingScreen() {
     isFurnished: false,
   });
 
-  const [subCities, setSubCities] = useState<SubCityOption[]>([]);
+  const [allSubCities, setAllSubCities] = useState<SubCityOption[]>([]);
   const [loadingSubCities, setLoadingSubCities] = useState(true);
   const [loadingListing, setLoadingListing] = useState(isEdit);
   const [error, setError] = useState<string | undefined>();
@@ -301,17 +357,21 @@ export default function NewListingScreen() {
     void (async () => {
       try {
         const rows = await fetchSubCities();
-        if (active) setSubCities(rows);
+        if (!active) return;
+        setAllSubCities(rows);
+        // Default city: first one named "Addis Ababa", otherwise the first in the list.
+        if (!isEdit && rows.length > 0) {
+          const addis = rows.find((s) => s.cityName.toLowerCase().includes('addis'));
+          setSelectedCityId((addis ?? rows[0]).cityId);
+        }
       } catch {
         if (active) setError('Could not load locations. Check your connection and try again.');
       } finally {
         if (active) setLoadingSubCities(false);
       }
     })();
-    return () => {
-      active = false;
-    };
-  }, []);
+    return () => { active = false; };
+  }, [isEdit]);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -327,6 +387,8 @@ export default function NewListingScreen() {
         setPurpose(l.purpose);
         setPropertyType(l.propertyType);
         setPrice(String(l.price));
+        setIsNegotiable(l.isNegotiable);
+        setConstructionStatus(l.constructionStatus);
         setSubCityId(l.subCityId);
         setDescription(l.description ?? '');
         setBedrooms(l.bedrooms);
@@ -367,9 +429,46 @@ export default function NewListingScreen() {
   const toggleAmenity = (key: AmenityKey) =>
     setAmenities((prev) => ({ ...prev, [key]: !prev[key] }));
 
+  // Unique cities derived from subcity list, preserving alphabetical order.
+  const cities = useMemo<CityOption[]>(() => {
+    const seen = new Set<string>();
+    const result: CityOption[] = [];
+    for (const s of allSubCities) {
+      if (!seen.has(s.cityId)) {
+        seen.add(s.cityId);
+        result.push({ id: s.cityId, name: s.cityName });
+      }
+    }
+    return result;
+  }, [allSubCities]);
+
+  // When allSubCities loads in edit mode, derive the city from the saved subcity.
+  useEffect(() => {
+    if (!isEdit || !subCityId || selectedCityId) return;
+    const match = allSubCities.find((s) => s.id === subCityId);
+    if (match) setSelectedCityId(match.cityId);
+  }, [allSubCities, isEdit, subCityId, selectedCityId]);
+
+  const filteredSubCities = useMemo(
+    () => allSubCities.filter((s) => s.cityId === selectedCityId),
+    [allSubCities, selectedCityId],
+  );
+
+  const handleCityChange = (cityId: string) => {
+    setSelectedCityId(cityId);
+    // Clear subcity if it no longer belongs to the new city.
+    const stillValid = allSubCities.some((s) => s.cityId === cityId && s.id === subCityId);
+    if (!stillValid) setSubCityId(undefined);
+  };
+
   const subCityLabel = useMemo(
-    () => subCities.find((s) => s.id === subCityId),
-    [subCities, subCityId],
+    () => allSubCities.find((s) => s.id === subCityId),
+    [allSubCities, subCityId],
+  );
+
+  const constructionLabel = useMemo(
+    () => CONSTRUCTION_STATUS_OPTIONS.find((o) => o.value === constructionStatus)?.label ?? '',
+    [constructionStatus],
   );
 
   const save = async (mode: 'draft' | 'review') => {
@@ -389,6 +488,8 @@ export default function NewListingScreen() {
         propertyType,
         purpose,
         subCityId,
+        isNegotiable,
+        constructionStatus,
         bedrooms,
         bathrooms,
         areaSqm: area ? Number(area.replace(/[^0-9.]/g, '')) : undefined,
@@ -457,6 +558,8 @@ export default function NewListingScreen() {
         propertyType,
         purpose,
         subCityId,
+        isNegotiable,
+        constructionStatus,
         bedrooms,
         bathrooms,
         areaSqm: area ? Number(area.replace(/[^0-9.]/g, '')) : undefined,
@@ -596,12 +699,49 @@ export default function NewListingScreen() {
                 autoCapitalize="sentences"
               />
 
-              <InputField
-                label={purpose === 'rent' ? 'Monthly price (ETB)' : 'Sale price (ETB)'}
-                value={price}
-                onChangeText={setPrice}
-                keyboardType="number-pad"
-              />
+              {/* Price + Negotiable */}
+              <View className="gap-2">
+                <InputField
+                  label={purpose === 'rent' ? 'Monthly price (ETB)' : 'Sale price (ETB)'}
+                  value={price}
+                  onChangeText={setPrice}
+                  keyboardType="number-pad"
+                  leftIcon={<DollarSign size={16} color={colors.ink.muted} strokeWidth={2} />}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setIsNegotiable((v) => !v)}
+                  className="flex-row items-center justify-between rounded-field border border-card-border bg-neutral-bg px-4 py-3"
+                >
+                  <View className="flex-1">
+                    <Body className="text-[14px] font-medium">Price is negotiable</Body>
+                    <Caption className="text-ink-secondary">Buyers can make an offer below asking price</Caption>
+                  </View>
+                  <Switch
+                    value={isNegotiable}
+                    onValueChange={setIsNegotiable}
+                    trackColor={{ true: colors.brand.primary, false: colors.card.border }}
+                    thumbColor={colors.white}
+                  />
+                </Pressable>
+              </View>
+
+              {/* Construction status */}
+              <View className="gap-2">
+                <FieldLabel label="Construction status" required />
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setConstructionSheetVisible(true)}
+                  className="flex-row items-center justify-between rounded-field border border-card-border bg-neutral-bg px-4 py-3.5"
+                  style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+                >
+                  <View className="flex-row items-center gap-3">
+                    <HardHat size={16} color={colors.ink.muted} strokeWidth={2} />
+                    <Body className="text-[15px]">{constructionLabel}</Body>
+                  </View>
+                  <ChevronDown size={18} color={colors.ink.muted} strokeWidth={2} />
+                </Pressable>
+              </View>
             </Section>
 
             {/* Location */}
@@ -610,34 +750,51 @@ export default function NewListingScreen() {
               title="Location"
               subtitle="Help buyers find your property."
             >
-              <View className="gap-2">
-                <FieldLabel label="Subcity" required />
-                {loadingSubCities ? (
-                  <View className="flex-row items-center gap-2 py-2">
-                    <ActivityIndicator color={colors.brand.primary} />
-                    <Caption>Loading locations…</Caption>
+              {loadingSubCities ? (
+                <View className="flex-row items-center gap-2 py-2">
+                  <ActivityIndicator color={colors.brand.primary} />
+                  <Caption>Loading locations…</Caption>
+                </View>
+              ) : (
+                <>
+                  {/* City selector */}
+                  <View className="gap-2">
+                    <FieldLabel label="City" required />
+                    <View className="flex-row flex-wrap gap-2">
+                      {cities.map((c) => (
+                        <Chip
+                          key={c.id}
+                          label={c.name}
+                          active={selectedCityId === c.id}
+                          onPress={() => handleCityChange(c.id)}
+                        />
+                      ))}
+                    </View>
                   </View>
-                ) : (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setSubCitySheetVisible(true)}
-                    className="flex-row items-center justify-between rounded-field border border-card-border bg-neutral-bg px-4 py-3.5"
-                    style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-                  >
-                    {subCityLabel ? (
-                      <View className="flex-1">
-                        <Body className="text-[15px] font-medium">{subCityLabel.subcityName}</Body>
-                        <Caption className="text-ink-secondary">{subCityLabel.cityName}</Caption>
-                      </View>
-                    ) : (
-                      <Text style={{ color: colors.ink.muted, fontSize: 15 }}>
-                        Select a subcity
-                      </Text>
-                    )}
-                    <ChevronDown size={18} color={colors.ink.muted} strokeWidth={2} />
-                  </Pressable>
-                )}
-              </View>
+
+                  {/* Subcity selector — filtered to selected city */}
+                  <View className="gap-2">
+                    <FieldLabel label="Subcity" required />
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => filteredSubCities.length > 0 && setSubCitySheetVisible(true)}
+                      className="flex-row items-center justify-between rounded-field border border-card-border bg-neutral-bg px-4 py-3.5"
+                      style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+                    >
+                      {subCityLabel ? (
+                        <View className="flex-1">
+                          <Body className="text-[15px] font-medium">{subCityLabel.subcityName}</Body>
+                        </View>
+                      ) : (
+                        <Text style={{ color: colors.ink.muted, fontSize: 15 }}>
+                          {selectedCityId ? 'Select a subcity' : 'Select a city first'}
+                        </Text>
+                      )}
+                      <ChevronDown size={18} color={colors.ink.muted} strokeWidth={2} />
+                    </Pressable>
+                  </View>
+                </>
+              )}
 
               <View className="gap-2">
                 <FieldLabel label="Map location (optional)" />
@@ -812,10 +969,19 @@ export default function NewListingScreen() {
 
       <SubCitySheet
         visible={subCitySheetVisible}
-        options={subCities}
+        options={filteredSubCities}
         value={subCityId}
         onSelect={setSubCityId}
         onClose={() => setSubCitySheetVisible(false)}
+      />
+
+      <PickerSheet
+        visible={constructionSheetVisible}
+        title="Construction status"
+        options={CONSTRUCTION_STATUS_OPTIONS}
+        value={constructionStatus}
+        onSelect={setConstructionStatus}
+        onClose={() => setConstructionSheetVisible(false)}
       />
     </SafeAreaView>
   );

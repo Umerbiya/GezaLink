@@ -1,0 +1,110 @@
+'use client';
+
+import { useState } from 'react';
+import type { ComponentType } from 'react';
+import { formatETB } from '@Gezalink/core-sdk';
+import type { LeadForQualification } from '@Gezalink/api';
+import { pipelineIndex } from '@/components/call-center/PipelineProgress';
+import { LeadQualification } from '@/components/call-center/LeadQualification';
+import { AvailabilityStep } from '@/components/call-center/AvailabilityStep';
+import { ScheduleStep } from '@/components/call-center/ScheduleStep';
+import { BackButton } from '@/components/ui/back-button';
+import { cn } from '@/lib/utils';
+import { ClipboardCheck, Home, CalendarCheck, CheckCircle2 } from 'lucide-react';
+
+type Tab = 'qualify' | 'availability' | 'schedule';
+
+// Steps live as tabs on one page (not separate routes) so finishing one step
+// never bounces the operator through a redirect back to an earlier step.
+function defaultTab(status: string): Tab {
+  const idx = pipelineIndex(status);
+  if (idx < 2) return 'qualify';
+  if (idx === 2) return 'availability';
+  if (idx === 3) return 'schedule'; // availability_confirmed — the actionable booking window
+  return 'availability'; // showing_scheduled / negotiating / … — outcome lives on Availability
+}
+
+export function LeadWorkflow({ lead }: { lead: LeadForQualification }) {
+  const idx = pipelineIndex(lead.status);
+  const qualified = idx >= 2;
+  const canSchedule = idx >= 3;
+  const [tab, setTab] = useState<Tab>(() => defaultTab(lead.status));
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-4">
+        <BackButton href="/dashboard/call-center" label="Back to queue" />
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Lead workflow</h1>
+          <p className="truncate text-sm text-muted-foreground">
+            {lead.listing.title} · {lead.listing.city} · {lead.listing.sub_city} · {formatETB(lead.listing.price)}
+          </p>
+        </div>
+      </div>
+
+      {/* Qualify, Check availability, and Schedule are separate steps — switch
+          between them here rather than scrolling through all three stacked, or
+          navigating to separate pages that can bounce back on refresh. */}
+      <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-muted/30 p-1">
+        <TabButton active={tab === 'qualify'} done={qualified} icon={ClipboardCheck} onClick={() => setTab('qualify')}>
+          Qualify
+        </TabButton>
+        <TabButton
+          active={tab === 'availability'}
+          done={canSchedule}
+          icon={Home}
+          disabled={!qualified}
+          onClick={() => qualified && setTab('availability')}
+        >
+          Check availability
+        </TabButton>
+        <TabButton
+          active={tab === 'schedule'}
+          done={idx >= 4}
+          icon={CalendarCheck}
+          disabled={!canSchedule}
+          onClick={() => canSchedule && setTab('schedule')}
+        >
+          Schedule
+        </TabButton>
+      </div>
+
+      {tab === 'qualify' && <LeadQualification lead={lead} onQualified={() => setTab('availability')} />}
+      {tab === 'availability' && <AvailabilityStep lead={lead} onScheduleClick={() => setTab('schedule')} />}
+      {tab === 'schedule' && <ScheduleStep lead={lead} onBooked={() => setTab('availability')} />}
+    </div>
+  );
+}
+
+function TabButton({
+  active,
+  disabled,
+  done,
+  icon: Icon,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  disabled?: boolean;
+  done?: boolean;
+  icon: ComponentType<{ className?: string }>;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={disabled ? 'Complete the previous step first' : undefined}
+      className={cn(
+        'flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors',
+        active ? 'bg-card text-foreground shadow-sm ring-1 ring-foreground/10' : 'text-muted-foreground hover:text-foreground',
+        disabled && 'cursor-not-allowed opacity-50 hover:text-muted-foreground',
+      )}
+    >
+      {done ? <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> : <Icon className="h-4 w-4" />}
+      {children}
+    </button>
+  );
+}

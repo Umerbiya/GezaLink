@@ -1,9 +1,11 @@
 'use server';
 import { err, appError } from './errors';
 
+import { createClient } from '@supabase/supabase-js';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
+import crypto from 'crypto';
 
 export async function getListingDocuments(listingId: string) {
   try {
@@ -109,6 +111,71 @@ export async function uploadDocument(input: {
     return { data: doc, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ── Stage 9 — Deal Closure supporting documents ──────────────────────────────
+//
+// The rep attaches the signed lease/sale agreement and payment receipt while
+// filling the Deal Closure form. The file is stored immediately; the returned
+// storage keys are passed to closeListingDeal, which persists LegalDocument
+// rows inside the closure transaction.
+
+const DEAL_DOC_MAX_BYTES = 10 * 1024 * 1024; // 10MB
+
+/** Magic-byte sniff — never trust the client-supplied MIME type. */
+function sniffDealDoc(buf: Buffer): { ext: string; contentType: string } | null {
+  if (buf.length < 12) return null;
+  if (buf.subarray(0, 4).toString('latin1') === '%PDF') return { ext: 'pdf', contentType: 'application/pdf' };
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { ext: 'jpg', contentType: 'image/jpeg' };
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: 'png', contentType: 'image/png' };
+  if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return { ext: 'webp', contentType: 'image/webp' };
+  return null;
+}
+
+/**
+ * Uploads one Deal-Closure supporting document (PDF / JPEG / PNG / WebP, ≤10MB)
+ * to storage and returns its key. Restricted to deal-closer roles.
+ */
+export async function uploadDealDocument(formData: FormData) {
+  try {
+    const { data: actor } = await getMyProfile();
+    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!['subcity_admin', 'city_admin', 'local_broker', 'super_admin'].includes(actor.role)) {
+      return { data: null, error: appError('FORBIDDEN', 'You are not permitted to close deals') };
+    }
+
+    const file = formData.get('file');
+    if (!(file instanceof File) || file.size === 0) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'No file provided') };
+    }
+    if (file.size > DEAL_DOC_MAX_BYTES) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'File exceeds the 10MB limit') };
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const kind = sniffDealDoc(buffer);
+    if (!kind) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Only PDF, JPEG, PNG or WebP files are allowed') };
+    }
+
+    const key = `deals/documents/${crypto.randomUUID()}.${kind.ext}`;
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    );
+    const { error: uploadError } = await supabase.storage
+      .from('media')
+      .upload(key, buffer, { contentType: kind.contentType, upsert: false });
+    if (uploadError) {
+      console.error('[uploadDealDocument]', uploadError);
+      return { data: null, error: appError('INTERNAL', 'Failed to store the document') };
+    }
+
+    return { data: { key, name: file.name }, error: null };
+  } catch (e: any) {
+    console.error('[uploadDealDocument]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }

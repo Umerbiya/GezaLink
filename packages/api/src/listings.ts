@@ -1196,18 +1196,17 @@ export async function deleteListing(listingId: string) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized to delete this listing.') };
     }
 
-    const [leadCount, contactAttemptCount, offerLogCount, showingCount, transactionCount, leaseCount, ownershipDocCount] =
+    const [leadCount, contactAttemptCount, showingCount, transactionCount, leaseCount, ownershipDocCount] =
       await Promise.all([
         prisma.lead.count({ where: { listing_id: listingId } }),
         prisma.contactAttempt.count({ where: { listing_id: listingId } }),
-        prisma.offerLog.count({ where: { listing_id: listingId } }),
         prisma.showingRequest.count({ where: { listing_id: listingId } }),
         prisma.listingTransaction.count({ where: { listing_id: listingId } }),
         prisma.leaseContract.count({ where: { listing_id: listingId } }),
         prisma.ownershipVerification.count({ where: { listing_id: listingId } }),
       ]);
     const hasInteractions =
-      leadCount + contactAttemptCount + offerLogCount + showingCount + transactionCount + leaseCount + ownershipDocCount > 0;
+      leadCount + contactAttemptCount + showingCount + transactionCount + leaseCount + ownershipDocCount > 0;
 
     if (hasInteractions) {
       // Soft delete also flips status → closed so the record reads

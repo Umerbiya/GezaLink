@@ -37,7 +37,7 @@ interface LeadRow {
 // Statuses offered in the toolbar dropdown, in pipeline order.
 const FILTERABLE_STATUSES = [
   'new', 'unlocked', 'contacted', 'qualified', 'showing_scheduled',
-  'negotiating', 'agreement_reached', 'converted', 'archived',
+  'negotiating', 'converted', 'archived',
 ];
 
 export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: LeadRow[]; adminProfileId: string }) {

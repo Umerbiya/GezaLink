@@ -703,35 +703,33 @@ If interested,
 
 the Lead enters negotiation.
 
-Possible statuses
-
 ```text
+Lead status
+
 Negotiating
-
-↓
-
-Offer Submitted
-
-↓
-
-Counter Offer
-
-↓
-
-Agreement Reached
 ```
+
+Negotiation itself is **manual and off-platform** — the assigned representative
+(Premium Broker or SubCity Admin) calls the tenant/buyer and the owner/seller
+by phone and works out price and terms directly with them. The system does
+**not** track individual offers, counter-offers, or an "agreement reached"
+state; there is nothing to record here except that the lead is in this phase.
+
+Once the two sides verbally agree on a price and terms, the representative
+moves straight to **Stage 9 — Deal Closure** and records what was agreed.
+Closing the deal is what concludes the negotiation.
 
 ---
 
 # Stage 9. Deal Closure
 
-Once the tenant and owner reach a final agreement, the assigned SubCity Admin or Premium Broker clicks "Close Deal".
+Once the tenant/buyer and the owner/seller reach a final agreement by phone (Stage 8), the assigned SubCity Admin or Premium Broker clicks "Close Deal" — from the Lead, or directly from the Listing.
 
 Instead of immediately generating an invoice, the system opens a Deal Closure Form.
 
-The representative records only the factual details of the transaction:
+The representative asks both parties directly and records the factual details of the transaction:
 
-Closing Price *
+Closing Price (the negotiated amount) *
 
 Required
 
@@ -748,12 +746,22 @@ Buyer/Tenant Phone *
 
 Required
 
+Seller/Owner Name *
+
+Required
+
+Seller/Owner Phone *
+
+Required
+
 Payment Method *
 
 • Bank Transfer
 • Telebirr
 • Chapa
 • Cash
+
+(Their preferred method — asked manually, not selected by either party online.)
 
 Bank / Payment Transaction Reference *
 
@@ -781,13 +789,17 @@ Broker Share
 After submitting the Deal Closure Form, the system automatically:
 
 Creates a Deal Record with a status of Pending Financial Verification.
+Links the Deal to the originating Lead (if any) and marks that Lead Converted — this is the moment the negotiation concludes.
 Calculates the Total Commission using the verified Closing Price and the platform's commission rules.
 Calculates the commission distribution according to the configured Commission Settings.
 Stores all calculated values as read-only financial records.
+Generates a **Legal Agreement document** — a printable page stating the property, the agreed price and terms, and the buyer/tenant and seller/owner identities exactly as recorded above. It carries blank signature lines for the buyer/tenant, the seller/owner, and the GezaLink representative, meant to be printed and signed in person (wet ink) as the transaction's legal-compliance record — not an in-app e-signature.
 Notifies the City Finance Team that a new transaction is awaiting verification.
 Deal Status
 
 Pending Financial Verification
+
+The representative is taken straight to the Legal Agreement after submitting, and can return to print/download it — and later the Invoice once City Finance verifies the deal (Stage 10) — from the transaction's page at any time.
 
 # Stage 10. Financial Verification
 
@@ -954,10 +966,11 @@ ShowingRequest Created
 Showing Verified
         │
         ▼
-Negotiation
+Negotiation (manual, by phone — off-platform)
         │
         ▼
-Agreement Reached
+Deal Closed (Stage 9 — price, buyer, seller, payment method recorded;
+             Legal Agreement generated; Lead → Converted)
         │
         ▼
 Invoice Created

@@ -18,6 +18,8 @@ export function closeDeal(leadId: string, values: DealClosureValues) {
       contract_type: values.contract_type,
       buyer_name: values.buyer_name.trim(),
       buyer_phone: values.buyer_phone.trim(),
+      seller_name: values.seller_name.trim(),
+      seller_phone: values.seller_phone.trim(),
       payment_channel: values.payment_channel,
       payment_reference: values.payment_reference.trim(),
       documents: values.documents,

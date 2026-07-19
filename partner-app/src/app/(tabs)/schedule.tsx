@@ -209,7 +209,7 @@ export default function Schedule() {
 
       <View className="mx-5 mt-5 flex-row items-center gap-1.5">
         <Lock size={12} color={colors.ink.muted} strokeWidth={2} />
-        <Caption>Past days are view-only. Tap today or a future day to make changes.</Caption>
+        <Caption>Past days are view-only, except unstarted showings which can still be rescheduled.</Caption>
       </View>
     </ScrollView>
   );

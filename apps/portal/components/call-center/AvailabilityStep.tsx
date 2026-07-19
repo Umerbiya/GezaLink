@@ -25,7 +25,7 @@ import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink, RefreshCcw,
 
 // Non-closing showing outcomes that keep the lead alive for re-engagement (§7.5).
 const REENGAGE_OUTCOMES = ['not_interested', 'needs_follow_up', 'tenant_did_not_attend', 'owner_cancelled'];
-const NEGOTIATION_STATUSES = ['negotiating', 'offer_submitted', 'counter_offer', 'agreement_reached', 'converted'];
+const NEGOTIATION_STATUSES = ['negotiating', 'converted'];
 
 const fmtWhen = (d: Date | string) =>
   new Date(d).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
@@ -38,7 +38,7 @@ const REASONS: { value: UnavailableReason; label: string }[] = [
   { value: 'temporarily_unavailable', label: 'Temporarily Unavailable' },
 ];
 
-export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
+export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQualification; onScheduleClick?: () => void }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -209,11 +209,17 @@ export function AvailabilityStep({ lead }: { lead: LeadForQualification }) {
         {confirmed && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">Availability confirmed. Book a showing on the rep&rsquo;s calendar.</p>
-            <Link href={`/dashboard/call-center/lead/${lead.id}/schedule`} className="shrink-0">
-              <Button>
+            {onScheduleClick ? (
+              <Button onClick={onScheduleClick} className="shrink-0">
                 <CalendarPlus className="h-4 w-4" /> Schedule a showing
               </Button>
-            </Link>
+            ) : (
+              <Link href={`/dashboard/call-center/lead/${lead.id}/schedule`} className="shrink-0">
+                <Button>
+                  <CalendarPlus className="h-4 w-4" /> Schedule a showing
+                </Button>
+              </Link>
+            )}
           </div>
         )}
 
