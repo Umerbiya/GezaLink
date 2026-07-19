@@ -56,24 +56,84 @@ export interface VerificationRow {
   aging_hours: number;
 }
 
-export async function getPendingVerifications(filters?: { cursor?: string }): Promise<{ data: VerificationRow[] | null; nextCursor: string | null; error: ReturnType<typeof appError> | null }> {
+export type VerificationAgingBucket = 'fresh' | 'watching' | 'overdue';
+
+/** closed_at cutoffs backing both the aging filter and the stat tile counts — keep in sync. */
+function agingWhere(bucket: VerificationAgingBucket | undefined, now: Date): Prisma.ListingTransactionWhereInput {
+  const h24 = new Date(now.getTime() - 24 * 3_600_000);
+  const h72 = new Date(now.getTime() - 72 * 3_600_000);
+  if (bucket === 'fresh') return { closed_at: { gte: h24 } };
+  if (bucket === 'watching') return { closed_at: { lt: h24, gte: h72 } };
+  if (bucket === 'overdue') return { closed_at: { lt: h72 } };
+  return {};
+}
+
+export interface VerificationStats {
+  total: number;
+  fresh: number;
+  watching: number;
+  overdue: number;
+}
+
+export async function getVerificationStats(): Promise<ServerActionResult<VerificationStats>> {
   const scope = await resolveFinanceScope();
-  if ('error' in scope) return { data: null, nextCursor: null, error: scope.error };
+  if ('error' in scope) return { data: null, error: scope.error };
 
-  const PAGE = 50;
-  const rows = await prisma.listingTransaction.findMany({
-    where: { verification_status: 'pending_financial_verification', ...cityWhere(scope.cityId) },
-    orderBy: [{ closed_at: 'asc' }, { id: 'asc' }],
-    take: PAGE,
-    ...(filters?.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
-    select: {
-      id: true, closing_price: true, contract_type: true, payment_channel: true, payment_reference: true, closed_at: true,
-      listing: { select: { title: true } },
-      executed_by: { select: { full_name: true } },
-    },
-  });
+  const now = new Date();
+  const base: Prisma.ListingTransactionWhereInput = { verification_status: 'pending_financial_verification', ...cityWhere(scope.cityId) };
+  const [total, fresh, watching, overdue] = await Promise.all([
+    prisma.listingTransaction.count({ where: base }),
+    prisma.listingTransaction.count({ where: { ...base, ...agingWhere('fresh', now) } }),
+    prisma.listingTransaction.count({ where: { ...base, ...agingWhere('watching', now) } }),
+    prisma.listingTransaction.count({ where: { ...base, ...agingWhere('overdue', now) } }),
+  ]);
 
-  const now = Date.now();
+  return ok({ total, fresh, watching, overdue });
+}
+
+export async function getPendingVerifications(filters?: {
+  search?: string;
+  aging?: VerificationAgingBucket;
+  page?: number;
+  pageSize?: number;
+}): Promise<{ data: VerificationRow[] | null; total: number; error: ReturnType<typeof appError> | null }> {
+  const scope = await resolveFinanceScope();
+  if ('error' in scope) return { data: null, total: 0, error: scope.error };
+
+  const page = Math.max(1, filters?.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, filters?.pageSize ?? 20));
+  const now = new Date();
+
+  const where: Prisma.ListingTransactionWhereInput = {
+    verification_status: 'pending_financial_verification',
+    ...cityWhere(scope.cityId),
+    ...agingWhere(filters?.aging, now),
+    ...(filters?.search?.trim()
+      ? {
+          OR: [
+            { listing: { title: { contains: filters.search.trim(), mode: 'insensitive' } } },
+            { executed_by: { full_name: { contains: filters.search.trim(), mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+  };
+
+  const [rows, total] = await Promise.all([
+    prisma.listingTransaction.findMany({
+      where,
+      orderBy: [{ closed_at: 'asc' }, { id: 'asc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true, closing_price: true, contract_type: true, payment_channel: true, payment_reference: true, closed_at: true,
+        listing: { select: { title: true } },
+        executed_by: { select: { full_name: true } },
+      },
+    }),
+    prisma.listingTransaction.count({ where }),
+  ]);
+
+  const nowMs = now.getTime();
   const data = rows.map((t) => ({
     id: t.id,
     listing: t.listing.title,
@@ -83,10 +143,10 @@ export async function getPendingVerifications(filters?: { cursor?: string }): Pr
     payment_channel: t.payment_channel,
     payment_reference: t.payment_reference,
     closed_at: t.closed_at,
-    aging_hours: Math.floor((now - t.closed_at.getTime()) / 3_600_000),
+    aging_hours: Math.floor((nowMs - t.closed_at.getTime()) / 3_600_000),
   }));
 
-  return { data, nextCursor: rows.length === PAGE ? rows[rows.length - 1].id : null, error: null };
+  return { data, total, error: null };
 }
 
 export interface VerificationDetail extends VerificationRow {
@@ -223,24 +283,6 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
         }
       }
 
-      // Notify commission recipients (broker + subcity) that a payout is now due.
-      for (const p of t.payout_requests) {
-        if (p.payout_type === 'broker' || p.payout_type === 'subcity_admin') {
-          await notifyInApp(
-            {
-              recipientId: p.payee_id,
-              template: 'commission_unpaid',
-              title: 'Commission pending payout',
-              body: 'A verified deal has an unpaid commission awaiting settlement.',
-              deepLink: '/dashboard/finance/my-ledger',
-              entityType: 'listing_transaction',
-              entityId: transactionId,
-            },
-            tx,
-          );
-        }
-      }
-
       await tx.auditLog.create({
         data: {
           action: 'deal_verified', entity_type: 'listing_transaction', entity_id: transactionId, actor_id: actor.id,
@@ -254,6 +296,24 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
 
       return number;
     });
+
+    // Notify commission recipients (broker + subcity) that a payout is now due.
+    // Done outside the DB transaction: notifyInApp's push step makes an external
+    // HTTP call (Expo push API), which was blowing Prisma's 5s interactive
+    // transaction timeout (P2028) and surfacing as "Failed to verify the deal."
+    for (const p of t.payout_requests) {
+      if (p.payout_type === 'broker' || p.payout_type === 'subcity_admin') {
+        await notifyInApp({
+          recipientId: p.payee_id,
+          template: 'commission_unpaid',
+          title: 'Commission pending payout',
+          body: 'A verified deal has an unpaid commission awaiting settlement.',
+          deepLink: '/dashboard/finance/my-ledger',
+          entityType: 'listing_transaction',
+          entityId: transactionId,
+        });
+      }
+    }
 
     revalidatePath('/dashboard/finance/verifications');
     return ok({ invoiceNumber });

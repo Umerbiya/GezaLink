@@ -187,7 +187,7 @@ export function ShowingExecution({ showing }: { showing: Showing }) {
               ) : (
                 <>
                   <p className="text-sm font-semibold text-foreground">Enter Showing Code</p>
-                  <p className="text-xs text-muted-foreground">Ask the tenant for the 6-digit code from their SMS.</p>
+                  <p className="text-xs text-muted-foreground">Ask the tenant for the 6-digit code from their SMS/Notification.</p>
                   <OtpInput value={code} onChange={setCode} />
                   <Button className="h-12 w-full" disabled={pending || code.length !== 6} onClick={verify}>
                     {pending ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Verify Code'}

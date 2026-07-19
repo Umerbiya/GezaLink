@@ -7,6 +7,7 @@ export * from './subcity-profile';
 export * from './subcity-field';
 export * from './listings';
 export * from './boost';
+export * from './company-payment-accounts';
 export * from './brokers';
 export * from './broker-applications';
 export * from './media';
@@ -26,7 +27,7 @@ export * from './assignment';
 export * from './session-security';
 export * from './role-assignment';
 export * from './ledger';
-export * from './payouts'; // confirmDealPayment, settlePayout, rejectPayout, approvePayout, getPayouts
+export * from './payouts'; // settlePayout, rejectPayout, approvePayout, getPayouts
 export * from './commission-settings';
 export * from './leases';
 export * from './disputes';

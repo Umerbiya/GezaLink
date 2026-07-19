@@ -207,12 +207,23 @@ enum AuditAction {
   @@schema("public")
 }
 
-// Payment channels available in Ethiopia today + near-future
+// Payment channels available in Ethiopia today + near-future.
+// telebirr/chapa are kept for historical rows only — new Deal Closure forms
+// present bank_transfer/wallet/cash and let the rep pick the specific
+// CompanyPaymentAccount (bank branch or wallet provider) in a second step.
 enum PaymentChannel {
   bank_transfer
   telebirr
   chapa
   cash // for manual/field payments tracked by admin
+  wallet
+
+  @@schema("public")
+}
+
+enum CompanyPaymentAccountKind {
+  bank
+  wallet
 
   @@schema("public")
 }
@@ -432,6 +443,7 @@ model City {
   city_finances           CityFinanceProfile[]
   commission_rules        CommissionRule[]
   call_center_assignments CallCenterAssignment[]
+  payment_accounts        CompanyPaymentAccount[]
 
   @@map("cities")
   @@schema("public")
@@ -1387,6 +1399,12 @@ model ListingTransaction {
   commission_rule_id String?         @db.Uuid
   commission_rule    CommissionRule? @relation(fields: [commission_rule_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_commission_rule")
 
+  // Which company bank/wallet account the rep confirmed with the buyer/seller
+  // at closing. Informational (not a financial-calculation input, unlike
+  // commission_rule_id) — a live FK is fine, no need to freeze a snapshot.
+  payment_account_id String?                @db.Uuid
+  payment_account    CompanyPaymentAccount? @relation(fields: [payment_account_id], references: [id], onDelete: SetNull, map: "fk_listing_transaction_payment_account")
+
   // ==========================================================================
   // FINANCIAL VERIFICATION (Stage 10) — City Finance reviews & verifies.
   // ==========================================================================
@@ -1935,6 +1953,29 @@ model BoostBankAccount {
   boost_records ListingBoostRecord[]
 
   @@map("boost_bank_accounts")
+  @@schema("public")
+}
+
+// Company bank/wallet accounts a rep shows the buyer/tenant at Deal Closure
+// (pr.md payment step). City-scoped — each city's finance operation has its
+// own bank branches and wallet numbers; super_admin manages, City/SubCity
+// Admin and Premium Brokers read their own city's active accounts.
+model CompanyPaymentAccount {
+  id             String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  city_id        String                     @db.Uuid
+  city           City                       @relation(fields: [city_id], references: [id], onDelete: Cascade, map: "fk_company_payment_account_city")
+  kind           CompanyPaymentAccountKind
+  provider_name  String // bank name ("Commercial Bank of Ethiopia") or wallet name ("Telebirr")
+  account_name   String
+  account_number String
+  is_active      Boolean                    @default(true)
+  sort_order     Int                        @default(0)
+  created_at     DateTime                   @default(now()) @db.Timestamptz(6)
+
+  listing_transactions ListingTransaction[]
+
+  @@index([city_id, kind, is_active])
+  @@map("company_payment_accounts")
   @@schema("public")
 }
 

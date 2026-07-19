@@ -82,7 +82,6 @@ export interface BrokerListing {
   is_negotiable: boolean;
   is_high_value?: boolean;
   construction_status: ConstructionStatus;
-  furnishing_status: FurnishingStatus;
 }
 
 export interface ListingFormValues {
@@ -139,10 +138,27 @@ export interface DealClosureValues {
   buyer_phone: string;
   seller_name: string;
   seller_phone: string;
-  payment_channel: 'bank_transfer' | 'telebirr' | 'chapa' | 'cash';
+  payment_channel: 'bank_transfer' | 'telebirr' | 'chapa' | 'cash' | 'wallet';
+  /** The specific company bank/wallet account confirmed with the buyer/seller. */
+  payment_account_id: string | null;
   payment_reference: string;
   documents: string[];
   remarks: string;
+}
+
+/** Active company bank/wallet account shown at Deal Closure (list_deal_payment_accounts RPC). */
+export interface PaymentAccountRow {
+  id: string;
+  kind: 'bank' | 'wallet';
+  provider_name: string;
+  account_name: string;
+  account_number: string;
+}
+
+/** Live commission total for a not-yet-closed deal (get_deal_commission_preview RPC). */
+export interface CommissionPreview {
+  total_commission: number;
+  total_commission_pct: number;
 }
 
 export type SlotType =

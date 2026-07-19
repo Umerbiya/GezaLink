@@ -10,7 +10,6 @@ import { NextRequest, NextResponse } from 'next/server';
  *      WebSocket initialisation which errors in the middleware/proxy runtime.
  *
  * Route → Allowed roles:
- *   /dashboard/pending-deals   → city_admin
  *   /dashboard/payouts         → city_admin
  *   /dashboard/geography       → super_admin
  *   /dashboard/commission      → super_admin
@@ -37,9 +36,8 @@ const PORTAL_ROLES = new Set([
 const ALL_STAFF = ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'];
 
 const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
-  // Settlement moved to City Finance (§5.7); the legacy city_admin pages are
+  // Settlement moved to City Finance (§5.7); the legacy city_admin page is
   // deprecated — restricted to city_finance + super_admin.
-  { prefix: '/dashboard/pending-deals',  allowed: ['super_admin', 'city_finance'] },
   { prefix: '/dashboard/payouts',        allowed: ['super_admin', 'city_finance'] },
   { prefix: '/dashboard/listings',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/dashboard/geography',      allowed: ['super_admin'] },

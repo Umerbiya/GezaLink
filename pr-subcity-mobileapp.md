@@ -133,11 +133,11 @@ When a SubCity Admin is physically at a property for a scheduled showing, they e
 - UI transitions to "Showing Active" screen showing: property name, start time, GPS confirmed status
 
 **Step 2 — Showing Code Verification:**
-- The tenant received a 6-digit Showing Code via SMS/WhatsApp when the showing was originally scheduled
+- The tenant received a 6-digit Showing Code via SMS/Notification when the showing was originally scheduled
 - SubCity Admin enters the code into a 6-digit input field on the Showing Active screen
 - [Verify Code] button → POST to API to validate code against ShowingRequest
 - On match: display "Showing Verified ✅" confirmation, tenant attendance recorded
-- On mismatch: display error "Incorrect code. Ask the tenant to check their SMS or WhatsApp." Retry allowed, each mis-entry logged
+- On mismatch: display error "Incorrect code. Ask the tenant to check their SMS or Notification." Retry allowed, each mis-entry logged
 - This step is mandatory — the SubCity Admin cannot proceed to Complete without the code being verified (or explicitly selecting "Tenant Did Not Attend" as the outcome)
 
 **Step 3 — Post-Showing Outcome:**

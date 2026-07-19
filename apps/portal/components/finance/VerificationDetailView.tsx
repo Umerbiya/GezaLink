@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
-import { ArrowLeft, ExternalLink, FileText, Loader2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ExternalLink, FileText, Loader2 } from 'lucide-react';
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
 
@@ -43,15 +43,24 @@ export function VerificationDetailView({ deal, canVerify }: { deal: Verification
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link href="/dashboard/finance/verifications">
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground"><ArrowLeft className="h-5 w-5" /></Button>
+      {/* Breadcrumb */}
+      <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Link href="/dashboard/finance/verifications" className="hover:text-foreground transition-colors">
+          Financial Verification
         </Link>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{deal.listing}</h1>
+        <ChevronRight className="h-3 w-3" />
+        <span className="text-foreground truncate max-w-[280px]">{deal.listing}</span>
+      </nav>
+
+      <div className="flex items-center gap-4">
+        <Link href="/dashboard/finance/verifications" className="shrink-0">
+          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground -ml-2"><ArrowLeft className="h-5 w-5" /></Button>
+        </Link>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground truncate">{deal.listing}</h1>
           <p className="text-sm text-muted-foreground">Closed by {deal.closer} · {new Date(deal.closed_at).toLocaleString()}</p>
         </div>
-        <Badge variant="secondary" className={`ml-auto capitalize ${deal.verification_status === 'verified' ? 'text-emerald-500' : deal.verification_status === 'rejected' ? 'text-red-400' : 'text-amber-500'}`}>
+        <Badge variant="secondary" className={`ml-auto shrink-0 capitalize ${deal.verification_status === 'verified' ? 'text-emerald-500' : deal.verification_status === 'rejected' ? 'text-red-400' : 'text-amber-500'}`}>
           {humanize(deal.verification_status)}
         </Badge>
       </div>

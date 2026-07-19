@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getSystemConfig, getMyProfile } from '@Gezalink/api';
 import { SystemConfigForm } from '@/components/settings/SystemConfigForm';
 import { Button } from '@/components/ui/button';
-import { Tag } from 'lucide-react';
+import { Tag, Landmark } from 'lucide-react';
 import { redirect } from 'next/navigation';
 
 export const metadata = {
@@ -29,11 +29,18 @@ export default async function SystemConfigPage() {
           </p>
         </div>
         {actor.role === 'super_admin' && (
-          <Link href="/dashboard/system-config/boost-packages">
-            <Button variant="outline" className="border-border">
-              <Tag className="h-3.5 w-3.5" /> Boost Pricing
-            </Button>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/dashboard/system-config/boost-packages">
+              <Button variant="outline" className="border-border">
+                <Tag className="h-3.5 w-3.5" /> Boost Pricing
+              </Button>
+            </Link>
+            <Link href="/dashboard/system-config/payment-accounts">
+              <Button variant="outline" className="border-border">
+                <Landmark className="h-3.5 w-3.5" /> Payment Accounts
+              </Button>
+            </Link>
+          </div>
         )}
       </div>
 

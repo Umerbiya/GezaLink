@@ -105,9 +105,13 @@ export const AMENITIES = [
   'Furnished',
 ];
 
+// Full label map, including legacy values (telebirr/chapa) kept only for
+// displaying historical deals — new Deal Closure forms use a local 3-option
+// choice list (Bank Transfer/Wallet/Cash) instead, see close-deal/[leadId].tsx.
 export const PAYMENT_METHODS = [
   { value: 'bank_transfer', label: 'Bank Transfer' },
   { value: 'telebirr', label: 'Telebirr' },
   { value: 'chapa', label: 'Chapa' },
   { value: 'cash', label: 'Cash' },
+  { value: 'wallet', label: 'Wallet' },
 ];

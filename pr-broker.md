@@ -853,7 +853,7 @@ System validates code against ShowingRequest
 └── Code does not match
       ↓
     "Incorrect code. Ask the tenant to check
-     their SMS or WhatsApp confirmation."
+     their SMS or notification confirmation."
     Retry allowed (each mis-entry is logged)
 ```
 

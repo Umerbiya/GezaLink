@@ -12,7 +12,7 @@ const MESSAGES: Record<string, string> = {
   slot_taken: 'That time slot is no longer available.',
   slot_not_available: 'Only available slots can be blocked.',
   showing_not_found: 'This showing could not be found.',
-  code_mismatch: 'Incorrect code. Ask the tenant to check their SMS or WhatsApp confirmation.',
+  code_mismatch: 'Incorrect code. Ask the tenant to check their SMS or Notification confirmation.',
   code_required: 'The showing code must be verified before completing.',
   reason_required: 'Add a short reason before recording a no-show.',
   not_started: 'Start the showing before verifying the code or recording an outcome.',
@@ -21,12 +21,34 @@ const MESSAGES: Record<string, string> = {
   blocked_by_admin: 'You are restricted from new showing assignments by City Admin.',
   invalid_input: 'Please check the information and try again.',
   duplicate_application: 'You already have a pending application.',
+  no_commission_rule: 'No commission rule is configured for this city yet — contact your City Admin.',
 };
 
+const NETWORK_ERROR_MESSAGE = 'No internet connection. Check your network and try again.';
+
+/** Matches platform-level fetch/DNS failures so we never show a raw Java/JS exception. */
+function isNetworkError(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    m.includes('unknownhost') ||
+    m.includes('network request failed') ||
+    m.includes('fetch failed') ||
+    m.includes('failed to fetch') ||
+    m.includes('timeout') ||
+    m.includes('timed out')
+  );
+}
+
 export async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<Result<T>> {
-  const { data, error } = await supabase.rpc(fn, args ?? {});
-  if (error) {
-    return { data: null, error: MESSAGES[error.message] ?? error.message ?? 'Something went wrong.' };
+  try {
+    const { data, error } = await supabase.rpc(fn, args ?? {});
+    if (error) {
+      const message = error.message ?? 'Something went wrong.';
+      return { data: null, error: MESSAGES[message] ?? (isNetworkError(message) ? NETWORK_ERROR_MESSAGE : message) };
+    }
+    return { data: data as T, error: null };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    return { data: null, error: isNetworkError(message) ? NETWORK_ERROR_MESSAGE : 'Something went wrong.' };
   }
-  return { data: data as T, error: null };
 }

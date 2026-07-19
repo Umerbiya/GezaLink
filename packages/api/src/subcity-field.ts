@@ -496,9 +496,9 @@ export async function getScheduleReport(fromDate: string, toDate: string) {
     // Slot utilization: tally calendar_slots per owner over the window.
     const slotRows = repIds.length
       ? await prisma.calendarSlot.findMany({
-          where: { owner_id: { in: repIds }, start_at: { gte: from, lte: to } },
-          select: { owner_id: true, slot_type: true },
-        })
+        where: { owner_id: { in: repIds }, start_at: { gte: from, lte: to } },
+        select: { owner_id: true, slot_type: true },
+      })
       : [];
     const tally = new Map<string, { booked: number; blocked_slots: number }>();
     for (const s of slotRows) {
@@ -840,7 +840,7 @@ export async function verifyFieldShowingCode(showingId: string, code: string) {
           note: 'Incorrect showing code entered',
         },
       });
-      return { data: null, error: appError('VALIDATION_ERROR', 'Incorrect code. Ask the tenant to check their SMS or WhatsApp.') };
+      return { data: null, error: appError('VALIDATION_ERROR', 'Incorrect code. Ask the tenant to check their SMS or Notification.') };
     }
 
     await prisma.$transaction(async (tx) => {

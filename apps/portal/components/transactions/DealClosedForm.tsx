@@ -2,7 +2,7 @@
 
 import React, { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { closeListingDeal, uploadDealDocument } from '@Gezalink/api';
+import { closeListingDeal, uploadDealDocument, type CompanyPaymentAccountRow } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -19,10 +19,9 @@ function formatETB(value: string | number): string {
   return Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const PAYMENT_METHODS: { value: 'bank_transfer' | 'telebirr' | 'chapa' | 'cash'; label: string }[] = [
+const PAYMENT_METHODS: { value: 'bank_transfer' | 'wallet' | 'cash'; label: string }[] = [
   { value: 'bank_transfer', label: 'Bank Transfer' },
-  { value: 'telebirr', label: 'Telebirr' },
-  { value: 'chapa', label: 'Chapa' },
+  { value: 'wallet', label: 'Wallet' },
   { value: 'cash', label: 'Cash' },
 ];
 
@@ -104,6 +103,7 @@ export function DealClosedForm({
   commissionRule,
   hasBroker,
   leadId,
+  paymentAccounts,
 }: {
   listing: CloseListing;
   completedShowings: CompletedShowing[];
@@ -111,6 +111,8 @@ export function DealClosedForm({
   hasBroker?: boolean;
   /** Present when closure was initiated from a Lead (negotiation concluded manually). */
   leadId?: string;
+  /** Active company bank/wallet accounts for this listing's city. */
+  paymentAccounts: CompanyPaymentAccountRow[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -127,9 +129,15 @@ export function DealClosedForm({
   const [buyerPhone, setBuyerPhone] = useState('');
   const [sellerName, setSellerName] = useState(listing.owner?.full_name ?? '');
   const [sellerPhone, setSellerPhone] = useState(listing.owner?.phone_number ?? '');
-  const [paymentChannel, setPaymentChannel] = useState<'bank_transfer' | 'telebirr' | 'chapa' | 'cash' | ''>('');
+  const [paymentChannel, setPaymentChannel] = useState<'bank_transfer' | 'wallet' | 'cash' | ''>('');
+  const [paymentAccountId, setPaymentAccountId] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
   const [remarks, setRemarks] = useState('');
+
+  // Bank Transfer → kind 'bank'; Wallet → kind 'wallet'; Cash needs no account.
+  const accountKind = paymentChannel === 'bank_transfer' ? 'bank' : paymentChannel === 'wallet' ? 'wallet' : null;
+  const availableAccounts = accountKind ? paymentAccounts.filter((a) => a.kind === accountKind) : [];
+  const selectedAccount = availableAccounts.find((a) => a.id === paymentAccountId) ?? null;
 
   // Supporting documents — signed agreement / payment receipt.
   const [documents, setDocuments] = useState<DealDoc[]>([]);
@@ -153,6 +161,7 @@ export function DealClosedForm({
     sellerPhone.trim() &&
     paymentChannel &&
     paymentReference.trim() &&
+    (!accountKind || availableAccounts.length === 0 || !!paymentAccountId) &&
     (!isRent || (leaseStart && leaseEnd));
   const canConfirm = confirmTitle.trim() === listing.title.trim();
 
@@ -195,6 +204,7 @@ export function DealClosedForm({
         sellerName: sellerName.trim(),
         sellerPhone: sellerPhone.trim(),
         paymentChannel: paymentChannel || undefined,
+        paymentAccountId: paymentAccountId || undefined,
         paymentReference: paymentReference.trim(),
         remarks: remarks.trim() || undefined,
         documents: documents.length ? documents.map((d) => d.key) : undefined,
@@ -372,7 +382,13 @@ export function DealClosedForm({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <FieldLabel required>Payment Method</FieldLabel>
-              <Select value={paymentChannel} onValueChange={(v) => setPaymentChannel((v as typeof paymentChannel) || '')}>
+              <Select
+                value={paymentChannel}
+                onValueChange={(v) => {
+                  setPaymentChannel((v as typeof paymentChannel) || '');
+                  setPaymentAccountId('');
+                }}
+              >
                 <SelectTrigger className="bg-background border-border text-foreground">
                   <SelectValue placeholder="Select payment method" />
                 </SelectTrigger>
@@ -393,6 +409,29 @@ export function DealClosedForm({
               />
             </div>
           </div>
+
+          {accountKind && availableAccounts.length > 0 && (
+            <div className="space-y-2">
+              <FieldLabel required>{accountKind === 'bank' ? 'Bank' : 'Wallet'}</FieldLabel>
+              <Select value={paymentAccountId} onValueChange={(v) => setPaymentAccountId(v ?? '')}>
+                <SelectTrigger className="bg-background border-border text-foreground">
+                  <SelectValue placeholder={`Select a ${accountKind === 'bank' ? 'bank' : 'wallet'}`} />
+                </SelectTrigger>
+                <SelectContent className="bg-card border-border text-foreground">
+                  {availableAccounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>{a.provider_name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedAccount && (
+                <div className="rounded-md border border-border bg-background p-3 text-sm space-y-1">
+                  <div className="flex justify-between"><span className="text-muted-foreground">Account name</span><span className="font-medium text-foreground">{selectedAccount.account_name}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">Account number</span><span className="font-mono font-medium text-foreground">{selectedAccount.account_number}</span></div>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="space-y-2">
             <FieldLabel>Remarks (Optional)</FieldLabel>
             <Textarea

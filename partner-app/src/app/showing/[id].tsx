@@ -56,6 +56,15 @@ export default function ShowingExecution() {
     void load();
   };
 
+  /** Re-sends the SMS/push/in-app code to the tenant without re-opening the showing. */
+  const onResend = async () => {
+    setBusy(true);
+    const res = await startShowing(id);
+    setBusy(false);
+    if (res.error) return Alert.alert('Could not resend', res.error);
+    Alert.alert('Code resent', 'The tenant has been notified again (SMS, push, and in-app).');
+  };
+
   const onVerify = async () => {
     setError(undefined);
     setBusy(true);
@@ -189,7 +198,7 @@ export default function ShowingExecution() {
               <Card className="gap-3">
                 <Caption className="font-semibold text-ink-secondary">Enter Showing Code</Caption>
                 <Body muted className="text-[13px]">
-                  Ask the tenant for the 6-digit code they received by SMS / WhatsApp.
+                  Ask the tenant for the 6-digit code they received by SMS / Notification.
                 </Body>
                 <TextInput
                   value={code}
@@ -205,6 +214,7 @@ export default function ShowingExecution() {
                 {!noShowMode ? (
                   <>
                     <Button label="Verify Code" size="lg" loading={busy} disabled={code.length !== 6} onPress={onVerify} />
+                    <Button label="Resend code to tenant" variant="ghost" loading={busy} onPress={onResend} />
                     <Button label="Tenant did not attend" variant="ghost" onPress={() => setNoShowMode(true)} />
                   </>
                 ) : (

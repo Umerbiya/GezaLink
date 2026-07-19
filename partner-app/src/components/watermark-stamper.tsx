@@ -39,11 +39,31 @@ export type WatermarkStamperRef = {
 
 type Job = { uri: string; width: number; height: number; fallbackBase64: string };
 
+// If the offscreen <Image> never fires onLoad/onError (seen intermittently on
+// some Android devices/URIs), stamp() must still resolve — otherwise the
+// caller's upload spinner hangs forever.
+const STAMP_TIMEOUT_MS = 6000;
+
 const WatermarkStamper = forwardRef<WatermarkStamperRef>((_, ref) => {
   const viewRef = useRef<View>(null);
   const resolveRef = useRef<((r: StampResult) => void) | null>(null);
   const jobRef = useRef<Job | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [job, setJob] = useState<Job | null>(null);
+
+  // Idempotent — only the first caller (timeout, onLoad, or onError) wins.
+  const finish = (result: StampResult) => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    const resolve = resolveRef.current;
+    if (!resolve) return;
+    resolveRef.current = null;
+    jobRef.current = null;
+    setJob(null);
+    resolve(result);
+  };
 
   useImperativeHandle(ref, () => ({
     stamp(uri, width, height, fallbackBase64) {
@@ -52,15 +72,23 @@ const WatermarkStamper = forwardRef<WatermarkStamperRef>((_, ref) => {
         const j = { uri, width, height, fallbackBase64 };
         jobRef.current = j;
         setJob(j);
+        timeoutRef.current = setTimeout(() => {
+          finish({ uri, base64: fallbackBase64 });
+        }, STAMP_TIMEOUT_MS);
       });
     },
   }));
+
+  const handleError = () => {
+    const currentJob = jobRef.current;
+    if (!currentJob) return;
+    finish({ uri: currentJob.uri, base64: currentJob.fallbackBase64 });
+  };
 
   const handleLoad = async () => {
     if (!viewRef.current || !resolveRef.current || !jobRef.current) return;
 
     const currentJob = jobRef.current;
-    const resolve = resolveRef.current;
 
     // Give the SVG overlay one extra frame to paint before capture.
     await new Promise((r) => setTimeout(r, 100));
@@ -81,20 +109,16 @@ const WatermarkStamper = forwardRef<WatermarkStamperRef>((_, ref) => {
         base64: true, // ← get base64 directly; avoids unreliable fetch(file://)
       });
 
-      resolve({
+      finish({
         uri: result.uri,
         base64: result.base64 ?? currentJob.fallbackBase64,
       });
     } catch {
       // Capture failed — fall back to the pre-watermark processImage base64.
-      resolve({
+      finish({
         uri: currentJob.uri,
         base64: currentJob.fallbackBase64,
       });
-    } finally {
-      resolveRef.current = null;
-      jobRef.current = null;
-      setJob(null);
     }
   };
 
@@ -119,6 +143,7 @@ const WatermarkStamper = forwardRef<WatermarkStamperRef>((_, ref) => {
         style={{ width: displayW, height: displayH }}
         contentFit="cover"
         onLoad={handleLoad}
+        onError={handleError}
       />
       <Svg
         style={StyleSheet.absoluteFill}

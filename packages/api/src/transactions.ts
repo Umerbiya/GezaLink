@@ -57,7 +57,9 @@ export async function closeListingDeal(input: {
   buyerPhone?: string;
   sellerName?: string;
   sellerPhone?: string;
-  paymentChannel?: 'bank_transfer' | 'telebirr' | 'chapa' | 'cash';
+  paymentChannel?: 'bank_transfer' | 'telebirr' | 'chapa' | 'cash' | 'wallet';
+  /** The specific company bank/wallet account confirmed with the buyer/seller. */
+  paymentAccountId?: string;
   paymentReference?: string;
   remarks?: string;
   /** Supporting-document storage keys (signed agreement / receipt). */
@@ -158,6 +160,23 @@ export async function closeListingDeal(input: {
     const contractType: ContractType =
       input.contractType ?? (listing.purpose === 'rent' ? 'rental' : 'sale');
 
+    // ── Validate the selected company payment account (if any) ──────────────
+    // Only bank_transfer/wallet map to a kind; skip the check for cash and for
+    // legacy telebirr/chapa values (pre-dating this feature).
+    if (input.paymentAccountId) {
+      const expectedKind = input.paymentChannel === 'bank_transfer' ? 'bank' : input.paymentChannel === 'wallet' ? 'wallet' : null;
+      const account = await prisma.companyPaymentAccount.findUnique({
+        where: { id: input.paymentAccountId },
+        select: { is_active: true, city_id: true, kind: true },
+      });
+      if (!account || !account.is_active || account.city_id !== cityId) {
+        return err('VALIDATION_ERROR', 'Selected payment account is not valid for this listing.');
+      }
+      if (expectedKind && account.kind !== expectedKind) {
+        return err('VALIDATION_ERROR', 'Selected payment account does not match the payment method.');
+      }
+    }
+
     const { data: rule, error: ruleError } = await getEffectiveCommissionRule(
       cityId,
       contractType,
@@ -251,6 +270,7 @@ export async function closeListingDeal(input: {
           ...(input.sellerName ? { seller_name: input.sellerName } : {}),
           ...(input.sellerPhone ? { seller_phone: input.sellerPhone } : {}),
           ...(input.paymentChannel ? { payment_channel: input.paymentChannel } : {}),
+          ...(input.paymentAccountId ? { payment_account_id: input.paymentAccountId } : {}),
           ...(input.paymentReference ? { payment_reference: input.paymentReference } : {}),
           ...(input.remarks ? { remarks: input.remarks } : {}),
           ...(input.leadId ? { lead_id: input.leadId } : {}),

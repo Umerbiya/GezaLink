@@ -1,5 +1,5 @@
 import { getMyProfile } from '@Gezalink/api';
-import { getListing, getCompletedShowings, getEffectiveCommissionRule } from '@Gezalink/api';
+import { getListing, getCompletedShowings, getEffectiveCommissionRule, getCompanyPaymentAccounts } from '@Gezalink/api';
 import { notFound, redirect } from 'next/navigation';
 import { DealClosedForm } from '@/components/transactions/DealClosedForm';
 import Link from 'next/link';
@@ -67,6 +67,9 @@ export default async function CloseDealPage({ params, searchParams }: PageProps)
   const hasBroker =
     !NO_BROKER_SOURCES.has(listing.listing_source) && !!listing.local_broker_id;
 
+  const cityId = listing.sub_city?.city_id ?? null;
+  const { data: paymentAccounts } = await getCompanyPaymentAccounts(cityId, { activeOnly: true });
+
   return (
     <div className="max-w-2xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <div className="flex items-center gap-4">
@@ -96,6 +99,7 @@ export default async function CloseDealPage({ params, searchParams }: PageProps)
         commissionRule={commissionRule}
         hasBroker={hasBroker}
         leadId={leadId}
+        paymentAccounts={paymentAccounts ?? []}
       />
     </div>
   );

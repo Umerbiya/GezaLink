@@ -1,12 +1,11 @@
 'use server';
 
 /**
- * Commission & Invoice Lifecycle — Phases 2 & 3: Payment Verification & Payout Execution
+ * Commission & Invoice Lifecycle — Phase 3: Payout Execution
  *
- * Phase 2 — confirmDealPayment   (City Admin confirms total bank receipt)
- * Phase 3 — settlePayout         (City Admin marks individual payees as paid)
- *           rejectPayout         (City Admin disputes a payout)
- *           getPayouts           (read — city-scoped)
+ * settlePayout   (City Finance marks individual payees as paid)
+ * rejectPayout   (City Finance disputes a payout)
+ * getPayouts     (read — city-scoped)
  *
  * Every write is wrapped in a Prisma $transaction.
  * Every financial action writes an AuditLog.
@@ -20,183 +19,6 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
 import { reportError } from './observability';
-
-// ── Phase 2 — Payment Verification ───────────────────────────────────────────
-
-/**
- * City Admin confirms that the full commission has been received via bank
- * transfer, then bulk-approves all pending PayoutRequests for the transaction.
- *
- * Idempotency: if a Payment with the same idempotency_key already exists and is
- * confirmed, the call is rejected as a duplicate.
- *
- * Pre-conditions:
- *  - Actor must be city_admin
- *  - All PayoutRequests must still be 'pending' (no partial approvals)
- *  - No existing confirmed Payment with the same idempotency_key
- *
- * State transitions:
- *   Payment:        (new) → 'confirmed'
- *   PayoutRequest:  'pending' → 'approved'  (all rows for this transaction)
- */
-export async function confirmDealPayment(input: {
-  transactionId: string;
-  bankReferenceId: string;
-  /** Caller-provided idempotency key. Format: "{transactionId}:bank_transfer" */
-  idempotencyKey?: string;
-}) {
-  try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
-
-    // @deprecated — settlement moved to City Finance (finance.ts two-step). City
-    // Admin oversight is read-only via the city-scoped Commissions report.
-    if (actor.role !== 'city_finance') {
-      return err('FORBIDDEN', 'Only City Finance can confirm deal payments');
-    }
-
-    const { transactionId, bankReferenceId } = input;
-
-    if (!bankReferenceId?.trim()) {
-      return err('VALIDATION_ERROR', 'Bank reference ID is required');
-    }
-
-    // Derive idempotency key if caller did not supply one
-    const idempotencyKey =
-      input.idempotencyKey?.trim() ||
-      `${transactionId}:bank_transfer:${bankReferenceId.trim()}`;
-
-    // ── Idempotency: reject confirmed duplicate payments ────────────────────
-    const existingPayment = await prisma.payment.findFirst({
-      where: { idempotency_key: idempotencyKey },
-      select: { id: true, status: true },
-    });
-
-    if (existingPayment?.status === 'confirmed') {
-      // Already processed — return success silently (idempotent)
-      return ok({ alreadyConfirmed: true, paymentId: existingPayment.id });
-    }
-
-    // Enforce City Finance is responsible for this transaction's city
-    const cityAdmin = await prisma.cityFinanceProfile.findUnique({
-      where: { id: actor.id },
-      select: { assigned_city_id: true },
-    });
-    if (!cityAdmin) return err('FORBIDDEN', 'City Finance profile not found');
-
-    // ── Load transaction and its payout requests ─────────────────────────────
-    const transaction = await prisma.listingTransaction.findFirst({
-      where: {
-        id: transactionId,
-        listing: {
-          sub_city: {
-            city_id: cityAdmin.assigned_city_id,
-          },
-        },
-      },
-      include: {
-        payout_requests: {
-          select: { id: true, status: true, payee_id: true, payout_type: true, amount: true },
-        },
-        listing: {
-          select: { sub_city_id: true, sub_city: { include: { city: true } } },
-        },
-      },
-    });
-
-    if (!transaction) return err('NOT_FOUND', 'Transaction not found or you are not authorized to approve deals in this city');
-
-    const payouts = transaction.payout_requests;
-
-    // Pre-condition: check for already-approved payouts (retry protection)
-    const alreadyApproved = payouts.some((p) => p.status === 'approved');
-    const alreadySettled = payouts.some((p) => p.status === 'settled');
-    if (alreadyApproved || alreadySettled) {
-      return { data: null, error: appError('CONFLICT', 'PayoutRequests for this transaction have already been approved or settled. This may be a duplicate submission.') };
-    }
-
-    const pendingPayouts = payouts.filter((p) => p.status === 'pending');
-    if (pendingPayouts.length === 0) {
-      return err('NOT_FOUND', 'No pending payout requests found for this transaction');
-    }
-
-    const totalAmount = transaction.closing_price;
-
-    // ── Atomic transaction ───────────────────────────────────────────────────
-    const paymentId = await prisma.$transaction(async (tx) => {
-      // 1 — Create Payment row
-      const payment = await tx.payment.create({
-        data: {
-          transaction_id: transactionId,
-          channel: 'bank_transfer',
-          status: 'pending',
-          amount: totalAmount,
-          idempotency_key: idempotencyKey,
-          paid_by_id: actor.id,
-        },
-      });
-
-      // 2 — Confirm the payment immediately (bank receipt already in hand)
-      await tx.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: 'confirmed',
-          confirmed_at: new Date(),
-        },
-      });
-
-      // 3 — Approve all pending PayoutRequests atomically
-      //     Re-read status inside tx to catch concurrent updates (FOR UPDATE semantics via Prisma tx)
-      for (const payout of pendingPayouts) {
-        const fresh = await tx.payoutRequest.findUnique({
-          where: { id: payout.id },
-          select: { status: true },
-        });
-
-        // Idempotency: skip if somehow already moved forward
-        if (fresh?.status !== 'pending') continue;
-
-        await tx.payoutRequest.update({
-          where: { id: payout.id },
-          data: {
-            status: 'approved',
-            resolved_by_id: actor.id,
-            resolved_at: new Date(),
-          },
-        });
-      }
-
-      // 4 — AuditLog
-      await tx.auditLog.create({
-        data: {
-          action: 'payout_edit',
-          entity_type: 'listing_transaction',
-          entity_id: transactionId,
-          actor_id: actor.id,
-          new_value: {
-            phase: 'payment_confirmed',
-            bank_reference_id: bankReferenceId,
-            idempotency_key: idempotencyKey,
-            payout_ids: pendingPayouts.map((p) => p.id),
-            new_status: 'approved',
-          } as Prisma.InputJsonValue,
-          note: `City Admin confirmed bank receipt. Ref: ${bankReferenceId}`,
-        },
-      });
-
-      return payment.id;
-    });
-
-    revalidatePath('/dashboard/payouts');
-    revalidatePath(`/dashboard/transactions/${transactionId}`);
-    return ok({ paymentId, confirmed: true });
-  } catch (e: any) {
-    console.error('[confirmDealPayment]', e);
-    // §6.3 — a failed deal-payment confirmation is a money-path incident.
-    reportError(e, { area: 'payouts', action: 'confirmDealPayment', transaction_id: input.transactionId });
-    return err('INTERNAL', 'An unexpected error occurred during payment confirmation');
-  }
-}
 
 // ── Phase 3 — Payout Execution ────────────────────────────────────────────────
 
@@ -564,8 +386,8 @@ export async function getPayouts(filters?: {
  * Each payout is processed inside the same atomic transaction.
  * Idempotent: already-approved rows are skipped silently.
  *
- * @deprecated Prefer confirmDealPayment for the standard Phase 2 flow.
- *             This function exists for administrative overrides only.
+ * Administrative override — bulk-approves outside the standard verifyDeal
+ * (finance.ts) flow.
  */
 export async function approvePayout(payoutIds: string | string[]) {
   try {
