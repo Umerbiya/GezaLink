@@ -14,6 +14,7 @@ import { PasswordField } from '@/components/auth/password-field';
 import { Button } from '@/components/ui/button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { useAuth } from '@/providers/auth-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 const MIN_LENGTH = 8;
@@ -27,10 +28,11 @@ const MIN_LENGTH = 8;
 export default function ResetPasswordScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const { t } = useTranslation();
   const { updatePassword, setRecoveryPending } = useAuth();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [error, setError] = useState<string | undefined>();
+  const [serverError, setServerError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -39,20 +41,14 @@ export default function ResetPasswordScreen() {
   const canSubmit = password.length >= MIN_LENGTH && confirm === password && !loading;
 
   const handleSubmit = async () => {
-    setError(undefined);
-    if (password.length < MIN_LENGTH) {
-      setError(`Password must be at least ${MIN_LENGTH} characters.`);
-      return;
-    }
-    if (password !== confirm) {
-      setError('Passwords do not match.');
-      return;
-    }
+    setServerError(undefined);
+    if (password.length < MIN_LENGTH) return;
+    if (password !== confirm) return;
     setLoading(true);
     const result = await updatePassword(password);
     setLoading(false);
     if (result.error) {
-      setError(result.error);
+      setServerError(result.error);
       return;
     }
     setDone(true);
@@ -71,41 +67,41 @@ export default function ResetPasswordScreen() {
             {done ? (
               <View className="gap-4">
                 <ShieldCheck size={40} color={colors.brand.primary} strokeWidth={1.8} />
-                <Heading level="h1">Password updated</Heading>
-                <Body muted>Your password has been changed. You’re all set.</Body>
-                <Button label="Continue" size="lg" onPress={finish} />
+                <Heading level="h1">{t('auth.resetPassword.doneTitle')}</Heading>
+                <Body muted>{t('auth.resetPassword.doneBody')}</Body>
+                <Button label={t('common.continue')} size="lg" onPress={finish} />
               </View>
             ) : (
               <>
                 <View className="gap-2">
-                  <Heading level="h1">Set a new password</Heading>
-                  <Body muted>Choose a strong password you don’t use elsewhere.</Body>
+                  <Heading level="h1">{t('auth.resetPassword.title')}</Heading>
+                  <Body muted>{t('auth.resetPassword.subtitle')}</Body>
                 </View>
 
                 <PasswordField
-                  label="New password"
+                  label={t('auth.resetPassword.newPassword')}
                   value={password}
                   onChangeText={setPassword}
                   autoComplete="new-password"
                   textContentType="newPassword"
-                  error={tooShort ? `At least ${MIN_LENGTH} characters.` : undefined}
+                  error={tooShort ? t('auth.signUp.minChars', { min: MIN_LENGTH }) : undefined}
                 />
 
                 <PasswordField
-                  label="Confirm password"
+                  label={t('auth.resetPassword.confirmPassword')}
                   value={confirm}
                   onChangeText={setConfirm}
                   autoComplete="new-password"
                   textContentType="newPassword"
-                  error={mismatch ? 'Passwords do not match.' : undefined}
+                  error={mismatch ? t('auth.errors.passwordsMismatch') : undefined}
                 />
 
-                {error && !tooShort && !mismatch ? (
-                  <Caption className="text-danger">{error}</Caption>
+                {serverError && !tooShort && !mismatch ? (
+                  <Caption className="text-danger">{serverError}</Caption>
                 ) : null}
 
                 <Button
-                  label={loading ? 'Updating…' : 'Update password'}
+                  label={loading ? t('auth.resetPassword.updating') : t('auth.resetPassword.update')}
                   size="lg"
                   loading={loading}
                   disabled={!canSubmit}

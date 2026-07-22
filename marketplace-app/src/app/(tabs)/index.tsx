@@ -36,6 +36,7 @@ import { hasCoords, listingsInBounds, type MapBounds } from '@/lib/geo';
 import { useAppointments } from '@/providers/appointments-provider';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { Property, PropertyType } from '@/types/property';
 
@@ -57,6 +58,7 @@ function ViewToggle({
   onToggle: () => void;
 }) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const indicatorX = useSharedValue(mode === 'list' ? 0 : 1);
 
   useEffect(() => {
@@ -73,8 +75,8 @@ function ViewToggle({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={mode === 'list' ? 'Switch to map view' : 'Switch to list view'}
-      accessibilityHint="Toggles between list and map display"
+      accessibilityLabel={mode === 'list' ? t('discovery.switchToMap') : t('discovery.switchToList')}
+      accessibilityHint={t('discovery.mapToggleHint')}
       onPress={onToggle}
       className="flex-row items-center rounded-pill bg-card-bg/95 p-1"
       style={{
@@ -127,11 +129,21 @@ export default function DiscoveryScreen() {
   const { query, hydrated, reload } = useListings();
   const { nextAppointment } = useAppointments();
   const colors = useThemeColors();
+  const { t } = useTranslation();
 
   const [mode, setMode] = useState<'list' | 'map'>('list');
   const [types, setTypes] = useState<string[]>([]);
   const [bounds, setBounds] = useState<MapBounds | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  // `now` drives the "starts in N min" countdown on the viewing banner. Reading
+  // Date.now() directly during render is an impure call (react-hooks/purity), so
+  // it's sampled in an effect and refreshed every minute instead.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   // ── Shared state for both views ────────────────────────────────
 
@@ -258,8 +270,8 @@ export default function DiscoveryScreen() {
           handleIndicatorStyle={{ backgroundColor: colors.ink.muted }}
         >
           <View className="border-b border-card-border px-5 pb-3">
-            <Heading level="h3">{visible.length} homes in this area</Heading>
-            <Caption className="mt-0.5">Pan the map to explore other neighborhoods</Caption>
+            <Heading level="h3">{t('discovery.homesInArea', { count: visible.length })}</Heading>
+            <Caption className="mt-0.5">{t('discovery.panMapHint')}</Caption>
           </View>
           <View className="py-2">
             <FilterChips options={propertyTypes} value={types} onChange={setTypes} />
@@ -285,8 +297,8 @@ export default function DiscoveryScreen() {
                 </View>
               ) : (
                 <View className="items-center gap-1 rounded-card border border-card-border bg-card-bg py-12">
-                  <Body className="font-semibold">No homes match here</Body>
-                  <Caption>Try zooming out or clearing a filter.</Caption>
+                  <Body className="font-semibold">{t('discovery.noHomesHere')}</Body>
+                  <Caption>{t('discovery.tryZoomOut')}</Caption>
                 </View>
               )
             }
@@ -309,14 +321,14 @@ export default function DiscoveryScreen() {
           <View className="flex-row items-center justify-between">
             <View>
               <Caption className="text-brand-primary font-bold uppercase tracking-widest text-[10px]">
-                Discover
+                {t('discovery.eyebrow')}
               </Caption>
-              <Heading level="h2">Explore Listings</Heading>
+              <Heading level="h2">{t('discovery.title')}</Heading>
             </View>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Search listings"
+              accessibilityLabel={t('discovery.searchA11y')}
               onPress={() => router.push('/search')}
               className="h-10 w-10 items-center justify-center rounded-full bg-card-bg border border-card-border"
               style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
@@ -328,7 +340,7 @@ export default function DiscoveryScreen() {
           {/* Location pill */}
           <View className="mt-3 flex-row items-center gap-1.5">
             <MapPin size={14} color={colors.brand.primary} strokeWidth={2} />
-            <Caption className="font-semibold text-ink">Addis Ababa</Caption>
+            <Caption className="font-semibold text-ink">{t('discovery.location')}</Caption>
           </View>
         </View>
 
@@ -338,7 +350,7 @@ export default function DiscoveryScreen() {
         </View>
 
         {/* Today's Viewing banner */}
-        {nextAppointment && nextAppointment.scheduledAt - Date.now() < 24 * 60 * 60 * 1000 ? (
+        {nextAppointment && nextAppointment.scheduledAt - now < 24 * 60 * 60 * 1000 ? (
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push({ pathname: '/listing/[id]', params: { id: nextAppointment.listingId } })}
@@ -351,13 +363,15 @@ export default function DiscoveryScreen() {
             <View className="flex-1">
               <Caption className="font-bold uppercase tracking-wider text-[10px] text-brand-primary">
                 {new Date(nextAppointment.scheduledAt).toDateString() === new Date().toDateString()
-                  ? `Today's Viewing · Starts in ${Math.max(1, Math.round((nextAppointment.scheduledAt - Date.now()) / 60000))} min`
-                  : `Upcoming Viewing · Tomorrow`}
+                  ? t('discovery.todaysViewing', {
+                      minutes: Math.max(1, Math.round((nextAppointment.scheduledAt - now) / 60000)),
+                    })
+                  : t('discovery.upcomingViewingTomorrow')}
               </Caption>
               <Body className="font-semibold text-[14px] mt-0.5">{nextAppointment.listingTitle}</Body>
             </View>
             <View className="rounded-field bg-brand-primary px-3 py-1.5">
-              <Caption className="font-bold text-white text-[11px]">Open</Caption>
+              <Caption className="font-bold text-white text-[11px]">{t('discovery.open')}</Caption>
             </View>
           </Pressable>
         ) : null}
@@ -365,7 +379,9 @@ export default function DiscoveryScreen() {
         {/* Results count */}
         <View className="flex-row items-center justify-between px-5 pb-2">
           <Caption className="text-ink-secondary">
-            {filtered.length} {filtered.length === 1 ? 'listing' : 'listings'} available
+            {t(filtered.length === 1 ? 'discovery.listingsCountOne' : 'discovery.listingsCountOther', {
+              count: filtered.length,
+            })}
           </Caption>
         </View>
 
@@ -397,8 +413,8 @@ export default function DiscoveryScreen() {
               </View>
             ) : (
               <View className="items-center gap-2 rounded-card border border-card-border bg-card-bg py-16">
-                <Body className="font-semibold">No listings found</Body>
-                <Caption>Try clearing your filters to see all available properties.</Caption>
+                <Body className="font-semibold">{t('discovery.noListingsFound')}</Body>
+                <Caption>{t('discovery.clearFiltersHint')}</Caption>
               </View>
             )
           }
@@ -437,7 +453,7 @@ export default function DiscoveryScreen() {
             }}
           >
             <MapPin size={15} color={colors.brand.primary} strokeWidth={2} />
-            <Caption className="font-semibold text-ink">Addis Ababa</Caption>
+            <Caption className="font-semibold text-ink">{t('discovery.location')}</Caption>
           </View>
         </Animated.View>
       )}

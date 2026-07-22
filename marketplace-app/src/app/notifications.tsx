@@ -10,11 +10,13 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/date';
 import { useNotifications } from '@/providers/notifications-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 export default function NotificationsScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const { t } = useTranslation();
   const {
     notifications,
     unreadCount,
@@ -45,15 +47,15 @@ export default function NotificationsScreen() {
       <View className="flex-row items-center justify-between px-4 pb-1 pt-2">
         <View className="flex-row items-center gap-2">
           <IconButton
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('common.goBack')}
             onPress={() => router.back()}
             icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
           />
-          <Heading level="h3">Notifications</Heading>
+          <Heading level="h3">{t('notifications.title')}</Heading>
         </View>
         {unreadCount > 0 ? (
           <Pressable onPress={markAllRead} hitSlop={8} className="pr-2">
-            <Caption className="font-semibold text-brand-primary">Mark all read</Caption>
+            <Caption className="font-semibold text-brand-primary">{t('notifications.markAllRead')}</Caption>
           </Pressable>
         ) : null}
       </View>
@@ -63,10 +65,10 @@ export default function NotificationsScreen() {
             <View className="flex-row items-center gap-3 rounded-card border border-card-border bg-card-bg p-4">
               <BellRing size={20} color={colors.brand.primary} strokeWidth={2} />
               <View className="flex-1">
-                <Body className="text-[14px] font-semibold">Enable push notifications</Body>
-                <Caption className="mt-0.5">Be notified even when the app is closed.</Caption>
+                <Body className="text-[14px] font-semibold">{t('notifications.enablePush')}</Body>
+                <Caption className="mt-0.5">{t('notifications.enablePushHint')}</Caption>
               </View>
-              <Button label="Enable" size="md" onPress={() => void enablePush()} />
+              <Button label={t('notifications.enable')} size="md" onPress={() => void enablePush()} />
             </View>
           ) : null}
 
@@ -75,8 +77,8 @@ export default function NotificationsScreen() {
               <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
                 <Bell size={26} color={colors.brand.primary} strokeWidth={2} />
               </View>
-              <Body className="font-semibold">You&apos;re all caught up</Body>
-              <Caption className="text-center">New alerts will appear here.</Caption>
+              <Body className="font-semibold">{t('notifications.caughtUp')}</Body>
+              <Caption className="text-center">{t('notifications.caughtUpHint')}</Caption>
             </View>
           ) : (
             notifications.map((n) => (

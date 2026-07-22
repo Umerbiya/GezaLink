@@ -1,4 +1,6 @@
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import {
   Bell,
   Bookmark,
@@ -26,6 +28,8 @@ import { useTranslation } from '@/providers/locale-provider';
 import { useNotifications } from '@/providers/notifications-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useTheme } from '@/providers/theme-provider';
+import { resolveMediaUrl } from '@/services/supabase/listings-repo';
+import { getMyAvatarUrl } from '@/services/supabase/media-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import { useTabBarHeight } from '@/components/navigation/use-tab-bar-height';
@@ -83,9 +87,18 @@ export default function AccountScreen() {
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
   const tabBarHeight = useTabBarHeight();
+  const [avatarKey, setAvatarKey] = useState<string | null>(null);
 
-  const notImplemented = (feature: string) =>
-    Alert.alert(feature, 'This arrives in an upcoming phase.');
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    getMyAvatarUrl().then((key) => {
+      if (active) setAvatarKey(key);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const confirmSignOut = () => {
     Alert.alert('Sign out', 'Are you sure you want to sign out?', [
@@ -130,7 +143,7 @@ export default function AccountScreen() {
       label: 'Terms & Conditions',
       onPress: () => router.push({ pathname: '/legal', params: { tab: 'terms' } }),
     },
-    { icon: Info, label: 'About Gezalink', onPress: () => notImplemented('About Gezalink') },
+    { icon: Info, label: 'About Gezalink', onPress: () => router.push('/about') },
     { icon: LogOut, label: 'Sign out', danger: true, onPress: confirmSignOut },
   ];
 
@@ -150,10 +163,18 @@ export default function AccountScreen() {
           className="flex-row items-center gap-3 rounded-card bg-brand-primary p-5"
           style={({ pressed }) => (pressed ? { opacity: 0.9 } : undefined)}
         >
-          <View className="h-14 w-14 items-center justify-center rounded-full bg-white/20">
-            <Body className="text-[22px] font-bold text-white">
-              {firstName.charAt(0).toUpperCase()}
-            </Body>
+          <View className="h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white/20">
+            {avatarKey ? (
+              <Image
+                source={{ uri: resolveMediaUrl(avatarKey) }}
+                style={{ width: 56, height: 56 }}
+                contentFit="cover"
+              />
+            ) : (
+              <Body className="text-[22px] font-bold text-white">
+                {firstName.charAt(0).toUpperCase()}
+              </Body>
+            )}
           </View>
           <View className="flex-1">
             <Heading level="h3" className="text-white">

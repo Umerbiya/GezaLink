@@ -1,3 +1,4 @@
+import type { MessageKey } from '@/i18n/messages';
 import type { MyListing } from '@/types/listing-management';
 
 /**
@@ -19,8 +20,10 @@ export interface RenewalState {
   level: RenewalLevel;
   /** True when the owner should be offered a "Renew" action. */
   needsRenewal: boolean;
-  title: string;
-  message: string;
+  /** Message keys, resolved via `t()` at the render site — this is plain data, not a component. */
+  titleKey: MessageKey | null;
+  messageKey: MessageKey | null;
+  messageParams?: Record<string, string | number>;
 }
 
 /** Days elapsed since the renewal clock (last_renewed_at, falling back to activation/creation). */
@@ -37,7 +40,7 @@ function daysSinceClock(listing: MyListing): number {
  */
 export function getRenewalState(listing: MyListing): RenewalState {
   if (listing.status !== 'active') {
-    return { level: 'ok', needsRenewal: false, title: '', message: '' };
+    return { level: 'ok', needsRenewal: false, titleKey: null, messageKey: null };
   }
 
   const days = daysSinceClock(listing);
@@ -48,11 +51,14 @@ export function getRenewalState(listing: MyListing): RenewalState {
     return {
       level: 'danger',
       needsRenewal: true,
-      title: 'Renewal overdue',
-      message:
+      titleKey: 'renewal.overdueTitle',
+      messageKey:
         daysLeft > 0
-          ? `This listing has dropped in search. Renew now — it will be removed in ${daysLeft} day${daysLeft === 1 ? '' : 's'}.`
-          : 'This listing is past its renewal window and may be removed at any time. Renew now.',
+          ? daysLeft === 1
+            ? 'renewal.overdueMessageOne'
+            : 'renewal.overdueMessageOther'
+          : 'renewal.overdueExpiredMessage',
+      messageParams: { days: daysLeft },
     };
   }
 
@@ -61,10 +67,11 @@ export function getRenewalState(listing: MyListing): RenewalState {
     return {
       level: 'warn',
       needsRenewal: true,
-      title: 'Renewal due soon',
-      message: `Renew within ${daysLeft} day${daysLeft === 1 ? '' : 's'} to keep this listing in top placement.`,
+      titleKey: 'renewal.dueSoonTitle',
+      messageKey: daysLeft === 1 ? 'renewal.dueSoonMessageOne' : 'renewal.dueSoonMessageOther',
+      messageParams: { days: daysLeft },
     };
   }
 
-  return { level: 'ok', needsRenewal: false, title: '', message: '' };
+  return { level: 'ok', needsRenewal: false, titleKey: null, messageKey: null };
 }

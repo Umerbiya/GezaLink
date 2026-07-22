@@ -42,7 +42,8 @@
     "./cron/notify-saved-searches": "./src/cron/notify-saved-searches.ts",
     "./cron/media-reconcile": "./src/cron/media-reconcile.ts",
     "./cron/mirror-to-r2": "./src/cron/mirror-to-r2.ts",
-    "./cron/contact-attempt-expiry": "./src/cron/contact-attempt-expiry.ts"
+    "./cron/contact-attempt-expiry": "./src/cron/contact-attempt-expiry.ts",
+    "./cron/showing-reminder": "./src/cron/showing-reminder.ts"
   },
   "scripts": {
     "test": "vitest run",

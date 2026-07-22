@@ -25,7 +25,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.explore'),
           tabBarIcon: ({ color, size }) => <House color={color} size={size} strokeWidth={2} />,
-          tabBarAccessibilityLabel: 'Explore properties',
+          tabBarAccessibilityLabel: t('tabs.exploreA11y'),
         }}
       />
       <Tabs.Screen
@@ -33,7 +33,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.search'),
           tabBarIcon: ({ color, size }) => <Search color={color} size={size} strokeWidth={2} />,
-          tabBarAccessibilityLabel: 'Search listings',
+          tabBarAccessibilityLabel: t('tabs.searchA11y'),
         }}
       />
       <Tabs.Screen
@@ -41,7 +41,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.saved'),
           tabBarIcon: ({ color, size }) => <Heart color={color} size={size} strokeWidth={2} />,
-          tabBarAccessibilityLabel: 'Saved listings',
+          tabBarAccessibilityLabel: t('tabs.savedA11y'),
         }}
       />
       <Tabs.Screen
@@ -49,7 +49,7 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.account'),
           tabBarIcon: ({ color, size }) => <User color={color} size={size} strokeWidth={2} />,
-          tabBarAccessibilityLabel: 'Account settings',
+          tabBarAccessibilityLabel: t('tabs.accountA11y'),
         }}
       />
     </Tabs>

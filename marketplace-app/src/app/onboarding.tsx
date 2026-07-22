@@ -14,41 +14,40 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { HouseScene, KeysScene, RoomScene } from '@/components/onboarding/scenes';
 import { Button } from '@/components/ui/button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import type { MessageKey } from '@/i18n/messages';
 import { useOnboarding } from '@/providers/onboarding-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 interface Slide {
   key: string;
   Scene: () => React.ReactElement;
-  eyebrow: string;
-  title: string;
-  subtitle: string;
+  eyebrowKey: MessageKey;
+  titleKey: MessageKey;
+  subtitleKey: MessageKey;
 }
 
 const SLIDES: Slide[] = [
   {
     key: 'home',
     Scene: HouseScene,
-    eyebrow: 'WELCOME TO GEZALINK',
-    title: 'Find Your Dream Home',
-    subtitle:
-      'Browse verified rentals and homes for sale across Ethiopia — filtered to the city, sub-city, and budget that fit you.',
+    eyebrowKey: 'onboarding.slide1.eyebrow',
+    titleKey: 'onboarding.slide1.title',
+    subtitleKey: 'onboarding.slide1.subtitle',
   },
   {
     key: 'tour',
     Scene: RoomScene,
-    eyebrow: 'SEE BEFORE YOU GO',
-    title: 'Immersive Virtual Tours',
-    subtitle:
-      'Step inside every listing with rich galleries and immersive tours, so you can shortlist with confidence — no wasted trips.',
+    eyebrowKey: 'onboarding.slide2.eyebrow',
+    titleKey: 'onboarding.slide2.title',
+    subtitleKey: 'onboarding.slide2.subtitle',
   },
   {
     key: 'keys',
     Scene: KeysScene,
-    eyebrow: 'SAFE & SECURE',
-    title: 'Secure Your Keys',
-    subtitle:
-      'Connect with trusted agents through Gezalink’s protected lead flow and move in with total peace of mind.',
+    eyebrowKey: 'onboarding.slide3.eyebrow',
+    titleKey: 'onboarding.slide3.title',
+    subtitleKey: 'onboarding.slide3.subtitle',
   },
 ];
 
@@ -62,6 +61,7 @@ const SLIDES: Slide[] = [
  */
 export default function OnboardingScreen() {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const { complete } = useOnboarding();
   const { width } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
@@ -104,7 +104,7 @@ export default function OnboardingScreen() {
             hitSlop={12}
             style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
           >
-            <Body className="font-semibold text-ink-secondary">Skip</Body>
+            <Body className="font-semibold text-ink-secondary">{t('common.skip')}</Body>
           </Pressable>
         )}
       </View>
@@ -117,20 +117,20 @@ export default function OnboardingScreen() {
         onMomentumScrollEnd={onScrollEnd}
         className="flex-1"
       >
-        {SLIDES.map(({ key, Scene, eyebrow, title, subtitle }) => (
+        {SLIDES.map(({ key, Scene, eyebrowKey, titleKey, subtitleKey }) => (
           <View key={key} style={{ width }} className="flex-1 items-center px-8">
             <View className="flex-1 justify-center">
               <Scene />
             </View>
             <View className="pb-4">
               <Caption className="mb-2 text-center font-bold tracking-[2px] text-brand-primary">
-                {eyebrow}
+                {t(eyebrowKey)}
               </Caption>
               <Heading level="h1" className="text-center">
-                {title}
+                {t(titleKey)}
               </Heading>
               <Body muted className="mt-3 text-center">
-                {subtitle}
+                {t(subtitleKey)}
               </Body>
             </View>
           </View>
@@ -149,7 +149,7 @@ export default function OnboardingScreen() {
 
       <View className="px-8 pb-2">
         <Button
-          label={isLast ? 'Get Started' : 'Next'}
+          label={isLast ? t('onboarding.getStarted') : t('common.next')}
           size="lg"
           fullWidth
           onPress={goNext}

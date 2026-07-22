@@ -67,7 +67,7 @@ const FALLBACK_IMAGE =
 const MEDIA_CDN_BASE = process.env.EXPO_PUBLIC_MEDIA_CDN_BASE;
 const MEDIA_BUCKET = 'media';
 
-function resolveMediaUrl(url: string): string {
+export function resolveMediaUrl(url: string): string {
   if (/^https?:\/\//i.test(url)) return url;
   const key = url.replace(/^\/+/, '');
   if (MEDIA_CDN_BASE) return `${MEDIA_CDN_BASE.replace(/\/+$/, '')}/${key}`;

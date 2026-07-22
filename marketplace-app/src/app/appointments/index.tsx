@@ -9,18 +9,21 @@ import { Button } from '@/components/ui/button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { useAppointments } from '@/providers/appointments-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
+import type { MessageKey } from '@/i18n/messages';
 import type { Appointment, AppointmentStatus } from '@/types/appointment';
 
-const tabs: { key: AppointmentStatus; label: string }[] = [
-  { key: 'upcoming', label: 'Upcoming' },
-  { key: 'completed', label: 'Completed' },
-  { key: 'cancelled', label: 'Cancelled' },
+const tabs: { key: AppointmentStatus; labelKey: MessageKey }[] = [
+  { key: 'upcoming', labelKey: 'appointments.tabUpcoming' },
+  { key: 'completed', labelKey: 'appointments.tabCompleted' },
+  { key: 'cancelled', labelKey: 'appointments.tabCancelled' },
 ];
 
 export default function AppointmentsScreen() {
   const router = useRouter();
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const { getByStatus, hydrated, error, reload } = useAppointments();
   const [activeTab, setActiveTab] = useState<AppointmentStatus>('upcoming');
   const [refreshing, setRefreshing] = useState(false);
@@ -51,13 +54,13 @@ export default function AppointmentsScreen() {
       <View className="flex-row items-center gap-3 px-5 pb-3 pt-2">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common.goBack')}
           onPress={() => router.back()}
           className="h-10 w-10 items-center justify-center rounded-full bg-card-bg border border-card-border"
         >
           <ChevronLeft size={20} color={colors.ink.DEFAULT} strokeWidth={2} />
         </Pressable>
-        <Heading level="h2">My Appointments</Heading>
+        <Heading level="h2">{t('appointments.title')}</Heading>
       </View>
 
       {/* Tab bar */}
@@ -81,7 +84,7 @@ export default function AppointmentsScreen() {
                   active ? 'text-white' : 'text-ink-muted',
                 )}
               >
-                {tab.label}
+                {t(tab.labelKey)}
               </Body>
             </Pressable>
           );
@@ -110,26 +113,26 @@ export default function AppointmentsScreen() {
             </View>
             <Body className="font-semibold">
               {!hydrated
-                ? 'Loading…'
+                ? t('appointments.loading')
                 : error
-                  ? "Couldn't load your appointments"
+                  ? t('appointments.loadError')
                   : activeTab === 'upcoming'
-                    ? 'No upcoming appointments'
+                    ? t('appointments.emptyUpcoming')
                     : activeTab === 'completed'
-                      ? 'No completed viewings yet'
-                      : 'No cancelled appointments'}
+                      ? t('appointments.emptyCompleted')
+                      : t('appointments.emptyCancelled')}
             </Body>
             <Caption className="px-8 text-center">
               {error && hydrated
-                ? 'Check your connection and try again.'
+                ? t('appointments.loadErrorHint')
                 : activeTab === 'upcoming'
-                  ? 'When you schedule a property viewing, it will appear here.'
+                  ? t('appointments.emptyUpcomingHint')
                   : activeTab === 'completed'
-                    ? 'Once a viewing is complete, it shows up here.'
-                    : 'Cancelled appointments are listed here for your records.'}
+                    ? t('appointments.emptyCompletedHint')
+                    : t('appointments.emptyCancelledHint')}
             </Caption>
             {error && hydrated ? (
-              <Button label="Retry" variant="secondary" onPress={() => void reload()} />
+              <Button label={t('common.retry')} variant="secondary" onPress={() => void reload()} />
             ) : null}
           </View>
         }

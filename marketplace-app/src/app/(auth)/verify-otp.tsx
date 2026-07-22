@@ -10,6 +10,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatEthiopianPhone } from '@/lib/phone';
 import { useAuth } from '@/providers/auth-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 const CODE_LENGTH = 6;
@@ -20,6 +21,7 @@ type Mode = 'signup' | 'recovery';
 export default function VerifyOtpScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ mode?: string; contact: string; name?: string }>();
   const mode: Mode = params.mode === 'recovery' ? 'recovery' : 'signup';
   const contact = typeof params.contact === 'string' ? params.contact : '';
@@ -27,7 +29,8 @@ export default function VerifyOtpScreen() {
 
   const { verifyPhoneOtp, sendPhoneOtp, updateProfile, setRecoveryPending } = useAuth();
   const [code, setCode] = useState('');
-  const [error, setError] = useState<string | undefined>();
+  const [codeIncomplete, setCodeIncomplete] = useState(false);
+  const [serverError, setServerError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [countdown, setCountdown] = useState(RESEND_SECONDS);
 
@@ -40,9 +43,10 @@ export default function VerifyOtpScreen() {
 
   const submit = useCallback(
     async (value: string) => {
-      setError(undefined);
+      setCodeIncomplete(false);
+      setServerError(undefined);
       if (value.length < CODE_LENGTH) {
-        setError('Enter the 6-digit code we sent you.');
+        setCodeIncomplete(true);
         return;
       }
       setLoading(true);
@@ -54,7 +58,7 @@ export default function VerifyOtpScreen() {
       if (result.error) {
         if (mode === 'recovery') setRecoveryPending(false);
         setLoading(false);
-        setError(result.error);
+        setServerError(result.error);
         setCode('');
         return;
       }
@@ -78,10 +82,10 @@ export default function VerifyOtpScreen() {
 
   const handleResend = async () => {
     if (countdown > 0) return;
-    setError(undefined);
+    setServerError(undefined);
     const result = await sendPhoneOtp(contact, false);
     if (result.error) {
-      setError(result.error);
+      setServerError(result.error);
       return;
     }
     setCountdown(RESEND_SECONDS);
@@ -92,7 +96,7 @@ export default function VerifyOtpScreen() {
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View className="flex-row items-center px-4 pt-2">
           <IconButton
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('common.goBack')}
             onPress={() => router.back()}
             icon={<ArrowLeft size={22} color={colors.ink.secondary} strokeWidth={2} />}
           />
@@ -100,9 +104,11 @@ export default function VerifyOtpScreen() {
 
         <View className="flex-1 gap-6 px-6 pt-6">
           <View className="gap-2">
-            <Heading level="h1">{mode === 'recovery' ? 'Verify it’s you' : 'Confirm your number'}</Heading>
+            <Heading level="h1">
+              {mode === 'recovery' ? t('auth.otp.titleRecovery') : t('auth.otp.titleSignup')}
+            </Heading>
             <Body muted>
-              We sent a {CODE_LENGTH}-digit code to{'\n'}
+              {t('auth.otp.sentCode', { count: CODE_LENGTH })}{'\n'}
               <Body className="font-semibold">{formatEthiopianPhone(contact)}</Body>
             </Body>
           </View>
@@ -114,14 +120,24 @@ export default function VerifyOtpScreen() {
               if (next.length < CODE_LENGTH) submittedFor.current = null;
             }}
             length={CODE_LENGTH}
-            error={!!error}
+            error={codeIncomplete || !!serverError}
             onComplete={handleComplete}
           />
 
-          {error ? <Caption className="text-danger">{error}</Caption> : null}
+          {codeIncomplete ? (
+            <Caption className="text-danger">{t('auth.errors.codeRequired')}</Caption>
+          ) : serverError ? (
+            <Caption className="text-danger">{serverError}</Caption>
+          ) : null}
 
           <Button
-            label={loading ? 'Verifying…' : mode === 'recovery' ? 'Verify & continue' : 'Confirm & create account'}
+            label={
+              loading
+                ? t('auth.otp.verifying')
+                : mode === 'recovery'
+                  ? t('auth.otp.verifyContinue')
+                  : t('auth.otp.confirmCreate')
+            }
             size="lg"
             loading={loading}
             disabled={code.length < CODE_LENGTH || loading}
@@ -135,7 +151,7 @@ export default function VerifyOtpScreen() {
             className="items-center py-2"
           >
             <Caption className={countdown > 0 ? 'text-ink-muted' : 'text-brand-primary'}>
-              {countdown > 0 ? `Resend code in ${countdown}s` : 'Resend code'}
+              {countdown > 0 ? t('auth.otp.resendIn', { count: countdown }) : t('auth.otp.resend')}
             </Caption>
           </Pressable>
         </View>

@@ -23,8 +23,6 @@ import {
   PhoneCall,
   Scale,
   ScanLine,
-  Zap,
-  Tag,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -61,7 +59,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
       items: [
         { name: 'Geography', href: '/dashboard/geography', icon: Map, allowedRoles: ['super_admin'] },
         { name: 'Administrators', href: '/dashboard/users/administrative', icon: Shield, allowedRoles: ['super_admin', 'city_admin'] },
-        { name: 'Tenants & Owners', href: '/dashboard/users/tenants', icon: Users, allowedRoles: ['super_admin', 'city_admin'] },
+        { name: 'Tenants', href: '/dashboard/users/tenants', icon: Users, allowedRoles: ['super_admin', 'city_admin'] },
       ],
     },
     {
@@ -72,7 +70,6 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Call Center', href: '/dashboard/call-center', icon: PhoneCall, allowedRoles: ['super_admin', 'call_center_agent'] },
         { name: 'Brokers', href: '/dashboard/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Listings', href: '/dashboard/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
-        { name: 'Boost Requests', href: '/dashboard/listings/boost-requests', icon: Zap, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Leads', href: '/dashboard/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'] },
         { name: 'Showings', href: '/dashboard/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin', 'call_center_agent'] },
         // Field scheduling calendar — SubCity Admins manage their own; City Admins
@@ -83,6 +80,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         // §5.5, §5.6, §5.7: Verifications / Adjustments / Reconciliation are
         // City-Finance-only actions.
         { name: 'Commissions', href: '/dashboard/finance/commissions', icon: Banknote, allowedRoles: ['super_admin', 'city_finance', 'city_admin'] },
+        { name: 'Pending Deals', href: '/dashboard/pending-deals', icon: Banknote, allowedRoles: ['super_admin', 'city_finance'] },
         { name: 'Verifications', href: '/dashboard/finance/verifications', icon: ShieldCheck, allowedRoles: ['super_admin', 'city_finance'] },
         { name: 'Adjustments', href: '/dashboard/finance/adjustments', icon: Scale, allowedRoles: ['super_admin', 'city_finance'] },
         { name: 'Reconciliation', href: '/dashboard/finance/reconciliation', icon: ScanLine, allowedRoles: ['super_admin', 'city_finance'] },
@@ -103,20 +101,10 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText, allowedRoles: ['super_admin', 'city_admin'] },
         { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, allowedRoles: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'] },
         { name: 'System Config', href: '/dashboard/system-config', icon: Settings, allowedRoles: ['super_admin'] },
-        { name: 'Boost Pricing', href: '/dashboard/system-config/boost-packages', icon: Tag, allowedRoles: ['super_admin'] },
         { name: 'Settings', href: '/dashboard/settings', icon: Settings, allowedRoles: ['super_admin', 'subcity_admin'] },
       ],
     },
   ];
-
-  // Nested routes (e.g. /dashboard/listings/boost-requests under /dashboard/listings)
-  // would otherwise match both a parent and a child item's prefix check and highlight
-  // both at once — pick only the most specific (longest href) match across every
-  // visible item so exactly one nav entry is ever active.
-  const activeHref = navSections
-    .flatMap((section) => section.items.filter((item) => item.allowedRoles.includes(role)))
-    .filter((item) => (item.href === '/dashboard' ? pathname === '/dashboard' : pathname === item.href || pathname.startsWith(`${item.href}/`)))
-    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
     <aside className={cn("w-64 flex-shrink-0 bg-background border-r border-border hidden md:flex flex-col h-full", className)}>
@@ -145,7 +133,9 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
               </p>
               <div className="space-y-0.5">
                 {visibleItems.map((item) => {
-                  const isActive = item.href === activeHref;
+                  const isActive = item.href === '/dashboard'
+                    ? pathname === '/dashboard'
+                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
                   const Icon = item.icon;
                   return (
                     <Link key={item.name} href={item.href}>

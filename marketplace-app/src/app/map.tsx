@@ -10,6 +10,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Caption } from '@/components/ui/typography';
 import { formatPriceCompact } from '@/lib/format';
 import { useListings } from '@/providers/listings-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 interface Pin {
@@ -29,8 +30,9 @@ const MAP_DARK_BG = '#0D0F0E';
 const AREA_RADIUS_M = 400;
 
 // Leaflet map in a WebView — works in Expo Go (react-native-maps needs a dev build).
-function buildHtml(pins: Pin[], dark: boolean): string {
+function buildHtml(pins: Pin[], dark: boolean, approximateAreaLabel: string): string {
   const data = JSON.stringify(pins);
+  const areaLabel = JSON.stringify(approximateAreaLabel);
   const bg = dark ? MAP_DARK_BG : MAP_LIGHT_BG;
   const tiles = dark
     ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
@@ -65,7 +67,7 @@ function buildHtml(pins: Pin[], dark: boolean): string {
           fillColor: '${areaColor}', fillOpacity: 0.15
         }).addTo(map);
       }
-      layer.bindPopup('<b>' + p.title + '</b><br/>' + p.price + (p.showMap ? '' : '<br/><i>Approximate area</i>'));
+      layer.bindPopup('<b>' + p.title + '</b><br/>' + p.price + (p.showMap ? '' : '<br/><i>' + ${areaLabel} + '</i>'));
       layer.on('click', function () {
         if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(p.id);
       });
@@ -86,6 +88,7 @@ export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { listings } = useListings();
+  const { t } = useTranslation();
 
   const pins = useMemo<Pin[]>(
     () =>
@@ -104,7 +107,11 @@ export default function MapScreen() {
     [listings],
   );
 
-  const html = useMemo(() => buildHtml(pins, dark), [pins, dark]);
+  const approximateAreaLabel = t('map.approximateArea');
+  const html = useMemo(
+    () => buildHtml(pins, dark, approximateAreaLabel),
+    [pins, dark, approximateAreaLabel],
+  );
 
   return (
     <View className="flex-1 bg-neutral-bg">
@@ -123,13 +130,13 @@ export default function MapScreen() {
         className="absolute left-0 right-0 top-0 flex-row items-center gap-2 px-4"
       >
         <IconButton
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common.goBack')}
           onPress={() => router.back()}
           className="bg-card-bg/95"
           icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
         />
         <View className="rounded-pill bg-card-bg/95 px-4 py-2">
-          <Caption className="font-semibold text-ink">{pins.length} on map</Caption>
+          <Caption className="font-semibold text-ink">{t('map.onMap', { count: pins.length })}</Caption>
         </View>
       </View>
     </View>

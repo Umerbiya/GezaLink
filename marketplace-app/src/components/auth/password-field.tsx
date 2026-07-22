@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable } from 'react-native';
 
 import { InputField, type InputFieldProps } from '@/components/ui/input-field';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 type PasswordFieldProps = Omit<
@@ -14,14 +15,15 @@ type PasswordFieldProps = Omit<
  * Password input with a lock prefix and a reveal toggle. Wraps {@link InputField}
  * so every password entry (sign in / sign up / reset) looks and behaves the same.
  */
-export function PasswordField({ label = 'Password', autoComplete, ...rest }: PasswordFieldProps) {
+export function PasswordField({ label, autoComplete, ...rest }: PasswordFieldProps) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const [reveal, setReveal] = useState(false);
 
   const toggle = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={reveal ? 'Hide password' : 'Show password'}
+      accessibilityLabel={reveal ? t('common.hidePassword') : t('common.showPassword')}
       onPress={() => setReveal((r) => !r)}
       hitSlop={8}
     >
@@ -35,7 +37,7 @@ export function PasswordField({ label = 'Password', autoComplete, ...rest }: Pas
 
   return (
     <InputField
-      label={label}
+      label={label ?? t('common.password')}
       secureTextEntry={!reveal}
       autoCapitalize="none"
       autoComplete={autoComplete ?? 'password'}

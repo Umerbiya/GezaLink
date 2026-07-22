@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Body, Caption } from '@/components/ui/typography';
 import { appointmentStages } from '@/lib/appointment-status';
 import { formatAppointmentDate, formatAppointmentTime } from '@/lib/date';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { Appointment } from '@/types/appointment';
 
@@ -15,6 +16,7 @@ interface AppointmentCardProps {
 
 export function AppointmentCard({ appointment, onPress }: AppointmentCardProps) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const config = appointmentStages[appointment.rawStatus];
   const StatusIcon = config.icon;
   const iconColor =
@@ -38,10 +40,10 @@ export function AppointmentCard({ appointment, onPress }: AppointmentCardProps) 
             <StatusIcon size={16} color={colors.brand.primary} strokeWidth={2} />
           </View>
           <Caption className="font-bold uppercase tracking-wider text-[10px] text-brand-primary">
-            Property Viewing
+            {t('appointments.propertyViewing')}
           </Caption>
         </View>
-        <Badge tone={config.tone} label={config.label} />
+        <Badge tone={config.tone} label={t(config.labelKey)} />
       </View>
 
       {/* Title */}

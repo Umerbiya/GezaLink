@@ -17,23 +17,27 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { isValidEthiopianPhone } from '@/lib/phone';
 import { trackEvent } from '@/lib/telemetry';
 import { useAuth } from '@/providers/auth-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 export default function ForgotPasswordScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const { t } = useTranslation();
   const { sendPhoneOtp } = useAuth();
   const [phone, setPhone] = useState('');
-  const [error, setError] = useState<string | undefined>();
+  const [fieldError, setFieldError] = useState(false);
+  const [serverError, setServerError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
 
   const phoneValid = isValidEthiopianPhone(phone);
   const foreignPhone = phone.trim().length > 0 && !phoneValid;
 
   const handleSend = async () => {
-    setError(undefined);
+    setFieldError(false);
+    setServerError(undefined);
     if (!phoneValid) {
-      setError('Enter a valid Ethiopian phone number.');
+      setFieldError(true);
       return;
     }
     trackEvent({ name: 'password_reset_requested' });
@@ -42,7 +46,7 @@ export default function ForgotPasswordScreen() {
     const result = await sendPhoneOtp(phone, false);
     setLoading(false);
     if (result.error) {
-      setError(result.error);
+      setServerError(result.error);
       return;
     }
     router.push({ pathname: '/verify-otp', params: { mode: 'recovery', contact: phone } });
@@ -53,7 +57,7 @@ export default function ForgotPasswordScreen() {
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View className="flex-row items-center px-4 pt-2">
           <IconButton
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('common.goBack')}
             onPress={() => router.back()}
             icon={<ArrowLeft size={22} color={colors.ink.secondary} strokeWidth={2} />}
           />
@@ -62,21 +66,18 @@ export default function ForgotPasswordScreen() {
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <View className="flex-1 gap-5 px-6 pt-6">
             <View className="gap-2">
-              <Heading level="h1">Forgot password</Heading>
-              <Body muted>
-                Enter the phone number linked to your account. We’ll text you a code to verify it,
-                then you can set a new password.
-              </Body>
+              <Heading level="h1">{t('auth.forgotPassword.title')}</Heading>
+              <Body muted>{t('auth.forgotPassword.subtitle')}</Body>
             </View>
 
             <InputField
-              label="Phone number"
+              label={t('common.phoneNumber')}
               value={phone}
               onChangeText={setPhone}
               keyboardType="phone-pad"
               textContentType="telephoneNumber"
               autoComplete="tel"
-              error={error}
+              error={fieldError ? t('auth.errors.invalidPhone') : serverError}
               leftIcon={<Phone size={18} color={colors.ink.muted} strokeWidth={2} />}
             />
 
@@ -84,24 +85,20 @@ export default function ForgotPasswordScreen() {
               <View className="-mt-1 flex-row items-start gap-2 rounded-field bg-brand-light/60 p-3">
                 <Info size={16} color={colors.brand.primary} strokeWidth={2} style={{ marginTop: 1 }} />
                 <Caption className="flex-1 leading-[17px] text-ink-secondary">
-                  Only Ethiopian (+251) numbers can reset by SMS. If you signed up with Google, just
-                  continue with Google from the sign-in screen.
+                  {t('auth.forgotPassword.foreignPhoneHint')}
                 </Caption>
               </View>
             ) : null}
 
             <Button
-              label={loading ? 'Sending code…' : 'Send code'}
+              label={loading ? t('auth.forgotPassword.sendingCode') : t('auth.forgotPassword.sendCode')}
               size="lg"
               loading={loading}
               disabled={!phoneValid || loading}
               onPress={handleSend}
             />
 
-            <Caption className="text-center leading-[17px]">
-              Signed up with Google? You don’t have a password — just continue with Google on the
-              sign-in screen.
-            </Caption>
+            <Caption className="text-center leading-[17px]">{t('auth.forgotPassword.googleHint')}</Caption>
           </View>
         </TouchableWithoutFeedback>
       </KeyboardAvoidingView>

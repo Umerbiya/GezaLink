@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock3,
   KeyRound,
+  Languages,
   LogOut,
   Moon,
   ShieldCheck,
@@ -21,11 +22,13 @@ import { Card } from '@/components/ui/card';
 import { Segmented } from '@/components/ui/segmented';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatDate } from '@/lib/format';
-import { tierLabel } from '@/lib/labels';
 import { formatPhoneLocal as phoneLocal } from '@/lib/phone';
+import { LOCALE_LABEL, type Locale, type TranslationKey } from '@/i18n/translations';
 import { publicUrl } from '@/services/storage';
 import { useAuth } from '@/providers/auth-provider';
+import { useI18n } from '@/providers/i18n-provider';
 import { useTheme, useThemeColors } from '@/providers/theme-provider';
+import type { BrokerTier } from '@/types';
 
 export default function Profile() {
   const insets = useSafeAreaInsets();
@@ -33,9 +36,10 @@ export default function Profile() {
   const colors = useThemeColors();
   const { broker, signOut } = useAuth();
   const { pref, setPref } = useTheme();
+  const { t, locale, setLocale } = useI18n();
 
   const isSubcityAdmin = broker?.role === 'subcity_admin';
-  const roleLabel = isSubcityAdmin ? 'SubCity Admin' : tierLabel(broker?.tier);
+  const roleLabel = isSubcityAdmin ? t('role.subcityAdmin') : t(tierKey(broker?.tier));
 
   const initials = (broker?.full_name ?? 'B')
     .split(' ')
@@ -68,69 +72,86 @@ export default function Profile() {
           <Heading level="h2">{broker?.full_name}</Heading>
           <View className="flex-row items-center gap-2">
             <Badge label={roleLabel} tone="brand" icon={<BadgeCheck size={12} color={colors.brand.dark} strokeWidth={2.5} />} />
-            <Caption>· {broker?.subcity_name} SubCity</Caption>
+            <Caption>· {broker?.subcity_name} {t('common.subcity')}</Caption>
           </View>
         </View>
       </View>
 
       {/* Contact */}
       <Card className="mx-5 mt-6 gap-3">
-        <Row label="Phone" value={phoneLocal(broker?.phone)} />
-        <Row label="Email" value={broker?.email ?? '—'} />
-        <Row label="Member Since" value={broker?.member_since ? formatDate(broker.member_since) : '—'} />
+        <Row label={t('profile.phone')} value={phoneLocal(broker?.phone)} />
+        <Row label={t('profile.email')} value={broker?.email ?? '—'} />
+        <Row label={t('profile.memberSince')} value={broker?.member_since ? formatDate(broker.member_since) : '—'} />
       </Card>
 
       {/* Documents — broker-specific (SubCity Admins have none here) */}
       {isSubcityAdmin ? null : (
         <>
-          <SectionLabel>Documents</SectionLabel>
+          <SectionLabel>{t('profile.documents')}</SectionLabel>
           <Card className="mx-5 gap-3">
-            <DocRow label="National ID" verified={broker?.identity_status === 'verified'} />
-            <DocRow label="Business License" verified={broker?.license_status === 'verified'} pending={broker?.license_status !== 'verified'} />
+            <DocRow label={t('profile.nationalId')} verified={broker?.identity_status === 'verified'} />
+            <DocRow label={t('profile.businessLicense')} verified={broker?.license_status === 'verified'} pending={broker?.license_status !== 'verified'} />
           </Card>
         </>
       )}
 
       {/* Status */}
-      <SectionLabel>{isSubcityAdmin ? 'Status' : 'Broker Status'}</SectionLabel>
+      <SectionLabel>{isSubcityAdmin ? t('profile.status') : t('profile.brokerStatus')}</SectionLabel>
       <Card className="mx-5">
         {broker?.is_blocked ? (
           <View className="flex-row items-center gap-2">
             <ShieldCheck size={18} color={colors.danger} strokeWidth={2} />
-            <Body className="font-semibold text-danger">Restricted by City Admin</Body>
+            <Body className="font-semibold text-danger">{t('profile.restricted')}</Body>
           </View>
         ) : (
           <View className="flex-row items-center gap-2">
             <BadgeCheck size={18} color={colors.success} strokeWidth={2} />
-            <Body className="font-semibold text-success">Active</Body>
+            <Body className="font-semibold text-success">{t('common.active')}</Body>
           </View>
         )}
       </Card>
 
       {/* Account */}
-      <SectionLabel>Account</SectionLabel>
+      <SectionLabel>{t('profile.account')}</SectionLabel>
       <Card className="mx-5 gap-1 p-2">
-        <MenuItem icon={<User size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Edit Profile" onPress={() => router.push('/edit-profile')} />
-        <MenuItem icon={<KeyRound size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Change Password" onPress={() => router.push('/change-password')} />
-        <MenuItem icon={<Bell size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Notifications" onPress={() => router.push('/notifications')} />
-        <MenuItem icon={<BellRing size={18} color={colors.ink.secondary} strokeWidth={2} />} label="Notification Preferences" onPress={() => router.push('/notification-preferences')} />
+        <MenuItem icon={<User size={18} color={colors.ink.secondary} strokeWidth={2} />} label={t('profile.editProfile')} onPress={() => router.push('/edit-profile')} />
+        <MenuItem icon={<KeyRound size={18} color={colors.ink.secondary} strokeWidth={2} />} label={t('profile.changePassword')} onPress={() => router.push('/change-password')} />
+        <MenuItem icon={<Bell size={18} color={colors.ink.secondary} strokeWidth={2} />} label={t('profile.notifications')} onPress={() => router.push('/notifications')} />
+        <MenuItem icon={<BellRing size={18} color={colors.ink.secondary} strokeWidth={2} />} label={t('profile.notificationPreferences')} onPress={() => router.push('/notification-preferences')} />
       </Card>
 
       {/* Appearance */}
-      <SectionLabel>Appearance</SectionLabel>
+      <SectionLabel>{t('profile.appearance')}</SectionLabel>
       <Card className="mx-5 gap-3">
         <View className="flex-row items-center gap-2">
           <Moon size={16} color={colors.ink.secondary} strokeWidth={2} />
-          <Caption className="font-medium text-ink-secondary">Theme</Caption>
+          <Caption className="font-medium text-ink-secondary">{t('profile.theme')}</Caption>
         </View>
         <Segmented
           options={[
-            { value: 'system', label: 'System' },
-            { value: 'light', label: 'Light' },
-            { value: 'dark', label: 'Dark' },
+            { value: 'system', label: t('theme.system') },
+            { value: 'light', label: t('theme.light') },
+            { value: 'dark', label: t('theme.dark') },
           ]}
           value={pref}
           onChange={(v) => setPref(v as 'system' | 'light' | 'dark')}
+        />
+      </Card>
+
+      {/* Language */}
+      <SectionLabel>{t('profile.language')}</SectionLabel>
+      <Card className="mx-5 gap-3">
+        <View className="flex-row items-center gap-2">
+          <Languages size={16} color={colors.ink.secondary} strokeWidth={2} />
+          <Caption className="font-medium text-ink-secondary">{t('profile.language')}</Caption>
+        </View>
+        <Segmented
+          options={[
+            { value: 'en', label: LOCALE_LABEL.en },
+            { value: 'am', label: LOCALE_LABEL.am },
+          ]}
+          value={locale}
+          onChange={(v) => setLocale(v as Locale)}
         />
       </Card>
 
@@ -141,11 +162,24 @@ export default function Profile() {
           className="flex-row items-center justify-center gap-2 rounded-field border border-danger/30 bg-danger-bg py-3.5"
         >
           <LogOut size={18} color={colors.danger} strokeWidth={2} />
-          <Body className="font-semibold text-danger">Log Out</Body>
+          <Body className="font-semibold text-danger">{t('profile.logOut')}</Body>
         </Pressable>
       </View>
     </ScrollView>
   );
+}
+
+function tierKey(tier: BrokerTier | null | undefined): TranslationKey {
+  switch (tier) {
+    case 'premium':
+      return 'tier.premium';
+    case 'verified':
+      return 'tier.verified';
+    case 'standard':
+      return 'tier.standard';
+    default:
+      return 'tier.broker';
+  }
 }
 
 function SectionLabel({ children }: { children: string }) {

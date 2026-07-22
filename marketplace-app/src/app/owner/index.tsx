@@ -31,6 +31,8 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
 import { getRenewalState, type RenewalState } from '@/lib/renewal';
+import type { MessageKey } from '@/i18n/messages';
+import { useTranslation } from '@/providers/locale-provider';
 import {
   deleteListing,
   fetchMyListings,
@@ -42,14 +44,14 @@ import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import type { ListingStatus, MyListing } from '@/types/listing-management';
 
-const STATUS_STYLE: Record<ListingStatus, { label: string; className: string }> = {
-  draft: { label: 'Draft', className: 'bg-card-border text-ink-secondary' },
-  pending_verification: { label: 'In review', className: 'bg-gold-bg text-gold' },
-  active: { label: 'Live', className: 'bg-brand-primary text-white' },
-  rented: { label: 'Rented', className: 'bg-card-border text-ink-secondary' },
-  sold: { label: 'Sold', className: 'bg-card-border text-ink-secondary' },
-  expired: { label: 'Expired', className: 'bg-card-border text-ink-secondary' },
-  closed: { label: 'Closed', className: 'bg-card-border text-ink-secondary' },
+const STATUS_STYLE: Record<ListingStatus, { labelKey: MessageKey; className: string }> = {
+  draft: { labelKey: 'owner.status.draft', className: 'bg-card-border text-ink-secondary' },
+  pending_verification: { labelKey: 'owner.status.pendingVerification', className: 'bg-gold-bg text-gold' },
+  active: { labelKey: 'owner.status.active', className: 'bg-brand-primary text-white' },
+  rented: { labelKey: 'owner.status.rented', className: 'bg-card-border text-ink-secondary' },
+  sold: { labelKey: 'owner.status.sold', className: 'bg-card-border text-ink-secondary' },
+  expired: { labelKey: 'owner.status.expired', className: 'bg-card-border text-ink-secondary' },
+  closed: { labelKey: 'owner.status.closed', className: 'bg-card-border text-ink-secondary' },
 };
 
 // Status filter tabs (the "nav bar"). `pending` groups listings awaiting admin
@@ -58,20 +60,21 @@ type FilterKey = 'all' | 'active' | 'pending' | 'draft' | 'archived';
 
 const ARCHIVED_STATUSES: ListingStatus[] = ['rented', 'sold', 'expired', 'closed'];
 
-const FILTERS: { key: FilterKey; label: string; match: (s: ListingStatus) => boolean }[] = [
-  { key: 'all', label: 'All', match: () => true },
-  { key: 'active', label: 'Live', match: (s) => s === 'active' },
-  { key: 'pending', label: 'Pending', match: (s) => s === 'pending_verification' },
-  { key: 'draft', label: 'Drafts', match: (s) => s === 'draft' },
-  { key: 'archived', label: 'Archived', match: (s) => ARCHIVED_STATUSES.includes(s) },
+const FILTERS: { key: FilterKey; labelKey: MessageKey; match: (s: ListingStatus) => boolean }[] = [
+  { key: 'all', labelKey: 'owner.filter.all', match: () => true },
+  { key: 'active', labelKey: 'owner.filter.active', match: (s) => s === 'active' },
+  { key: 'pending', labelKey: 'owner.filter.pending', match: (s) => s === 'pending_verification' },
+  { key: 'draft', labelKey: 'owner.filter.draft', match: (s) => s === 'draft' },
+  { key: 'archived', labelKey: 'owner.filter.archived', match: (s) => ARCHIVED_STATUSES.includes(s) },
 ];
 
 function StatusBadge({ status }: { status: ListingStatus }) {
+  const { t } = useTranslation();
   const s = STATUS_STYLE[status] ?? STATUS_STYLE.draft;
   return (
     <View className={cn('self-start rounded-pill px-2.5 py-1', s.className.split(' ')[0])}>
       <Caption className={cn('font-semibold', s.className.split(' ').slice(1).join(' '))}>
-        {s.label}
+        {t(s.labelKey)}
       </Caption>
     </View>
   );
@@ -79,7 +82,9 @@ function StatusBadge({ status }: { status: ListingStatus }) {
 
 function RenewalBanner({ state }: { state: RenewalState }) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const danger = state.level === 'danger';
+  if (!state.titleKey || !state.messageKey) return null;
   return (
     <View
       className={cn(
@@ -95,10 +100,10 @@ function RenewalBanner({ state }: { state: RenewalState }) {
       />
       <View className="flex-1">
         <Caption className={cn('font-semibold', danger ? 'text-danger' : 'text-gold')}>
-          {state.title}
+          {t(state.titleKey)}
         </Caption>
         <Caption className={cn('mt-0.5 leading-[16px]', danger ? 'text-danger' : 'text-gold')}>
-          {state.message}
+          {t(state.messageKey, state.messageParams)}
         </Caption>
       </View>
     </View>
@@ -153,6 +158,7 @@ function ListingCard({
   onRenew: () => void;
 }) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   // Only published (active) listings exist in the public detail view, so only
   // those are tappable to open their detail page.
   const canView = listing.status === 'active';
@@ -193,7 +199,7 @@ function ListingCard({
             {listing.isBoosted ? (
               <View className="flex-row items-center gap-1 rounded-pill bg-gold-bg px-2.5 py-1">
                 <Sparkles size={11} color={colors.gold} strokeWidth={2.4} />
-                <Caption className="font-semibold text-gold">Featured</Caption>
+                <Caption className="font-semibold text-gold">{t('owner.featured')}</Caption>
               </View>
             ) : null}
           </View>
@@ -210,17 +216,17 @@ function ListingCard({
 
       {/* Action bar — adapts to the listing status. */}
       <View className="flex-row flex-wrap items-center border-t border-card-border px-1.5 py-1">
-        {canEdit ? <CardAction icon={Pencil} label="Edit" onPress={onEdit} /> : null}
+        {canEdit ? <CardAction icon={Pencil} label={t('owner.action.edit')} onPress={onEdit} /> : null}
         {renewal.needsRenewal ? (
-          <CardAction icon={RefreshCw} label="Renew" onPress={onRenew} />
+          <CardAction icon={RefreshCw} label={t('owner.action.renew')} onPress={onRenew} />
         ) : null}
         {listing.status === 'draft' ? (
-          <CardAction icon={Send} label="Submit" onPress={onSubmit} />
+          <CardAction icon={Send} label={t('owner.action.submit')} onPress={onSubmit} />
         ) : null}
         {listing.status === 'active' && !listing.isBoosted ? (
-          <CardAction icon={Rocket} label="Boost" onPress={onBoost} />
+          <CardAction icon={Rocket} label={t('owner.action.boost')} onPress={onBoost} />
         ) : null}
-        <CardAction icon={Trash2} label="Delete" tone="danger" onPress={onDelete} />
+        <CardAction icon={Trash2} label={t('owner.action.delete')} tone="danger" onPress={onDelete} />
       </View>
     </View>
   );
@@ -229,6 +235,7 @@ function ListingCard({
 export default function MyListingsScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const { t } = useTranslation();
   const [listings, setListings] = useState<MyListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -273,33 +280,37 @@ export default function MyListingsScreen() {
   );
 
   const handleSubmit = (listing: MyListing) => {
-    Alert.alert('Submit for review', `Send "${listing.title}" for review and publishing?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Submit',
-        onPress: async () => {
-          try {
-            await submitListingForReview(listing.id);
-            void load('refresh');
-          } catch (err) {
-            Alert.alert('Could not submit', friendlyListingError(err));
-          }
+    Alert.alert(
+      t('owner.submitForReviewTitle'),
+      t('owner.submitForReviewBody', { title: listing.title }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('owner.submitConfirm'),
+          onPress: async () => {
+            try {
+              await submitListingForReview(listing.id);
+              void load('refresh');
+            } catch (err) {
+              Alert.alert(t('owner.submitFailedTitle'), friendlyListingError(err));
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   const handleRenew = (listing: MyListing) => {
-    Alert.alert('Renew listing', `Renew "${listing.title}" for another 30 days?`, [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('owner.renewListingTitle'), t('owner.renewListingBody', { title: listing.title }), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Renew',
+        text: t('owner.renewConfirm'),
         onPress: async () => {
           try {
             await renewListing(listing.id);
             void load('refresh');
           } catch (err) {
-            Alert.alert('Could not renew', friendlyListingError(err));
+            Alert.alert(t('owner.renewFailedTitle'), friendlyListingError(err));
           }
         },
       },
@@ -307,17 +318,17 @@ export default function MyListingsScreen() {
   };
 
   const handleDelete = (listing: MyListing) => {
-    Alert.alert('Delete listing', `Delete "${listing.title}"? This can't be undone.`, [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('owner.deleteListingTitle'), t('owner.deleteListingBody', { title: listing.title }), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: async () => {
           try {
             await deleteListing(listing.id);
             setListings((prev) => prev.filter((l) => l.id !== listing.id));
           } catch (err) {
-            Alert.alert('Could not delete', friendlyListingError(err));
+            Alert.alert(t('owner.deleteFailedTitle'), friendlyListingError(err));
           }
         },
       },
@@ -329,14 +340,14 @@ export default function MyListingsScreen() {
       <View className="flex-row items-center justify-between px-4 pb-1 pt-2">
         <View className="flex-row items-center gap-2">
           <IconButton
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('common.goBack')}
             onPress={() => router.back()}
             icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
           />
-          <Heading level="h3">My Listings</Heading>
+          <Heading level="h3">{t('owner.myListings')}</Heading>
         </View>
         <IconButton
-          accessibilityLabel="New listing"
+          accessibilityLabel={t('owner.newListingA11y')}
           onPress={() => router.push('/owner/new')}
           icon={<Plus size={22} color={colors.brand.primary} strokeWidth={2.4} />}
         />
@@ -365,7 +376,7 @@ export default function MyListingsScreen() {
                   style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
                 >
                   <Caption className={cn('font-semibold', selected ? 'text-white' : 'text-ink')}>
-                    {f.label}
+                    {t(f.labelKey)}
                   </Caption>
                   <View
                     className={cn(
@@ -393,14 +404,11 @@ export default function MyListingsScreen() {
           <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
             <Home size={26} color={colors.brand.primary} strokeWidth={2} />
           </View>
-          <Body className="text-center font-semibold">List your property</Body>
-          <Caption className="text-center leading-[17px]">
-            Publish your own home or plot on Gezalink. Create a listing, submit it for review, and
-            reach thousands of tenants and buyers.
-          </Caption>
+          <Body className="text-center font-semibold">{t('owner.emptyTitle')}</Body>
+          <Caption className="text-center leading-[17px]">{t('owner.emptyBody')}</Caption>
           {error ? <Caption className="text-center text-danger">{error}</Caption> : null}
           <Button
-            label="Create your first listing"
+            label={t('owner.createFirstListing')}
             className="mt-1"
             leftIcon={<Plus size={17} color={colors.white} strokeWidth={2.4} />}
             onPress={() => router.push('/owner/new')}
@@ -417,7 +425,9 @@ export default function MyListingsScreen() {
           {error ? <Caption className="text-danger">{error}</Caption> : null}
           {visible.length === 0 ? (
             <View className="items-center gap-1 py-16">
-              <Caption className="text-center">No {activeFilter.label.toLowerCase()} listings.</Caption>
+              <Caption className="text-center">
+                {t('owner.noFilterListings', { filter: t(activeFilter.labelKey).toLowerCase() })}
+              </Caption>
             </View>
           ) : (
             visible.map((listing, i) => (

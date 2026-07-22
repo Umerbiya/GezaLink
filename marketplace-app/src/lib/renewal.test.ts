@@ -46,7 +46,7 @@ describe('getRenewalState', () => {
     const s = getRenewalState(listing({ lastRenewedAt: daysAgo(45) }));
     expect(s.level).toBe('danger');
     expect(s.needsRenewal).toBe(true);
-    expect(s.message).toContain('15'); // 60 - 45 days left before removal
+    expect(s.messageParams?.days).toBe(15); // 60 - 45 days left before removal
   });
 
   it('treats an already-demoted listing as danger regardless of date', () => {

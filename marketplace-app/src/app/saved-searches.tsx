@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { useListings } from '@/providers/listings-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import { describeFilters, type SavedSearch } from '@/types/search';
@@ -24,6 +25,7 @@ function SavedSearchRow({
   onDelete: () => void;
 }) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const { query } = useListings();
   const matchCount = query(search.filters).length;
   return (
@@ -45,7 +47,7 @@ function SavedSearchRow({
         </View>
         <View className="items-end">
           <Body className="text-[15px] font-bold text-brand-dark">{matchCount}</Body>
-          <Caption>matches</Caption>
+          <Caption>{t('savedSearches.matches')}</Caption>
         </View>
       </Pressable>
 
@@ -62,7 +64,7 @@ function SavedSearchRow({
             <BellOff size={16} color={colors.ink.muted} strokeWidth={2} />
           )}
           <Caption className={search.notify ? 'text-ink' : undefined}>
-            {search.notify ? 'Notifications on' : 'Notifications off'}
+            {search.notify ? t('savedSearches.notifyOn') : t('savedSearches.notifyOff')}
           </Caption>
         </Pressable>
         <View className="flex-row items-center gap-2">
@@ -73,7 +75,7 @@ function SavedSearchRow({
             thumbColor={colors.white}
           />
           <IconButton
-            accessibilityLabel="Delete saved search"
+            accessibilityLabel={t('savedSearches.delete')}
             onPress={onDelete}
             icon={<Trash2 size={18} color={colors.danger} strokeWidth={2} />}
           />
@@ -86,6 +88,7 @@ function SavedSearchRow({
 export default function SavedSearchesScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const { t } = useTranslation();
   const { searches, hydrated, removeSearch, toggleNotify } = useSavedSearches();
 
   const applySearch = (search: SavedSearch) =>
@@ -95,11 +98,11 @@ export default function SavedSearchesScreen() {
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
       <View className="flex-row items-center gap-2 px-4 pb-1 pt-2">
         <IconButton
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common.goBack')}
           onPress={() => router.back()}
           icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
         />
-        <Heading level="h3">Saved Searches</Heading>
+        <Heading level="h3">{t('savedSearches.title')}</Heading>
       </View>
 
       {hydrated && searches.length === 0 ? (
@@ -107,13 +110,10 @@ export default function SavedSearchesScreen() {
           <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
             <Bookmark size={26} color={colors.brand.primary} strokeWidth={2} />
           </View>
-          <Body className="text-center font-semibold">No saved searches</Body>
-          <Caption className="text-center leading-[17px]">
-            Save a search from the Search tab to get notified when new matching properties are
-            listed.
-          </Caption>
+          <Body className="text-center font-semibold">{t('savedSearches.empty')}</Body>
+          <Caption className="text-center leading-[17px]">{t('savedSearches.emptyHint')}</Caption>
           <Button
-            label="Go to search"
+            label={t('savedSearches.goToSearch')}
             className="mt-1"
             leftIcon={<Search size={17} color={colors.white} strokeWidth={2.2} />}
             onPress={() => router.push('/search')}

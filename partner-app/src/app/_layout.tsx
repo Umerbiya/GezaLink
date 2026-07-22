@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { storageKeys } from '@/config/app-config';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
+import { I18nProvider } from '@/providers/i18n-provider';
 import { PushProvider } from '@/providers/push-provider';
 import { ThemeProvider, useTheme } from '@/providers/theme-provider';
 import { LoadingScreen } from '@/components/ui/states';
@@ -91,6 +92,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <I18nProvider>
         <ThemeProvider>
           <AuthProvider>
             <PushProvider>
@@ -101,6 +103,7 @@ export default function RootLayout() {
             </PushProvider>
           </AuthProvider>
         </ThemeProvider>
+        </I18nProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

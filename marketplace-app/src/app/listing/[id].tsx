@@ -33,6 +33,7 @@ import { appConfig } from '@/config/app-config';
 import { formatPrice, formatPriceCompact } from '@/lib/format';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { createContactAttempt } from '@/services/contact';
 import { fetchSupabaseListingById } from '@/services/supabase/listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -52,8 +53,8 @@ function Stat({ icon: Icon, value, label }: { icon: IconComponent; value: string
   );
 }
 
-const openUrl = (url: string) =>
-  Linking.openURL(url).catch(() => Alert.alert('Unable to open link', 'Please try again later.'));
+const openUrl = (url: string, errorTitle: string, errorBody: string) =>
+  Linking.openURL(url).catch(() => Alert.alert(errorTitle, errorBody));
 
 /**
  * Open Telegram directly in the app using the native tg:// deep link scheme.
@@ -61,7 +62,7 @@ const openUrl = (url: string) =>
  * - Usernames (e.g. "@handle" or "handle") → tg://resolve?domain=handle
  * Falls back to https://t.me/ if the app is not installed.
  */
-const openTelegram = async (target: string) => {
+const openTelegram = async (target: string, errorTitle: string, errorBody: string) => {
   const cleaned = target.replace(/^@/, '').replace(/^\+/, '');
   // Phone numbers are all digits (after stripping +)
   const isPhone = /^\d+$/.test(cleaned);
@@ -74,9 +75,9 @@ const openTelegram = async (target: string) => {
 
   const canOpen = await Linking.canOpenURL(deepLink).catch(() => false);
   if (canOpen) {
-    await Linking.openURL(deepLink).catch(() => openUrl(webLink));
+    await Linking.openURL(deepLink).catch(() => openUrl(webLink, errorTitle, errorBody));
   } else {
-    openUrl(webLink);
+    openUrl(webLink, errorTitle, errorBody);
   }
 };
 
@@ -90,7 +91,10 @@ export default function ListingDetailScreen() {
   const { isFavorite, toggleFavorite } = useFavorites();
   const { getById, hydrated, query } = useListings();
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const [calling, setCalling] = useState<'call' | 'whatsapp' | 'telegram' | null>(null);
+  const linkErrorTitle = t('about.linkError');
+  const linkErrorBody = t('about.linkErrorBody');
 
   const providerListing = typeof id === 'string' ? getById(id) : undefined;
   // Fallback: when a listing isn't in the in-memory feed (e.g. opened from
@@ -141,8 +145,8 @@ export default function ListingDetailScreen() {
   if (!listing) {
     return (
       <View className="flex-1 items-center justify-center gap-4 bg-neutral-bg p-8">
-        <Body className="font-semibold">Listing not found</Body>
-        <Button label="Go back" variant="secondary" onPress={() => router.back()} />
+        <Body className="font-semibold">{t('listing.notFound')}</Body>
+        <Button label={t('common.goBack')} variant="secondary" onPress={() => router.back()} />
       </View>
     );
   }
@@ -167,7 +171,12 @@ export default function ListingDetailScreen() {
 
   const shareListing = () => {
     void Share.share({
-      message: `${listing.title} — ${formatPrice(listing.price, listing.priceUnit)} in ${listing.subcity}, ${listing.city}. On Gezalink.`,
+      message: t('listing.shareMessage', {
+        title: listing.title,
+        price: formatPrice(listing.price, listing.priceUnit),
+        subcity: listing.subcity,
+        city: listing.city,
+      }),
     });
   };
 
@@ -181,7 +190,10 @@ export default function ListingDetailScreen() {
       const res = await createContactAttempt(listing.id);
       trackEvent({ name: 'contact_agent_submitted', listingId: listing.id });
       await Linking.openURL(`tel:${res.callCenterPhone}`).catch(() =>
-        Alert.alert('Unable to place call', `Please dial ${res.callCenterPhone} to reach GezaLink.`),
+        Alert.alert(
+          t('appointments.callFailed'),
+          t('appointments.callFailedBody', { phone: res.callCenterPhone }),
+        ),
       );
     } finally {
       setCalling(null);
@@ -197,9 +209,9 @@ export default function ListingDetailScreen() {
       if (res.companyWhatsapp) {
         let waUrl = res.companyWhatsapp;
         if (!waUrl.startsWith('http')) waUrl = `https://wa.me/${waUrl.replace(/\D/g, '')}`;
-        await openUrl(waUrl);
+        await openUrl(waUrl, linkErrorTitle, linkErrorBody);
       } else {
-        Alert.alert('Not configured', 'Company WhatsApp is not configured.');
+        Alert.alert(t('listing.notConfigured'), t('listing.whatsappNotConfigured'));
       }
     } finally {
       setCalling(null);
@@ -213,9 +225,9 @@ export default function ListingDetailScreen() {
       const res = await createContactAttempt(listing.id);
       trackEvent({ name: 'contact_agent_submitted', listingId: listing.id, channel: 'telegram' });
       if (res.companyTelegram) {
-        await openTelegram(res.companyTelegram);
+        await openTelegram(res.companyTelegram, linkErrorTitle, linkErrorBody);
       } else {
-        Alert.alert('Not configured', 'Company Telegram is not configured.');
+        Alert.alert(t('listing.notConfigured'), t('listing.telegramNotConfigured'));
       }
     } finally {
       setCalling(null);
@@ -223,12 +235,12 @@ export default function ListingDetailScreen() {
   };
 
   const reportListing = () => {
-    Alert.alert('Report listing', 'Report this listing as inaccurate or suspicious?', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('listing.reportTitle'), t('listing.reportBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Report',
+        text: t('listing.reportConfirm'),
         style: 'destructive',
-        onPress: () => Alert.alert('Thanks', 'Our team will review this listing.'),
+        onPress: () => Alert.alert(t('listing.reportThanksTitle'), t('listing.reportThanksBody')),
       },
     ]);
   };
@@ -251,14 +263,14 @@ export default function ListingDetailScreen() {
               {listing.boosted ? (
                 <Badge
                   tone="gold"
-                  label="Boosted"
+                  label={t('listing.boosted')}
                   icon={<Zap size={12} color={colors.white} strokeWidth={2.5} />}
                 />
               ) : null}
               {listing.verified ? (
                 <Badge
                   tone="brand"
-                  label="Verified"
+                  label={t('listing.verified')}
                   icon={<BadgeCheck size={12} color={colors.white} strokeWidth={2.5} />}
                 />
               ) : null}
@@ -278,22 +290,24 @@ export default function ListingDetailScreen() {
           {/* Demotion notice (§5.3) */}
           {listing.isDemoted ? (
             <View className="rounded-field bg-brand-light px-3 py-2.5">
-              <Caption className="text-ink-secondary">
-                This listing hasn&apos;t been renewed recently and may be out of date.
-              </Caption>
+              <Caption className="text-ink-secondary">{t('listing.demotedNotice')}</Caption>
             </View>
           ) : null}
 
           {/* Stats */}
           <View className="flex-row gap-3">
-            {listing.beds > 0 ? <Stat icon={BedDouble} value={`${listing.beds}`} label="Beds" /> : null}
-            {listing.baths > 0 ? <Stat icon={Bath} value={`${listing.baths}`} label="Baths" /> : null}
-            <Stat icon={Maximize} value={`${listing.areaSqm}`} label="m² area" />
+            {listing.beds > 0 ? (
+              <Stat icon={BedDouble} value={`${listing.beds}`} label={t('listing.beds')} />
+            ) : null}
+            {listing.baths > 0 ? (
+              <Stat icon={Bath} value={`${listing.baths}`} label={t('listing.baths')} />
+            ) : null}
+            <Stat icon={Maximize} value={`${listing.areaSqm}`} label={t('listing.areaUnit')} />
           </View>
 
           {/* Description (collapsible) */}
           {listing.description ? (
-            <Collapsible title="About this property">
+            <Collapsible title={t('listing.aboutProperty')}>
               <Body muted className="leading-[22px]">
                 {listing.description}
               </Body>
@@ -302,7 +316,7 @@ export default function ListingDetailScreen() {
 
           {/* Amenities (collapsible) */}
           {listing.amenities?.length ? (
-            <Collapsible title="Amenities">
+            <Collapsible title={t('listing.amenities')}>
               <View className="flex-row flex-wrap gap-2">
                 {listing.amenities.map((a) => (
                   <View
@@ -320,7 +334,7 @@ export default function ListingDetailScreen() {
           {/* Listed by */}
           {agent ? (
             <View className="gap-3">
-              <Heading level="h3">Listed by</Heading>
+              <Heading level="h3">{t('listing.listedBy')}</Heading>
               <View className="flex-row items-center gap-3 rounded-card border border-card-border bg-card-bg p-4">
                 <View className="h-12 w-12 items-center justify-center rounded-full bg-brand-tint">
                   <Text className="text-[15px] font-bold text-brand-dark">{initials}</Text>
@@ -342,7 +356,7 @@ export default function ListingDetailScreen() {
           {/* Similar listings */}
           {similar.length > 0 ? (
             <View className="gap-3">
-              <Heading level="h3">Similar listings</Heading>
+              <Heading level="h3">{t('listing.similarListings')}</Heading>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -370,7 +384,7 @@ export default function ListingDetailScreen() {
             className="flex-row items-center justify-center gap-1.5 py-1"
           >
             <Flag size={14} color={colors.ink.muted} strokeWidth={2} />
-            <Caption className="text-ink-muted">Report this listing</Caption>
+            <Caption className="text-ink-muted">{t('listing.reportListing')}</Caption>
           </Pressable>
         </View>
       </ScrollView>
@@ -381,20 +395,20 @@ export default function ListingDetailScreen() {
         className="absolute left-0 right-0 top-0 flex-row items-center justify-between px-4"
       >
         <IconButton
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common.goBack')}
           onPress={() => router.back()}
           className="bg-card-bg/90"
           icon={<ArrowLeft size={20} color={colors.ink.DEFAULT} strokeWidth={2} />}
         />
         <View className="flex-row items-center gap-2">
           <IconButton
-            accessibilityLabel="Share listing"
+            accessibilityLabel={t('listing.shareListing')}
             onPress={shareListing}
             className="bg-card-bg/90"
             icon={<Share2 size={19} color={colors.ink.DEFAULT} strokeWidth={2} />}
           />
           <IconButton
-            accessibilityLabel={fav ? 'Remove from favorites' : 'Add to favorites'}
+            accessibilityLabel={fav ? t('listing.removeFavorite') : t('listing.addFavorite')}
             onPress={() => toggleFavorite(listing.id)}
             className="bg-card-bg/90"
             icon={
@@ -418,17 +432,29 @@ export default function ListingDetailScreen() {
           <View className="gap-2">
             <View className="flex-row items-center gap-1.5">
               <Lock size={13} color={colors.ink.muted} strokeWidth={2} />
-              <Caption>GezaLink manages this high-value listing end to end.</Caption>
+              <Caption>{t('listing.managedNotice')}</Caption>
             </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/legal', params: { tab: 'terms' } })}
+            >
+              <Caption className="text-[11px] leading-[15px]">
+                {t('listing.bypassDisclosure')}{' '}
+                <Caption className="text-[11px] font-semibold text-brand-primary">
+                  {t('listing.seeTerms')}
+                </Caption>
+                .
+              </Caption>
+            </Pressable>
             <View className="flex-row items-center gap-3">
               <IconButton
-                accessibilityLabel="WhatsApp GezaLink"
+                accessibilityLabel={t('listing.whatsappGezaLink')}
                 onPress={handleWhatsappGezaLink}
                 className="bg-[#25D366]/10 h-11 w-11 rounded-[12px]"
                 icon={<MessageCircle size={20} color="#25D366" strokeWidth={2} />}
               />
               <Button
-                label="Call GezaLink"
+                label={t('listing.callGezaLink')}
                 size="md"
                 className="flex-1"
                 loading={calling === 'call'}
@@ -436,7 +462,7 @@ export default function ListingDetailScreen() {
                 onPress={handleCallGezaLink}
               />
               <IconButton
-                accessibilityLabel="Telegram GezaLink"
+                accessibilityLabel={t('listing.telegramGezaLink')}
                 onPress={handleTelegramGezaLink}
                 className="bg-[#0088cc]/10 h-11 w-11 rounded-[12px]"
                 icon={<Send size={20} color="#0088cc" strokeWidth={2} />}
@@ -447,28 +473,30 @@ export default function ListingDetailScreen() {
           <View className="gap-2">
             <View className="flex-row items-center gap-1.5">
               <BadgeCheck size={13} color={colors.ink.muted} strokeWidth={2} />
-              <Caption>No platform commission — contact the lister directly.</Caption>
+              <Caption>{t('listing.noCommissionNotice')}</Caption>
             </View>
             <View className="flex-row items-center gap-3">
               {waNumber ? (
                 <IconButton
-                  accessibilityLabel="WhatsApp"
-                  onPress={() => openUrl(`https://wa.me/${waNumber.replace(/\D/g, '')}`)}
+                  accessibilityLabel={t('listing.whatsapp')}
+                  onPress={() =>
+                    openUrl(`https://wa.me/${waNumber.replace(/\D/g, '')}`, linkErrorTitle, linkErrorBody)
+                  }
                   className="bg-[#25D366]/10 h-11 w-11 rounded-[12px]"
                   icon={<MessageCircle size={20} color="#25D366" strokeWidth={2} />}
                 />
               ) : null}
               <Button
-                label="Call"
+                label={t('listing.call')}
                 size="md"
                 className="flex-1"
                 leftIcon={<Phone size={18} color={colors.white} strokeWidth={2} />}
-                onPress={() => openUrl(`tel:${agent?.phone ?? ''}`)}
+                onPress={() => openUrl(`tel:${agent?.phone ?? ''}`, linkErrorTitle, linkErrorBody)}
               />
               {tgHandle ? (
                 <IconButton
-                  accessibilityLabel="Telegram"
-                  onPress={() => openTelegram(tgHandle)}
+                  accessibilityLabel={t('listing.telegram')}
+                  onPress={() => openTelegram(tgHandle, linkErrorTitle, linkErrorBody)}
                   className="bg-[#0088cc]/10 h-11 w-11 rounded-[12px]"
                   icon={<Send size={20} color="#0088cc" strokeWidth={2} />}
                 />

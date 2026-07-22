@@ -80,6 +80,27 @@ function toAppointment(s: ServerApplication): Appointment | null {
   };
 }
 
+interface LoadResult {
+  /** null means "keep whatever's currently loaded" — used on a failed reload. */
+  appointments: Appointment[] | null;
+  error: boolean;
+}
+
+/** Pure fetch — no state, so it's safe to call from both the mount effect and reload. */
+async function fetchAppointments(hasUser: boolean): Promise<LoadResult> {
+  if (!hasUser) return { appointments: [], error: false };
+  try {
+    const server = await fetchServerApplications();
+    const mapped = server
+      .map(toAppointment)
+      .filter((a): a is Appointment => a !== null)
+      .sort((a, b) => a.scheduledAt - b.scheduledAt);
+    return { appointments: mapped, error: false };
+  } catch {
+    return { appointments: null, error: true };
+  }
+}
+
 /**
  * Reactive store of the tenant's appointments. Backed by the server showing_requests
  * via the `get_my_applications` RPC. Only showings that have a scheduled date are
@@ -91,31 +112,26 @@ export function AppointmentsProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [error, setError] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!user) {
-      setAppointments([]);
-      setError(false);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const r = await fetchAppointments(!!user);
+      if (!active) return;
+      if (r.appointments !== null) setAppointments(r.appointments);
+      setError(r.error);
       setHydrated(true);
-      return;
-    }
-    try {
-      const server = await fetchServerApplications();
-      const mapped = server
-        .map(toAppointment)
-        .filter((a): a is Appointment => a !== null)
-        .sort((a, b) => a.scheduledAt - b.scheduledAt);
-      setAppointments(mapped);
-      setError(false);
-    } catch {
-      setError(true);
-    } finally {
-      setHydrated(true);
-    }
+    })();
+    return () => {
+      active = false;
+    };
   }, [user]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const reload = useCallback(async () => {
+    const r = await fetchAppointments(!!user);
+    if (r.appointments !== null) setAppointments(r.appointments);
+    setError(r.error);
+    setHydrated(true);
+  }, [user]);
 
   const getByStatus = useCallback(
     (status: AppointmentStatus) => appointments.filter((a) => a.status === status),
@@ -134,9 +150,9 @@ export function AppointmentsProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const nextAppointment = appointments.find(
-    (a) => a.status === 'upcoming' && a.scheduledAt > Date.now(),
-  ) ?? null;
+  // `appointments` is sorted ascending by scheduledAt, so the first 'upcoming' entry
+  // is the soonest one — no need to compare against the current time during render.
+  const nextAppointment = appointments.find((a) => a.status === 'upcoming') ?? null;
 
   return (
     <AppointmentsContext.Provider
@@ -147,7 +163,7 @@ export function AppointmentsProvider({ children }: { children: ReactNode }) {
         getByStatus,
         getById,
         nextAppointment,
-        reload: load,
+        reload,
         cancelAppointment,
       }}
     >

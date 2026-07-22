@@ -1,5 +1,5 @@
 import 'server-only';
-import { prisma } from '@Gezalink/database';
+import { prisma, ShowingStatus } from '@Gezalink/database';
 import { notifyInApp } from '../notifications';
 import { logger } from '../logger';
 
@@ -24,7 +24,11 @@ export interface ShowingReminderResult {
 }
 
 // Statuses that represent a still-upcoming, actionable showing.
-const UPCOMING_STATUSES = ['dispatched', 'scheduled', 'confirmed'] as const;
+const UPCOMING_STATUSES: ShowingStatus[] = [
+  ShowingStatus.dispatched,
+  ShowingStatus.scheduled,
+  ShowingStatus.confirmed,
+];
 
 export async function runShowingReminderCron(): Promise<ShowingReminderResult> {
   const now = new Date();
@@ -35,7 +39,7 @@ export async function runShowingReminderCron(): Promise<ShowingReminderResult> {
 
   const due = await prisma.showingRequest.findMany({
     where: {
-      status: { in: UPCOMING_STATUSES as unknown as string[] },
+      status: { in: UPCOMING_STATUSES },
       reminder_sent_at: null,
       assigned_rep_id: { not: null },
       scheduled_at: { gt: now, lte: inOneHour },

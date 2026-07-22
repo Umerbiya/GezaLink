@@ -19,6 +19,9 @@ export const appConfig = {
    * this is the offline fallback.
    */
   callCenterPhone: '+251960010010',
+  /** Support contact shown on the About screen. */
+  supportEmail: 'support@gezalink.com',
+  supportWebsite: 'https://gezalink.com',
 } as const;
 
 /** AsyncStorage keys — device-local, non-authoritative caches and preferences. */

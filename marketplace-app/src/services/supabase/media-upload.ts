@@ -126,4 +126,50 @@ export async function uploadListingPhoto(
   return path;
 }
 
+/** The signed-in user's stored avatar object key (bare, not yet resolved to a URL), or `null`. */
+export async function getMyAvatarUrl(): Promise<string | null> {
+  const { data, error } = await supabase.rpc('get_my_avatar_url');
+  if (error) return null;
+  return (data as string | null) ?? null;
+}
+
+/** Pick one photo from the library for use as a profile avatar. `null` if cancelled/denied. */
+export async function pickAvatarPhoto(): Promise<LocalPhoto | null> {
+  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) return null;
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 0.7,
+    base64: true,
+  });
+  if (result.canceled) return null;
+  const photos = await toLocalPhotos(result.assets);
+  return photos[0] ?? null;
+}
+
+/**
+ * Upload a profile photo to `avatars/{auth.uid()}/...` and attach it via the
+ * `update_my_avatar` RPC. Returns the bare object key.
+ */
+export async function uploadAvatarPhoto(userId: string, photo: LocalPhoto): Promise<string> {
+  const ext = extensionFor(photo.mimeType);
+  const path = `avatars/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(BUCKET)
+    .upload(path, decode(photo.base64), { contentType: photo.mimeType, upsert: false });
+  if (uploadError) {
+    throw new Error(`Storage upload failed: ${uploadError.message}`);
+  }
+
+  const { error: attachError } = await supabase.rpc('update_my_avatar', { p_avatar_url: path });
+  if (attachError) {
+    throw new Error(`Save avatar failed: ${attachError.message}`);
+  }
+
+  return path;
+}
+
 export { MAX_PHOTOS };

@@ -24,6 +24,7 @@ import { SearchBar } from '@/components/ui/search-bar';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { PropertyType } from '@/types/property';
 import { countActiveFilters, filtersAreEmpty, type SearchFilters } from '@/types/search';
@@ -85,6 +86,7 @@ export default function SearchScreen() {
   const { isFavorite, toggleFavorite } = useFavorites();
   const { query, listings, reload } = useListings();
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const tabBarHeight = useTabBarHeight();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -131,9 +133,9 @@ export default function SearchScreen() {
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
       <View className="gap-3 px-5 pb-2 pt-3">
         <View className="flex-row items-center justify-between">
-          <Heading level="h2">Search</Heading>
+          <Heading level="h2">{t('search.title')}</Heading>
           <IconButton
-            accessibilityLabel="Saved searches"
+            accessibilityLabel={t('search.savedSearchesA11y')}
             onPress={() => router.push('/saved-searches')}
             icon={<Bookmark size={20} color={colors.ink.secondary} strokeWidth={2} />}
           />
@@ -154,7 +156,7 @@ export default function SearchScreen() {
         >
           <SlidersHorizontal size={15} color={colors.ink.secondary} strokeWidth={2} />
           <Caption className="font-semibold text-ink-secondary">
-            Filters{activeCount > 0 ? ` · ${activeCount}` : ''}
+            {t('search.filters')}{activeCount > 0 ? ` · ${activeCount}` : ''}
           </Caption>
         </Pressable>
         {canSave ? (
@@ -165,7 +167,7 @@ export default function SearchScreen() {
             style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
           >
             <BookmarkPlus size={15} color={colors.brand.primary} strokeWidth={2} />
-            <Caption className="font-semibold text-brand-dark">Save search</Caption>
+            <Caption className="font-semibold text-brand-dark">{t('search.saveSearch')}</Caption>
           </Pressable>
         ) : null}
       </View>
@@ -182,13 +184,13 @@ export default function SearchScreen() {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />
         }
-        ListHeaderComponent={<Caption>{results.length} results</Caption>}
+        ListHeaderComponent={<Caption>{t('search.resultsCount', { count: results.length })}</Caption>}
         ListHeaderComponentStyle={{ marginBottom: 16 }}
         ListEmptyComponent={
           <View className="items-center gap-2 rounded-card border border-card-border bg-card-bg py-16">
             <SearchX size={28} color={colors.ink.muted} strokeWidth={1.75} />
-            <Body className="font-semibold">No results found</Body>
-            <Caption>Try widening your filters or keyword.</Caption>
+            <Body className="font-semibold">{t('search.noResults')}</Body>
+            <Caption>{t('search.noResultsHint')}</Caption>
           </View>
         }
         renderItem={({ item, index }) => (

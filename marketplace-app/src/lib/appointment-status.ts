@@ -1,60 +1,60 @@
 import { CalendarCheck, CheckCircle2, Clock, Send, XCircle } from 'lucide-react-native';
 
 import type { BadgeTone } from '@/components/ui/badge';
+import type { MessageKey } from '@/i18n/messages';
 import type { AppointmentRawStatus } from '@/types/appointment';
 import type { IconComponent } from '@/types/icon';
 
 interface StageConfig {
   tone: BadgeTone;
-  label: string;
+  labelKey: MessageKey;
   icon: IconComponent;
   /** Tenant-facing explanation of what this stage means. */
-  description: string;
+  descriptionKey: MessageKey;
 }
 
 /**
  * Single source of truth for how a showing_request's raw server status is presented
  * to the tenant — shared by the appointment card and the detail screen so the two
- * views never drift out of sync.
+ * views never drift out of sync. Labels/descriptions are message keys, resolved via
+ * `t()` at the call site (this module is plain data, not a component).
  */
 export const appointmentStages: Record<AppointmentRawStatus, StageConfig> = {
   requested: {
     tone: 'neutral',
-    label: 'Requested',
+    labelKey: 'appointments.stage.requested.label',
     icon: Clock,
-    description:
-      "We're arranging an agent for your visit. You'll get an SMS once a viewing time is confirmed.",
+    descriptionKey: 'appointments.stage.requested.description',
   },
   dispatched: {
     tone: 'gold',
-    label: 'Agent Assigned',
+    labelKey: 'appointments.stage.dispatched.label',
     icon: Send,
-    description:
-      'An agent is coordinating your visit. Check your SMS for a verification code — share it with the agent when they arrive at the property.',
+    descriptionKey: 'appointments.stage.dispatched.description',
   },
   confirmed: {
     tone: 'brand',
-    label: 'Confirmed',
+    labelKey: 'appointments.stage.confirmed.label',
     icon: CalendarCheck,
-    description: 'Your viewing is confirmed. The agent will meet you at the property at the scheduled time.',
+    descriptionKey: 'appointments.stage.confirmed.description',
   },
   completed: {
     tone: 'neutral',
-    label: 'Completed',
+    labelKey: 'appointments.stage.completed.label',
     icon: CheckCircle2,
-    description: 'This viewing has been completed.',
+    descriptionKey: 'appointments.stage.completed.description',
   },
   cancelled: {
     tone: 'neutral',
-    label: 'Cancelled',
+    labelKey: 'appointments.stage.cancelled.label',
     icon: XCircle,
-    description: 'This appointment was cancelled.',
+    descriptionKey: 'appointments.stage.cancelled.description',
   },
   bypassed: {
     tone: 'neutral',
-    label: 'Cancelled',
+    labelKey: 'appointments.stage.cancelled.label',
     icon: XCircle,
-    description: 'This appointment was cancelled.',
+    descriptionKey: 'appointments.stage.cancelled.description',
   },
 };
 

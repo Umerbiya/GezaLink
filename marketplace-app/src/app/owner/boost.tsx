@@ -17,6 +17,7 @@ import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
+import { useTranslation } from '@/providers/locale-provider';
 import { fetchBoostOptions, friendlyBoostError, requestBoost } from '@/services/supabase/boost-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { BoostBank, BoostPackage } from '@/types/listing-management';
@@ -24,6 +25,7 @@ import type { BoostBank, BoostPackage } from '@/types/listing-management';
 export default function BoostScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ listingId: string; title?: string }>();
   const listingId = typeof params.listingId === 'string' ? params.listingId : '';
 
@@ -78,11 +80,11 @@ export default function BoostScreen() {
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
       <View className="flex-row items-center gap-2 px-4 pb-1 pt-2">
         <IconButton
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common.goBack')}
           onPress={() => router.back()}
           icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
         />
-        <Heading level="h3">Boost Listing</Heading>
+        <Heading level="h3">{t('boost.title')}</Heading>
       </View>
 
       {loading ? (
@@ -94,12 +96,11 @@ export default function BoostScreen() {
           <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
             <BadgeCheck size={28} color={colors.brand.primary} strokeWidth={2} />
           </View>
-          <Body className="text-center font-semibold">Payment submitted</Body>
+          <Body className="text-center font-semibold">{t('boost.paymentSubmitted')}</Body>
           <Caption className="text-center leading-[17px]">
-            We&apos;ve recorded your transfer reference. Once an admin confirms the payment, your
-            listing will be featured for {pkg?.label}. You can track the status under Boosts.
+            {t('boost.paymentSubmittedBody', { label: pkg?.label ?? '' })}
           </Caption>
-          <Button label="Done" className="mt-1" onPress={() => router.replace('/owner')} />
+          <Button label={t('common.done')} className="mt-1" onPress={() => router.replace('/owner')} />
         </View>
       ) : (
         <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -112,14 +113,14 @@ export default function BoostScreen() {
               <View className="flex-row items-center gap-2 rounded-field bg-brand-tint p-3">
                 <Rocket size={18} color={colors.brand.primary} strokeWidth={2} />
                 <Body className="flex-1 text-[13px] leading-[18px]" numberOfLines={2}>
-                  Feature “{params.title}” at the top of search & the Featured section.
+                  {t('boost.featureBanner', { title: params.title })}
                 </Body>
               </View>
             ) : null}
 
             {/* Package */}
             <View className="gap-2">
-              <Body className="text-[14px] font-semibold">Choose a package</Body>
+              <Body className="text-[14px] font-semibold">{t('boost.choosePackage')}</Body>
               {packages.map((p) => {
                 const active = packageId === p.id;
                 return (
@@ -135,7 +136,9 @@ export default function BoostScreen() {
                   >
                     <View>
                       <Body className="font-semibold">{p.label}</Body>
-                      <Caption className="mt-0.5">Featured for {p.durationDays} days</Caption>
+                      <Caption className="mt-0.5">
+                        {t('boost.featuredForDays', { days: p.durationDays })}
+                      </Caption>
                     </View>
                     <View className="flex-row items-center gap-2">
                       <Body className="font-bold text-brand-dark">{formatPrice(p.priceEtb, 'sale')}</Body>
@@ -148,7 +151,7 @@ export default function BoostScreen() {
 
             {/* Bank */}
             <View className="gap-2">
-              <Body className="text-[14px] font-semibold">Transfer to a bank</Body>
+              <Body className="text-[14px] font-semibold">{t('boost.transferToBank')}</Body>
               {banks.map((b) => {
                 const active = bankId === b.id;
                 return (
@@ -169,17 +172,17 @@ export default function BoostScreen() {
                     {active ? (
                       <View className="mt-2 gap-1 border-t border-card-border pt-2">
                         <View className="flex-row justify-between">
-                          <Caption>Account name</Caption>
+                          <Caption>{t('boost.accountName')}</Caption>
                           <Caption className="font-semibold text-ink">{b.accountName}</Caption>
                         </View>
                         <View className="flex-row justify-between">
-                          <Caption>Account number</Caption>
+                          <Caption>{t('boost.accountNumber')}</Caption>
                           <Caption className="font-semibold text-ink">{b.accountNumber}</Caption>
                         </View>
                         <View className="flex-row justify-between">
-                          <Caption>Amount to transfer</Caption>
+                          <Caption>{t('boost.amountToTransfer')}</Caption>
                           <Caption className="font-bold text-brand-dark">
-                            {pkg ? formatPrice(pkg.priceEtb, 'sale') : 'Select a package'}
+                            {pkg ? formatPrice(pkg.priceEtb, 'sale') : t('boost.selectPackage')}
                           </Caption>
                         </View>
                       </View>
@@ -191,23 +194,20 @@ export default function BoostScreen() {
 
             {/* Reference */}
             <View className="gap-2">
-              <Body className="text-[14px] font-semibold">Bank transfer reference</Body>
+              <Body className="text-[14px] font-semibold">{t('boost.bankReference')}</Body>
               <InputField
-                label="Reference / transaction no."
+                label={t('boost.referenceLabel')}
                 value={reference}
                 onChangeText={setReference}
                 autoCapitalize="characters"
               />
-              <Caption>
-                Transfer the exact amount, then paste the bank reference here. An admin verifies it
-                before your boost goes live.
-              </Caption>
+              <Caption>{t('boost.referenceHint')}</Caption>
             </View>
 
             {error ? <Caption className="text-danger">{error}</Caption> : null}
 
             <Button
-              label="Submit payment"
+              label={t('boost.submitPayment')}
               size="lg"
               leftIcon={<Rocket size={18} color={colors.white} strokeWidth={2.2} />}
               loading={submitting}

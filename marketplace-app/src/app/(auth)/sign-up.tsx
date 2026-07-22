@@ -21,20 +21,25 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { isValidEthiopianPhone } from '@/lib/phone';
 import { trackEvent } from '@/lib/telemetry';
 import { CANCELLED, useAuth } from '@/providers/auth-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 const MIN_PASSWORD = 8;
 const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
+type FieldErrorKey = 'fullName' | 'phone' | 'email' | 'password' | null;
+
 export default function SignUpScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const { t } = useTranslation();
   const { signUp, signInWithGoogle } = useAuth();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | undefined>();
+  const [fieldErrorKey, setFieldErrorKey] = useState<FieldErrorKey>(null);
+  const [serverError, setServerError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
@@ -47,11 +52,12 @@ export default function SignUpScreen() {
   const busy = loading || googleLoading;
 
   const handleSignUp = async () => {
-    setError(undefined);
-    if (!nameValid) return setError('Enter your full name.');
-    if (!phoneValid) return setError('Enter a valid Ethiopian phone number.');
-    if (!emailValid) return setError('Enter a valid email address, or leave it blank.');
-    if (!passwordValid) return setError(`Password must be at least ${MIN_PASSWORD} characters.`);
+    setFieldErrorKey(null);
+    setServerError(undefined);
+    if (!nameValid) return setFieldErrorKey('fullName');
+    if (!phoneValid) return setFieldErrorKey('phone');
+    if (!emailValid) return setFieldErrorKey('email');
+    if (!passwordValid) return setFieldErrorKey('password');
 
     trackEvent({ name: 'sign_up_started' });
     setLoading(true);
@@ -64,7 +70,7 @@ export default function SignUpScreen() {
     setLoading(false);
 
     if (result.error) {
-      setError(result.error);
+      setServerError(result.error);
       return;
     }
     if (result.needsVerification) {
@@ -78,14 +84,15 @@ export default function SignUpScreen() {
   };
 
   const handleGoogle = async () => {
-    setError(undefined);
+    setFieldErrorKey(null);
+    setServerError(undefined);
     setGoogleLoading(true);
     const result = await signInWithGoogle();
     setGoogleLoading(false);
-    if (result.error && result.error !== CANCELLED) setError(result.error);
+    if (result.error && result.error !== CANCELLED) setServerError(result.error);
   };
 
-  const fieldError = (match: string) => (error === match ? error : undefined);
+  const fieldError = (key: FieldErrorKey, message: string) => (fieldErrorKey === key ? message : undefined);
 
   return (
     <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-neutral-bg">
@@ -104,29 +111,29 @@ export default function SignUpScreen() {
             contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 24, gap: 18 }}
           >
             <View className="gap-2">
-              <Heading level="h1">Create your account</Heading>
-              <Body muted>Sign up with your Ethiopian phone number. We’ll text a code to confirm it.</Body>
+              <Heading level="h1">{t('auth.signUp.title')}</Heading>
+              <Body muted>{t('auth.signUp.subtitle')}</Body>
             </View>
 
             <InputField
-              label="Full name"
+              label={t('common.fullName')}
               value={name}
               onChangeText={setName}
               autoCapitalize="words"
               textContentType="name"
               autoComplete="name"
-              error={fieldError('Enter your full name.')}
+              error={fieldError('fullName', t('auth.errors.fullNameRequired'))}
               leftIcon={<User size={18} color={colors.ink.muted} strokeWidth={2} />}
             />
 
             <InputField
-              label="Phone number"
+              label={t('common.phoneNumber')}
               value={phone}
               onChangeText={setPhone}
               keyboardType="phone-pad"
               textContentType="telephoneNumber"
               autoComplete="tel"
-              error={fieldError('Enter a valid Ethiopian phone number.')}
+              error={fieldError('phone', t('auth.errors.invalidPhone'))}
               leftIcon={<Phone size={18} color={colors.ink.muted} strokeWidth={2} />}
             />
 
@@ -134,21 +141,20 @@ export default function SignUpScreen() {
               <View className="-mt-1 flex-row items-start gap-2 rounded-field bg-brand-light/60 p-3">
                 <Info size={16} color={colors.brand.primary} strokeWidth={2} style={{ marginTop: 1 }} />
                 <Caption className="flex-1 leading-[17px] text-ink-secondary">
-                  Phone sign-up is available only for Ethiopian (+251) numbers. If you don’t have an
-                  Ethiopian SIM card, please continue with Google instead.
+                  {t('auth.signUp.foreignPhoneHint')}
                 </Caption>
               </View>
             ) : null}
 
             <InputField
-              label="Email (optional)"
+              label={t('auth.signUp.emailOptional')}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
               textContentType="emailAddress"
               autoComplete="email"
-              error={fieldError('Enter a valid email address, or leave it blank.')}
+              error={fieldError('email', t('auth.errors.invalidEmail'))}
               leftIcon={<Mail size={18} color={colors.ink.muted} strokeWidth={2} />}
             />
 
@@ -157,20 +163,16 @@ export default function SignUpScreen() {
               onChangeText={setPassword}
               autoComplete="new-password"
               textContentType="newPassword"
-              error={fieldError(`Password must be at least ${MIN_PASSWORD} characters.`)}
+              error={fieldError('password', t('auth.errors.passwordTooShort', { min: MIN_PASSWORD }))}
             />
-            <Caption className="-mt-2 ml-1 text-ink-muted">At least {MIN_PASSWORD} characters.</Caption>
+            <Caption className="-mt-2 ml-1 text-ink-muted">
+              {t('auth.signUp.minChars', { min: MIN_PASSWORD })}
+            </Caption>
 
-            {error &&
-            error !== 'Enter your full name.' &&
-            error !== 'Enter a valid Ethiopian phone number.' &&
-            error !== 'Enter a valid email address, or leave it blank.' &&
-            error !== `Password must be at least ${MIN_PASSWORD} characters.` ? (
-              <Caption className="text-danger">{error}</Caption>
-            ) : null}
+            {serverError ? <Caption className="text-danger">{serverError}</Caption> : null}
 
             <Button
-              label={loading ? 'Creating account…' : 'Create account'}
+              label={loading ? t('auth.signUp.submitting') : t('common.createAccount')}
               size="lg"
               loading={loading}
               disabled={!canSubmit || busy}
@@ -180,16 +182,16 @@ export default function SignUpScreen() {
             {/* Divider */}
             <View className="flex-row items-center gap-3">
               <View className="h-px flex-1 bg-card-border" />
-              <Caption>or</Caption>
+              <Caption>{t('common.or')}</Caption>
               <View className="h-px flex-1 bg-card-border" />
             </View>
 
             <GoogleButton loading={googleLoading} disabled={busy} onPress={handleGoogle} />
 
             <View className="flex-row items-center justify-center gap-1 pt-1">
-              <Caption>Already have an account?</Caption>
+              <Caption>{t('auth.signUp.alreadyHaveAccount')}</Caption>
               <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={8}>
-                <Caption className="font-semibold text-brand-primary">Sign in</Caption>
+                <Caption className="font-semibold text-brand-primary">{t('common.signIn')}</Caption>
               </Pressable>
             </View>
           </ScrollView>

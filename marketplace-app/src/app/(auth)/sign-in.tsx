@@ -20,15 +20,20 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { isValidEthiopianPhone } from '@/lib/phone';
 import { trackEvent } from '@/lib/telemetry';
 import { CANCELLED, useAuth } from '@/providers/auth-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
+
+type FieldError = 'invalidPhone' | 'passwordRequired' | null;
 
 export default function SignInScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const { t } = useTranslation();
   const { signIn, signInWithGoogle } = useAuth();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | undefined>();
+  const [fieldError, setFieldError] = useState<FieldError>(null);
+  const [serverError, setServerError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
@@ -39,13 +44,14 @@ export default function SignInScreen() {
   const busy = loading || googleLoading;
 
   const handleSignIn = async () => {
-    setError(undefined);
+    setFieldError(null);
+    setServerError(undefined);
     if (!phoneValid) {
-      setError('Enter a valid Ethiopian phone number.');
+      setFieldError('invalidPhone');
       return;
     }
     if (!password) {
-      setError('Enter your password.');
+      setFieldError('passwordRequired');
       return;
     }
     trackEvent({ name: 'sign_in_started', method: 'password' });
@@ -53,17 +59,18 @@ export default function SignInScreen() {
     const result = await signIn(phone, password);
     setLoading(false);
     // Success flips the auth guard → the root layout redirects into the app.
-    if (result.error) setError(result.error);
+    if (result.error) setServerError(result.error);
   };
 
   const handleGoogle = async () => {
-    setError(undefined);
+    setFieldError(null);
+    setServerError(undefined);
     trackEvent({ name: 'sign_in_started', method: 'google' });
     setGoogleLoading(true);
     const result = await signInWithGoogle();
     setGoogleLoading(false);
     // A user-dismissed browser reports CANCELLED, which we silently ignore.
-    if (result.error && result.error !== CANCELLED) setError(result.error);
+    if (result.error && result.error !== CANCELLED) setServerError(result.error);
   };
 
   return (
@@ -76,18 +83,18 @@ export default function SignInScreen() {
           >
             <View className="gap-2">
               <Caption className="uppercase tracking-widest text-brand-primary">Gezalink</Caption>
-              <Heading level="h1">Welcome back</Heading>
-              <Body muted>Sign in with your phone number and password to browse homes, save favorites, and connect with agents.</Body>
+              <Heading level="h1">{t('auth.signIn.title')}</Heading>
+              <Body muted>{t('auth.signIn.subtitle')}</Body>
             </View>
 
             <InputField
-              label="Phone number"
+              label={t('common.phoneNumber')}
               value={phone}
               onChangeText={setPhone}
               keyboardType="phone-pad"
               textContentType="telephoneNumber"
               autoComplete="tel"
-              error={error === 'Enter a valid Ethiopian phone number.' ? error : undefined}
+              error={fieldError === 'invalidPhone' ? t('auth.errors.invalidPhone') : undefined}
               leftIcon={<Phone size={18} color={colors.ink.muted} strokeWidth={2} />}
             />
 
@@ -95,23 +102,21 @@ export default function SignInScreen() {
               <View className="-mt-2 flex-row items-start gap-2 rounded-field bg-brand-light/60 p-3">
                 <Info size={16} color={colors.brand.primary} strokeWidth={2} style={{ marginTop: 1 }} />
                 <Caption className="flex-1 leading-[17px] text-ink-secondary">
-                  Phone sign-in works only with Ethiopian (+251) numbers. No Ethiopian SIM card?
-                  Continue with Google below.
+                  {t('auth.signIn.foreignPhoneHint')}
                 </Caption>
               </View>
             ) : null}
 
             <PasswordField
+              label={t('common.password')}
               value={password}
               onChangeText={setPassword}
               autoComplete="current-password"
               textContentType="password"
-              error={error === 'Enter your password.' ? error : undefined}
+              error={fieldError === 'passwordRequired' ? t('auth.errors.passwordRequired') : undefined}
             />
 
-            {error && error !== 'Enter a valid Ethiopian phone number.' && error !== 'Enter your password.' ? (
-              <Caption className="text-danger">{error}</Caption>
-            ) : null}
+            {serverError ? <Caption className="text-danger">{serverError}</Caption> : null}
 
             <Pressable
               accessibilityRole="button"
@@ -119,11 +124,11 @@ export default function SignInScreen() {
               hitSlop={8}
               className="items-end"
             >
-              <Caption className="text-brand-primary">Forgot password?</Caption>
+              <Caption className="text-brand-primary">{t('auth.signIn.forgotPassword')}</Caption>
             </Pressable>
 
             <Button
-              label={loading ? 'Signing in…' : 'Sign in'}
+              label={loading ? t('auth.signIn.submitting') : t('common.signIn')}
               size="lg"
               loading={loading}
               disabled={!canSubmit || busy}
@@ -133,16 +138,16 @@ export default function SignInScreen() {
             {/* Divider */}
             <View className="flex-row items-center gap-3">
               <View className="h-px flex-1 bg-card-border" />
-              <Caption>or</Caption>
+              <Caption>{t('common.or')}</Caption>
               <View className="h-px flex-1 bg-card-border" />
             </View>
 
             <GoogleButton loading={googleLoading} disabled={busy} onPress={handleGoogle} />
 
             <View className="flex-row items-center justify-center gap-1 pt-1">
-              <Caption>New to Gezalink?</Caption>
+              <Caption>{t('auth.signIn.newToGezalink')}</Caption>
               <Pressable accessibilityRole="button" onPress={() => router.push('/sign-up')} hitSlop={8}>
-                <Caption className="font-semibold text-brand-primary">Create an account</Caption>
+                <Caption className="font-semibold text-brand-primary">{t('common.createAccount')}</Caption>
               </Pressable>
             </View>
           </ScrollView>

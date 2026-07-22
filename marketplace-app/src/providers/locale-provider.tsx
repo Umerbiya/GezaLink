@@ -8,8 +8,12 @@ import { type Locale, type MessageKey, messages } from '@/i18n/messages';
 interface LocaleContextValue {
   locale: Locale;
   setLocale: (locale: Locale) => void;
-  /** Translate a key for the active locale (falls back to English, then the key). */
-  t: (key: MessageKey) => string;
+  /**
+   * Translate a key for the active locale (falls back to English, then the key).
+   * `params` fills `{placeholders}` in the message, e.g. `t('x.count', { count: 3 })`
+   * for a message defined as `'{count} saved'`.
+   */
+  t: (key: MessageKey, params?: Record<string, string | number>) => string;
 }
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
@@ -43,7 +47,13 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const t = useCallback(
-    (key: MessageKey) => messages[locale][key] ?? messages.en[key] ?? key,
+    (key: MessageKey, params?: Record<string, string | number>) => {
+      const template = messages[locale][key] ?? messages.en[key] ?? key;
+      if (!params) return template;
+      return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+        name in params ? String(params[name]) : match,
+      );
+    },
     [locale],
   );
 

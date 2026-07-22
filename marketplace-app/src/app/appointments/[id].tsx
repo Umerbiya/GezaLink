@@ -22,6 +22,7 @@ import { cn } from '@/lib/cn';
 import { formatAppointmentDateLong, formatAppointmentTime } from '@/lib/date';
 import { formatPriceCompact } from '@/lib/format';
 import { useAppointments } from '@/providers/appointments-provider';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 
@@ -54,6 +55,7 @@ function DetailRow({
 /** Horizontal progress stepper across requested → dispatched → confirmed → completed. */
 function StageStepper({ current }: { current: Stage }) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const currentIndex = appointmentStageOrder.indexOf(current);
 
   return (
@@ -87,7 +89,7 @@ function StageStepper({ current }: { current: Stage }) {
               className="mt-1.5 text-center text-[10px] font-semibold"
               style={{ color: reached ? colors.ink.DEFAULT : colors.ink.muted }}
             >
-              {appointmentStages[stage].label}
+              {t(appointmentStages[stage].labelKey)}
             </Caption>
           </View>
         );
@@ -100,6 +102,7 @@ export default function AppointmentDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const { getById, hydrated, cancelAppointment } = useAppointments();
   const [cancelling, setCancelling] = useState(false);
 
@@ -107,37 +110,36 @@ export default function AppointmentDetailScreen() {
 
   const handleCancel = () => {
     if (!appointment) return;
-    Alert.alert(
-      'Cancel appointment',
-      'Are you sure you want to cancel this viewing? This cannot be undone.',
-      [
-        { text: 'Keep it', style: 'cancel' },
-        {
-          text: 'Cancel appointment',
-          style: 'destructive',
-          onPress: () => {
-            setCancelling(true);
-            cancelAppointment(appointment.id)
-              .catch(() =>
-                Alert.alert('Something went wrong', 'Could not cancel this appointment. Please try again.'),
-              )
-              .finally(() => setCancelling(false));
-          },
+    Alert.alert(t('appointments.cancelTitle'), t('appointments.cancelBody'), [
+      { text: t('appointments.keepIt'), style: 'cancel' },
+      {
+        text: t('appointments.cancelConfirm'),
+        style: 'destructive',
+        onPress: () => {
+          setCancelling(true);
+          cancelAppointment(appointment.id)
+            .catch(() =>
+              Alert.alert(t('appointments.cancelFailed'), t('appointments.cancelFailedBody')),
+            )
+            .finally(() => setCancelling(false));
         },
-      ],
-    );
+      },
+    ]);
   };
 
   const callSupport = () =>
     Linking.openURL(`tel:${appConfig.callCenterPhone}`).catch(() =>
-      Alert.alert('Unable to place call', `Please dial ${appConfig.callCenterPhone} to reach GezaLink.`),
+      Alert.alert(
+        t('appointments.callFailed'),
+        t('appointments.callFailedBody', { phone: appConfig.callCenterPhone }),
+      ),
     );
 
   if (hydrated && !appointment) {
     return (
       <SafeAreaView edges={['top']} className="flex-1 items-center justify-center gap-4 bg-neutral-bg p-8">
-        <Body className="font-semibold">Appointment not found</Body>
-        <Button label="Go back" variant="secondary" onPress={() => router.back()} />
+        <Body className="font-semibold">{t('appointments.notFound')}</Body>
+        <Button label={t('common.goBack')} variant="secondary" onPress={() => router.back()} />
       </SafeAreaView>
     );
   }
@@ -147,11 +149,12 @@ export default function AppointmentDetailScreen() {
   }
 
   const stage = appointmentStages[appointment.rawStatus];
+  const stageLabel = t(stage.labelKey);
+  const stageDescription = t(stage.descriptionKey);
   const StageIcon = stage.icon;
   const cancelled = isCancelledStage(appointment.rawStatus);
   const completed = appointment.rawStatus === 'completed';
   const canCancel = !cancelled && !completed;
-  const isPast = !cancelled && !completed && appointment.scheduledAt < Date.now();
   const priceUnit = appointment.purpose === 'sale' ? 'sale' : 'month';
 
   const heroBgClass = cancelled ? 'bg-danger-bg' : completed ? 'bg-card-border' : 'bg-brand-tint';
@@ -163,13 +166,13 @@ export default function AppointmentDetailScreen() {
       <View className="flex-row items-center gap-3 px-5 pb-3 pt-2">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common.goBack')}
           onPress={() => router.back()}
           className="h-10 w-10 items-center justify-center rounded-full bg-card-bg border border-card-border"
         >
           <ChevronLeft size={20} color={colors.ink.DEFAULT} strokeWidth={2} />
         </Pressable>
-        <Heading level="h2">Appointment</Heading>
+        <Heading level="h2">{t('appointments.detailTitle')}</Heading>
       </View>
 
       <ScrollView
@@ -182,9 +185,9 @@ export default function AppointmentDetailScreen() {
             <StageIcon size={26} color={heroIconColor} strokeWidth={2} />
           </View>
           <View className="items-center gap-1">
-            <Heading level="h3">{stage.label}</Heading>
+            <Heading level="h3">{stageLabel}</Heading>
             <Body muted className="text-center text-[13px] leading-[19px]">
-              {stage.description}
+              {stageDescription}
             </Body>
           </View>
           {!cancelled ? (
@@ -195,9 +198,6 @@ export default function AppointmentDetailScreen() {
                 {formatAppointmentTime(appointment.scheduledAt)}
               </Caption>
             </View>
-          ) : null}
-          {isPast ? (
-            <Caption className="text-ink-muted">This appointment&apos;s scheduled time has passed.</Caption>
           ) : null}
         </View>
 
@@ -243,24 +243,24 @@ export default function AppointmentDetailScreen() {
 
         {/* Viewing details */}
         <View className="rounded-card border border-card-border bg-card-bg px-4">
-          <DetailRow icon={Calendar} label="Date" value={formatAppointmentDateLong(appointment.scheduledAt)} />
+          <DetailRow icon={Calendar} label={t('appointments.date')} value={formatAppointmentDateLong(appointment.scheduledAt)} />
           <View className="h-px bg-card-border" />
-          <DetailRow icon={Clock} label="Time" value={formatAppointmentTime(appointment.scheduledAt)} />
+          <DetailRow icon={Clock} label={t('appointments.time')} value={formatAppointmentTime(appointment.scheduledAt)} />
           <View className="h-px bg-card-border" />
-          <DetailRow icon={Tag} label="Type" value="Property Viewing" />
+          <DetailRow icon={Tag} label={t('appointments.type')} value={t('appointments.propertyViewing')} />
         </View>
 
         {/* Actions */}
         <View className="gap-3">
           <Button
-            label="View listing"
+            label={t('appointments.viewListing')}
             variant="secondary"
             fullWidth
             onPress={() => router.push({ pathname: '/listing/[id]', params: { id: appointment.listingId } })}
           />
           {canCancel ? (
             <Button
-              label="Cancel appointment"
+              label={t('appointments.cancelConfirm')}
               variant="danger"
               fullWidth
               loading={cancelling}
@@ -273,7 +273,7 @@ export default function AppointmentDetailScreen() {
             className="flex-row items-center justify-center gap-1.5 py-1"
           >
             <Phone size={14} color={colors.ink.muted} strokeWidth={2} />
-            <Caption className="text-ink-muted">Need help? Call GezaLink</Caption>
+            <Caption className="text-ink-muted">{t('appointments.needHelp')}</Caption>
           </Pressable>
         </View>
       </ScrollView>
