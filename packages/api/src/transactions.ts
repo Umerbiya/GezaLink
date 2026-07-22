@@ -226,10 +226,12 @@ export async function closeListingDeal(input: {
     const cityAdminProfile =
       (await prisma.cityAdminProfile.findFirst({
         where: { assigned_city_id: cityId, assignment_status: 'active' },
+        orderBy: { created_at: 'asc' },
         select: { id: true },
       })) ??
       (await prisma.cityAdminProfile.findFirst({
         where: { assigned_city_id: cityId },
+        orderBy: { created_at: 'asc' },
         select: { id: true },
       }));
 

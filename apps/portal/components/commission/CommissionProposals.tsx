@@ -26,9 +26,7 @@ import { ColumnDef } from '@tanstack/react-table';
 import {
   CheckCircle2, XCircle, Plus, Loader2, ListChecks, Clock, Scale, X, FileWarning,
 } from 'lucide-react';
-
-const CONTRACT_TYPES = ['rental', 'sale'] as const;
-const LISTING_SOURCES = ['owner_self_listed', 'subcity_admin_sourced', 'standard_broker_sourced', 'premium_broker_sourced'] as const;
+import { CONTRACT_TYPES, LISTING_SOURCES } from '@/components/commission/commission-meta';
 
 const STATUS_META: Record<string, string> = {
   pending: 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400',
@@ -49,7 +47,7 @@ function ProposeDialog({ open, onOpenChange, onSubmitted }: { open: boolean; onO
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     contractType: 'rental' as (typeof CONTRACT_TYPES)[number],
-    listingSource: 'standard_broker_sourced' as (typeof LISTING_SOURCES)[number],
+    listingSource: 'standard_broker_sourced' as (typeof LISTING_SOURCES)[number]['value'],
     totalCommissionPct: '0.05',
     companyPct: '0.15',
     cityPct: '0.20',
@@ -116,7 +114,7 @@ function ProposeDialog({ open, onOpenChange, onSubmitted }: { open: boolean; onO
               <Select value={form.listingSource} onValueChange={(v) => v && set('listingSource', v)}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {LISTING_SOURCES.map((s) => <SelectItem key={s} value={s} className="capitalize">{humanize(s)}</SelectItem>)}
+                  {LISTING_SOURCES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
                 </SelectContent>
               </Select>
             </label>

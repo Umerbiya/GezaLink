@@ -22,21 +22,10 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Loader2, History, Pencil, CheckCircle2, AlertCircle } from 'lucide-react';
+import { CONTRACT_TYPES, LISTING_SOURCES, type ContractTypeValue, type ListingSourceValue } from '@/components/commission/commission-meta';
 
-type ContractType = 'rental' | 'sale';
-type ListingSource =
-  | 'owner_self_listed'
-  | 'subcity_admin_sourced'
-  | 'standard_broker_sourced'
-  | 'premium_broker_sourced';
-
-const CONTRACT_TYPES: ContractType[] = ['rental', 'sale'];
-const LISTING_SOURCES: { value: ListingSource; label: string }[] = [
-  { value: 'owner_self_listed', label: 'Owner (self-listed)' },
-  { value: 'subcity_admin_sourced', label: 'SubCity Admin' },
-  { value: 'standard_broker_sourced', label: 'Standard Broker' },
-  { value: 'premium_broker_sourced', label: 'Premium Broker' },
-];
+type ContractType = ContractTypeValue;
+type ListingSource = ListingSourceValue;
 
 const PLATFORM = 'platform';
 
@@ -257,7 +246,11 @@ export function CommissionRuleManager({
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    {rule && <Badge variant="secondary" className="text-emerald-500">Active</Badge>}
+                    {rule && (
+                      <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400">
+                        Active
+                      </Badge>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -308,7 +301,7 @@ export function CommissionRuleManager({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-sm font-medium text-muted-foreground">Split (% of commission)</label>
-                <span className={`flex items-center gap-1 text-xs font-medium ${splitOk ? 'text-emerald-500' : 'text-red-400'}`}>
+                <span className={`flex items-center gap-1 text-xs font-medium ${splitOk ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}`}>
                   {splitOk ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}
                   {splitSum}% / 100%
                 </span>
@@ -334,7 +327,12 @@ export function CommissionRuleManager({
               </div>
             </div>
 
-            {error && <p className="text-sm text-red-400">{error}</p>}
+            {error && (
+              <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>{error}</p>
+              </div>
+            )}
           </div>
 
           <DialogFooter>
@@ -368,9 +366,13 @@ export function CommissionRuleManager({
                   <div className="flex items-center justify-between">
                     <span className="font-medium">Total {fractionToPct(r.total_commission_pct)}%</span>
                     {r.effective_to === null ? (
-                      <Badge variant="secondary" className="text-emerald-500">Active</Badge>
+                      <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400">
+                        Active
+                      </Badge>
                     ) : (
-                      <Badge variant="secondary">Superseded</Badge>
+                      <Badge variant="outline" className="bg-zinc-500/10 text-muted-foreground border-zinc-500/20">
+                        Superseded
+                      </Badge>
                     )}
                   </div>
                   <div className="text-xs text-muted-foreground">

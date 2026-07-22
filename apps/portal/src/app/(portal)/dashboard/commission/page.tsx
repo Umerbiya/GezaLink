@@ -32,11 +32,11 @@ export default async function CommissionSettingsPage() {
     'premium_broker_sourced'
   ];
 
+  const logsResults = await Promise.all(sources.map((source) => getCommissionAuditLogs(source)));
   const logsMap: Record<string, any[]> = {};
-  for (const source of sources) {
-    const { data } = await getCommissionAuditLogs(source);
-    logsMap[source] = data || [];
-  }
+  sources.forEach((source, i) => {
+    logsMap[source] = logsResults[i].data || [];
+  });
 
   return (
     <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">

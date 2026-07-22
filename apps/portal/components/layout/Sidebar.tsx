@@ -23,6 +23,7 @@ import {
   PhoneCall,
   Scale,
   ScanLine,
+  GitBranch,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -94,6 +95,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
       label: 'System',
       items: [
         { name: 'Commission Settings', href: '/dashboard/commission', icon: Settings, allowedRoles: ['super_admin'] },
+        { name: 'Commission Rules', href: '/dashboard/commission/rules', icon: GitBranch, allowedRoles: ['super_admin'] },
         { name: 'Commission Overrides', href: '/dashboard/commission/proposals', icon: Scale, allowedRoles: ['super_admin', 'city_admin'] },
         // pr.web-portal §5.6: City Finance owns the financial-reports catalog.
         { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, allowedRoles: ['super_admin', 'city_admin', 'city_finance'] },

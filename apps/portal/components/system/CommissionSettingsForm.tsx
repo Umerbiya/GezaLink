@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { updateCommissionSetting, logFailedCommissionAttempt } from '@Gezalink/api';
+import { updateCommissionSetting, logFailedCommissionAttempt, errorMessage } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { History, Save } from 'lucide-react';
+import { History, Save, XCircle } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -26,6 +26,7 @@ export function CommissionSettingCard({
   logs: any[]
 }) {
   const [isPending, startTransition] = useTransition();
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [values, setValues] = useState({
     broker_share_percentage: setting?.broker_share_percentage || '0',
     subcity_admin_share_percentage: setting?.subcity_admin_share_percentage || '0',
@@ -42,6 +43,7 @@ export function CommissionSettingCard({
   const isValid = Math.abs(total - 100) < 0.001;
 
   const handleSave = () => {
+    setSaveError(null);
     if (!isValid) {
       startTransition(async () => {
         // Log the failed attempt to AuditLog as per spec
@@ -52,7 +54,9 @@ export function CommissionSettingCard({
 
     startTransition(async () => {
       const res = await updateCommissionSetting(source, values);
-      if (res?.error) alert(res.error);
+      if (res?.error) {
+        setSaveError(errorMessage(res.error));
+      }
     });
   };
 
@@ -97,6 +101,12 @@ export function CommissionSettingCard({
         </div>
       </CardHeader>
       <CardContent className="pt-6 space-y-4">
+        {saveError && (
+          <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>{saveError}</p>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <label className="text-xs font-medium text-muted-foreground">Broker Share (%)</label>
@@ -143,7 +153,7 @@ export function CommissionSettingCard({
         <div className="pt-4 flex flex-col items-end gap-3 border-t border-border">
           {!isValid && (
             <div className="w-full text-right">
-              <p className="text-sm text-red-400 font-medium">
+              <p className="text-sm text-destructive font-medium">
                 Percentages must sum to 100%. Current sum: {total.toFixed(2)}%.
               </p>
             </div>
@@ -151,7 +161,7 @@ export function CommissionSettingCard({
           <div className="flex w-full items-center justify-between">
             <div className="flex items-center gap-3">
               <span className="text-sm text-muted-foreground">Total Sum:</span>
-              <Badge variant="outline" className={`font-mono text-base px-3 py-1 ${isValid ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20 animate-pulse'}`}>
+              <Badge variant="outline" className={`font-mono text-base px-3 py-1 ${isValid ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400' : 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400 animate-pulse'}`}>
                 {total.toFixed(2)}%
               </Badge>
             </div>
@@ -160,7 +170,7 @@ export function CommissionSettingCard({
               disabled={isPending}
               className={isValid
                 ? "bg-indigo-600 hover:bg-indigo-700 text-white"
-                : "bg-red-600/20 text-red-400 hover:bg-red-600/30"}
+                : "bg-red-600/20 text-red-600 dark:text-red-400 hover:bg-red-600/30"}
             >
               {isPending ? 'Saving...' : <><Save className="h-4 w-4 mr-2" /> Save Settings</>}
             </Button>
