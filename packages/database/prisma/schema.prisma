@@ -414,6 +414,7 @@ model Profile {
   payout_requests               PayoutRequest[]          @relation("PayeePayouts")
   resolved_payouts              PayoutRequest[]          @relation("ResolvedPayouts")
   user_favorites                UserFavorite[]
+  recently_viewed               RecentlyViewed[]
 
   contact_attempts       ContactAttempt[] @relation("ProspectContactAttempts")
   calendar_slots         CalendarSlot[]   @relation("SlotOwner")
@@ -906,6 +907,7 @@ model Listing {
   boost_records       ListingBoostRecord[]
   legal_documents     LegalDocument[]
   user_favorites      UserFavorite[]
+  recently_viewed     RecentlyViewed[]
 
   // ==========================================================================
   // INDEXES
@@ -2094,5 +2096,31 @@ model UserFavorite {
   @@index([profile_id])
   @@index([listing_id])
   @@map("user_favorites")
+  @@schema("public")
+}
+
+// ============================================================================
+// RECENTLY VIEWED (web marketplace §7.1 — guest→profile sync on login)
+// ============================================================================
+
+// Most-recent-first view history per tenant profile. Guests hold this only in
+// localStorage; on sign-in the sync orchestrator bulk-upserts here (bumping
+// `viewed_at`). Cascade-deleted with the Profile or the Listing.
+model RecentlyViewed {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  profile_id String  @db.Uuid
+  profile    Profile @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+
+  viewed_at DateTime @default(now()) @db.Timestamptz(6)
+
+  // A profile has at most one row per listing; re-viewing bumps viewed_at.
+  @@unique([profile_id, listing_id])
+  @@index([profile_id, viewed_at])
+  @@index([listing_id])
+  @@map("recently_viewed")
   @@schema("public")
 }

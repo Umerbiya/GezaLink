@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter, Geist } from 'next/font/google';
+import { Inter, Geist, Noto_Sans_Ethiopic } from 'next/font/google';
 import '../globals.css';
 import { cn } from '@/lib/utils';
 import { ThemeProvider } from '@/components/theme-provider';
@@ -11,10 +11,20 @@ import { routing } from '@/i18n/routing';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-sans' });
 const inter = Inter({ subsets: ['latin'] });
+// Amharic glyph coverage. preload:false — only `am` pages fall back to it
+// (via the `html:lang(am)` rule in globals.css), so English pages don't pay for it.
+const notoEthiopic = Noto_Sans_Ethiopic({
+  weight: ['400', '500', '700'],
+  variable: '--font-ethiopic',
+  preload: false,
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.com'),
   title: 'Gezalink',
   description: "Ethiopia's trusted property marketplace",
+  icons: { icon: '/icon.svg' },
 };
 
 /**
@@ -42,7 +52,7 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
 
   return (
-    <html lang={locale} suppressHydrationWarning className={cn('font-sans', geist.variable)}>
+    <html lang={locale} suppressHydrationWarning className={cn('font-sans', geist.variable, notoEthiopic.variable)}>
       <body className={`${inter.className} bg-background text-foreground antialiased`}>
         <ThemeProvider
           attribute="class"

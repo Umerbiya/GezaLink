@@ -34,6 +34,8 @@
     "./logger": "./src/logger.ts",
     "./public/adoption-sync": "./src/public/adoption-sync.ts",
     "./public/favorites": "./src/public/favorites.ts",
+    "./public/saved-searches": "./src/public/saved-searches.ts",
+    "./public/recently-viewed": "./src/public/recently-viewed.ts",
     "./cron/listing-lifecycle": "./src/cron/listing-lifecycle.ts",
     "./cron/boost-expiry": "./src/cron/boost-expiry.ts",
     "./cron/lease-renewal": "./src/cron/lease-renewal.ts",

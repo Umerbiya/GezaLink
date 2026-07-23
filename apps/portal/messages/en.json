@@ -114,5 +114,14 @@
   },
   "loading": {
     "default": "Loading…"
+  },
+  "company": {
+    "aboutTitle": "About GezaLink",
+    "contactTitle": "Contact Us",
+    "faqTitle": "Frequently Asked Questions",
+    "termsTitle": "Terms of Service",
+    "privacyTitle": "Privacy Policy",
+    "tagline": "Ethiopia's trusted, Karta-verified property marketplace.",
+    "lastUpdated": "Last updated"
   }
 }

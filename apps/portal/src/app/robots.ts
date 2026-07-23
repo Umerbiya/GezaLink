@@ -1,0 +1,25 @@
+import type { MetadataRoute } from 'next';
+
+const BASE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.com';
+
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: [
+      {
+        userAgent: '*',
+        allow: '/',
+        // Private surfaces (locale-prefixed) + API. The marketplace + company
+        // pages stay crawlable.
+        disallow: [
+          '/api/',
+          '/*/admin',
+          '/*/account',
+          '/*/owner',
+          '/*/auth',
+        ],
+      },
+    ],
+    sitemap: `${BASE}/sitemap.xml`,
+    host: BASE,
+  };
+}

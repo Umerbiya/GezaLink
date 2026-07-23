@@ -2,6 +2,8 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
+import { GuestStoreHydrator } from '@/components/guest-store-hydrator';
+import { AuthSyncListener } from '@/components/auth-sync-listener';
 
 /**
  * Client provider stack. TanStack Query is the source of truth for server state
@@ -25,5 +27,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }),
   );
 
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <GuestStoreHydrator />
+      <AuthSyncListener />
+      {children}
+    </QueryClientProvider>
+  );
 }

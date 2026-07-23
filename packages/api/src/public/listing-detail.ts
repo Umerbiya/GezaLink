@@ -326,6 +326,64 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
   }));
 }
 
+/**
+ * Batch card projection for a set of listing IDs, preserving the caller's order
+ * and silently dropping IDs that are no longer active/public (e.g. a guest
+ * favorited a listing that has since closed). Powers the guest Favorites and
+ * Recently-viewed surfaces which hold only IDs client-side.
+ */
+export async function getListingCardsByIds(ids: string[]): Promise<SimilarListing[]> {
+  const validIds = ids.filter((id) => z.string().uuid().safeParse(id).success);
+  if (validIds.length === 0) return [];
+
+  const rows = await prisma.listing.findMany({
+    where: {
+      id: { in: validIds },
+      status: 'active',
+      is_public: true,
+      deleted_at: null,
+    },
+    select: {
+      id: true,
+      title: true,
+      price: true,
+      property_type: true,
+      purpose: true,
+      listing_tier: true,
+      is_boosted: true,
+      sub_city: { select: { id: true, name: true } },
+      media: {
+        select: { watermarked_url: true },
+        orderBy: { created_at: 'asc' },
+        take: 1,
+      },
+      property_metadata: {
+        select: { bedrooms: true, bathrooms: true, area_sqm: true, is_furnished: true },
+      },
+    },
+  });
+
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return validIds
+    .map((id) => byId.get(id))
+    .filter((row): row is NonNullable<typeof row> => Boolean(row))
+    .map((row) => ({
+      id: row.id,
+      title: row.title,
+      price: row.price.toString(),
+      property_type: row.property_type,
+      purpose: row.purpose,
+      listing_tier: row.listing_tier,
+      is_boosted: row.is_boosted,
+      sub_city: row.sub_city,
+      primary_image_url: resolveMediaUrl(row.media[0]?.watermarked_url),
+      bedrooms: row.property_metadata?.bedrooms ?? 0,
+      bathrooms: row.property_metadata?.bathrooms ?? 0,
+      area_sqm: row.property_metadata?.area_sqm?.toString() ?? null,
+      is_furnished: row.property_metadata?.is_furnished ?? false,
+    }));
+}
+
 export async function getAllActiveListingIds() {
   return await prisma.listing.findMany({
     where: { status: 'active', is_public: true, deleted_at: null },

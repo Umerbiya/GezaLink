@@ -114,5 +114,14 @@
   },
   "loading": {
     "default": "እየጫነ ነው…"
+  },
+  "company": {
+    "aboutTitle": "ስለ GezaLink",
+    "contactTitle": "ያግኙን",
+    "faqTitle": "በተደጋጋሚ የሚጠየቁ ጥያቄዎች",
+    "termsTitle": "የአገልግሎት ውል",
+    "privacyTitle": "የግላዊነት ፖሊሲ",
+    "tagline": "የኢትዮጵያ ታማኝ፣ ካርታ-የተረጋገጠ የንብረት ገበያ።",
+    "lastUpdated": "መጨረሻ የተሻሻለው"
   }
 }

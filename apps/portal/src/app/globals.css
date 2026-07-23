@@ -9,6 +9,11 @@
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
 
+/* Amharic pages fall back to Noto Sans Ethiopic for full glyph coverage. */
+html:lang(am) {
+  font-family: var(--font-ethiopic), var(--font-sans);
+}
+
 /* Custom Scrollbar Styles */
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;

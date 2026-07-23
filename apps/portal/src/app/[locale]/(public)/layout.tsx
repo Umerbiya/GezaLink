@@ -1,6 +1,8 @@
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { LocaleSwitcher } from '@/components/marketplace/locale-switcher';
+import { AuthModalHost } from '@/components/marketplace/auth-modal-host';
+import { HeaderAuthButton } from '@/components/marketplace/header-auth-button';
 
 /**
  * Public marketplace chrome — header (brand, primary nav, locale switcher,
@@ -44,17 +46,15 @@ export default async function PublicLayout({
               {nav('savedHomes')}
             </Link>
             <LocaleSwitcher />
-            <Link
-              href="/account"
-              className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
-            >
-              {nav('signUpLogin')}
-            </Link>
+            <HeaderAuthButton signInLabel={nav('signUpLogin')} accountLabel={nav('account')} />
           </div>
         </div>
       </header>
 
       <main className="flex-1">{children}</main>
+
+      <AuthModalHost />
+
 
       <footer className="border-t border-border bg-muted/30">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">

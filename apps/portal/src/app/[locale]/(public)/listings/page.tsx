@@ -1,0 +1,71 @@
+import { setRequestLocale, getTranslations } from 'next-intl/server';
+import { SearchX } from 'lucide-react';
+import { searchListings } from '@Gezalink/api/public/search';
+import { parseSearchFilters } from '@/lib/search-params';
+import { SearchBar } from '@/components/marketplace/search-bar';
+import { FilterSheet } from '@/components/marketplace/filter-sheet';
+import { SortMenu } from '@/components/marketplace/sort-menu';
+import { SaveSearchButton } from '@/components/marketplace/save-search-button';
+import { FilterChips } from '@/components/marketplace/filter-chips';
+import { PropertyGrid } from '@/components/marketplace/property-grid';
+import { LoadMoreListings } from '@/components/marketplace/load-more-listings';
+import { Link } from '@/i18n/navigation';
+
+export default async function ListingsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations('listings');
+
+  const sp = await searchParams;
+  const filters = parseSearchFilters(sp);
+  const { items, nextCursor, total } = await searchListings(
+    filters as Parameters<typeof searchListings>[0],
+    undefined,
+  );
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      {/* Toolbar */}
+      <div className="space-y-4">
+        <SearchBar />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <FilterSheet />
+            <p className="text-sm text-muted-foreground">
+              {total.toLocaleString()} {total === 1 ? 'result' : 'results'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <SaveSearchButton />
+            <SortMenu />
+          </div>
+        </div>
+        <FilterChips />
+      </div>
+
+      {/* Results */}
+      <div className="mt-6">
+        {total === 0 ? (
+          <div className="grid place-items-center rounded-xl border border-dashed border-border py-20 text-center">
+            <SearchX className="size-10 text-muted-foreground" />
+            <p className="mt-4 text-lg font-medium">{t('noResults')}</p>
+            <Link href="/listings" className="mt-3 text-sm font-medium text-primary hover:underline">
+              Clear filters
+            </Link>
+          </div>
+        ) : (
+          <>
+            <PropertyGrid items={items} />
+            <LoadMoreListings filters={filters} initialCursor={nextCursor} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

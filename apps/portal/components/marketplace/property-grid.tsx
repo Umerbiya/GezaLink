@@ -1,0 +1,23 @@
+import { PropertyCard } from '@/components/marketplace/property-card';
+import type { PropertyCardData } from '@/lib/marketplace-types';
+
+/**
+ * Responsive listing grid. Empty/loading states are owned by the caller so this
+ * stays a pure presentational server component.
+ */
+export function PropertyGrid({
+  items,
+  priorityCount = 4,
+}: {
+  items: PropertyCardData[];
+  /** Number of leading cards to mark `priority` for LCP. */
+  priorityCount?: number;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {items.map((item, i) => (
+        <PropertyCard key={item.id} data={item} priority={i < priorityCount} />
+      ))}
+    </div>
+  );
+}
