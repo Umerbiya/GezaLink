@@ -88,7 +88,7 @@ export default async function TenantLeadsPage({ params }: { params: { locale: st
                     </div>
 
                     <p className="text-sm text-slate-600 line-clamp-2 italic">
-                      "{lead.message}"
+                      &quot;{lead.message}&quot;
                     </p>
                   </div>
 

@@ -539,7 +539,6 @@ export function ListingForm({
         setTimeout(() => setSaved(false), 2500);
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form, savedId, hasRequiredForDraft]);
 
   const handlePublish = () => {

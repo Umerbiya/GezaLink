@@ -18,7 +18,7 @@ export default function SubmitRequirementPage() {
           </div>
           <h1 className="text-2xl font-bold text-slate-900">Submit a Property Requirement</h1>
           <p className="mt-3 text-slate-500">
-            Can't find what you're looking for? Let our team know what you need and we will match you with the right property.
+            Can&apos;t find what you&apos;re looking for? Let our team know what you need and we will match you with the right property.
           </p>
 
           <div className="mt-8">

@@ -200,7 +200,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
                   <Bell className="h-5 w-5 text-muted-foreground/70" />
                 </div>
                 <p className="text-sm text-muted-foreground">No notifications yet</p>
-                <p className="text-xs text-muted-foreground/70 mt-1">You're all caught up!</p>
+                <p className="text-xs text-muted-foreground/70 mt-1">You&apos;re all caught up!</p>
               </div>
             ) : (
               <div className="divide-y divide-zinc-800/60">

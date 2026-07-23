@@ -284,6 +284,9 @@ async function ListingDetailContent({ id }: { id: string }) {
           </span>
           {listing.activated_at && (
             <span className="text-sm text-slate-500">
+              {/* Server Component: Date.now() runs once per request on the server, not during a
+                  client render — react-hooks/purity is a false positive here. */}
+              {/* eslint-disable-next-line react-hooks/purity */}
               Listed {Math.max(1, Math.floor((Date.now() - new Date(listing.activated_at).getTime()) / (1000 * 60 * 60 * 24)))} days ago
             </span>
           )}

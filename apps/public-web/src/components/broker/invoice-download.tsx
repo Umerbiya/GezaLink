@@ -96,7 +96,6 @@ export function InvoiceDownloadButton({ brokerName, listingTitle, amount, bankRe
       fileName={`Gezalink_Invoice_${bankReference}.pdf`}
       className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition-colors shadow-sm"
     >
-      {/* @ts-ignore - React-PDF types are slightly annoying with render props sometimes */}
       {({ loading }) => (
         <>
           {loading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}

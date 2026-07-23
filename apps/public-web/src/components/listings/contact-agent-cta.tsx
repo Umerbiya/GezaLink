@@ -485,7 +485,7 @@ export function ContactAgentCTA({
                   Allow Direct Call
                 </p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Our agent will call you directly. Adds a "Call Now" priority flag to your lead.
+                  Our agent will call you directly. Adds a &quot;Call Now&quot; priority flag to your lead.
                 </p>
               </div>
               <button
@@ -508,9 +508,9 @@ export function ContactAgentCTA({
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="h-24 overflow-y-auto pr-2 text-xs text-slate-500 space-y-2 mb-3 scrollbar-thin scrollbar-thumb-slate-300">
                 <p className="font-bold text-slate-700">Terms &amp; Conditions of Lead Submission</p>
-                <p>By submitting this form, you agree to Gezalink's platform rules.</p>
+                <p>By submitting this form, you agree to Gezalink&apos;s platform rules.</p>
                 <p>1. You commit to interacting with the designated SubCity Administrator transparently and to completing any agreed deal exclusively through the Gezalink platform.</p>
-                <p>2. <strong>Attempting to bypass the platform</strong> by dealing directly with owners or brokers without platform knowledge constitutes a serious breach. Enforcement is not merely a warning: any funds related to a bypassed deal may be <strong>frozen in escrow</strong> pending a formal Dispute review under the platform's fund-freeze mechanism. Resolution outcomes include full refund to tenant, release to platform, or a negotiated split — all subject to Ethiopian commercial law.</p>
+                <p>2. <strong>Attempting to bypass the platform</strong> by dealing directly with owners or brokers without platform knowledge constitutes a serious breach. Enforcement is not merely a warning: any funds related to a bypassed deal may be <strong>frozen in escrow</strong> pending a formal Dispute review under the platform&apos;s fund-freeze mechanism. Resolution outcomes include full refund to tenant, release to platform, or a negotiated split — all subject to Ethiopian commercial law.</p>
                 <p>3. Your contact information will be securely shared with our verified SubCity Admin only, and solely for the purpose of progressing this application.</p>
                 <p>4. The 2-hour SLA response window begins immediately upon submission. Unanswered leads are automatically escalated to the City Admin.</p>
               </div>

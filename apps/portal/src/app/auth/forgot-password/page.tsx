@@ -115,7 +115,7 @@ export default function ForgotPasswordPage() {
         </p>
         <p className="text-sm font-semibold text-slate-200 mb-6 break-all">{email}</p>
         <p className="text-xs text-slate-500 leading-relaxed mb-8">
-          The link expires in <strong className="text-slate-400">60 minutes</strong>. If you don't see the email, check your spam folder.
+          The link expires in <strong className="text-slate-400">60 minutes</strong>. If you don&apos;t see the email, check your spam folder.
         </p>
 
         <div className="space-y-3">
@@ -172,7 +172,7 @@ export default function ForgotPasswordPage() {
 
         <h2 className="text-2xl font-bold text-slate-100 tracking-tight">Reset your password</h2>
         <p className="mt-1.5 text-sm text-slate-400">
-          Enter the email address associated with your account and we'll send you a reset link.
+          Enter the email address associated with your account and we&apos;ll send you a reset link.
         </p>
       </div>
 

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { createBrokerListingDraft, updateBrokerListing, submitBrokerListingForReview } from '@Gezalink/api/public/broker';
 import { ChevronRight, ChevronLeft, Loader2, CheckCircle2, Lock, Sparkles, MapPin, Building2, Crown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -191,7 +192,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
             {currentStep === 1 && (
               <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
                 <div className="space-y-2">
-                  <h2 className="text-2xl font-bold text-slate-900">Let's start with the basics</h2>
+                  <h2 className="text-2xl font-bold text-slate-900">Let&apos;s start with the basics</h2>
                   <p className="text-slate-500">Provide the fundamental details about your property.</p>
                 </div>
 
@@ -208,7 +209,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                      <label className="block text-sm font-semibold text-slate-700 mb-2">Owner's Phone Number <span className="text-rose-500">*</span></label>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Owner&apos;s Phone Number <span className="text-rose-500">*</span></label>
                       <input type="tel" className="w-full rounded-xl border border-slate-300 bg-slate-50/50 p-4 text-slate-900 outline-none transition-all focus:border-indigo-600 focus:bg-white focus:ring-4 focus:ring-indigo-600/10" value={formData.owner_phone} onChange={e => updateField('owner_phone', e.target.value)} placeholder="+251..." />
                       <p className="text-xs text-slate-500 mt-1">This is required for verification. It will not be shown publicly if you have a Premium tier.</p>
                     </div>
@@ -378,7 +379,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
                     <ul className="text-slate-600 space-y-3 font-medium">
                       <li className="flex items-center gap-2"><CheckCircle2 size={18} className="text-amber-500" /> Top of search results</li>
                       <li className="flex items-center gap-2"><CheckCircle2 size={18} className="text-amber-500" /> Unlocked contact info</li>
-                      <li className="flex items-center gap-2"><CheckCircle2 size={18} className="text-amber-500" /> "Verified" trust badge</li>
+                      <li className="flex items-center gap-2"><CheckCircle2 size={18} className="text-amber-500" /> &quot;Verified&quot; trust badge</li>
                     </ul>
                     <input type="radio" name="tier" value="tier_2_premium" className="hidden" disabled={userProfile.identity_verification_status !== 'verified'} checked={formData.listing_tier === 'tier_2_premium'} onChange={() => updateField('listing_tier', 'tier_2_premium')} />
                   </label>
@@ -389,7 +390,7 @@ export function BrokerListingWizard({ userProfile }: { userProfile: any }) {
                     <Lock className="text-blue-500 mt-0.5 shrink-0" size={20} />
                     <div>
                       <p className="text-sm font-bold text-blue-900">Premium requires verification</p>
-                      <p className="text-sm text-blue-700 mt-1">To ensure trust on our platform, only verified brokers can use the Premium tier. <a href="/auth/register/identity" className="underline font-bold hover:text-blue-900">Verify your identity here</a>.</p>
+                      <p className="text-sm text-blue-700 mt-1">To ensure trust on our platform, only verified brokers can use the Premium tier. <Link href="/auth/register/identity" className="underline font-bold hover:text-blue-900">Verify your identity here</Link>.</p>
                     </div>
                   </div>
                 )}

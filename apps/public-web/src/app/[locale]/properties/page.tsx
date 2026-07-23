@@ -212,7 +212,7 @@ async function SearchResults({
         </div>
         <p className="text-xl font-bold text-slate-800">No properties found</p>
         <p className="mt-2 text-base text-slate-500 max-w-sm text-center">
-          We couldn't find any real estate matching your current filters. Try expanding your search area or price range.
+          We couldn&apos;t find any real estate matching your current filters. Try expanding your search area or price range.
         </p>
       </div>
     );

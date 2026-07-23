@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { createOwnerListingDraft, updateOwnerListing, submitOwnerListingForReview } from '@Gezalink/api/public/owner-listings';
 import { ChevronRight, ChevronLeft, Loader2, CheckCircle2, Lock, Sparkles, MapPin, Building2, Crown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -188,7 +189,7 @@ export function ListingWizard({ userProfile }: { userProfile: any }) {
             {currentStep === 1 && (
               <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
                 <div className="space-y-2">
-                  <h2 className="text-2xl font-bold text-slate-900">Let's start with the basics</h2>
+                  <h2 className="text-2xl font-bold text-slate-900">Let&apos;s start with the basics</h2>
                   <p className="text-slate-500">Provide the fundamental details about your property.</p>
                 </div>
 
@@ -368,7 +369,7 @@ export function ListingWizard({ userProfile }: { userProfile: any }) {
                     <ul className="text-slate-600 space-y-3 font-medium">
                       <li className="flex items-center gap-2"><CheckCircle2 size={18} className="text-amber-500" /> Top of search results</li>
                       <li className="flex items-center gap-2"><CheckCircle2 size={18} className="text-amber-500" /> Unlocked contact info</li>
-                      <li className="flex items-center gap-2"><CheckCircle2 size={18} className="text-amber-500" /> "Verified" trust badge</li>
+                      <li className="flex items-center gap-2"><CheckCircle2 size={18} className="text-amber-500" /> &quot;Verified&quot; trust badge</li>
                     </ul>
                     {/* Invisible radio for form logic */}
                     <input type="radio" name="tier" value="tier_2_premium" className="hidden" disabled={userProfile.identity_verification_status !== 'verified'} checked={formData.listing_tier === 'tier_2_premium'} onChange={() => updateField('listing_tier', 'tier_2_premium')} />
@@ -380,7 +381,7 @@ export function ListingWizard({ userProfile }: { userProfile: any }) {
                     <Lock className="text-blue-500 mt-0.5 shrink-0" size={20} />
                     <div>
                       <p className="text-sm font-bold text-blue-900">Premium requires verification</p>
-                      <p className="text-sm text-blue-700 mt-1">To ensure trust on our platform, only verified owners can use the Premium tier. <a href="/auth/register/identity" className="underline font-bold hover:text-blue-900">Verify your identity here</a>.</p>
+                      <p className="text-sm text-blue-700 mt-1">To ensure trust on our platform, only verified owners can use the Premium tier. <Link href="/auth/register/identity" className="underline font-bold hover:text-blue-900">Verify your identity here</Link>.</p>
                     </div>
                   </div>
                 )}

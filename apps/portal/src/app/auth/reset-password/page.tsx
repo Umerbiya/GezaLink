@@ -347,7 +347,7 @@ export default function ResetPasswordPage() {
 
         <h2 className="text-2xl font-bold text-slate-100 tracking-tight">Set a new password</h2>
         <p className="mt-1.5 text-sm text-slate-400">
-          Choose a strong password that you haven't used before.
+          Choose a strong password that you haven&apos;t used before.
         </p>
       </div>
 

@@ -555,7 +555,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
           <DialogHeader>
             <DialogTitle className="text-destructive">Deactivate Account</DialogTitle>
             <DialogDescription>
-              This will soft-delete <strong className="text-foreground">{profile.full_name}</strong>'s
+              This will soft-delete <strong className="text-foreground">{profile.full_name}</strong>&apos;s
               account. They will no longer be able to log in. You can reactivate at any time.
             </DialogDescription>
           </DialogHeader>
@@ -632,7 +632,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
       <Dialog open={revokeOpen} onOpenChange={setRevokeOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-destructive">Revoke {profile.full_name}'s access</DialogTitle>
+            <DialogTitle className="text-destructive">Revoke {profile.full_name}&apos;s access</DialogTitle>
             <DialogDescription>
               This is <strong>terminal</strong> — the user can no longer sign in to the portal. You will
               be asked to re-enter your password to confirm. A reason is required.

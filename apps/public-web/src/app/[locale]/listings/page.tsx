@@ -179,7 +179,7 @@ export default async function ListingsPage({ searchParams }: ListingsPageProps) 
               <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
                 {purposeLabel}
                 {filters.q && (
-                  <span className="ml-2 text-indigo-600">"{filters.q}"</span>
+                  <span className="ml-2 text-indigo-600">&quot;{filters.q}&quot;</span>
                 )}
               </h1>
               <p className="mt-0.5 text-sm text-slate-500">

@@ -128,7 +128,7 @@ export default async function OwnerVerificationPage({ params }: { params: Promis
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 size={16} className="text-emerald-500 mt-0.5 shrink-0" />
-                <span>Get the "Verified Owner" trust badge on your profile</span>
+                <span>Get the &quot;Verified Owner&quot; trust badge on your profile</span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 size={16} className="text-emerald-500 mt-0.5 shrink-0" />

@@ -85,7 +85,7 @@ export default function RegisterPage() {
               />
             </div>
             <p className="mt-2 text-xs text-slate-500">
-              We'll send you a one-time password (OTP) via SMS.
+              We&apos;ll send you a one-time password (OTP) via SMS.
             </p>
           </div>
 

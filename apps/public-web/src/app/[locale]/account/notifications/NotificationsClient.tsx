@@ -147,7 +147,7 @@ export function NotificationsClient({ userId }: { userId: string }) {
           <div className="p-12 text-center">
             <Bell size={48} className="mx-auto text-slate-300" />
             <h3 className="mt-4 text-lg font-medium text-slate-900">No {filter === 'unread' ? 'unread ' : ''}notifications</h3>
-            <p className="mt-2 text-slate-500">We'll let you know when there's an update.</p>
+            <p className="mt-2 text-slate-500">We&apos;ll let you know when there&apos;s an update.</p>
           </div>
         ) : (
           <div className="divide-y divide-slate-100">

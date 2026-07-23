@@ -382,7 +382,7 @@ export function BrokerRequestsTable({
               Broker Application
             </DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              Review the applicant's details before approving or rejecting.
+              Review the applicant&apos;s details before approving or rejecting.
             </DialogDescription>
           </DialogHeader>
 

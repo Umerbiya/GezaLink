@@ -52,7 +52,7 @@ export function ShowingListClient({ initialShowings }: { initialShowings: Showin
       <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-sm">
         <Calendar size={48} className="mx-auto text-slate-300" />
         <h3 className="mt-4 text-lg font-medium text-slate-900">No Showing Requests</h3>
-        <p className="mt-2 text-slate-500">You haven't scheduled any property showings yet.</p>
+        <p className="mt-2 text-slate-500">You haven&apos;t scheduled any property showings yet.</p>
       </div>
     );
   }

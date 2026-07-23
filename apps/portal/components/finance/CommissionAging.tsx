@@ -48,7 +48,7 @@ export function CommissionAging({ pending }: { pending: Pending[] }) {
           <CardTitle className="text-lg font-medium text-foreground">Pending Commissions</CardTitle>
         </CardHeader>
         <CardContent className="pt-6">
-          <p className="text-sm text-muted-foreground">No unpaid commissions — you're all settled up.</p>
+          <p className="text-sm text-muted-foreground">No unpaid commissions — you&apos;re all settled up.</p>
         </CardContent>
       </Card>
     );

@@ -112,10 +112,9 @@ jobs:
         run: pnpm --filter @Gezalink/database exec prisma validate
 
       # Applies every committed migration to a fresh database — the Phase 0.2
-      # "migrate deploy must be reproducible in CI" gate. NOTE: this uses the
-      # database-package schema/migrations that prisma.config.ts points at; the
-      # canonical root `prisma/` set is not yet wired to a datasource config.
-      # Reconciling the two (Phase 0.2) is required for this to cover everything.
+      # "migrate deploy must be reproducible in CI" gate. Uses the single
+      # canonical schema at packages/database/prisma/schema.prisma that both
+      # prisma.config.ts files point at (there is no separate root `prisma/` set).
       - name: Apply migrations to a fresh database
         run: pnpm --filter @Gezalink/database exec prisma migrate deploy
 

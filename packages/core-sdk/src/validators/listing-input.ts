@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { baseListingSchema, propertyStatusSchema } from './base-schemas';
 
-const currentYear = new Date().getFullYear();
-
 /**
  * ListingInputSchema — Real Estate variant.
  *

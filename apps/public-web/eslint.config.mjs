@@ -13,7 +13,12 @@ const eslintConfig = defineConfig([
   ]),
   {
     rules: {
-      "@next/next/no-img-element": "error"
+      "@next/next/no-img-element": "error",
+      // These fire on intentional, pervasive patterns (deliberate `as any`
+      // casts; prop/searchParam -> local-state sync and debounced-load idioms),
+      // not defects. Kept as warnings — mirrors apps/portal/eslint.config.mjs.
+      "@typescript-eslint/no-explicit-any": "warn",
+      "react-hooks/set-state-in-effect": "warn",
     }
   }
 ]);
