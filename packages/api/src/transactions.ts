@@ -17,6 +17,7 @@ import { computeCommissionFromRule } from './commission';
 import { getEffectiveCommissionRule } from './commission-rules';
 import { resolveDealCloser } from './assignment';
 import { notifyInApp } from './notifications';
+import { getCurrentSystemConfig } from './system-config-core';
 import Decimal from 'decimal.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -248,8 +249,14 @@ export async function closeListingDeal(input: {
 
     const newStatus: ListingStatus = listing.purpose === 'rent' ? 'rented' : 'sold';
 
+    // FOMO close-out window (§5.5): a closed listing stays public until this
+    // expiry, then fomo-closeout flips it non-public. Driven by the runtime
+    // SystemConfiguration knob (default 5 days) rather than a hard-coded value,
+    // so ops can tune it without a deploy.
+    const config = await getCurrentSystemConfig();
+    const fomoDays = config.fomo_duration_days ?? 5;
     const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
+    expiresAt.setDate(expiresAt.getDate() + fomoDays);
 
     // ── Atomic transaction ───────────────────────────────────────────────────
     const result = await prisma.$transaction(async (tx) => {

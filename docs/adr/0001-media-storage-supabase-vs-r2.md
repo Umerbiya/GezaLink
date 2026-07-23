@@ -56,6 +56,29 @@ Treat the R2 requirement in §5.6/§5.7 as superseded by this ADR.
 - Approval gates re-confirm ownership-document presence in Supabase Storage
   (`storageObjectExists`, used by `approveOwnership` and `approveListing`).
 
+## Dormant R2 dual-write hedge (why R2 code still exists)
+
+To keep a future cutover cheap (see Revisit triggers), the repo retains a
+**dormant, env-gated R2 dual-write**, not an active second store:
+
+- `packages/api/src/storage/r2.ts` exposes `isR2Enabled()`, which returns
+  **false** unless all four `R2_*` env vars are set. Every R2 path is a no-op
+  until then.
+- Server-controlled writes (portal admin upload, public-web guest submit) mirror
+  to R2 inline via `storage/mirror.ts`; the `mirror-to-r2` cron (every 5 min)
+  sweeps mobile-client uploads that bypass Node. All of this short-circuits when
+  R2 is disabled.
+- The **read** side is independent: `media-url.ts` resolves bare object keys
+  through `NEXT_PUBLIC_MEDIA_CDN_BASE` when set (which could be an R2 custom
+  domain or any CDN), and falls back to Supabase Storage otherwise.
+
+This is intentional migration insurance: writing to R2 in the background means a
+cutover, if a revisit trigger fires, is a read-host flip rather than a backfill.
+It costs nothing while `R2_*` is unset. **If the team decides the hedge isn't
+worth carrying**, the alternative is to delete `storage/r2.ts`, `storage/mirror.ts`,
+the `mirror-to-r2` cron + route, and the `@aws-sdk/*` deps — but that forecloses
+the cheap-cutover option and should be a deliberate call, not silent drift.
+
 ## Revisit triggers
 
 Reopen the R2 decision if any of these hold:

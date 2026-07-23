@@ -29,9 +29,11 @@ financial-integrity foundations come first because everything else rides on them
   sum-to-100 enforced at the app layer (`commission-settings.ts`).
 - ✅ Dispute flow writes `dispute_hold` / `dispute_release` ledger entries.
 - ✅ Audit logging used across financial/admin actions; Sentry wired in the public layer.
-- ✅ Cron *handlers* exist: `listing-lifecycle`, `boost-expiry`, `lease-renewal`,
-  `fomo-closeout`, `notifications`, `sla-breach`, `notify-saved-searches` (secured by
-  `CRON_SECRET`).
+- ✅ Cron *handlers* exist and are all scheduled in `apps/portal/vercel.json` — **11 jobs**
+  (secured by `CRON_SECRET`): `listing-lifecycle`, `boost-expiry`, `lease-renewal`,
+  `fomo-closeout`, `notifications`, `sla-breach`, `notify-saved-searches`, `media-reconcile`,
+  `contact-attempt-expiry`, `showing-reminder`, `mirror-to-r2`. (The last three post-date the §5.1
+  note below, which only covered the original 7 — see §5.1.)
 
 Honest production gaps carried below: **RLS/security**, **migration drift**, **notification
 delivery is stubbed**, **cron scheduling is not configured**, **media is on Supabase Storage
@@ -169,9 +171,11 @@ not R2**, **boost governance / anti-leak computation missing**, **no tests / por
 
 ## Phase 5 — Lifecycle & governance
 
-- [x] ✅ **5.1 Schedule the crons.** `apps/portal/vercel.json` now schedules **all 7** jobs:
-      notifications + sla-breach `*/15`, notify-saved-searches + boost-expiry hourly, and
-      listing-lifecycle/fomo-closeout/lease-renewal daily. Created the two missing route handlers
+- [x] ✅ **5.1 Schedule the crons.** `apps/portal/vercel.json` now schedules the jobs (originally
+      7; **11 today** — the snapshot at the top of this file is the current authoritative list):
+      notifications + sla-breach + showing-reminder `*/15`, contact-attempt-expiry + mirror-to-r2
+      `*/5`, notify-saved-searches + boost-expiry hourly, and
+      listing-lifecycle/fomo-closeout/lease-renewal/media-reconcile daily. Created the two missing route handlers
       (`api/cron/sla-breach`, `api/cron/notify-saved-searches`) mirroring the existing pattern
       (advisory lock + `isAuthorizedCron`), and exported their functions from `@Gezalink/api`
       (`./cron/sla-breach`, `./cron/notify-saved-searches`). Reconciled the auth mismatch: every
