@@ -57,6 +57,19 @@ export function formatAppointmentDateLong(epochMs: number): string {
   return `${WEEKDAYS[d.getDay()]}, ${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
 }
 
+/**
+ * True when `epochMs` falls on a calendar day strictly before today (local time).
+ * Date-only on purpose: an appointment scheduled for today is never "past", even if
+ * its time has elapsed, because the tenant may still arrive late.
+ */
+export function isBeforeToday(epochMs: number): boolean {
+  const d = new Date(epochMs);
+  const now = new Date();
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return day < today;
+}
+
 /** "3:00 PM" in local time, without relying on Intl (Hermes-safe). */
 export function formatAppointmentTime(epochMs: number): string {
   const d = new Date(epochMs);

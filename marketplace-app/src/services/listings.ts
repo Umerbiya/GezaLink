@@ -43,6 +43,49 @@ export function featuredFrom(all: Property[]): Property[] {
   return all.filter((p) => p.boosted && !p.isDemoted);
 }
 
+/** "Open to offers" = owner marked the asking price negotiable; demoted listings excluded. */
+export function negotiableFrom(all: Property[]): Property[] {
+  return all.filter((p) => p.isNegotiable && !p.isDemoted);
+}
+
+/** Ownership-verified listings; demoted ones excluded. */
+export function verifiedFrom(all: Property[]): Property[] {
+  return all.filter((p) => p.verified && !p.isDemoted);
+}
+
+export type DealSectionKey = 'offers' | 'featured' | 'verified';
+
+export interface DealSection {
+  key: DealSectionKey;
+  data: Property[];
+}
+
+/**
+ * Curated "Deals" for the tenant, built from existing listing signals (no discount data
+ * exists in the schema). Each listing lands in ONE section by priority — offers (the truest
+ * value signal) > featured > verified — so nothing appears twice. Demoted listings never
+ * qualify. Only non-empty sections are returned, in display order.
+ */
+export function buildDealSections(all: Property[]): DealSection[] {
+  const seen = new Set<string>();
+  const take = (candidates: Property[]): Property[] => {
+    const out: Property[] = [];
+    for (const p of candidates) {
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      out.push(p);
+    }
+    return out;
+  };
+
+  const ordered: DealSection[] = [
+    { key: 'offers', data: take(negotiableFrom(all)) },
+    { key: 'featured', data: take(featuredFrom(all)) },
+    { key: 'verified', data: take(verifiedFrom(all)) },
+  ];
+  return ordered.filter((s) => s.data.length > 0);
+}
+
 export function findListing(all: Property[], id: string): Property | undefined {
   return all.find((p) => p.id === id);
 }

@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 
 import { Badge } from '@/components/ui/badge';
 import { Body, Caption } from '@/components/ui/typography';
-import { appointmentStages } from '@/lib/appointment-status';
+import { appointmentDisplayStage, isAppointmentExpired } from '@/lib/appointment-status';
 import { formatAppointmentDate, formatAppointmentTime } from '@/lib/date';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -17,13 +17,14 @@ interface AppointmentCardProps {
 export function AppointmentCard({ appointment, onPress }: AppointmentCardProps) {
   const colors = useThemeColors();
   const { t } = useTranslation();
-  const config = appointmentStages[appointment.rawStatus];
+  const expired = isAppointmentExpired(appointment);
+  const config = appointmentDisplayStage(appointment);
   const StatusIcon = config.icon;
   const iconColor =
-    appointment.rawStatus === 'completed'
-      ? '#22c55e'
-      : appointment.status === 'cancelled'
-        ? colors.danger
+    expired || appointment.status === 'cancelled'
+      ? colors.danger
+      : appointment.rawStatus === 'completed'
+        ? '#22c55e'
         : colors.brand.primary;
 
   return (

@@ -19,6 +19,10 @@ export const appConfig = {
    * this is the offline fallback.
    */
   callCenterPhone: '+251960010010',
+  /** Call center WhatsApp number (E.164). Used for reschedule / support deep links. */
+  callCenterWhatsApp: '+251960010010',
+  /** Call center Telegram username (without the leading @). */
+  callCenterTelegram: 'gezalink',
   /** Support contact shown on the About screen. */
   supportEmail: 'support@gezalink.com',
   supportWebsite: 'https://gezalink.com',

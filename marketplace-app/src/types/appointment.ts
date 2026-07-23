@@ -9,7 +9,9 @@ export type AppointmentStatus = 'upcoming' | 'completed' | 'cancelled';
 export type AppointmentRawStatus =
   | 'requested'
   | 'dispatched'
+  | 'scheduled' // a viewing slot has been assigned on the rep's calendar
   | 'confirmed'
+  | 'in_progress' // the rep pressed "Start Showing" and is on-site
   | 'completed'
   | 'cancelled'
   | 'bypassed';

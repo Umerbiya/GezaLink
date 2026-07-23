@@ -8,7 +8,7 @@ import {
 } from 'react';
 
 import { useAuth } from '@/providers/auth-provider';
-import { fetchServerApplications, type ServerApplication } from '@/services/supabase/applications-repo';
+import { fetchServerAppointments, type ServerAppointment } from '@/services/supabase/appointments-repo';
 import { serverCancelShowing } from '@/services/supabase/showings-repo';
 import type { Appointment, AppointmentRawStatus, AppointmentStatus } from '@/types/appointment';
 
@@ -35,7 +35,7 @@ const FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=70';
 
 const RAW_STATUSES: readonly AppointmentRawStatus[] = [
-  'requested', 'dispatched', 'confirmed', 'completed', 'cancelled', 'bypassed',
+  'requested', 'dispatched', 'scheduled', 'confirmed', 'in_progress', 'completed', 'cancelled', 'bypassed',
 ];
 
 function toRawStatus(status: string): AppointmentRawStatus {
@@ -51,30 +51,30 @@ function mapShowingStatusToAppointment(status: AppointmentRawStatus): Appointmen
     case 'cancelled':
     case 'bypassed':
       return 'cancelled';
+    // requested / dispatched / scheduled / confirmed / in_progress are all still ahead.
     default:
       return 'upcoming';
   }
 }
 
-/** Narrows a server application to one with a schedulable showing, mapped to an Appointment. */
-function toAppointment(s: ServerApplication): Appointment | null {
-  const showing = s.showing;
-  if (!showing?.scheduledAt || !showing.serverId) return null;
-  const rawStatus = toRawStatus(showing.status);
+/** Maps a server appointment (a scheduled showing) to the app's Appointment model. */
+function toAppointment(s: ServerAppointment): Appointment | null {
+  if (!s.scheduledAt || !s.serverId) return null;
+  const rawStatus = toRawStatus(s.status);
   return {
-    id: showing.serverId,
+    id: s.serverId,
     listingId: s.listingId,
     listingTitle: s.listingTitle,
     listingImage: s.coverImage ?? FALLBACK_IMAGE,
     subcity: s.subcity,
     city: s.city,
-    scheduledAt: Date.parse(showing.scheduledAt),
+    scheduledAt: Date.parse(s.scheduledAt),
     type: 'property_viewing',
     status: mapShowingStatusToAppointment(rawStatus),
     rawStatus,
-    clientConfirmed: showing.clientConfirmed,
-    ownerConfirmed: showing.ownerConfirmed,
-    serverId: showing.serverId,
+    clientConfirmed: s.clientConfirmed,
+    ownerConfirmed: s.ownerConfirmed,
+    serverId: s.serverId,
     price: s.price,
     purpose: s.purpose,
   };
@@ -90,11 +90,15 @@ interface LoadResult {
 async function fetchAppointments(hasUser: boolean): Promise<LoadResult> {
   if (!hasUser) return { appointments: [], error: false };
   try {
-    const server = await fetchServerApplications();
-    const mapped = server
-      .map(toAppointment)
-      .filter((a): a is Appointment => a !== null)
-      .sort((a, b) => a.scheduledAt - b.scheduledAt);
+    const server = await fetchServerAppointments();
+    const byId = new Map<string, Appointment>();
+    for (const s of server) {
+      const a = toAppointment(s);
+      // Dedupe by showing id so a FlatList keyed on `id` never sees a collision,
+      // even if the feed ever returns the same showing twice.
+      if (a && !byId.has(a.id)) byId.set(a.id, a);
+    }
+    const mapped = [...byId.values()].sort((a, b) => a.scheduledAt - b.scheduledAt);
     return { appointments: mapped, error: false };
   } catch {
     return { appointments: null, error: true };
@@ -103,8 +107,8 @@ async function fetchAppointments(hasUser: boolean): Promise<LoadResult> {
 
 /**
  * Reactive store of the tenant's appointments. Backed by the server showing_requests
- * via the `get_my_applications` RPC. Only showings that have a scheduled date are
- * surfaced as appointments.
+ * via the `get_my_appointments` RPC (one row per showing). Only showings that have a
+ * scheduled date are surfaced as appointments.
  */
 export function AppointmentsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();

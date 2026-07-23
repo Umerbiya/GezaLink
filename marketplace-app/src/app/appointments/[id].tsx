@@ -7,7 +7,9 @@ import {
   ChevronRight,
   Clock,
   MapPin,
+  MessageCircle,
   Phone,
+  Send,
   Tag,
 } from 'lucide-react-native';
 import { useState } from 'react';
@@ -17,16 +19,22 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
-import { appointmentStageOrder, appointmentStages, isCancelledStage } from '@/lib/appointment-status';
+import {
+  appointmentDisplayStage,
+  appointmentStageIndex,
+  appointmentStageOrder,
+  appointmentStages,
+  isAppointmentExpired,
+  isCancelledStage,
+} from '@/lib/appointment-status';
 import { cn } from '@/lib/cn';
 import { formatAppointmentDateLong, formatAppointmentTime } from '@/lib/date';
 import { formatPriceCompact } from '@/lib/format';
 import { useAppointments } from '@/providers/appointments-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
+import type { AppointmentRawStatus } from '@/types/appointment';
 import type { IconComponent } from '@/types/icon';
-
-type Stage = (typeof appointmentStageOrder)[number];
 
 /** Detail row: icon + label + value, used in the "Viewing details" card. */
 function DetailRow({
@@ -52,11 +60,11 @@ function DetailRow({
   );
 }
 
-/** Horizontal progress stepper across requested → dispatched → confirmed → completed. */
-function StageStepper({ current }: { current: Stage }) {
+/** Horizontal progress stepper across requested → dispatched → scheduled → confirmed → completed. */
+function StageStepper({ current }: { current: AppointmentRawStatus }) {
   const colors = useThemeColors();
   const { t } = useTranslation();
-  const currentIndex = appointmentStageOrder.indexOf(current);
+  const currentIndex = appointmentStageIndex(current);
 
   return (
     <View className="flex-row items-start">
@@ -98,6 +106,31 @@ function StageStepper({ current }: { current: Stage }) {
   );
 }
 
+/** One reschedule channel (Call / WhatsApp / Telegram) in the expired-appointment card. */
+function ChannelButton({
+  icon: Icon,
+  label,
+  onPress,
+}: {
+  icon: IconComponent;
+  label: string;
+  onPress: () => void;
+}) {
+  const colors = useThemeColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      className="flex-1 items-center gap-1.5 rounded-field border border-card-border bg-neutral-bg py-3"
+      style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
+    >
+      <Icon size={20} color={colors.brand.primary} strokeWidth={2} />
+      <Caption className="font-semibold text-[12px]">{label}</Caption>
+    </Pressable>
+  );
+}
+
 export default function AppointmentDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -135,6 +168,22 @@ export default function AppointmentDetailScreen() {
       ),
     );
 
+  const openReschedule = (channel: 'call' | 'whatsapp' | 'telegram') => {
+    const waNumber = appConfig.callCenterWhatsApp.replace(/[^0-9]/g, '');
+    const url =
+      channel === 'call'
+        ? `tel:${appConfig.callCenterPhone}`
+        : channel === 'whatsapp'
+          ? `https://wa.me/${waNumber}`
+          : `https://t.me/${appConfig.callCenterTelegram}`;
+    Linking.openURL(url).catch(() =>
+      Alert.alert(
+        t('appointments.callFailed'),
+        t('appointments.callFailedBody', { phone: appConfig.callCenterPhone }),
+      ),
+    );
+  };
+
   if (hydrated && !appointment) {
     return (
       <SafeAreaView edges={['top']} className="flex-1 items-center justify-center gap-4 bg-neutral-bg p-8">
@@ -148,17 +197,23 @@ export default function AppointmentDetailScreen() {
     return <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg" />;
   }
 
-  const stage = appointmentStages[appointment.rawStatus];
+  const expired = isAppointmentExpired(appointment);
+  const stage = appointmentDisplayStage(appointment);
   const stageLabel = t(stage.labelKey);
   const stageDescription = t(stage.descriptionKey);
   const StageIcon = stage.icon;
   const cancelled = isCancelledStage(appointment.rawStatus);
   const completed = appointment.rawStatus === 'completed';
-  const canCancel = !cancelled && !completed;
+  // Once the agent has started the viewing (or it's finished/cancelled/expired), there's
+  // nothing left to cancel — an expired viewing is rescheduled via the call center instead.
+  const canCancel =
+    !cancelled && !completed && !expired && appointment.rawStatus !== 'in_progress';
   const priceUnit = appointment.purpose === 'sale' ? 'sale' : 'month';
 
-  const heroBgClass = cancelled ? 'bg-danger-bg' : completed ? 'bg-card-border' : 'bg-brand-tint';
-  const heroIconColor = cancelled ? colors.danger : completed ? '#22c55e' : colors.brand.primary;
+  const heroBgClass =
+    cancelled || expired ? 'bg-danger-bg' : completed ? 'bg-card-border' : 'bg-brand-tint';
+  const heroIconColor =
+    cancelled || expired ? colors.danger : completed ? '#22c55e' : colors.brand.primary;
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
@@ -190,7 +245,7 @@ export default function AppointmentDetailScreen() {
               {stageDescription}
             </Body>
           </View>
-          {!cancelled ? (
+          {!cancelled && !expired ? (
             <View className="mt-1 flex-row items-center gap-1.5 rounded-pill bg-brand-tint px-3 py-1.5">
               <Calendar size={13} color={colors.brand.primary} strokeWidth={2} />
               <Caption className="font-semibold text-brand-primary">
@@ -201,10 +256,37 @@ export default function AppointmentDetailScreen() {
           ) : null}
         </View>
 
-        {/* Stage stepper — only requested/dispatched/confirmed/completed reach here, cancelled is excluded above. */}
-        {!cancelled ? (
+        {/* Reschedule via call center — an expired viewing can no longer be attended. */}
+        {expired ? (
+          <View className="gap-3 rounded-card border border-card-border bg-card-bg p-5">
+            <View className="gap-1">
+              <Body className="font-semibold text-[15px]">{t('appointments.reschedule.title')}</Body>
+              <Caption>{t('appointments.reschedule.body')}</Caption>
+            </View>
+            <View className="flex-row gap-2">
+              <ChannelButton
+                icon={Phone}
+                label={t('appointments.reschedule.call')}
+                onPress={() => openReschedule('call')}
+              />
+              <ChannelButton
+                icon={MessageCircle}
+                label={t('appointments.reschedule.whatsapp')}
+                onPress={() => openReschedule('whatsapp')}
+              />
+              <ChannelButton
+                icon={Send}
+                label={t('appointments.reschedule.telegram')}
+                onPress={() => openReschedule('telegram')}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {/* Stage stepper — hidden for terminal (cancelled) and expired appointments. */}
+        {!cancelled && !expired ? (
           <View className="rounded-card border border-card-border bg-card-bg p-5">
-            <StageStepper current={appointment.rawStatus as Stage} />
+            <StageStepper current={appointment.rawStatus} />
           </View>
         ) : null}
 

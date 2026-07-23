@@ -209,13 +209,28 @@ export const messages = {
     'appointments.stage.dispatched.label': 'Agent Assigned',
     'appointments.stage.dispatched.description':
       'An agent is coordinating your visit. Check your SMS for a verification code — share it with the agent when they arrive at the property.',
+    'appointments.stage.scheduled.label': 'Scheduled',
+    'appointments.stage.scheduled.description':
+      'A viewing time has been set. Check your SMS for a verification code — share it with the agent when they arrive at the property.',
     'appointments.stage.confirmed.label': 'Confirmed',
     'appointments.stage.confirmed.description':
       'Your viewing is confirmed. The agent will meet you at the property at the scheduled time.',
+    'appointments.stage.in_progress.label': 'In Progress',
+    'appointments.stage.in_progress.description':
+      'Your viewing is under way — the agent has started the showing at the property.',
     'appointments.stage.completed.label': 'Completed',
     'appointments.stage.completed.description': 'This viewing has been completed.',
     'appointments.stage.cancelled.label': 'Cancelled',
     'appointments.stage.cancelled.description': 'This appointment was cancelled.',
+    'appointments.stage.expired.label': 'Expired',
+    'appointments.stage.expired.description':
+      'This viewing date has passed. Contact our call center to arrange a new time.',
+    'appointments.reschedule.title': 'Need to reschedule?',
+    'appointments.reschedule.body':
+      'This viewing date has passed. Reach our call center on any channel below to book a new time.',
+    'appointments.reschedule.call': 'Call',
+    'appointments.reschedule.whatsapp': 'WhatsApp',
+    'appointments.reschedule.telegram': 'Telegram',
 
     'listing.notFound': 'Listing not found',
     'listing.boosted': 'Boosted',
@@ -562,13 +577,28 @@ export const messages = {
     'appointments.stage.dispatched.label': 'ወኪል ተመድቧል',
     'appointments.stage.dispatched.description':
       'ወኪል ጉብኝትዎን በማስተባበር ላይ ነው። የማረጋገጫ ኮድ ለማግኘት ኤስኤምኤስዎን ይመልከቱ — ወኪሉ ንብረቱ ሲደርስ ያካፍሉት።',
+    'appointments.stage.scheduled.label': 'ተይዟል',
+    'appointments.stage.scheduled.description':
+      'የጉብኝት ሰዓት ተይዟል። የማረጋገጫ ኮድ ለማግኘት ኤስኤምኤስዎን ይመልከቱ — ወኪሉ ንብረቱ ሲደርስ ያካፍሉት።',
     'appointments.stage.confirmed.label': 'ተረጋግጧል',
     'appointments.stage.confirmed.description':
       'ጉብኝትዎ ተረጋግጧል። ወኪሉ በተያዘለት ሰዓት በንብረቱ ላይ ያገኝዎታል።',
+    'appointments.stage.in_progress.label': 'በሂደት ላይ',
+    'appointments.stage.in_progress.description':
+      'ጉብኝትዎ በሂደት ላይ ነው — ወኪሉ በንብረቱ ላይ ጉብኝቱን ጀምሯል።',
     'appointments.stage.completed.label': 'ተጠናቅቋል',
     'appointments.stage.completed.description': 'ይህ ጉብኝት ተጠናቅቋል።',
     'appointments.stage.cancelled.label': 'ተሰርዟል',
     'appointments.stage.cancelled.description': 'ይህ ቀጠሮ ተሰርዟል።',
+    'appointments.stage.expired.label': 'ጊዜው አልፏል',
+    'appointments.stage.expired.description':
+      'የዚህ ጉብኝት ቀን አልፏል። አዲስ ሰዓት ለመያዝ የጥሪ ማዕከላችንን ያግኙ።',
+    'appointments.reschedule.title': 'እንደገና መያዝ ይፈልጋሉ?',
+    'appointments.reschedule.body':
+      'የዚህ ጉብኝት ቀን አልፏል። አዲስ ሰዓት ለመያዝ ከታች ባሉት አማራጮች የጥሪ ማዕከላችንን ያግኙ።',
+    'appointments.reschedule.call': 'ደውል',
+    'appointments.reschedule.whatsapp': 'ዋትስአፕ',
+    'appointments.reschedule.telegram': 'ቴሌግራም',
 
     'listing.notFound': 'ዝርዝር አልተገኘም',
     'listing.boosted': 'የተጎላበተ',
