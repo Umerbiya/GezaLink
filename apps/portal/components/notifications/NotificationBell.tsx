@@ -262,7 +262,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
               <button
                 onClick={() => {
                   setIsOpen(false);
-                  router.push('/dashboard/notifications');
+                  router.push('/admin/notifications');
                 }}
                 className="text-xs text-muted-foreground hover:text-indigo-400 transition-colors w-full text-center"
               >

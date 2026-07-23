@@ -93,7 +93,7 @@ export function CityAdminSection({ data }: { data: CityAdminDashboard }) {
               <p className="text-sm text-muted-foreground">No blocked users.</p>
             ) : (
               data.blockedUsers.map((u) => (
-                <Link key={u.id} href={`/dashboard/users/${u.id}`} className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm hover:bg-muted/40">
+                <Link key={u.id} href={`/admin/users/${u.id}`} className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm hover:bg-muted/40">
                   <div>
                     <div className="font-medium text-foreground">{u.full_name}</div>
                     <div className="text-xs text-muted-foreground capitalize">{humanize(u.role)}{u.block_reason ? ` · ${u.block_reason}` : ''}</div>

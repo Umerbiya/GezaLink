@@ -113,7 +113,7 @@ export function BoostRequestsQueue({ initialRows, total, stats, canReview }: Boo
         cell: ({ row }) => {
           const r = row.original;
           return (
-            <Link href={`/dashboard/listings/${r.listing_id}`} className="flex items-center gap-3 group">
+            <Link href={`/admin/listings/${r.listing_id}`} className="flex items-center gap-3 group">
               <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
                 <Zap className="h-4 w-4" />
               </div>

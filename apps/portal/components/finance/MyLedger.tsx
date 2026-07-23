@@ -63,7 +63,7 @@ export function MyLedger({ ledgerEntries }: { ledgerEntries: any[] }) {
                     </TableCell>
                     <TableCell>
                       {entry.transaction_id ? (
-                        <Link href={`/dashboard/transactions/${entry.transaction_id}`} className="text-indigo-400 hover:underline text-sm font-mono">
+                        <Link href={`/admin/transactions/${entry.transaction_id}`} className="text-indigo-400 hover:underline text-sm font-mono">
                           {entry.transaction_id.split('-')[0]}
                         </Link>
                       ) : (

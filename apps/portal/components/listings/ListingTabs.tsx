@@ -10,7 +10,7 @@ function ListingTabsInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const onListingsPage = pathname === '/dashboard/listings';
+  const onListingsPage = pathname === '/admin/listings';
   const currentTier = searchParams.get('tier');
   const currentStatus = searchParams.get('status');
 
@@ -19,33 +19,33 @@ function ListingTabsInner() {
   const tabs = [
     {
       name: 'All Listings',
-      href: '/dashboard/listings',
+      href: '/admin/listings',
       icon: Building2,
       isActive: isAll,
     },
     {
       name: 'Premium',
-      href: '/dashboard/listings?tier=tier_2_premium',
+      href: '/admin/listings?tier=tier_2_premium',
       icon: Star,
       isActive: onListingsPage && currentTier === 'tier_2_premium',
     },
     {
       name: 'Free',
-      href: '/dashboard/listings?tier=tier_1_free',
+      href: '/admin/listings?tier=tier_1_free',
       icon: Shield,
       isActive: onListingsPage && currentTier === 'tier_1_free',
     },
     {
       name: 'Pending Approval',
-      href: '/dashboard/listings?status=pending_verification',
+      href: '/admin/listings?status=pending_verification',
       icon: Clock,
       isActive: onListingsPage && currentStatus === 'pending_verification',
     },
     {
       name: 'Boost Requests',
-      href: '/dashboard/listings/boost-requests',
+      href: '/admin/listings/boost-requests',
       icon: Zap,
-      isActive: pathname === '/dashboard/listings/boost-requests',
+      isActive: pathname === '/admin/listings/boost-requests',
     },
   ];
 

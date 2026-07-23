@@ -46,7 +46,7 @@ export function NewBrokerForm({ subCities, actorRole }: NewBrokerFormProps) {
       if (res.error) {
         setError(errorMessage(res.error));
       } else {
-        router.push('/dashboard/brokers');
+        router.push('/admin/brokers');
       }
     });
   };

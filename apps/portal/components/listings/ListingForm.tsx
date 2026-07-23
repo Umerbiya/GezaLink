@@ -556,7 +556,7 @@ export function ListingForm({
         setError(res.error.message);
       } else {
         setSubmitSuccess(true);
-        setTimeout(() => router.push(`/dashboard/listings/${savedId}`), 1500);
+        setTimeout(() => router.push(`/admin/listings/${savedId}`), 1500);
       }
     });
   };
@@ -571,7 +571,7 @@ export function ListingForm({
         setError(res.error.message);
       } else {
         setSubmitSuccess(true);
-        setTimeout(() => router.push(`/dashboard/listings/${savedId}`), 1200);
+        setTimeout(() => router.push(`/admin/listings/${savedId}`), 1200);
       }
     });
   };
@@ -590,7 +590,7 @@ export function ListingForm({
     }
   }, [form, submitting, submitSuccess, savedId, hasRequiredForDraft, handleSaveDraft, isDraftFlow]);
 
-  const backHref = mode === 'edit' && listingId ? `/dashboard/listings/${listingId}` : '/dashboard/listings';
+  const backHref = mode === 'edit' && listingId ? `/admin/listings/${listingId}` : '/admin/listings';
 
   return (
     <div className="w-full space-y-6 px-1 sm:px-2">

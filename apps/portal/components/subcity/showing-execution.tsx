@@ -75,7 +75,7 @@ export function ShowingExecution({ showing }: { showing: Showing }) {
     startTransition(async () => {
       const res = await completeFieldShowing(showing.id, outcome, note);
       if (res.error) setError(res.error.message);
-      else router.push('/dashboard/schedule');
+      else router.push('/admin/schedule');
     });
   };
 

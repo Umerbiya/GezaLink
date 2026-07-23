@@ -56,7 +56,7 @@ export function ScheduleStep({ lead, onBooked }: { lead: LeadForQualification; o
               )}
             </div>
           </div>
-          <Link href={`/dashboard/call-center/lead/${lead.id}/reschedule`}>
+          <Link href={`/admin/call-center/lead/${lead.id}/reschedule`}>
             <Button variant="outline" size="sm"><RefreshCcw className="h-3.5 w-3.5" /> Reschedule</Button>
           </Link>
         </CardContent>

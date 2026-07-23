@@ -69,7 +69,7 @@ export function AgreementDocument({ transaction: t, lease }: {
       {/* Screen-only header */}
       <div className="print:hidden flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <Link href={`/dashboard/transactions/${t.id}`}>
+          <Link href={`/admin/transactions/${t.id}`}>
             <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
               <ArrowLeft className="h-5 w-5" />
             </Button>
@@ -81,7 +81,7 @@ export function AgreementDocument({ transaction: t, lease }: {
         </div>
         <div className="flex items-center gap-2">
           {t.invoice && (
-            <Link href={`/dashboard/transactions/${t.id}/invoice`}>
+            <Link href={`/admin/transactions/${t.id}/invoice`}>
               <Button variant="outline">
                 <ReceiptText className="h-4 w-4" /> Invoice {t.invoice.invoice_number}
               </Button>

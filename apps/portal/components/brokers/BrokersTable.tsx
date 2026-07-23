@@ -212,7 +212,7 @@ export function BrokersTable({ initialBrokers, total, stats, subCities, actorRol
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>Actions</DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => router.push(`/dashboard/brokers/${broker.id}`)}>
+                    <DropdownMenuItem onClick={() => router.push(`/admin/brokers/${broker.id}`)}>
                       <ExternalLink className="mr-2 h-4 w-4" /> View detail
                     </DropdownMenuItem>
                     {broker.is_active ? (
@@ -257,7 +257,7 @@ export function BrokersTable({ initialBrokers, total, stats, subCities, actorRol
           <p className="text-sm text-muted-foreground">{total} brokers registered in the platform.</p>
         </div>
         {canManage && (
-          <Link href="/dashboard/brokers/new">
+          <Link href="/admin/brokers/new">
             <Button className="shrink-0">
               <Plus className="h-4 w-4" /> Register broker
             </Button>
@@ -401,7 +401,7 @@ export function BrokersTable({ initialBrokers, total, stats, subCities, actorRol
               <p className="text-sm font-medium text-foreground">No brokers yet</p>
               <p className="text-xs text-muted-foreground">Register the first broker to get started.</p>
               {canManage && (
-                <Link href="/dashboard/brokers/new">
+                <Link href="/admin/brokers/new">
                   <Button size="sm" className="mt-1">
                     <Plus className="h-4 w-4" /> Register broker
                   </Button>

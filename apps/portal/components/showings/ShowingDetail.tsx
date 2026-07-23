@@ -46,7 +46,7 @@ export function ShowingDetail({ showing }: { showing: ShowingDetailItem }) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/dashboard/showings">
+        <Link href="/admin/showings">
           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -147,7 +147,7 @@ export function ShowingDetail({ showing }: { showing: ShowingDetailItem }) {
                 <div className="flex items-start gap-3">
                   <Building2 className="h-4 w-4 text-muted-foreground mt-0.5" />
                   <div>
-                    <Link href={`/dashboard/listings/${showing.listing_id}/edit`} className="text-sm text-primary hover:underline">
+                    <Link href={`/admin/listings/${showing.listing_id}/edit`} className="text-sm text-primary hover:underline">
                       {showing.listing.title}
                     </Link>
                     <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">

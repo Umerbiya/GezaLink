@@ -133,7 +133,7 @@ export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
     <div className="space-y-6">
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Link href="/dashboard/brokers" className="hover:text-foreground transition-colors">
+        <Link href="/admin/brokers" className="hover:text-foreground transition-colors">
           Brokers
         </Link>
         <ChevronRight className="h-3 w-3" />
@@ -145,7 +145,7 @@ export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
         <CardContent className="pt-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-4 min-w-0">
-              <Link href="/dashboard/brokers" className="mt-1 shrink-0">
+              <Link href="/admin/brokers" className="mt-1 shrink-0">
                 <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground -ml-2">
                   <ArrowLeft className="h-5 w-5" />
                 </Button>
@@ -269,7 +269,7 @@ export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
                 </p>
               )}
               <div className="flex justify-end pt-1">
-                <Link href={`/dashboard/users/${broker.id}/verify`}>
+                <Link href={`/admin/users/${broker.id}/verify`}>
                   <Button variant="outline" size="sm">
                     Manage Verification
                   </Button>

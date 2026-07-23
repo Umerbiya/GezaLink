@@ -114,7 +114,7 @@ function ApprovalCard({ listing, onDone }: { listing: ListingListItem; onDone: (
 
       <div className="flex items-center justify-between text-xs">
         <span className="text-muted-foreground">{SOURCE_LABELS[listing.listing_source] ?? listing.listing_source}</span>
-        <Link href={`/dashboard/listings/${listing.id}/edit`}
+        <Link href={`/admin/listings/${listing.id}/edit`}
           className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300">
           <ExternalLink className="h-3.5 w-3.5" /> Review details
         </Link>

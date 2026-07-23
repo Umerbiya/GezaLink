@@ -166,7 +166,7 @@ export function TransactionsTable({
           return (
             <div className="min-w-0">
               <Link
-                href={`/dashboard/transactions/${t.id}`}
+                href={`/admin/transactions/${t.id}`}
                 className="text-sm font-medium text-foreground hover:underline line-clamp-1"
                 title={t.listing.title}
               >
@@ -248,7 +248,7 @@ export function TransactionsTable({
         header: () => <div className="text-right">Ledger</div>,
         cell: ({ row }) => (
           <div className="flex justify-end">
-            <Link href={`/dashboard/transactions/${row.original.id}`}>
+            <Link href={`/admin/transactions/${row.original.id}`}>
               <Button variant="ghost" size="sm" className="text-muted-foreground">
                 View <ChevronRight className="h-4 w-4" />
               </Button>

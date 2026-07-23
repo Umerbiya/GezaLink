@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 // Force Vercel redeployment after lockfile update
 import { loadEnvConfig } from '@next/env';
+import createNextIntlPlugin from 'next-intl/plugin';
+
+// next-intl: point the plugin at the per-request config (locale + messages).
+const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
 const projectDir = process.cwd();
 loadEnvConfig(projectDir);
@@ -136,4 +140,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withNextIntl(nextConfig);

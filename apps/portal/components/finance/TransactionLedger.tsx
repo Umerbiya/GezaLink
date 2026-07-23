@@ -71,7 +71,7 @@ export function TransactionLedger({ transaction, ledgerEntries }: { transaction:
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Link href="/dashboard/listings">
+        <Link href="/admin/listings">
           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -86,12 +86,12 @@ export function TransactionLedger({ transaction, ledgerEntries }: { transaction:
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Link href={`/dashboard/transactions/${transaction.id}/agreement`}>
+          <Link href={`/admin/transactions/${transaction.id}/agreement`}>
             <Button variant="outline" size="sm">
               <FileSignature className="h-3.5 w-3.5" /> Legal Agreement
             </Button>
           </Link>
-          <Link href={`/dashboard/transactions/${transaction.id}/invoice`}>
+          <Link href={`/admin/transactions/${transaction.id}/invoice`}>
             <Button
               variant="outline"
               size="sm"

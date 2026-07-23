@@ -47,7 +47,7 @@ export function LeadDetail({ lead }: { lead: any }) {
     <div className="space-y-6">
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Link href="/dashboard/leads" className="hover:text-foreground transition-colors">Leads</Link>
+        <Link href="/admin/leads" className="hover:text-foreground transition-colors">Leads</Link>
         <ChevronRight className="h-3 w-3" />
         <span className="text-foreground truncate max-w-[280px]">{lead.prospect_name}</span>
       </nav>
@@ -57,7 +57,7 @@ export function LeadDetail({ lead }: { lead: any }) {
         <CardContent className="pt-6">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex items-start gap-4 min-w-0">
-              <Link href="/dashboard/leads" className="mt-1 shrink-0">
+              <Link href="/admin/leads" className="mt-1 shrink-0">
                 <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground -ml-2">
                   <ArrowLeft className="h-5 w-5" />
                 </Button>
@@ -267,7 +267,7 @@ export function LeadDetail({ lead }: { lead: any }) {
                   <Building2 className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <Link href={`/dashboard/listings/${lead.listing_id}`} className="text-sm font-medium text-foreground hover:underline line-clamp-2">
+                  <Link href={`/admin/listings/${lead.listing_id}`} className="text-sm font-medium text-foreground hover:underline line-clamp-2">
                     {lead.listing.title}
                   </Link>
                   <p className="text-sm font-semibold text-foreground mt-1">{formatETB(lead.listing.price)}</p>
@@ -276,7 +276,7 @@ export function LeadDetail({ lead }: { lead: any }) {
                   </p>
                 </div>
               </div>
-              <Link href={`/dashboard/listings/${lead.listing_id}`}>
+              <Link href={`/admin/listings/${lead.listing_id}`}>
                 <Button variant="outline" size="sm" className="w-full">View listing</Button>
               </Link>
             </CardContent>
@@ -302,7 +302,7 @@ export function LeadDetail({ lead }: { lead: any }) {
                     </p>
                   </div>
                 </div>
-                <Link href={`/dashboard/listings/${lead.listing_id}/close?leadId=${lead.id}`} className="shrink-0">
+                <Link href={`/admin/listings/${lead.listing_id}/close?leadId=${lead.id}`} className="shrink-0">
                   <Button className="bg-amber-600 hover:bg-amber-700 text-white">
                     <FileSignature className="h-4 w-4" /> Close Deal
                   </Button>

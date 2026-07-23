@@ -57,7 +57,7 @@ export function MyCommissions({ commissions }: { commissions: MyCommission[] }) 
                 commissions.map((c) => (
                   <TableRow key={c.payout_id} className="border-border hover:bg-muted/40">
                     <TableCell className="pl-6 font-medium text-foreground">
-                      <Link href={`/dashboard/transactions/${c.transaction_id}`} className="hover:underline">{c.listing_title}</Link>
+                      <Link href={`/admin/transactions/${c.transaction_id}`} className="hover:underline">{c.listing_title}</Link>
                     </TableCell>
                     <TableCell className="text-xs font-mono text-muted-foreground">{c.invoice_number ?? '—'}</TableCell>
                     <TableCell className="text-right text-sm">{formatETB(c.closing_price)}</TableCell>

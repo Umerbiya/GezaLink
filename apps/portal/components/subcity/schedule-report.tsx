@@ -59,7 +59,7 @@ export function ScheduleReportView({ report }: { report: ScheduleReport }) {
     [report.showings, repFilter, statusFilter],
   );
 
-  const apply = () => router.push(`/dashboard/schedule/report?from=${from}&to=${to}`);
+  const apply = () => router.push(`/admin/schedule/report?from=${from}&to=${to}`);
 
   return (
     <div className="space-y-5">

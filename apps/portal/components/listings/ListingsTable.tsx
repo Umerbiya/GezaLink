@@ -148,7 +148,7 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
         cell: ({ row }) => {
           const l = row.original;
           return (
-            <Link href={`/dashboard/listings/${l.id}`} className="flex items-center gap-3 group">
+            <Link href={`/admin/listings/${l.id}`} className="flex items-center gap-3 group">
               <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
                 <Building2 className="h-4 w-4" />
               </div>
@@ -273,16 +273,16 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
                     <DropdownMenuLabel>Actions</DropdownMenuLabel>
                     <DropdownMenuSeparator />
 
-                    <DropdownMenuItem onClick={() => router.push(`/dashboard/listings/${l.id}`)}>
+                    <DropdownMenuItem onClick={() => router.push(`/admin/listings/${l.id}`)}>
                       <Eye className="mr-2 h-4 w-4" /> View Detail
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => router.push(`/dashboard/listings/${l.id}/edit`)}>
+                    <DropdownMenuItem onClick={() => router.push(`/admin/listings/${l.id}/edit`)}>
                       <Pencil className="mr-2 h-4 w-4" /> Edit
                     </DropdownMenuItem>
 
                     {l.status === 'active' && actorRole === 'subcity_admin' && (
                       <DropdownMenuItem
-                        onClick={() => router.push(`/dashboard/listings/${l.id}/close`)}
+                        onClick={() => router.push(`/admin/listings/${l.id}/close`)}
                         className="text-amber-600 focus:bg-amber-500/10 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 [&_svg]:text-amber-600 dark:[&_svg]:text-amber-400"
                       >
                         <XOctagon className="mr-2 h-4 w-4" /> Close Deal
@@ -339,7 +339,7 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Listings</h1>
           <p className="text-sm text-muted-foreground">{total} listings on the platform.</p>
         </div>
-        <Link href="/dashboard/listings/new">
+        <Link href="/admin/listings/new">
           <Button className="shrink-0">
             <Plus className="h-4 w-4" /> New Listing
           </Button>
@@ -480,7 +480,7 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
               <Building2 className="h-8 w-8 text-muted-foreground/60" />
               <p className="text-sm font-medium text-foreground">No listings yet</p>
               <p className="text-xs text-muted-foreground">Get started by creating the first listing.</p>
-              <Link href="/dashboard/listings/new">
+              <Link href="/admin/listings/new">
                 <Button size="sm" className="mt-1">
                   <Plus className="h-4 w-4" /> New Listing
                 </Button>

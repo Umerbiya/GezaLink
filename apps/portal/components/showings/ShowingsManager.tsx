@@ -258,7 +258,7 @@ function ShowingCard({ showing, isSelected, onSelect }: {
               calendar (Stage 6). This screen is read-only; use the calendar to book. */}
           <p className="text-xs text-muted-foreground bg-muted/40 border border-border/60 rounded px-3 py-2">
             Showings are scheduled from the availability calendar. This view is for oversight.{' '}
-            <Link href="/dashboard/schedule" className="text-primary hover:underline">Open the calendar</Link>.
+            <Link href="/admin/schedule" className="text-primary hover:underline">Open the calendar</Link>.
           </p>
 
           {/* Quick actions */}
@@ -272,7 +272,7 @@ function ShowingCard({ showing, isSelected, onSelect }: {
             >
               <XCircle className="h-3.5 w-3.5" />Cancel
             </Button>
-            <Link href={`/dashboard/showings/${showing.id}`} className="ml-auto">
+            <Link href={`/admin/showings/${showing.id}`} className="ml-auto">
               <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground">
                 Full Detail <ArrowRight className="h-3.5 w-3.5" />
               </Button>
@@ -337,7 +337,7 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
   const pushParam = (key: string, val: string | null) => {
     const params = new URLSearchParams(window.location.search);
     if (val && val !== '__all__') params.set(key, val); else params.delete(key);
-    router.push(`/dashboard/showings?${params.toString()}`);
+    router.push(`/admin/showings?${params.toString()}`);
   };
 
   // Selected subcity admin info

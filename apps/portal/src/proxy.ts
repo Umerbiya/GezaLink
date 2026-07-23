@@ -1,30 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
+import createMiddleware from 'next-intl/middleware';
+import { routing } from '@/i18n/routing';
 
 /**
- * Portal Middleware — Server-Side RBAC Enforcement
+ * Unified Proxy — locale routing (public + admin) + admin RBAC.
  *
- * Strategy:
- *   1. Decode the Supabase JWT directly from the `sb-*-auth-token` cookie — zero network calls.
- *   2. Fetch the user's profile role via a plain REST call using the service role key.
- *      Raw fetch is used intentionally — createServerClient triggers Supabase Realtime
- *      WebSocket initialisation which errors in the middleware/proxy runtime.
+ * Composition:
+ *   1. next-intl `createMiddleware` owns locale detection, prefixing and the
+ *      NEXT_LOCALE cookie for every route. Un-prefixed paths (including
+ *      server-side `redirect('/admin')` targets) are redirected to add the
+ *      active locale — so redirect call sites stay locale-agnostic.
+ *   2. Public marketplace paths (`/`, `/listings`, `/map`, `/company/*`, …)
+ *      are handled by i18n alone — NO role lookup, keeping guest page views
+ *      free of a network round-trip.
+ *   3. Admin paths (`/{locale}/admin/*`) additionally enforce RBAC using the
+ *      existing zero-network cookie decode + a single service-role REST lookup.
  *
- * Route → Allowed roles:
- *   /dashboard/payouts         → city_admin
- *   /dashboard/geography       → super_admin
- *   /dashboard/commission      → super_admin
- *   /dashboard/system-config   → super_admin
- *   /dashboard/users           → super_admin, city_admin
- *   /dashboard/audit           → super_admin, city_admin
- *   /dashboard/notifications   → super_admin, city_admin
- *   /dashboard/disputes        → super_admin, city_admin
- *   /dashboard/*               → any portal role
- *   /auth/*                    → public (redirect to /dashboard if already authed)
+ * Route → Allowed roles (locale-stripped):
+ *   /admin/payouts        → super_admin, city_finance
+ *   /admin/geography      → super_admin
+ *   /admin/commission     → super_admin
+ *   /admin/system-config  → super_admin
+ *   /admin/users          → super_admin, city_admin
+ *   /admin/*              → any portal staff role
+ *   /auth/*               → public (authed staff bounce to /{locale}/admin)
  */
 
+const handleI18n = createMiddleware(routing);
+
 // Roles allowed to sign in to the portal (pr.web-portal §0.1). Mirror of
-// PORTAL_STAFF_ROLES in @Gezalink/api/types — duplicated here as a literal
-// because the Edge middleware bundle must stay dependency-free.
+// PORTAL_STAFF_ROLES in @Gezalink/api/types — kept as a literal so the proxy
+// bundle stays dependency-free.
 const PORTAL_ROLES = new Set([
   'super_admin',
   'city_admin',
@@ -35,55 +41,56 @@ const PORTAL_ROLES = new Set([
 
 const ALL_STAFF = ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'];
 
+// Prefixes are matched against the LOCALE-STRIPPED path (e.g. `/admin/users`).
 const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
-  // Settlement moved to City Finance (§5.7); the legacy city_admin page is
-  // deprecated — restricted to city_finance + super_admin.
-  { prefix: '/dashboard/payouts',        allowed: ['super_admin', 'city_finance'] },
-  { prefix: '/dashboard/listings',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
-  { prefix: '/dashboard/geography',      allowed: ['super_admin'] },
+  { prefix: '/admin/payouts',        allowed: ['super_admin', 'city_finance'] },
+  { prefix: '/admin/listings',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
+  { prefix: '/admin/geography',      allowed: ['super_admin'] },
   // City Admins may propose commission overrides (§2.10); Super Admin reviews.
-  // Must precede the super-admin-only /dashboard/commission rule (first match wins).
-  { prefix: '/dashboard/commission/proposals', allowed: ['super_admin', 'city_admin'] },
-  { prefix: '/dashboard/commission',     allowed: ['super_admin'] },
-  { prefix: '/dashboard/system-config',  allowed: ['super_admin'] },
-  { prefix: '/dashboard/users',          allowed: ['super_admin', 'city_admin'] },
-  { prefix: '/dashboard/audit',          allowed: ['super_admin', 'city_admin'] },
-  // pr.web-portal §5.6: City Finance owns financial reports.
-  { prefix: '/dashboard/reports',        allowed: ['super_admin', 'city_admin', 'city_finance'] },
-  // Notification centre is universal to all portal staff.
-  { prefix: '/dashboard/notifications',  allowed: ALL_STAFF },
-  { prefix: '/dashboard/disputes',       allowed: ['super_admin', 'city_admin'] },
-  // Managed-marketplace portals (screens land in later phases; roles admitted now).
-  // pr.web-portal §2.8, §5.5–§5.7: verification / adjustment / reconciliation are
-  // City-Finance-only actions — City Admin sees oversight elsewhere but is not
-  // permitted here. These must precede the generic /dashboard/finance rule.
-  { prefix: '/dashboard/finance/verifications',   allowed: ['super_admin', 'city_finance'] },
-  { prefix: '/dashboard/finance/adjustments',     allowed: ['super_admin', 'city_finance'] },
-  { prefix: '/dashboard/finance/reconciliation',  allowed: ['super_admin', 'city_finance'] },
-  { prefix: '/dashboard/finance',        allowed: ['super_admin', 'city_admin', 'city_finance', 'subcity_admin'] },
-  { prefix: '/dashboard/call-center',    allowed: ['super_admin', 'call_center_agent'] },
-  // Field scheduling calendar (City Admin can oversee across subcities and be
-  // scheduled on behalf of a blocked SubCity Admin).
-  { prefix: '/dashboard/schedule',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
-  { prefix: '/dashboard',                allowed: ALL_STAFF },
+  // Must precede the super-admin-only /admin/commission rule (first match wins).
+  { prefix: '/admin/commission/proposals', allowed: ['super_admin', 'city_admin'] },
+  { prefix: '/admin/commission',     allowed: ['super_admin'] },
+  { prefix: '/admin/system-config',  allowed: ['super_admin'] },
+  { prefix: '/admin/users',          allowed: ['super_admin', 'city_admin'] },
+  { prefix: '/admin/audit',          allowed: ['super_admin', 'city_admin'] },
+  { prefix: '/admin/reports',        allowed: ['super_admin', 'city_admin', 'city_finance'] },
+  { prefix: '/admin/notifications',  allowed: ALL_STAFF },
+  { prefix: '/admin/disputes',       allowed: ['super_admin', 'city_admin'] },
+  // City-Finance-only actions — must precede the generic /admin/finance rule.
+  { prefix: '/admin/finance/verifications',   allowed: ['super_admin', 'city_finance'] },
+  { prefix: '/admin/finance/adjustments',     allowed: ['super_admin', 'city_finance'] },
+  { prefix: '/admin/finance/reconciliation',  allowed: ['super_admin', 'city_finance'] },
+  { prefix: '/admin/finance',        allowed: ['super_admin', 'city_admin', 'city_finance', 'subcity_admin'] },
+  { prefix: '/admin/call-center',    allowed: ['super_admin', 'call_center_agent'] },
+  { prefix: '/admin/schedule',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
+  { prefix: '/admin',                allowed: ALL_STAFF },
 ];
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Locale helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Parse the Supabase session cookie and return the user ID.
- * The cookie value is "base64-<base64-encoded JSON session object>".
- * We never verify the JWT signature here — the DB call below is the trust anchor.
- */
+/** Split `/{locale}/rest` into the active locale + the locale-stripped path. */
+function splitLocale(pathname: string): { locale: string; rest: string } {
+  const segments = pathname.split('/'); // ['', 'en', 'admin', ...]
+  const maybeLocale = segments[1];
+  const hasLocale = (routing.locales as readonly string[]).includes(maybeLocale);
+  if (!hasLocale) {
+    return { locale: routing.defaultLocale, rest: pathname };
+  }
+  const rest = '/' + segments.slice(2).join('/');
+  return { locale: maybeLocale, rest: rest === '/' ? '/' : rest };
+}
+
+// ---------------------------------------------------------------------------
+// Supabase session helpers (zero network — decode the auth cookie)
+// ---------------------------------------------------------------------------
+
 function readSupabaseCookie(request: NextRequest, baseName: string): string | null {
-  // Un-chunked case: the whole value lives in the base cookie.
   const single = request.cookies.get(baseName)?.value;
   if (single) return single;
 
-  // Chunked case: @supabase/ssr writes sb-<ref>-auth-token.0, .1, … and removes
-  // the base cookie. Concatenate the chunks in numeric order to rebuild the value.
+  // @supabase/ssr chunks large session cookies into sb-<ref>-auth-token.0, .1, …
   const chunks: Array<{ index: number; value: string }> = [];
   for (const cookie of request.cookies.getAll()) {
     if (!cookie.name.startsWith(`${baseName}.`)) continue;
@@ -100,17 +107,11 @@ function readSupabaseCookie(request: NextRequest, baseName: string): string | nu
 }
 
 function extractUserIdFromCookie(request: NextRequest): string | null {
-  // Cookie name: sb-<project-ref>-auth-token
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   const projectRef = supabaseUrl.match(/https?:\/\/([^.]+)\.supabase\.co/)?.[1];
   if (!projectRef) return null;
 
   const cookieName = `sb-${projectRef}-auth-token`;
-
-  // @supabase/ssr splits large session cookies into numbered chunks
-  // (sb-<ref>-auth-token.0, .1, …) once the value exceeds ~3.2KB. Reassemble
-  // them here — reading only the un-suffixed cookie misses chunked sessions and
-  // silently bounces authenticated users back to /auth/login.
   const raw = readSupabaseCookie(request, cookieName);
   if (!raw) return null;
 
@@ -123,17 +124,14 @@ function extractUserIdFromCookie(request: NextRequest): string | null {
     const accessToken = session.access_token;
     if (!accessToken) return null;
 
-    // Decode the JWT payload (no signature verification — DB call is the real gate)
     const [, payloadB64] = accessToken.split('.');
     const payload = JSON.parse(
-      Buffer.from(payloadB64, 'base64url').toString('utf-8')
+      Buffer.from(payloadB64, 'base64url').toString('utf-8'),
     ) as { sub?: string; exp?: number };
 
-    // Reject expired tokens
     if (!payload.sub || (payload.exp && payload.exp * 1000 < Date.now())) {
       return null;
     }
-
     return payload.sub;
   } catch {
     return null;
@@ -146,14 +144,9 @@ interface PortalAccess {
   status: string;
 }
 
-/**
- * Fetch the user's role + assignment status from Supabase via a raw REST call.
- * Uses the service role key to bypass RLS — safe because this runs server-side only.
- */
 async function fetchUserAccess(userId: string): Promise<PortalAccess | null> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
-
   if (!supabaseUrl || !serviceKey) return null;
 
   try {
@@ -161,20 +154,17 @@ async function fetchUserAccess(userId: string): Promise<PortalAccess | null> {
       `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=role,assignment_status&limit=1`,
       {
         headers: {
-          'apikey': serviceKey,
-          'Authorization': `Bearer ${serviceKey}`,
-          'Accept': 'application/json',
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          Accept: 'application/json',
           'Accept-Profile': 'public',
           'Content-Profile': 'public',
         },
-        // Short timeout so a Supabase outage doesn't hang every page request
         signal: AbortSignal.timeout(5000),
-      }
+      },
     );
-
     if (!res.ok) return null;
-
-    const rows = await res.json() as Array<{ role: string; assignment_status: string }>;
+    const rows = (await res.json()) as Array<{ role: string; assignment_status: string }>;
     const row = rows[0];
     if (!row?.role) return null;
     return { role: row.role, status: row.assignment_status ?? 'active' };
@@ -184,75 +174,76 @@ async function fetchUserAccess(userId: string): Promise<PortalAccess | null> {
 }
 
 // ---------------------------------------------------------------------------
-// Middleware
+// Proxy
 // ---------------------------------------------------------------------------
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const { locale, rest } = splitLocale(pathname);
 
-  // ── Auth pages ────────────────────────────────────────────────────────────
-  if (pathname.startsWith('/auth')) {
+  const loginUrl = (error?: string) => {
+    const url = new URL(`/${locale}/auth/login`, request.url);
+    if (error) url.searchParams.set('error', error);
+    return url;
+  };
+
+  // ── Admin surface: enforce RBAC, then hand off to i18n routing ────────────
+  if (rest === '/admin' || rest.startsWith('/admin/')) {
+    const userId = extractUserIdFromCookie(request);
+    if (!userId) {
+      return NextResponse.redirect(loginUrl());
+    }
+
+    const access = await fetchUserAccess(userId);
+    if (!access || !PORTAL_ROLES.has(access.role)) {
+      return NextResponse.redirect(loginUrl());
+    }
+
+    // Revoked → terminal: no portal access at all (§0.1, §1.5).
+    if (access.status === 'revoked') {
+      return NextResponse.redirect(loginUrl('revoked'));
+    }
+
+    // Fine-grained route enforcement on the locale-stripped path.
+    for (const rule of ROUTE_RULES) {
+      if (rest.startsWith(rule.prefix)) {
+        if (!rule.allowed.includes(access.role)) {
+          return NextResponse.redirect(new URL(`/${locale}/admin`, request.url));
+        }
+        break;
+      }
+    }
+
+    // BLOCKED users pass (read-only): the layout renders a banner and write
+    // actions reject via assertActiveAssignment(). Let i18n produce the
+    // response (locale cookie/prefix) and attach the access headers.
+    const response = handleI18n(request);
+    response.headers.set('x-portal-role', access.role);
+    response.headers.set('x-portal-uid', userId);
+    response.headers.set('x-portal-status', access.status);
+    return response;
+  }
+
+  // ── Auth pages: bounce already-authed staff into the admin home ───────────
+  if (rest === '/auth' || rest.startsWith('/auth/')) {
     const userId = extractUserIdFromCookie(request);
     const hasError = request.nextUrl.searchParams.has('error');
     if (userId && !hasError) {
       const access = await fetchUserAccess(userId);
-      // Only auto-bounce ACTIVE/BLOCKED staff into the dashboard. A revoked user
-      // must be allowed to sit on /auth/login (they can no longer enter — §1.5).
       if (access && PORTAL_ROLES.has(access.role) && access.status !== 'revoked') {
-        return NextResponse.redirect(new URL('/dashboard', request.url));
+        return NextResponse.redirect(new URL(`/${locale}/admin`, request.url));
       }
     }
-    return NextResponse.next();
+    return handleI18n(request);
   }
 
-  // ── Only gate dashboard routes ────────────────────────────────────────────
-  if (!pathname.startsWith('/dashboard')) {
-    return NextResponse.next();
-  }
-
-  // ── Session check ─────────────────────────────────────────────────────────
-  const userId = extractUserIdFromCookie(request);
-  if (!userId) {
-    return NextResponse.redirect(new URL('/auth/login', request.url));
-  }
-
-  // ── Role check ────────────────────────────────────────────────────────────
-  const access = await fetchUserAccess(userId);
-  if (!access || !PORTAL_ROLES.has(access.role)) {
-    return NextResponse.redirect(new URL('/auth/login', request.url));
-  }
-
-  // ── Revoked → terminal: no portal access at all (§0.1, §1.5) ──────────────
-  if (access.status === 'revoked') {
-    const url = new URL('/auth/login', request.url);
-    url.searchParams.set('error', 'revoked');
-    return NextResponse.redirect(url);
-  }
-
-  // ── Fine-grained route enforcement ───────────────────────────────────────
-  for (const rule of ROUTE_RULES) {
-    if (pathname.startsWith(rule.prefix)) {
-      if (!rule.allowed.includes(access.role)) {
-        return NextResponse.redirect(new URL('/dashboard', request.url));
-      }
-      break;
-    }
-  }
-
-  // ── Pass through — attach role/uid/status headers for Server Components ────
-  // BLOCKED users pass here (read-only): the layout renders a persistent banner
-  // and write server actions reject via assertActiveAssignment().
-  const response = NextResponse.next({
-    request: { headers: request.headers },
-  });
-  response.headers.set('x-portal-role', access.role);
-  response.headers.set('x-portal-uid', userId);
-  response.headers.set('x-portal-status', access.status);
-  return response;
+  // ── Public marketplace: i18n only, no role lookup ─────────────────────────
+  return handleI18n(request);
 }
 
 export const config = {
-  matcher: [
-    '/((?!api|_next/static|_next/image|favicon.ico).*)',
-  ],
+  // Run on everything except API routes, Next internals, and files with an
+  // extension (favicon, sw.js, images, sitemap/robots come later via metadata
+  // routes which are excluded by the dot rule).
+  matcher: ['/((?!api|_next/static|_next/image|.*\\..*).*)'],
 };

@@ -136,7 +136,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
       if (res.error) {
         setActionError(errorMessage(res.error as any));
       } else {
-        router.push('/dashboard/listings');
+        router.push('/admin/listings');
       }
     });
   };
@@ -164,7 +164,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
     <div className="space-y-6">
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Link href="/dashboard/listings" className="hover:text-foreground transition-colors">
+        <Link href="/admin/listings" className="hover:text-foreground transition-colors">
           Listings
         </Link>
         <ChevronRight className="h-3 w-3" />
@@ -176,7 +176,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
         <CardContent className="pt-6">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex items-start gap-4 min-w-0">
-              <Link href="/dashboard/listings" className="mt-1 shrink-0">
+              <Link href="/admin/listings" className="mt-1 shrink-0">
                 <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground -ml-2">
                   <ArrowLeft className="h-5 w-5" />
                 </Button>
@@ -285,7 +285,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
                     )
                   )}
                   {actorRole === 'subcity_admin' && (
-                    <Link href={`/dashboard/listings/${listing.id}/close`}>
+                    <Link href={`/admin/listings/${listing.id}/close`}>
                       <Button variant="outline" size="sm" className="text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 border-red-500/20">
                         <XOctagon className="h-3.5 w-3.5" /> Close Deal
                       </Button>
@@ -317,7 +317,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
                 </Button>
               )}
 
-              <Link href={`/dashboard/listings/${listing.id}/edit`}>
+              <Link href={`/admin/listings/${listing.id}/edit`}>
                 <Button variant="outline" size="sm">
                   <Pencil className="h-3.5 w-3.5" /> Edit
                 </Button>
@@ -371,7 +371,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
                   ))}
                 </div>
               )}
-              <Link href={`/dashboard/listings/${listing.id}/media`}>
+              <Link href={`/admin/listings/${listing.id}/media`}>
                 <Button variant="outline" size="sm" className="w-full">
                   <ImageIcon className="h-3.5 w-3.5" /> Manage photos ({listing.media.length})
                 </Button>
@@ -575,7 +575,7 @@ export function ListingDetail({ listing, actorId, actorRole }: ListingDetailProp
               <div className="flex items-center gap-2 text-sm text-foreground">
                 <FileText className="h-4 w-4 text-muted-foreground" /> Legal documents
               </div>
-              <Link href={`/dashboard/listings/${listing.id}/documents`}>
+              <Link href={`/admin/listings/${listing.id}/documents`}>
                 <Button variant="outline" size="sm">
                   Open <ExternalLink className="h-3.5 w-3.5" />
                 </Button>

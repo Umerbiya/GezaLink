@@ -32,7 +32,7 @@ export function DocumentsTable({ documents, targetId, targetType }: { documents:
           <p className="text-sm text-muted-foreground mt-1">Manage and audit attached legal records.</p>
         </div>
         <div className="flex items-center gap-3">
-          <Link href={`/dashboard/${targetType === 'listing' ? 'listings' : 'lease-contracts'}/${targetId}`}>
+          <Link href={`/admin/${targetType === 'listing' ? 'listings' : 'lease-contracts'}/${targetId}`}>
             <Button variant="ghost" className="text-muted-foreground hover:text-foreground">
               Back to {targetType === 'listing' ? 'Listing' : 'Lease'}
             </Button>

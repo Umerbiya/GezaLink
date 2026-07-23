@@ -108,7 +108,7 @@ export function SchedulingView({
     <div className="space-y-6">
       {!embedded && (
         <div className="flex items-center gap-4">
-          <Link href={`/dashboard/call-center/lead/${leadId}`}>
+          <Link href={`/admin/call-center/lead/${leadId}`}>
             <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
               <ArrowLeft className="h-5 w-5" />
             </Button>
@@ -134,7 +134,7 @@ export function SchedulingView({
                 ? 'The old slot was freed and the assigned rep and tenant were notified of the new time. The showing code stays the same.'
                 : 'The assigned rep was notified by push, SMS & in-app. The tenant received the appointment details and a 6-digit showing code by SMS.'}
             </p>
-            <Button onClick={() => (onBooked ? onBooked() : router.push(`/dashboard/call-center/lead/${leadId}`))}>
+            <Button onClick={() => (onBooked ? onBooked() : router.push(`/admin/call-center/lead/${leadId}`))}>
               {isReschedule ? 'Done' : 'View showing'}
             </Button>
           </CardContent>

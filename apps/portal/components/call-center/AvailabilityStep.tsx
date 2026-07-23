@@ -214,7 +214,7 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
                 <CalendarPlus className="h-4 w-4" /> Schedule a showing
               </Button>
             ) : (
-              <Link href={`/dashboard/call-center/lead/${lead.id}/schedule`} className="shrink-0">
+              <Link href={`/admin/call-center/lead/${lead.id}/schedule`} className="shrink-0">
                 <Button>
                   <CalendarPlus className="h-4 w-4" /> Schedule a showing
                 </Button>
@@ -234,7 +234,7 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
                 </span>
               </div>
               {canReschedule && (
-                <Link href={`/dashboard/call-center/lead/${lead.id}/reschedule`}>
+                <Link href={`/admin/call-center/lead/${lead.id}/reschedule`}>
                   <Button variant="outline" size="sm">
                     <RefreshCcw className="h-3.5 w-3.5" /> Reschedule
                   </Button>

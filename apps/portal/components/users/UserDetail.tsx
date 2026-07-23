@@ -171,7 +171,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
   // Tenants/owners and staff live under different list pages — the back link
   // and breadcrumb should return to wherever this profile actually lives.
   const isEndUser = profile.role === 'tenant';
-  const listHref = isEndUser ? '/dashboard/users/tenants' : '/dashboard/users/administrative';
+  const listHref = isEndUser ? '/admin/users/tenants' : '/admin/users/administrative';
   const listLabel = isEndUser ? 'Tenants' : 'Administrative Users';
 
   // Roles this actor may re-assign a user to via the Role Assignment card.
@@ -445,7 +445,7 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                 </p>
               )}
               <div className="flex justify-end pt-1">
-                <Link href={`/dashboard/users/${profile.id}/verify`}>
+                <Link href={`/admin/users/${profile.id}/verify`}>
                   <Button variant="outline" size="sm">
                     Manage Verification
                   </Button>

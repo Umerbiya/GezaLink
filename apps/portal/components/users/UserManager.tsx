@@ -627,7 +627,7 @@ export function UserManager({
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>Actions</DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => router.push(`/dashboard/users/${user.id}`)}>
+                    <DropdownMenuItem onClick={() => router.push(`/admin/users/${user.id}`)}>
                       <ExternalLink className="mr-2 h-4 w-4" /> View detail
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setEditTarget(user)}>

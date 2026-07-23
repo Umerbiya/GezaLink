@@ -205,11 +205,11 @@ export function ContactAttemptQueue({
                     key={r.id}
                     role="link"
                     tabIndex={0}
-                    onClick={() => router.push(`/dashboard/call-center/${r.id}`)}
+                    onClick={() => router.push(`/admin/call-center/${r.id}`)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        router.push(`/dashboard/call-center/${r.id}`);
+                        router.push(`/admin/call-center/${r.id}`);
                       }
                     }}
                     className={`cursor-pointer border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${matchedId === r.id ? 'bg-primary/5 hover:bg-primary/10' : ''}`}

@@ -177,7 +177,7 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
                     <TableCell className="text-muted-foreground">{city._count.sub_cities} configured</TableCell>
                     <TableCell className="text-right pr-6">
                       <div className="flex items-center justify-end gap-2">
-                        <Link href={`/dashboard/geography/${city.id}`}>
+                        <Link href={`/admin/geography/${city.id}`}>
                           <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-indigo-400 hover:bg-indigo-400/10 h-8 text-xs">
                             Manage Sub-Cities <ChevronRight className="h-3 w-3 ml-1" />
                           </Button>

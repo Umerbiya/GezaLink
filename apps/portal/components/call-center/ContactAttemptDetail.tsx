@@ -25,7 +25,7 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
       const res = await convertContactAttemptToLead(attempt.id);
       if (res.error) { setError(res.error.message); return; }
       // Straight to qualification (Stage 4).
-      router.push(`/dashboard/call-center/lead/${res.data!.leadId}`);
+      router.push(`/admin/call-center/lead/${res.data!.leadId}`);
     });
   };
 
@@ -34,7 +34,7 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/dashboard/call-center">
+        <Link href="/admin/call-center">
           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground"><ArrowLeft className="h-5 w-5" /></Button>
         </Link>
         <div>
@@ -88,7 +88,7 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
                     Already converted
                   </Badge>
                   {attempt.converted_lead_id && (
-                    <Link href={`/dashboard/call-center/lead/${attempt.converted_lead_id}`} className="block">
+                    <Link href={`/admin/call-center/lead/${attempt.converted_lead_id}`} className="block">
                       <Button className="w-full">Open lead</Button>
                     </Link>
                   )}

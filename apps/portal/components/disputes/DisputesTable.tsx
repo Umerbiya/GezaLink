@@ -25,7 +25,7 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
     const params = new URLSearchParams(window.location.search);
     if (value && value !== '__all__') params.set('status', value);
     else params.delete('status');
-    router.push(`/dashboard/disputes?${params.toString()}`);
+    router.push(`/admin/disputes?${params.toString()}`);
   };
 
   return (
@@ -81,7 +81,7 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
                         <div className="text-sm font-medium text-foreground">
                           {dispute.showing_request.listing.title}
                         </div>
-                        <Link href={`/dashboard/showings/${dispute.showing_request_id}`} className="text-xs text-indigo-400 hover:underline font-mono">
+                        <Link href={`/admin/showings/${dispute.showing_request_id}`} className="text-xs text-indigo-400 hover:underline font-mono">
                           {dispute.showing_request_id.split('-')[0]}
                         </Link>
                       </TableCell>
@@ -107,7 +107,7 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right pr-6">
-                        <Link href={`/dashboard/disputes/${dispute.id}`}>
+                        <Link href={`/admin/disputes/${dispute.id}`}>
                           <span className="inline-flex items-center justify-center h-8 w-8 rounded-md hover:bg-muted text-muted-foreground hover:text-indigo-400 transition-colors">
                             <ArrowRight className="h-4 w-4" />
                           </span>

@@ -108,7 +108,7 @@ export function CommissionAging({ pending }: { pending: Pending[] }) {
                 </p>
                 <p className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
                   <span className={BUCKET_CLASS[p.bucket]}>{p.age_days}d old</span>
-                  <Link href={`/dashboard/transactions/${p.transaction_id}`} className="text-indigo-400 hover:underline">
+                  <Link href={`/admin/transactions/${p.transaction_id}`} className="text-indigo-400 hover:underline">
                     view deal
                   </Link>
                 </p>

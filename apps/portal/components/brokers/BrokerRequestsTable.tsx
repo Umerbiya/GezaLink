@@ -125,7 +125,7 @@ export function BrokerRequestsTable({
     if (value && value !== 'all') params.set(key, value);
     else params.delete(key);
     params.delete('page');
-    router.push(`/dashboard/brokers/requests?${params.toString()}`);
+    router.push(`/admin/brokers/requests?${params.toString()}`);
   };
 
   const handleApprove = (app: BrokerApplicationItem) => {
@@ -351,7 +351,7 @@ export function BrokerRequestsTable({
               onClick={() => {
                 const params = new URLSearchParams(window.location.search);
                 params.set('page', String(page - 1));
-                router.push(`/dashboard/brokers/requests?${params.toString()}`);
+                router.push(`/admin/brokers/requests?${params.toString()}`);
               }}
             >
               <ChevronLeft className="h-4 w-4" />
@@ -364,7 +364,7 @@ export function BrokerRequestsTable({
               onClick={() => {
                 const params = new URLSearchParams(window.location.search);
                 params.set('page', String(page + 1));
-                router.push(`/dashboard/brokers/requests?${params.toString()}`);
+                router.push(`/admin/brokers/requests?${params.toString()}`);
               }}
             >
               <ChevronRight className="h-4 w-4" />

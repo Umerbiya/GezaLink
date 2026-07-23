@@ -37,7 +37,7 @@ export function VerificationDetailView({ deal, canVerify }: { deal: Verification
       const res = await rejectDeal(deal.id, reason.trim());
       if (res.error) { setMsg({ text: res.error.message, type: 'error' }); return; }
       setRejectOpen(false);
-      router.push('/dashboard/finance/verifications');
+      router.push('/admin/finance/verifications');
     });
   };
 
@@ -45,7 +45,7 @@ export function VerificationDetailView({ deal, canVerify }: { deal: Verification
     <div className="space-y-6">
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Link href="/dashboard/finance/verifications" className="hover:text-foreground transition-colors">
+        <Link href="/admin/finance/verifications" className="hover:text-foreground transition-colors">
           Financial Verification
         </Link>
         <ChevronRight className="h-3 w-3" />
@@ -53,7 +53,7 @@ export function VerificationDetailView({ deal, canVerify }: { deal: Verification
       </nav>
 
       <div className="flex items-center gap-4">
-        <Link href="/dashboard/finance/verifications" className="shrink-0">
+        <Link href="/admin/finance/verifications" className="shrink-0">
           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground -ml-2"><ArrowLeft className="h-5 w-5" /></Button>
         </Link>
         <div className="min-w-0">
@@ -147,7 +147,7 @@ export function VerificationDetailView({ deal, canVerify }: { deal: Verification
         onConfirmed={async () => {
           const res = await verifyDeal(deal.id);
           if (res.error) throw new Error(res.error.message);
-          router.push('/dashboard/finance/verifications');
+          router.push('/admin/finance/verifications');
         }}
       />
 

@@ -9,21 +9,21 @@ import { cn } from '@/lib/utils';
 function BrokerTabsInner() {
   const pathname = usePathname();
 
-  const isBrokersRoute = pathname === '/dashboard/brokers';
-  const isRequestsRoute = pathname === '/dashboard/brokers/requests';
+  const isBrokersRoute = pathname === '/admin/brokers';
+  const isRequestsRoute = pathname === '/admin/brokers/requests';
 
   // Tier is a filter (stat tile / Select), not a distinct sub-page — only the
   // two genuinely separate routes get tabs here.
   const tabs = [
     {
       name: 'All Brokers',
-      href: '/dashboard/brokers',
+      href: '/admin/brokers',
       icon: Users,
       isActive: isBrokersRoute,
     },
     {
       name: 'Broker Requests',
-      href: '/dashboard/brokers/requests',
+      href: '/admin/brokers/requests',
       icon: ClipboardList,
       isActive: isRequestsRoute,
     }

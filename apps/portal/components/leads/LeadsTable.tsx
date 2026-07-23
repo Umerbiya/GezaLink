@@ -144,7 +144,7 @@ export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: Lea
       cell: ({ row }) => {
         const l = row.original;
         return (
-          <Link href={`/dashboard/leads/${l.id}`} className="flex items-center gap-3 group">
+          <Link href={`/admin/leads/${l.id}`} className="flex items-center gap-3 group">
             <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
               <User className="h-4 w-4" />
             </div>
@@ -218,7 +218,7 @@ export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: Lea
       header: () => <div className="text-right">Action</div>,
       cell: ({ row }) => (
         <div className="flex justify-end">
-          <Link href={`/dashboard/leads/${row.original.id}`}>
+          <Link href={`/admin/leads/${row.original.id}`}>
             <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
               View <ArrowRight className="h-4 w-4" />
             </Button>

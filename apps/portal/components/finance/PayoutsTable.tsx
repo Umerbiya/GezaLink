@@ -191,7 +191,7 @@ export function PayoutsTable({ initialPayouts, total, stats, myId }: PayoutsTabl
         id: 'transaction',
         header: 'Transaction',
         cell: ({ row }) => (
-          <Link href={`/dashboard/transactions/${row.original.transaction.id}`} className="text-sm text-primary hover:underline truncate max-w-[160px] block" title={row.original.transaction.listing.title}>
+          <Link href={`/admin/transactions/${row.original.transaction.id}`} className="text-sm text-primary hover:underline truncate max-w-[160px] block" title={row.original.transaction.listing.title}>
             {row.original.transaction.listing.title}
           </Link>
         ),

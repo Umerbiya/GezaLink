@@ -25,7 +25,7 @@ export function LeasesTable({ leases }: { leases: any[] }) {
     const params = new URLSearchParams(window.location.search);
     if (value && value !== '__all__') params.set('status', value);
     else params.delete('status');
-    router.push(`/dashboard/lease-contracts?${params.toString()}`);
+    router.push(`/admin/lease-contracts?${params.toString()}`);
   };
 
   return (
@@ -103,7 +103,7 @@ export function LeasesTable({ leases }: { leases: any[] }) {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right pr-6">
-                        <Link href={`/dashboard/lease-contracts/${lease.id}`}>
+                        <Link href={`/admin/lease-contracts/${lease.id}`}>
                           <span className="inline-flex items-center justify-center h-8 w-8 rounded-md hover:bg-muted text-muted-foreground hover:text-indigo-400 transition-colors">
                             <ArrowRight className="h-4 w-4" />
                           </span>

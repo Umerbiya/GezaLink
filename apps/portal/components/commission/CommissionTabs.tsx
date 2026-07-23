@@ -19,21 +19,21 @@ function CommissionTabsInner({ role }: CommissionTabsProps) {
   const tabs = [
     isSuperAdmin && {
       name: 'Settings',
-      href: '/dashboard/commission',
+      href: '/admin/commission',
       icon: SlidersHorizontal,
-      isActive: pathname === '/dashboard/commission',
+      isActive: pathname === '/admin/commission',
     },
     isSuperAdmin && {
       name: 'Versioned Rules',
-      href: '/dashboard/commission/rules',
+      href: '/admin/commission/rules',
       icon: GitBranch,
-      isActive: pathname === '/dashboard/commission/rules',
+      isActive: pathname === '/admin/commission/rules',
     },
     {
       name: 'Overrides',
-      href: '/dashboard/commission/proposals',
+      href: '/admin/commission/proposals',
       icon: Scale,
-      isActive: pathname === '/dashboard/commission/proposals',
+      isActive: pathname === '/admin/commission/proposals',
     },
   ].filter(Boolean) as { name: string; href: string; icon: React.ComponentType<{ className?: string }>; isActive: boolean }[];
 

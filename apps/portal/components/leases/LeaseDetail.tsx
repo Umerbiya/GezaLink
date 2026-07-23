@@ -44,7 +44,7 @@ export function LeaseDetail({ lease }: { lease: any }) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/dashboard/lease-contracts">
+        <Link href="/admin/lease-contracts">
           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-5 w-5" />
           </Button>
@@ -63,7 +63,7 @@ export function LeaseDetail({ lease }: { lease: any }) {
                 <div>
                   <CardTitle className="text-lg text-foreground">Contract Information</CardTitle>
                   <CardDescription className="text-muted-foreground mt-1">
-                    <Link href={`/dashboard/listings/${lease.listing_id}`} className="text-indigo-400 hover:underline">
+                    <Link href={`/admin/listings/${lease.listing_id}`} className="text-indigo-400 hover:underline">
                       {lease.listing.title}
                     </Link>
                     {' • '}{lease.listing.sub_city.name}

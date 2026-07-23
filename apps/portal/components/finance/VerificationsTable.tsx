@@ -141,7 +141,7 @@ export function VerificationsTable({ initialRows, total, stats, canVerify }: Ver
         cell: ({ row }) => (
           <div className="flex justify-end">
             <Link
-              href={`/dashboard/finance/verifications/${row.original.id}`}
+              href={`/admin/finance/verifications/${row.original.id}`}
               className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
             >
               {canVerify ? 'Review' : 'View'}

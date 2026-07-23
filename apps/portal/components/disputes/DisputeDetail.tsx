@@ -77,7 +77,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/dashboard/disputes">
+        <Link href="/admin/disputes">
           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-5 w-5" />
           </Button>
@@ -122,7 +122,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="bg-background p-3 rounded-md border border-border">
                     <div className="text-xs text-muted-foreground">Property</div>
-                    <Link href={`/dashboard/listings/${dispute.showing_request.listing.id}`} className="text-sm text-indigo-400 hover:underline">
+                    <Link href={`/admin/listings/${dispute.showing_request.listing.id}`} className="text-sm text-indigo-400 hover:underline">
                       {dispute.showing_request.listing.title}
                     </Link>
                   </div>
@@ -138,7 +138,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
                   </div>
                   <div className="bg-background p-3 rounded-md border border-border">
                     <div className="text-xs text-muted-foreground">Showing ID</div>
-                    <Link href={`/dashboard/showings/${dispute.showing_request.id}`} className="text-sm text-muted-foreground font-mono hover:underline">
+                    <Link href={`/admin/showings/${dispute.showing_request.id}`} className="text-sm text-muted-foreground font-mono hover:underline">
                       {dispute.showing_request.id.split('-')[0]}
                     </Link>
                   </div>

@@ -141,7 +141,7 @@ export function SubCityManager({
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4 mb-2">
-        <Link href="/dashboard/geography">
+        <Link href="/admin/geography">
           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-5 w-5" />
           </Button>

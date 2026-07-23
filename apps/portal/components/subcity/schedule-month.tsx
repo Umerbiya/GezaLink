@@ -52,11 +52,11 @@ export function ScheduleMonth({
   const userQuery = selectedRepId ? `&user=${selectedRepId}` : '';
   const go = (delta: number) => {
     const d = new Date(year, month + delta, 1);
-    router.push(`/dashboard/schedule?month=${d.getFullYear()}-${pad(d.getMonth() + 1)}${userQuery}`);
+    router.push(`/admin/schedule?month=${d.getFullYear()}-${pad(d.getMonth() + 1)}${userQuery}`);
   };
   const pickRep = (id: string) => {
     const monthQ = `month=${year}-${pad(month + 1)}`;
-    router.push(id ? `/dashboard/schedule?${monthQ}&user=${id}` : `/dashboard/schedule?${monthQ}`);
+    router.push(id ? `/admin/schedule?${monthQ}&user=${id}` : `/admin/schedule?${monthQ}`);
   };
 
   const cells: (number | null)[] = [...Array(firstOffset).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
@@ -124,7 +124,7 @@ export function ScheduleMonth({
           return (
             <button
               key={key}
-              onClick={() => router.push(`/dashboard/schedule/${key}${selectedRepId ? `?user=${selectedRepId}` : ''}`)}
+              onClick={() => router.push(`/admin/schedule/${key}${selectedRepId ? `?user=${selectedRepId}` : ''}`)}
               className="flex min-h-[52px] flex-col items-center gap-1 rounded-lg border border-border bg-card py-1.5 hover:bg-muted"
             >
               <span className="text-sm font-medium text-foreground">{day}</span>

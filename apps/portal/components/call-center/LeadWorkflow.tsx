@@ -33,7 +33,7 @@ export function LeadWorkflow({ lead }: { lead: LeadForQualification }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-4">
-        <BackButton href="/dashboard/call-center" label="Back to queue" />
+        <BackButton href="/admin/call-center" label="Back to queue" />
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Lead workflow</h1>
           <p className="truncate text-sm text-muted-foreground">

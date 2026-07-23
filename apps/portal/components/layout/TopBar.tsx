@@ -18,9 +18,8 @@ import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Sidebar } from './Sidebar';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/i18n/navigation';
 import { createBrowserClient } from '@supabase/ssr';
-import Link from 'next/link';
 
 type InAppNotification = {
   id: string;
@@ -96,11 +95,11 @@ export function TopBar({ recipientId, initialNotifications, role, profileName, p
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem onClick={() => router.push('/dashboard/settings/profile')} className="text-foreground focus:bg-muted focus:text-foreground cursor-pointer">
+              <DropdownMenuItem onClick={() => router.push('/admin/settings/profile')} className="text-foreground focus:bg-muted focus:text-foreground cursor-pointer">
                 <User className="mr-2 h-4 w-4" />
                 <span>Profile</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => router.push('/dashboard/settings')} className="text-foreground focus:bg-muted focus:text-foreground cursor-pointer">
+              <DropdownMenuItem onClick={() => router.push('/admin/settings')} className="text-foreground focus:bg-muted focus:text-foreground cursor-pointer">
                 Settings
               </DropdownMenuItem>
             </DropdownMenuGroup>

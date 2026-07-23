@@ -215,7 +215,7 @@ export function DealClosedForm({
         setError(res.error.message ?? 'An error occurred');
       } else if (res?.data) {
         setOpen(false);
-        router.push(`/dashboard/transactions/${res.data.transactionId}/agreement`);
+        router.push(`/admin/transactions/${res.data.transactionId}/agreement`);
         router.refresh();
       }
     });
