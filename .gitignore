@@ -36,6 +36,13 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# curl-generated cookie jars (can contain live session tokens — never commit)
+cookies.txt
+
+# stray dev-artifact dumps (dev server logs, one-off tsc error dumps)
+dev.log
+ts_errors.txt
+
 # env files (can opt-in for committing if needed)
 .env*
 

@@ -6,15 +6,34 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { parsePhoneNumber } from 'libphonenumber-js';
 
-const ENCRYPTION_KEY = process.env.DATABASE_ENCRYPTION_KEY || 'Gezalink_dev_key_32chars_pad000';
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * Bank details are encrypted at rest via pgcrypto — there is no safe fallback
+ * key. A missing env var must fail the request, not silently encrypt with a
+ * key that's sitting in source control.
+ */
+function getEncryptionKey(): string {
+  const key = process.env.DATABASE_ENCRYPTION_KEY;
+  if (!key) {
+    throw new Error('DATABASE_ENCRYPTION_KEY is not configured on the server.');
+  }
+  return key;
+}
+
+/** Thrown by assertCanManageProfile so the catch blocks can map it to a 403. */
+class ForbiddenError extends Error {
+  constructor() {
+    super('Forbidden');
+    this.name = 'ForbiddenError';
+  }
+}
+
 async function assertCanManageProfile(callerId: string, callerRole: string, targetId: string) {
   if (callerId !== targetId && !['super_admin', 'city_admin'].includes(callerRole)) {
-    throw new Error('Forbidden');
+    throw new ForbiddenError();
   }
 }
 
@@ -61,18 +80,21 @@ export async function getSubCityAdminProfile(adminId: string) {
       return { data: null, error: appError('NOT_FOUND', 'SubCity admin profile not found.') };
     }
 
-    // Decrypt bank fields via pgcrypto — gracefully degrade on failure
+    // Decrypt bank fields via pgcrypto — gracefully degrade on failure (including a
+    // missing DATABASE_ENCRYPTION_KEY, which getEncryptionKey() throws on — there is
+    // no fallback key to decrypt with, so nulling out is the correct behavior here).
     try {
+      const key = getEncryptionKey();
       const rows = await prisma.$queryRaw<any[]>`
-        SELECT 
-          CASE WHEN bank_account_name IS NOT NULL 
-            THEN convert_from(pgp_sym_decrypt(decode(bank_account_name, 'base64'), ${ENCRYPTION_KEY}), 'UTF8') 
+        SELECT
+          CASE WHEN bank_account_name IS NOT NULL
+            THEN convert_from(pgp_sym_decrypt(decode(bank_account_name, 'base64'), ${key}), 'UTF8')
             ELSE NULL END AS bank_account_name,
-          CASE WHEN bank_account_number IS NOT NULL 
-            THEN convert_from(pgp_sym_decrypt(decode(bank_account_number, 'base64'), ${ENCRYPTION_KEY}), 'UTF8') 
+          CASE WHEN bank_account_number IS NOT NULL
+            THEN convert_from(pgp_sym_decrypt(decode(bank_account_number, 'base64'), ${key}), 'UTF8')
             ELSE NULL END AS bank_account_number,
-          CASE WHEN bank_name IS NOT NULL 
-            THEN convert_from(pgp_sym_decrypt(decode(bank_name, 'base64'), ${ENCRYPTION_KEY}), 'UTF8') 
+          CASE WHEN bank_name IS NOT NULL
+            THEN convert_from(pgp_sym_decrypt(decode(bank_name, 'base64'), ${key}), 'UTF8')
             ELSE NULL END AS bank_name
         FROM public.subcity_admin_profiles
         WHERE id = ${adminId}::uuid
@@ -83,7 +105,7 @@ export async function getSubCityAdminProfile(adminId: string) {
         subProfile.bank_name = rows[0].bank_name ?? null;
       }
     } catch {
-      // Decryption failed (unencrypted legacy row or wrong key) — return nulls
+      // Decryption failed (unencrypted legacy row, wrong key, or key unset) — return nulls
       subProfile.bank_account_name = null;
       subProfile.bank_account_number = null;
       subProfile.bank_name = null;
@@ -91,6 +113,9 @@ export async function getSubCityAdminProfile(adminId: string) {
 
     return { data: subProfile, error: null };
   } catch (e: any) {
+    if (e instanceof ForbiddenError) {
+      return err('FORBIDDEN', 'You are not allowed to manage this profile.');
+    }
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -132,6 +157,9 @@ export async function updateSubCityPhone(adminId: string, phone: string) {
     revalidatePath('/dashboard/settings/profile');
     return { data: { subcity_phone_number: formattedPhone }, error: null };
   } catch (e: any) {
+    if (e instanceof ForbiddenError) {
+      return err('FORBIDDEN', 'You are not allowed to manage this profile.');
+    }
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -164,12 +192,15 @@ export async function updateSubCityBankDetails(
       return { data: null, error: appError('VALIDATION_ERROR', 'Bank name is required.') };
     }
 
-    // Encrypt each field with pgcrypto pgp_sym_encrypt and base64-encode
+    // Encrypt each field with pgcrypto pgp_sym_encrypt and base64-encode.
+    // getEncryptionKey() throws if unconfigured — never silently write bank
+    // details encrypted with a fallback key.
+    const key = getEncryptionKey();
     await prisma.$executeRaw`
       UPDATE public.subcity_admin_profiles SET
-        bank_account_name   = encode(pgp_sym_encrypt(${details.bank_account_name}::text,   ${ENCRYPTION_KEY}::text), 'base64'),
-        bank_account_number = encode(pgp_sym_encrypt(${details.bank_account_number}::text, ${ENCRYPTION_KEY}::text), 'base64'),
-        bank_name           = encode(pgp_sym_encrypt(${details.bank_name}::text,           ${ENCRYPTION_KEY}::text), 'base64'),
+        bank_account_name   = encode(pgp_sym_encrypt(${details.bank_account_name}::text,   ${key}::text), 'base64'),
+        bank_account_number = encode(pgp_sym_encrypt(${details.bank_account_number}::text, ${key}::text), 'base64'),
+        bank_name           = encode(pgp_sym_encrypt(${details.bank_name}::text,           ${key}::text), 'base64'),
         updated_at          = NOW()
       WHERE id = ${adminId}::uuid
     `;
@@ -188,6 +219,9 @@ export async function updateSubCityBankDetails(
     revalidatePath('/dashboard/settings/profile');
     return { data: true, error: null };
   } catch (e: any) {
+    if (e instanceof ForbiddenError) {
+      return err('FORBIDDEN', 'You are not allowed to manage this profile.');
+    }
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -211,6 +245,9 @@ export async function clearSubCityBankDetails(adminId: string) {
     revalidatePath('/dashboard/settings/profile');
     return { data: true, error: null };
   } catch (e: any) {
+    if (e instanceof ForbiddenError) {
+      return err('FORBIDDEN', 'You are not allowed to manage this profile.');
+    }
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
