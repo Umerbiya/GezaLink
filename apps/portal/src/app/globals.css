@@ -80,6 +80,12 @@ html:lang(am) {
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-light: var(--brand-light);
+  --color-gold: var(--gold);
+  --color-gold-bg: var(--gold-bg);
+  --color-ink-muted: var(--ink-muted);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -156,6 +162,178 @@ html:lang(am) {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MARKETPLACE BRAND THEME  (public consumer site only — admin keeps neutral)
+   Brand tokens mirror the mobile app's tokens.ts so web + app stay consistent.
+   Scoped to `.marketplace` so it never bleeds into the admin surface.
+   ══════════════════════════════════════════════════════════════════════════ */
+.marketplace {
+  --background: #fafaf8;   /* neutral-bg */
+  --foreground: #1a1a1c;   /* ink */
+  --card: #ffffff;
+  --card-foreground: #1a1a1c;
+  --popover: #ffffff;
+  --popover-foreground: #1a1a1c;
+  --primary: #0e7a57;      /* brand-primary */
+  --primary-foreground: #ffffff;
+  --secondary: #e7f3ec;    /* brand-light */
+  --secondary-foreground: #0a5a40;
+  --muted: #f3f8f5;        /* brand-tint */
+  --muted-foreground: #565659;  /* ink-secondary */
+  --accent: #e7f3ec;
+  --accent-foreground: #0a5a40;
+  --border: #ecebe6;       /* card-border */
+  --input: #ecebe6;
+  --ring: #0e7a57;
+  --destructive: #e5484d;  /* danger */
+
+  --brand: #0e7a57;
+  --brand-dark: #0a5a40;
+  --brand-light: #e7f3ec;
+  --brand-tint: #f3f8f5;
+  --ink-muted: #9a9a9f;
+  --gold: #9a6b12;
+  --gold-bg: #fbf3e2;
+  --danger: #e5484d;
+  --danger-bg: #fdecec;
+
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+  color: var(--foreground);
+  background-color: var(--background);
+}
+
+.dark .marketplace {
+  --background: #0d0f0e;   /* warm near-black */
+  --foreground: #f0f0ee;
+  --card: #181b19;
+  --card-foreground: #f0f0ee;
+  --popover: #181b19;
+  --popover-foreground: #f0f0ee;
+  --primary: #12936a;      /* brighter emerald for AA on dark */
+  --primary-foreground: #ffffff;
+  --secondary: #12291f;
+  --secondary-foreground: #e7f3ec;
+  --muted: #14231d;
+  --muted-foreground: #b0b2ae;
+  --accent: #12291f;
+  --accent-foreground: #e7f3ec;
+  --border: #2a2e2b;
+  --input: #2a2e2b;
+  --ring: #12936a;
+  --destructive: #ff6b70;
+
+  --brand: #12936a;
+  --brand-dark: #0e7a57;
+  --brand-light: #12291f;
+  --brand-tint: #14231d;
+  --ink-muted: #7a7e7a;
+  --gold: #d6ad5c;
+  --gold-bg: #2b2414;
+  --danger: #ff6b70;
+  --danger-bg: #2b1818;
+}
+
+/* Amharic marketplace pages keep Ethiopic coverage, then the display face. */
+html:lang(am) .marketplace {
+  font-family: var(--font-ethiopic), var(--font-display), var(--font-sans);
+}
+
+/* ── Motion: smooth scroll, scroll-reveal, Ken-Burns, heart pop ───────────── */
+html {
+  scroll-behavior: smooth;
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes kenburns {
+  from {
+    transform: scale(1.06) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.2) translate3d(-1.5%, -1.5%, 0);
+  }
+}
+
+@keyframes heart-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.4); }
+  70% { transform: scale(0.88); }
+  100% { transform: scale(1); }
+}
+.heart-pop {
+  animation: heart-pop 0.42s ease;
+}
+
+/* ── Hero cityscape (3D background) ────────────────────────────────────────
+   The emerald gradient is the SSR-safe base + WebGL fallback; the canvas fades
+   in over it once the Three.js scene is ready. */
+.hero-city {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  background: linear-gradient(
+    180deg,
+    #06231c 0%,
+    #0b4633 24%,
+    #0e7a57 48%,
+    #35b488 64%,
+    #bfe9d6 76%,
+    #081310 92%,
+    #050d0b 100%
+  );
+}
+.hero-city.is-loaded {
+  opacity: 1;
+}
+.hero-city__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hero-city.no-webgl .hero-city__canvas {
+  display: none;
+}
+.hero-city__vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 100% at 50% 28%, rgba(0, 0, 0, 0) 55%, rgba(3, 10, 8, 0.55) 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-city {
+    transition: opacity 0.4s ease;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .kenburns-layer {
+    animation: none !important;
+    transform: none !important;
+  }
+  .heart-pop {
+    animation: none !important;
+  }
 }
 
 /* ── Auth form utilities ──────────────────────────────────────────────────── */

@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sun,
+  Tag,
   User,
 } from 'lucide-react-native';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
@@ -123,6 +124,12 @@ export default function AccountScreen() {
           ? `${upcomingAppointments.length} upcoming`
           : 'Track your property viewings',
       onPress: () => router.push('/appointments'),
+    },
+    {
+      icon: Tag,
+      label: 'Deals',
+      hint: 'Open to offers & featured picks',
+      onPress: () => router.push('/deals'),
     },
     {
       icon: Bookmark,

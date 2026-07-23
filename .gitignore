@@ -49,6 +49,11 @@ ts_errors.txt
 # vercel
 .vercel
 
+# cloudflare / opennext
+.open-next/
+.wrangler/
+apps/portal/cloudflare-env.d.ts
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

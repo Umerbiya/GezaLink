@@ -14,6 +14,7 @@ import {
   Phone,
   Send,
   Share2,
+  Tag,
   Zap,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -272,6 +273,13 @@ export default function ListingDetailScreen() {
                   tone="brand"
                   label={t('listing.verified')}
                   icon={<BadgeCheck size={12} color={colors.white} strokeWidth={2.5} />}
+                />
+              ) : null}
+              {listing.isNegotiable ? (
+                <Badge
+                  tone="gold"
+                  label={t('listing.openToOffers')}
+                  icon={<Tag size={12} color={colors.white} strokeWidth={2.5} />}
                 />
               ) : null}
             </View>

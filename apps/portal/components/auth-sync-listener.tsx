@@ -20,14 +20,23 @@ export function AuthSyncListener() {
     const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !anon) return;
 
-    const supabase = createBrowserClient(url, anon);
+    // Read-only session listener. Token refresh is owned by the server-side SSR
+    // flow (cookies, via server actions), so client auto-refresh is disabled —
+    // it otherwise throws noisy "Invalid Refresh Token" errors on stale/partial
+    // tokens (e.g. left over from a prior session) even for guests.
+    const supabase = createBrowserClient(url, anon, {
+      auth: { autoRefreshToken: false, persistSession: true, detectSessionInUrl: false },
+    });
     const setUser = useAuthStore.getState().setUser;
 
     // Cover the case where a session already exists on first paint.
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user?.id ?? null);
-      if (data.session) void runGuestSync(queryClient);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        setUser(data.session?.user?.id ?? null);
+        if (data.session) void runGuestSync(queryClient);
+      })
+      .catch(() => setUser(null));
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user?.id ?? null);

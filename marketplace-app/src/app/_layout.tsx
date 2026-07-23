@@ -96,6 +96,7 @@ function RootStack() {
         <Stack.Screen name="about" />
         <Stack.Screen name="appointments" />
         <Stack.Screen name="appointments/[id]" />
+        <Stack.Screen name="deals" />
       </Stack.Protected>
     </Stack>
   );

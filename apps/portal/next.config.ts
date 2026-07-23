@@ -105,7 +105,9 @@ const nextConfig: NextConfig = {
             // blob: retained for react-dropzone object URLs (file previews).
             value: [
               "default-src 'self'",
-              `img-src 'self' blob: data: https://${supabaseRef}.supabase.co https://*.tile.openstreetmap.org${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}`,
+              // Dev only: allow Unsplash so seed/sample listing imagery renders.
+              // Production stays locked to the Supabase CDN (+ optional media CDN).
+              `img-src 'self' blob: data: https://${supabaseRef}.supabase.co https://*.tile.openstreetmap.org${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}${process.env.NODE_ENV === 'development' ? ' https://images.unsplash.com' : ''}`,
               `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",

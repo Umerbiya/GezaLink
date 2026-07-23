@@ -3,6 +3,7 @@ import { MessageSquare } from 'lucide-react';
 import { getTenantProfile, getTenantLeads } from '@Gezalink/api/public/tenant-account';
 import { Link } from '@/i18n/navigation';
 import { formatETB } from '@/lib/utils';
+import { shouldBypassOptimizer } from '@/lib/image-opt';
 
 export default async function AccountLeadsPage() {
   const { data: profile } = await getTenantProfile();
@@ -31,7 +32,16 @@ export default async function AccountLeadsPage() {
             return (
               <li key={lead.id} className="flex items-center gap-4 p-4">
                 <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-md bg-muted">
-                  {img && <Image src={img} alt="" fill sizes="80px" className="object-cover" />}
+                  {img && (
+                    <Image
+                      src={img}
+                      alt=""
+                      fill
+                      sizes="80px"
+                      className="object-cover"
+                      unoptimized={shouldBypassOptimizer(img)}
+                    />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{lead.listing?.title ?? 'Listing'}</p>

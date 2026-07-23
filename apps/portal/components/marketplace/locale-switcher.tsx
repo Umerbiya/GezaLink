@@ -1,38 +1,36 @@
 'use client';
 
 import { useLocale } from 'next-intl';
-import { useTransition } from 'react';
-import { usePathname, useRouter } from '@/i18n/navigation';
+import { useSearchParams } from 'next/navigation';
+import { usePathname } from '@/i18n/navigation';
 import { routing } from '@/i18n/routing';
 import { cn } from '@/lib/utils';
 
 const LABELS: Record<string, string> = { en: 'EN', am: 'አማ' };
 
 /**
- * Bilingual toggle. Uses the locale-aware navigation primitives so switching
- * preserves the current path and only swaps the locale prefix.
+ * Bilingual toggle. Uses real `<a>` links (full navigation) rather than a client
+ * transition: switching locale re-renders the root `[locale]` layout, and a
+ * client re-render would make next-themes re-render its inline anti-flicker
+ * <script> (a benign but noisy React 19 warning). A full document load renders
+ * that script server-side once — clean console — and the links are crawlable.
  */
 export function LocaleSwitcher() {
   const active = useLocale();
-  const pathname = usePathname();
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const pathname = usePathname(); // locale-stripped
+  const searchParams = useSearchParams();
+  const qs = searchParams.toString();
+  const suffix = qs ? `?${qs}` : '';
 
   return (
     <div className="inline-flex items-center rounded-full border border-border p-0.5" role="group" aria-label="Language">
       {routing.locales.map((locale) => {
         const current = locale === active;
         return (
-          <button
+          <a
             key={locale}
-            type="button"
-            disabled={isPending || current}
-            aria-current={current}
-            onClick={() =>
-              startTransition(() => {
-                router.replace(pathname, { locale });
-              })
-            }
+            href={`/${locale}${pathname}${suffix}`}
+            aria-current={current ? 'true' : undefined}
             className={cn(
               'rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
               current
@@ -41,7 +39,7 @@ export function LocaleSwitcher() {
             )}
           >
             {LABELS[locale] ?? locale.toUpperCase()}
-          </button>
+          </a>
         );
       })}
     </div>

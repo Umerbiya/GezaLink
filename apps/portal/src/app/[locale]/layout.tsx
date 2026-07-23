@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter, Geist, Noto_Sans_Ethiopic } from 'next/font/google';
+import { Inter, Geist, Noto_Sans_Ethiopic, Spline_Sans } from 'next/font/google';
 import '../globals.css';
 import { cn } from '@/lib/utils';
 import { ThemeProvider } from '@/components/theme-provider';
@@ -11,6 +11,12 @@ import { routing } from '@/i18n/routing';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-sans' });
 const inter = Inter({ subsets: ['latin'] });
+// Display face for the public marketplace (applied via the `.marketplace` scope).
+const splineSans = Spline_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-display',
+});
 // Amharic glyph coverage. preload:false — only `am` pages fall back to it
 // (via the `html:lang(am)` rule in globals.css), so English pages don't pay for it.
 const notoEthiopic = Noto_Sans_Ethiopic({
@@ -52,7 +58,11 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
 
   return (
-    <html lang={locale} suppressHydrationWarning className={cn('font-sans', geist.variable, notoEthiopic.variable)}>
+    <html
+      lang={locale}
+      suppressHydrationWarning
+      className={cn('font-sans', geist.variable, splineSans.variable, notoEthiopic.variable)}
+    >
       <body className={`${inter.className} bg-background text-foreground antialiased`}>
         <ThemeProvider
           attribute="class"
