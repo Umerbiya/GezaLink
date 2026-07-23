@@ -1,5 +1,6 @@
 export * from './auth';
 export * from './profile';
+export * from './account';
 export * from './types';
 export * from './geography';
 export * from './users';

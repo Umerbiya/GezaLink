@@ -55,44 +55,6 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Routing Card
-// ---------------------------------------------------------------------------
-
-function RoutingCard({ phone, onPhoneChange }: {
-  phone: string;
-  onPhoneChange: (p: string) => void;
-}) {
-  const [saving, startSave] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
-  const [activeQr, setActiveQr] = useState<'whatsapp' | 'telegram' | null>(null);
-  const [committedPhone, setCommittedPhone] = useState(phone);
-
-  const whatsappLink = committedPhone
-    ? `https://wa.me/${committedPhone.replace('+', '')}?text=Hi%2C%20I%27m%20interested%20in%20a%20listing`
-    : '';
-  const telegramLink = committedPhone ? `https://t.me/${committedPhone}` : '';
-
-  // Extract adminId from the profile — passed via parent
-  const handleSave = (adminId: string) => {
-    setError(null);
-    setSuccess(false);
-    startSave(async () => {
-      const res = await updateSubCityPhone(adminId, phone);
-      if (res.error) {
-        setError(errorMessage(res.error));
-      } else {
-        setCommittedPhone(phone);
-        setSuccess(true);
-        setTimeout(() => setSuccess(false), 3000);
-      }
-    });
-  };
-
-  return { whatsappLink, telegramLink, saving, error, success, handleSave, activeQr, setActiveQr };
-}
-
-// ---------------------------------------------------------------------------
 // Main Component
 // ---------------------------------------------------------------------------
 

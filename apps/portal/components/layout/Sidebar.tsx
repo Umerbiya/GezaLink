@@ -103,7 +103,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText, allowedRoles: ['super_admin', 'city_admin'] },
         { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, allowedRoles: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'] },
         { name: 'System Config', href: '/dashboard/system-config', icon: Settings, allowedRoles: ['super_admin'] },
-        { name: 'Settings', href: '/dashboard/settings', icon: Settings, allowedRoles: ['super_admin', 'subcity_admin'] },
+        { name: 'Settings', href: '/dashboard/settings', icon: Settings, allowedRoles: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'] },
       ],
     },
   ];
