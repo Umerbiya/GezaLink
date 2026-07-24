@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { AlertTriangle, Pencil, RefreshCw, Settings2, Trash2, Users } from 'lucide-react-native';
+import { AlertTriangle, Pencil, Play, RefreshCw, Settings2, Trash2, Users } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, View } from 'react-native';
 
@@ -11,11 +11,13 @@ import { Header } from '@/components/ui/header';
 import { Screen } from '@/components/ui/screen';
 import { LoadingScreen } from '@/components/ui/states';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { VideoPlayer } from '@/components/video-player';
 import { formatEtb } from '@/lib/format';
 import { LISTING_STATUS_LABEL, listingStatusTone } from '@/lib/labels';
 import { useThemeColors } from '@/providers/theme-provider';
 import { deleteBrokerListing, getBrokerListing, setListingStatus } from '@/services/listings';
 import { publicUrl } from '@/services/storage';
+import { videoUrl } from '@/services/video-upload';
 import type { BrokerListing } from '@/types';
 
 export default function ListingDetail() {
@@ -25,6 +27,7 @@ export default function ListingDetail() {
   const [listing, setListing] = useState<BrokerListing | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [videoPlaying, setVideoPlaying] = useState(false);
 
   const load = useCallback(async () => {
     const res = await getBrokerListing(id);
@@ -103,9 +106,31 @@ export default function ListingDetail() {
         }
       />
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        {/* Gallery */}
-        {listing.images.length ? (
+        {/* Gallery — video first, then photos, one horizontal carousel. */}
+        {listing.video?.status === 'ready' || listing.images.length ? (
           <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+            {listing.video?.status === 'ready' ? (
+              videoPlaying ? (
+                (() => {
+                  const url = videoUrl(listing.video!.storage_url);
+                  return url ? (
+                    <View style={{ width: 380, height: 240 }}>
+                      <VideoPlayer uri={url} />
+                    </View>
+                  ) : null;
+                })()
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Play video"
+                  onPress={() => setVideoPlaying(true)}
+                  style={{ width: 380, height: 240 }}
+                  className="items-center justify-center bg-black"
+                >
+                  <Play size={40} color="#fff" strokeWidth={2} />
+                </Pressable>
+              )
+            ) : null}
             {listing.images.map((key) => {
               const url = publicUrl(key);
               return url ? <Image key={key} source={{ uri: url }} style={{ width: 380, height: 240 }} contentFit="cover" /> : null;

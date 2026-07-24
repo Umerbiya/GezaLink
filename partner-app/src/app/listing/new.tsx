@@ -13,13 +13,14 @@ import { Select, type SelectOption } from '@/components/ui/select';
 import { LoadingScreen } from '@/components/ui/states';
 import { Body, Caption } from '@/components/ui/typography';
 import { PhotoStrip } from '@/components/upload-field';
+import { VideoSlot } from '@/components/video-slot';
 import { cn } from '@/lib/cn';
 import { AMENITIES, CONSTRUCTION_STATUS_OPTIONS, PROPERTY_TYPES } from '@/lib/labels';
 import { useAuth } from '@/providers/auth-provider';
 import { useTheme } from '@/providers/theme-provider';
 import { listCities, listPublicSubCities } from '@/services/applications';
 import { getBrokerListing, upsertBrokerListing } from '@/services/listings';
-import type { CityOption, ListingFormValues, SubCityOption } from '@/types';
+import type { CityOption, ListingFormValues, ListingVideo, SubCityOption } from '@/types';
 
 const EMPTY: ListingFormValues = {
   title: '',
@@ -49,6 +50,7 @@ export default function ListingForm() {
   const { isDark } = useTheme();
 
   const [form, setForm] = useState<ListingFormValues>(EMPTY);
+  const [video, setVideo] = useState<ListingVideo | null>(null);
   const [cities, setCities] = useState<CityOption[]>([]);
   const [allSubcities, setAllSubcities] = useState<SubCityOption[]>([]);
   const [selectedCityId, setSelectedCityId] = useState<string>('');
@@ -123,6 +125,7 @@ export default function ListingForm() {
           lat: (l as any).lat ?? null,
           lng: (l as any).lng ?? null,
         });
+        setVideo(l.video ?? null);
         // Derive city from the loaded subcity
         if (l.subcity_id) {
           setAllSubcities((prev) => {
@@ -189,12 +192,15 @@ export default function ListingForm() {
           contentContainerStyle={{ padding: 20, paddingBottom: Math.max(20, insets.bottom + 20), gap: 16 }}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Photos */}
+          {/* Video + Photos — video slot renders first in the same gallery grid. */}
           <View className="gap-2">
             <Caption className="font-medium text-ink-secondary">
               Photos <Caption className="text-brand-primary">*</Caption>{' '}
-              <Caption>(up to 10)</Caption>
+              <Caption>(up to 10) · Video (optional, 1 max)</Caption>
             </Caption>
+            <View className="flex-row flex-wrap gap-2">
+              <VideoSlot listingId={editing ? id : null} value={video} onChange={setVideo} />
+            </View>
             <PhotoStrip
               folder="listings"
               value={form.images}

@@ -61,7 +61,8 @@
         {
           "color": "#F0555C"
         }
-      ]
+      ],
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true,

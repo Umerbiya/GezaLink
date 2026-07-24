@@ -10,6 +10,7 @@
     "expo": "~57.0.1",
     "expo-constants": "~57.0.2",
     "expo-device": "~57.0.0",
+    "expo-file-system": "~57.0.1",
     "expo-image": "~57.0.0",
     "expo-image-manipulator": "~57.0.2",
     "expo-image-picker": "~57.0.2",
@@ -23,6 +24,7 @@
     "expo-status-bar": "~57.0.0",
     "expo-system-ui": "~57.0.0",
     "expo-updates": "~57.0.6",
+    "expo-video": "~57.0.2",
     "expo-web-browser": "~57.0.0",
     "lucide-react-native": "^1.23.0",
     "nativewind": "^4.2.6",
@@ -46,6 +48,7 @@
     "@types/react": "~19.2.2",
     "eslint": "^9.39.4",
     "eslint-config-expo": "~57.0.0",
+    "tsx": "^4.23.1",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -53,7 +56,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test": "node --import tsx --test src/**/__tests__/*.test.ts"
   },
   "private": true
 }

@@ -1,5 +1,11 @@
 export type BrokerTier = 'standard' | 'verified' | 'premium';
 
+export interface ListingVideo {
+  id: string;
+  storage_url: string;
+  status: 'pending' | 'ready' | 'failed';
+}
+
 export type ConstructionStatus = 'off_plan' | 'under_construction' | 'ready_to_move';
 
 export type ApplicationStatus = 'none' | 'pending' | 'approved' | 'rejected';
@@ -77,6 +83,7 @@ export interface BrokerListing {
   amenities: string[];
   cover_url: string | null;
   images: string[];
+  video: ListingVideo | null;
   active_leads: number;
   rejection_reason: string | null;
   suspended: boolean;

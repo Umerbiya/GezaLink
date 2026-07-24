@@ -125,6 +125,34 @@ enum WatermarkStatus {
   @@schema("public")
 }
 
+enum MediaType {
+  image
+  video
+
+  @@schema("public")
+}
+
+// Storage backend for a listing_media row. `stream` is reserved for a future
+// migration to Cloudflare Stream (HLS/adaptive bitrate) — not used yet.
+enum MediaProvider {
+  supabase
+  r2
+  stream
+
+  @@schema("public")
+}
+
+// Upload lifecycle for a media asset that isn't written synchronously (e.g.
+// direct-to-R2 video). Existing image rows default to `ready` since their
+// upload already completed by the time the row is inserted.
+enum MediaAssetStatus {
+  pending
+  ready
+  failed
+
+  @@schema("public")
+}
+
 enum DisputeResolution {
   pending
   refunded_to_tenant
@@ -1032,12 +1060,20 @@ model ListingMedia {
   listing_id String  @db.Uuid
   listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_listing_media_listing")
 
-  storage_url      String // Supabase Storage object path
+  storage_url      String // Supabase Storage object path (image) or R2 object key (video)
   watermark_status WatermarkStatus   @default(pending)
   watermarked_url  String? // populated by the watermark background job
   upload_source    MediaUploadSource
   is_primary       Boolean           @default(false)
   sort_order       Int               @default(0)
+
+  // Video support (additive) — existing image rows are unaffected by these
+  // defaults. Video rows are always inserted with sort_order = -1 so they
+  // sort first without any reader needing to special-case media_type.
+  media_type MediaType        @default(image)
+  provider   MediaProvider    @default(supabase)
+  status     MediaAssetStatus @default(ready)
+  size_bytes Int?
 
   // FK to profiles.id — salesperson or admin; enforced via SQL
   uploaded_by_id String @db.Uuid
