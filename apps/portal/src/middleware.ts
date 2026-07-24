@@ -177,7 +177,7 @@ async function fetchUserAccess(userId: string): Promise<PortalAccess | null> {
 // Proxy
 // ---------------------------------------------------------------------------
 
-export async function proxy(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const { locale, rest } = splitLocale(pathname);
 

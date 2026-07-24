@@ -40,6 +40,14 @@ const nextConfig: NextConfig = {
     'prisma',
     '@Gezalink/database',
   ],
+  // pg's optional `pg-cloudflare` socket implementation (used under the
+  // "workerd" export condition) is invisible to Next's file tracer, which
+  // resolves the Node "default" condition at build time and only copies
+  // dist/empty.js. Force-include the workerd build so the OpenNext Cloudflare
+  // Worker bundle can actually require() it.
+  outputFileTracingIncludes: {
+    '/*': ['../../node_modules/.pnpm/pg-cloudflare@*/node_modules/pg-cloudflare/dist/**/*'],
+  },
   // Turbopack (Next.js 16.x default bundler) resolveAlias with a `browser`
   // conditional: when targeting the browser environment, redirect Node-only
   // packages to an empty stub so they are never bundled into client chunks.
