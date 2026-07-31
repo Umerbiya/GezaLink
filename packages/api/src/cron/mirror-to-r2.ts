@@ -51,7 +51,9 @@ export async function runMirrorToR2Cron(): Promise<MirrorToR2Result> {
 
   const since = new Date(Date.now() - CATCHUP_WINDOW_HOURS * 60 * 60 * 1000);
   const rows = await prisma.listingMedia.findMany({
-    where: { created_at: { gte: since } },
+    // Images only — video rows are already stored in R2 (storage_url is an R2
+    // object key, not a Supabase object), so there's nothing to mirror.
+    where: { created_at: { gte: since }, media_type: 'image' },
     select: { id: true, storage_url: true },
     take: MAX_ROWS_PER_RUN,
     orderBy: { created_at: 'asc' },

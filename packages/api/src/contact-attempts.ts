@@ -191,7 +191,7 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
           sub_city: { select: { name: true, city: { select: { id: true, name: true } } } },
           // §4.8 — expose the assigned broker NAME only, never a phone number.
           local_broker: { select: { profile: { select: { full_name: true } } } },
-          media: { orderBy: { sort_order: 'asc' }, select: { storage_url: true, watermarked_url: true } },
+          media: { where: { media_type: 'image' }, orderBy: { sort_order: 'asc' }, select: { storage_url: true, watermarked_url: true } },
         },
       },
     },

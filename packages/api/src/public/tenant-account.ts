@@ -63,6 +63,7 @@ export async function getTenantLeads(tenantId: string): Promise<Result<any[]>> {
             property_type: true,
             sub_city_id: true,
             media: {
+              where: { media_type: 'image' }, // cover thumbnail — never a video row
               select: { watermarked_url: true },
               orderBy: { created_at: 'asc' },
               take: 1

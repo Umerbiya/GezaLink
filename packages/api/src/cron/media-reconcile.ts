@@ -69,7 +69,9 @@ export async function runMediaReconcileCron(): Promise<MediaReconcileResult> {
 
   // ── Gather every DB-referenced object path ────────────────────────────────
   const [media, ownershipDocs, identityDocs, legalDocs] = await Promise.all([
-    prisma.listingMedia.findMany({ select: { id: true, storage_url: true } }),
+    // Images only — this sweep reconciles Supabase Storage; video rows live in
+    // R2 (storage_url is an R2 key) and would otherwise be flagged broken here.
+    prisma.listingMedia.findMany({ where: { media_type: 'image' }, select: { id: true, storage_url: true } }),
     prisma.ownershipVerification.findMany({ select: { id: true, document_url: true } }),
     prisma.identityVerification.findMany({ select: { id: true, document_url: true } }),
     prisma.legalDocument.findMany({ select: { id: true, storage_url: true } }),

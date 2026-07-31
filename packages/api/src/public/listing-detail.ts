@@ -130,6 +130,9 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
               }
             },
             media: {
+              // Photos only — a video row's watermarked_url is an R2 key, not a
+              // renderable image, and must not leak into the detail gallery.
+              where: { media_type: 'image' },
               select: {
                 id: true,
                 watermarked_url: true,
@@ -288,6 +291,7 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
       is_boosted: true,
       sub_city: { select: { id: true, name: true } },
       media: {
+        where: { media_type: 'image' }, // cover thumbnail — never a video row
         select: { watermarked_url: true },
         orderBy: { created_at: 'asc' },
         take: 1,
@@ -353,6 +357,7 @@ export async function getListingCardsByIds(ids: string[]): Promise<SimilarListin
       is_boosted: true,
       sub_city: { select: { id: true, name: true } },
       media: {
+        where: { media_type: 'image' }, // cover thumbnail — never a video row
         select: { watermarked_url: true },
         orderBy: { created_at: 'asc' },
         take: 1,

@@ -19,7 +19,9 @@ const getAdminSupabase = () => {
 export async function getListingMedia(listingId: string) {
   try {
     const media = await prisma.listingMedia.findMany({
-      where: { listing_id: listingId },
+      // Photos only — a video row (media_type='video') shares this table but has
+      // an R2 object key in storage_url that this image-only manager can't render.
+      where: { listing_id: listingId, media_type: 'image' },
       orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }],
       select: {
         id: true,

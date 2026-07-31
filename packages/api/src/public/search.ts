@@ -84,6 +84,7 @@ const SEARCH_SELECT = {
   status: true,
   sub_city: { select: { id: true, name: true } },
   media: {
+    where: { media_type: 'image' as const }, // cover thumbnail — never a video row
     select: { watermarked_url: true },
     orderBy: { created_at: 'asc' as const },
     take: 1,

@@ -50,6 +50,7 @@ export async function getListingsInBounds(
       is_boosted: true,
       title: true,
       media: {
+        where: { media_type: 'image' }, // cover thumbnail — never a video row
         select: { watermarked_url: true },
         orderBy: { created_at: 'asc' },
         take: 1,

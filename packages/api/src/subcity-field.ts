@@ -196,7 +196,7 @@ export async function getFieldReviewListings(status?: string) {
       include: {
         sub_city: { select: { name: true } },
         local_broker: { select: { profile: { select: { full_name: true } } } },
-        media: { orderBy: [{ is_primary: 'desc' }, { sort_order: 'asc' }], take: 1, select: { storage_url: true } },
+        media: { where: { media_type: 'image' }, orderBy: [{ is_primary: 'desc' }, { sort_order: 'asc' }], take: 1, select: { storage_url: true } },
       },
       orderBy: { updated_at: 'desc' },
     });
@@ -234,7 +234,7 @@ export async function getFieldReviewListing(id: string) {
         sub_city: { select: { name: true, city: { select: { name: true } } } },
         property_metadata: true,
         local_broker: { select: { profile: { select: { full_name: true, phone_number: true } } } },
-        media: { orderBy: [{ is_primary: 'desc' }, { sort_order: 'asc' }], select: { storage_url: true } },
+        media: { where: { media_type: 'image' }, orderBy: [{ is_primary: 'desc' }, { sort_order: 'asc' }], select: { storage_url: true } },
       },
     });
     if (!l) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };

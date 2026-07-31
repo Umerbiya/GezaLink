@@ -378,7 +378,9 @@ export async function getListingDetail(listingId: string) {
           owner: { select: { id: true, full_name: true, phone_number: true } },
           sourcing_admin: { include: { profile: { select: { full_name: true } } } },
           local_broker: { include: { profile: { select: { full_name: true, phone_number: true } } } },
-          media: { orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }] },
+          // Photos only — the portal detail gallery can't render a video row's
+          // R2 key; video rows (sort_order=-1) would otherwise lead the gallery.
+          media: { where: { media_type: 'image' }, orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }] },
           boost_records: { orderBy: { created_at: 'desc' }, take: 1 },
           _count: {
             select: {
