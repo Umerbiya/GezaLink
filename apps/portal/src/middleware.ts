@@ -56,6 +56,7 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/admin/reports',        allowed: ['super_admin', 'city_admin', 'city_finance'] },
   { prefix: '/admin/notifications',  allowed: ALL_STAFF },
   { prefix: '/admin/disputes',       allowed: ['super_admin', 'city_admin'] },
+  { prefix: '/admin/listing-reports', allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   // City-Finance-only actions — must precede the generic /admin/finance rule.
   { prefix: '/admin/finance/verifications',   allowed: ['super_admin', 'city_finance'] },
   { prefix: '/admin/finance/adjustments',     allowed: ['super_admin', 'city_finance'] },

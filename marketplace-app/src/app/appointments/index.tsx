@@ -1,34 +1,46 @@
 import { useRouter } from 'expo-router';
 import { Calendar, ChevronLeft, RefreshCw } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppointmentCard } from '@/components/appointment-card';
 import { Button } from '@/components/ui/button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
+import type { AppointmentFilter } from '@/lib/appointment-status';
 import { useAppointments } from '@/providers/appointments-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { MessageKey } from '@/i18n/messages';
-import type { Appointment, AppointmentStatus } from '@/types/appointment';
+import type { Appointment } from '@/types/appointment';
 
-const tabs: { key: AppointmentStatus; labelKey: MessageKey }[] = [
+const filters: { key: AppointmentFilter; labelKey: MessageKey }[] = [
+  { key: 'all', labelKey: 'appointments.tabAll' },
   { key: 'upcoming', labelKey: 'appointments.tabUpcoming' },
+  { key: 'expired', labelKey: 'appointments.tabExpired' },
   { key: 'completed', labelKey: 'appointments.tabCompleted' },
   { key: 'cancelled', labelKey: 'appointments.tabCancelled' },
 ];
+
+/** Empty-state copy per filter — the title/hint shown when a tab has no appointments. */
+const emptyCopy: Record<AppointmentFilter, { title: MessageKey; hint: MessageKey }> = {
+  all: { title: 'appointments.emptyAll', hint: 'appointments.emptyAllHint' },
+  upcoming: { title: 'appointments.emptyUpcoming', hint: 'appointments.emptyUpcomingHint' },
+  expired: { title: 'appointments.emptyExpired', hint: 'appointments.emptyExpiredHint' },
+  completed: { title: 'appointments.emptyCompleted', hint: 'appointments.emptyCompletedHint' },
+  cancelled: { title: 'appointments.emptyCancelled', hint: 'appointments.emptyCancelledHint' },
+};
 
 export default function AppointmentsScreen() {
   const router = useRouter();
   const colors = useThemeColors();
   const { t } = useTranslation();
-  const { getByStatus, hydrated, error, reload } = useAppointments();
-  const [activeTab, setActiveTab] = useState<AppointmentStatus>('upcoming');
+  const { getByFilter, hydrated, error, reload } = useAppointments();
+  const [activeFilter, setActiveFilter] = useState<AppointmentFilter>('all');
   const [refreshing, setRefreshing] = useState(false);
 
-  const data = getByStatus(activeTab);
+  const data = getByFilter(activeFilter);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -48,6 +60,8 @@ export default function AppointmentsScreen() {
     [router],
   );
 
+  const copy = emptyCopy[activeFilter];
+
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
       {/* Header */}
@@ -63,32 +77,56 @@ export default function AppointmentsScreen() {
         <Heading level="h2">{t('appointments.title')}</Heading>
       </View>
 
-      {/* Tab bar */}
-      <View className="flex-row gap-2 px-5 pb-3">
-        {tabs.map((tab) => {
-          const active = activeTab === tab.key;
-          return (
-            <Pressable
-              key={tab.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              onPress={() => setActiveTab(tab.key)}
-              className={cn(
-                'flex-1 items-center rounded-field py-2.5',
-                active ? 'bg-brand-primary' : 'bg-card-bg border border-card-border',
-              )}
-            >
-              <Body
+      {/* Filter tabs — horizontal scroll so the five buckets never crowd. */}
+      <View className="pb-3">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
+        >
+          {filters.map((filter) => {
+            const active = activeFilter === filter.key;
+            const count = getByFilter(filter.key).length;
+            return (
+              <Pressable
+                key={filter.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => setActiveFilter(filter.key)}
                 className={cn(
-                  'text-[13px] font-semibold',
-                  active ? 'text-white' : 'text-ink-muted',
+                  'flex-row items-center gap-1.5 rounded-pill px-4 py-2',
+                  active ? 'bg-brand-primary' : 'bg-card-bg border border-card-border',
                 )}
               >
-                {t(tab.labelKey)}
-              </Body>
-            </Pressable>
-          );
-        })}
+                <Body
+                  className={cn(
+                    'text-[13px] font-semibold',
+                    active ? 'text-white' : 'text-ink-muted',
+                  )}
+                >
+                  {t(filter.labelKey)}
+                </Body>
+                {count > 0 ? (
+                  <View
+                    className={cn(
+                      'min-w-5 items-center rounded-full px-1.5 py-0.5',
+                      active ? 'bg-white/25' : 'bg-brand-tint',
+                    )}
+                  >
+                    <Caption
+                      className={cn(
+                        'text-[11px] font-bold',
+                        active ? 'text-white' : 'text-brand-primary',
+                      )}
+                    >
+                      {count}
+                    </Caption>
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {/* Content */}
@@ -116,20 +154,10 @@ export default function AppointmentsScreen() {
                 ? t('appointments.loading')
                 : error
                   ? t('appointments.loadError')
-                  : activeTab === 'upcoming'
-                    ? t('appointments.emptyUpcoming')
-                    : activeTab === 'completed'
-                      ? t('appointments.emptyCompleted')
-                      : t('appointments.emptyCancelled')}
+                  : t(copy.title)}
             </Body>
             <Caption className="px-8 text-center">
-              {error && hydrated
-                ? t('appointments.loadErrorHint')
-                : activeTab === 'upcoming'
-                  ? t('appointments.emptyUpcomingHint')
-                  : activeTab === 'completed'
-                    ? t('appointments.emptyCompletedHint')
-                    : t('appointments.emptyCancelledHint')}
+              {error && hydrated ? t('appointments.loadErrorHint') : t(copy.hint)}
             </Caption>
             {error && hydrated ? (
               <Button label={t('common.retry')} variant="secondary" onPress={() => void reload()} />

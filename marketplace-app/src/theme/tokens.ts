@@ -16,6 +16,10 @@ export interface ThemeColors {
   ink: { DEFAULT: string; secondary: string; muted: string };
   gold: string;
   danger: string;
+  success: string;
+  /** Fixed third-party brand colors (same in light/dark — platform identity, not app palette). */
+  whatsapp: string;
+  telegram: string;
   white: string;
 }
 
@@ -34,6 +38,10 @@ type Hex = {
   goldBg: string;
   danger: string;
   dangerBg: string;
+  success: string;
+  successBg: string;
+  whatsapp: string;
+  telegram: string;
 };
 
 const lightHex: Hex = {
@@ -51,6 +59,10 @@ const lightHex: Hex = {
   goldBg: '#FBF3E2',
   danger: '#E5484D',
   dangerBg: '#FDECEC',
+  success: '#22C55E',
+  successBg: '#E9F9EF',
+  whatsapp: '#25D366',
+  telegram: '#0088CC',
 };
 
 const darkHex: Hex = {
@@ -68,6 +80,10 @@ const darkHex: Hex = {
   goldBg: '#2B2414',
   danger: '#FF6B70',
   dangerBg: '#2B1818',
+  success: '#34D67A',
+  successBg: '#1B2E20',
+  whatsapp: '#25D366',
+  telegram: '#0088CC',
 };
 
 /** "#0E7A57" -> "14 122 87" (space-separated channels for `rgb(var(--x) / <alpha>)`). */
@@ -84,6 +100,9 @@ function toPalette(h: Hex): ThemeColors {
     ink: { DEFAULT: h.ink, secondary: h.inkSecondary, muted: h.inkMuted },
     gold: h.gold,
     danger: h.danger,
+    success: h.success,
+    whatsapp: h.whatsapp,
+    telegram: h.telegram,
     white: '#FFFFFF',
   };
 }
@@ -104,6 +123,10 @@ function toVars(h: Hex): Record<string, string> {
     '--gold-bg': channels(h.goldBg),
     '--danger': channels(h.danger),
     '--danger-bg': channels(h.dangerBg),
+    '--success': channels(h.success),
+    '--success-bg': channels(h.successBg),
+    '--whatsapp': channels(h.whatsapp),
+    '--telegram': channels(h.telegram),
   };
 }
 

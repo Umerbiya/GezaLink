@@ -1,27 +1,61 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ArrowLeft,
+  ArrowUpDown,
   BadgeCheck,
   Bath,
   BedDouble,
+  Building,
+  Building2,
+  Camera,
+  Car,
   Check,
+  Compass,
+  CookingPot,
+  DoorOpen,
+  Droplet,
+  Dumbbell,
   Flag,
+  Flame,
+  GraduationCap,
+  HardHat,
+  Headset,
   Heart,
+  Home,
+  Hospital,
+  Layers,
   Lock,
   MapPin,
   Maximize,
   MessageCircle,
+  Navigation,
   Phone,
   Send,
+  ShieldCheck,
   Share2,
+  Snowflake,
+  Sofa,
+  Store,
+  Sun,
   Tag,
+  Trees,
+  Tv,
+  UtensilsCrossed,
+  WashingMachine,
+  Waves,
+  Wifi,
   Zap,
 } from 'lucide-react-native';
+import { useColorScheme } from 'nativewind';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trackEvent } from '@/lib/telemetry';
+import { ListingMapView } from '@/components/listing-map-view';
+import { OfferSheet } from '@/components/offer-sheet';
+import { ReportSheet } from '@/components/report-sheet';
+import { TrustStrip } from '@/components/trust-strip';
 import { PropertyCard } from '@/components/property-card';
 import { Collapsible } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -31,15 +65,104 @@ import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
-import { formatPrice, formatPriceCompact } from '@/lib/format';
+import type { MessageKey } from '@/i18n/messages';
+import { formatFloor, formatPrice, formatPriceCompact } from '@/lib/format';
+import { useAuth } from '@/providers/auth-provider';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { createContactAttempt } from '@/services/contact';
 import { fetchSupabaseListingById } from '@/services/supabase/listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
+import type { ConstructionStatus, Property } from '@/types/property';
 import type { IconComponent } from '@/types/icon';
-import type { Property } from '@/types/property';
+
+// Keyed by lowercased amenity label so lookups tolerate casing/spacing variants
+// from user-authored tags. Custom/unknown tags fall back to a neutral check icon.
+const AMENITY_ICONS: Record<string, IconComponent> = {
+  parking: Car,
+  generator: Zap,
+  'water tank': Droplet,
+  water: Droplet,
+  elevator: ArrowUpDown,
+  lift: ArrowUpDown,
+  security: ShieldCheck,
+  cctv: Camera,
+  balcony: DoorOpen,
+  furnished: Sofa,
+  wifi: Wifi,
+  internet: Wifi,
+  'air conditioning': Snowflake,
+  ac: Snowflake,
+  heating: Flame,
+  kitchen: UtensilsCrossed,
+  gym: Dumbbell,
+  pool: Waves,
+  'swimming pool': Waves,
+  laundry: WashingMachine,
+  washer: WashingMachine,
+  tv: Tv,
+  garden: Trees,
+  terrace: Sun,
+};
+
+function AmenityCard({ label }: { label: string }) {
+  const colors = useThemeColors();
+  // Member-access (not a call) so the resolved value stays a stable component reference.
+  const Icon = AMENITY_ICONS[label.trim().toLowerCase()] ?? Check;
+  return (
+    <View className="grow basis-[47%] flex-row items-center gap-2.5 rounded-field border border-card-border bg-card-bg p-3">
+      <View className="h-9 w-9 items-center justify-center rounded-full bg-brand-tint">
+        <Icon size={17} color={colors.brand.primary} strokeWidth={2} />
+      </View>
+      <Body className="flex-1 font-medium" numberOfLines={2}>
+        {label}
+      </Body>
+    </View>
+  );
+}
+
+const CONSTRUCTION_LABEL_KEY: Record<ConstructionStatus, MessageKey> = {
+  ready_to_move: 'listing.constructionReady',
+  under_construction: 'listing.constructionUnderConstruction',
+  off_plan: 'listing.constructionOffPlan',
+};
+
+/** Labelled key/value cell for the property Details grid. */
+function DetailCard({ icon: Icon, label, value }: { icon: IconComponent; label: string; value: string }) {
+  const colors = useThemeColors();
+  return (
+    <View className="grow basis-[47%] gap-1.5 rounded-field border border-card-border bg-card-bg p-3.5">
+      <View className="flex-row items-center gap-1.5">
+        <Icon size={14} color={colors.ink.muted} strokeWidth={2} />
+        <Caption className="uppercase tracking-wide">{label}</Caption>
+      </View>
+      <Body className="font-semibold" numberOfLines={1}>
+        {value}
+      </Body>
+    </View>
+  );
+}
+
+/** A neighborhood category (schools/hospitals/markets) with its facility names as chips. */
+function NeighborhoodRow({ icon: Icon, label, names }: { icon: IconComponent; label: string; names: string[] }) {
+  const colors = useThemeColors();
+  return (
+    <View className="gap-2 rounded-field border border-card-border bg-card-bg p-3.5">
+      <View className="flex-row items-center gap-1.5">
+        <Icon size={14} color={colors.ink.muted} strokeWidth={2} />
+        <Caption className="uppercase tracking-wide">{label}</Caption>
+      </View>
+      <View className="flex-row flex-wrap gap-2">
+        {names.map((name) => (
+          <View key={name} className="rounded-full bg-brand-tint px-3 py-1">
+            <Caption className="font-medium text-brand-dark">{name}</Caption>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 function Stat({ icon: Icon, value, label }: { icon: IconComponent; value: string; label: string }) {
   const colors = useThemeColors();
@@ -91,9 +214,13 @@ export default function ListingDetailScreen() {
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite } = useFavorites();
   const { getById, hydrated, query } = useListings();
+  const { user } = useAuth();
   const colors = useThemeColors();
+  const { colorScheme } = useColorScheme();
   const { t } = useTranslation();
   const [calling, setCalling] = useState<'call' | 'whatsapp' | 'telegram' | null>(null);
+  const [showOffer, setShowOffer] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const linkErrorTitle = t('about.linkError');
   const linkErrorBody = t('about.linkErrorBody');
 
@@ -170,6 +297,52 @@ export default function ListingDetailScreen() {
     .filter((p) => p.id !== listing.id)
     .slice(0, 6);
 
+  // Professional key/value grid. Each entry is included only when its data exists, so the
+  // grid never shows blank or placeholder cells (floor is meaningless for land).
+  const details: { key: string; icon: IconComponent; label: string; value: string }[] = [
+    {
+      key: 'purpose',
+      icon: Home,
+      label: t('listing.purpose'),
+      value: listing.priceUnit === 'sale' ? t('listing.forSale') : t('listing.forRent'),
+    },
+    { key: 'type', icon: Building2, label: t('listing.propertyType'), value: listing.type },
+    ...(listing.type !== 'Land' && listing.floor != null
+      ? [{ key: 'floor', icon: Layers, label: t('listing.floor'), value: formatFloor(listing.floor) }]
+      : []),
+    ...(listing.constructionStatus
+      ? [
+          {
+            key: 'construction',
+            icon: HardHat,
+            label: t('listing.construction'),
+            value: t(CONSTRUCTION_LABEL_KEY[listing.constructionStatus]),
+          },
+        ]
+      : []),
+    { key: 'city', icon: Building, label: t('listing.city'), value: listing.city },
+    { key: 'subcity', icon: MapPin, label: t('listing.subcity'), value: listing.subcity },
+    ...(listing.woreda
+      ? [{ key: 'woreda', icon: Navigation, label: t('listing.woreda'), value: listing.woreda }]
+      : []),
+    ...(listing.isNegotiable
+      ? [{ key: 'negotiable', icon: Tag, label: t('listing.negotiable'), value: t('listing.negotiableYes') }]
+      : []),
+  ];
+
+  // Neighborhood facility names — a category is shown only when it carries names.
+  const neighborhood: { key: string; icon: IconComponent; label: string; names: string[] }[] = [
+    ...(listing.nearbySchools?.length
+      ? [{ key: 'schools', icon: GraduationCap, label: t('listing.nearbySchools'), names: listing.nearbySchools }]
+      : []),
+    ...(listing.nearbyHospitals?.length
+      ? [{ key: 'hospitals', icon: Hospital, label: t('listing.nearbyHospitals'), names: listing.nearbyHospitals }]
+      : []),
+    ...(listing.nearbyMarkets?.length
+      ? [{ key: 'markets', icon: Store, label: t('listing.nearbyMarkets'), names: listing.nearbyMarkets }]
+      : []),
+  ];
+
   const shareListing = () => {
     void Share.share({
       message: t('listing.shareMessage', {
@@ -235,15 +408,12 @@ export default function ListingDetailScreen() {
     }
   };
 
-  const reportListing = () => {
-    Alert.alert(t('listing.reportTitle'), t('listing.reportBody'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('listing.reportConfirm'),
-        style: 'destructive',
-        onPress: () => Alert.alert(t('listing.reportThanksTitle'), t('listing.reportThanksBody')),
-      },
-    ]);
+  const handleSendOffer = () => {
+    if (!user) {
+      Alert.alert('Sign in required', 'Please sign in to send an offer.');
+      return;
+    }
+    setShowOffer(true);
   };
 
   return (
@@ -254,7 +424,7 @@ export default function ListingDetailScreen() {
         contentContainerStyle={{ paddingBottom: 180 }}
       >
         {/* Gallery header */}
-        <ListingGallery images={images} height={GALLERY_HEIGHT} />
+        <ListingGallery images={images} video={listing.video} height={GALLERY_HEIGHT} />
 
         <View className="gap-5 p-5">
           {/* Badges + price */}
@@ -283,15 +453,13 @@ export default function ListingDetailScreen() {
                 />
               ) : null}
             </View>
-            <Text className="text-[22px] font-bold tracking-tight text-ink">
-              {formatPriceCompact(listing.price, listing.priceUnit)}
-            </Text>
-            <Body className="text-[16px] font-semibold leading-[22px]">{listing.title}</Body>
+            <Heading level="h2">{formatPriceCompact(listing.price, listing.priceUnit)}</Heading>
+            <Body className="text-[16px] font-semibold">{listing.title}</Body>
             <View className="flex-row items-center gap-1.5">
               <MapPin size={14} color={colors.ink.muted} strokeWidth={2} />
-              <Text className="text-[12px] font-medium tracking-wide text-ink-muted">
+              <Caption className="font-medium tracking-wide">
                 {listing.subcity}, {listing.city}
-              </Text>
+              </Caption>
             </View>
           </View>
 
@@ -310,7 +478,20 @@ export default function ListingDetailScreen() {
             {listing.baths > 0 ? (
               <Stat icon={Bath} value={`${listing.baths}`} label={t('listing.baths')} />
             ) : null}
+            {listing.kitchens != null && listing.kitchens > 0 ? (
+              <Stat icon={CookingPot} value={`${listing.kitchens}`} label={t('listing.kitchens')} />
+            ) : null}
             <Stat icon={Maximize} value={`${listing.areaSqm}`} label={t('listing.areaUnit')} />
+          </View>
+
+          {/* Details grid */}
+          <View className="gap-3">
+            <Heading level="h3">{t('listing.details')}</Heading>
+            <View className="flex-row flex-wrap gap-3">
+              {details.map((d) => (
+                <DetailCard key={d.key} icon={d.icon} label={d.label} value={d.value} />
+              ))}
+            </View>
           </View>
 
           {/* Description (collapsible) */}
@@ -325,18 +506,41 @@ export default function ListingDetailScreen() {
           {/* Amenities (collapsible) */}
           {listing.amenities?.length ? (
             <Collapsible title={t('listing.amenities')}>
-              <View className="flex-row flex-wrap gap-2">
+              <View className="flex-row flex-wrap gap-3">
                 {listing.amenities.map((a) => (
-                  <View
-                    key={a}
-                    className="flex-row items-center gap-1.5 rounded-pill border border-card-border bg-card-bg px-3 py-2"
-                  >
-                    <Check size={14} color={colors.brand.primary} strokeWidth={2.5} />
-                    <Text className="text-[13px] font-medium text-ink-secondary">{a}</Text>
-                  </View>
+                  <AmenityCard key={a} label={a} />
                 ))}
               </View>
             </Collapsible>
+          ) : null}
+
+          {/* Neighborhood */}
+          {neighborhood.length > 0 ? (
+            <View className="gap-3">
+              <Heading level="h3">{t('listing.neighborhood')}</Heading>
+              <View className="gap-3">
+                {neighborhood.map((d) => (
+                  <NeighborhoodRow key={d.key} icon={d.icon} label={d.label} names={d.names} />
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {/* Location map */}
+          {listing.lat != null && listing.lng != null ? (
+            <View className="gap-3">
+              <Heading level="h3">{t('listing.location')}</Heading>
+              <ListingMapView
+                lat={listing.lat}
+                lng={listing.lng}
+                exact={listing.showMap === true}
+                dark={colorScheme === 'dark'}
+                tint={colors.brand.primary}
+              />
+              {!listing.showMap ? (
+                <Caption className="text-ink-secondary">{t('listing.locationApprox')}</Caption>
+              ) : null}
+            </View>
           ) : null}
 
           {/* Listed by */}
@@ -361,6 +565,19 @@ export default function ListingDetailScreen() {
             </View>
           ) : null}
 
+          {/* Report — deliberately the lowest-emphasis action on the screen: a bordered
+              ghost pill rather than a full Button, so it never competes with Call/Message.
+              Sits above Similar Listings so it reads as "done with this listing". */}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setShowReport(true)}
+            className="h-10 flex-row items-center justify-center gap-1.5 self-center rounded-field border border-card-border px-4"
+            style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+          >
+            <Flag size={14} color={colors.ink.muted} strokeWidth={2} />
+            <Caption className="text-ink-muted">{t('listing.reportListing')}</Caption>
+          </Pressable>
+
           {/* Similar listings */}
           {similar.length > 0 ? (
             <View className="gap-3">
@@ -384,16 +601,6 @@ export default function ListingDetailScreen() {
               </ScrollView>
             </View>
           ) : null}
-
-          {/* Report */}
-          <Pressable
-            accessibilityRole="button"
-            onPress={reportListing}
-            className="flex-row items-center justify-center gap-1.5 py-1"
-          >
-            <Flag size={14} color={colors.ink.muted} strokeWidth={2} />
-            <Caption className="text-ink-muted">{t('listing.reportListing')}</Caption>
-          </Pressable>
         </View>
       </ScrollView>
 
@@ -434,14 +641,32 @@ export default function ListingDetailScreen() {
       {/* Floating contact bar. */}
       <View
         style={{ bottom: Math.max(insets.bottom, 16) }}
-        className="absolute left-4 right-4 rounded-2xl border border-card-border bg-card-bg p-4 shadow-sm"
+        className="absolute left-4 right-4 gap-3 rounded-2xl border border-card-border bg-card-bg p-4 shadow-sm"
       >
+        {/* Making an offer is a managed-marketplace affordance — only high-value
+            (anti-leakage gated) listings expose it. */}
+        {gated ? (
+          <Button
+            label={t('listing.sendOffer')}
+            variant="secondary"
+            size="md"
+            leftIcon={<Tag size={17} color={colors.brand.primary} strokeWidth={2} />}
+            onPress={handleSendOffer}
+          />
+        ) : null}
         {gated ? (
           <View className="gap-2">
             <View className="flex-row items-center gap-1.5">
               <Lock size={13} color={colors.ink.muted} strokeWidth={2} />
               <Caption>{t('listing.managedNotice')}</Caption>
             </View>
+            <TrustStrip
+              items={[
+                { icon: ShieldCheck, label: t('listing.trustManaged') },
+                { icon: Headset, label: t('listing.trustAdvisors') },
+                { icon: Compass, label: t('listing.trustGuided') },
+              ]}
+            />
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push({ pathname: '/legal', params: { tab: 'terms' } })}
@@ -458,8 +683,8 @@ export default function ListingDetailScreen() {
               <IconButton
                 accessibilityLabel={t('listing.whatsappGezaLink')}
                 onPress={handleWhatsappGezaLink}
-                className="bg-[#25D366]/10 h-11 w-11 rounded-[12px]"
-                icon={<MessageCircle size={20} color="#25D366" strokeWidth={2} />}
+                className="bg-whatsapp/10 h-11 w-11 rounded-[12px]"
+                icon={<MessageCircle size={20} color={colors.whatsapp} strokeWidth={2} />}
               />
               <Button
                 label={t('listing.callGezaLink')}
@@ -472,8 +697,8 @@ export default function ListingDetailScreen() {
               <IconButton
                 accessibilityLabel={t('listing.telegramGezaLink')}
                 onPress={handleTelegramGezaLink}
-                className="bg-[#0088cc]/10 h-11 w-11 rounded-[12px]"
-                icon={<Send size={20} color="#0088cc" strokeWidth={2} />}
+                className="bg-telegram/10 h-11 w-11 rounded-[12px]"
+                icon={<Send size={20} color={colors.telegram} strokeWidth={2} />}
               />
             </View>
           </View>
@@ -490,8 +715,8 @@ export default function ListingDetailScreen() {
                   onPress={() =>
                     openUrl(`https://wa.me/${waNumber.replace(/\D/g, '')}`, linkErrorTitle, linkErrorBody)
                   }
-                  className="bg-[#25D366]/10 h-11 w-11 rounded-[12px]"
-                  icon={<MessageCircle size={20} color="#25D366" strokeWidth={2} />}
+                  className="bg-whatsapp/10 h-11 w-11 rounded-[12px]"
+                  icon={<MessageCircle size={20} color={colors.whatsapp} strokeWidth={2} />}
                 />
               ) : null}
               <Button
@@ -505,14 +730,31 @@ export default function ListingDetailScreen() {
                 <IconButton
                   accessibilityLabel={t('listing.telegram')}
                   onPress={() => openTelegram(tgHandle, linkErrorTitle, linkErrorBody)}
-                  className="bg-[#0088cc]/10 h-11 w-11 rounded-[12px]"
-                  icon={<Send size={20} color="#0088cc" strokeWidth={2} />}
+                  className="bg-telegram/10 h-11 w-11 rounded-[12px]"
+                  icon={<Send size={20} color={colors.telegram} strokeWidth={2} />}
                 />
               ) : null}
             </View>
           </View>
         )}
       </View>
+
+      {showOffer ? (
+        <OfferSheet
+          listingId={listing.id}
+          listingPrice={listing.price}
+          isRent={listing.priceUnit !== 'sale'}
+          onClose={() => setShowOffer(false)}
+          onSubmitted={(offerId) => {
+            setShowOffer(false);
+            router.push({ pathname: '/offers/[id]', params: { id: offerId } });
+          }}
+        />
+      ) : null}
+
+      {showReport ? (
+        <ReportSheet listingId={listing.id} onClose={() => setShowReport(false)} />
+      ) : null}
     </View>
   );
 }

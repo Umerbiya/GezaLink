@@ -39,6 +39,12 @@ module.exports = {
           DEFAULT: withVar('--danger'),
           bg: withVar('--danger-bg'),
         },
+        success: {
+          DEFAULT: withVar('--success'),
+          bg: withVar('--success-bg'),
+        },
+        whatsapp: withVar('--whatsapp'),
+        telegram: withVar('--telegram'),
       },
       borderRadius: {
         badge: '10px',

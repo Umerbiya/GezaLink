@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Plus } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   interpolate,
   useAnimatedStyle,
@@ -45,21 +45,50 @@ export interface CustomTabBarProps {
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
+// Keep BAR_HEIGHT / FLOAT_GAP in sync with `use-tab-bar-height.ts`, which derives
+// scroll-content bottom padding from the same two numbers.
 
 /** Minimum touch-target (48 dp per WCAG / Material a11y guidelines). */
 const TOUCH_TARGET = 48;
 
-/** Central FAB diameter. */
-const FAB_SIZE = 52;
-
-/** Total bar height (the floating pill), excluding the gap below it. */
+/** Height of the pill tab container — the detached FAB is sized to match it. */
 const BAR_HEIGHT = 58;
 
-/** Horizontal inset of the floating bar from the screen edges. */
+/** Horizontal inset of the floating row from the screen edges. */
 const FLOAT_MARGIN = 16;
 
-/** Minimum gap between the floating bar and the screen bottom / home indicator. */
+/**
+ * Max width of the floating row. Phones always use the full width (minus
+ * FLOAT_MARGIN); on tablets/large screens the row is capped and centered so the
+ * pill doesn't stretch into an unnaturally wide, thin bar.
+ */
+const NAV_MAX_WIDTH = 480;
+
+/** Minimum gap between the floating row and the screen bottom / home indicator. */
 const FLOAT_GAP = 12;
+
+/** Gap between the pill tab container and the detached FAB. */
+const ROW_GAP = 10;
+
+/** Inner padding that frames the tab row inside the pill. */
+const PILL_PADDING = 6;
+
+/**
+ * Width of the sliding active-tab indicator. Deliberately narrower than a tab
+ * cell (which spans the full `itemWidth`) so it hugs the icon/label as a
+ * compact pill instead of stretching edge-to-edge into a thin bar.
+ */
+const INDICATOR_WIDTH = 48;
+
+/**
+ * Vertical inset of the indicator from the pill's top/bottom edge. Smaller
+ * than PILL_PADDING (which frames the tab row's content) so the indicator
+ * reads as a near-square pill rather than a flat, wide strip.
+ */
+const INDICATOR_INSET_V = 3;
+
+/** Spring config for the sliding active-tab indicator. */
+const INDICATOR_SPRING = { damping: 18, stiffness: 220, mass: 0.7 };
 
 /** Spring config for tab icon micro-animations. */
 const ICON_SPRING = { damping: 14, stiffness: 180, mass: 0.6 };
@@ -87,20 +116,11 @@ function TabItem({ label, isFocused, icon, onPress, onLongPress, accessibilityLa
   }, [isFocused, progress]);
 
   const animatedIconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: interpolate(progress.value, [0, 1], [1, 1.15]) }],
+    transform: [{ scale: interpolate(progress.value, [0, 1], [1, 1.12]) }],
   }));
 
   const animatedLabelStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 1], [0.55, 1]),
-    transform: [
-      { translateY: interpolate(progress.value, [0, 1], [2, 0]) },
-      { scale: interpolate(progress.value, [0, 1], [0.92, 1]) },
-    ],
-  }));
-
-  const animatedDotStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
-    transform: [{ scale: progress.value }],
+    opacity: interpolate(progress.value, [0, 1], [0.7, 1]),
   }));
 
   const activeColor = colors.brand.primary;
@@ -117,65 +137,51 @@ function TabItem({ label, isFocused, icon, onPress, onLongPress, accessibilityLa
       style={styles.tabItem}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
     >
-      <Animated.View style={animatedIconStyle}>
-        {icon({ color, size: 22 })}
-      </Animated.View>
+      <Animated.View style={animatedIconStyle}>{icon({ color, size: 20 })}</Animated.View>
 
-      <Animated.Text
-        style={[
-          styles.tabLabel,
-          { color },
-          animatedLabelStyle,
-        ]}
-        numberOfLines={1}
-      >
+      <Animated.Text style={[styles.tabLabel, { color }, animatedLabelStyle]} numberOfLines={1}>
         {label}
       </Animated.Text>
-
-      {/* Active indicator dot */}
-      <Animated.View
-        style={[
-          styles.activeDot,
-          { backgroundColor: activeColor },
-          animatedDotStyle,
-        ]}
-      />
     </Pressable>
   );
 }
 
-// ─── Center FAB ───────────────────────────────────────────────────────────────
+// ─── Detached FAB ─────────────────────────────────────────────────────────────
 
-function CenterFAB() {
+function DetachedFAB() {
   const colors = useThemeColors();
   const router = useRouter();
   const { t } = useTranslation();
   const scale = useSharedValue(1);
 
   const handlePressIn = useCallback(() => {
-    scale.value = withSpring(0.88, FAB_SPRING);
+    scale.set(withSpring(0.9, FAB_SPRING));
   }, [scale]);
 
   const handlePressOut = useCallback(() => {
-    scale.value = withSpring(1, FAB_SPRING);
+    scale.set(withSpring(1, FAB_SPRING));
   }, [scale]);
 
   const handlePress = useCallback(() => {
-    // Scale pop effect
-    scale.value = withSpring(1.08, { ...FAB_SPRING, damping: 8 });
-    setTimeout(() => {
-      scale.value = withSpring(1, FAB_SPRING);
-    }, 120);
-    // Push the add-property route without breaking tab state memory
     router.push('/owner/new');
-  }, [router, scale]);
+  }, [router]);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
+    transform: [{ scale: scale.get() }],
   }));
 
   return (
-    <View style={styles.fabContainer}>
+    <Animated.View
+      style={[
+        styles.fab,
+        {
+          backgroundColor: colors.card.bg,
+          borderColor: colors.card.border,
+          shadowColor: colors.ink.DEFAULT,
+        },
+        animatedStyle,
+      ]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('tabs.addListing')}
@@ -185,22 +191,9 @@ function CenterFAB() {
         onPress={handlePress}
         style={styles.fabTouchTarget}
       >
-        <Animated.View
-          style={[
-            styles.fab,
-            {
-              backgroundColor: colors.brand.primary,
-              shadowColor: colors.brand.dark,
-            },
-            animatedStyle,
-          ]}
-        >
-          {/* Subtle inner glow gradient overlay */}
-          <View style={[styles.fabGlow, { backgroundColor: 'rgba(255,255,255,0.12)' }]} />
-          <Plus color="#FFFFFF" size={26} strokeWidth={2.8} />
-        </Animated.View>
+        <Plus color={colors.brand.primary} size={24} strokeWidth={2.5} />
       </Pressable>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -210,17 +203,33 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
 
-  // Lift the floating bar above the home indicator / screen bottom.
+  // Lift the floating row above the home indicator / gesture nav bar.
   const bottomOffset = Math.max(insets.bottom, FLOAT_GAP);
 
-  // Split routes into left/right halves around the center FAB
   const routes = state.routes;
-  const midIndex = Math.floor(routes.length / 2);
-  const leftRoutes = useMemo(() => routes.slice(0, midIndex), [routes, midIndex]);
-  const rightRoutes = useMemo(() => routes.slice(midIndex), [routes, midIndex]);
+  const [tabRowWidth, setTabRowWidth] = useState(0);
+  const itemWidth = routes.length > 0 ? tabRowWidth / routes.length : 0;
+
+  const onTabRowLayout = useCallback((event: LayoutChangeEvent) => {
+    setTabRowWidth(event.nativeEvent.layout.width);
+  }, []);
+
+  // Sliding pill indicator that tracks the active tab's position. Narrower than
+  // the cell itself, so it's centered within each tab rather than spanning it.
+  const indicatorWidth = Math.min(INDICATOR_WIDTH, Math.max(itemWidth - 8, 0));
+  const indicatorX = useSharedValue(0);
+  useEffect(() => {
+    const centeredX = state.index * itemWidth + (itemWidth - indicatorWidth) / 2;
+    indicatorX.value = withSpring(centeredX, INDICATOR_SPRING);
+  }, [state.index, itemWidth, indicatorWidth, indicatorX]);
+
+  const animatedIndicatorStyle = useAnimatedStyle(() => ({
+    width: indicatorWidth,
+    transform: [{ translateX: indicatorX.value }],
+  }));
 
   const renderTab = useCallback(
-    (route: (typeof routes)[number], index: number) => {
+    (route: TabRoute, index: number) => {
       const descriptor = descriptors[route.key];
       const options = descriptor.options;
       const isFocused = state.index === index;
@@ -265,155 +274,131 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
     [state.index, descriptors, navigation],
   );
 
-  // Animate the bar visibility on mount
-  const barOpacity = useSharedValue(0);
-  const barTranslateY = useSharedValue(12);
+  // Animate the whole row in on mount.
+  const rowOpacity = useSharedValue(0);
+  const rowTranslateY = useSharedValue(12);
   useEffect(() => {
-    barOpacity.value = withTiming(1, { duration: 350 });
-    barTranslateY.value = withSpring(0, { damping: 16, stiffness: 120 });
-  }, [barOpacity, barTranslateY]);
+    rowOpacity.value = withTiming(1, { duration: 350 });
+    rowTranslateY.value = withSpring(0, { damping: 16, stiffness: 120 });
+  }, [rowOpacity, rowTranslateY]);
 
-  const animatedBarStyle = useAnimatedStyle(() => ({
-    opacity: barOpacity.value,
-    transform: [{ translateY: barTranslateY.value }],
+  const animatedRowStyle = useAnimatedStyle(() => ({
+    opacity: rowOpacity.value,
+    transform: [{ translateY: rowTranslateY.value }],
   }));
 
   return (
-    <Animated.View
-      style={[
-        styles.barOuter,
-        { bottom: bottomOffset },
-        animatedBarStyle,
-      ]}
-    >
-      {/* Glassmorphism backdrop — a rounded floating pill. */}
-      <View
-        style={[
-          styles.glassBackdrop,
-          {
-            backgroundColor:
-              Platform.OS === 'ios'
-                ? `${colors.card.bg}E6` // ~90% opacity for glass effect
-                : `${colors.card.bg}F7`, // Slightly more opaque on Android
-            borderColor: `${colors.card.border}99`,
-          },
-        ]}
-      />
-
-      <View style={[styles.barInner, { height: BAR_HEIGHT }]}>
-        {/* Left tabs */}
-        <View style={styles.tabGroup}>
-          {leftRoutes.map((route) => {
-            const actualIndex = routes.indexOf(route);
-            return renderTab(route, actualIndex);
-          })}
+    <View style={[styles.floatingWrap, { bottom: bottomOffset }]} pointerEvents="box-none">
+      <Animated.View style={[styles.floatingRow, animatedRowStyle]}>
+        {/* Primary pill-shaped tab container. */}
+        <View
+          style={[
+            styles.pill,
+            {
+              backgroundColor: colors.card.bg,
+              borderColor: colors.card.border,
+              shadowColor: colors.ink.DEFAULT,
+            },
+          ]}
+        >
+          <View style={styles.tabRow} onLayout={onTabRowLayout}>
+            {tabRowWidth > 0 && (
+              // Muted, translucent highlight — reads as a "lighter gray surface" against
+              // the pill's own surface color in both light and dark themes.
+              <Animated.View
+                style={[
+                  styles.indicator,
+                  { backgroundColor: `${colors.ink.muted}26` },
+                  animatedIndicatorStyle,
+                ]}
+              />
+            )}
+            {routes.map((route, index) => renderTab(route, index))}
+          </View>
         </View>
 
-        {/* Center FAB */}
-        <CenterFAB />
-
-        {/* Right tabs */}
-        <View style={styles.tabGroup}>
-          {rightRoutes.map((route) => {
-            const actualIndex = routes.indexOf(route);
-            return renderTab(route, actualIndex);
-          })}
-        </View>
-      </View>
-    </Animated.View>
+        {/* Detached, circular FAB. */}
+        <DetachedFAB />
+      </Animated.View>
+    </View>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  barOuter: {
+  // Full-width, non-interactive positioning layer — centers the (possibly narrower)
+  // row inside it so the bar doesn't stretch edge-to-edge on tablets/large screens.
+  floatingWrap: {
     position: 'absolute',
-    left: FLOAT_MARGIN,
-    right: FLOAT_MARGIN,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  floatingRow: {
+    width: '100%',
+    maxWidth: NAV_MAX_WIDTH,
+    paddingHorizontal: FLOAT_MARGIN,
+    flexDirection: 'row',
+    alignItems: 'center',
+    columnGap: ROW_GAP,
+  },
+  pill: {
+    flex: 1,
+    height: BAR_HEIGHT,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: PILL_PADDING,
+    justifyContent: 'center',
     // Elevated shadow so the bar reads as floating above content.
-    shadowColor: '#000000',
     shadowOpacity: 0.12,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 },
     elevation: 14,
   },
-  glassBackdrop: {
+  tabRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  indicator: {
     position: 'absolute',
-    top: 0,
+    top: INDICATOR_INSET_V,
+    bottom: INDICATOR_INSET_V,
     left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: 28,
-    borderWidth: StyleSheet.hairlineWidth,
-    // iOS-level blur is applied through the semi-transparent background color
-    // combined with the natural over-scroll blending. For native blur, the
-    // expo-glass-effect module can be layered here when available.
-  },
-  barInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-  },
-  tabGroup: {
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-evenly',
-    alignItems: 'center',
+    borderRadius: 999,
   },
   tabItem: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     minWidth: TOUCH_TARGET,
-    minHeight: TOUCH_TARGET,
-    paddingTop: 6,
-    gap: 3,
+    minHeight: TOUCH_TARGET - PILL_PADDING * 2,
+    gap: 2,
   },
   tabLabel: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '600',
     letterSpacing: 0.1,
   },
-  activeDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    marginTop: 1,
-  },
-  fabContainer: {
+  fab: {
+    width: BAR_HEIGHT,
+    height: BAR_HEIGHT,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-    width: FAB_SIZE + 16, // extra breathing room
-    marginTop: -22, // raise the FAB above the bar
+    // Elevated shadow, matching the pill so the two elements read as one family.
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 14,
   },
   fabTouchTarget: {
-    width: FAB_SIZE + 8,
-    height: FAB_SIZE + 8,
+    width: BAR_HEIGHT,
+    height: BAR_HEIGHT,
+    minWidth: TOUCH_TARGET,
+    minHeight: TOUCH_TARGET,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  fab: {
-    width: FAB_SIZE,
-    height: FAB_SIZE,
-    borderRadius: FAB_SIZE / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    // Elevated shadow
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 10,
-  },
-  fabGlow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    borderRadius: FAB_SIZE / 2,
-    // Top-half glow gradient effect
-    opacity: 0.6,
-    height: '50%',
   },
 });

@@ -6,8 +6,11 @@ import {
   Building2,
   Check,
   ChevronDown,
+  CookingPot,
   DollarSign,
+  GraduationCap,
   HardHat,
+  Hospital,
   Info,
   Layers,
   MapPin,
@@ -16,6 +19,8 @@ import {
   Send,
   Sparkles,
   Square,
+  Store,
+  Trees,
 } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { useEffect, useMemo, useState } from 'react';
@@ -28,7 +33,6 @@ import {
   Pressable,
   ScrollView,
   Switch,
-  Text,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,13 +40,16 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ListingMediaManager } from '@/components/listing-media-manager';
 import { MapPicker } from '@/components/map-picker';
 import { PhotoPicker } from '@/components/photo-picker';
+import { VideoSlot } from '@/components/video-slot';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
+import { formatFloor } from '@/lib/format';
 import { fetchSubCities } from '@/services/supabase/geography-repo';
 import { uploadListingPhoto, type LocalPhoto } from '@/services/supabase/media-upload';
+import { getListingVideo, type ListingVideo } from '@/services/supabase/video-upload';
 import {
   becomeOwner,
   createListing,
@@ -73,6 +80,24 @@ const AMENITIES = [
 ] as const;
 
 type AmenityKey = (typeof AMENITIES)[number]['key'];
+
+// Floor levels stored as an integer: negatives are basements (B1/B2/B3), 0 is ground (G),
+// 1..n above. Values line up with `formatFloor` used on the listing detail screen.
+const FLOOR_OPTIONS: { value: string; label: string }[] = [
+  { value: '-3', label: 'Basement 3 (B3)' },
+  { value: '-2', label: 'Basement 2 (B2)' },
+  { value: '-1', label: 'Basement 1 (B1)' },
+  { value: '0', label: 'Ground floor (G)' },
+  ...Array.from({ length: 40 }, (_, i) => ({ value: String(i + 1), label: `Floor ${i + 1}` })),
+];
+
+/** Split a comma-separated facility-name field into a trimmed, blank-free list. */
+function splitNames(value: string): string[] {
+  return value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 
 /** Section wrapper with a title, optional icon, and card surface. */
 function Section({
@@ -327,14 +352,21 @@ export default function NewListingScreen() {
   const [description, setDescription] = useState('');
   const [bedrooms, setBedrooms] = useState(1);
   const [bathrooms, setBathrooms] = useState(1);
+  const [kitchens, setKitchens] = useState(1);
   const [area, setArea] = useState('');
   const [floorCount, setFloorCount] = useState(0);
   const [woreda, setWoreda] = useState('');
+  // Comma-separated facility names, e.g. "ABC Academy, DEF School".
+  const [nearbySchools, setNearbySchools] = useState('');
+  const [nearbyHospitals, setNearbyHospitals] = useState('');
+  const [nearbyMarkets, setNearbyMarkets] = useState('');
   const [location, setLocation] = useState<LatLng | null>(null);
   const [mapVisible, setMapVisible] = useState(false);
   const [subCitySheetVisible, setSubCitySheetVisible] = useState(false);
   const [constructionSheetVisible, setConstructionSheetVisible] = useState(false);
+  const [floorSheetVisible, setFloorSheetVisible] = useState(false);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
+  const [video, setVideo] = useState<ListingVideo | null>(null);
   const [amenities, setAmenities] = useState<Record<AmenityKey, boolean>>({
     hasParking: false,
     hasGenerator: false,
@@ -347,10 +379,18 @@ export default function NewListingScreen() {
 
   const [allSubCities, setAllSubCities] = useState<SubCityOption[]>([]);
   const [loadingSubCities, setLoadingSubCities] = useState(true);
+  // Scoped to the Location section (not the generic submit-error banner at the bottom of the
+  // form) so a failed/empty city fetch is explained right next to the control it affects,
+  // instead of a message appearing at the bottom of the screen with no obvious connection to it.
+  const [locationError, setLocationError] = useState<string | undefined>();
   const [loadingListing, setLoadingListing] = useState(isEdit);
   const [error, setError] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState<'draft' | 'review' | 'save' | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | undefined>();
+
+  // Bumped by the "Retry" button to re-run the effect below without calling a setState setter
+  // synchronously from within an effect (see the `retryLoadSubCities` handler).
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -364,14 +404,32 @@ export default function NewListingScreen() {
           const addis = rows.find((s) => s.cityName.toLowerCase().includes('addis'));
           setSelectedCityId((addis ?? rows[0]).cityId);
         }
-      } catch {
-        if (active) setError('Could not load locations. Check your connection and try again.');
+        setLocationError(rows.length === 0 ? 'No cities are available right now.' : undefined);
+      } catch (err) {
+        if (!active) return;
+        // Log the real cause for diagnosis — the UI message below is intentionally generic,
+        // but "check your connection" should only ever be shown for an actual connectivity
+        // failure, not for e.g. a permissions/schema error that reached the server just fine.
+        console.error('[owner/new] Failed to load cities/subcities:', err);
+        const message = err instanceof Error ? err.message : String(err);
+        const isNetworkFailure = /network|fetch|timed? ?out|offline|abort/i.test(message);
+        setLocationError(
+          isNetworkFailure
+            ? 'Could not load locations. Check your connection and try again.'
+            : 'Could not load locations right now. Please try again.',
+        );
       } finally {
         if (active) setLoadingSubCities(false);
       }
     })();
     return () => { active = false; };
-  }, [isEdit]);
+  }, [isEdit, reloadTick]);
+
+  const retryLoadSubCities = () => {
+    setLoadingSubCities(true);
+    setLocationError(undefined);
+    setReloadTick((t) => t + 1);
+  };
 
   useEffect(() => {
     if (!isEdit) return;
@@ -393,9 +451,13 @@ export default function NewListingScreen() {
         setDescription(l.description ?? '');
         setBedrooms(l.bedrooms);
         setBathrooms(l.bathrooms);
+        setKitchens(l.kitchens ?? 1);
         setArea(l.areaSqm != null ? String(l.areaSqm) : '');
         setFloorCount(l.floorCount);
         setWoreda(l.woreda ?? '');
+        setNearbySchools((l.nearbySchools ?? []).join(', '));
+        setNearbyHospitals((l.nearbyHospitals ?? []).join(', '));
+        setNearbyMarkets((l.nearbyMarkets ?? []).join(', '));
         setLocation(l.lat != null && l.lng != null ? { lat: l.lat, lng: l.lng } : null);
         setAmenities({
           hasParking: l.hasParking,
@@ -406,6 +468,8 @@ export default function NewListingScreen() {
           hasBalconyTerrace: l.hasBalconyTerrace,
           isFurnished: l.isFurnished,
         });
+        const existingVideo = await getListingVideo(id);
+        if (active) setVideo(existingVideo);
       } catch (err) {
         if (active) setError(friendlyListingError(err));
       } finally {
@@ -443,11 +507,13 @@ export default function NewListingScreen() {
   }, [allSubCities]);
 
   // When allSubCities loads in edit mode, derive the city from the saved subcity.
-  useEffect(() => {
-    if (!isEdit || !subCityId || selectedCityId) return;
+  // Set directly during render (React's documented pattern for adjusting state from
+  // data changes) instead of in a useEffect, which would cause an extra cascading
+  // render on top of the one React already gives us here.
+  if (isEdit && subCityId && !selectedCityId) {
     const match = allSubCities.find((s) => s.id === subCityId);
     if (match) setSelectedCityId(match.cityId);
-  }, [allSubCities, isEdit, subCityId, selectedCityId]);
+  }
 
   const filteredSubCities = useMemo(
     () => allSubCities.filter((s) => s.cityId === selectedCityId),
@@ -471,6 +537,11 @@ export default function NewListingScreen() {
     [constructionStatus],
   );
 
+  const floorLabel = useMemo(
+    () => FLOOR_OPTIONS.find((o) => o.value === String(floorCount))?.label ?? formatFloor(floorCount),
+    [floorCount],
+  );
+
   const save = async (mode: 'draft' | 'review') => {
     if (!valid || !subCityId) {
       setError('Fill in all required fields.');
@@ -492,9 +563,13 @@ export default function NewListingScreen() {
         constructionStatus,
         bedrooms,
         bathrooms,
+        kitchens,
         areaSqm: area ? Number(area.replace(/[^0-9.]/g, '')) : undefined,
         floorCount,
         woreda,
+        nearbySchools: splitNames(nearbySchools),
+        nearbyHospitals: splitNames(nearbyHospitals),
+        nearbyMarkets: splitNames(nearbyMarkets),
         lat: location?.lat,
         lng: location?.lng,
         ...amenities,
@@ -562,9 +637,13 @@ export default function NewListingScreen() {
         constructionStatus,
         bedrooms,
         bathrooms,
+        kitchens,
         areaSqm: area ? Number(area.replace(/[^0-9.]/g, '')) : undefined,
         floorCount,
         woreda,
+        nearbySchools: splitNames(nearbySchools),
+        nearbyHospitals: splitNames(nearbyHospitals),
+        nearbyMarkets: splitNames(nearbyMarkets),
         lat: location?.lat,
         lng: location?.lng,
         ...amenities,
@@ -634,13 +713,16 @@ export default function NewListingScreen() {
       ) : (
         <KeyboardAvoidingView
           className="flex-1"
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+          // `undefined` on Android disables KeyboardAvoidingView entirely, leaving inputs near
+          // the bottom of the form (e.g. Description) covered by the keyboard — 'height' is the
+          // standard Android-safe behavior alongside iOS's 'padding'.
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={0}
         >
           <ScrollView
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}
+            contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 120 }}
           >
             {/* Photos */}
             <Section
@@ -662,6 +744,10 @@ export default function NewListingScreen() {
               ) : (
                 <PhotoPicker photos={photos} onChange={setPhotos} />
               )}
+
+              {/* Optional walkthrough video — uploads immediately to its own
+                  listing_media row, so it needs a saved listing (edit mode). */}
+              <VideoSlot listingId={isEdit ? id : null} value={video} onChange={setVideo} />
             </Section>
 
             {/* Basic Information */}
@@ -755,6 +841,25 @@ export default function NewListingScreen() {
                   <ActivityIndicator color={colors.brand.primary} />
                   <Caption>Loading locations…</Caption>
                 </View>
+              ) : cities.length === 0 ? (
+                // Never leave the City field silently empty — an error or an empty result
+                // both get an explicit, visible state with a way to recover.
+                <View className="gap-2">
+                  <FieldLabel label="City" required />
+                  <View className="gap-2 rounded-field border border-dashed border-card-border bg-neutral-bg px-4 py-3.5">
+                    <Caption className="text-ink-secondary">
+                      {locationError ?? 'No cities are available right now.'}
+                    </Caption>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={retryLoadSubCities}
+                      className="self-start rounded-field border border-card-border bg-card-bg px-3 py-2"
+                      style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+                    >
+                      <Caption className="font-semibold text-brand-primary">Retry</Caption>
+                    </Pressable>
+                  </View>
+                </View>
               ) : (
                 <>
                   {/* City selector */}
@@ -786,9 +891,9 @@ export default function NewListingScreen() {
                           <Body className="text-[15px] font-medium">{subCityLabel.subcityName}</Body>
                         </View>
                       ) : (
-                        <Text style={{ color: colors.ink.muted, fontSize: 15 }}>
+                        <Body className="text-[15px] text-ink-muted">
                           {selectedCityId ? 'Select a subcity' : 'Select a city first'}
-                        </Text>
+                        </Body>
                       )}
                       <ChevronDown size={18} color={colors.ink.muted} strokeWidth={2} />
                     </Pressable>
@@ -851,26 +956,39 @@ export default function NewListingScreen() {
                     value={bathrooms}
                     onChange={setBathrooms}
                   />
+                  <Stepper
+                    icon={<CookingPot size={14} color={colors.ink.secondary} strokeWidth={2} />}
+                    label="Kitchens"
+                    value={kitchens}
+                    onChange={setKitchens}
+                  />
                 </View>
               ) : null}
 
-              <View className="flex-row gap-3">
-                <Stepper
-                  icon={<Layers size={14} color={colors.ink.secondary} strokeWidth={2} />}
-                  label="Floors"
-                  value={floorCount}
-                  onChange={setFloorCount}
-                />
-                <View className="flex-1">
-                  <InputField
-                    label="Area (sqm)"
-                    value={area}
-                    onChangeText={setArea}
-                    keyboardType="number-pad"
-                    leftIcon={<Square size={16} color={colors.ink.muted} strokeWidth={2} />}
-                  />
-                </View>
+              {/* Floor the unit sits on — a labelled picker (B3…G…40), not a count. */}
+              <View className="gap-2">
+                <FieldLabel label="Floor" />
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setFloorSheetVisible(true)}
+                  className="flex-row items-center justify-between rounded-field border border-card-border bg-neutral-bg px-4 py-3.5"
+                  style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+                >
+                  <View className="flex-row items-center gap-3">
+                    <Layers size={16} color={colors.ink.muted} strokeWidth={2} />
+                    <Body className="text-[15px]">{floorLabel}</Body>
+                  </View>
+                  <ChevronDown size={18} color={colors.ink.muted} strokeWidth={2} />
+                </Pressable>
               </View>
+
+              <InputField
+                label="Area (sqm)"
+                value={area}
+                onChangeText={setArea}
+                keyboardType="number-pad"
+                leftIcon={<Square size={16} color={colors.ink.muted} strokeWidth={2} />}
+              />
             </Section>
 
             {/* Amenities */}
@@ -888,6 +1006,37 @@ export default function NewListingScreen() {
                     onPress={() => toggleAmenity(a.key)}
                   />
                 ))}
+              </View>
+            </Section>
+
+            {/* Neighborhood */}
+            <Section
+              icon={<Trees size={18} color={colors.brand.primary} strokeWidth={2} />}
+              title="Neighborhood"
+              subtitle="Name nearby schools, hospitals, and markets — separate each with a comma."
+            >
+              <View className="gap-3">
+                <InputField
+                  label="Nearby schools"
+                  value={nearbySchools}
+                  onChangeText={setNearbySchools}
+                  autoCapitalize="words"
+                  leftIcon={<GraduationCap size={18} color={colors.ink.muted} strokeWidth={2} />}
+                />
+                <InputField
+                  label="Nearby hospitals"
+                  value={nearbyHospitals}
+                  onChangeText={setNearbyHospitals}
+                  autoCapitalize="words"
+                  leftIcon={<Hospital size={18} color={colors.ink.muted} strokeWidth={2} />}
+                />
+                <InputField
+                  label="Nearby markets"
+                  value={nearbyMarkets}
+                  onChangeText={setNearbyMarkets}
+                  autoCapitalize="words"
+                  leftIcon={<Store size={18} color={colors.ink.muted} strokeWidth={2} />}
+                />
               </View>
             </Section>
 
@@ -982,6 +1131,15 @@ export default function NewListingScreen() {
         value={constructionStatus}
         onSelect={setConstructionStatus}
         onClose={() => setConstructionSheetVisible(false)}
+      />
+
+      <PickerSheet
+        visible={floorSheetVisible}
+        title="Select floor"
+        options={FLOOR_OPTIONS}
+        value={String(floorCount)}
+        onSelect={(v) => setFloorCount(Number(v))}
+        onClose={() => setFloorSheetVisible(false)}
       />
     </SafeAreaView>
   );

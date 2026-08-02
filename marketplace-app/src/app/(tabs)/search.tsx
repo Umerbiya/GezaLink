@@ -40,10 +40,10 @@ const propertyTypes: ChipOption[] = [
 
 type AdvancedFilters = Omit<SearchFilters, 'text' | 'types'>;
 
-/** Inclusive integer min/max of a numeric column (empty -> a zero range). */
+/** Slider domain for a numeric column: always floored at 0, ceiled to the data max. */
 function boundsOf(values: number[]): { min: number; max: number } {
   if (values.length === 0) return { min: 0, max: 0 };
-  return { min: Math.floor(Math.min(...values)), max: Math.ceil(Math.max(...values)) };
+  return { min: 0, max: Math.max(0, Math.ceil(Math.max(...values))) };
 }
 
 function pickAdvanced(f: SearchFilters): AdvancedFilters {

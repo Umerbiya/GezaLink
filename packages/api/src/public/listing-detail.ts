@@ -45,6 +45,13 @@ export interface PublicListingDetail {
     is_primary: boolean;
   }[];
 
+  // Resolved playable URL of the listing's single video (owner/broker upload),
+  // or null when none exists. Kept separate from `media` because video rows
+  // carry an R2 object key in `storage_url` (not a renderable image URL).
+  video_url: string | null;
+  // ISO upload timestamp of that video, for VideoObject structured data.
+  video_uploaded_at: string | null;
+
   show_direct_contact: boolean;
   whatsapp_link: string | null;
   telegram_link: string | null;
@@ -85,7 +92,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         user = sessionResult.data.user;
       }
 
-      const [listing, existingLead, existingShowing] = await Promise.all([
+      const [listing, existingLead, existingShowing, videoMedia] = await Promise.all([
         prisma.listing.findUnique({
           where: { id },
           select: {
@@ -156,7 +163,14 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             status: { in: ['requested', 'dispatched', 'confirmed'] }
           },
           select: { id: true }
-        }) : Promise.resolve(null)
+        }) : Promise.resolve(null),
+        // The listing's single video (owner/broker upload). Only `ready` rows are
+        // playable — a `pending`/`failed` R2 upload must never reach the gallery.
+        prisma.listingMedia.findFirst({
+          where: { listing_id: id, media_type: 'video', status: 'ready' },
+          select: { storage_url: true, created_at: true },
+          orderBy: { created_at: 'asc' }
+        })
       ]);
 
       if (!listing || !['active', 'rented', 'sold'].includes(listing.status) || !listing.is_public || listing.deleted_at !== null) {
@@ -239,6 +253,11 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
           ...m,
           watermarked_url: resolveMediaUrl(m.watermarked_url),
         })),
+
+        // Video rows store an R2 object key in `storage_url`; resolve it the same
+        // way as images so the page can render it directly.
+        video_url: resolveMediaUrl(videoMedia?.storage_url),
+        video_uploaded_at: videoMedia?.created_at?.toISOString() ?? null,
 
         show_direct_contact,
         whatsapp_link,

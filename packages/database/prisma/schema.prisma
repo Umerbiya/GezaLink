@@ -377,6 +377,53 @@ enum AssignmentStatus {
   @@schema("public")
 }
 
+// ── Tenant offers / negotiation (Send Offer feature) ────────────────────────
+// A single negotiation thread head (Offer) moves through these states. `awaiting_*`
+// means it's pending a response from that party; the rest are terminal.
+enum OfferStatus {
+  awaiting_owner // tenant's proposal is on the owner/broker's desk
+  awaiting_tenant // owner/broker countered — waiting on the tenant
+  accepted
+  declined
+  withdrawn // tenant pulled the offer before a response
+  auto_declined // a competing offer on a single-unit listing was accepted
+
+  @@schema("public")
+}
+
+// One row per round in the negotiation thread (append-only, auditable).
+enum OfferEventType {
+  offer // the initial proposal
+  counter
+  accept
+  decline
+  withdraw
+  auto_decline
+
+  @@schema("public")
+}
+
+// Which side of the negotiation an actor is on. Resolved from auth.uid() vs
+// offer.tenant_id / listing.owner_id inside the RPCs.
+enum OfferActorRole {
+  tenant
+  owner
+
+  @@schema("public")
+}
+
+// Structured occupancy classification captured on an offer — deliberately a
+// closed enum (no free-text) to keep the anti-leakage protocol intact.
+enum OccupantType {
+  family
+  individual
+  company
+  students
+  other
+
+  @@schema("public")
+}
+
 // ============================================================================
 // PROFILES & ROLES
 // ============================================================================
@@ -443,6 +490,8 @@ model Profile {
   resolved_payouts              PayoutRequest[]          @relation("ResolvedPayouts")
   user_favorites                UserFavorite[]
   recently_viewed               RecentlyViewed[]
+  tenant_offers                 Offer[]                  @relation("TenantOffers")
+  advised_offers                Offer[]                  @relation("AdvisorOffers")
 
   contact_attempts       ContactAttempt[] @relation("ProspectContactAttempts")
   calendar_slots         CalendarSlot[]   @relation("SlotOwner")
@@ -772,6 +821,11 @@ model Listing {
   // Whether the asking price is open to negotiation. Shown as a badge on the card.
   is_negotiable Boolean @default(false)
 
+  // When true (the default), the property is a single rentable/sellable unit, so
+  // accepting one tenant offer auto-declines every other pending offer on it.
+  // Set false for multi-unit buildings where several offers can coexist.
+  is_single_unit Boolean @default(true)
+
   // MAP LEAKAGE GUARD — when false (the default), the exact pin is never exposed
   // to the public/mobile clients; only a generalized area is shown. Flipping this
   // to true is an administrative decision reserved for City/Super admins, so it is
@@ -936,6 +990,8 @@ model Listing {
   legal_documents     LegalDocument[]
   user_favorites      UserFavorite[]
   recently_viewed     RecentlyViewed[]
+  offers              Offer[]
+  reports             ListingReport[]
 
   // ==========================================================================
   // INDEXES
@@ -969,9 +1025,17 @@ model PropertyMetadata {
 
   bedrooms     Int      @default(0)
   bathrooms    Int      @default(0)
+  kitchens     Int?
   area_sqm     Decimal? @db.Decimal(10, 2)
   floor_count  Int      @default(0)
   is_furnished Boolean  @default(false)
+
+  // Names of nearby facilities (e.g. "ABC Academy"). Existing rows are one-time
+  // backfilled with a placeholder by the mobile migration, but new listings must
+  // supply their own names (a dropped column default) rather than inherit a fake one.
+  nearby_schools   String[]
+  nearby_hospitals String[]
+  nearby_markets   String[]
 
   has_parking         Boolean @default(false)
   has_generator       Boolean @default(false)
@@ -1198,6 +1262,79 @@ model ContactAttempt {
   @@schema("public")
 }
 
+// ============================================================================
+// TENANT OFFERS / NEGOTIATION ("Send Offer")
+// ============================================================================
+
+// A negotiation thread head: one per tenant × listing negotiation. The tenant
+// submits a structured offer (amount + occupancy details, no free-text), then the
+// owner/broker and tenant Accept / Decline / Counter until the thread reaches a
+// terminal status. `current_amount` is the latest proposed figure; the full round
+// history lives in OfferEvent. Written exclusively by SECURITY DEFINER RPCs
+// (submit_offer / respond_offer / withdraw_offer); RLS is on with no policies.
+model Offer {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_offer_listing")
+
+  tenant_id String  @db.Uuid
+  tenant    Profile @relation("TenantOffers", fields: [tenant_id], references: [id], onDelete: Cascade, map: "fk_offer_tenant")
+
+  // Structured detail — deliberately no free-text field (anti-leakage).
+  occupant_count        Int
+  // Desired move-in window: move_in_date is the earliest date, move_in_end_date
+  // the latest. A single-day preference stores the same value in both / leaves end null.
+  move_in_date          DateTime      @db.Date
+  move_in_end_date      DateTime?     @db.Date
+  lease_duration_months Int? // rent context; null for sale
+  occupant_type         OccupantType?
+  has_pets              Boolean       @default(false)
+
+  initial_amount  Decimal        @db.Decimal(15, 2)
+  current_amount  Decimal        @db.Decimal(15, 2)
+  status          OfferStatus    @default(awaiting_owner)
+  last_actor_role OfferActorRole @default(tenant)
+
+  // Managed-marketplace advisor (a `call_center_agent`) auto-assigned at submit
+  // time for high-value listings — the buyer's single named point of contact who
+  // chases the owner and coordinates the viewing. Null for below-threshold
+  // listings, which stay owner-direct. FK enforced with onDelete: SetNull so a
+  // departing agent never orphans the offer.
+  assigned_advisor_id String?  @db.Uuid
+  assigned_advisor    Profile? @relation("AdvisorOffers", fields: [assigned_advisor_id], references: [id], onDelete: SetNull, map: "fk_offer_advisor")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  events OfferEvent[]
+
+  @@index([listing_id, status])
+  @@index([tenant_id, status])
+  @@index([assigned_advisor_id, status])
+  @@map("offers")
+  @@schema("public")
+}
+
+// Append-only round in a negotiation thread. `amount` is set for offer/counter
+// rounds and null for accept/decline/withdraw.
+model OfferEvent {
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  offer_id String @db.Uuid
+  offer    Offer  @relation(fields: [offer_id], references: [id], onDelete: Cascade, map: "fk_offer_event_offer")
+
+  // FK to profiles.id (the actor) — enforced via SQL, not Prisma.
+  actor_id   String         @db.Uuid
+  actor_role OfferActorRole
+  type       OfferEventType
+  amount     Decimal?       @db.Decimal(15, 2)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([offer_id, created_at])
+  @@map("offer_events")
+  @@schema("public")
+}
+
 // Lead velocity / anti-spam accounting for the mobile submit_lead RPC (project.md §6.2).
 // Written only by the SECURITY DEFINER function; RLS is on with no policies so the
 // definer/service_role bypass is the only access path. See the consolidated migration
@@ -1397,6 +1534,48 @@ model Dispute {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
   @@map("disputes")
+  @@schema("public")
+}
+
+// Triage state for a tenant-submitted listing report.
+enum ListingReportStatus {
+  pending
+  reviewed
+  action_taken
+  dismissed
+
+  @@schema("public")
+}
+
+// A quality/abuse report a tenant files against a listing from the mobile app.
+// Written via the SECURITY DEFINER `report_listing` RPC (tenant may be anonymous);
+// triaged by admins in the portal. `reasons` holds the selected common-issue keys
+// (stored as free text[] so a new client value never breaks submission); `note`
+// carries the tenant's free-text "Other" description.
+model ListingReport {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id  String   @db.Uuid
+  listing     Listing  @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+
+  // The reporting tenant, or NULL when the report was filed anonymously.
+  reporter_id String?  @db.Uuid
+
+  reasons     String[]
+  note        String?  @db.Text
+
+  status      ListingReportStatus @default(pending)
+
+  reviewed_by_id String?   @db.Uuid
+  reviewed_at    DateTime? @db.Timestamptz(6)
+  review_note    String?   @db.Text
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([listing_id])
+  @@index([status])
+  @@index([created_at])
+  @@map("listing_reports")
   @@schema("public")
 }
 

@@ -40,13 +40,3 @@ export async function setHasSeenOnboarding(): Promise<void> {
     // Non-fatal: the in-memory cache still short-circuits this session.
   }
 }
-
-/** Clear the flag so onboarding shows again — handy for dev/QA and "reset app" flows. */
-export async function resetOnboarding(): Promise<void> {
-  cached = null;
-  try {
-    await AsyncStorage.removeItem(storageKeys.onboardingSeen);
-  } catch {
-    // ignore
-  }
-}

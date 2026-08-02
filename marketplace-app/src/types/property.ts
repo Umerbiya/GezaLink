@@ -5,6 +5,9 @@ export type BrokerTier = 'standard' | 'verified' | 'premium';
 /** Construction / readiness state (mirrors the backend PropertyStatus enum). */
 export type PropertyStatus = 'under_construction' | 'complete' | 'fully_furnished';
 
+/** Readiness state captured on the listing form (`listings.construction_status`). */
+export type ConstructionStatus = 'off_plan' | 'under_construction' | 'ready_to_move';
+
 export interface ListingAgent {
   name: string;
   role: 'Broker' | 'Owner' | 'SubCity Office';
@@ -26,6 +29,8 @@ export interface Property {
   type: PropertyType;
   beds: number;
   baths: number;
+  /** Number of kitchens. */
+  kitchens?: number;
   /** Floor / plot area in square meters. */
   areaSqm: number;
   subcity: string;
@@ -34,6 +39,8 @@ export interface Property {
   coverImage: string;
   /** Additional gallery images. Detail view falls back to `[coverImage]`. */
   images?: string[];
+  /** Remote URL of the listing's single video, if the owner/broker uploaded one. */
+  video?: string;
   description?: string;
   amenities?: string[];
   listedBy?: ListingAgent;
@@ -46,6 +53,16 @@ export interface Property {
   isDemoted?: boolean;
   /** Construction / readiness state, surfaced on the listing card. */
   propertyStatus?: PropertyStatus;
+  /** Readiness state chosen on the listing form (move-in ready / under construction / off plan). */
+  constructionStatus?: ConstructionStatus;
+  /** Floor the unit sits on: negative = basement (B1/B2), 0 = ground (G), 1..n above. */
+  floor?: number;
+  /** Woreda (administrative sub-division within the subcity). */
+  woreda?: string;
+  /** Names of nearby schools / hospitals / markets (neighborhood context). */
+  nearbySchools?: string[];
+  nearbyHospitals?: string[];
+  nearbyMarkets?: string[];
   /** Whether the asking price is open to negotiation. */
   isNegotiable?: boolean;
   /**

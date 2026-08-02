@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { Property, PropertyStatus, PropertyType } from '@/types/property';
+import type { ConstructionStatus, Property, PropertyStatus, PropertyType } from '@/types/property';
 
 /**
  * Reads listings from the public read-only views `mobile_listings` /
@@ -21,6 +21,12 @@ interface ListingRow {
   bedrooms: number | null;
   bathrooms: number | null;
   area_sqm: string | number | null;
+  // Present only once the view exposes them (db/2026-08-01-listing-kitchens-nearby.sql).
+  kitchens?: number | null;
+  // Facility name lists (db/2026-08-02-nearby-facility-names.sql).
+  nearby_schools?: string[] | null;
+  nearby_hospitals?: string[] | null;
+  nearby_markets?: string[] | null;
   has_parking: boolean | null;
   has_generator: boolean | null;
   has_water_tank: boolean | null;
@@ -32,10 +38,16 @@ interface ListingRow {
   owner_phone: string | null;
   is_demoted: boolean | null;
   property_status: string | null;
+  construction_status: string | null;
   is_negotiable: boolean | null;
   show_map: boolean | null;
   lat: string | number | null;
   lng: string | number | null;
+  // From property_metadata — present only once the mobile_listings view exposes them
+  // (db/2026-08-01-mobile-listings-floor-woreda-construction.sql). Optional so the
+  // client keeps working against an older view: the fields simply stay undefined.
+  floor_count?: number | null;
+  woreda?: string | null;
 }
 
 const PROPERTY_STATUS_VALUES: readonly PropertyStatus[] = [
@@ -50,11 +62,31 @@ function toPropertyStatus(v: string | null): PropertyStatus | undefined {
     : undefined;
 }
 
+const CONSTRUCTION_STATUS_VALUES: readonly ConstructionStatus[] = [
+  'off_plan',
+  'under_construction',
+  'ready_to_move',
+];
+
+function toConstructionStatus(v: string | null | undefined): ConstructionStatus | undefined {
+  return v != null && (CONSTRUCTION_STATUS_VALUES as readonly string[]).includes(v)
+    ? (v as ConstructionStatus)
+    : undefined;
+}
+
+/** Trim + drop blanks from a stored facility-name array; `undefined` if empty. */
+function toNameList(v: string[] | null | undefined): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const names = v.map((s) => s.trim()).filter(Boolean);
+  return names.length ? names : undefined;
+}
+
 interface MediaRow {
   listing_id: string;
   storage_url: string;
   is_primary: boolean;
   sort_order: number | null;
+  media_type: 'image' | 'video' | null;
 }
 
 const FALLBACK_IMAGE =
@@ -102,14 +134,13 @@ function normalizeWhatsapp(phone: string | null): string | undefined {
 }
 
 function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Property {
-  const media = (mediaByListing.get(r.id) ?? [])
-    .slice()
-    .sort((a, b) => {
-      // Cover (is_primary) first, then the owner-defined sort order.
-      if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
-      return (a.sort_order ?? 0) - (b.sort_order ?? 0);
-    });
-  const images = media.map((m) => resolveMediaUrl(m.storage_url));
+  const rows = (mediaByListing.get(r.id) ?? []).slice().sort((a, b) => {
+    // Cover (is_primary) first, then the owner-defined sort order.
+    if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
+    return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+  });
+  const images = rows.filter((m) => m.media_type !== 'video').map((m) => resolveMediaUrl(m.storage_url));
+  const video = rows.find((m) => m.media_type === 'video');
   const cover = images[0] ?? FALLBACK_IMAGE;
 
   return {
@@ -120,17 +151,25 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
     type: TYPE_MAP[r.property_type] ?? 'House',
     beds: r.bedrooms ?? 0,
     baths: r.bathrooms ?? 0,
+    kitchens: r.kitchens != null ? Number(r.kitchens) : undefined,
     areaSqm: r.area_sqm != null ? Number(r.area_sqm) : 0,
     subcity: r.subcity_name,
     city: r.city_name,
     coverImage: cover,
     images: images.length ? images : [cover],
+    video: video ? resolveMediaUrl(video.storage_url) : undefined,
     description: r.description ?? undefined,
     amenities: amenitiesOf(r),
     verified: r.ownership_verification_status === 'verified',
     boosted: !!r.is_boosted,
     isDemoted: !!r.is_demoted,
     propertyStatus: toPropertyStatus(r.property_status),
+    constructionStatus: toConstructionStatus(r.construction_status),
+    floor: r.floor_count != null ? Number(r.floor_count) : undefined,
+    woreda: r.woreda?.trim() ? r.woreda.trim() : undefined,
+    nearbySchools: toNameList(r.nearby_schools),
+    nearbyHospitals: toNameList(r.nearby_hospitals),
+    nearbyMarkets: toNameList(r.nearby_markets),
     isNegotiable: !!r.is_negotiable,
     // Defaults to false so an absent/false value never leaks an exact pin.
     showMap: r.show_map === true,
@@ -166,7 +205,7 @@ export async function fetchSupabaseListings(): Promise<Property[]> {
   const ids = rows.map((r) => r.id);
   const mediaRes = await supabase
     .from('mobile_listing_media')
-    .select('listing_id,storage_url,is_primary,sort_order')
+    .select('listing_id,storage_url,is_primary,sort_order,media_type')
     .in('listing_id', ids);
 
   const media = (mediaRes.data as MediaRow[]) ?? [];
@@ -192,7 +231,7 @@ export async function fetchSupabaseListingById(id: string): Promise<Property | n
     supabase.from('mobile_listings').select('*').eq('id', id).maybeSingle(),
     supabase
       .from('mobile_listing_media')
-      .select('listing_id,storage_url,is_primary,sort_order')
+      .select('listing_id,storage_url,is_primary,sort_order,media_type')
       .eq('listing_id', id),
   ]);
 

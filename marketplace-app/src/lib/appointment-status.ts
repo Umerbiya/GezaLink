@@ -85,7 +85,7 @@ export const appointmentStages: Record<AppointmentRawStatus, StageConfig> = {
  * viewing whose scheduled day is already in the past. It's presented like a stage so the
  * card and detail hero can render it uniformly.
  */
-export const expiredStage: StageConfig = {
+const expiredStage: StageConfig = {
   tone: 'danger',
   labelKey: 'appointments.stage.expired.label',
   icon: CalendarX,
@@ -135,4 +135,28 @@ export function appointmentStageIndex(status: AppointmentRawStatus): number {
 
 export function isCancelledStage(status: AppointmentRawStatus): boolean {
   return status === 'cancelled' || status === 'bypassed';
+}
+
+/**
+ * The buckets the appointments list can be filtered by. Unlike the coarse
+ * {@link AppointmentStatus}, this includes the derived `expired` state and an
+ * `all` catch-all — so `upcoming` here means "still ahead", explicitly *excluding*
+ * expired viewings (which get their own tab).
+ */
+export type AppointmentFilter = 'all' | 'upcoming' | 'expired' | 'completed' | 'cancelled';
+
+/** True when an appointment belongs in the given list filter/tab. */
+export function matchesAppointmentFilter(a: Appointment, filter: AppointmentFilter): boolean {
+  switch (filter) {
+    case 'all':
+      return true;
+    case 'expired':
+      return isAppointmentExpired(a);
+    case 'upcoming':
+      return a.status === 'upcoming' && !isAppointmentExpired(a);
+    case 'completed':
+      return a.status === 'completed';
+    case 'cancelled':
+      return a.status === 'cancelled';
+  }
 }

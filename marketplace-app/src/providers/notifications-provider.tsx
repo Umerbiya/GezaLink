@@ -2,12 +2,22 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import type * as NotificationsNS from 'expo-notifications';
 import { type Href, router } from 'expo-router';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { AppState, Platform } from 'react-native';
 
+import { isKnownRoute } from '@/lib/deep-link';
 import { useAuth } from '@/providers/auth-provider';
 import {
   type AppNotification,
+  deleteNotification as deleteNotificationRepo,
   fetchNotifications,
   markAllNotificationsRead,
   markNotificationRead,
@@ -24,6 +34,7 @@ interface NotificationsContextValue {
   refresh: () => void;
   markRead: (id: string) => void;
   markAllRead: () => void;
+  deleteNotification: (id: string) => void;
   /** Prompts for permission and registers the Expo push token (dev build only). */
   enablePush: () => Promise<void>;
 }
@@ -143,17 +154,48 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     };
   }, [user]);
 
+  // Permission can also be granted from the OS Settings app while this app is
+  // backgrounded (not just via the in-app Enable button) — re-check silently on
+  // every foreground so the Enable button hides without needing an app restart.
+  useEffect(() => {
+    if (!user || !PUSH_SUPPORTED) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      void (async () => {
+        const token = await getExpoToken(false);
+        if (token) {
+          try {
+            await registerPushToken(token, Platform.OS);
+            setPushEnabled(true);
+          } catch {
+            // ignore
+          }
+        }
+      })();
+    });
+    return () => sub.remove();
+  }, [user]);
+
+  // `refresh` gets a new identity whenever `user` changes; keep a ref to the latest
+  // one so the listener effect below doesn't need it as a dependency and can register
+  // the expo-notifications listeners exactly once for the provider's lifetime instead
+  // of tearing them down/re-adding them on every sign-in/sign-out.
+  const refreshRef = useRef(refresh);
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
+
   useEffect(() => {
     const n = loadNotifications();
     if (!n) return;
 
     // Foreground arrival → pull the fresh list so the badge/center update.
-    const received = n.addNotificationReceivedListener(() => refresh());
+    const received = n.addNotificationReceivedListener(() => refreshRef.current());
 
     // Tap on a push (foreground or background) → deep-link to the target route.
     const navigateFromData = (data: unknown) => {
       const link = (data as { deepLink?: unknown } | null)?.deepLink;
-      if (typeof link === 'string' && link.startsWith('/')) {
+      if (typeof link === 'string' && isKnownRoute(link)) {
         try {
           router.push(link as Href);
         } catch {
@@ -162,20 +204,25 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       }
     };
     const responded = n.addNotificationResponseReceivedListener((response) => {
-      refresh();
+      refreshRef.current();
       navigateFromData(response.notification.request.content.data);
     });
 
     // Cold start from a notification tap.
-    void n.getLastNotificationResponseAsync().then((response) => {
-      if (response) navigateFromData(response.notification.request.content.data);
-    });
+    void n
+      .getLastNotificationResponseAsync()
+      .then((response) => {
+        if (response) navigateFromData(response.notification.request.content.data);
+      })
+      .catch(() => {
+        // ignore — cold-start deep link is best-effort
+      });
 
     return () => {
       received.remove();
       responded.remove();
     };
-  }, [refresh]);
+  }, []);
 
   const markRead = useCallback(
     (id: string) => {
@@ -189,6 +236,18 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     setNotifications((prev) => prev.map((no) => ({ ...no, isRead: true })));
     if (user) void markAllNotificationsRead().catch(() => {});
   }, [user]);
+
+  const deleteNotification = useCallback(
+    (id: string) => {
+      setNotifications((prev) => prev.filter((no) => no.id !== id));
+      if (user) {
+        void deleteNotificationRepo(id).catch((err) => {
+          console.error('[notifications] Failed to delete notification:', err);
+        });
+      }
+    },
+    [user],
+  );
 
   const enablePush = useCallback(async () => {
     const token = await getExpoToken(true);
@@ -215,6 +274,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         refresh,
         markRead,
         markAllRead,
+        deleteNotification,
         enablePush,
       }}
     >

@@ -108,13 +108,14 @@ export default function ProfileScreen() {
                     source={{ uri: resolveMediaUrl(avatarKey) }}
                     style={{ width: 80, height: 80 }}
                     contentFit="cover"
+                    alt="Your profile photo"
                   />
                 ) : (
                   <Body className="text-[30px] font-bold text-white">{initial}</Body>
                 )}
                 {avatarUploading ? (
                   <View className="absolute inset-0 items-center justify-center bg-black/40">
-                    <ActivityIndicator color="#fff" />
+                    <ActivityIndicator color={colors.white} />
                   </View>
                 ) : null}
               </View>

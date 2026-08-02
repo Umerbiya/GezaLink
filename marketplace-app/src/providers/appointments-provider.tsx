@@ -7,6 +7,11 @@ import {
   useState,
 } from 'react';
 
+import {
+  isAppointmentExpired,
+  matchesAppointmentFilter,
+  type AppointmentFilter,
+} from '@/lib/appointment-status';
 import { useAuth } from '@/providers/auth-provider';
 import { fetchServerAppointments, type ServerAppointment } from '@/services/supabase/appointments-repo';
 import { serverCancelShowing } from '@/services/supabase/showings-repo';
@@ -17,8 +22,8 @@ interface AppointmentsContextValue {
   hydrated: boolean;
   /** True when the last fetch failed (offline / server error) and nothing loaded. */
   error: boolean;
-  /** Returns appointments filtered by status. */
-  getByStatus: (status: AppointmentStatus) => Appointment[];
+  /** Returns appointments matching a list filter/tab (all / upcoming / expired / completed / cancelled). */
+  getByFilter: (filter: AppointmentFilter) => Appointment[];
   /** Looks up a single appointment by its showing id (for the detail screen). */
   getById: (id: string) => Appointment | undefined;
   /** Returns the soonest upcoming appointment (for the Explore banner). */
@@ -137,8 +142,8 @@ export function AppointmentsProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
   }, [user]);
 
-  const getByStatus = useCallback(
-    (status: AppointmentStatus) => appointments.filter((a) => a.status === status),
+  const getByFilter = useCallback(
+    (filter: AppointmentFilter) => appointments.filter((a) => matchesAppointmentFilter(a, filter)),
     [appointments],
   );
 
@@ -154,9 +159,12 @@ export function AppointmentsProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  // `appointments` is sorted ascending by scheduledAt, so the first 'upcoming' entry
-  // is the soonest one — no need to compare against the current time during render.
-  const nextAppointment = appointments.find((a) => a.status === 'upcoming') ?? null;
+  // `appointments` is sorted ascending by scheduledAt, so the first still-ahead
+  // entry is the soonest one — no need to compare against the current time during
+  // render. Expired viewings (scheduled day already past) are excluded so the
+  // Explore "today's viewing" banner never resurfaces a stale appointment.
+  const nextAppointment =
+    appointments.find((a) => a.status === 'upcoming' && !isAppointmentExpired(a)) ?? null;
 
   return (
     <AppointmentsContext.Provider
@@ -164,7 +172,7 @@ export function AppointmentsProvider({ children }: { children: ReactNode }) {
         appointments,
         hydrated,
         error,
-        getByStatus,
+        getByFilter,
         getById,
         nextAppointment,
         reload,

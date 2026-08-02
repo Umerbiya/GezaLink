@@ -94,6 +94,14 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         : addServerFavorite(user.id, listingId);
       void op.catch((err) => {
         console.warn('Failed to sync favorite to server:', err);
+        // Roll back the optimistic update — but only if nothing else has touched this
+        // listing's membership since (e.g. a rapid second tap that already succeeded),
+        // so we don't clobber a newer, valid state.
+        setFavorites((prev) => {
+          const currentlyHas = prev.includes(listingId);
+          if (currentlyHas !== !has) return prev;
+          return has ? [...prev, listingId] : prev.filter((id) => id !== listingId);
+        });
       });
     },
     [user],

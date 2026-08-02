@@ -92,3 +92,9 @@ export function formatRelativeTime(epochMs: number): string {
   const d = new Date(epochMs);
   return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
 }
+
+/** "Jul 5, 2026" — absolute date label, Hermes-safe (no Intl). */
+export function formatDateLong(epochMs: number): string {
+  const d = new Date(epochMs);
+  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}

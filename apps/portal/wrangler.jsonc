@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "gezalink-portal",
-  "main": ".open-next/worker.js",
+  "main": "cron-entry.ts",
   "compatibility_date": "2026-07-23",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
@@ -10,5 +10,33 @@
   },
   "observability": {
     "enabled": true
-  }
+  },
+  // Mirrors the (inert on this deploy target) schedules in vercel.json.
+  // Dispatch table lives in cron-entry.ts's `scheduled` handler.
+  "triggers": {
+    "crons": [
+      "*/5 * * * *",
+      "*/15 * * * *",
+      "0 * * * *",
+      "15 * * * *",
+      "30 * * * *",
+      "0 2 * * *",
+      "0 3 * * *",
+      "0 5 * * *"
+    ]
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "1138e4bb62b244c089a2e78d5eac293e",
+      // Local-only placeholder. opennextjs-cloudflare's `deploy`/`preview` spin up a
+      // Miniflare platform proxy that refuses to start unless every Hyperdrive binding
+      // has a localConnectionString (or the CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_*
+      // env var). This value is NEVER used in production — the deployed Worker connects
+      // through Hyperdrive by `id` above — and is never dialed during deploy, so a fake
+      // string is sufficient to satisfy the check. For a working local `cf:preview`
+      // against a real DB, override with a Postgres URL via that env var / .dev.vars.
+      "localConnectionString": "postgres://placeholder:placeholder@localhost:5432/placeholder"
+    }
+  ]
 }

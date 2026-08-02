@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react';
-import { type LayoutChangeEvent, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { useEffect, useRef, useState } from 'react';
+import { type LayoutChangeEvent, PanResponder, View } from 'react-native';
 
 import { Caption } from '@/components/ui/typography';
+import { useThemeColors } from '@/theme/use-theme-colors';
 
 const HANDLE = 24; // handle diameter (px)
 
@@ -23,14 +22,22 @@ export interface RangeSliderProps {
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
+/** Finite-number guard with a fallback — keeps NaN/undefined out of the slider math. */
+const safeNumber = (v: number | undefined, fallback: number) => (Number.isFinite(v) ? (v as number) : fallback);
+
 /**
- * Dual-handle range slider on Reanimated + gesture-handler (no extra dep). Handle positions
- * are stored as 0..1 fractions in shared values so they survive track re-measure; drags run
- * on the UI thread and only commit to `onChange` on release. Labels update live via a
- * localized `runOnJS` so the parent doesn't re-render every frame.
+ * Dual-handle range slider built on the plain RN `PanResponder` + state — not
+ * react-native-gesture-handler/Reanimated worklets. This project has already hit hard,
+ * silent native crashes from Reanimated layout/gesture worklets under Expo Go (see the
+ * note in `components/onboarding/scenes.tsx`), so interactive drag UI here intentionally
+ * stays on the plain JS-thread responder system, which has no such history.
  *
- * Shared-value writes use the `.set()` API (not `.value =`) to stay clear of the
- * react-compiler immutability lint.
+ * PanResponder tracks each drag's dx/dy internally *inside its own instance*, so each
+ * handle's responder is created exactly once (`useState` lazy init) and kept for the
+ * component's lifetime — recreating it on every render (e.g. inside the render body, or
+ * a `useMemo` with per-render deps) would reset that internal tracking mid-drag and
+ * produce jumpy/incorrect positions. The handlers read live values through refs kept in
+ * sync on every render, so the one long-lived instance still always acts on fresh data.
  */
 export function RangeSlider({
   min,
@@ -41,61 +48,98 @@ export function RangeSlider({
   onChange,
   formatLabel = (v) => String(v),
 }: RangeSliderProps) {
-  const span = max - min;
+  const colors = useThemeColors();
+
+  // `min`/`max`/`step` ultimately trace back to live listing data — guard against
+  // NaN/undefined/degenerate ranges so a bad dataset can't feed the drag math.
+  const safeMin = safeNumber(min, 0);
+  const safeMaxRaw = safeNumber(max, safeMin + 1);
+  const safeMax = safeMaxRaw > safeMin ? safeMaxRaw : safeMin + 1;
+  const safeStep = (() => {
+    const s = safeNumber(step, 1);
+    return s > 0 ? s : 1;
+  })();
+  const span = safeMax - safeMin;
+
   const [width, setWidth] = useState(0);
+  const widthRef = useRef(width);
+  useEffect(() => {
+    widthRef.current = width;
+  }, [width]);
 
-  // Fractions (0..1) of the two handles; the source of truth during a drag.
-  const lowFrac = useSharedValue(clamp01(((low ?? min) - min) / span));
-  const highFrac = useSharedValue(clamp01(((high ?? max) - min) / span));
-  // Frac captured at gesture start, so translation is applied relative to it.
-  const startFrac = useSharedValue(0);
+  // Fractions (0..1) of the two handles — state drives the visible position; refs let
+  // the long-lived PanResponder instances read the latest value from inside a drag.
+  const [lowFrac, setLowFrac] = useState(() => clamp01((safeNumber(low, safeMin) - safeMin) / span));
+  const [highFrac, setHighFrac] = useState(() => clamp01((safeNumber(high, safeMax) - safeMin) / span));
+  const lowFracRef = useRef(lowFrac);
+  const highFracRef = useRef(highFrac);
+  useEffect(() => {
+    lowFracRef.current = lowFrac;
+    highFracRef.current = highFrac;
+  }, [lowFrac, highFrac]);
+  // Frac captured when a drag starts, so translation is applied relative to it.
+  const startFracRef = useRef(0);
 
-  // Live labels (local state only — keeps per-frame re-renders inside this component).
-  const [loLabel, setLoLabel] = useState(low ?? min);
-  const [hiLabel, setHiLabel] = useState(high ?? max);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
-  const fracToValue = (f: number) => {
-    'worklet';
-    return Math.round((min + f * span) / step) * step;
-  };
+  const fracToValue = (f: number) => Math.round((safeMin + f * span) / safeStep) * safeStep;
+  const fracToValueRef = useRef(fracToValue);
+  useEffect(() => {
+    fracToValueRef.current = fracToValue;
+  });
 
-  const makePan = (handle: 'low' | 'high') =>
-    Gesture.Pan()
-      .minDistance(0)
-      .onStart(() => {
-        startFrac.set(handle === 'low' ? lowFrac.get() : highFrac.get());
-      })
-      .onUpdate((e) => {
-        if (width <= 0) return;
-        let f = clamp01(startFrac.get() + e.translationX / width);
-        if (handle === 'low') {
-          f = Math.min(f, highFrac.get());
-          lowFrac.set(f);
-          runOnJS(setLoLabel)(fracToValue(f));
-        } else {
-          f = Math.max(f, lowFrac.get());
-          highFrac.set(f);
-          runOnJS(setHiLabel)(fracToValue(f));
-        }
-      })
-      .onEnd(() => {
-        runOnJS(onChange)(fracToValue(lowFrac.get()), fracToValue(highFrac.get()));
-      });
-
-  // Rebuild gestures when the geometry they close over changes.
-  const lowPan = useMemo(() => makePan('low'), [width, min, max, step]); // eslint-disable-line react-hooks/exhaustive-deps
-  const highPan = useMemo(() => makePan('high'), [width, min, max, step]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const activeStyle = useAnimatedStyle(() => ({
-    left: lowFrac.get() * width,
-    width: (highFrac.get() - lowFrac.get()) * width,
-  }));
-  const lowHandleStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: lowFrac.get() * width - HANDLE / 2 }],
-  }));
-  const highHandleStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: highFrac.get() * width - HANDLE / 2 }],
-  }));
+  // The two PanResponder instances are built exactly once (see the doc comment above) and
+  // read every live value through the refs kept in sync above, so eslint's static ref-in-render
+  // check can't see that these closures only ever run later, inside real gesture callbacks.
+  // eslint-disable-next-line react-hooks/refs
+  const [lowResponder] = useState(() =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        startFracRef.current = lowFracRef.current;
+      },
+      onPanResponderMove: (_evt, gesture) => {
+        const w = widthRef.current;
+        if (!(w > 0)) return;
+        const f = Math.min(clamp01(startFracRef.current + gesture.dx / w), highFracRef.current);
+        lowFracRef.current = f;
+        setLowFrac(f);
+      },
+      onPanResponderRelease: () => {
+        onChangeRef.current(fracToValueRef.current(lowFracRef.current), fracToValueRef.current(highFracRef.current));
+      },
+      onPanResponderTerminate: () => {
+        onChangeRef.current(fracToValueRef.current(lowFracRef.current), fracToValueRef.current(highFracRef.current));
+      },
+    }),
+  );
+  // eslint-disable-next-line react-hooks/refs
+  const [highResponder] = useState(() =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        startFracRef.current = highFracRef.current;
+      },
+      onPanResponderMove: (_evt, gesture) => {
+        const w = widthRef.current;
+        if (!(w > 0)) return;
+        const f = Math.max(clamp01(startFracRef.current + gesture.dx / w), lowFracRef.current);
+        highFracRef.current = f;
+        setHighFrac(f);
+      },
+      onPanResponderRelease: () => {
+        onChangeRef.current(fracToValueRef.current(lowFracRef.current), fracToValueRef.current(highFracRef.current));
+      },
+      onPanResponderTerminate: () => {
+        onChangeRef.current(fracToValueRef.current(lowFracRef.current), fracToValueRef.current(highFracRef.current));
+      },
+    }),
+  );
 
   const onLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
@@ -105,32 +149,49 @@ export function RangeSlider({
   return (
     <View className="gap-2">
       <View className="flex-row justify-between">
-        <Caption className="font-semibold text-ink-secondary">{formatLabel(loLabel)}</Caption>
-        <Caption className="font-semibold text-ink-secondary">{formatLabel(hiLabel)}</Caption>
+        <Caption className="font-semibold" style={{ color: colors.ink.secondary }}>
+          {formatLabel(fracToValue(lowFrac))}
+        </Caption>
+        <Caption className="font-semibold" style={{ color: colors.ink.secondary }}>
+          {formatLabel(fracToValue(highFrac))}
+        </Caption>
       </View>
 
       {/* px-3 gutter absorbs the handle's half-width overflow at the track ends. */}
       <View className="px-3">
         <View className="h-6 justify-center" onLayout={onLayout}>
-          <View className="absolute left-0 right-0 h-1 rounded-full bg-card-border" />
-          <Animated.View style={activeStyle} className="absolute h-1 rounded-full bg-brand-primary" />
+          <View className="absolute left-0 right-0 h-1 rounded-full" style={{ backgroundColor: colors.card.border }} />
+          <View
+            className="absolute h-1 rounded-full"
+            style={{
+              left: lowFrac * width,
+              width: (highFrac - lowFrac) * width,
+              backgroundColor: colors.brand.primary,
+            }}
+          />
 
-          <GestureDetector gesture={lowPan}>
-            <Animated.View
-              accessibilityRole="adjustable"
-              accessibilityLabel="Minimum"
-              style={lowHandleStyle}
-              className="absolute h-6 w-6 rounded-full border-2 border-brand-primary bg-white shadow-sm"
-            />
-          </GestureDetector>
-          <GestureDetector gesture={highPan}>
-            <Animated.View
-              accessibilityRole="adjustable"
-              accessibilityLabel="Maximum"
-              style={highHandleStyle}
-              className="absolute h-6 w-6 rounded-full border-2 border-brand-primary bg-white shadow-sm"
-            />
-          </GestureDetector>
+          <View
+            {...lowResponder.panHandlers}
+            accessibilityRole="adjustable"
+            accessibilityLabel="Minimum"
+            className="absolute h-6 w-6 rounded-full border-2 shadow-sm"
+            style={{
+              transform: [{ translateX: lowFrac * width - HANDLE / 2 }],
+              borderColor: colors.brand.primary,
+              backgroundColor: colors.white,
+            }}
+          />
+          <View
+            {...highResponder.panHandlers}
+            accessibilityRole="adjustable"
+            accessibilityLabel="Maximum"
+            className="absolute h-6 w-6 rounded-full border-2 shadow-sm"
+            style={{
+              transform: [{ translateX: highFrac * width - HANDLE / 2 }],
+              borderColor: colors.brand.primary,
+              backgroundColor: colors.white,
+            }}
+          />
         </View>
       </View>
     </View>

@@ -6,6 +6,7 @@ import {
   Bookmark,
   CalendarDays,
   ChevronRight,
+  CircleDollarSign,
   FileText,
   Home,
   Info,
@@ -80,8 +81,8 @@ function MenuRow({ item, first, last }: { item: MenuItem; first: boolean; last: 
 export default function AccountScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const { getByStatus } = useAppointments();
-  const upcomingAppointments = getByStatus('upcoming');
+  const { getByFilter } = useAppointments();
+  const upcomingAppointments = getByFilter('upcoming');
   const { searches } = useSavedSearches();
   const { unreadCount } = useNotifications();
   const { t, locale, setLocale } = useTranslation();
@@ -132,6 +133,12 @@ export default function AccountScreen() {
       onPress: () => router.push('/deals'),
     },
     {
+      icon: CircleDollarSign,
+      label: 'My offers',
+      hint: 'Track and negotiate your offers',
+      onPress: () => router.push('/offers'),
+    },
+    {
       icon: Bookmark,
       label: 'Saved searches',
       hint:
@@ -176,6 +183,7 @@ export default function AccountScreen() {
                 source={{ uri: resolveMediaUrl(avatarKey) }}
                 style={{ width: 56, height: 56 }}
                 contentFit="cover"
+                alt="Your profile photo"
               />
             ) : (
               <Body className="text-[22px] font-bold text-white">

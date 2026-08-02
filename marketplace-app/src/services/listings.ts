@@ -44,18 +44,18 @@ export function featuredFrom(all: Property[]): Property[] {
 }
 
 /** "Open to offers" = owner marked the asking price negotiable; demoted listings excluded. */
-export function negotiableFrom(all: Property[]): Property[] {
+function negotiableFrom(all: Property[]): Property[] {
   return all.filter((p) => p.isNegotiable && !p.isDemoted);
 }
 
 /** Ownership-verified listings; demoted ones excluded. */
-export function verifiedFrom(all: Property[]): Property[] {
+function verifiedFrom(all: Property[]): Property[] {
   return all.filter((p) => p.verified && !p.isDemoted);
 }
 
 export type DealSectionKey = 'offers' | 'featured' | 'verified';
 
-export interface DealSection {
+interface DealSection {
   key: DealSectionKey;
   data: Property[];
 }

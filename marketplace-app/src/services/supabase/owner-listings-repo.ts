@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { resolveMediaUrl } from '@/services/supabase/listings-repo';
 import type {
   CreateListingInput,
   EditableListing,
@@ -65,9 +66,20 @@ export async function createListing(input: CreateListingInput): Promise<string> 
     p_woreda: input.woreda?.trim() || null,
     p_is_negotiable: input.isNegotiable,
     p_construction_status: input.constructionStatus,
+    p_kitchens: input.kitchens ?? null,
+    p_nearby_schools: cleanNameList(input.nearbySchools),
+    p_nearby_hospitals: cleanNameList(input.nearbyHospitals),
+    p_nearby_markets: cleanNameList(input.nearbyMarkets),
   });
   if (error) throw error;
   return data as string;
+}
+
+/** Trim + drop blanks from a facility-name array; `null` when nothing remains. */
+function cleanNameList(names: string[] | undefined): string[] | null {
+  if (!names) return null;
+  const cleaned = names.map((s) => s.trim()).filter(Boolean);
+  return cleaned.length ? cleaned : null;
 }
 
 /** Move a draft listing into review. */
@@ -114,6 +126,10 @@ export async function updateListing(
     p_woreda: input.woreda?.trim() || null,
     p_is_negotiable: input.isNegotiable,
     p_construction_status: input.constructionStatus,
+    p_kitchens: input.kitchens ?? null,
+    p_nearby_schools: cleanNameList(input.nearbySchools),
+    p_nearby_hospitals: cleanNameList(input.nearbyHospitals),
+    p_nearby_markets: cleanNameList(input.nearbyMarkets),
   });
   if (error) throw error;
   return data as ListingStatus;
@@ -134,9 +150,13 @@ interface EditableListingRow {
   construction_status: string | null;
   bedrooms: number | null;
   bathrooms: number | null;
+  kitchens: number | null;
   area_sqm: string | null;
   floor_count: number | null;
   woreda: string | null;
+  nearby_schools: string[] | null;
+  nearby_hospitals: string[] | null;
+  nearby_markets: string[] | null;
   is_furnished: boolean | null;
   has_parking: boolean | null;
   has_generator: boolean | null;
@@ -165,9 +185,13 @@ export async function fetchListingForEdit(id: string): Promise<EditableListing |
     constructionStatus: (r.construction_status ?? 'ready_to_move') as EditableListing['constructionStatus'],
     bedrooms: r.bedrooms ?? 0,
     bathrooms: r.bathrooms ?? 0,
+    kitchens: r.kitchens ?? undefined,
     areaSqm: r.area_sqm != null ? Number(r.area_sqm) : undefined,
     floorCount: r.floor_count ?? 0,
     woreda: r.woreda ?? undefined,
+    nearbySchools: cleanNameList(r.nearby_schools ?? undefined) ?? undefined,
+    nearbyHospitals: cleanNameList(r.nearby_hospitals ?? undefined) ?? undefined,
+    nearbyMarkets: cleanNameList(r.nearby_markets ?? undefined) ?? undefined,
     lat: r.lat != null ? Number(r.lat) : undefined,
     lng: r.lng != null ? Number(r.lng) : undefined,
     isFurnished: !!r.is_furnished,
@@ -201,7 +225,7 @@ export async function listListingMedia(listingId: string): Promise<ListingMediaI
   if (error) throw error;
   return ((data as ListingMediaRow[]) ?? []).map((r) => ({
     id: r.id,
-    url: r.storage_url,
+    url: resolveMediaUrl(r.storage_url),
     isPrimary: r.is_primary,
     sortOrder: r.sort_order ?? 0,
   }));
@@ -264,6 +288,6 @@ export async function fetchMyListings(): Promise<MyListing[]> {
     lastRenewedAt: r.last_renewed_at ?? undefined,
     activatedAt: r.activated_at ?? undefined,
     subcityName: r.subcity_name,
-    coverUrl: r.cover_url ?? undefined,
+    coverUrl: r.cover_url ? resolveMediaUrl(r.cover_url) : undefined,
   }));
 }

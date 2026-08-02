@@ -213,7 +213,7 @@ export default function AppointmentDetailScreen() {
   const heroBgClass =
     cancelled || expired ? 'bg-danger-bg' : completed ? 'bg-card-border' : 'bg-brand-tint';
   const heroIconColor =
-    cancelled || expired ? colors.danger : completed ? '#22c55e' : colors.brand.primary;
+    cancelled || expired ? colors.danger : completed ? colors.success : colors.brand.primary;
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">

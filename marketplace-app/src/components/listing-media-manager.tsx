@@ -152,6 +152,7 @@ export function ListingMediaManager({ listingId }: { listingId: string }) {
                   source={{ uri: item.url }}
                   style={{ width: 60, height: 60, borderRadius: 10 }}
                   contentFit="cover"
+                  alt={`Listing photo ${i + 1}${item.isPrimary ? ' (cover)' : ''}`}
                 />
                 {item.isPrimary ? (
                   <View className="absolute -bottom-1 -left-1 rounded-pill bg-brand-primary px-1.5 py-0.5">

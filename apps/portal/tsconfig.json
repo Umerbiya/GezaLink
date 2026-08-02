@@ -51,6 +51,7 @@
     "../../packages/ui-web/src/**/*.tsx"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "cron-entry.ts"
   ]
 }

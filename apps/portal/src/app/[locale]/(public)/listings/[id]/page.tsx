@@ -150,6 +150,21 @@ export default async function ListingDetailPage({
           offers: { '@type': 'Offer', price: listing.price, priceCurrency: 'ETB', availability: 'https://schema.org/InStock' },
         }}
       />
+      {listing.video_url && (
+        <JsonLd
+          data={{
+            '@context': 'https://schema.org',
+            '@type': 'VideoObject',
+            name: `${listing.title} — video tour`,
+            description:
+              listing.description?.slice(0, 200) ??
+              `Video tour of this ${cap(listing.property_type)} in ${listing.sub_city.name}, ${listing.city_name}.`,
+            ...(images.length ? { thumbnailUrl: images } : {}),
+            uploadDate: listing.video_uploaded_at ?? listing.activated_at ?? undefined,
+            contentUrl: listing.video_url,
+          }}
+        />
+      )}
       <JsonLd
         data={{
           '@context': 'https://schema.org',
@@ -174,7 +189,7 @@ export default async function ListingDetailPage({
       <div className="grid gap-8 lg:grid-cols-3">
         {/* Left column */}
         <div className="space-y-8 lg:col-span-2">
-          <ListingGallery images={images} alt={listing.title} />
+          <ListingGallery images={images} alt={listing.title} video={listing.video_url} />
 
           {/* Title / meta */}
           <div>

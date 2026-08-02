@@ -79,6 +79,7 @@ export function PhotoPicker({ photos, onChange }: PhotoPickerProps) {
               source={{ uri: p.uri }}
               style={{ width: 96, height: 96, borderRadius: 14 }}
               contentFit="cover"
+              alt={i === 0 ? 'Selected photo (cover)' : `Selected photo ${i + 1}`}
             />
             {i === 0 ? (
               <View className="absolute bottom-1 left-1 rounded-pill bg-brand-primary px-2 py-0.5">

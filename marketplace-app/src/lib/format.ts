@@ -37,3 +37,13 @@ export function formatPriceCompact(price: number, unit: PriceUnit = 'month'): st
   const base = `${abbreviateNumber(price)} ETB`;
   return unit === 'month' ? `${base}/mo` : base;
 }
+
+/**
+ * Formats a floor level for display: negatives are basements, 0 is ground.
+ * e.g. -2 → "B2", -1 → "B1", 0 → "G", 3 → "3".
+ */
+export function formatFloor(level: number): string {
+  if (level < 0) return `B${Math.abs(level)}`;
+  if (level === 0) return 'G';
+  return String(level);
+}

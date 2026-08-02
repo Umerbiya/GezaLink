@@ -1,0 +1,115 @@
+// Tenant offers / negotiation ("Send Offer"). Mirrors the Supabase `offers` /
+// `offer_events` tables and the RPCs in db/2026-08-01-offers.sql.
+
+export type OfferStatus =
+  | 'awaiting_owner'
+  | 'awaiting_tenant'
+  | 'accepted'
+  | 'declined'
+  | 'withdrawn'
+  | 'auto_declined';
+
+export type OfferActorRole = 'tenant' | 'owner';
+
+export type OfferEventType =
+  | 'offer'
+  | 'counter'
+  | 'accept'
+  | 'decline'
+  | 'withdraw'
+  | 'auto_decline';
+
+export type OccupantType = 'family' | 'individual' | 'company' | 'students' | 'other';
+
+/** Payload the tenant submits from the offer sheet. */
+export interface OfferInput {
+  listingId: string;
+  amount: number;
+  occupantCount: number;
+  /** Earliest acceptable move-in date, ISO YYYY-MM-DD. */
+  moveInDate: string;
+  /** Latest acceptable move-in date (window end), ISO YYYY-MM-DD. */
+  moveInEndDate?: string | null;
+  leaseDurationMonths?: number | null;
+  occupantType?: OccupantType | null;
+  hasPets?: boolean;
+}
+
+/** Row in the tenant's "My offers" list. */
+export interface MyOffer {
+  id: string;
+  listingId: string;
+  currentAmount: number;
+  status: OfferStatus;
+  lastActorRole: OfferActorRole;
+  occupantCount: number;
+  moveInDate: string;
+  moveInEndDate: string | null;
+  updatedAt: string;
+  listingTitle: string;
+  listingPrice: number;
+  coverUrl?: string;
+  /** Assigned GezaLink advisor (managed listings only); null when owner-direct. */
+  advisorName: string | null;
+}
+
+/** Row in the owner/broker offers list (across all their listings). */
+export interface OwnerOffer {
+  id: string;
+  listingId: string;
+  currentAmount: number;
+  status: OfferStatus;
+  lastActorRole: OfferActorRole;
+  occupantCount: number;
+  moveInDate: string;
+  moveInEndDate: string | null;
+  updatedAt: string;
+  tenantName: string;
+  listingTitle: string;
+  listingPrice: number;
+}
+
+export interface OfferEvent {
+  id: string;
+  actorRole: OfferActorRole;
+  type: OfferEventType;
+  amount: number | null;
+  createdAt: string;
+}
+
+/** Full negotiation thread (header + event history), party-scoped. */
+export interface OfferThread {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  listingPrice: number;
+  isHighValue: boolean;
+  tenantId: string;
+  tenantName: string;
+  ownerId: string;
+  /** Assigned GezaLink advisor (managed listings only); null when owner-direct. */
+  advisorName: string | null;
+  occupantCount: number;
+  moveInDate: string;
+  moveInEndDate: string | null;
+  leaseDurationMonths: number | null;
+  occupantType: OccupantType | null;
+  hasPets: boolean;
+  initialAmount: number;
+  currentAmount: number;
+  status: OfferStatus;
+  lastActorRole: OfferActorRole;
+  /** Which side the signed-in viewer is on. */
+  viewerRole: OfferActorRole;
+  events: OfferEvent[];
+}
+
+/** Post-acceptance contact routing. */
+export type OfferContact =
+  | { mode: 'call_center'; advisorName: string | null }
+  | { mode: 'direct'; name: string; phone: string };
+
+/** A terminal offer no longer accepts actions. */
+export function isOfferClosed(status: OfferStatus): boolean {
+  return status === 'accepted' || status === 'declined' || status === 'withdrawn' || status === 'auto_declined';
+}

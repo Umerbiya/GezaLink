@@ -1,0 +1,51 @@
+# `db/` — hand-applied SQL history
+
+These 28 files are the SQL statements that were run directly against the shared Supabase
+project as each mobile backend phase (`TO_BE_IMPLEMENTED.md`) landed. They are **not**
+Prisma migrations and are not applied automatically by any build/deploy step — they're a
+chronological record of what was run by hand, kept for audit/replay purposes.
+
+**Known drift (see `TO_BE_IMPLEMENTED.md` A6):** these statements were consolidated into a
+single idempotent tracked migration, `prisma/migrations/20260702120000_Gezalink_mobile_backend/`
+(see that migration's own `README.md` for the runbook). That consolidation surfaced a
+pre-existing drift between the folder's migration history and what's actually been applied to
+the live database (8 pending / 8 history-only), which blocks `prisma migrate deploy` until a
+team member runs `prisma migrate resolve --applied ...` and baselines it. That's a portal/web
+task, not a mobile one — this README doesn't attempt to resolve it, just flags it so the loose
+files below aren't mistaken for the current source of truth (the Prisma migration is).
+
+## Index (chronological)
+
+| File | What it did |
+|---|---|
+| `2026-07-02-profiles-on-signup.sql` | A1: auto-create a `profiles` row on Supabase Auth signup. |
+| `2026-07-02-submit-lead-rpc.sql` | A2: server-side lead submission RPC. |
+| `2026-07-02-a3-lead-rate-limit.sql` | A3: lead velocity / rate limiting. |
+| `2026-07-02-a4-listings-view-expand.sql` | A4: expand the public listings view (map coords, tier, demotion). |
+| `2026-07-02-a5-profiles-pii-lockdown.sql` | A5: close anon PII leaks (profiles column-level access, owner-phone gating). |
+| `2026-07-02-listings-public-read-and-seed.sql` | Public read views + seed listings (idempotent). |
+| `2026-07-02-user-owned-rls.sql` | RLS for client access to user-owned tables. |
+| `2026-07-02-b3-adopt-guest-activity.sql` | B3: link prior guest activity to a user on sign-in. |
+| `2026-07-02-c2-showings-rpc.sql` | C2: server-side showings RPCs. |
+| `2026-07-02-c3-my-applications.sql` | C3: read a signed-in user's applications from the server. |
+| `2026-07-02-c7-notifications.sql` | C7: push tokens + in-app notification read/mark RPCs. |
+| `2026-07-03-notification-logs-ensure.sql` | Ensure the `notification_logs` delivery-audit table exists. |
+| `2026-07-05-become-owner-selfheal.sql` | Fix: missing-profile error on self-listing. |
+| `2026-07-05-boost-and-listing-media.sql` | Listing photos, map coordinates, paid boosting (bank transfer). |
+| `2026-07-05-mobile-listing-views.sql` | Public listing read views, without the demo seed. |
+| `2026-07-05-owner-broker-self-listing.sql` | Owner self-listing + broker hub. |
+| `2026-07-06-fix-listing-photo-upload.sql` | Fix: owner listing-photo uploads not reaching storage. |
+| `2026-07-06-owner-listing-manage.sql` | Owner listing management — renew, edit (→ re-review). |
+| `2026-07-06-owner-listing-media-manage.sql` | Manage existing listing photos — list, delete, set cover. |
+| `2026-07-09-contact-attempts.sql` | "Call Gezalink" managed-marketplace contact attempts. |
+| `2026-07-09-map-leakage-and-listing-details.sql` | Map-leakage guard + expanded listing details. |
+| `2026-07-16-unify-tenant-owner.sql` | Unify tenant/`direct_owner` as a capability, not a separate role. |
+| `2026-07-18-normalize-listing-media-keys.sql` | Normalize `listing_media.storage_url`/`watermarked_url` to bare keys. |
+| `2026-07-18-owner-listing-negotiable-status.sql` | Owner listing negotiable/status fields. |
+| `2026-07-19-tenant-avatar.sql` | Tenant avatar / profile photo. |
+| `2026-07-23-mobile-listings-negotiable.sql` | Expose `is_negotiable` on the `mobile_listings` view. |
+| `2026-07-23-my-appointments.sql` | Appointments module fix. |
+| `2026-07-31-mobile-listing-media-video.sql` | Surface `media_type` (and filter to `status = 'ready'`) on `mobile_listing_media` so tenants can see broker-uploaded video. |
+| `2026-08-01-offers.sql` | Tenant offers / negotiation ("Send Offer"): `offers` + `offer_events` tables, `listings.is_single_unit`, and the submit/respond/withdraw/list/thread/contact RPCs. |
+| `2026-08-02-offer-advisor.sql` | Managed-marketplace advisor on offers: `offers.assigned_advisor_id`, `resolve_offer_advisor()` (least-loaded `call_center_agent` for the listing's city), and submit/list/thread/contact RPCs updated to assign + surface the buyer's advisor on high-value listings. |
+| `f3-security-audit.sql` | F3: reusable security audit query — safe to re-run periodically or in CI against staging. |

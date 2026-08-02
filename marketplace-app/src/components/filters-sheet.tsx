@@ -1,5 +1,5 @@
 import { X } from 'lucide-react-native';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -103,6 +103,15 @@ export function FiltersSheet({
   const priceRange = priceBounds.max > priceBounds.min;
   const areaRange = areaBounds.max > areaBounds.min;
 
+  const onPriceChange = useCallback((lo: number, hi: number) => {
+    setPriceLow(lo);
+    setPriceHigh(hi);
+  }, []);
+  const onAreaChange = useCallback((lo: number, hi: number) => {
+    setAreaLow(lo);
+    setAreaHigh(hi);
+  }, []);
+
   const clearAll = () => {
     setPurpose(undefined);
     setPriceLow(priceBounds.min);
@@ -142,7 +151,12 @@ export function FiltersSheet({
             <View className="flex-row items-center justify-between px-5 pb-1 pt-3">
               <Heading level="h3">Filters</Heading>
               <View className="flex-row items-center gap-2">
-                <Pressable onPress={clearAll} hitSlop={8}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear all filters"
+                  onPress={clearAll}
+                  hitSlop={8}
+                >
                   <Caption className="font-semibold text-brand-primary">Clear all</Caption>
                 </Pressable>
                 <IconButton
@@ -174,10 +188,7 @@ export function FiltersSheet({
                     step={niceStep(priceBounds.max - priceBounds.min)}
                     low={priceLow}
                     high={priceHigh}
-                    onChange={(lo, hi) => {
-                      setPriceLow(lo);
-                      setPriceHigh(hi);
-                    }}
+                    onChange={onPriceChange}
                     formatLabel={compactEtb}
                   />
                 </Section>
@@ -192,10 +203,7 @@ export function FiltersSheet({
                     step={niceStep(areaBounds.max - areaBounds.min)}
                     low={areaLow}
                     high={areaHigh}
-                    onChange={(lo, hi) => {
-                      setAreaLow(lo);
-                      setAreaHigh(hi);
-                    }}
+                    onChange={onAreaChange}
                     formatLabel={(v) => `${Math.round(v)} m²`}
                   />
                 </Section>

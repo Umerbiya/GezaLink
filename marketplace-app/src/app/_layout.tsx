@@ -85,10 +85,13 @@ function RootStack() {
         <Stack.Screen name="reset-password" options={{ gestureEnabled: false }} />
         <Stack.Screen name="profile" />
         <Stack.Screen name="owner/index" />
+        <Stack.Screen name="owner/[id]" />
         <Stack.Screen name="owner/new" />
         <Stack.Screen name="owner/boost" />
+        <Stack.Screen name="owner/offers" />
         <Stack.Screen name="listing/[id]" />
-        <Stack.Screen name="gallery" />
+        <Stack.Screen name="offers/index" />
+        <Stack.Screen name="offers/[id]" />
         <Stack.Screen name="map" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="saved-searches" />

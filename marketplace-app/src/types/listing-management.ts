@@ -76,9 +76,13 @@ export interface EditableListing {
   constructionStatus: ConstructionStatus;
   bedrooms: number;
   bathrooms: number;
+  kitchens?: number;
   areaSqm?: number;
   floorCount: number;
   woreda?: string;
+  nearbySchools?: string[];
+  nearbyHospitals?: string[];
+  nearbyMarkets?: string[];
   lat?: number;
   lng?: number;
   isFurnished: boolean;
@@ -116,6 +120,7 @@ export interface CreateListingInput {
   constructionStatus: ConstructionStatus;
   bedrooms: number;
   bathrooms: number;
+  kitchens?: number;
   areaSqm?: number;
   isFurnished: boolean;
   hasParking: boolean;
@@ -128,6 +133,9 @@ export interface CreateListingInput {
   lng?: number;
   floorCount: number;
   woreda?: string;
+  nearbySchools?: string[];
+  nearbyHospitals?: string[];
+  nearbyMarkets?: string[];
 }
 
 /** A boost pricing package (`get_boost_options`). */

@@ -65,11 +65,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session);
-      setInitializing(false);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        setSession(data.session);
+        setInitializing(false);
+      })
+      .catch(() => {
+        // No network / transient failure on launch — fall back to guest rather
+        // than hanging the splash screen (SessionGate) forever.
+        if (!active) return;
+        setSession(null);
+        setInitializing(false);
+      });
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);

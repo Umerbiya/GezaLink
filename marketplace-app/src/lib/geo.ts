@@ -10,7 +10,7 @@ export interface MapBounds {
 }
 
 /** True when a coordinate falls inside the viewport rectangle. */
-export function isWithinBounds(lat: number, lng: number, b: MapBounds): boolean {
+function isWithinBounds(lat: number, lng: number, b: MapBounds): boolean {
   return lat <= b.north && lat >= b.south && lng <= b.east && lng >= b.west;
 }
 

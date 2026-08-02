@@ -166,7 +166,12 @@ const SUBCITIES: Array<[string, number, number]> = [
   ['Lideta', 9.0110, 38.7330],
 ];
 
-// Unsplash photo IDs (host is whitelisted in public-web next.config.ts).
+// Canonical seed photo IDs. The actual image objects live in the Supabase
+// `media` bucket at `seed/<id>.webp` — provisioned once per environment by
+// scripts/backfill-unsplash-seed-media.ts (which downloads them from Unsplash
+// and uploads them). We seed BARE KEYS (not Unsplash URLs) so seeded media
+// renders through the same production-locked CSP / image-optimizer path as real
+// uploads — production CSP intentionally does NOT allow images.unsplash.com.
 const PHOTOS: Record<string, string[]> = {
   house: [
     'photo-1568605114967-8130f3a36994',
@@ -195,8 +200,12 @@ const PHOTOS: Record<string, string[]> = {
   ],
 };
 
-function photoUrl(id: string): string {
-  return `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1200&q=70`;
+// Returns a bare Supabase Storage key (resolved to a display URL at render time
+// by resolveMediaUrl via NEXT_PUBLIC_MEDIA_CDN_BASE / NEXT_PUBLIC_SUPABASE_URL).
+// The referenced object must exist in the `media` bucket — run
+// scripts/backfill-unsplash-seed-media.ts after seeding to upload it.
+function photoKey(id: string): string {
+  return `seed/${id}.webp`;
 }
 
 function rand(min: number, max: number): number {
@@ -281,10 +290,10 @@ async function seedMockListings(ownerId: string, subCities: Array<{ id: string; 
     const photoIds = PHOTOS[type];
     const mediaCount = randInt(1, Math.min(3, photoIds.length));
     const media = Array.from({ length: mediaCount }, (_, m) => {
-      const url = photoUrl(photoIds[m % photoIds.length]);
+      const key = photoKey(photoIds[m % photoIds.length]);
       return {
-        storage_url: url,
-        watermarked_url: url,
+        storage_url: key,
+        watermarked_url: key,
         watermark_status: WatermarkStatus.applied,
         upload_source: MediaUploadSource.company_photographer,
         uploaded_by_id: ownerId,

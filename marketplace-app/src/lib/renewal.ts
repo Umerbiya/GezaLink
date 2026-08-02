@@ -14,7 +14,7 @@ const DEMOTE_DAY = 30;
 const REMOVE_DAY = 60;
 const WARN_DAY = 25;
 
-export type RenewalLevel = 'ok' | 'warn' | 'danger';
+type RenewalLevel = 'ok' | 'warn' | 'danger';
 
 export interface RenewalState {
   level: RenewalLevel;

@@ -40,4 +40,4 @@ export {
   ListingSource,
   VerificationStatus,
   AssignmentStatus
-} from '@prisma/client';
+} from '@prisma/client/edge';

@@ -45,3 +45,11 @@ export async function markAllNotificationsRead(): Promise<void> {
   const { error } = await supabase.rpc('mark_all_notifications_read');
   if (error) throw error;
 }
+
+export async function deleteNotification(id: string): Promise<void> {
+  // `in_app_notifications` has RLS enabled with no policies (every mutation goes
+  // through a SECURITY DEFINER RPC, see db/2026-07-02-c7-notifications.sql) — a
+  // direct table delete is always rejected with 403.
+  const { error } = await supabase.rpc('delete_notification', { p_id: id });
+  if (error) throw error;
+}

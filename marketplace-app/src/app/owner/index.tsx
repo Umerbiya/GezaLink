@@ -1,10 +1,10 @@
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
-  AlertTriangle,
   ArrowLeft,
   ChevronRight,
   Home,
+  Inbox,
   Pencil,
   Plus,
   RefreshCw,
@@ -16,14 +16,14 @@ import {
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { RenewalBanner } from '@/components/renewal-banner';
 import { AnimatedItem } from '@/components/ui/animated-item';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
@@ -31,15 +31,10 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
 import { getRenewalState, type RenewalState } from '@/lib/renewal';
+import { useOwnerListingActions } from '@/hooks/use-owner-listing-actions';
 import type { MessageKey } from '@/i18n/messages';
 import { useTranslation } from '@/providers/locale-provider';
-import {
-  deleteListing,
-  fetchMyListings,
-  friendlyListingError,
-  renewListing,
-  submitListingForReview,
-} from '@/services/supabase/owner-listings-repo';
+import { fetchMyListings, friendlyListingError } from '@/services/supabase/owner-listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import type { ListingStatus, MyListing } from '@/types/listing-management';
@@ -76,36 +71,6 @@ function StatusBadge({ status }: { status: ListingStatus }) {
       <Caption className={cn('font-semibold', s.className.split(' ').slice(1).join(' '))}>
         {t(s.labelKey)}
       </Caption>
-    </View>
-  );
-}
-
-function RenewalBanner({ state }: { state: RenewalState }) {
-  const colors = useThemeColors();
-  const { t } = useTranslation();
-  const danger = state.level === 'danger';
-  if (!state.titleKey || !state.messageKey) return null;
-  return (
-    <View
-      className={cn(
-        'flex-row items-start gap-2 px-3 py-2.5',
-        danger ? 'bg-danger-bg' : 'bg-gold-bg',
-      )}
-    >
-      <AlertTriangle
-        size={15}
-        color={danger ? colors.danger : colors.gold}
-        strokeWidth={2.2}
-        style={{ marginTop: 1 }}
-      />
-      <View className="flex-1">
-        <Caption className={cn('font-semibold', danger ? 'text-danger' : 'text-gold')}>
-          {t(state.titleKey)}
-        </Caption>
-        <Caption className={cn('mt-0.5 leading-[16px]', danger ? 'text-danger' : 'text-gold')}>
-          {t(state.messageKey, state.messageParams)}
-        </Caption>
-      </View>
     </View>
   );
 }
@@ -159,25 +124,24 @@ function ListingCard({
 }) {
   const colors = useThemeColors();
   const { t } = useTranslation();
-  // Only published (active) listings exist in the public detail view, so only
-  // those are tappable to open their detail page.
-  const canView = listing.status === 'active';
+  // Every one of the owner's own listings opens the owner detail screen
+  // (not the public listing page), regardless of status.
   const canEdit = ['draft', 'pending_verification', 'active'].includes(listing.status);
 
   return (
-    <View className="overflow-hidden rounded-card border border-card-border bg-card-bg">
+    <View className="overflow-hidden rounded-card border border-card-border bg-card-bg shadow-sm">
       <Pressable
-        accessibilityRole={canView ? 'button' : undefined}
-        disabled={!canView}
+        accessibilityRole="button"
         onPress={onView}
         className="flex-row gap-3 p-3"
-        style={({ pressed }) => (pressed && canView ? { opacity: 0.7 } : undefined)}
+        style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
       >
         {listing.coverUrl ? (
           <Image
             source={{ uri: listing.coverUrl }}
             style={{ width: 84, height: 84, borderRadius: 12 }}
             contentFit="cover"
+            alt={`Photo of ${listing.title}`}
           />
         ) : (
           <View className="h-[84px] w-[84px] items-center justify-center rounded-[12px] bg-brand-tint">
@@ -204,11 +168,9 @@ function ListingCard({
             ) : null}
           </View>
         </View>
-        {canView ? (
-          <View className="justify-center">
-            <ChevronRight size={20} color={colors.ink.muted} strokeWidth={2} />
-          </View>
-        ) : null}
+        <View className="justify-center">
+          <ChevronRight size={20} color={colors.ink.muted} strokeWidth={2} />
+        </View>
       </Pressable>
 
       {/* Renewal warning / danger (active listings only). */}
@@ -234,6 +196,7 @@ function ListingCard({
 
 export default function MyListingsScreen() {
   const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useTranslation();
   const [listings, setListings] = useState<MyListing[]>([]);
@@ -279,78 +242,38 @@ export default function MyListingsScreen() {
     [listings, activeFilter],
   );
 
-  const handleSubmit = (listing: MyListing) => {
-    Alert.alert(
-      t('owner.submitForReviewTitle'),
-      t('owner.submitForReviewBody', { title: listing.title }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('owner.submitConfirm'),
-          onPress: async () => {
-            try {
-              await submitListingForReview(listing.id);
-              void load('refresh');
-            } catch (err) {
-              Alert.alert(t('owner.submitFailedTitle'), friendlyListingError(err));
-            }
-          },
-        },
-      ],
-    );
-  };
-
-  const handleRenew = (listing: MyListing) => {
-    Alert.alert(t('owner.renewListingTitle'), t('owner.renewListingBody', { title: listing.title }), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('owner.renewConfirm'),
-        onPress: async () => {
-          try {
-            await renewListing(listing.id);
-            void load('refresh');
-          } catch (err) {
-            Alert.alert(t('owner.renewFailedTitle'), friendlyListingError(err));
-          }
-        },
-      },
-    ]);
-  };
-
-  const handleDelete = (listing: MyListing) => {
-    Alert.alert(t('owner.deleteListingTitle'), t('owner.deleteListingBody', { title: listing.title }), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteListing(listing.id);
-            setListings((prev) => prev.filter((l) => l.id !== listing.id));
-          } catch (err) {
-            Alert.alert(t('owner.deleteFailedTitle'), friendlyListingError(err));
-          }
-        },
-      },
-    ]);
-  };
+  const { confirmSubmit, confirmRenew, confirmDelete } = useOwnerListingActions({
+    onSubmitted: () => void load('refresh'),
+    onRenewed: () => void load('refresh'),
+    onDeleted: (listing) => setListings((prev) => prev.filter((l) => l.id !== listing.id)),
+  });
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <View className="flex-row items-center justify-between px-4 pb-1 pt-2">
+      <View className="flex-row items-center justify-between border-b border-card-border bg-card-bg px-4 pb-3 pt-2">
         <View className="flex-row items-center gap-2">
           <IconButton
             accessibilityLabel={t('common.goBack')}
             onPress={() => router.back()}
-            icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
+            className="bg-neutral-bg"
+            icon={<ArrowLeft size={20} color={colors.ink.DEFAULT} strokeWidth={2} />}
           />
-          <Heading level="h3">{t('owner.myListings')}</Heading>
+          <Heading level="h2">{t('owner.myListings')}</Heading>
         </View>
-        <IconButton
-          accessibilityLabel={t('owner.newListingA11y')}
-          onPress={() => router.push('/owner/new')}
-          icon={<Plus size={22} color={colors.brand.primary} strokeWidth={2.4} />}
-        />
+        <View className="flex-row items-center gap-2">
+          <IconButton
+            accessibilityLabel="View offers on your listings"
+            onPress={() => router.push('/owner/offers')}
+            className="bg-neutral-bg"
+            icon={<Inbox size={20} color={colors.ink.DEFAULT} strokeWidth={2} />}
+          />
+          <IconButton
+            accessibilityLabel={t('owner.newListingA11y')}
+            onPress={() => router.push('/owner/new')}
+            className="bg-brand-tint"
+            icon={<Plus size={22} color={colors.brand.primary} strokeWidth={2.4} />}
+          />
+        </View>
       </View>
 
       {/* Status filter nav bar. */}
@@ -417,7 +340,14 @@ export default function MyListingsScreen() {
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 12 }}
+          contentContainerStyle={{
+            padding: 20,
+            paddingTop: 8,
+            // Guarantees the last card clears Android's gesture/nav bar — `edges={['top']}`
+            // above deliberately excludes the bottom inset, so it has to be added here.
+            paddingBottom: Math.max(insets.bottom, 20) + 24,
+            gap: 12,
+          }}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => load('refresh')} tintColor={colors.brand.primary} />
           }
@@ -435,11 +365,11 @@ export default function MyListingsScreen() {
                 <ListingCard
                   listing={listing}
                   renewal={getRenewalState(listing)}
-                  onView={() => router.push({ pathname: '/listing/[id]', params: { id: listing.id } })}
+                  onView={() => router.push({ pathname: '/owner/[id]', params: { id: listing.id } })}
                   onEdit={() => router.push({ pathname: '/owner/new', params: { id: listing.id } })}
-                  onRenew={() => handleRenew(listing)}
-                  onSubmit={() => handleSubmit(listing)}
-                  onDelete={() => handleDelete(listing)}
+                  onRenew={() => confirmRenew(listing)}
+                  onSubmit={() => confirmSubmit(listing)}
+                  onDelete={() => confirmDelete(listing)}
                   onBoost={() =>
                     router.push({
                       pathname: '/owner/boost',

@@ -23,6 +23,8 @@ import {
   Scale,
   ScanLine,
   GitBranch,
+  Flag,
+  Tag,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -68,6 +70,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         // Call Center agents own the pending-attempts queue (§4.1), lead
         // qualification (§4.3) and showing scheduling (§4.5).
         { name: 'Call Center', href: '/admin/call-center', icon: PhoneCall, allowedRoles: ['super_admin', 'call_center_agent'] },
+        { name: 'Offer Queue', href: '/admin/call-center/offers', icon: Tag, allowedRoles: ['super_admin', 'call_center_agent'] },
         { name: 'Brokers', href: '/admin/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Listings', href: '/admin/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Leads', href: '/admin/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'] },
@@ -88,6 +91,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Lease Contracts', href: '/admin/lease-contracts', icon: FileText, allowedRoles: ['city_admin', 'subcity_admin'] },
         { name: 'Payouts', href: '/admin/payouts', icon: CreditCard, allowedRoles: ['super_admin', 'city_finance'] },
         { name: 'Disputes', href: '/admin/disputes', icon: ShieldAlert, allowedRoles: ['subcity_admin', 'city_admin', 'super_admin'] },
+        { name: 'Listing Reports', href: '/admin/listing-reports', icon: Flag, allowedRoles: ['subcity_admin', 'city_admin', 'super_admin'] },
       ],
     },
     {
