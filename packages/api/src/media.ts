@@ -6,7 +6,8 @@ import { prisma } from '@Gezalink/database';
 import { ensureListingActor } from './listings';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
-import { putDualWrite, deleteR2Mirror } from './storage/mirror';
+import { deleteR2Mirror } from './storage/mirror';
+import { isR2Enabled, putR2Object } from './storage/r2';
 
 // Service role client for bypassing RLS to generate signed upload URLs
 const getAdminSupabase = () => {
@@ -61,9 +62,13 @@ export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Ar
 
     const path = `listings/${listingId}/${crypto.randomBytes(16).toString('hex')}.webp`;
 
-    // Dual-write: upload to Supabase (source of truth) + R2 mirror. R2 side is
-    // best-effort and no-ops if not configured — see storage/mirror.ts.
-    await putDualWrite(path, Buffer.from(webpBytes), 'image/webp');
+    // R2-only write: the processed WEBP goes straight to Cloudflare R2, never to
+    // Supabase Storage. R2 is now the sole store for listing photos, so an
+    // unconfigured R2 is a hard error (a silent no-op would lose the photo).
+    if (!isR2Enabled()) {
+      throw new Error('R2 storage is not configured');
+    }
+    await putR2Object(path, Buffer.from(webpBytes), 'image/webp');
 
     // First image on a listing becomes the primary/cover photo.
     const existingMediaCount = await prisma.listingMedia.count({ where: { listing_id: listingId } });

@@ -6,7 +6,19 @@
 // client a `media_id` + `object_key`. This function only does the two things
 // that need the AWS SDK (unavailable in plpgsql):
 //
-//   action: "presign"  — sign a PUT URL for the row's object_key.
+//   action: "presign"        — sign a PUT URL for the row's object_key.
+//   action: "presign_photo"  — sign a PUT URL for a listing *photo* (no
+//                         pre-created row; authorized by listing ownership, or
+//                         broker role when the listing doesn't exist yet). The
+//                         object key is minted server-side. This is the photo
+//                         twin of the video presign — photos go direct to R2,
+//                         never through Supabase Storage.
+//   action: "presign_poster" — sign a PUT URL for the row's *poster* key (a
+//                         sibling JPEG under `listings/`, derived server-side
+//                         from the video key so the client can't target an
+//                         arbitrary object). Lets the on-device thumbnail land
+//                         directly in R2 — the same durable path as the video —
+//                         instead of via a best-effort mirror with no backstop.
 //   action: "confirm"  — after the client's PUT to R2 succeeds, HeadObject
 //                         the key to verify it actually exists and is within
 //                         the 50MB cap (a presigned single PUT, unlike a
@@ -36,6 +48,19 @@ const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+}
+
+/** Photo object extension from a client-supplied content type; defaults to webp. */
+function photoExt(contentType?: string): 'webp' | 'png' | 'jpg' {
+  if (!contentType) return 'webp';
+  if (contentType.includes('png')) return 'png';
+  if (contentType.includes('webp')) return 'webp';
+  if (contentType.includes('jpeg') || contentType.includes('jpg')) return 'jpg';
+  return 'webp';
+}
+
+function contentTypeForExt(ext: 'webp' | 'png' | 'jpg'): string {
+  return ext === 'png' ? 'image/png' : ext === 'jpg' ? 'image/jpeg' : 'image/webp';
 }
 
 function r2Client(): { client: S3Client; bucket: string } {
@@ -90,15 +115,67 @@ serve(async (req) => {
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 
-  let body: { action?: string; media_id?: string };
+  let body: { action?: string; media_id?: string; listing_id?: string; content_type?: string };
   try {
     body = await req.json();
   } catch {
     return jsonResponse({ error: 'invalid_json' }, 400);
   }
 
-  const { action, media_id } = body;
-  if (!media_id || (action !== 'presign' && action !== 'confirm')) {
+  const { action, media_id, listing_id, content_type } = body;
+
+  // ── Photo presign (Option B) ──────────────────────────────────────────────
+  // Photos have no pre-created listing_media row (they're attached afterward via
+  // the owner_add_listing_media RPC / broker upsert, which re-check ownership).
+  // So authorization here is: if a listing_id is given, the caller must own it
+  // (direct owner or its local broker — both equal auth.uid()); if none is given
+  // (broker uploads photos before the listing exists), the caller must be a
+  // broker, so arbitrary users can't write into the `listings/` prefix. The key
+  // is minted server-side (random uuid) — the client never chooses the object.
+  if (action === 'presign_photo') {
+    try {
+      const { client, bucket } = r2Client();
+      const ext = photoExt(content_type);
+
+      if (listing_id) {
+        const { data: listing, error } = await admin
+          .from('listings')
+          .select('owner_id, local_broker_id')
+          .eq('id', listing_id)
+          .is('deleted_at', null)
+          .maybeSingle();
+        if (error || !listing) return jsonResponse({ error: 'not_found' }, 404);
+        if (listing.owner_id !== callerId && listing.local_broker_id !== callerId) {
+          return jsonResponse({ error: 'forbidden' }, 403);
+        }
+      } else {
+        const { data: profile } = await admin
+          .from('profiles')
+          .select('role')
+          .eq('id', callerId)
+          .maybeSingle();
+        if (!profile || profile.role !== 'local_broker') {
+          return jsonResponse({ error: 'forbidden' }, 403);
+        }
+      }
+
+      const key = listing_id
+        ? `listings/${listing_id}/${crypto.randomUUID()}.${ext}`
+        : `listings/${crypto.randomUUID()}.${ext}`;
+      const cmd = new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        ContentType: contentTypeForExt(ext),
+      });
+      const uploadUrl = await getSignedUrl(client, cmd, { expiresIn: 300 });
+      return jsonResponse({ upload_url: uploadUrl, object_key: key });
+    } catch (err) {
+      console.error('[presign-video-upload] presign_photo', err);
+      return jsonResponse({ error: 'internal_error' }, 500);
+    }
+  }
+
+  if (!media_id || (action !== 'presign' && action !== 'presign_poster' && action !== 'confirm')) {
     return jsonResponse({ error: 'invalid_input' }, 400);
   }
 
@@ -130,6 +207,23 @@ serve(async (req) => {
       });
       const uploadUrl = await getSignedUrl(client, cmd, { expiresIn: 300 });
       return jsonResponse({ upload_url: uploadUrl, content_type: contentType });
+    }
+
+    if (action === 'presign_poster') {
+      // The poster is written after the video is confirmed (status 'ready'), so
+      // unlike 'presign' this isn't gated on 'pending'. Derive the poster key
+      // from the video key — `videos/{id}/{base}.mp4` → `listings/{id}/{base}.jpg`
+      // — server-side, so a caller can never presign an arbitrary object.
+      const posterKey = media.storage_url
+        .replace(/^videos\//, 'listings/')
+        .replace(/\.(mp4|webm)$/i, '.jpg');
+      const cmd = new PutObjectCommand({
+        Bucket: bucket,
+        Key: posterKey,
+        ContentType: 'image/jpeg',
+      });
+      const uploadUrl = await getSignedUrl(client, cmd, { expiresIn: 300 });
+      return jsonResponse({ upload_url: uploadUrl, poster_key: posterKey });
     }
 
     // action === 'confirm'

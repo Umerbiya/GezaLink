@@ -1,16 +1,17 @@
 import { decode } from 'base64-arraybuffer';
+import { File, UploadType } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
 import { supabase } from '@/lib/supabase';
 
 /**
- * Listing photos: pick from the library or camera, then upload to the public
- * Supabase Storage `media` bucket under `listings/{listingId}/...` and attach the
- * public URL via the `owner_add_listing_media` RPC (ownership-checked server-side).
+ * Listing photos: pick from the library or camera, compress to WEBP, then upload
+ * the bytes DIRECTLY to Cloudflare R2 via a presigned PUT (the same path videos
+ * use — no Supabase Storage involvement) and attach the bare object key via the
+ * `owner_add_listing_media` RPC (ownership-checked server-side).
  *
- * Uploads use base64 → ArrayBuffer (the reliable RN path; Blob upload is flaky on
- * Hermes), so photos are picked with `base64: true`.
+ * Avatars still go to Supabase Storage (out of scope for the R2 photo migration).
  */
 
 const BUCKET = 'media';
@@ -101,21 +102,33 @@ export async function uploadListingPhoto(
   isPrimary: boolean,
   sortOrder: number,
 ): Promise<string> {
-  const ext = extensionFor(photo.mimeType);
-  const path = `listings/${listingId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-
-  const { error: uploadError } = await supabase.storage
-    .from(BUCKET)
-    .upload(path, decode(photo.base64), { contentType: photo.mimeType, upsert: false });
-  if (uploadError) {
-    // Surface the stage so silent "photo failed" reports are diagnosable. A missing
-    // bucket or storage.objects INSERT policy shows up here as an RLS/not-found error.
-    throw new Error(`Storage upload failed: ${uploadError.message}`);
+  // 1. Authorize (owns the listing) + presign a direct-to-R2 PUT. The server
+  //    mints the object key; the client never chooses it.
+  const { data, error } = await supabase.functions.invoke('presign-video-upload', {
+    body: { action: 'presign_photo', listing_id: listingId, content_type: photo.mimeType },
+  });
+  const uploadUrl = (data as { upload_url?: string } | null)?.upload_url;
+  const objectKey = (data as { object_key?: string } | null)?.object_key;
+  if (error || !uploadUrl || !objectKey) {
+    throw new Error('Could not start the photo upload. Please try again.');
   }
 
+  // 2. PUT the compressed WEBP straight to R2 (expo-file-system upload task —
+  //    the reliable RN binary path, same as the video upload).
+  const task = new File(photo.uri).createUploadTask(uploadUrl, {
+    httpMethod: 'PUT',
+    uploadType: UploadType.BINARY_CONTENT,
+    headers: { 'Content-Type': photo.mimeType },
+  });
+  const result = await task.uploadAsync();
+  if (!result || result.status < 200 || result.status >= 300) {
+    throw new Error(`Storage upload failed: ${result?.status}`);
+  }
+
+  // 3. Attach the bare key via the existing ownership-checked RPC (unchanged).
   const { error: attachError } = await supabase.rpc('owner_add_listing_media', {
     p_listing_id: listingId,
-    p_storage_url: path,
+    p_storage_url: objectKey,
     p_is_primary: isPrimary,
     p_sort_order: sortOrder,
   });
@@ -123,7 +136,7 @@ export async function uploadListingPhoto(
     throw new Error(`Attach photo failed: ${attachError.message}`);
   }
 
-  return path;
+  return objectKey;
 }
 
 /** The signed-in user's stored avatar object key (bare, not yet resolved to a URL), or `null`. */
