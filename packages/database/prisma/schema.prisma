@@ -391,6 +391,11 @@ enum OfferStatus {
   declined
   withdrawn // tenant pulled the offer before a response
   auto_declined // a competing offer on a single-unit listing was accepted
+  // Post-acceptance collapse before lease (tenant withdrew after showing, owner
+  // reneged, or no-show) — deliberately distinct from `declined`: no terms were
+  // rejected. Reopens a `reserved` single-unit listing back to `active`. Set by
+  // report_fall_through (marketplace-app/db/2026-08-08-offer-fall-through.sql).
+  fell_through
 
   @@schema("public")
 }
@@ -403,6 +408,7 @@ enum OfferEventType {
   decline
   withdraw
   auto_decline
+  fell_through // accepted arrangement collapsed before lease (see OfferStatus.fell_through)
 
   @@schema("public")
 }

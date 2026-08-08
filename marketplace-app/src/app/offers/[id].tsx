@@ -2,12 +2,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, CalendarDays, Check, PawPrint, Phone, Users, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AdvisorCard } from '@/components/advisor-card';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { InputField } from '@/components/ui/input-field';
+import { StickyFormFooter } from '@/components/ui/sticky-form-footer';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime, formatShortDate } from '@/lib/date';
@@ -17,6 +18,7 @@ import {
   fetchOfferContact,
   fetchOfferThread,
   friendlyOfferError,
+  reportFallThrough,
   respondToOffer,
   withdrawOffer,
 } from '@/services/supabase/offers-repo';
@@ -46,6 +48,8 @@ function statusLabel(status: OfferStatus, isMyTurn: boolean): string {
       return 'Withdrawn';
     case 'auto_declined':
       return 'Closed';
+    case 'fell_through':
+      return 'Fell through';
   }
 }
 
@@ -73,6 +77,8 @@ function eventLine(ev: OfferEvent, viewerRole: OfferThread['viewerRole'], tenant
       return `${who} withdrew the offer`;
     case 'auto_decline':
       return 'Offer closed — another offer was accepted';
+    case 'fell_through':
+      return `${who} reported the arrangement fell through`;
   }
 }
 
@@ -90,7 +96,6 @@ export default function OfferThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
 
   const [thread, setThread] = useState<OfferThread | null>(null);
   const [loading, setLoading] = useState(true);
@@ -286,6 +291,39 @@ export default function OfferThreadScreen() {
             ) : (
               <ActivityIndicator color={colors.brand.primary} />
             )}
+
+            {/* Fall-through — either party can report that an accepted arrangement
+                collapsed before the lease. Distinct from a decline; reopens the listing. */}
+            <Pressable
+              accessibilityRole="button"
+              className="border-t border-brand-primary/20 pt-3"
+              onPress={() =>
+                confirm(
+                  'Report fall-through',
+                  thread.isHighValue
+                    ? "Let us know the arrangement fell through — your GezaLink advisor will follow up and re-list the property. This isn't a rejection of anyone's terms."
+                    : "Let us know the arrangement fell through. The listing reopens for new offers. This isn't a rejection of anyone's terms.",
+                  () => void runAction(() => reportFallThrough(thread.id)),
+                )
+              }
+            >
+              <Caption className="text-center font-semibold text-ink-secondary underline">
+                The arrangement fell through
+              </Caption>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* Fall-through notice (terminal) */}
+        {thread.status === 'fell_through' ? (
+          <View className="gap-2 rounded-card border border-card-border bg-card-bg p-4">
+            <Body className="font-semibold">This arrangement fell through</Body>
+            <Caption className="text-ink-secondary">
+              The accepted offer didn’t proceed to a lease. This is not a rejection of anyone’s terms.
+              {thread.isHighValue
+                ? ' Your GezaLink advisor will follow up on next steps.'
+                : ' The listing is open again for new offers.'}
+            </Caption>
           </View>
         ) : null}
 
@@ -306,10 +344,7 @@ export default function OfferThreadScreen() {
 
       {/* Action bar */}
       {isMyTurn || canWithdraw ? (
-        <View
-          style={{ paddingBottom: Math.max(insets.bottom, 32) }}
-          className="border-t border-card-border bg-card-bg px-4 pt-3"
-        >
+        <StickyFormFooter minBottomPadding={32} className="border-t border-card-border bg-card-bg px-4 pt-3">
           {countering ? (
             <View className="gap-3">
               <InputField
@@ -380,7 +415,7 @@ export default function OfferThreadScreen() {
               }
             />
           ) : null}
-        </View>
+        </StickyFormFooter>
       ) : null}
     </SafeAreaView>
   );

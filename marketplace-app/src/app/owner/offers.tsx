@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { useBrokerOwnerGuard } from '@/hooks/use-broker-owner-guard';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime, formatShortDate } from '@/lib/date';
 import { groupThousands } from '@/lib/format';
@@ -28,6 +29,8 @@ function statusMeta(status: OfferStatus, needsYou: boolean): { label: string; cl
       return { label: 'Withdrawn', className: 'bg-card-border text-ink-secondary' };
     case 'auto_declined':
       return { label: 'Closed', className: 'bg-card-border text-ink-secondary' };
+    case 'fell_through':
+      return { label: 'Fell through', className: 'bg-card-border text-ink-secondary' };
   }
 }
 
@@ -68,6 +71,7 @@ function OwnerOfferRow({ offer, onPress }: { offer: OwnerOffer; onPress: () => v
 }
 
 export default function OwnerOffersScreen() {
+  const redirectingBroker = useBrokerOwnerGuard();
   const router = useRouter();
   const colors = useThemeColors();
   const [offers, setOffers] = useState<OwnerOffer[]>([]);
@@ -91,6 +95,9 @@ export default function OwnerOffersScreen() {
       void load('initial');
     }, [load]),
   );
+
+  // Broker sessions are redirected away by the guard above; render nothing meanwhile.
+  if (redirectingBroker) return null;
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">

@@ -33,7 +33,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   forbidden: 'You are not part of this negotiation.',
   offer_closed: 'This negotiation is already closed.',
   not_your_turn: "It's the other party's turn to respond.",
-  not_accepted: 'Contact details unlock once the offer is accepted.',
+  not_accepted: 'This can only be done on an accepted offer.',
 };
 
 export function friendlyOfferError(err: unknown): string {
@@ -90,6 +90,17 @@ export async function respondToOffer(
 /** Tenant withdraws a still-pending offer. */
 export async function withdrawOffer(offerId: string): Promise<void> {
   const { error } = await supabase.rpc('withdraw_offer', { p_offer_id: offerId });
+  if (error) throw error;
+  void notifyOffer(offerId);
+}
+
+/**
+ * Report that an *accepted* arrangement fell through before the lease (tenant
+ * changed their mind, owner reneged, or a no-show). Distinct from a decline — the
+ * listing reopens for new offers. Either party may report it.
+ */
+export async function reportFallThrough(offerId: string): Promise<void> {
+  const { error } = await supabase.rpc('report_fall_through', { p_offer_id: offerId });
   if (error) throw error;
   void notifyOffer(offerId);
 }

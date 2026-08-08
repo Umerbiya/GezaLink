@@ -158,6 +158,10 @@ serve(async (req: Request) => {
       title = "Offer withdrawn";
       body = `${tenantName} withdrew their offer on "${listingTitle}"`;
       break;
+    case "fell_through":
+      title = "Arrangement fell through";
+      body = `${actorLabel} reported the accepted offer on "${listingTitle}" fell through — not a rejection of your terms.`;
+      break;
     default:
       body = `There's an update on your offer for "${listingTitle}"`;
   }

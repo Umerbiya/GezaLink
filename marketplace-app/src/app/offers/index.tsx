@@ -29,6 +29,8 @@ function statusMeta(status: OfferStatus, needsYou: boolean): { label: string; cl
       return { label: 'Withdrawn', className: 'bg-card-border text-ink-secondary' };
     case 'auto_declined':
       return { label: 'Closed', className: 'bg-card-border text-ink-secondary' };
+    case 'fell_through':
+      return { label: 'Fell through', className: 'bg-card-border text-ink-secondary' };
   }
 }
 

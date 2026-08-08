@@ -7,7 +7,10 @@ export type OfferStatus =
   | 'accepted'
   | 'declined'
   | 'withdrawn'
-  | 'auto_declined';
+  | 'auto_declined'
+  // Accepted arrangement collapsed before lease (tenant withdrew after showing,
+  // owner reneged, or no-show) — distinct from `declined`, reopens the listing.
+  | 'fell_through';
 
 export type OfferActorRole = 'tenant' | 'owner';
 
@@ -17,7 +20,8 @@ export type OfferEventType =
   | 'accept'
   | 'decline'
   | 'withdraw'
-  | 'auto_decline';
+  | 'auto_decline'
+  | 'fell_through';
 
 export type OccupantType = 'family' | 'individual' | 'company' | 'students' | 'other';
 
@@ -111,5 +115,11 @@ export type OfferContact =
 
 /** A terminal offer no longer accepts actions. */
 export function isOfferClosed(status: OfferStatus): boolean {
-  return status === 'accepted' || status === 'declined' || status === 'withdrawn' || status === 'auto_declined';
+  return (
+    status === 'accepted' ||
+    status === 'declined' ||
+    status === 'withdrawn' ||
+    status === 'auto_declined' ||
+    status === 'fell_through'
+  );
 }

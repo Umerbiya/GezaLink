@@ -15,6 +15,7 @@ const STATUS_META: Record<string, { label: string; tone: string }> = {
   declined: { label: 'Declined', tone: 'bg-rose-500/15 text-rose-600 dark:text-rose-400' },
   withdrawn: { label: 'Withdrawn', tone: 'bg-muted text-muted-foreground' },
   auto_declined: { label: 'Auto-declined', tone: 'bg-muted text-muted-foreground' },
+  fell_through: { label: 'Fell through', tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' },
 };
 
 const OCCUPANT_LABELS: Record<string, string> = {
@@ -32,6 +33,7 @@ const EVENT_VERB: Record<string, string> = {
   decline: 'declined',
   withdraw: 'withdrew',
   auto_decline: 'auto-declined',
+  fell_through: 'reported fell through',
 };
 
 function eventText(ev: ListingOfferView['events'][number], tenantName: string): string {
@@ -39,6 +41,7 @@ function eventText(ev: ListingOfferView['events'][number], tenantName: string): 
   const verb = EVENT_VERB[ev.type] ?? ev.type;
   const amount = ev.amount != null ? ` ${formatETB(ev.amount)}` : '';
   if (ev.type === 'auto_decline') return 'Closed — another offer was accepted';
+  if (ev.type === 'fell_through') return `${who} reported the accepted offer fell through`;
   return `${who} ${verb}${amount}`;
 }
 

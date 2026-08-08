@@ -90,25 +90,31 @@ Scope: `packages/api/src/offers.ts` only. Independent API-layer fix, no schema c
 
 ---
 
-## P1 — Fall-through state (missing, required)
+## P1 — Fall-through state (missing, required)  ·  *landed*
 
-- [ ] **Add `fell_through` terminal status + event type.**
-  Extend `OfferStatus` and `OfferEventType` (`schema.prisma:383-404` + new dated SQL).
-  Append-only — no mutation of the existing accepted row beyond the status transition;
-  log a distinct `offer_events` entry.
-- [ ] **Add RPC to report fall-through from `accepted`.**
-  Covers tenant-withdraws-after-showing, owner-reneges, no-show (one lumped outcome).
-  Must: NOT record as `declined`; reopen the listing clean (do **not** revive/notify
-  previously `auto_declined` tenants); make the listing available for new offers again.
-- [ ] **Notify owner/broker with context** that distinguishes "not a terms rejection"
-  from a normal decline.
-- [ ] **High-value fall-through routes through the call center** (consistent with
-  anti-leakage), not a direct tenant/owner channel.
-- [ ] **Confirm no commission reversal needed** — since commission fires at
-  `close_broker_deal`, not accept, a fall-through before lease requires no reversal.
-  Keep it that way.
-- [ ] **Surface fall-through in all UIs:** marketplace-app (`offers/[id].tsx`),
-  partner-app (once offer surface exists), portal admin queue.
+Shipped in `marketplace-app/db/2026-08-08-offer-fall-through.sql` +
+Prisma migration `20260808130000_offer_fell_through`.
+
+- [x] **Add `fell_through` terminal status + event type.**
+  Extended `OfferStatus` and `OfferEventType` (`schema.prisma` + dated SQL).
+  Append-only — the accepted row only takes the status transition; a distinct
+  `fell_through` `offer_events` entry is logged.
+- [x] **Add RPC to report fall-through from `accepted`.** `report_fall_through(offer_id)`
+  covers tenant-withdraws-after-showing, owner-reneges, no-show (one lumped outcome).
+  NOT recorded as `declined`; reopens the listing clean (`reserved` → `active` for
+  single-unit) **without** reviving/notifying previously `auto_declined` tenants; the
+  listing takes new offers again. `FOR UPDATE` lock + status guard mirror `respond_offer`.
+- [x] **Notify owner/broker with context** distinguishing "not a terms rejection"
+  from a normal decline (`offer_fell_through` template copy).
+- [x] **High-value fall-through routes through the call center** — the assigned advisor
+  gets the actionable `offer_fell_through_advisor` ping; the counterparty is told the
+  advisor will follow up rather than being pointed at the other party directly.
+- [x] **Confirmed no commission reversal needed** — commission fires at
+  `close_broker_deal` (lease signing), never on accept, so a pre-lease fall-through
+  requires none. RPC touches no ledger.
+- [x] **Surfaced in UIs:** marketplace-app (`offers/[id].tsx` report affordance + terminal
+  banner, `owner/offers.tsx` status), portal admin (`ListingOffers.tsx` status + event).
+  partner-app has no offer surface yet — deferred with the rest of that build-out.
 
 ## P2 — Abuse / lifecycle guards
 
