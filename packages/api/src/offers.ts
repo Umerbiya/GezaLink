@@ -1,8 +1,12 @@
 'use server';
 import { z } from 'zod';
-import { prisma } from '@Gezalink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { appError, err } from './errors';
 import { getMyProfile } from './profile';
+
+// Sentinel that matches no row, so an admin with no resolvable assignment sees
+// nothing rather than everything (same pattern as listing-reports.ts).
+const NO_MATCH_UUID = '00000000-0000-0000-0000-000000000000';
 
 // Read-only admin view of tenant offers ("Send Offer") on a listing. Writes all
 // happen from the mobile app via SECURITY DEFINER RPCs; the portal only surfaces
@@ -47,9 +51,31 @@ export async function getListingOffers(listingId: string) {
     return { data: [] as ListingOfferView[], error: null };
   }
 
+  // Geo-/assignment-scope the listing the same way the admin layer does
+  // elsewhere: without this any allowed role could read every offer (and every
+  // tenant name) on any listing by passing an arbitrary id. super_admin sees
+  // all; city/subcity admins are bound to their assignment; a broker only sees
+  // offers on the listings they manage.
+  const where: Prisma.OfferWhereInput = { listing_id: listingId };
+  if (actor.role === 'city_admin') {
+    const cityAdmin = await prisma.cityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_city_id: true },
+    });
+    where.listing = { sub_city: { city_id: cityAdmin?.assigned_city_id ?? NO_MATCH_UUID } };
+  } else if (actor.role === 'subcity_admin') {
+    const subcityAdmin = await prisma.subCityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_sub_city_id: true },
+    });
+    where.listing = { sub_city_id: subcityAdmin?.assigned_sub_city_id ?? NO_MATCH_UUID };
+  } else if (actor.role === 'local_broker') {
+    where.listing = { local_broker_id: actor.id };
+  }
+
   try {
     const offers = await prisma.offer.findMany({
-      where: { listing_id: listingId },
+      where,
       orderBy: { updated_at: 'desc' },
       include: {
         tenant: { select: { full_name: true } },

@@ -83,7 +83,7 @@ low-risk, ships clean on its own.
 
 Scope: `packages/api/src/offers.ts` only. Independent API-layer fix, no schema change.
 
-- [ ] **Geo-scope `getListingOffers`.** Any allowed role (incl. `local_broker`) can pass
+- [x] **Geo-scope `getListingOffers`.** Any allowed role (incl. `local_broker`) can pass
   any `listingId` and read every offer + tenant name on it, with no city/assignment check
   (`offers.ts:51-58`). Add the same scoping used elsewhere in the admin layer. Security bug,
   not a design decision.
