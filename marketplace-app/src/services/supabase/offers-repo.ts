@@ -34,6 +34,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   offer_closed: 'This negotiation is already closed.',
   not_your_turn: "It's the other party's turn to respond.",
   not_accepted: 'This can only be done on an accepted offer.',
+  counter_limit_reached: 'This negotiation has reached its counter-offer limit. Accept or decline to continue.',
 };
 
 export function friendlyOfferError(err: unknown): string {

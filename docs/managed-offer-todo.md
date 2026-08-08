@@ -116,14 +116,20 @@ Prisma migration `20260808130000_offer_fell_through`.
   banner, `owner/offers.tsx` status), portal admin (`ListingOffers.tsx` status + event).
   partner-app has no offer surface yet — deferred with the rest of that build-out.
 
-## P2 — Abuse / lifecycle guards
+## P2 — Abuse / lifecycle guards  ·  *landed*
 
-- [ ] **Rate-limit / cap counter rounds** in `respond_offer` counter path (per-offer
-  round cap or cooldown) to kill the harassment/spam vector (`2026-08-01-offers.sql:210-219`).
-- [ ] **Offer expiry / owner-non-response TTL.**
-  New cron under `apps/portal/src/app/api/cron/` (register in `wrangler.jsonc` triggers +
-  `cron-entry.ts` `CRON_ROUTES`) to expire/remind stale `awaiting_*` offers — especially
-  owner-direct offers the advisor SLA queue never covers.
+- [x] **Rate-limit / cap counter rounds** in `respond_offer` counter path — hard per-thread
+  cap of 10 `counter` rounds (`2026-08-08-offer-counter-cap.sql`, supersedes `respond_offer`).
+  Accept/decline/withdraw stay open so a capped thread must resolve; `counter_limit_reached`
+  surfaced in `offers-repo.ts`. Function body only, no Prisma migration.
+- [x] **Offer expiry / owner-non-response TTL.**
+  New daily cron `apps/portal/src/app/api/cron/offer-expiry` (registered in `wrangler.jsonc`
+  triggers + `cron-entry.ts` `CRON_ROUTES` + `vercel.json`, `0 4 * * *`); logic in
+  `packages/api/src/cron/offer-expiry.ts`. Reminds the awaiting party at ≥3 days idle
+  (one-shot via `offers.reminder_sent_at`, re-armed on activity), expires at ≥7 days to the
+  new terminal `OfferStatus.expired` (`2026-08-08-offer-expiry.sql` + Prisma migration
+  `20260808150000_offer_expiry`). Covers the owner-direct offers the advisor SLA queue never
+  touches. Surfaced in marketplace-app offer UIs (`expired` label + terminal notice).
 
 ## P3 — Needs decision (not a bug)
 

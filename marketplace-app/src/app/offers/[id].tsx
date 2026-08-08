@@ -50,6 +50,8 @@ function statusLabel(status: OfferStatus, isMyTurn: boolean): string {
       return 'Closed';
     case 'fell_through':
       return 'Fell through';
+    case 'expired':
+      return 'Expired';
   }
 }
 
@@ -323,6 +325,17 @@ export default function OfferThreadScreen() {
               {thread.isHighValue
                 ? ' Your GezaLink advisor will follow up on next steps.'
                 : ' The listing is open again for new offers.'}
+            </Caption>
+          </View>
+        ) : null}
+
+        {/* Expiry notice (terminal) */}
+        {thread.status === 'expired' ? (
+          <View className="gap-2 rounded-card border border-card-border bg-card-bg p-4">
+            <Body className="font-semibold">This offer expired</Body>
+            <Caption className="text-ink-secondary">
+              It closed automatically after going without a response. No terms were rejected — you can
+              start a new offer on the listing if it’s still available.
             </Caption>
           </View>
         ) : null}

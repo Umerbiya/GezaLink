@@ -22,6 +22,7 @@ const CRON_ROUTES: Record<string, string[]> = {
   '30 * * * *': ['/api/cron/notify-saved-searches'],
   '0 2 * * *': ['/api/cron/listing-lifecycle'],
   '0 3 * * *': ['/api/cron/lease-renewal'],
+  '0 4 * * *': ['/api/cron/offer-expiry'],
   '0 5 * * *': ['/api/cron/media-reconcile'],
 };
 

@@ -10,7 +10,10 @@ export type OfferStatus =
   | 'auto_declined'
   // Accepted arrangement collapsed before lease (tenant withdrew after showing,
   // owner reneged, or no-show) — distinct from `declined`, reopens the listing.
-  | 'fell_through';
+  | 'fell_through'
+  // An `awaiting_*` offer aged out with no response (offer-expiry TTL cron) —
+  // distinct from `declined`/`withdrawn`: the clock ran out, no terms were rejected.
+  | 'expired';
 
 export type OfferActorRole = 'tenant' | 'owner';
 
@@ -120,6 +123,7 @@ export function isOfferClosed(status: OfferStatus): boolean {
     status === 'declined' ||
     status === 'withdrawn' ||
     status === 'auto_declined' ||
-    status === 'fell_through'
+    status === 'fell_through' ||
+    status === 'expired'
   );
 }

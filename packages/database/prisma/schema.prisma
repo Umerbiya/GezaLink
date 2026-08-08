@@ -396,6 +396,11 @@ enum OfferStatus {
   // rejected. Reopens a `reserved` single-unit listing back to `active`. Set by
   // report_fall_through (marketplace-app/db/2026-08-08-offer-fall-through.sql).
   fell_through
+  // Terminal: an `awaiting_*` offer aged out with no response. Distinct from
+  // `declined`/`withdrawn` — no terms were rejected, the TTL simply elapsed. Set
+  // by the offer-expiry cron (packages/api/src/cron/offer-expiry.ts). Expiring
+  // offers never reserved the listing, so nothing is reopened.
+  expired
 
   @@schema("public")
 }
@@ -1319,6 +1324,11 @@ model Offer {
   // departing agent never orphans the offer.
   assigned_advisor_id String?  @db.Uuid
   assigned_advisor    Profile? @relation("AdvisorOffers", fields: [assigned_advisor_id], references: [id], onDelete: SetNull, map: "fk_offer_advisor")
+
+  // One-shot marker for the pre-expiry reminder (offer-expiry cron). Re-armed
+  // implicitly when reminder_sent_at < updated_at, i.e. after any fresh activity.
+  // The cron writes it via raw SQL so it never bumps updated_at (the idle clock).
+  reminder_sent_at DateTime? @db.Timestamptz(6)
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)

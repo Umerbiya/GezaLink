@@ -31,6 +31,8 @@ function statusMeta(status: OfferStatus, needsYou: boolean): { label: string; cl
       return { label: 'Closed', className: 'bg-card-border text-ink-secondary' };
     case 'fell_through':
       return { label: 'Fell through', className: 'bg-card-border text-ink-secondary' };
+    case 'expired':
+      return { label: 'Expired', className: 'bg-card-border text-ink-secondary' };
   }
 }
 

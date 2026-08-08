@@ -11,6 +11,7 @@
     { "path": "/api/cron/notify-saved-searches", "schedule": "30 * * * *" },
     { "path": "/api/cron/listing-lifecycle", "schedule": "0 2 * * *" },
     { "path": "/api/cron/lease-renewal", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/offer-expiry", "schedule": "0 4 * * *" },
     { "path": "/api/cron/media-reconcile", "schedule": "0 5 * * *" }
   ]
 }

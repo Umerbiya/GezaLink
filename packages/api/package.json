@@ -45,7 +45,8 @@
     "./cron/media-reconcile": "./src/cron/media-reconcile.ts",
     "./cron/mirror-to-r2": "./src/cron/mirror-to-r2.ts",
     "./cron/contact-attempt-expiry": "./src/cron/contact-attempt-expiry.ts",
-    "./cron/showing-reminder": "./src/cron/showing-reminder.ts"
+    "./cron/showing-reminder": "./src/cron/showing-reminder.ts",
+    "./cron/offer-expiry": "./src/cron/offer-expiry.ts"
   },
   "scripts": {
     "test": "vitest run",
