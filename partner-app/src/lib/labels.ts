@@ -29,6 +29,7 @@ export const LISTING_STATUS_LABEL: Record<string, string> = {
   sold: 'Sold',
   expired: 'Expired',
   closed: 'Suspended by Admin',
+  reserved: 'Reserved (Offer Accepted)',
   unavailable: 'Unavailable',
   sold_outside_platform: 'Sold Outside Platform',
   rented_outside_platform: 'Rented Outside Platform',
@@ -40,6 +41,7 @@ export function listingStatusTone(status: ListingStatus | string): 'success' | '
     case 'active':
       return 'success';
     case 'pending_verification':
+    case 'reserved':
       return 'warning';
     case 'rejected':
     case 'closed':

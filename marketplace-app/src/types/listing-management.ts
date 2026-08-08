@@ -37,6 +37,9 @@ export type ListingStatus =
   | 'draft'
   | 'pending_verification'
   | 'active'
+  // Single-unit listing with an accepted offer, locked from new offers pending
+  // lease. Reopened to `active` only by the fall-through flow (P1).
+  | 'reserved'
   | 'rented'
   | 'sold'
   | 'expired'

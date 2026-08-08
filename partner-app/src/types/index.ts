@@ -60,6 +60,7 @@ export type ListingStatus =
   | 'sold'
   | 'expired'
   | 'closed'
+  | 'reserved' // single-unit listing with an accepted offer, locked pending lease
   | 'unavailable'
   | 'sold_outside_platform'
   | 'rented_outside_platform'

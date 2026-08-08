@@ -55,7 +55,10 @@ export default function ListingDetail() {
     );
   }
 
-  const editable = !['closed', 'rented', 'sold', 'unavailable'].includes(listing.status);
+  // `reserved` (accepted offer, pending lease) is locked from edits and from the
+  // manual status toggles below — the only way back to `active` is the P1
+  // fall-through flow, not a broker button.
+  const editable = !['closed', 'rented', 'sold', 'unavailable', 'reserved'].includes(listing.status);
   const canChangeStatus = listing.status === 'active' || listing.status === 'temporarily_closed';
   const reactivatable = ['rented_outside_platform', 'sold_outside_platform', 'temporarily_closed'].includes(listing.status);
 

@@ -51,6 +51,10 @@ enum ListingStatus {
   sold
   expired
   closed
+  // A single-unit listing with an accepted offer, locked from new offers pending
+  // lease. Set atomically by respond_offer's accept branch; the fall-through flow
+  // (P1) is the only path back to `active`. Excluded from search (active-only).
+  reserved
   // Set by the call center during availability verification (Stage 5, Scenario A).
   unavailable
   sold_outside_platform
@@ -1294,6 +1298,13 @@ model Offer {
   current_amount  Decimal        @db.Decimal(15, 2)
   status          OfferStatus    @default(awaiting_owner)
   last_actor_role OfferActorRole @default(tenant)
+
+  // Denormalized copy of listings.is_single_unit, snapshotted at submit and
+  // refreshed on accept. Exists solely to back the partial unique index that
+  // enforces "≤1 accepted offer per single-unit listing" (a filtered index on
+  // offers cannot reach through to the listings table). The index itself is raw
+  // SQL in the accompanying migration — Prisma cannot express partial indexes.
+  is_single_unit Boolean @default(true)
 
   // Managed-marketplace advisor (a `call_center_agent`) auto-assigned at submit
   // time for high-value listings — the buyer's single named point of contact who

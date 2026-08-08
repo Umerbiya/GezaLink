@@ -43,6 +43,7 @@ const STATUS_STYLE: Record<ListingStatus, { labelKey: MessageKey; className: str
   draft: { labelKey: 'owner.status.draft', className: 'bg-card-border text-ink-secondary' },
   pending_verification: { labelKey: 'owner.status.pendingVerification', className: 'bg-gold-bg text-gold' },
   active: { labelKey: 'owner.status.active', className: 'bg-brand-primary text-white' },
+  reserved: { labelKey: 'owner.status.reserved', className: 'bg-gold-bg text-gold' },
   rented: { labelKey: 'owner.status.rented', className: 'bg-card-border text-ink-secondary' },
   sold: { labelKey: 'owner.status.sold', className: 'bg-card-border text-ink-secondary' },
   expired: { labelKey: 'owner.status.expired', className: 'bg-card-border text-ink-secondary' },
@@ -57,7 +58,7 @@ const ARCHIVED_STATUSES: ListingStatus[] = ['rented', 'sold', 'expired', 'closed
 
 const FILTERS: { key: FilterKey; labelKey: MessageKey; match: (s: ListingStatus) => boolean }[] = [
   { key: 'all', labelKey: 'owner.filter.all', match: () => true },
-  { key: 'active', labelKey: 'owner.filter.active', match: (s) => s === 'active' },
+  { key: 'active', labelKey: 'owner.filter.active', match: (s) => s === 'active' || s === 'reserved' },
   { key: 'pending', labelKey: 'owner.filter.pending', match: (s) => s === 'pending_verification' },
   { key: 'draft', labelKey: 'owner.filter.draft', match: (s) => s === 'draft' },
   { key: 'archived', labelKey: 'owner.filter.archived', match: (s) => ARCHIVED_STATUSES.includes(s) },

@@ -65,6 +65,7 @@ const STATUS_STYLE: Record<ListingStatus, { labelKey: MessageKey; className: str
   draft: { labelKey: 'owner.status.draft', className: 'bg-card-border text-ink-secondary' },
   pending_verification: { labelKey: 'owner.status.pendingVerification', className: 'bg-gold-bg text-gold' },
   active: { labelKey: 'owner.status.active', className: 'bg-brand-primary text-white' },
+  reserved: { labelKey: 'owner.status.reserved', className: 'bg-gold-bg text-gold' },
   rented: { labelKey: 'owner.status.rented', className: 'bg-card-border text-ink-secondary' },
   sold: { labelKey: 'owner.status.sold', className: 'bg-card-border text-ink-secondary' },
   expired: { labelKey: 'owner.status.expired', className: 'bg-card-border text-ink-secondary' },
