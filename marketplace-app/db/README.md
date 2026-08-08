@@ -1,6 +1,6 @@
 # `db/` — hand-applied SQL history
 
-These 28 files are the SQL statements that were run directly against the shared Supabase
+These files are the SQL statements that were run directly against the shared Supabase
 project as each mobile backend phase (`TO_BE_IMPLEMENTED.md`) landed. They are **not**
 Prisma migrations and are not applied automatically by any build/deploy step — they're a
 chronological record of what was run by hand, kept for audit/replay purposes.
@@ -48,5 +48,8 @@ files below aren't mistaken for the current source of truth (the Prisma migratio
 | `2026-07-31-mobile-listing-media-video.sql` | Surface `media_type` (and filter to `status = 'ready'`) on `mobile_listing_media` so tenants can see broker-uploaded video. |
 | `2026-08-01-offers.sql` | Tenant offers / negotiation ("Send Offer"): `offers` + `offer_events` tables, `listings.is_single_unit`, and the submit/respond/withdraw/list/thread/contact RPCs. |
 | `2026-08-02-offer-advisor.sql` | Managed-marketplace advisor on offers: `offers.assigned_advisor_id`, `resolve_offer_advisor()` (least-loaded `call_center_agent` for the listing's city), and submit/list/thread/contact RPCs updated to assign + surface the buyer's advisor on high-value listings. |
+| `2026-08-06-restrict-broker-owner-listing.sql` | Close the marketplace-app owner self-listing flow to brokers; brokers manage listings exclusively via partner-app. |
+| `2026-08-06-listing-deals.sql` | Real "Deals": `listings.deal_price`/`deal_expires_at`/`deal_started_at`, exposed on `mobile_listings`; `owner_create_listing`/`owner_update_listing`/`owner_get_listing` extended; `owner_clear_deal` one-tap end; `get_public_offer_counts` for live negotiation-activity signal. |
 | `2026-08-08-offer-accept-locking.sql` | P0-A offer concurrency: `ListingStatus.reserved`; `offers.is_single_unit` (denormalized); partial unique indexes (1 accepted per single-unit listing, 1 active negotiation per tenant×listing); `respond_offer` takes `FOR UPDATE` locks + guards the accept and flips single-unit listings to `reserved`; `submit_offer` maps the duplicate-index violation to `offer_exists`. Reopen from `reserved` is P1 (fall-through). |
+| `2026-08-08-offer-broker-responder.sql` | P0-B offer responder resolution: the non-tenant party in `respond_offer` (turn/auth check + notification recipient) and `owner_list_offers` (visibility filter) now resolves to `coalesce(listings.local_broker_id, listings.owner_id)` instead of `owner_id` only, so managing brokers are no longer locked out of offers on their own listings. Function bodies only — no schema change, no Prisma migration. |
 | `f3-security-audit.sql` | F3: reusable security audit query — safe to re-run periodically or in CI against staging. |
