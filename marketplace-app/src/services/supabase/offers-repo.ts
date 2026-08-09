@@ -76,7 +76,8 @@ export async function submitOffer(input: OfferInput): Promise<string> {
 export async function respondToOffer(
   offerId: string,
   action: 'accept' | 'decline' | 'counter',
-  counterAmount?: number,
+  /** ETB counter amount as a decimal string (no-float rule); PostgREST coerces it to numeric. */
+  counterAmount?: string,
 ): Promise<OfferStatus> {
   const { data, error } = await supabase.rpc('respond_offer', {
     p_offer_id: offerId,
@@ -108,6 +109,29 @@ export async function reportFallThrough(offerId: string): Promise<void> {
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 
+/**
+ * Offer lists are keyset-paginated (never offset): the cursor is the last row's
+ * (updatedAt, id) pair and the next page is everything ordered strictly before it.
+ * PAGE_SIZE mirrors the RPC default; a short page means we've reached the end.
+ */
+export const OFFERS_PAGE_SIZE = 20;
+
+export interface OffersCursor {
+  updatedAt: string;
+  id: string;
+}
+
+export interface OffersPage<T> {
+  items: T[];
+  nextCursor: OffersCursor | null;
+}
+
+function nextCursor<T extends { id: string; updatedAt: string }>(items: T[]): OffersCursor | null {
+  if (items.length < OFFERS_PAGE_SIZE) return null;
+  const last = items[items.length - 1];
+  return { updatedAt: last.updatedAt, id: last.id };
+}
+
 interface MyOfferRow {
   id: string;
   listing_id: string;
@@ -124,13 +148,17 @@ interface MyOfferRow {
   cover_url: string | null;
 }
 
-export async function fetchMyOffers(): Promise<MyOffer[]> {
-  const { data, error } = await supabase.rpc('get_my_offers');
+export async function fetchMyOffers(cursor?: OffersCursor | null): Promise<OffersPage<MyOffer>> {
+  const { data, error } = await supabase.rpc('get_my_offers', {
+    p_limit: OFFERS_PAGE_SIZE,
+    p_cursor_updated_at: cursor?.updatedAt ?? null,
+    p_cursor_id: cursor?.id ?? null,
+  });
   if (error) throw error;
-  return ((data as MyOfferRow[]) ?? []).map((r) => ({
+  const items = ((data as MyOfferRow[]) ?? []).map((r) => ({
     id: r.id,
     listingId: r.listing_id,
-    currentAmount: Number(r.current_amount),
+    currentAmount: r.current_amount,
     status: r.status,
     lastActorRole: r.last_actor_role,
     occupantCount: r.occupant_count,
@@ -138,10 +166,11 @@ export async function fetchMyOffers(): Promise<MyOffer[]> {
     moveInEndDate: r.move_in_end_date,
     updatedAt: r.updated_at,
     listingTitle: r.listing_title,
-    listingPrice: Number(r.listing_price),
+    listingPrice: r.listing_price,
     advisorName: r.advisor_name,
     coverUrl: r.cover_url ? resolveMediaUrl(r.cover_url) : undefined,
   }));
+  return { items, nextCursor: nextCursor(items) };
 }
 
 interface OwnerOfferRow {
@@ -159,13 +188,17 @@ interface OwnerOfferRow {
   listing_price: string;
 }
 
-export async function fetchOwnerOffers(): Promise<OwnerOffer[]> {
-  const { data, error } = await supabase.rpc('owner_list_offers');
+export async function fetchOwnerOffers(cursor?: OffersCursor | null): Promise<OffersPage<OwnerOffer>> {
+  const { data, error } = await supabase.rpc('owner_list_offers', {
+    p_limit: OFFERS_PAGE_SIZE,
+    p_cursor_updated_at: cursor?.updatedAt ?? null,
+    p_cursor_id: cursor?.id ?? null,
+  });
   if (error) throw error;
-  return ((data as OwnerOfferRow[]) ?? []).map((r) => ({
+  const items = ((data as OwnerOfferRow[]) ?? []).map((r) => ({
     id: r.id,
     listingId: r.listing_id,
-    currentAmount: Number(r.current_amount),
+    currentAmount: r.current_amount,
     status: r.status,
     lastActorRole: r.last_actor_role,
     occupantCount: r.occupant_count,
@@ -174,8 +207,9 @@ export async function fetchOwnerOffers(): Promise<OwnerOffer[]> {
     updatedAt: r.updated_at,
     tenantName: r.tenant_name,
     listingTitle: r.listing_title,
-    listingPrice: Number(r.listing_price),
+    listingPrice: r.listing_price,
   }));
+  return { items, nextCursor: nextCursor(items) };
 }
 
 interface OfferEventRow {
@@ -218,7 +252,7 @@ export async function fetchOfferThread(offerId: string): Promise<OfferThread> {
     id: r.id,
     listingId: r.listing_id,
     listingTitle: r.listing_title,
-    listingPrice: Number(r.listing_price),
+    listingPrice: r.listing_price,
     isHighValue: !!r.is_high_value,
     tenantId: r.tenant_id,
     tenantName: r.tenant_name,
@@ -230,8 +264,8 @@ export async function fetchOfferThread(offerId: string): Promise<OfferThread> {
     leaseDurationMonths: r.lease_duration_months,
     occupantType: r.occupant_type,
     hasPets: !!r.has_pets,
-    initialAmount: Number(r.initial_amount),
-    currentAmount: Number(r.current_amount),
+    initialAmount: r.initial_amount,
+    currentAmount: r.current_amount,
     status: r.status,
     lastActorRole: r.last_actor_role,
     viewerRole: r.viewer_role,
@@ -239,7 +273,7 @@ export async function fetchOfferThread(offerId: string): Promise<OfferThread> {
       id: e.id,
       actorRole: e.actor_role,
       type: e.type,
-      amount: e.amount != null ? Number(e.amount) : null,
+      amount: e.amount,
       createdAt: e.created_at,
     })),
   };

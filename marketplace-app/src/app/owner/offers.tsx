@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { ArrowLeft, Inbox } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { ArrowLeft, CircleAlert, Inbox, RotateCw } from 'lucide-react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconButton } from '@/components/ui/icon-button';
@@ -9,8 +9,8 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { useBrokerOwnerGuard } from '@/hooks/use-broker-owner-guard';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime, formatShortDate } from '@/lib/date';
-import { groupThousands } from '@/lib/format';
-import { fetchOwnerOffers } from '@/services/supabase/offers-repo';
+import { formatAmount } from '@/lib/format';
+import { fetchOwnerOffers, type OffersCursor } from '@/services/supabase/offers-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { OfferStatus, OwnerOffer } from '@/types/offer';
 
@@ -58,7 +58,7 @@ function OwnerOfferRow({ offer, onPress }: { offer: OwnerOffer; onPress: () => v
       <Caption numberOfLines={1}>{offer.listingTitle}</Caption>
       <View className="flex-row items-center justify-between">
         <Body className="text-[15px] font-bold text-brand-dark">
-          {groupThousands(offer.currentAmount)} ETB
+          {formatAmount(offer.currentAmount)} ETB
         </Body>
         <Caption className="text-ink-muted">
           {offer.occupantCount} occ · move-in{' '}
@@ -77,20 +77,46 @@ export default function OwnerOffersScreen() {
   const router = useRouter();
   const colors = useThemeColors();
   const [offers, setOffers] = useState<OwnerOffer[]>([]);
+  const [cursor, setCursor] = useState<OffersCursor | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Distinguishes a genuinely empty list from a failed fetch — without it, a
+  // broken RPC silently renders the "No offers yet" empty state.
+  const [error, setError] = useState(false);
+  // Guards against overlapping page fetches (rapid onEndReached firings).
+  const loadingMoreRef = useRef(false);
 
   const load = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
     if (mode === 'refresh') setRefreshing(true);
     try {
-      setOffers(await fetchOwnerOffers());
+      const page = await fetchOwnerOffers();
+      setOffers(page.items);
+      setCursor(page.nextCursor);
+      setError(false);
     } catch {
-      /* keep whatever we had */
+      setError(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMoreRef.current || !cursor) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const page = await fetchOwnerOffers(cursor);
+      setOffers((prev) => [...prev, ...page.items]);
+      setCursor(page.nextCursor);
+    } catch {
+      /* keep whatever we had; the cursor is unchanged so a retry is possible */
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [cursor]);
 
   useFocusEffect(
     useCallback(() => {
@@ -117,6 +143,30 @@ export default function OwnerOffersScreen() {
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={colors.brand.primary} />
         </View>
+      ) : error && offers.length === 0 ? (
+        <View className="flex-1 items-center justify-center gap-3 px-10">
+          <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
+            <CircleAlert size={26} color={colors.brand.primary} strokeWidth={2} />
+          </View>
+          <Heading level="h3" className="text-center">
+            Couldn&apos;t load offers
+          </Heading>
+          <Caption className="text-center text-ink-muted">
+            Something went wrong reaching Gezalink. Check your connection and try again.
+          </Caption>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setLoading(true);
+              void load('initial');
+            }}
+            className="mt-1 flex-row items-center gap-2 rounded-pill bg-brand-primary px-5 py-2.5"
+            style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
+          >
+            <RotateCw size={16} color={colors.white} strokeWidth={2.5} />
+            <Body className="font-semibold text-white">Try again</Body>
+          </Pressable>
+        </View>
       ) : offers.length === 0 ? (
         <View className="flex-1 items-center justify-center gap-3 px-10">
           <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
@@ -130,20 +180,29 @@ export default function OwnerOffersScreen() {
           </Caption>
         </View>
       ) : (
-        <ScrollView
+        <FlatList
+          data={offers}
+          keyExtractor={(o) => o.id}
           contentContainerStyle={{ padding: 16, gap: 12 }}
+          renderItem={({ item }) => (
+            <OwnerOfferRow
+              offer={item}
+              onPress={() => router.push({ pathname: '/offers/[id]', params: { id: item.id } })}
+            />
+          )}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => void load('refresh')} tintColor={colors.brand.primary} />
           }
-        >
-          {offers.map((o) => (
-            <OwnerOfferRow
-              key={o.id}
-              offer={o}
-              onPress={() => router.push({ pathname: '/offers/[id]', params: { id: o.id } })}
-            />
-          ))}
-        </ScrollView>
+          onEndReached={() => void loadMore()}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={
+            loadingMore ? (
+              <View className="py-4">
+                <ActivityIndicator color={colors.brand.primary} />
+              </View>
+            ) : null
+          }
+        />
       )}
     </SafeAreaView>
   );

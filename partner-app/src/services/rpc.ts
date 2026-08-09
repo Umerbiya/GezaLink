@@ -32,6 +32,14 @@ const MESSAGES: Record<string, string> = {
   invalid_bank: 'Choose a valid bank.',
   invalid_reference: 'Enter the bank transfer reference (at least 3 characters).',
   boost_pending: 'This listing already has a boost request awaiting approval.',
+  // Offers / negotiation
+  offer_not_found: 'This offer no longer exists.',
+  offer_closed: 'This negotiation is already closed.',
+  not_your_turn: "It's the tenant's turn to respond.",
+  not_accepted: 'This can only be done on an accepted offer.',
+  invalid_amount: 'Enter a valid amount.',
+  offer_too_low: 'That amount is too low for this listing.',
+  counter_limit_reached: 'This negotiation has reached its counter-offer limit. Accept or decline to continue.',
 };
 
 const NETWORK_ERROR_MESSAGE = 'No internet connection. Check your network and try again.';

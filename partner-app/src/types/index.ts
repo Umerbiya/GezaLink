@@ -295,3 +295,100 @@ export interface NotificationPrefs {
   showings: boolean;
   account: boolean;
 }
+
+// ── Offers / negotiation ─────────────────────────────────────────────────────
+// The broker is the non-tenant party on their managed listings (the server
+// resolves it as coalesce(local_broker_id, owner_id) and the broker acts under
+// the 'owner' OfferActorRole). Mirrors the offers/offer_events tables and the
+// RPCs in marketplace-app/db (2026-08-01-offers.sql onward).
+
+export type OfferStatus =
+  | 'awaiting_owner'
+  | 'awaiting_tenant'
+  | 'accepted'
+  | 'declined'
+  | 'withdrawn'
+  | 'auto_declined'
+  | 'fell_through'
+  | 'expired';
+
+export type OfferActorRole = 'tenant' | 'owner';
+
+export type OfferEventType =
+  | 'offer'
+  | 'counter'
+  | 'accept'
+  | 'decline'
+  | 'withdraw'
+  | 'auto_decline'
+  | 'fell_through';
+
+export type OccupantType = 'family' | 'individual' | 'company' | 'students' | 'other';
+
+/** Row in the broker's offers list (across every listing they manage). Money is a decimal string. */
+export interface OwnerOffer {
+  id: string;
+  listingId: string;
+  currentAmount: string;
+  status: OfferStatus;
+  lastActorRole: OfferActorRole;
+  occupantCount: number;
+  moveInDate: string;
+  moveInEndDate: string | null;
+  updatedAt: string;
+  tenantName: string;
+  listingTitle: string;
+  listingPrice: string;
+}
+
+export interface OfferEvent {
+  id: string;
+  actorRole: OfferActorRole;
+  type: OfferEventType;
+  /** ETB decimal string; null for non-price events (accept/decline/…). */
+  amount: string | null;
+  createdAt: string;
+}
+
+/** Full negotiation thread (header + event history), party-scoped. */
+export interface OfferThread {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  listingPrice: string;
+  isHighValue: boolean;
+  tenantId: string;
+  tenantName: string;
+  ownerId: string;
+  advisorName: string | null;
+  occupantCount: number;
+  moveInDate: string;
+  moveInEndDate: string | null;
+  leaseDurationMonths: number | null;
+  occupantType: OccupantType | null;
+  hasPets: boolean;
+  initialAmount: string;
+  currentAmount: string;
+  status: OfferStatus;
+  lastActorRole: OfferActorRole;
+  /** Which side the signed-in viewer is on. For a broker this is always 'owner'. */
+  viewerRole: OfferActorRole;
+  events: OfferEvent[];
+}
+
+/** Post-acceptance contact routing. */
+export type OfferContact =
+  | { mode: 'call_center'; advisorName: string | null }
+  | { mode: 'direct'; name: string; phone: string };
+
+/** A terminal offer no longer accepts actions. */
+export function isOfferClosed(status: OfferStatus): boolean {
+  return (
+    status === 'accepted' ||
+    status === 'declined' ||
+    status === 'withdrawn' ||
+    status === 'auto_declined' ||
+    status === 'fell_through' ||
+    status === 'expired'
+  );
+}
