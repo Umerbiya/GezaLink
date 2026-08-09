@@ -9,9 +9,10 @@ import { Header } from '@/components/ui/header';
 import { Input } from '@/components/ui/input';
 import { Screen } from '@/components/ui/screen';
 import { StickyFormFooter } from '@/components/ui/sticky-form-footer';
-import { LoadingScreen } from '@/components/ui/states';
+import { ErrorState, LoadingScreen } from '@/components/ui/states';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatDate, formatEtb, formatTime, groupThousands } from '@/lib/format';
+import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/providers/theme-provider';
 import {
   fetchOfferContact,
@@ -26,6 +27,24 @@ type Tone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger' | 'info';
 // The broker prices counters as a real number here only to gate the button; the
 // amount sent to the RPC stays the raw digit string and the server re-validates.
 const MIN_OFFER_FRACTION = 0.5;
+
+// Total `counter` rounds allowed per thread — mirrors respond_offer's server cap
+// (counter_limit_reached). Beyond this only accept/decline remain.
+const COUNTER_CAP = 10;
+
+/** Terminal, non-accepted closures that warrant an inline "why actions are gone" notice. */
+function closedNotice(status: OfferStatus): string | null {
+  switch (status) {
+    case 'declined':
+      return 'This offer was declined — the negotiation is closed.';
+    case 'withdrawn':
+      return 'The tenant withdrew this offer.';
+    case 'auto_declined':
+      return 'This offer closed automatically — another offer on the listing was accepted.';
+    default:
+      return null;
+  }
+}
 
 const OCCUPANT_LABELS: Record<OccupantType, string> = {
   family: 'Family',
@@ -94,7 +113,7 @@ export default function OfferThreadScreen() {
 
   const [thread, setThread] = useState<OfferThread | null>(null);
   const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [countering, setCountering] = useState(false);
   const [counterText, setCounterText] = useState('');
@@ -103,8 +122,11 @@ export default function OfferThreadScreen() {
   const load = useCallback(async () => {
     if (typeof id !== 'string') return;
     const res = await fetchOfferThread(id);
-    if (res.error) setNotFound(true);
-    else setThread(res.data);
+    if (res.error !== null) setLoadError(res.error);
+    else {
+      setThread(res.data);
+      setLoadError(null);
+    }
     setLoading(false);
   }, [id]);
 
@@ -114,25 +136,61 @@ export default function OfferThreadScreen() {
     }, [load]),
   );
 
+  // Live updates: subscribe to this offer's row + its event inserts and refetch the
+  // thread through the RPC on any change (signal-then-refetch — the SECURITY DEFINER
+  // get_offer_thread stays the source of truth; realtime is only a "something changed"
+  // ping). Best-effort: if the socket never connects, useFocusEffect still refreshes.
+  useEffect(() => {
+    if (typeof id !== 'string') return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const bump = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void load(), 400);
+    };
+    const channel = supabase
+      .channel(`offer:${id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'offer_events', filter: `offer_id=eq.${id}` },
+        bump,
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'offers', filter: `id=eq.${id}` },
+        bump,
+      )
+      .subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      void supabase.removeChannel(channel);
+    };
+  }, [id, load]);
+
   // Contact routing unlocks once accepted.
   useEffect(() => {
     if (thread?.status === 'accepted' && typeof id === 'string' && !contact) {
       fetchOfferContact(id).then((res) => {
-        if (!res.error) setContact(res.data);
+        if (res.error === null) setContact(res.data);
       });
     }
   }, [thread?.status, id, contact]);
 
   if (loading) return <LoadingScreen />;
 
-  if (notFound || !thread) {
+  // No thread yet + an error → offer is gone or unreachable. The Header back arrow
+  // covers "go back"; ErrorState offers a retry for the transient/network case.
+  if (!thread) {
     return (
       <Screen edges="none">
         <Header title="Negotiation" />
-        <View className="flex-1 items-center justify-center gap-4 p-8">
-          <Body className="font-semibold">This offer is no longer available.</Body>
-          <Button label="Go back" variant="secondary" onPress={() => router.back()} />
-        </View>
+        <ErrorState
+          message={loadError ?? 'This offer is no longer available.'}
+          onRetry={() => {
+            setLoadError(null);
+            setLoading(true);
+            void load();
+          }}
+        />
       </Screen>
     );
   }
@@ -141,6 +199,9 @@ export default function OfferThreadScreen() {
   const chip = statusChip(thread.status, isMyTurn);
   const minOffer = Math.round(Number(thread.listingPrice) * MIN_OFFER_FRACTION);
   const counterValid = Number(counterText) >= minOffer;
+  const counterRounds = thread.events.filter((e) => e.type === 'counter').length;
+  const atCounterCap = counterRounds >= COUNTER_CAP;
+  const notice = closedNotice(thread.status);
 
   const runAction = async (fn: () => Promise<{ error: string | null }>) => {
     if (busy) return;
@@ -243,6 +304,8 @@ export default function OfferThreadScreen() {
                 before the lease. Distinct from a decline; reopens the listing. */}
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="Report that the arrangement fell through"
+              testID="offer-fall-through"
               className="border-t border-brand-primary/20 pt-3"
               onPress={() =>
                 confirm(
@@ -280,6 +343,14 @@ export default function OfferThreadScreen() {
           </View>
         ) : null}
 
+        {/* Closed notice (declined / withdrawn / auto-declined) — explains why the
+            action bar is gone after a live/realtime refetch flips the status. */}
+        {notice ? (
+          <View className="gap-1 rounded-card border border-card-border bg-card-bg p-4">
+            <Caption className="text-ink-secondary">{notice}</Caption>
+          </View>
+        ) : null}
+
         {/* Timeline */}
         <View className="gap-3">
           <Caption className="uppercase tracking-widest text-ink-muted">History</Caption>
@@ -304,16 +375,20 @@ export default function OfferThreadScreen() {
             <View className="gap-3">
               <Input
                 label="Counter amount (ETB)"
+                accessibilityLabel="Counter amount in birr"
+                testID="offer-counter-input"
                 keyboardType="number-pad"
                 value={counterText ? groupThousands(Number(counterText)) : ''}
                 onChangeText={(txt) => setCounterText(txt.replace(/[^0-9]/g, ''))}
                 error={counterText.length > 0 && !counterValid ? 'This amount is too low.' : undefined}
+                hint={`Counter round ${Math.min(counterRounds + 1, COUNTER_CAP)} of ${COUNTER_CAP}`}
               />
               <View className="flex-row gap-3">
                 <Button
                   label="Cancel"
                   variant="secondary"
                   className="flex-1"
+                  testID="offer-counter-cancel"
                   onPress={() => {
                     setCountering(false);
                     setCounterText('');
@@ -324,17 +399,25 @@ export default function OfferThreadScreen() {
                   className="flex-1"
                   loading={busy}
                   disabled={!counterValid}
+                  testID="offer-counter-send"
                   onPress={() => void runAction(() => respondToOffer(thread.id, 'counter', counterText))}
                 />
               </View>
             </View>
           ) : (
             <View className="gap-2.5">
+              {atCounterCap ? (
+                <Caption className="text-center text-ink-secondary">
+                  Counter limit reached — accept or decline to continue.
+                </Caption>
+              ) : null}
               <View className="flex-row gap-3">
                 <Button
                   label="Decline"
                   variant="danger"
                   className="flex-1"
+                  testID="offer-decline"
+                  accessibilityHint="Ends the negotiation"
                   onPress={() =>
                     confirm('Decline offer', 'This ends the negotiation.', () =>
                       void runAction(() => respondToOffer(thread.id, 'decline')),
@@ -345,12 +428,17 @@ export default function OfferThreadScreen() {
                   label="Counter"
                   variant="secondary"
                   className="flex-1"
+                  disabled={atCounterCap}
+                  testID="offer-counter"
+                  accessibilityHint="Propose a different amount to the tenant"
                   onPress={() => setCountering(true)}
                 />
               </View>
               <Button
                 label={`Accept ${formatEtb(thread.currentAmount)}`}
                 loading={busy}
+                testID="offer-accept"
+                accessibilityHint="Accepts the tenant's current offer amount"
                 onPress={() =>
                   confirm('Accept offer', `Accept ${formatEtb(thread.currentAmount)}?`, () =>
                     void runAction(() => respondToOffer(thread.id, 'accept')),

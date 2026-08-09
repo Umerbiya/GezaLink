@@ -139,7 +139,7 @@ export default function Offers() {
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />
           }
           renderItem={({ item }) => (
-            <OfferCard offer={item} onPress={() => router.push({ pathname: '/offer/[id]', params: { id: item.id } })} />
+            <OfferCard offer={item} onPress={() => router.push({ pathname: '/offers/[id]', params: { id: item.id } })} />
           )}
           onEndReached={() => void loadMore()}
           onEndReachedThreshold={0.4}

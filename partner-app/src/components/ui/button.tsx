@@ -16,6 +16,9 @@ export interface ButtonProps {
   disabled?: boolean;
   leftIcon?: React.ReactNode;
   className?: string;
+  /** Stable id for tests. RN already derives the accessible name from `label`. */
+  testID?: string;
+  accessibilityHint?: string;
 }
 
 const base = 'flex-row items-center justify-center gap-2 rounded-field';
@@ -46,6 +49,8 @@ export function Button({
   disabled = false,
   leftIcon,
   className,
+  testID,
+  accessibilityHint,
 }: ButtonProps) {
   const colors = useThemeColors();
   const isDisabled = disabled || loading;
@@ -54,6 +59,10 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
+      testID={testID}
       disabled={isDisabled}
       onPress={onPress}
       className={cn(
