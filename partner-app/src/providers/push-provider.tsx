@@ -41,13 +41,17 @@ export function PushProvider({ children }: { children: React.ReactNode }) {
     if (!n) return;
 
     const navigateFromData = (data: unknown) => {
-      const link = (data as { deepLink?: unknown } | null)?.deepLink;
-      if (typeof link === 'string' && link.startsWith('/')) {
-        try {
-          router.push(link as Href);
-        } catch {
-          // route may not exist in this build — ignore
-        }
+      const raw = (data as { deepLink?: unknown } | null)?.deepLink;
+      if (typeof raw !== 'string' || !raw.startsWith('/')) return;
+      // The offer RPCs/edge function emit the tenant-app deep link `/offers/{id}`;
+      // the partner app's detail route is the singular `/offer/{id}` (tab/detail
+      // convention, matching deal/[id] & listing/[id]). Normalize so broker push
+      // taps land on the negotiation screen instead of failing silently.
+      const link = raw.replace(/^\/offers\//, '/offer/');
+      try {
+        router.push(link as Href);
+      } catch {
+        // route may not exist in this build — ignore
       }
     };
 
