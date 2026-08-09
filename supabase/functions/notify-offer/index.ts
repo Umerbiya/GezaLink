@@ -100,7 +100,7 @@ serve(async (req: Request) => {
     .from("offers")
     .select(`
       id, listing_id, tenant_id, current_amount, status, last_actor_role,
-      listing:listings!inner ( owner_id, title, is_single_unit ),
+      listing:listings!inner ( owner_id, local_broker_id, title, is_single_unit ),
       tenant:profiles ( full_name )
     `)
     .eq("id", offer_id)
@@ -109,12 +109,17 @@ serve(async (req: Request) => {
   if (!offer) return new Response("Not found", { status: 404 });
 
   const ownerId: string = (offer.listing as any)?.owner_id;
+  const brokerId: string | null = (offer.listing as any)?.local_broker_id ?? null;
+  // The non-tenant party is the managing broker on broker-managed listings, else the
+  // owner — the same resolution respond_offer / get_offer_thread use. Keying on
+  // owner_id alone 403'd broker callers and pushed the owner instead of the broker.
+  const responderId: string = brokerId ?? ownerId;
   const listingTitle: string = (offer.listing as any)?.title ?? "the property";
   const isSingleUnit: boolean = !!(offer.listing as any)?.is_single_unit;
   const tenantName: string = (offer.tenant as any)?.full_name ?? "A tenant";
 
-  // Caller must be a party to this offer.
-  if (user.id !== offer.tenant_id && user.id !== ownerId) {
+  // Caller must be a party to this offer (tenant or the resolved non-tenant party).
+  if (user.id !== offer.tenant_id && user.id !== responderId) {
     return new Response("Forbidden", { status: 403 });
   }
 
@@ -132,7 +137,7 @@ serve(async (req: Request) => {
   const amount = lastEvent?.amount ?? offer.current_amount;
 
   // Notify the party who did NOT act last.
-  const recipientId = actorRole === "tenant" ? ownerId : offer.tenant_id;
+  const recipientId = actorRole === "tenant" ? responderId : offer.tenant_id;
   const actorLabel = actorRole === "tenant" ? tenantName : "The owner";
 
   let title = "Offer update";

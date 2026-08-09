@@ -13,8 +13,13 @@ import {
 } from 'react';
 import { AppState, Platform } from 'react-native';
 
+import { useErrorRetry } from '@/hooks/use-error-retry';
+import { supabase } from '@/lib/supabase';
 import { isKnownRoute } from '@/lib/deep-link';
+import { classifyError, type AppErrorKind } from '@/lib/errors';
+import { captureError } from '@/lib/telemetry';
 import { useAuth } from '@/providers/auth-provider';
+import { useNetwork, useOnReconnect } from '@/providers/network-provider';
 import {
   type AppNotification,
   deleteNotification as deleteNotificationRepo,
@@ -31,7 +36,13 @@ interface NotificationsContextValue {
   pushEnabled: boolean;
   /** Whether remote push is even possible here (false in Expo Go). */
   pushSupported: boolean;
+  /** Classified reason the last fetch failed — `notifications` is only whatever
+   * was previously loaded while this is set. `null` once synced successfully. */
+  errorKind: AppErrorKind | null;
   refresh: () => void;
+  /** Guarded retry for use with `ErrorView` — deduped/debounced, see `useErrorRetry`. */
+  retry: () => void;
+  retrying: boolean;
   markRead: (id: string) => void;
   markAllRead: () => void;
   deleteNotification: (id: string) => void;
@@ -104,20 +115,33 @@ async function getExpoToken(request: boolean): Promise<string | null> {
 /** In-app notification center + (dev-build) Expo push registration (project.md §4.6). */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { isOnline } = useNetwork();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
+  const [errorKind, setErrorKind] = useState<AppErrorKind | null>(null);
+
+  const fetchAndApply = useCallback(async () => {
+    if (!user) return;
+    try {
+      setNotifications(await fetchNotifications());
+      setErrorKind(null);
+    } catch (err) {
+      const kind = classifyError(err, isOnline);
+      setErrorKind(kind);
+      captureError(err, { provider: 'notifications', kind });
+    }
+  }, [user, isOnline]);
 
   const refresh = useCallback(() => {
-    if (!user) return;
-    void (async () => {
-      try {
-        setNotifications(await fetchNotifications());
-      } catch {
-        // offline: keep current
-      }
-    })();
-  }, [user]);
+    void fetchAndApply();
+  }, [fetchAndApply]);
+  const { retry, retrying } = useErrorRetry(fetchAndApply);
+
+  // Pull the fresh list once connectivity is restored — the in-app center has no
+  // other signal that a fetch it silently swallowed (see `fetchAndApply`'s catch
+  // above) can now succeed.
+  useOnReconnect(retry);
 
   useEffect(() => {
     let active = true;
@@ -127,15 +151,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           setNotifications([]);
           setHydrated(true);
           setPushEnabled(false);
+          setErrorKind(null);
         }
         return;
       }
-      try {
-        const list = await fetchNotifications();
-        if (active) setNotifications(list);
-      } catch {
-        // keep current
-      }
+      await fetchAndApply();
       if (active) setHydrated(true);
       // Register the token silently if push is supported and already granted.
       const token = await getExpoToken(false);
@@ -152,6 +172,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
+    // Deliberately keyed on `user` only — `fetchAndApply`'s identity also
+    // changes with `isOnline`, but this initial-load-and-register-push effect
+    // shouldn't re-run (and re-register the push token) on every connectivity
+    // flap. Reconnect-triggered refetches are handled separately via `retry`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   // Permission can also be granted from the OS Settings app while this app is
@@ -184,6 +209,25 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refreshRef.current = refresh;
   }, [refresh]);
+
+  // Live delivery: a new in_app_notifications row for this user pings the center to
+  // refresh (badge + list) immediately — works even in Expo Go, where there is no
+  // push to trigger a background refresh. The row itself is authoritative; we just
+  // refetch through the RPC so read-state/formatting stay consistent.
+  useEffect(() => {
+    if (!user) return;
+    const channel = supabase
+      .channel(`notifs:${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'in_app_notifications', filter: `recipient_id=eq.${user.id}` },
+        () => refreshRef.current(),
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [user]);
 
   useEffect(() => {
     const n = loadNotifications();
@@ -271,7 +315,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         hydrated,
         pushEnabled,
         pushSupported: PUSH_SUPPORTED,
+        errorKind,
         refresh,
+        retry,
+        retrying,
         markRead,
         markAllRead,
         deleteNotification,

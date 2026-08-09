@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { BellOff, CheckCheck } from 'lucide-react-native';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 
 import { Card } from '@/components/ui/card';
@@ -10,6 +10,8 @@ import { EmptyState, LoadingScreen } from '@/components/ui/states';
 import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from '@/services/notifications';
 import type { AppNotification } from '@/types';
@@ -17,6 +19,8 @@ import type { AppNotification } from '@/types';
 export default function Notifications() {
   const router = useRouter();
   const colors = useThemeColors();
+  const { session } = useAuth();
+  const uid = session?.user?.id;
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -32,6 +36,24 @@ export default function Notifications() {
       void load();
     }, [load]),
   );
+
+  // Live delivery: refresh when a new notification for this broker lands, so the
+  // list updates without waiting for a re-focus (and even in Expo Go, where there
+  // is no push).
+  useEffect(() => {
+    if (!uid) return;
+    const channel = supabase
+      .channel(`notifs:${uid}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'in_app_notifications', filter: `recipient_id=eq.${uid}` },
+        () => void load(),
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [uid, load]);
 
   const open = async (n: AppNotification) => {
     if (!n.is_read) {
