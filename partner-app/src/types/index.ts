@@ -79,8 +79,12 @@ export interface BrokerListing {
   woreda: string | null;
   bedrooms: number | null;
   bathrooms: number | null;
+  kitchens: number | null;
   area_sqm: number | null;
   floor_count: number | null;
+  nearby_schools: string[] | null;
+  nearby_hospitals: string[] | null;
+  nearby_markets: string[] | null;
   amenities: string[];
   cover_url: string | null;
   images: string[];
@@ -91,6 +95,57 @@ export interface BrokerListing {
   is_negotiable: boolean;
   is_high_value?: boolean;
   construction_status: ConstructionStatus;
+  /** Time-limited discounted price (ETB), if a deal is active/scheduled. */
+  deal_price: number | null;
+  /** ISO timestamp the deal price stops applying. */
+  deal_expires_at: string | null;
+  /** Featured-placement boost (bank-transfer purchase, admin-approved). */
+  is_boosted: boolean;
+  boosted_at: string | null;
+  /** ISO timestamp the current confirmed boost stops applying, if any. */
+  boost_expires_at?: string | null;
+  /** A boost request is awaiting admin approval. */
+  boost_pending: boolean;
+  /** Deprioritized in search by the 30-day renewal cron (see lib/renewal.ts). */
+  is_demoted: boolean;
+  /** Public listing expiration timestamp (typically activated_at + 30 days). */
+  expires_at: string | null;
+  last_renewed_at: string | null;
+  activated_at: string | null;
+  created_at: string;
+}
+
+/** Boost package a broker can purchase (get_boost_options RPC). */
+export interface BoostPackage {
+  id: string;
+  label: string;
+  durationDays: number;
+  priceEtb: number;
+}
+
+/** Bank account a boost payment is transferred into (get_boost_options RPC). */
+export interface BoostBank {
+  id: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+}
+
+export type BoostRequestStatus = 'pending' | 'confirmed' | 'failed' | 'refunded';
+
+/** A broker's own boost request history (get_my_boost_requests RPC). */
+export interface BoostRequest {
+  id: string;
+  status: BoostRequestStatus;
+  amount: number;
+  durationDays: number;
+  bankName?: string;
+  bankReference?: string;
+  createdAt: string;
+  expiresAt?: string;
+  listingTitle: string;
+  listingId: string;
+  packageLabel?: string;
 }
 
 export interface ListingFormValues {
@@ -104,13 +159,23 @@ export interface ListingFormValues {
   description: string;
   bedrooms: string;
   bathrooms: string;
+  kitchens: string;
   area_sqm: string;
   floor: string;
+  // Comma-separated facility names, e.g. "ABC Academy, DEF School".
+  nearby_schools: string;
+  nearby_hospitals: string;
+  nearby_markets: string;
   amenities: string[];
   images: string[]; // storage object keys / urls
   construction_status: ConstructionStatus;
   lat: number | null;
   lng: number | null;
+  deal_price: string;
+  /** Set once the broker picks a duration preset for a NEW deal (days). */
+  deal_duration_days: number | null;
+  /** Populated in edit mode when the listing already has an active/scheduled deal. */
+  deal_expires_at: string | null;
 }
 
 export type DealBucket = 'pending' | 'active' | 'paid';

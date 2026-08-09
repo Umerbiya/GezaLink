@@ -22,6 +22,16 @@ const MESSAGES: Record<string, string> = {
   invalid_input: 'Please check the information and try again.',
   duplicate_application: 'You already have a pending application.',
   no_commission_rule: 'No commission rule is configured for this city yet — contact your City Admin.',
+  invalid_deal_price: 'The deal price must be lower than the asking price.',
+  deal_needs_expiry: 'Choose how long the deal should run.',
+  deal_expiry_in_past: 'Pick a deal end time in the future.',
+  deal_duration_too_long: 'Deals can run for up to 30 days.',
+  invalid_status: 'Only live listings can be renewed.',
+  listing_not_active: 'Only live listings can be boosted. Submit and get it approved first.',
+  invalid_package: 'That boost package is unavailable.',
+  invalid_bank: 'Choose a valid bank.',
+  invalid_reference: 'Enter the bank transfer reference (at least 3 characters).',
+  boost_pending: 'This listing already has a boost request awaiting approval.',
 };
 
 const NETWORK_ERROR_MESSAGE = 'No internet connection. Check your network and try again.';

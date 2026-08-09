@@ -10,6 +10,9 @@
   --brand-light: 252 233 234; /* #FCE9EA */
   --brand-tint: 254 244 245; /* #FEF4F5 */
 
+  --nav-accent: 14 122 87; /* #0E7A57 deep emerald — nav shell accent */
+  --nav-accent-tint: 230 242 236; /* #E6F2EC */
+
   --neutral-bg: 250 249 249;
   --card-bg: 255 255 255;
   --card-border: 236 233 233;
@@ -18,11 +21,11 @@
   --ink-secondary: 88 84 85;
   --ink-muted: 156 150 152;
 
-  --slot-available: 22 163 74; /* green-600 */
+  --slot-available: 156 150 152; /* grey/silver */
   --slot-scheduled: 220 38 38; /* red-600 */
   --slot-personal: 202 138 4; /* yellow-600 */
   --slot-company: 37 99 235; /* blue-600 */
-  --slot-done: 148 148 152; /* grey */
+  --slot-done: 22 163 74; /* green-600 */
 
   --success: 22 163 74;
   --success-bg: 236 250 241;

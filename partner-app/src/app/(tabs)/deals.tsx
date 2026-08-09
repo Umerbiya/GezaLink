@@ -2,7 +2,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { CheckCircle2, Clock, Handshake, Wallet } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -24,7 +23,6 @@ const BUCKETS = [
 
 export default function Deals() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const params = useLocalSearchParams<{ bucket?: string }>();
   const [bucket, setBucket] = useState<DealFilterBucket>((params.bucket as DealFilterBucket) ?? 'all');
@@ -57,7 +55,7 @@ export default function Deals() {
   };
 
   return (
-    <View className="flex-1 bg-neutral-bg" style={{ paddingTop: insets.top + 12 }}>
+    <View className="flex-1 bg-neutral-bg" style={{ paddingTop: 12 }}>
       <Heading level="h1" className="px-5 pb-3">
         My Deals
       </Heading>

@@ -81,12 +81,13 @@ export const OUTCOME_LABEL: Record<string, string> = {
   tenant_did_not_attend: 'No Show',
 };
 
+// Matches packages/database/prisma/schema.prisma's PropertyType enum (order + values).
 export const PROPERTY_TYPES = [
+  { value: 'house', label: 'House' },
   { value: 'apartment', label: 'Apartment' },
-  { value: 'house', label: 'Villa / House' },
-  { value: 'commercial', label: 'Office / Commercial' },
-  { value: 'land', label: 'Land' },
   { value: 'condo', label: 'Condo' },
+  { value: 'commercial', label: 'Commercial' },
+  { value: 'land', label: 'Land' },
 ];
 
 export const CONSTRUCTION_STATUS_OPTIONS = [

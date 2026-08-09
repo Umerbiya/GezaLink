@@ -19,6 +19,11 @@ module.exports = {
           light: withVar('--brand-light'), // tinted surfaces (secondary buttons, chips)
           tint: withVar('--brand-tint'),
         },
+        // Nav shell accent (deep emerald) — sidebar/drawer active + Add button.
+        nav: {
+          accent: withVar('--nav-accent'),
+          tint: withVar('--nav-accent-tint'),
+        },
         neutral: {
           bg: withVar('--neutral-bg'),
         },
@@ -33,11 +38,11 @@ module.exports = {
         },
         // Calendar / status semantics (Schedule tab color code, pr-broker §9.2).
         slot: {
-          available: withVar('--slot-available'), // 🟢 green
+          available: withVar('--slot-available'), // ⚪ gray/silver
           scheduled: withVar('--slot-scheduled'), // 🔴 red
           personal: withVar('--slot-personal'), // 🟡 yellow
           company: withVar('--slot-company'), // 🔵 blue
-          done: withVar('--slot-done'), // ⬜ grey
+          done: withVar('--slot-done'), // 🟢 green
         },
         success: {
           DEFAULT: withVar('--success'),

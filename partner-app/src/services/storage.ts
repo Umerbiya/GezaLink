@@ -7,18 +7,20 @@ import { supabase } from '@/lib/supabase';
 const BUCKET = 'media';
 
 /**
- * Uploads a watermarked, WebP-converted listing photo DIRECTLY to Cloudflare R2
- * via a presigned PUT — no Supabase Storage involvement (the same path videos
- * use). Broker photos are uploaded before the listing exists, so the presign is
- * authorized by broker role and the object key is minted server-side; the key is
- * later attached to the listing by `upsert_broker_listing`.
+ * Presigns and PUTs a WebP image DIRECTLY to Cloudflare R2 — no Supabase
+ * Storage involvement (the same path videos use). The object key is minted
+ * server-side by the presign action, never chosen by the client.
  *
  * @param base64  Raw base64 string (no data-URI prefix) of the WebP image.
+ * @param presignAction  Which `presign-video-upload` action to invoke.
  * @returns       The R2 object key.
  */
-async function uploadListingPhotoToR2(base64: string): Promise<string> {
+async function uploadWebpToR2(
+  base64: string,
+  presignAction: 'presign_photo' | 'presign_avatar',
+): Promise<string> {
   const { data, error } = await supabase.functions.invoke('presign-video-upload', {
-    body: { action: 'presign_photo', content_type: 'image/webp' },
+    body: { action: presignAction, content_type: 'image/webp' },
   });
   const uploadUrl = (data as { upload_url?: string } | null)?.upload_url;
   const objectKey = (data as { object_key?: string } | null)?.object_key;
@@ -53,9 +55,10 @@ async function uploadListingPhotoToR2(base64: string): Promise<string> {
 }
 
 /**
- * Uploads a watermarked, WebP-converted image. Listing photos (`folder ===
- * 'listings'`) go direct-to-R2; every other folder (broker application docs)
- * stays on Supabase Storage — those are out of scope for the R2 photo migration.
+ * Uploads a WebP-converted image. Listing photos (`folder === 'listings'`)
+ * and the broker's own avatar (`folder === 'broker-avatars'`) go direct-to-R2;
+ * every other folder (broker application docs) stays on Supabase Storage —
+ * those are out of scope for the R2 photo migration.
  *
  * @param base64  Raw base64 string (no data-URI prefix) of the WebP image.
  * @param folder  Storage folder, e.g. "listings".
@@ -66,44 +69,15 @@ export async function uploadProcessedImage(
   folder: string,
 ): Promise<string> {
   if (folder === 'listings') {
-    return uploadListingPhotoToR2(base64);
+    return uploadWebpToR2(base64, 'presign_photo');
+  }
+  if (folder === 'broker-avatars') {
+    return uploadWebpToR2(base64, 'presign_avatar');
   }
 
   const key = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
   const { error } = await supabase.storage.from(BUCKET).upload(key, decode(base64), {
     contentType: 'image/webp',
-    upsert: false,
-  });
-  if (error) throw new Error(error.message);
-  return key;
-}
-
-/**
- * @deprecated Use uploadProcessedImage() instead.
- * Kept for UploadField (single-doc uploads like broker documents) which
- * don't go through the watermark pipeline.
- */
-export async function uploadAsset(
-  asset: ImagePicker.ImagePickerAsset,
-  folder: string,
-): Promise<string> {
-  const ext = (asset.fileName?.split('.').pop() ?? asset.uri.split('.').pop() ?? 'jpg').toLowerCase();
-  const key = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  // Correct MIME type: "image/jpeg", not "images/jpeg"
-  const contentType = asset.mimeType?.startsWith('image/')
-    ? asset.mimeType
-    : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-
-  let buffer: ArrayBuffer;
-  if (asset.base64) {
-    buffer = decode(asset.base64);
-  } else {
-    const res = await fetch(asset.uri);
-    buffer = await res.arrayBuffer();
-  }
-
-  const { error } = await supabase.storage.from(BUCKET).upload(key, buffer, {
-    contentType,
     upsert: false,
   });
   if (error) throw new Error(error.message);
@@ -158,4 +132,16 @@ export async function pickImages(limit = 10): Promise<ImagePicker.ImagePickerAss
   });
   if (result.canceled) return [];
   return result.assets;
+}
+
+/** Take a single photo with the camera. Returns `null` if cancelled/denied. */
+export async function takePhoto(): Promise<ImagePicker.ImagePickerAsset | null> {
+  const perm = await ImagePicker.requestCameraPermissionsAsync();
+  if (!perm.granted) return null;
+  const result = await ImagePicker.launchCameraAsync({
+    quality: 1, // We compress ourselves in processImage()
+    base64: true,
+  });
+  if (result.canceled || !result.assets.length) return null;
+  return result.assets[0];
 }

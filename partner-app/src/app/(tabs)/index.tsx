@@ -2,7 +2,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Bell } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/ui/card';
 import { Body, Caption, Heading } from '@/components/ui/typography';
@@ -16,7 +15,6 @@ import type { DashboardStats } from '@/types';
 
 export default function Dashboard() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const { broker } = useAuth();
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -50,7 +48,7 @@ export default function Dashboard() {
   return (
     <ScrollView
       className="flex-1 bg-neutral-bg"
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 32 }}
+      contentContainerStyle={{ paddingTop: 12, paddingBottom: 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />}
     >
       {/* Header */}

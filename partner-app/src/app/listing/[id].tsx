@@ -1,9 +1,22 @@
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { AlertTriangle, Pencil, Play, RefreshCw, Settings2, Trash2, Users } from 'lucide-react-native';
+import {
+  AlertTriangle,
+  Calendar,
+  Clock,
+  Pencil,
+  Play,
+  RefreshCw,
+  Rocket,
+  Settings2,
+  Trash2,
+  Users,
+  type LucideIcon,
+} from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, View } from 'react-native';
 
+import { RenewalBanner } from '@/components/renewal-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -12,10 +25,11 @@ import { Screen } from '@/components/ui/screen';
 import { LoadingScreen } from '@/components/ui/states';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { VideoPlayer } from '@/components/video-player';
-import { formatEtb } from '@/lib/format';
+import { formatDate, formatEtb } from '@/lib/format';
 import { LISTING_STATUS_LABEL, listingStatusTone } from '@/lib/labels';
+import { getRenewalState } from '@/lib/renewal';
 import { useThemeColors } from '@/providers/theme-provider';
-import { deleteBrokerListing, getBrokerListing, setListingStatus } from '@/services/listings';
+import { deleteBrokerListing, getBrokerListing, renewBrokerListing, setListingStatus } from '@/services/listings';
 import { publicUrl } from '@/services/storage';
 import { videoUrl } from '@/services/video-upload';
 import type { BrokerListing } from '@/types';
@@ -28,6 +42,7 @@ export default function ListingDetail() {
   const [loading, setLoading] = useState(true);
   const [statusOpen, setStatusOpen] = useState(false);
   const [videoPlaying, setVideoPlaying] = useState(false);
+  const [renewing, setRenewing] = useState(false);
 
   const load = useCallback(async () => {
     const res = await getBrokerListing(id);
@@ -61,11 +76,21 @@ export default function ListingDetail() {
   const editable = !['closed', 'rented', 'sold', 'unavailable', 'reserved'].includes(listing.status);
   const canChangeStatus = listing.status === 'active' || listing.status === 'temporarily_closed';
   const reactivatable = ['rented_outside_platform', 'sold_outside_platform', 'temporarily_closed'].includes(listing.status);
+  const renewal = getRenewalState(listing);
+  const canBoost = listing.status === 'active' && !listing.is_boosted && !listing.boost_pending;
 
   const changeStatus = async (status: string) => {
     setStatusOpen(false);
     const res = await setListingStatus(listing.id, status);
     if (res.error) Alert.alert('Could not update', res.error);
+    else void load();
+  };
+
+  const renew = async () => {
+    setRenewing(true);
+    const res = await renewBrokerListing(listing.id);
+    setRenewing(false);
+    if (res.error) Alert.alert('Could not renew', res.error);
     else void load();
   };
 
@@ -147,8 +172,13 @@ export default function ListingDetail() {
 
         <View className="gap-4 p-5">
           <View className="gap-2">
-            <View className="flex-row items-center gap-2">
+            <View className="flex-row flex-wrap items-center gap-2">
               <Badge label={LISTING_STATUS_LABEL[listing.status] ?? listing.status} tone={listingStatusTone(listing.status)} />
+              {listing.is_boosted ? (
+                <Badge label="Boosted" tone="brand" icon={<Rocket size={11} color={colors.brand.dark} strokeWidth={2.4} />} />
+              ) : listing.boost_pending ? (
+                <Badge label="Boost pending approval" tone="warning" />
+              ) : null}
               {listing.active_leads > 0 ? (
                 <View className="flex-row items-center gap-1">
                   <Users size={13} color={colors.ink.muted} strokeWidth={2} />
@@ -163,6 +193,8 @@ export default function ListingDetail() {
               {listing.woreda ? ` · Woreda ${listing.woreda}` : ''}
             </Caption>
           </View>
+
+          {renewal.needsRenewal ? <RenewalBanner state={renewal} /> : null}
 
           {listing.status === 'closed' ? (
             <Card className="flex-row gap-2 bg-danger-bg">
@@ -184,6 +216,7 @@ export default function ListingDetail() {
           <Card className="flex-row justify-around">
             <Spec label="Beds" value={listing.bedrooms ?? 0} />
             <Spec label="Baths" value={listing.bathrooms ?? 0} />
+            {listing.kitchens != null ? <Spec label="Kitchens" value={listing.kitchens} /> : null}
             <Spec label="m²" value={listing.area_sqm ?? '—'} />
             <Spec label="Floor" value={listing.floor_count ?? 0} />
           </Card>
@@ -197,12 +230,49 @@ export default function ListingDetail() {
             </View>
           ) : null}
 
+          {/* Activity */}
+          <View className="gap-2">
+            <Caption className="font-semibold uppercase tracking-wider text-ink-muted">Activity</Caption>
+            <Card className="px-4 py-0">
+              <ActivityRow icon={Calendar} text={`Listed on ${formatDate(listing.created_at)}`} />
+              {listing.activated_at ? (
+                <ActivityRow icon={Calendar} text={`Live since ${formatDate(listing.activated_at)}`} />
+              ) : null}
+              {listing.last_renewed_at ? (
+                <ActivityRow icon={RefreshCw} text={`Last renewed ${formatDate(listing.last_renewed_at)}`} />
+              ) : null}
+              {listing.is_boosted && listing.boost_expires_at ? (
+                <ActivityRow icon={Rocket} text={`Boost active until ${formatDate(listing.boost_expires_at)}`} />
+              ) : null}
+              {listing.expires_at ? (
+                <ActivityRow icon={Clock} text={`Public listing expires ${formatDate(listing.expires_at)}`} />
+              ) : null}
+            </Card>
+          </View>
+
           {/* Actions */}
           {canChangeStatus ? (
             <Button label="Change Status" variant="secondary" leftIcon={<Settings2 size={18} color={colors.brand.dark} strokeWidth={2} />} onPress={() => setStatusOpen(true)} />
           ) : null}
           {reactivatable ? (
             <Button label="Reactivate Listing" leftIcon={<RefreshCw size={18} color={colors.white} strokeWidth={2} />} onPress={() => changeStatus('reactivate')} />
+          ) : null}
+          {renewal.needsRenewal ? (
+            <Button
+              label="Renew Listing"
+              variant="secondary"
+              loading={renewing}
+              leftIcon={<RefreshCw size={18} color={colors.brand.dark} strokeWidth={2} />}
+              onPress={renew}
+            />
+          ) : null}
+          {canBoost ? (
+            <Button
+              label="Boost Listing"
+              variant="secondary"
+              leftIcon={<Rocket size={18} color={colors.brand.dark} strokeWidth={2} />}
+              onPress={() => router.push({ pathname: '/listing/boost', params: { listingId: listing.id, title: listing.title } })}
+            />
           ) : null}
 
           {listing.status !== 'closed' ? (
@@ -244,6 +314,18 @@ function Spec({ label, value }: { label: string; value: number | string }) {
     <View className="items-center gap-0.5">
       <Heading level="h3">{value}</Heading>
       <Caption>{label}</Caption>
+    </View>
+  );
+}
+
+function ActivityRow({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
+  const colors = useThemeColors();
+  return (
+    <View className="flex-row items-center gap-3 py-3">
+      <View className="h-9 w-9 items-center justify-center rounded-full bg-brand-tint">
+        <Icon size={16} color={colors.brand.primary} strokeWidth={2} />
+      </View>
+      <Body className="flex-1 text-[14px] font-medium">{text}</Body>
     </View>
   );
 }

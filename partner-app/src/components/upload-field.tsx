@@ -9,11 +9,11 @@ import WatermarkStamper, { type WatermarkStamperRef } from '@/components/waterma
 import { cn } from '@/lib/cn';
 import { processImage } from '@/lib/image-processor';
 import { useThemeColors } from '@/providers/theme-provider';
-import { pickImage, pickImages, publicUrl, uploadAsset, uploadProcessedImage } from '@/services/storage';
+import { pickImage, pickImages, publicUrl, uploadProcessedImage } from '@/services/storage';
 
 /**
  * Single-document upload tile (broker documents, application photos).
- * Uses the legacy uploadAsset path — no watermark needed for documents.
+ * Converts to WebP before upload — no watermark needed for documents.
  */
 export function UploadField({
   label,
@@ -36,7 +36,8 @@ export function UploadField({
     if (!asset) return;
     setBusy(true);
     try {
-      const key = await uploadAsset(asset, folder);
+      const processed = await processImage(asset);
+      const key = await uploadProcessedImage(processed.base64, folder);
       onChange(key);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Please try again.';

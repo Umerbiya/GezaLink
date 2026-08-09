@@ -2,7 +2,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Lock } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cn } from '@/lib/cn';
 import { Body, Caption, Heading } from '@/components/ui/typography';
@@ -27,7 +26,6 @@ function firstWeekdayOffset(year: number, month: number): number {
 type DayState = 'past' | 'today' | 'future';
 
 export default function Schedule() {
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const colors = useThemeColors();
   const { broker } = useAuth();
@@ -99,7 +97,7 @@ export default function Schedule() {
   return (
     <ScrollView
       className="flex-1 bg-neutral-bg"
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 48 }}
+      contentContainerStyle={{ paddingTop: 12, paddingBottom: 48 }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}

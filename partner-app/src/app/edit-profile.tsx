@@ -8,9 +8,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Caption, Heading } from '@/components/ui/typography';
+import { processImage } from '@/lib/image-processor';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
-import { pickImage, publicUrl, uploadAsset } from '@/services/storage';
+import { pickImage, publicUrl, uploadProcessedImage } from '@/services/storage';
 
 export default function EditProfileScreen() {
   const colors = useThemeColors();
@@ -42,7 +43,8 @@ export default function EditProfileScreen() {
     setError(undefined);
     setUploadingPhoto(true);
     try {
-      const key = await uploadAsset(asset, 'broker-avatars');
+      const processed = await processImage(asset);
+      const key = await uploadProcessedImage(processed.base64, 'broker-avatars');
       setAvatarKey(key);
     } catch (e) {
       Alert.alert('Upload failed', e instanceof Error ? e.message : 'Please try again.');

@@ -1,15 +1,14 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Building2, Plus } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, FlatList, Pressable, RefreshControl, View } from 'react-native';
 
 import { ListingCard } from '@/components/listing-card';
 import { Segmented } from '@/components/ui/segmented';
 import { EmptyState, LoadingScreen } from '@/components/ui/states';
 import { Heading } from '@/components/ui/typography';
 import { useThemeColors } from '@/providers/theme-provider';
-import { listBrokerListings } from '@/services/listings';
+import { listBrokerListings, renewBrokerListing } from '@/services/listings';
 import type { BrokerListing } from '@/types';
 
 const FILTERS = [
@@ -24,19 +23,27 @@ const FILTERS = [
 
 export default function Listings() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const params = useLocalSearchParams<{ status?: string }>();
   const [filter, setFilter] = useState(params.status ?? 'all');
   const [items, setItems] = useState<BrokerListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [renewingId, setRenewingId] = useState<string | null>(null);
 
   const load = useCallback(async (f: string) => {
     const res = await listBrokerListings(f === 'all' ? undefined : f);
     setItems(res.data ?? []);
     setLoading(false);
   }, []);
+
+  const renew = async (id: string) => {
+    setRenewingId(id);
+    const res = await renewBrokerListing(id);
+    setRenewingId(null);
+    if (res.error) Alert.alert('Could not renew', res.error);
+    else void load(filter);
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -57,7 +64,7 @@ export default function Listings() {
   };
 
   return (
-    <View className="flex-1 bg-neutral-bg" style={{ paddingTop: insets.top + 12 }}>
+    <View className="flex-1 bg-neutral-bg" style={{ paddingTop: 12 }}>
       <View className="flex-row items-center justify-between px-5 pb-3">
         <Heading level="h1">My Listings</Heading>
         <Pressable
@@ -85,7 +92,12 @@ export default function Listings() {
           contentContainerStyle={{ padding: 20, gap: 12, flexGrow: 1 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />}
           renderItem={({ item }) => (
-            <ListingCard listing={item} onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })} />
+            <ListingCard
+              listing={item}
+              onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })}
+              onRenew={renew}
+              renewing={renewingId === item.id}
+            />
           )}
           ListEmptyComponent={
             <EmptyState

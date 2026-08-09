@@ -19,4 +19,5 @@ export const storageKeys = {
   onboardingSeen: 'gzp_onboarding_seen',
   theme: 'gzp_theme',
   locale: 'gzp_locale',
+  navCollapsed: 'gzp_nav_collapsed',
 } as const;

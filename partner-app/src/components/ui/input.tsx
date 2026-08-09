@@ -11,6 +11,7 @@ export interface InputProps extends TextInputProps {
   error?: string;
   required?: boolean;
   containerClassName?: string;
+  leftIcon?: React.ReactNode;
 }
 
 export function Input({
@@ -21,6 +22,7 @@ export function Input({
   containerClassName,
   className,
   multiline,
+  leftIcon,
   ...props
 }: InputProps) {
   const colors = useThemeColors();
@@ -32,17 +34,21 @@ export function Input({
           {required ? <Caption className="text-brand-primary"> *</Caption> : null}
         </Caption>
       ) : null}
-      <TextInput
-        placeholderTextColor={colors.ink.muted}
-        multiline={multiline}
-        className={cn(
-          'rounded-field border bg-card-bg px-4 text-[15px] text-ink',
-          multiline ? 'min-h-[96px] py-3' : 'py-3',
-          error ? 'border-danger' : 'border-card-border',
-          className,
-        )}
-        {...props}
-      />
+      <View className="relative justify-center">
+        {leftIcon ? <View className="absolute left-3.5 z-10">{leftIcon}</View> : null}
+        <TextInput
+          placeholderTextColor={colors.ink.muted}
+          multiline={multiline}
+          className={cn(
+            'rounded-field border bg-card-bg text-[15px] text-ink',
+            leftIcon ? 'pl-10 pr-4' : 'px-4',
+            multiline ? 'min-h-[96px] py-3' : 'py-3',
+            error ? 'border-danger' : 'border-card-border',
+            className,
+          )}
+          {...props}
+        />
+      </View>
       {error ? <Caption className="text-danger">{error}</Caption> : hint ? <Caption>{hint}</Caption> : null}
     </View>
   );

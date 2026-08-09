@@ -5,6 +5,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { storageKeys } from '@/config/app-config';
@@ -13,6 +14,7 @@ import { I18nProvider } from '@/providers/i18n-provider';
 import { PushProvider } from '@/providers/push-provider';
 import { ThemeProvider, useTheme } from '@/providers/theme-provider';
 import { LoadingScreen } from '@/components/ui/states';
+import { NavShell } from '@/components/nav/nav-shell';
 
 /** Route groups an approved broker is allowed to be inside. */
 const APPROVED_GROUPS = new Set([
@@ -22,6 +24,7 @@ const APPROVED_GROUPS = new Set([
   'close-deal',
   'schedule',
   'showing',
+  'offers',
   'notifications',
   'notification-preferences',
   'edit-profile',
@@ -91,6 +94,7 @@ function ThemedStatusBar() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
       <SafeAreaProvider>
         <I18nProvider>
         <ThemeProvider>
@@ -98,13 +102,16 @@ export default function RootLayout() {
             <PushProvider>
               <ThemedStatusBar />
               <NavigationGate>
-                <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />
+                <NavShell>
+                  <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />
+                </NavShell>
               </NavigationGate>
             </PushProvider>
           </AuthProvider>
         </ThemeProvider>
         </I18nProvider>
       </SafeAreaProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
