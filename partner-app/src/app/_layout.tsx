@@ -14,17 +14,17 @@ import { I18nProvider } from '@/providers/i18n-provider';
 import { PushProvider } from '@/providers/push-provider';
 import { ThemeProvider, useTheme } from '@/providers/theme-provider';
 import { LoadingScreen } from '@/components/ui/states';
-import { NavShell } from '@/components/nav/nav-shell';
+import { MenuProvider } from '@/components/nav/menu-provider';
 
 /** Route groups an approved broker is allowed to be inside. */
 const APPROVED_GROUPS = new Set([
   '(tabs)',
   'listing',
+  'offer',
   'deal',
   'close-deal',
   'schedule',
   'showing',
-  'offers',
   'notifications',
   'notification-preferences',
   'edit-profile',
@@ -102,9 +102,9 @@ export default function RootLayout() {
             <PushProvider>
               <ThemedStatusBar />
               <NavigationGate>
-                <NavShell>
+                <MenuProvider>
                   <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />
-                </NavShell>
+                </MenuProvider>
               </NavigationGate>
             </PushProvider>
           </AuthProvider>
