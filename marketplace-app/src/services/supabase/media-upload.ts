@@ -1,20 +1,18 @@
-import { decode } from 'base64-arraybuffer';
 import { File, UploadType } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
 import { supabase } from '@/lib/supabase';
+import { resolveMediaUrl } from '@/services/supabase/listings-repo';
 
 /**
- * Listing photos: pick from the library or camera, compress to WEBP, then upload
- * the bytes DIRECTLY to Cloudflare R2 via a presigned PUT (the same path videos
- * use — no Supabase Storage involvement) and attach the bare object key via the
- * `owner_add_listing_media` RPC (ownership-checked server-side).
- *
- * Avatars still go to Supabase Storage (out of scope for the R2 photo migration).
+ * Listing photos and avatars: pick from the library or camera, compress to WEBP,
+ * then upload the bytes DIRECTLY to Cloudflare R2 via a presigned PUT (the same
+ * path videos use — no Supabase Storage involvement). Listing photos are
+ * attached via the `owner_add_listing_media` RPC (ownership-checked
+ * server-side); avatars are attached via `update_my_avatar`.
  */
 
-const BUCKET = 'media';
 const MAX_PHOTOS = 10;
 
 /** A locally-selected photo, not yet uploaded. */
@@ -84,13 +82,6 @@ export async function takePhoto(): Promise<LocalPhoto | null> {
   return photos[0] ?? null;
 }
 
-function extensionFor(mimeType: string): string {
-  if (mimeType.includes('png')) return 'png';
-  if (mimeType.includes('webp')) return 'webp';
-  if (mimeType.includes('heic')) return 'heic';
-  return 'jpg';
-}
-
 /**
  * Upload one photo for a listing and attach it. Returns the bare object key
  * (host-portable — resolved to a URL at read time via resolveMediaUrl).
@@ -146,6 +137,11 @@ export async function getMyAvatarUrl(): Promise<string | null> {
   return (data as string | null) ?? null;
 }
 
+/** Resolve a stored avatar key to a displayable URL (bare keys live in R2). */
+export function resolveAvatarUrl(key: string): string {
+  return resolveMediaUrl(key);
+}
+
 /** Pick one photo from the library for use as a profile avatar. `null` if cancelled/denied. */
 export async function pickAvatarPhoto(): Promise<LocalPhoto | null> {
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -163,26 +159,37 @@ export async function pickAvatarPhoto(): Promise<LocalPhoto | null> {
 }
 
 /**
- * Upload a profile photo to `avatars/{auth.uid()}/...` and attach it via the
+ * Upload a profile photo DIRECTLY to Cloudflare R2 via a presigned PUT (same
+ * path as listing photos — no Supabase Storage involvement), under
+ * `avatars/{auth.uid()}/` (key minted server-side), then attach it via the
  * `update_my_avatar` RPC. Returns the bare object key.
  */
-export async function uploadAvatarPhoto(userId: string, photo: LocalPhoto): Promise<string> {
-  const ext = extensionFor(photo.mimeType);
-  const path = `avatars/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-
-  const { error: uploadError } = await supabase.storage
-    .from(BUCKET)
-    .upload(path, decode(photo.base64), { contentType: photo.mimeType, upsert: false });
-  if (uploadError) {
-    throw new Error(`Storage upload failed: ${uploadError.message}`);
+export async function uploadAvatarPhoto(photo: LocalPhoto): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('presign-video-upload', {
+    body: { action: 'presign_avatar', content_type: photo.mimeType },
+  });
+  const uploadUrl = (data as { upload_url?: string } | null)?.upload_url;
+  const objectKey = (data as { object_key?: string } | null)?.object_key;
+  if (error || !uploadUrl || !objectKey) {
+    throw new Error('Could not start the photo upload. Please try again.');
   }
 
-  const { error: attachError } = await supabase.rpc('update_my_avatar', { p_avatar_url: path });
+  const task = new File(photo.uri).createUploadTask(uploadUrl, {
+    httpMethod: 'PUT',
+    uploadType: UploadType.BINARY_CONTENT,
+    headers: { 'Content-Type': photo.mimeType },
+  });
+  const result = await task.uploadAsync();
+  if (!result || result.status < 200 || result.status >= 300) {
+    throw new Error(`Storage upload failed: ${result?.status}`);
+  }
+
+  const { error: attachError } = await supabase.rpc('update_my_avatar', { p_avatar_url: objectKey });
   if (attachError) {
     throw new Error(`Save avatar failed: ${attachError.message}`);
   }
 
-  return path;
+  return objectKey;
 }
 
 export { MAX_PHOTOS };

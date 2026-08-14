@@ -10,6 +10,23 @@ export function groupThousands(value: number): string {
     .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
+/**
+ * Groups a decimal money **string** (a Postgres `numeric` serialized as text,
+ * e.g. "45000.00", or raw user-typed digits) with thousands separators WITHOUT
+ * ever parsing it into a JS `number` — honoring the platform no-float money rule.
+ * ETB amounts are whole, so the fractional part is dropped. e.g. "45000.00" ->
+ * "45,000", "8500000" -> "8,500,000", "" -> "0".
+ */
+export function formatAmount(value: string): string {
+  const digits = value
+    .trim()
+    .split('.')[0]
+    .replace(/\D/g, '')
+    .replace(/^0+(?=\d)/, '');
+  if (!digits) return '0';
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 /** Formats an ETB price, e.g. "45,000 ETB / month" or "8,500,000 ETB". */
 export function formatPrice(price: number, unit: PriceUnit = 'month'): string {
   const base = `${groupThousands(price)} ETB`;

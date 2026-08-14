@@ -43,45 +43,62 @@ export function featuredFrom(all: Property[]): Property[] {
   return all.filter((p) => p.boosted && !p.isDemoted);
 }
 
-/** "Open to offers" = owner marked the asking price negotiable; demoted listings excluded. */
-function negotiableFrom(all: Property[]): Property[] {
-  return all.filter((p) => p.isNegotiable && !p.isDemoted);
+const ENDING_SOON_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Minimal shape needed to evaluate a discount — satisfied by both `Property` and `MyListing`. */
+export interface DiscountLike {
+  price: number;
+  discountPrice?: number;
+  discountExpiresAt?: string;
 }
 
-/** Ownership-verified listings; demoted ones excluded. */
-function verifiedFrom(all: Property[]): Property[] {
-  return all.filter((p) => p.verified && !p.isDemoted);
+/**
+ * Whether a listing currently has an active, unexpired price drop. Always derived
+ * from the raw timestamp against the current clock — never trust a cached boolean,
+ * since a stale fetch/offline cache could otherwise show an expired discount as live.
+ */
+export function isDiscountActive(p: DiscountLike, now: number = Date.now()): boolean {
+  return p.discountPrice != null && p.discountExpiresAt != null && new Date(p.discountExpiresAt).getTime() > now;
 }
 
-export type DealSectionKey = 'offers' | 'featured' | 'verified';
+/** Percentage off asking price for an active discount; `undefined` if there is none. */
+export function discountPercent(p: DiscountLike, now: number = Date.now()): number | undefined {
+  if (!isDiscountActive(p, now) || p.discountPrice == null || p.price <= 0) return undefined;
+  return Math.round((1 - p.discountPrice / p.price) * 100);
+}
 
-interface DealSection {
-  key: DealSectionKey;
+/** Active discounts expiring within the next 24 hours, soonest first. */
+function endingSoonFrom(all: Property[], now: number = Date.now()): Property[] {
+  return all
+    .filter((p) => isDiscountActive(p, now) && !p.isDemoted)
+    .filter((p) => new Date(p.discountExpiresAt as string).getTime() - now <= ENDING_SOON_WINDOW_MS)
+    .sort((a, b) => new Date(a.discountExpiresAt as string).getTime() - new Date(b.discountExpiresAt as string).getTime());
+}
+
+/** Active discounts with more than 24 hours left, biggest discount first. */
+function priceDropsFrom(all: Property[], now: number = Date.now()): Property[] {
+  return all
+    .filter((p) => isDiscountActive(p, now) && !p.isDemoted)
+    .filter((p) => new Date(p.discountExpiresAt as string).getTime() - now > ENDING_SOON_WINDOW_MS)
+    .sort((a, b) => (discountPercent(b, now) ?? 0) - (discountPercent(a, now) ?? 0));
+}
+
+export type DiscountSectionKey = 'endingSoon' | 'priceDrops';
+
+interface DiscountSection {
+  key: DiscountSectionKey;
   data: Property[];
 }
 
 /**
- * Curated "Deals" for the tenant, built from existing listing signals (no discount data
- * exists in the schema). Each listing lands in ONE section by priority — offers (the truest
- * value signal) > featured > verified — so nothing appears twice. Demoted listings never
- * qualify. Only non-empty sections are returned, in display order.
+ * Curated "Discounts" for the tenant: real, time-limited price drops only (ending-soon
+ * ahead of longer-running ones). Demoted listings never qualify. Only non-empty
+ * sections are returned, in display order.
  */
-export function buildDealSections(all: Property[]): DealSection[] {
-  const seen = new Set<string>();
-  const take = (candidates: Property[]): Property[] => {
-    const out: Property[] = [];
-    for (const p of candidates) {
-      if (seen.has(p.id)) continue;
-      seen.add(p.id);
-      out.push(p);
-    }
-    return out;
-  };
-
-  const ordered: DealSection[] = [
-    { key: 'offers', data: take(negotiableFrom(all)) },
-    { key: 'featured', data: take(featuredFrom(all)) },
-    { key: 'verified', data: take(verifiedFrom(all)) },
+export function buildDiscountSections(all: Property[], now: number = Date.now()): DiscountSection[] {
+  const ordered: DiscountSection[] = [
+    { key: 'endingSoon', data: endingSoonFrom(all, now) },
+    { key: 'priceDrops', data: priceDropsFrom(all, now) },
   ];
   return ordered.filter((s) => s.data.length > 0);
 }

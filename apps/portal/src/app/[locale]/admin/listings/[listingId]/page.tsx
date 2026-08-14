@@ -24,12 +24,12 @@ export default async function ListingDetailPage({ params }: PageProps) {
   const { data: listing, error } = await getListingDetail(listingId);
   if (error || !listing) notFound();
 
-  const { data: offers } = await getListingOffers(listingId);
+  const { data: offers, nextCursor } = await getListingOffers(listingId);
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <ListingDetail listing={listing as any} actorId={actor.id} actorRole={actor.role} />
-      <ListingOffers offers={offers ?? []} />
+      <ListingOffers listingId={listingId} initialOffers={offers ?? []} initialCursor={nextCursor} />
     </div>
   );
 }

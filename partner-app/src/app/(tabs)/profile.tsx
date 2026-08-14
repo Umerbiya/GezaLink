@@ -15,6 +15,7 @@ import {
 } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -31,6 +32,7 @@ import type { BrokerTier } from '@/types';
 
 export default function Profile() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const { broker, signOut } = useAuth();
   const { pref, setPref } = useTheme();
@@ -49,7 +51,7 @@ export default function Profile() {
   return (
     <ScrollView
       className="flex-1 bg-neutral-bg"
-      contentContainerStyle={{ paddingTop: 16, paddingBottom: 40 }}
+      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: 40 }}
     >
       {/* Identity */}
       <View className="items-center gap-3 px-5">

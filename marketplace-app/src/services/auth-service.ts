@@ -64,6 +64,26 @@ function parseRedirectParams(url: string): Record<string, string> {
   return out;
 }
 
+// ── Role / broker standing ─────────────────────────────────────────────────────
+
+/**
+ * The signed-in user's platform role, read from the authoritative `profiles` row
+ * via the SECURITY DEFINER `get_broker_status` RPC. Returns `null` when there's no
+ * session, the profile can't be read, or the network call fails.
+ *
+ * Marketplace-app treats a `local_broker` session as a plain tenant-view session:
+ * brokers create and manage listings exclusively in partner-app, so the owner
+ * self-listing flow here is closed to them. Consumers gate on this (see
+ * `auth-provider`'s `isBroker`). `user_metadata.role` is NOT used — it isn't
+ * populated for broker accounts provisioned outside this app.
+ */
+export async function fetchMyRole(): Promise<string | null> {
+  const { data, error } = await supabase.rpc('get_broker_status');
+  if (error) return null;
+  const role = (data as { role?: string | null } | null)?.role;
+  return role ?? null;
+}
+
 // ── Registration ──────────────────────────────────────────────────────────────
 
 /**
@@ -140,27 +160,25 @@ export async function verifyPhoneOtp(phone: string, code: string): Promise<AuthS
  *
  * Uses `expo-auth-session` (`makeRedirectUri`) + Supabase's web OAuth URL opened
  * in `expo-web-browser` (NOT the native `@react-native-google-signin/google-signin`
- * module), so it runs inside Expo Go without a custom dev client. The redirect
- * deep link is captured by `openAuthSessionAsync`; we then set the session from
- * the returned tokens (implicit flow) or exchange the code (PKCE flow).
+ * module), so it runs inside Expo Go without a custom dev client.
+ *
+ * Supabase's redirect-URL allow list only reliably matches stable `https://` entries —
+ * Expo Go's `exp://<lan-ip>:<port>/--/...` redirect (which changes per device/network)
+ * was observed being silently rejected server-side even when present verbatim in the
+ * allow list. So `redirectTo` here is a fixed page on the portal (`/auth/mobile-callback`)
+ * that hands off to the real `exp://`/`gezalink://` deep link client-side, inside the
+ * same in-app browser session `openAuthSessionAsync` is watching — see that page for
+ * details.
  */
-export async function signInWithGoogle(): Promise<AuthServiceResult> {
-  const redirectTo = makeRedirectUri({ scheme: 'Gezalink', path: 'auth-callback' });
-
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo, skipBrowserRedirect: true },
-  });
-  if (error) return { error: toMessage(error) };
-  if (!data?.url) return { error: 'Could not start Google sign-in.' };
-
-  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-  if (result.type !== 'success' || !result.url) {
-    // Dismissed / cancelled — let the caller no-op instead of showing an error.
-    return { error: CANCELLED };
-  }
-
-  const params = parseRedirectParams(result.url);
+/**
+ * Turns a captured OAuth redirect URL (tokens or a PKCE code, in the query or
+ * fragment) into an established Supabase session. Shared by `signInWithGoogle`
+ * (browser-session capture) and the `/auth-callback` screen (fallback for when
+ * Android hands the deep link to expo-router's own linking instead of — or in
+ * addition to — `openAuthSessionAsync`'s promise).
+ */
+export async function completeOAuthRedirect(url: string): Promise<AuthServiceResult> {
+  const params = parseRedirectParams(url);
   if (params.error_description) return { error: params.error_description };
 
   if (params.access_token && params.refresh_token) {
@@ -175,6 +193,30 @@ export async function signInWithGoogle(): Promise<AuthServiceResult> {
     return exErr ? { error: toMessage(exErr) } : {};
   }
   return { error: 'Google sign-in did not return a session.' };
+}
+
+export async function signInWithGoogle(): Promise<AuthServiceResult> {
+  const finalRedirect = makeRedirectUri({ scheme: 'gezalink', path: 'auth-callback' });
+  const webBaseUrl = process.env.EXPO_PUBLIC_WEB_BASE_URL;
+  if (!webBaseUrl) return { error: 'Google sign-in is not configured.' };
+  const bridgeRedirect = `${webBaseUrl}/en/auth/mobile-callback?to=${encodeURIComponent(finalRedirect)}`;
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: bridgeRedirect, skipBrowserRedirect: true },
+  });
+  if (error) return { error: toMessage(error) };
+  if (!data?.url) return { error: 'Could not start Google sign-in.' };
+
+  const result = await WebBrowser.openAuthSessionAsync(data.url, finalRedirect);
+  if (result.type !== 'success' || !result.url) {
+    // Dismissed / cancelled, OR Android already routed the redirect to the
+    // `/auth-callback` screen via expo-router's own deep-link handling before
+    // this promise settled — that screen calls `completeOAuthRedirect` itself.
+    return { error: CANCELLED };
+  }
+
+  return completeOAuthRedirect(result.url);
 }
 
 // ── Password reset ────────────────────────────────────────────────────────────

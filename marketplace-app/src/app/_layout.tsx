@@ -4,14 +4,19 @@ import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { type ReactNode, useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ErrorView } from '@/components/errors/error-view';
 import { NetworkBanner } from '@/components/network-banner';
+import { useErrorRetry } from '@/hooks/use-error-retry';
 import { AppointmentsProvider } from '@/providers/appointments-provider';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { FavoritesProvider } from '@/providers/favorites-provider';
 import { ListingsProvider } from '@/providers/listings-provider';
 import { LocaleProvider } from '@/providers/locale-provider';
+import { MaintenanceProvider, useMaintenance } from '@/providers/maintenance-provider';
+import { NetworkProvider } from '@/providers/network-provider';
 import { NotificationsProvider } from '@/providers/notifications-provider';
 import { OnboardingProvider, useOnboarding } from '@/providers/onboarding-provider';
 import { SavedSearchesProvider } from '@/providers/saved-searches-provider';
@@ -32,6 +37,16 @@ void SplashScreen.preventAutoHideAsync();
 // Keep the native splash up until (a) the persisted Supabase session is restored
 // and (b) the onboarding flag has been read — so the app never flashes a
 // signed-out state or the home screen before onboarding is decided (B4 / §2.6.7).
+/** App-wide gate for the maintenance kill switch — see `maintenance-provider.tsx`.
+ * Renders below `SessionGate` (splash already hidden) so it fully replaces the
+ * stack rather than flashing the app underneath first. */
+function MaintenanceGate({ children }: { children: ReactNode }) {
+  const { isMaintenanceMode, clearMaintenance } = useMaintenance();
+  const { retry, retrying } = useErrorRetry(clearMaintenance);
+  if (!isMaintenanceMode) return <>{children}</>;
+  return <ErrorView kind="maintenance" variant="full" onRetry={retry} retrying={retrying} />;
+}
+
 function SessionGate({ children }: { children: ReactNode }) {
   const { initializing } = useAuth();
   const { status } = useOnboarding();
@@ -77,6 +92,8 @@ function RootStack() {
       {/* Unauthenticated users are confined to the (auth) group. */}
       <Stack.Protected guard={showAuth}>
         <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+        {/* Google OAuth deep-link fallback landing spot — see auth-callback.tsx. */}
+        <Stack.Screen name="auth-callback" options={{ animation: 'fade' }} />
       </Stack.Protected>
 
       {/* Signed-in app surface. */}
@@ -99,7 +116,7 @@ function RootStack() {
         <Stack.Screen name="about" />
         <Stack.Screen name="appointments" />
         <Stack.Screen name="appointments/[id]" />
-        <Stack.Screen name="deals" />
+        <Stack.Screen name="discounts" />
       </Stack.Protected>
     </Stack>
   );
@@ -108,9 +125,14 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* Explicit — this version of the library defaults both to `false`, which reverts the
+          app's edge-to-edge status/navigation bars to opaque the moment this provider mounts. */}
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
       <SafeAreaProvider>
         <ThemeProvider>
           <LocaleProvider>
+            <NetworkProvider>
+            <MaintenanceProvider>
             <AuthProvider>
           <OnboardingProvider>
           <ListingsProvider>
@@ -119,7 +141,9 @@ export default function RootLayout() {
                 <SavedSearchesProvider>
                   <NotificationsProvider>
                     <SessionGate>
+                    <MaintenanceGate>
                     <RootStack />
+                    </MaintenanceGate>
                     <NetworkBanner />
                     </SessionGate>
                   </NotificationsProvider>
@@ -129,9 +153,12 @@ export default function RootLayout() {
           </ListingsProvider>
           </OnboardingProvider>
             </AuthProvider>
+            </MaintenanceProvider>
+            </NetworkProvider>
           </LocaleProvider>
         </ThemeProvider>
       </SafeAreaProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

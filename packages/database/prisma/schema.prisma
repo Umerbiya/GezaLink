@@ -418,6 +418,21 @@ enum OfferEventType {
   @@schema("public")
 }
 
+// Advisor (call-center) actions taken on a managed offer during negotiation.
+// These are a STAFF audit log, deliberately separate from OfferEvent (the
+// tenant↔owner negotiation thread): the advisor nudges/represents but never
+// drives respond_offer (see docs/managed-offer-todo.md P3 — "advisor nudges,
+// owner decides"). Because they are staff-only they may carry a free-text
+// internal note without breaching the structured-only anti-leakage rule that
+// governs the tenant↔owner thread.
+enum OfferAdvisorActionType {
+  owner_outreach_logged // advisor recorded an attempt to reach the owner (call/SMS)
+  owner_nudged // advisor re-pinged the owner via an in-app notification
+  note // internal advisor note, no external effect
+
+  @@schema("public")
+}
+
 // Which side of the negotiation an actor is on. Resolved from auth.uid() vs
 // offer.tenant_id / listing.owner_id inside the RPCs.
 enum OfferActorRole {
@@ -507,6 +522,7 @@ model Profile {
   recently_viewed               RecentlyViewed[]
   tenant_offers                 Offer[]                  @relation("TenantOffers")
   advised_offers                Offer[]                  @relation("AdvisorOffers")
+  offer_advisor_actions         OfferAdvisorAction[]     @relation("AdvisorActions")
 
   contact_attempts       ContactAttempt[] @relation("ProspectContactAttempts")
   calendar_slots         CalendarSlot[]   @relation("SlotOwner")
@@ -1333,7 +1349,8 @@ model Offer {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)
 
-  events OfferEvent[]
+  events          OfferEvent[]
+  advisor_actions OfferAdvisorAction[]
 
   @@index([listing_id, status])
   @@index([tenant_id, status])
@@ -1359,6 +1376,37 @@ model OfferEvent {
 
   @@index([offer_id, created_at])
   @@map("offer_events")
+  @@schema("public")
+}
+
+// Append-only staff audit log of advisor actions on a managed offer. Written
+// only from the portal (`recordAdvisorAction` in packages/api/src/offers.ts) by
+// the assigned `call_center_agent` (or a super_admin) — never from mobile. Kept
+// out of `offer_events` on purpose: the advisor nudges the owner and logs
+// outreach but does not participate in the terms exchange, so these rows must
+// not appear in, or reorder, the tenant↔owner negotiation thread. RLS is on
+// with no policies (deny-all to the authenticated mobile role); the portal
+// writes via the Prisma pooler role, which bypasses RLS.
+model OfferAdvisorAction {
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  offer_id String @db.Uuid
+  offer    Offer  @relation(fields: [offer_id], references: [id], onDelete: Cascade, map: "fk_offer_advisor_action_offer")
+
+  // The staff member who acted. onDelete: SetNull so a departing agent never
+  // erases the audit trail (mirrors Offer.assigned_advisor).
+  advisor_id String?  @db.Uuid
+  advisor    Profile? @relation("AdvisorActions", fields: [advisor_id], references: [id], onDelete: SetNull, map: "fk_offer_advisor_action_advisor")
+
+  type OfferAdvisorActionType
+  // Internal, staff-only free text (nullable). Not part of the anti-leakage
+  // structured-only thread — never surfaced to tenant or owner.
+  note String?
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([offer_id, created_at])
+  @@index([advisor_id, created_at])
+  @@map("offer_advisor_actions")
   @@schema("public")
 }
 

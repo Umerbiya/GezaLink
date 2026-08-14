@@ -1,8 +1,10 @@
+import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Bell } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useMenu } from '@/components/nav/menu-provider';
 import { Card } from '@/components/ui/card';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
@@ -11,14 +13,24 @@ import { greeting, tierLabel } from '@/lib/labels';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 import { getDashboard } from '@/services/broker';
+import { publicUrl } from '@/services/storage';
 import type { DashboardStats } from '@/types';
 
 export default function Dashboard() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const { broker } = useAuth();
+  const { open: openMenu } = useMenu();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  const avatarUrl = publicUrl(broker?.avatar_url);
+  const initials = (broker?.full_name ?? 'B')
+    .split(' ')
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('');
 
   // SubCity Admins have no broker Dashboard — bounce them to their Schedule.
   const isSubcityAdmin = broker?.role === 'subcity_admin';
@@ -48,7 +60,7 @@ export default function Dashboard() {
   return (
     <ScrollView
       className="flex-1 bg-neutral-bg"
-      contentContainerStyle={{ paddingTop: 12, paddingBottom: 32 }}
+      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />}
     >
       {/* Header */}
@@ -62,11 +74,17 @@ export default function Dashboard() {
           </Caption>
         </View>
         <Pressable
-          accessibilityLabel="Notifications"
-          onPress={() => router.push('/notifications')}
-          className="h-10 w-10 items-center justify-center rounded-full bg-card-bg"
+          accessibilityLabel="Open menu"
+          onPress={openMenu}
+          className="h-11 w-11 items-center justify-center overflow-hidden rounded-full"
         >
-          <Bell size={20} color={colors.ink.DEFAULT} strokeWidth={2} />
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={{ width: 44, height: 44 }} contentFit="cover" />
+          ) : (
+            <View className="h-11 w-11 items-center justify-center rounded-full bg-nav-accent">
+              <Text className="text-[15px] font-bold text-white">{initials}</Text>
+            </View>
+          )}
         </Pressable>
       </View>
 

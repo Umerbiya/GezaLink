@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Building2, Plus } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { Alert, FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ListingCard } from '@/components/listing-card';
 import { Segmented } from '@/components/ui/segmented';
@@ -23,6 +24,7 @@ const FILTERS = [
 
 export default function Listings() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const params = useLocalSearchParams<{ status?: string }>();
   const [filter, setFilter] = useState(params.status ?? 'all');
@@ -64,7 +66,7 @@ export default function Listings() {
   };
 
   return (
-    <View className="flex-1 bg-neutral-bg" style={{ paddingTop: 12 }}>
+    <View className="flex-1 bg-neutral-bg" style={{ paddingTop: insets.top + 12 }}>
       <View className="flex-row items-center justify-between px-5 pb-3">
         <Heading level="h1">My Listings</Heading>
         <Pressable

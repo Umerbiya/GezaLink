@@ -66,6 +66,22 @@ export interface Property {
   /** Whether the asking price is open to negotiation. */
   isNegotiable?: boolean;
   /**
+   * Time-limited discounted price (ETB), if the owner set an active discount. Always
+   * paired with `discountExpiresAt`. Never trust this alone as "active" — a cached
+   * fetch can be stale; compare `discountExpiresAt` against `Date.now()` (see
+   * `isDiscountActive()` in services/listings.ts).
+   */
+  discountPrice?: number;
+  /** ISO timestamp the discount price stops applying. */
+  discountExpiresAt?: string;
+  /**
+   * ISO timestamp of the 30/60-day renewal clock (falls back to `created_at`
+   * server-side — see listings-repo.ts). Drives the tenant-facing "Listed …"
+   * freshness label. Never derive a "posted"/creation date from this; the raw
+   * `created_at` is intentionally not exposed on this type.
+   */
+  lastRenewedAt: string;
+  /**
    * MAP LEAKAGE GUARD. When true, `lat`/`lng` are the exact pin and a precise
    * marker may be rendered. When false (default), the backend has already
    * replaced the coordinates with an obfuscated center — render only a

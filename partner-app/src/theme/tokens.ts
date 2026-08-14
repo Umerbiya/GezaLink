@@ -17,10 +17,10 @@ export const lightHex = {
   brandDark: '#C93B41',
   brandLight: '#FCE9EA',
   brandTint: '#FEF4F5',
-  // Navigation accent — deep emerald, used only by the nav shell (sidebar /
-  // drawer active states + the floating Add button). Intentionally distinct
-  // from the coral brand so navigation reads as its own surface.
-  navAccent: '#0E7A57',
+  // Navigation accent — emerald, used by the bottom tab bar active state, the
+  // menu-sheet avatar, and other nav chrome. Intentionally distinct from the
+  // coral brand so navigation reads as its own surface.
+  navAccent: '#10B981',
   navAccentTint: '#E6F2EC',
   neutralBg: '#FAF9F9',
   cardBg: '#FFFFFF',
@@ -47,7 +47,7 @@ export const darkHex: typeof lightHex = {
   brandDark: '#F0555C',
   brandLight: '#3A2224',
   brandTint: '#241618',
-  navAccent: '#17A673', // brighter emerald so it reads on the dark surface
+  navAccent: '#10B981', // emerald reads well on the dark surface too
   navAccentTint: '#12321F',
   neutralBg: '#161314',
   cardBg: '#211D1E',

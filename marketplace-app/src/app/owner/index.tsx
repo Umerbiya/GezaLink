@@ -1,17 +1,18 @@
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
-  ArrowLeft,
   ChevronRight,
   Home,
   Inbox,
   Pencil,
+  Percent,
   Plus,
   RefreshCw,
   Rocket,
   Send,
   Sparkles,
   Trash2,
+  XCircle,
 } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -26,14 +27,18 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RenewalBanner } from '@/components/renewal-banner';
 import { AnimatedItem } from '@/components/ui/animated-item';
 import { Button } from '@/components/ui/button';
+import { FilterTabBar } from '@/components/ui/filter-tab-bar';
 import { IconButton } from '@/components/ui/icon-button';
-import { Body, Caption, Heading } from '@/components/ui/typography';
+import { ListScreenHeader } from '@/components/ui/list-screen-header';
+import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
 import { getRenewalState, type RenewalState } from '@/lib/renewal';
+import { useBrokerOwnerGuard } from '@/hooks/use-broker-owner-guard';
 import { useOwnerListingActions } from '@/hooks/use-owner-listing-actions';
 import type { MessageKey } from '@/i18n/messages';
 import { useTranslation } from '@/providers/locale-provider';
+import { discountPercent, isDiscountActive } from '@/services/listings';
 import { fetchMyListings, friendlyListingError } from '@/services/supabase/owner-listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
@@ -113,6 +118,7 @@ function ListingCard({
   onView,
   onEdit,
   onRenew,
+  onEndDiscount,
 }: {
   listing: MyListing;
   renewal: RenewalState;
@@ -122,12 +128,15 @@ function ListingCard({
   onView: () => void;
   onEdit: () => void;
   onRenew: () => void;
+  onEndDiscount: () => void;
 }) {
   const colors = useThemeColors();
   const { t } = useTranslation();
   // Every one of the owner's own listings opens the owner detail screen
   // (not the public listing page), regardless of status.
   const canEdit = ['draft', 'pending_verification', 'active'].includes(listing.status);
+  const discountActive = isDiscountActive(listing);
+  const discountPct = discountPercent(listing);
 
   return (
     <View className="overflow-hidden rounded-card border border-card-border bg-card-bg shadow-sm">
@@ -155,9 +164,20 @@ function ListingCard({
               {listing.title}
             </Body>
             <Caption numberOfLines={1}>{listing.subcityName}</Caption>
-            <Body className="text-[14px] font-bold text-brand-dark">
-              {formatPrice(listing.price, listing.purpose === 'sale' ? 'sale' : 'month')}
-            </Body>
+            {discountActive ? (
+              <View className="flex-row items-center gap-2">
+                <Caption className="text-ink-muted line-through">
+                  {formatPrice(listing.price, listing.purpose === 'sale' ? 'sale' : 'month')}
+                </Caption>
+                <Body className="text-[14px] font-bold text-danger">
+                  {formatPrice(listing.discountPrice as number, listing.purpose === 'sale' ? 'sale' : 'month')}
+                </Body>
+              </View>
+            ) : (
+              <Body className="text-[14px] font-bold text-brand-dark">
+                {formatPrice(listing.price, listing.purpose === 'sale' ? 'sale' : 'month')}
+              </Body>
+            )}
           </View>
           <View className="flex-row items-center gap-2">
             <StatusBadge status={listing.status} />
@@ -165,6 +185,14 @@ function ListingCard({
               <View className="flex-row items-center gap-1 rounded-pill bg-gold-bg px-2.5 py-1">
                 <Sparkles size={11} color={colors.gold} strokeWidth={2.4} />
                 <Caption className="font-semibold text-gold">{t('owner.featured')}</Caption>
+              </View>
+            ) : null}
+            {discountActive ? (
+              <View className="flex-row items-center gap-1 rounded-pill bg-danger-bg px-2.5 py-1">
+                <Percent size={11} color={colors.danger} strokeWidth={2.4} />
+                <Caption className="font-semibold text-danger">
+                  {t('owner.discountBadge', { percent: String(discountPct ?? 0) })}
+                </Caption>
               </View>
             ) : null}
           </View>
@@ -189,6 +217,9 @@ function ListingCard({
         {listing.status === 'active' && !listing.isBoosted ? (
           <CardAction icon={Rocket} label={t('owner.action.boost')} onPress={onBoost} />
         ) : null}
+        {discountActive ? (
+          <CardAction icon={XCircle} label={t('owner.action.endDiscount')} tone="danger" onPress={onEndDiscount} />
+        ) : null}
         <CardAction icon={Trash2} label={t('owner.action.delete')} tone="danger" onPress={onDelete} />
       </View>
     </View>
@@ -196,6 +227,7 @@ function ListingCard({
 }
 
 export default function MyListingsScreen() {
+  const redirectingBroker = useBrokerOwnerGuard();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -243,81 +275,48 @@ export default function MyListingsScreen() {
     [listings, activeFilter],
   );
 
-  const { confirmSubmit, confirmRenew, confirmDelete } = useOwnerListingActions({
+  const { confirmSubmit, confirmRenew, confirmDelete, confirmEndDiscount } = useOwnerListingActions({
     onSubmitted: () => void load('refresh'),
     onRenewed: () => void load('refresh'),
     onDeleted: (listing) => setListings((prev) => prev.filter((l) => l.id !== listing.id)),
+    onDiscountEnded: () => void load('refresh'),
   });
+
+  // Broker sessions are redirected away by the guard above; render nothing meanwhile.
+  if (redirectingBroker) return null;
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <View className="flex-row items-center justify-between border-b border-card-border bg-card-bg px-4 pb-3 pt-2">
-        <View className="flex-row items-center gap-2">
-          <IconButton
-            accessibilityLabel={t('common.goBack')}
-            onPress={() => router.back()}
-            className="bg-neutral-bg"
-            icon={<ArrowLeft size={20} color={colors.ink.DEFAULT} strokeWidth={2} />}
-          />
-          <Heading level="h2">{t('owner.myListings')}</Heading>
-        </View>
-        <View className="flex-row items-center gap-2">
-          <IconButton
-            accessibilityLabel="View offers on your listings"
-            onPress={() => router.push('/owner/offers')}
-            className="bg-neutral-bg"
-            icon={<Inbox size={20} color={colors.ink.DEFAULT} strokeWidth={2} />}
-          />
-          <IconButton
-            accessibilityLabel={t('owner.newListingA11y')}
-            onPress={() => router.push('/owner/new')}
-            className="bg-brand-tint"
-            icon={<Plus size={22} color={colors.brand.primary} strokeWidth={2.4} />}
-          />
-        </View>
-      </View>
+      <View className="bg-card-bg">
+        <ListScreenHeader
+          title={t('owner.myListings')}
+          onBack={() => router.back()}
+          rightActions={
+            <>
+              <IconButton
+                accessibilityLabel="View offers on your listings"
+                onPress={() => router.push('/owner/offers')}
+                className="bg-neutral-bg"
+                icon={<Inbox size={20} color={colors.ink.DEFAULT} strokeWidth={2} />}
+              />
+              <IconButton
+                accessibilityLabel={t('owner.newListingA11y')}
+                onPress={() => router.push('/owner/new')}
+                className="bg-brand-tint"
+                icon={<Plus size={22} color={colors.brand.primary} strokeWidth={2.4} />}
+              />
+            </>
+          }
+        />
 
-      {/* Status filter nav bar. */}
-      {!loading && listings.length > 0 ? (
-        <View className="pb-1">
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingVertical: 6 }}
-          >
-            {FILTERS.map((f) => {
-              const selected = f.key === filter;
-              return (
-                <Pressable
-                  key={f.key}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => setFilter(f.key)}
-                  className={cn(
-                    'flex-row items-center gap-1.5 rounded-pill border px-3.5 py-1.5',
-                    selected ? 'border-brand-primary bg-brand-primary' : 'border-card-border bg-card-bg',
-                  )}
-                  style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
-                >
-                  <Caption className={cn('font-semibold', selected ? 'text-white' : 'text-ink')}>
-                    {t(f.labelKey)}
-                  </Caption>
-                  <View
-                    className={cn(
-                      'min-w-[18px] items-center rounded-pill px-1.5',
-                      selected ? 'bg-white/25' : 'bg-neutral-bg',
-                    )}
-                  >
-                    <Caption className={cn('text-[11px] font-bold', selected ? 'text-white' : 'text-ink-secondary')}>
-                      {counts[f.key]}
-                    </Caption>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      ) : null}
+        {!loading && listings.length > 0 ? (
+          <FilterTabBar
+            items={FILTERS.map((f) => ({ key: f.key, label: t(f.labelKey), count: counts[f.key] }))}
+            activeKey={filter}
+            onChange={setFilter}
+          />
+        ) : null}
+      </View>
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
@@ -371,6 +370,7 @@ export default function MyListingsScreen() {
                   onRenew={() => confirmRenew(listing)}
                   onSubmit={() => confirmSubmit(listing)}
                   onDelete={() => confirmDelete(listing)}
+                  onEndDiscount={() => confirmEndDiscount(listing)}
                   onBoost={() =>
                     router.push({
                       pathname: '/owner/boost',

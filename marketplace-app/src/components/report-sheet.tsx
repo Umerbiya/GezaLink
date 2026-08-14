@@ -1,9 +1,10 @@
 import { Check, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Alert, Modal, Pressable, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import type { MessageKey } from '@/i18n/messages';
 import { cn } from '@/lib/cn';
@@ -113,8 +114,7 @@ export function ReportSheet({ listingId, onClose }: ReportSheetProps) {
             />
           </View>
 
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
+          <FormScrollView
             contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 }}
           >
             <Caption className="text-ink-secondary">{t('listing.reportSheetSubtitle')}</Caption>
@@ -160,7 +160,7 @@ export function ReportSheet({ listingId, onClose }: ReportSheetProps) {
               onPress={submit}
               className="mt-5"
             />
-          </ScrollView>
+          </FormScrollView>
         </View>
       </View>
     </Modal>

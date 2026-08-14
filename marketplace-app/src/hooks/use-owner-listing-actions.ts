@@ -2,6 +2,7 @@ import { Alert } from 'react-native';
 
 import { useTranslation } from '@/providers/locale-provider';
 import {
+  clearDiscount,
   deleteListing,
   friendlyListingError,
   renewListing,
@@ -22,6 +23,7 @@ export function useOwnerListingActions(handlers: {
   onSubmitted?: (listing: ListingRef) => void;
   onRenewed?: (listing: ListingRef) => void;
   onDeleted?: (listing: ListingRef) => void;
+  onDiscountEnded?: (listing: ListingRef) => void;
 }) {
   const { t } = useTranslation();
 
@@ -81,5 +83,23 @@ export function useOwnerListingActions(handlers: {
     ]);
   };
 
-  return { confirmSubmit, confirmRenew, confirmDelete };
+  const confirmEndDiscount = (listing: ListingRef) => {
+    Alert.alert(t('owner.endDiscountTitle'), t('owner.endDiscountBody', { title: listing.title }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('owner.endDiscountConfirm'),
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await clearDiscount(listing.id);
+            handlers.onDiscountEnded?.(listing);
+          } catch (err) {
+            Alert.alert(t('owner.endDiscountFailedTitle'), friendlyListingError(err));
+          }
+        },
+      },
+    ]);
+  };
+
+  return { confirmSubmit, confirmRenew, confirmDelete, confirmEndDiscount };
 }

@@ -2,18 +2,23 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Camera, Mail, Phone, User } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { getFirstName, getFullName, getPhone } from '@/lib/user';
 import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
-import { getMyAvatarUrl, pickAvatarPhoto, uploadAvatarPhoto } from '@/services/supabase/media-upload';
-import { resolveMediaUrl } from '@/services/supabase/listings-repo';
+import {
+  getMyAvatarUrl,
+  pickAvatarPhoto,
+  resolveAvatarUrl,
+  uploadAvatarPhoto,
+} from '@/services/supabase/media-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 /** Tenant profile editor — updates the full name stored on the auth user. */
@@ -53,7 +58,7 @@ export default function ProfileScreen() {
     if (!photo) return;
     setAvatarUploading(true);
     try {
-      const key = await uploadAvatarPhoto(user.id, photo);
+      const key = await uploadAvatarPhoto(photo);
       setAvatarKey(key);
     } catch (err) {
       Alert.alert(t('profile.uploadFailed'), err instanceof Error ? err.message : t('profile.tryAgain'));
@@ -90,22 +95,14 @@ export default function ProfileScreen() {
         <Heading level="h3">{t('profile.title')}</Heading>
       </View>
 
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ padding: 20, gap: 20 }}
-        >
+      <FormScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 20 }}>
           {/* Avatar */}
           <View className="items-center gap-3">
             <View className="relative">
               <View className="h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-brand-primary">
                 {avatarKey ? (
                   <Image
-                    source={{ uri: resolveMediaUrl(avatarKey) }}
+                    source={{ uri: resolveAvatarUrl(avatarKey) }}
                     style={{ width: 80, height: 80 }}
                     contentFit="cover"
                     alt="Your profile photo"
@@ -180,8 +177,7 @@ export default function ProfileScreen() {
             disabled={!dirty || !nameValid || saving}
             onPress={handleSave}
           />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </FormScrollView>
     </SafeAreaView>
   );
 }

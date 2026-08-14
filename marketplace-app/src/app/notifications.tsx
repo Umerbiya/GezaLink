@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ErrorView } from '@/components/errors/error-view';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
@@ -44,6 +45,9 @@ export default function NotificationsScreen() {
     hydrated,
     pushEnabled,
     pushSupported,
+    errorKind,
+    retry,
+    retrying,
     markRead,
     markAllRead,
     deleteNotification,
@@ -155,13 +159,19 @@ export default function NotificationsScreen() {
           ) : null}
 
           {hydrated && notifications.length === 0 ? (
-            <View className="mt-10 items-center gap-2">
-              <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-                <Bell size={26} color={colors.brand.primary} strokeWidth={2} />
+            errorKind ? (
+              <View className="mt-10">
+                <ErrorView kind={errorKind} variant="inline" onRetry={retry} retrying={retrying} />
               </View>
-              <Body className="font-semibold">{t('notifications.caughtUp')}</Body>
-              <Caption className="text-center">{t('notifications.caughtUpHint')}</Caption>
-            </View>
+            ) : (
+              <View className="mt-10 items-center gap-2">
+                <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
+                  <Bell size={26} color={colors.brand.primary} strokeWidth={2} />
+                </View>
+                <Body className="font-semibold">{t('notifications.caughtUp')}</Body>
+                <Caption className="text-center">{t('notifications.caughtUpHint')}</Caption>
+              </View>
+            )
           ) : (
             notifications.map((n) => {
               const remaining = pendingIds[n.id];

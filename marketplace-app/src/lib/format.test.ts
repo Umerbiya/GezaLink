@@ -1,5 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
-import { abbreviateNumber, formatPrice, formatPriceCompact, groupThousands } from '@/lib/format';
+import {
+  abbreviateNumber,
+  formatAmount,
+  formatPrice,
+  formatPriceCompact,
+  groupThousands,
+} from '@/lib/format';
 
 describe('groupThousands', () => {
   it('adds thousands separators', () => {
@@ -10,6 +16,27 @@ describe('groupThousands', () => {
   });
   it('rounds fractional input', () => {
     expect(groupThousands(1234.6)).toBe('1,235');
+  });
+});
+
+describe('formatAmount', () => {
+  it('groups a Postgres numeric string and drops the cents', () => {
+    expect(formatAmount('45000.00')).toBe('45,000');
+    expect(formatAmount('8500000.00')).toBe('8,500,000');
+    expect(formatAmount('999.00')).toBe('999');
+  });
+  it('groups raw user-typed digits (no decimal part)', () => {
+    expect(formatAmount('1250000')).toBe('1,250,000');
+  });
+  it('strips leading zeros and coerces empty/garbage to "0"', () => {
+    expect(formatAmount('045000')).toBe('45,000');
+    expect(formatAmount('')).toBe('0');
+    expect(formatAmount('0.00')).toBe('0');
+  });
+  it('never loses precision on large amounts beyond JS safe-integer range', () => {
+    // 9_007_199_254_740_993 = Number.MAX_SAFE_INTEGER + 2, which a float would
+    // round to ...992 — the string path preserves every digit.
+    expect(formatAmount('9007199254740993')).toBe('9,007,199,254,740,993');
   });
 });
 

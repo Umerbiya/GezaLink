@@ -40,15 +40,28 @@ export interface ListingOfferView {
 
 const ALLOWED_ROLES = ['super_admin', 'city_admin', 'subcity_admin', 'local_broker'];
 
-export async function getListingOffers(listingId: string) {
+// A hot listing can accumulate many offers; page them (cursor, never offset) the
+// same way the platform reports do (reports.ts).
+const OFFERS_PAGE = 20;
+
+interface ListingOffersPage {
+  data: ListingOfferView[];
+  nextCursor: string | null;
+  error: null;
+}
+type ListingOffersResult =
+  | ListingOffersPage
+  | { data: null; nextCursor: null; error: ReturnType<typeof appError> };
+
+export async function getListingOffers(listingId: string, cursor?: string): Promise<ListingOffersResult> {
   const { data: actor } = await getMyProfile();
-  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+  if (!actor) return { data: null, nextCursor: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
   if (!ALLOWED_ROLES.includes(actor.role)) {
-    return { data: null, error: appError('FORBIDDEN', 'Forbidden') };
+    return { data: null, nextCursor: null, error: appError('FORBIDDEN', 'Forbidden') };
   }
   // Guard against non-UUID route params so the uuid column lookup can't throw.
   if (!z.string().uuid().safeParse(listingId).success) {
-    return { data: [] as ListingOfferView[], error: null };
+    return { data: [], nextCursor: null, error: null };
   }
 
   // Geo-/assignment-scope the listing the same way the admin layer does
@@ -76,7 +89,10 @@ export async function getListingOffers(listingId: string) {
   try {
     const offers = await prisma.offer.findMany({
       where,
-      orderBy: { updated_at: 'desc' },
+      // Keyset order: id is the unique tiebreak so equal updated_at rows page cleanly.
+      orderBy: [{ updated_at: 'desc' }, { id: 'desc' }],
+      take: OFFERS_PAGE,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: {
         tenant: { select: { full_name: true } },
         events: { orderBy: { created_at: 'asc' } },
@@ -107,10 +123,14 @@ export async function getListingOffers(listingId: string) {
       })),
     }));
 
-    return { data, error: null };
+    return {
+      data,
+      nextCursor: offers.length === OFFERS_PAGE ? offers[offers.length - 1].id : null,
+      error: null,
+    };
   } catch (e) {
     console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    return { data: null, nextCursor: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
 }
 
@@ -129,6 +149,15 @@ export async function getListingOffers(listingId: string) {
 /** Hours an owner-turn offer may sit before it is overdue / breached. */
 const SLA_OVERDUE_HOURS = 8;
 const SLA_BREACHED_HOURS = 24;
+
+// This is a live work queue of high-value ACTIVE negotiations, not a historical
+// archive — it's naturally bounded, and it can't be keyset-paginated because the
+// priority ranking is computed in-app over the whole set (a breached offer must
+// outrank any fresh one regardless of where a DB cursor would slice it). So we
+// load it whole, capped to keep a pathological super_admin view (every assigned
+// active offer, platform-wide) from fetching unbounded rows. If the cap is ever
+// hit the oldest-active offers win — the ones deepest past their SLA.
+const ADVISOR_QUEUE_CAP = 500;
 
 export type OfferPriorityBucket = 'breached' | 'overdue' | 'fresh' | 'buyer_turn';
 
@@ -224,6 +253,11 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
           ? { assigned_advisor_id: { not: null } }
           : { assigned_advisor_id: actor.id }),
       },
+      // Oldest-active first so the cap (if ever hit) keeps the most-breached
+      // owner-turn offers rather than dropping them; the definitive priority sort
+      // still runs in-app over everything we load.
+      orderBy: { updated_at: 'asc' },
+      take: ADVISOR_QUEUE_CAP,
       select: {
         id: true,
         current_amount: true,
@@ -285,6 +319,209 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
     });
 
     return { data: rows, error: null };
+  } catch (e) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Advisor actions on a managed offer (managed-offer audit — P3).
+//
+// Decision: "advisor nudges, owner decides" (docs/managed-offer-todo.md P3). The
+// advisor represents the buyer and chases the owner, but the owner stays the sole
+// decider of terms — nothing here touches `respond_offer`, the offer status, or
+// the offer_events negotiation thread. These are a STAFF-ONLY audit log
+// (`offer_advisor_actions`, written from the portal via Prisma):
+//   • owner_outreach_logged — advisor recorded an attempt to reach the owner.
+//   • owner_nudged          — advisor re-pinged the owner (in-app notification).
+//   • note                  — internal advisor note.
+// Being staff-only, a note may be free text without breaching the structured-only
+// anti-leakage rule that governs the tenant↔owner thread.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type OfferAdvisorActionType = 'owner_outreach_logged' | 'owner_nudged' | 'note';
+
+export interface OfferAdvisorActionView {
+  id: string;
+  type: OfferAdvisorActionType;
+  advisor_name: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+// Owner-turn offers may not be nudged more than once per cooldown, so a busy
+// advisor can't spam the owner's inbox by mashing the button.
+const NUDGE_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Authorize the signed-in actor against a specific managed offer and return the
+ * offer context needed to act on it. A `call_center_agent` may act only on the
+ * offers assigned to them; `super_admin` on any advisor-assigned offer. Offers
+ * with no advisor (below-threshold, owner-direct) have no advisor surface.
+ */
+type ResolvedAdvisorOffer = Awaited<ReturnType<typeof loadAdvisorOffer>>;
+async function loadAdvisorOffer(offerId: string) {
+  return prisma.offer.findUnique({
+    where: { id: offerId },
+    select: {
+      id: true,
+      status: true,
+      assigned_advisor_id: true,
+      tenant_id: true,
+      listing: { select: { id: true, owner_id: true, local_broker_id: true } },
+    },
+  });
+}
+
+async function resolveAdvisorOffer(
+  offerId: string
+): Promise<
+  | { error: ReturnType<typeof appError>; actor?: undefined; offer?: undefined }
+  | { error?: undefined; actor: { id: string; role: string }; offer: NonNullable<ResolvedAdvisorOffer> }
+> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return { error: appError('UNAUTHORIZED', 'Unauthorized') };
+  if (!['super_admin', 'call_center_agent'].includes(actor.role)) {
+    return { error: appError('FORBIDDEN', 'Advisors only.') };
+  }
+  if (!z.string().uuid().safeParse(offerId).success) {
+    return { error: appError('NOT_FOUND', 'Offer not found.') };
+  }
+
+  const offer = await loadAdvisorOffer(offerId);
+  if (!offer || offer.assigned_advisor_id === null) {
+    return { error: appError('NOT_FOUND', 'Offer not found.') };
+  }
+  if (actor.role === 'call_center_agent' && offer.assigned_advisor_id !== actor.id) {
+    return { error: appError('FORBIDDEN', 'This offer is assigned to another advisor.') };
+  }
+  return { actor, offer };
+}
+
+/** The advisor action log for one managed offer, newest first. */
+export async function getOfferAdvisorActions(
+  offerId: string
+): Promise<{ data: OfferAdvisorActionView[] | null; error: ReturnType<typeof appError> | null }> {
+  const resolved = await resolveAdvisorOffer(offerId);
+  if (resolved.error) return { data: null, error: resolved.error };
+
+  try {
+    const actions = await prisma.offerAdvisorAction.findMany({
+      where: { offer_id: offerId },
+      orderBy: { created_at: 'desc' },
+      include: { advisor: { select: { full_name: true } } },
+    });
+    const data: OfferAdvisorActionView[] = actions.map((a) => ({
+      id: a.id,
+      type: a.type as OfferAdvisorActionType,
+      advisor_name: a.advisor?.full_name ?? null,
+      note: a.note,
+      created_at: a.created_at.toISOString(),
+    }));
+    return { data, error: null };
+  } catch (e) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+const recordAdvisorActionSchema = z.object({
+  offerId: z.string().uuid(),
+  type: z.enum(['owner_outreach_logged', 'owner_nudged', 'note']),
+  // Internal, staff-only. Required for a bare note, optional context otherwise.
+  note: z.string().trim().max(500).optional(),
+});
+
+export type RecordAdvisorActionInput = z.input<typeof recordAdvisorActionSchema>;
+
+/**
+ * Record an advisor action on a managed offer. Never mutates the offer's status
+ * or the negotiation thread — the owner remains the sole decider of terms. A
+ * `owner_nudged` action also drops an in-app notification on the party whose turn
+ * it is (coalesce(local_broker_id, owner_id), the same responder rule as
+ * respond_offer), rate-limited so the owner isn't spammed.
+ */
+export async function recordAdvisorAction(
+  input: RecordAdvisorActionInput
+): Promise<{ data: OfferAdvisorActionView | null; error: ReturnType<typeof appError> | null }> {
+  const parsed = recordAdvisorActionSchema.safeParse(input);
+  if (!parsed.success) {
+    return { data: null, error: appError('VALIDATION_ERROR', 'Invalid advisor action.') };
+  }
+  const { offerId, type, note } = parsed.data;
+  if (type === 'note' && !note) {
+    return { data: null, error: appError('VALIDATION_ERROR', 'A note is required.') };
+  }
+
+  const resolved = await resolveAdvisorOffer(offerId);
+  if (resolved.error) return { data: null, error: resolved.error };
+  const { actor, offer } = resolved;
+
+  // Advisor actions only make sense while a negotiation is live — a terminal
+  // offer (accepted/declined/expired/…) is nobody's turn to chase.
+  if (offer.status !== 'awaiting_owner' && offer.status !== 'awaiting_tenant') {
+    return { data: null, error: appError('CONFLICT', 'This offer is no longer active.') };
+  }
+
+  try {
+    // A nudge targets the owner/broker and only makes sense when it's their turn.
+    if (type === 'owner_nudged') {
+      if (offer.status !== 'awaiting_owner') {
+        return { data: null, error: appError('CONFLICT', "It's not the owner's turn to respond.") };
+      }
+      const recipientId = offer.listing.local_broker_id ?? offer.listing.owner_id;
+      const cutoff = new Date(Date.now() - NUDGE_COOLDOWN_MS);
+      const recent = await prisma.offerAdvisorAction.findFirst({
+        where: { offer_id: offerId, type: 'owner_nudged', created_at: { gt: cutoff } },
+        select: { id: true },
+      });
+      if (recent) {
+        return { data: null, error: appError('CONFLICT', 'The owner was already nudged recently.') };
+      }
+
+      const created = await prisma.$transaction(async (tx) => {
+        await tx.inAppNotification.create({
+          data: {
+            recipient_id: recipientId,
+            template_id: 'offer_owner_nudge',
+            payload: { offer_id: offer.id, listing_id: offer.listing.id } as Prisma.InputJsonValue,
+            title: 'A tenant is waiting on your response',
+            body: 'Your GezaLink advisor is following up on a pending offer. Please respond so the buyer isn’t left waiting.',
+            deep_link: `/offers/${offer.id}`,
+          },
+        });
+        return tx.offerAdvisorAction.create({
+          data: { offer_id: offerId, advisor_id: actor.id, type, note: note ?? null },
+          include: { advisor: { select: { full_name: true } } },
+        });
+      });
+      return {
+        data: {
+          id: created.id,
+          type: created.type as OfferAdvisorActionType,
+          advisor_name: created.advisor?.full_name ?? null,
+          note: created.note,
+          created_at: created.created_at.toISOString(),
+        },
+        error: null,
+      };
+    }
+
+    const created = await prisma.offerAdvisorAction.create({
+      data: { offer_id: offerId, advisor_id: actor.id, type, note: note ?? null },
+      include: { advisor: { select: { full_name: true } } },
+    });
+    return {
+      data: {
+        id: created.id,
+        type: created.type as OfferAdvisorActionType,
+        advisor_name: created.advisor?.full_name ?? null,
+        note: created.note,
+        created_at: created.created_at.toISOString(),
+      },
+      error: null,
+    };
   } catch (e) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

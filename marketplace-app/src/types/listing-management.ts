@@ -63,6 +63,10 @@ export interface MyListing {
   activatedAt?: string;
   subcityName: string;
   coverUrl?: string;
+  /** Time-limited discounted price (ETB), if a discount is active/scheduled. */
+  discountPrice?: number;
+  /** ISO timestamp the discount price stops applying. */
+  discountExpiresAt?: string;
 }
 
 /** Full listing fields for the edit form (`owner_get_listing`). */
@@ -95,6 +99,10 @@ export interface EditableListing {
   hasElevator: boolean;
   hasSecurityGuard: boolean;
   hasBalconyTerrace: boolean;
+  /** Time-limited discounted price (ETB); requires `discountExpiresAt` when set. */
+  discountPrice?: number;
+  /** ISO timestamp the discount price stops applying. */
+  discountExpiresAt?: string;
 }
 
 /** One saved listing photo, as returned by `owner_list_listing_media`. */
@@ -139,6 +147,10 @@ export interface CreateListingInput {
   nearbySchools?: string[];
   nearbyHospitals?: string[];
   nearbyMarkets?: string[];
+  /** Time-limited discounted price (ETB); requires `discountExpiresAt` when set. */
+  discountPrice?: number;
+  /** ISO timestamp the discount price stops applying. */
+  discountExpiresAt?: string;
 }
 
 /** A boost pricing package (`get_boost_options`). */

@@ -19,6 +19,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   unauthenticated: 'Please sign in again to continue.',
   profile_not_found: 'We could not find your profile.',
   not_an_owner: 'Switch to an owner account to publish a listing.',
+  broker_not_allowed: 'Brokers manage listings in the Gezalink Partner app, not here.',
   invalid_title: 'Give your listing a title of at least 10 characters.',
   invalid_price: 'Enter a valid price.',
   invalid_sub_city: 'Choose a valid location.',
@@ -26,6 +27,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   not_found: 'This listing no longer exists.',
   forbidden: "You can only manage listings you've created.",
   invalid_status: 'This listing can no longer be changed.',
+  invalid_deal_price: 'The discount price must be lower than the asking price.',
+  deal_needs_expiry: 'Choose how long the discount should run.',
+  deal_expiry_in_past: 'Pick a discount end time in the future.',
+  deal_duration_too_long: 'Discounts can run for up to 30 days.',
 };
 
 export function friendlyListingError(err: unknown): string {
@@ -70,6 +75,8 @@ export async function createListing(input: CreateListingInput): Promise<string> 
     p_nearby_schools: cleanNameList(input.nearbySchools),
     p_nearby_hospitals: cleanNameList(input.nearbyHospitals),
     p_nearby_markets: cleanNameList(input.nearbyMarkets),
+    p_deal_price: input.discountPrice ?? null,
+    p_deal_expires_at: input.discountExpiresAt ?? null,
   });
   if (error) throw error;
   return data as string;
@@ -130,9 +137,17 @@ export async function updateListing(
     p_nearby_schools: cleanNameList(input.nearbySchools),
     p_nearby_hospitals: cleanNameList(input.nearbyHospitals),
     p_nearby_markets: cleanNameList(input.nearbyMarkets),
+    p_deal_price: input.discountPrice ?? null,
+    p_deal_expires_at: input.discountExpiresAt ?? null,
   });
   if (error) throw error;
   return data as ListingStatus;
+}
+
+/** End an active/scheduled discount immediately, without resubmitting the whole form. */
+export async function clearDiscount(id: string): Promise<void> {
+  const { error } = await supabase.rpc('owner_clear_deal', { p_id: id });
+  if (error) throw error;
 }
 
 interface EditableListingRow {
@@ -148,6 +163,8 @@ interface EditableListingRow {
   lng: string | null;
   is_negotiable: boolean | null;
   construction_status: string | null;
+  deal_price: string | null;
+  deal_expires_at: string | null;
   bedrooms: number | null;
   bathrooms: number | null;
   kitchens: number | null;
@@ -183,6 +200,8 @@ export async function fetchListingForEdit(id: string): Promise<EditableListing |
     status: r.status as ListingStatus,
     isNegotiable: !!r.is_negotiable,
     constructionStatus: (r.construction_status ?? 'ready_to_move') as EditableListing['constructionStatus'],
+    discountPrice: r.deal_price != null ? Number(r.deal_price) : undefined,
+    discountExpiresAt: r.deal_expires_at ?? undefined,
     bedrooms: r.bedrooms ?? 0,
     bathrooms: r.bathrooms ?? 0,
     kitchens: r.kitchens ?? undefined,
@@ -265,6 +284,8 @@ interface MyListingRow {
   created_at: string;
   last_renewed_at: string | null;
   activated_at: string | null;
+  deal_price: string | null;
+  deal_expires_at: string | null;
   subcity_name: string;
   cover_url: string | null;
 }
@@ -287,6 +308,8 @@ export async function fetchMyListings(): Promise<MyListing[]> {
     createdAt: r.created_at,
     lastRenewedAt: r.last_renewed_at ?? undefined,
     activatedAt: r.activated_at ?? undefined,
+    discountPrice: r.deal_price != null ? Number(r.deal_price) : undefined,
+    discountExpiresAt: r.deal_expires_at ?? undefined,
     subcityName: r.subcity_name,
     coverUrl: r.cover_url ? resolveMediaUrl(r.cover_url) : undefined,
   }));

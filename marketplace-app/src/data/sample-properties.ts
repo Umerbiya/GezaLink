@@ -3,6 +3,9 @@ import type { Property } from '@/types/property';
 const IMG = (id: string, w = 800) =>
   `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=70`;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysAgoIso = (n: number) => new Date(Date.now() - n * DAY_MS).toISOString();
+
 /**
  * Realistic dummy Addis Ababa listings. Replaced by Supabase-backed data once the
  * `@/services/listings` layer is wired to the backend.
@@ -10,6 +13,7 @@ const IMG = (id: string, w = 800) =>
 export const sampleProperties: Property[] = [
   {
     id: '1',
+    lastRenewedAt: daysAgoIso(0),
     title: 'Modern 3-Bedroom Apartment with City View',
     price: 55000,
     priceUnit: 'month',
@@ -43,6 +47,7 @@ export const sampleProperties: Property[] = [
   },
   {
     id: '2',
+    lastRenewedAt: daysAgoIso(1),
     title: 'Luxury Villa with Private Garden',
     price: 180000,
     priceUnit: 'month',
@@ -71,6 +76,7 @@ export const sampleProperties: Property[] = [
   },
   {
     id: '3',
+    lastRenewedAt: daysAgoIso(3),
     title: 'Cozy Condominium near CMC',
     price: 22000,
     priceUnit: 'month',
@@ -97,6 +103,7 @@ export const sampleProperties: Property[] = [
   },
   {
     id: '4',
+    lastRenewedAt: daysAgoIso(7),
     title: 'Prime Commercial Space on Main Road',
     price: 95000,
     priceUnit: 'month',
@@ -123,6 +130,7 @@ export const sampleProperties: Property[] = [
   },
   {
     id: '5',
+    lastRenewedAt: daysAgoIso(20),
     title: 'Fenced Residential Land Plot',
     price: 8500000,
     priceUnit: 'sale',
@@ -149,6 +157,7 @@ export const sampleProperties: Property[] = [
   },
   {
     id: '6',
+    lastRenewedAt: daysAgoIso(45),
     title: 'Furnished Studio for Young Professionals',
     price: 18000,
     priceUnit: 'month',

@@ -131,27 +131,87 @@ Prisma migration `20260808130000_offer_fell_through`.
   `20260808150000_offer_expiry`). Covers the owner-direct offers the advisor SLA queue never
   touches. Surfaced in marketplace-app offer UIs (`expired` label + terminal notice).
 
-## P3 — Needs decision (not a bug)
+## P3 — Advisor role during high-value negotiation  ·  *landed*
 
-- [ ] **Decide advisor role during high-value negotiation.** Advisor is display-only today;
-  owner transacts directly. Either accept as-is (no contact leaks, structured-only) or make
-  the advisor gate/relay counters. Open product/design decision — separate owner and
-  urgency from the security fixes now in P0. (The PII geo-scope bug moved to P0.)
+**Decision: "advisor nudges, owner decides."** The advisor stays the buyer's
+representative and owner-chaser; the owner remains the **sole decider of terms**
+(`respond_offer` untouched — no third party in the terms exchange, no gate/relay).
+This is not an anti-leakage breach (the tenant↔owner thread is structured-only and
+phone contact stays gated until post-accept), so mediating the terms would add
+friction with no leakage gain. What the advisor lacked was *action affordances* —
+the portal queue was view-only. That gap is now closed.
 
-## P4 — Money handling (no-float rule)
+Shipped in `marketplace-app/db/2026-08-08-offer-advisor-actions.sql` + Prisma
+migration `20260808170000_offer_advisor_actions`.
 
-- [ ] **Stop round-tripping offer money through JS `number` in mobile.**
-  `offers-repo.ts` uses `Number(...)` on all amounts and submits numeric `p_amount`
-  (`124-166`, `221-230`, `58-67`). Move to string/decimal handling. (Practically lossless
-  for ETB integers, but violates the absolute rule.)
+- [x] **New staff-only append-only audit log `offer_advisor_actions`**
+  (`OfferAdvisorActionType` = `owner_outreach_logged` | `owner_nudged` | `note`),
+  deliberately **separate from `offer_events`** so advisor activity never enters or
+  reorders the tenant↔owner negotiation thread. Being staff-only, a `note` may be
+  free text without breaching the structured-only rule. RLS on, no policies — the
+  portal writes via the Prisma pooler role; mobile never touches it.
+- [x] **Server actions** in `packages/api/src/offers.ts`: `recordAdvisorAction`
+  (RBAC: assigned `call_center_agent`, or any `super_admin`; only on advisor-assigned,
+  still-active offers) and `getOfferAdvisorActions`. A `owner_nudged` drops an in-app
+  notification on `coalesce(local_broker_id, owner_id)` (same responder rule as
+  `respond_offer`/expiry), only while it's the owner's turn, rate-limited to one nudge
+  per 12h. Nothing here mutates offer status or the thread.
+- [x] **Portal affordances** on the advisor queue (`admin/call-center/offers`): per-row
+  "Advise" dialog (`components/call-center/OfferAdvisorActions.tsx`) to log outreach,
+  nudge the owner, add an internal note, and view the activity log. Resolves the P5
+  "advisor action affordances" item below.
 
-## P5 — Pagination / UX
+## P4 — Money handling (no-float rule)  ·  *landed*
 
-- [ ] **Cursor pagination** for `getListingOffers`, `getAdvisorOfferQueue`
-    (`offers.ts:51-58`, `193-222`), the admin queue page (`offers/page.tsx:40,88`), and
-    mobile `get_my_offers`/`owner_list_offers`. Currently all load full sets.
-- [ ] **Advisor action affordances** on the portal offer queue (view-only today) — decide
-    alongside the advisor-role question in P3.
+- [x] **Stopped round-tripping offer money through JS `number` in mobile.** JS-only
+  change — the RPCs already serialize amounts as `numeric(15,2)::text`, so the read
+  contract was string-first by design; mobile was the only float source.
+  - **Types** (`types/offer.ts`): every money field is now a decimal `string`
+    (`OfferInput.amount`, `MyOffer`/`OwnerOffer.currentAmount`+`listingPrice`,
+    `OfferThread.initialAmount`/`currentAmount`/`listingPrice`, `OfferEvent.amount`).
+  - **Repo** (`offers-repo.ts`): dropped all `Number(...)` on reads; `submit_offer`
+    (`p_amount`) and `respond_offer` (`p_counter_amount`) now receive the raw digit
+    string. PostgREST coerces the JSON string to the `numeric` param server-side.
+  - **Formatter**: new `formatAmount(value: string)` in `lib/format.ts` groups a
+    decimal/`numeric::text` string (drops the always-`.00` cents, strips leading
+    zeros) **without** ever parsing to a float; unit-tested incl. a >2^53 case.
+  - **UIs** (`offers/index.tsx`, `owner/offers.tsx`, `offers/[id].tsx`,
+    `offer-sheet.tsx`): display via `formatAmount`; submitted amount stays the raw
+    user-typed digit string. `Number(...)` survives only in the local min-offer
+    validation gates (a threshold compare, never a persisted/submitted value; the
+    RPC re-validates server-side). `offer-sheet`'s `listingPrice` prop is a
+    listing-sourced `number`, out of scope — left on `groupThousands`.
+  - **Sibling debt (not fixed — out of P4 scope):** `owner-listings-repo.ts`
+    (`p_price`) and partner-app `deals.ts` (`p_closing_price`) have the same
+    number→numeric-param pattern; flag if a follow-up sweep is wanted.
+
+## P5 — Pagination / UX  ·  *landed*
+
+- [x] **Cursor pagination** — keyset (never offset) across the three historical lists;
+    the advisor queue is bounded + capped instead (see below).
+    - **`getListingOffers`** (`packages/api/src/offers.ts`) takes an optional `cursor`,
+      pages by `[{ updated_at: 'desc' }, { id: 'desc' }]` (id as unique tiebreak) with
+      `take: 20` + Prisma `cursor`/`skip`, and returns `{ data, nextCursor, error }`
+      (matching the reports.ts pattern). Portal `ListingOffers` is now a stateful
+      client component with a **Load more** button that appends the next page via the
+      server action.
+    - **mobile `get_my_offers` / `owner_list_offers`** — new dated SQL
+      `marketplace-app/db/2026-08-08-offer-pagination.sql` (function bodies only, no
+      Prisma migration): both take `(p_limit, p_cursor_updated_at, p_cursor_id)` and
+      return one keyset page (`(updated_at, id) < cursor`, ordered `updated_at desc,
+      id desc`). Old zero-arg overloads DROPped so PostgREST has one candidate; SELECT
+      shape/scoping preserved. `offers-repo.ts` returns `OffersPage<T>` = `{ items,
+      nextCursor }`; both mobile screens (`offers/index.tsx`, `owner/offers.tsx`) moved
+      to `FlatList` with `onEndReached` infinite scroll (overlap-guarded via a ref).
+    - **`getAdvisorOfferQueue`** — *not* keyset-paginated by design: its ranking is a
+      time-relative priority score computed in-app over the whole set (a breached offer
+      must outrank any fresh one regardless of where a DB cursor would slice), so it
+      loads whole. It's a bounded live work queue of high-value **active** negotiations;
+      guarded with a hard `ADVISOR_QUEUE_CAP = 500`, ordered `updated_at asc` so if the
+      cap is ever hit the most-breached owner-turn offers survive rather than being
+      dropped.
+- [x] **Advisor action affordances** on the portal offer queue — shipped with the P3
+    decision above (`OfferAdvisorActions` dialog: log outreach / nudge owner / note + log).
 
 ---
 

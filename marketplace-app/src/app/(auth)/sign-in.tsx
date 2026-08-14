@@ -1,20 +1,13 @@
 import { useRouter } from 'expo-router';
 import { Info, Phone } from 'lucide-react-native';
 import { useState } from 'react';
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  TouchableWithoutFeedback,
-  View,
-} from 'react-native';
+import { Keyboard, Pressable, TouchableWithoutFeedback, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GoogleButton } from '@/components/auth/google-button';
 import { PasswordField } from '@/components/auth/password-field';
 import { Button } from '@/components/ui/button';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { isValidEthiopianPhone } from '@/lib/phone';
@@ -75,12 +68,11 @@ export default function SignInScreen() {
 
   return (
     <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-neutral-bg">
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 32, paddingBottom: 24, gap: 20 }}
-          >
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <FormScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 32, paddingBottom: 24, gap: 20 }}
+        >
             <View className="gap-2">
               <Caption className="uppercase tracking-widest text-brand-primary">Gezalink</Caption>
               <Heading level="h1">{t('auth.signIn.title')}</Heading>
@@ -150,9 +142,8 @@ export default function SignInScreen() {
                 <Caption className="font-semibold text-brand-primary">{t('common.createAccount')}</Caption>
               </Pressable>
             </View>
-          </ScrollView>
-        </TouchableWithoutFeedback>
-      </KeyboardAvoidingView>
+        </FormScrollView>
+      </TouchableWithoutFeedback>
     </SafeAreaView>
   );
 }

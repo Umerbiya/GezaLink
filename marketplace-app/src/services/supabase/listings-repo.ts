@@ -40,9 +40,18 @@ interface ListingRow {
   property_status: string | null;
   construction_status: string | null;
   is_negotiable: boolean | null;
+  // Time-limited price drop (db/2026-08-06-listing-deals.sql). Both null unless an
+  // owner has an active/scheduled discount on this listing.
+  deal_price: string | number | null;
+  deal_expires_at: string | null;
   show_map: boolean | null;
   lat: string | number | null;
   lng: string | number | null;
+  // Renewal clock for the tenant-facing "Listed …" label. `created_at` is read
+  // only as a fallback inside toProperty() and never assigned onto `Property`
+  // — creation date must never reach tenant-facing UI.
+  last_renewed_at: string | null;
+  created_at: string;
   // From property_metadata — present only once the mobile_listings view exposes them
   // (db/2026-08-01-mobile-listings-floor-woreda-construction.sql). Optional so the
   // client keeps working against an older view: the fields simply stay undefined.
@@ -171,6 +180,9 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
     nearbyHospitals: toNameList(r.nearby_hospitals),
     nearbyMarkets: toNameList(r.nearby_markets),
     isNegotiable: !!r.is_negotiable,
+    discountPrice: r.deal_price != null ? Number(r.deal_price) : undefined,
+    discountExpiresAt: r.deal_expires_at ?? undefined,
+    lastRenewedAt: r.last_renewed_at ?? r.created_at,
     // Defaults to false so an absent/false value never leaks an exact pin.
     showMap: r.show_map === true,
     lat: r.lat != null ? Number(r.lat) : undefined,

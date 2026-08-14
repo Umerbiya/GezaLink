@@ -1,17 +1,12 @@
 import { useRouter } from 'expo-router';
 import { ShieldCheck } from 'lucide-react-native';
 import { useState } from 'react';
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  TouchableWithoutFeedback,
-  View,
-} from 'react-native';
+import { Keyboard, TouchableWithoutFeedback, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PasswordField } from '@/components/auth/password-field';
 import { Button } from '@/components/ui/button';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
@@ -61,9 +56,8 @@ export default function ResetPasswordScreen() {
 
   return (
     <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-neutral-bg">
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-          <View className="flex-1 gap-5 px-6 pt-16">
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <FormScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 20, paddingHorizontal: 24, paddingTop: 64 }}>
             {done ? (
               <View className="gap-4">
                 <ShieldCheck size={40} color={colors.brand.primary} strokeWidth={1.8} />
@@ -109,9 +103,8 @@ export default function ResetPasswordScreen() {
                 />
               </>
             )}
-          </View>
-        </TouchableWithoutFeedback>
-      </KeyboardAvoidingView>
+        </FormScrollView>
+      </TouchableWithoutFeedback>
     </SafeAreaView>
   );
 }

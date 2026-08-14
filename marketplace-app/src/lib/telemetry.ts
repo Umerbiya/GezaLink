@@ -14,7 +14,7 @@ import type { PostHog as PostHogClient } from 'posthog-react-native';
 
 export type AnalyticsEvent =
   | { name: 'listing_viewed'; listingId: string }
-  | { name: 'contact_agent_submitted'; listingId: string; channel?: 'call' | 'whatsapp' | 'telegram' }
+  | { name: 'contact_agent_submitted'; listingId: string; channel?: 'call' | 'whatsapp' | 'telegram' | 'schedule' }
   | { name: 'showing_requested' }
   | { name: 'search_saved' }
   | { name: 'sign_in_started'; method: 'password' | 'google' }

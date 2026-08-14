@@ -26,6 +26,25 @@ interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   /**
+   * The signed-in user's platform role from `profiles` (e.g. `tenant`,
+   * `local_broker`), or `null` when signed out / not yet resolved. Read via the
+   * `get_broker_status` RPC — never from `user_metadata`.
+   */
+  role: string | null;
+  /**
+   * True once the role has been resolved for the current session (or there is no
+   * session). Gate broker-only redirects on this to avoid acting before the role
+   * fetch completes.
+   */
+  roleResolved: boolean;
+  /**
+   * True when the session belongs to a `local_broker`. Brokers use marketplace-app
+   * as a tenant-view session; the owner self-listing flow (Add Listing / My
+   * Listings) is hidden from them and rejected server-side. Listing creation and
+   * management live exclusively in partner-app.
+   */
+  isBroker: boolean;
+  /**
    * True while the user is mid password-reset: the session was minted by a
    * recovery OTP and the app root should route to `/reset-password` instead of
    * the tabs. Cleared once the new password is set.
@@ -62,6 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [recoveryPending, setRecoveryPending] = useState(false);
+  const [role, setRole] = useState<string | null>(null);
+  const [roleResolved, setRoleResolved] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -90,6 +111,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Resolve the session's platform role (tenant vs. local_broker) from `profiles`.
+  // Re-runs whenever the signed-in user changes; clears immediately on sign-out so
+  // a stale broker flag can never linger into the next session.
+  const userId = session?.user?.id ?? null;
+  useEffect(() => {
+    if (!userId) {
+      setRole(null);
+      setRoleResolved(true);
+      return;
+    }
+    let active = true;
+    setRoleResolved(false);
+    authService
+      .fetchMyRole()
+      .then((r) => {
+        if (!active) return;
+        setRole(r);
+        setRoleResolved(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setRole(null);
+        setRoleResolved(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
   const signOut = useCallback(async () => {
     setRecoveryPending(false);
     await authService.signOut();
@@ -102,6 +152,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       initializing,
       isLoading: initializing,
       isAuthenticated: !!session?.user,
+      role,
+      roleResolved,
+      isBroker: role === 'local_broker',
       recoveryPending,
       signUp: authService.signUpWithPhone,
       signIn: authService.signInWithPhonePassword,
@@ -113,7 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateProfile: authService.updateProfile,
       signOut,
     }),
-    [session, initializing, recoveryPending, signOut],
+    [session, initializing, recoveryPending, role, roleResolved, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

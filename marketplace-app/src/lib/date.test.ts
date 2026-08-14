@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   addDays,
+  daysAgoAddis,
   formatAppointmentDate,
   formatAppointmentDateLong,
   formatAppointmentTime,
@@ -77,5 +78,19 @@ describe('formatRelativeTime', () => {
     expect(formatRelativeTime(Date.now() - 5 * 60_000)).toBe('5m ago');
     expect(formatRelativeTime(Date.now() - 3 * 3_600_000)).toBe('3h ago');
     expect(formatRelativeTime(Date.now() - 2 * 86_400_000)).toBe('2d ago');
+  });
+});
+
+describe('daysAgoAddis', () => {
+  it('counts whole Addis Ababa (fixed UTC+3) calendar days elapsed', () => {
+    expect(daysAgoAddis(new Date().toISOString())).toBe(0);
+    expect(daysAgoAddis(new Date(Date.now() - 86_400_000).toISOString())).toBe(1);
+    expect(daysAgoAddis(new Date(Date.now() - 2 * 86_400_000).toISOString())).toBe(2);
+    expect(daysAgoAddis(new Date(Date.now() - 45 * 86_400_000).toISOString())).toBe(45);
+  });
+
+  it('clamps future or unparsable timestamps to 0 instead of going negative', () => {
+    expect(daysAgoAddis(new Date(Date.now() + 86_400_000).toISOString())).toBe(0);
+    expect(daysAgoAddis('not-a-date')).toBe(0);
   });
 });

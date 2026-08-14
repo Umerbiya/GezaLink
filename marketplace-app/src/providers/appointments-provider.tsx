@@ -12,7 +12,11 @@ import {
   matchesAppointmentFilter,
   type AppointmentFilter,
 } from '@/lib/appointment-status';
+import { useErrorRetry } from '@/hooks/use-error-retry';
+import { classifyError, type AppErrorKind } from '@/lib/errors';
+import { captureError } from '@/lib/telemetry';
 import { useAuth } from '@/providers/auth-provider';
+import { useNetwork, useOnReconnect } from '@/providers/network-provider';
 import { fetchServerAppointments, type ServerAppointment } from '@/services/supabase/appointments-repo';
 import { serverCancelShowing } from '@/services/supabase/showings-repo';
 import type { Appointment, AppointmentRawStatus, AppointmentStatus } from '@/types/appointment';
@@ -20,8 +24,8 @@ import type { Appointment, AppointmentRawStatus, AppointmentStatus } from '@/typ
 interface AppointmentsContextValue {
   appointments: Appointment[];
   hydrated: boolean;
-  /** True when the last fetch failed (offline / server error) and nothing loaded. */
-  error: boolean;
+  /** Classified reason the last fetch failed and nothing loaded, or `null`. */
+  errorKind: AppErrorKind | null;
   /** Returns appointments matching a list filter/tab (all / upcoming / expired / completed / cancelled). */
   getByFilter: (filter: AppointmentFilter) => Appointment[];
   /** Looks up a single appointment by its showing id (for the detail screen). */
@@ -30,6 +34,9 @@ interface AppointmentsContextValue {
   nextAppointment: Appointment | null;
   /** Awaitable reload (for pull-to-refresh). */
   reload: () => Promise<void>;
+  /** Guarded retry for use with `ErrorView` — deduped/debounced, see `useErrorRetry`. */
+  retry: () => void;
+  retrying: boolean;
   /** Cancels a showing server-side and optimistically marks it cancelled locally. */
   cancelAppointment: (id: string) => Promise<void>;
 }
@@ -88,12 +95,14 @@ function toAppointment(s: ServerAppointment): Appointment | null {
 interface LoadResult {
   /** null means "keep whatever's currently loaded" — used on a failed reload. */
   appointments: Appointment[] | null;
-  error: boolean;
+  /** The raw caught error, or `null` on success — classified by the caller,
+   * which has access to the live `isOnline` state this pure function doesn't. */
+  error: unknown;
 }
 
 /** Pure fetch — no state, so it's safe to call from both the mount effect and reload. */
 async function fetchAppointments(hasUser: boolean): Promise<LoadResult> {
-  if (!hasUser) return { appointments: [], error: false };
+  if (!hasUser) return { appointments: [], error: null };
   try {
     const server = await fetchServerAppointments();
     const byId = new Map<string, Appointment>();
@@ -104,9 +113,9 @@ async function fetchAppointments(hasUser: boolean): Promise<LoadResult> {
       if (a && !byId.has(a.id)) byId.set(a.id, a);
     }
     const mapped = [...byId.values()].sort((a, b) => a.scheduledAt - b.scheduledAt);
-    return { appointments: mapped, error: false };
-  } catch {
-    return { appointments: null, error: true };
+    return { appointments: mapped, error: null };
+  } catch (err) {
+    return { appointments: null, error: err };
   }
 }
 
@@ -117,30 +126,45 @@ async function fetchAppointments(hasUser: boolean): Promise<LoadResult> {
  */
 export function AppointmentsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { isOnline } = useNetwork();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [hydrated, setHydrated] = useState(false);
-  const [error, setError] = useState(false);
+  const [errorKind, setErrorKind] = useState<AppErrorKind | null>(null);
+
+  const applyResult = useCallback(
+    (r: LoadResult) => {
+      if (r.appointments !== null) setAppointments(r.appointments);
+      if (r.error == null) {
+        setErrorKind(null);
+        return;
+      }
+      const kind = classifyError(r.error, isOnline);
+      setErrorKind(kind);
+      captureError(r.error, { provider: 'appointments', kind });
+    },
+    [isOnline],
+  );
 
   useEffect(() => {
     let active = true;
     void (async () => {
       const r = await fetchAppointments(!!user);
       if (!active) return;
-      if (r.appointments !== null) setAppointments(r.appointments);
-      setError(r.error);
+      applyResult(r);
       setHydrated(true);
     })();
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   const reload = useCallback(async () => {
     const r = await fetchAppointments(!!user);
-    if (r.appointments !== null) setAppointments(r.appointments);
-    setError(r.error);
+    applyResult(r);
     setHydrated(true);
-  }, [user]);
+  }, [user, applyResult]);
+  const { retry, retrying } = useErrorRetry(reload);
 
   const getByFilter = useCallback(
     (filter: AppointmentFilter) => appointments.filter((a) => matchesAppointmentFilter(a, filter)),
@@ -151,6 +175,12 @@ export function AppointmentsProvider({ children }: { children: ReactNode }) {
     (id: string) => appointments.find((a) => a.id === id),
     [appointments],
   );
+
+  // Retry automatically once connectivity is restored — see the equivalent
+  // comment in listings-provider.tsx for why this is needed at all.
+  useOnReconnect(() => {
+    if (errorKind) retry();
+  });
 
   const cancelAppointment = useCallback(async (id: string) => {
     await serverCancelShowing(id);
@@ -171,11 +201,13 @@ export function AppointmentsProvider({ children }: { children: ReactNode }) {
       value={{
         appointments,
         hydrated,
-        error,
+        errorKind,
         getByFilter,
         getById,
         nextAppointment,
         reload,
+        retry,
+        retrying,
         cancelAppointment,
       }}
     >

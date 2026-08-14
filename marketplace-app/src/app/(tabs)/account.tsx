@@ -26,12 +26,13 @@ import { cn } from '@/lib/cn';
 import { getFirstName, getFullName, getPhone } from '@/lib/user';
 import { useAppointments } from '@/providers/appointments-provider';
 import { useAuth } from '@/providers/auth-provider';
+import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useNotifications } from '@/providers/notifications-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useTheme } from '@/providers/theme-provider';
-import { resolveMediaUrl } from '@/services/supabase/listings-repo';
-import { getMyAvatarUrl } from '@/services/supabase/media-upload';
+import { buildDiscountSections } from '@/services/listings';
+import { getMyAvatarUrl, resolveAvatarUrl } from '@/services/supabase/media-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import { useTabBarHeight } from '@/components/navigation/use-tab-bar-height';
@@ -40,6 +41,8 @@ interface MenuItem {
   icon: IconComponent;
   label: string;
   hint?: string;
+  /** Small count pill rendered next to the label (e.g. active discounts, unread items). */
+  badge?: number;
   danger?: boolean;
   onPress: () => void;
 }
@@ -68,9 +71,16 @@ function MenuRow({ item, first, last }: { item: MenuItem; first: boolean; last: 
         <Icon size={18} color={item.danger ? colors.danger : colors.brand.primary} strokeWidth={2} />
       </View>
       <View className="flex-1">
-        <Body className={cn('text-[15px] font-medium', item.danger && 'text-danger')}>
-          {item.label}
-        </Body>
+        <View className="flex-row items-center gap-2">
+          <Body className={cn('text-[15px] font-medium', item.danger && 'text-danger')}>
+            {item.label}
+          </Body>
+          {item.badge ? (
+            <View className="min-w-[20px] items-center rounded-pill bg-danger px-1.5 py-px">
+              <Caption className="text-[11px] font-bold text-white">{item.badge}</Caption>
+            </View>
+          ) : null}
+        </View>
         {item.hint ? <Caption className="mt-0.5">{item.hint}</Caption> : null}
       </View>
       <ChevronRight size={18} color={colors.ink.muted} strokeWidth={2} />
@@ -80,11 +90,18 @@ function MenuRow({ item, first, last }: { item: MenuItem; first: boolean; last: 
 
 export default function AccountScreen() {
   const router = useRouter();
-  const { user, signOut } = useAuth();
+  const { user, signOut, isBroker } = useAuth();
   const { getByFilter } = useAppointments();
   const upcomingAppointments = getByFilter('upcoming');
   const { searches } = useSavedSearches();
   const { unreadCount } = useNotifications();
+  const { listings } = useListings();
+  // Mirrors the Discounts screen's own section split (buildDiscountSections), so the badge/hint
+  // here always agrees with what tapping through to /discounts actually shows.
+  const discountSections = buildDiscountSections(listings);
+  const endingSoonCount = discountSections.find((s) => s.key === 'endingSoon')?.data.length ?? 0;
+  const priceDropsCount = discountSections.find((s) => s.key === 'priceDrops')?.data.length ?? 0;
+  const activeDiscountsCount = endingSoonCount + priceDropsCount;
   const { t, locale, setLocale } = useTranslation();
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
@@ -110,13 +127,18 @@ export default function AccountScreen() {
   };
 
   const items: MenuItem[] = [
-    {
-      icon: Home,
-      label: 'List your property',
-      hint: 'Publish and manage your own listings',
-      onPress: () => router.push('/owner'),
-    },
-
+    // "List your property" (owner self-listing) is hidden for broker sessions —
+    // brokers manage listings in partner-app, not here.
+    ...(isBroker
+      ? []
+      : [
+          {
+            icon: Home,
+            label: 'List your property',
+            hint: 'Publish and manage your own listings',
+            onPress: () => router.push('/owner'),
+          } as MenuItem,
+        ]),
     {
       icon: CalendarDays,
       label: 'My appointments',
@@ -128,9 +150,19 @@ export default function AccountScreen() {
     },
     {
       icon: Tag,
-      label: 'Deals',
-      hint: 'Open to offers & featured picks',
-      onPress: () => router.push('/deals'),
+      label: 'Discounts',
+      hint:
+        endingSoonCount > 0
+          ? t(endingSoonCount === 1 ? 'discovery.discountsEndingSoonOne' : 'discovery.discountsEndingSoonOther', {
+              count: endingSoonCount,
+            })
+          : activeDiscountsCount > 0
+            ? t(activeDiscountsCount === 1 ? 'discovery.discountsActiveOne' : 'discovery.discountsActiveOther', {
+                count: activeDiscountsCount,
+              })
+            : 'Limited-time price drops & featured picks',
+      badge: activeDiscountsCount,
+      onPress: () => router.push('/discounts'),
     },
     {
       icon: CircleDollarSign,
@@ -180,7 +212,7 @@ export default function AccountScreen() {
           <View className="h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white/20">
             {avatarKey ? (
               <Image
-                source={{ uri: resolveMediaUrl(avatarKey) }}
+                source={{ uri: resolveAvatarUrl(avatarKey) }}
                 style={{ width: 56, height: 56 }}
                 contentFit="cover"
                 alt="Your profile photo"
@@ -273,7 +305,7 @@ export default function AccountScreen() {
           ))}
         </View>
 
-        <Caption className="text-center">Gezalink · v0.1.0 (Phase 4 · Auth)</Caption>
+        <Caption className="text-center">Gezalink · v0.1.0</Caption>
       </ScrollView>
     </SafeAreaView>
   );

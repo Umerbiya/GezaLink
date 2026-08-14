@@ -1,21 +1,14 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Info, Mail, Phone, User } from 'lucide-react-native';
 import { useState } from 'react';
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  TouchableWithoutFeedback,
-  View,
-} from 'react-native';
+import { Keyboard, Pressable, TouchableWithoutFeedback, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GoogleButton } from '@/components/auth/google-button';
 import { PasswordField } from '@/components/auth/password-field';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { isValidEthiopianPhone } from '@/lib/phone';
@@ -96,20 +89,19 @@ export default function SignUpScreen() {
 
   return (
     <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-neutral-bg">
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View className="flex-row items-center px-4 pt-2">
-          <IconButton
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-            icon={<ArrowLeft size={22} color={colors.ink.secondary} strokeWidth={2} />}
-          />
-        </View>
+      <View className="flex-row items-center px-4 pt-2">
+        <IconButton
+          accessibilityLabel="Go back"
+          onPress={() => router.back()}
+          icon={<ArrowLeft size={22} color={colors.ink.secondary} strokeWidth={2} />}
+        />
+      </View>
 
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 24, gap: 18 }}
-          >
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <FormScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 24, gap: 18 }}
+        >
             <View className="gap-2">
               <Heading level="h1">{t('auth.signUp.title')}</Heading>
               <Body muted>{t('auth.signUp.subtitle')}</Body>
@@ -194,9 +186,8 @@ export default function SignUpScreen() {
                 <Caption className="font-semibold text-brand-primary">{t('common.signIn')}</Caption>
               </Pressable>
             </View>
-          </ScrollView>
-        </TouchableWithoutFeedback>
-      </KeyboardAvoidingView>
+        </FormScrollView>
+      </TouchableWithoutFeedback>
     </SafeAreaView>
   );
 }

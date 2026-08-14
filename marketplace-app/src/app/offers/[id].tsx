@@ -12,7 +12,7 @@ import { StickyFormFooter } from '@/components/ui/sticky-form-footer';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime, formatShortDate } from '@/lib/date';
-import { groupThousands } from '@/lib/format';
+import { formatAmount } from '@/lib/format';
 import { createContactAttempt } from '@/services/contact';
 import {
   fetchOfferContact,
@@ -65,7 +65,7 @@ function statusClasses(status: OfferStatus, isMyTurn: boolean): string {
 
 function eventLine(ev: OfferEvent, viewerRole: OfferThread['viewerRole'], tenantName: string): string {
   const who = ev.actorRole === viewerRole ? 'You' : ev.actorRole === 'tenant' ? tenantName : 'The owner';
-  const amount = ev.amount != null ? `${groupThousands(ev.amount)} ETB` : '';
+  const amount = ev.amount != null ? `${formatAmount(ev.amount)} ETB` : '';
   switch (ev.type) {
     case 'offer':
       return `${who} offered ${amount}`;
@@ -162,9 +162,10 @@ export default function OfferThreadScreen() {
     thread.status === 'awaiting_owner'
       ? `${advisorFirstName} is following up with the owner on your offer — you don't need to contact anyone.`
       : `${advisorFirstName} is here to help. Review the owner's response below.`;
-  const minOffer = Math.round(thread.listingPrice * MIN_OFFER_FRACTION);
-  const counterAmount = Number(counterText.replace(/[^0-9]/g, ''));
-  const counterValid = counterAmount >= minOffer;
+  // Local validation gate only — the amount submitted to the RPC stays the raw
+  // digit string (counterText); the server re-validates against the listing price.
+  const minOffer = Math.round(Number(thread.listingPrice) * MIN_OFFER_FRACTION);
+  const counterValid = Number(counterText) >= minOffer;
 
   const runAction = async (fn: () => Promise<unknown>) => {
     if (busy) return;
@@ -225,10 +226,10 @@ export default function OfferThreadScreen() {
             <View>
               <Caption className="text-ink-muted">Current offer</Caption>
               <Heading level="h2" className="text-brand-dark">
-                {groupThousands(thread.currentAmount)} ETB
+                {formatAmount(thread.currentAmount)} ETB
               </Heading>
               <Caption className="text-ink-muted">
-                Asking {groupThousands(thread.listingPrice)} ETB
+                Asking {formatAmount(thread.listingPrice)} ETB
               </Caption>
             </View>
             <View className={cn('self-start rounded-pill px-3 py-1', statusClasses(thread.status, isMyTurn).split(' ')[0])}>
@@ -363,7 +364,7 @@ export default function OfferThreadScreen() {
               <InputField
                 label="Counter amount (ETB)"
                 keyboardType="number-pad"
-                value={counterText ? groupThousands(counterAmount) : ''}
+                value={counterText ? formatAmount(counterText) : ''}
                 onChangeText={(txt) => setCounterText(txt.replace(/[^0-9]/g, ''))}
                 error={counterText.length > 0 && !counterValid ? 'This amount is too low.' : undefined}
               />
@@ -382,7 +383,7 @@ export default function OfferThreadScreen() {
                   className="flex-1"
                   loading={busy}
                   disabled={!counterValid}
-                  onPress={() => void runAction(() => respondToOffer(thread.id, 'counter', counterAmount))}
+                  onPress={() => void runAction(() => respondToOffer(thread.id, 'counter', counterText))}
                 />
               </View>
             </View>
@@ -407,10 +408,10 @@ export default function OfferThreadScreen() {
                 />
               </View>
               <Button
-                label={`Accept ${groupThousands(thread.currentAmount)} ETB`}
+                label={`Accept ${formatAmount(thread.currentAmount)} ETB`}
                 loading={busy}
                 onPress={() =>
-                  confirm('Accept offer', `Accept ${groupThousands(thread.currentAmount)} ETB?`, () =>
+                  confirm('Accept offer', `Accept ${formatAmount(thread.currentAmount)} ETB?`, () =>
                     void runAction(() => respondToOffer(thread.id, 'accept')),
                   )
                 }

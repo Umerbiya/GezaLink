@@ -40,13 +40,8 @@ export default function LegalScreen() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 20 }}>
-        <View className="rounded-field bg-brand-tint p-3">
-          <Caption className="leading-[17px] text-ink-secondary">{t('legal.reviewBanner')}</Caption>
-        </View>
-
         {/* The legal body below is intentionally English-only: precise legal wording
-            risks distortion in machine translation, and this document should get a
-            professional review pass regardless of language before wide release. */}
+            risks distortion in machine translation. */}
         {locale !== 'en' ? (
           <View className="rounded-field border border-card-border bg-card-bg p-3">
             <Caption className="leading-[17px] text-ink-secondary">{t('legal.languageNote')}</Caption>
@@ -57,197 +52,293 @@ export default function LegalScreen() {
           <>
             <Section title="1. Acceptance of these terms">
               <Para>
-                By creating an account or using Gezalink you agree to these Terms & Conditions and
-                the linked Privacy Policy. If you do not agree, please do not use the app.
+                These Terms & Conditions (“Terms”) constitute a binding agreement between you and
+                Gezalink (“Gezalink,” “the Company,” “we,” “us,” or “our”). By creating an account,
+                accessing, or otherwise using the Gezalink platform (the “Platform”), you accept and
+                agree to be bound by these Terms and by the Gezalink Privacy Policy, which is
+                incorporated herein by reference. If you do not agree to these Terms in full, you must
+                not access or use the Platform.
               </Para>
             </Section>
             <Section title="2. Eligibility">
               <Para>
-                You must be at least 18 years old and able to form a binding contract under
-                Ethiopian law to use Gezalink. The platform is built for the Ethiopian property
-                market; users outside Ethiopia may browse but some features (SMS OTP, showings,
-                SubCity routing) assume an Ethiopian phone number or address.
+                You represent and warrant that you are at least 18 years of age and have the legal
+                capacity to enter into a binding contract under the laws of the Federal Democratic
+                Republic of Ethiopia. The Platform is designed for the Ethiopian property market.
+                Users located outside Ethiopia may browse the Platform, but certain features —
+                including SMS one-time-passcode verification, showing scheduling, and SubCity
+                routing — require an Ethiopian phone number or address and may be unavailable
+                otherwise.
               </Para>
             </Section>
             <Section title="3. Your account">
               <Para>
-                You sign up with an Ethiopian phone number and password, an email/password, or
-                Google Sign-In. You are responsible for keeping your login credentials and device
-                secure, and for all activity under your account. Tell us right away if you suspect
-                unauthorized access.
+                You may register using an Ethiopian phone number and password, an email address and
+                password, or Google Sign-In. You are solely responsible for maintaining the
+                confidentiality of your login credentials and device, and for all activity that
+                occurs under your account, whether or not authorized by you. You agree to notify
+                Gezalink immediately of any suspected unauthorized use of your account. Gezalink is
+                not liable for any loss arising from your failure to safeguard your credentials.
               </Para>
             </Section>
             <Section title="4. What Gezalink is — and isn't">
               <Para>
-                Gezalink connects tenants with property owners, local brokers, and SubCity offices
-                across Ethiopia. We provide the platform, verification workflow, and — for
-                high-value listings — a managed call-center handoff. Gezalink is not a party to the
-                rental or sale agreement itself, is not a licensed real-estate broker of record, and
-                does not guarantee any listing, owner, or broker. Confirm details directly and use
-                sound judgment before entering any agreement or making any payment.
+                Gezalink operates a technology platform that connects prospective tenants and buyers
+                with property owners, local brokers, and SubCity offices across Ethiopia, and, for
+                qualifying high-value listings, provides a managed call-center handoff. Gezalink is
+                an intermediary only: it is not a party to, and assumes no responsibility for, any
+                rental, sale, or other agreement formed between users, is not a licensed real-estate
+                broker of record, and makes no representation or warranty regarding any listing,
+                owner, broker, or counterparty. You are solely responsible for exercising independent
+                judgment, verifying all information, and conducting appropriate due diligence before
+                entering into any agreement or making any payment in connection with the Platform.
               </Para>
             </Section>
             <Section title="5. Managed marketplace & anti-bypass policy">
               <Para>
-                Listings priced at or above the platform’s high-value threshold are managed
-                end-to-end: contacting the lister is routed through Gezalink’s call center rather
-                than a direct number, and each contact request is logged. By requesting contact on
-                such a listing you agree not to use the connection Gezalink facilitates to arrange a
-                deal off-platform in order to avoid applicable fees or commission. Confirmed
-                bypass attempts may result in account suspension, forfeiture of any pending payout or
-                boost credit, and — where a signed agreement or invoice is in place — liability for
-                the commission that was avoided, in addition to any other remedy available at law.
-                Listings below the threshold intentionally show the lister’s direct contact details
-                and carry no platform commission; there is nothing to “bypass” in that flow.
+                Listings priced at or above the Platform’s high-value threshold are managed
+                end-to-end by Gezalink: contact with the lister is routed exclusively through the
+                Gezalink call center rather than a direct number, and each contact request is
+                logged. By submitting a contact request on such a listing, you agree not to use the
+                connection facilitated by Gezalink to negotiate, arrange, or complete a transaction
+                off-platform for the purpose of avoiding any applicable fee or commission owed to
+                Gezalink. A confirmed attempt to circumvent this policy constitutes a material
+                breach of these Terms and may result, at Gezalink’s sole discretion, in immediate
+                account suspension or termination, forfeiture of any pending payout or boost credit,
+                and — where a signed agreement, invoice, or other evidence of the transaction exists
+                — liability for the full commission that was avoided, together with any costs of
+                enforcement and any other remedy available to Gezalink at law or in equity. Listings
+                priced below the threshold display the lister’s direct contact details and carry no
+                platform commission, and this Section 5 does not apply to such listings.
               </Para>
             </Section>
             <Section title="6. Listings & accuracy">
               <Para>
-                Listing details (price, photos, amenities, availability) are supplied by owners and
-                brokers, not verified line-by-line by Gezalink. Always confirm details directly and
-                view the property in person or via a scheduled showing before committing to
-                anything. Use the in-app “Report” action on any listing that looks inaccurate,
-                duplicated, or suspicious — our SubCity and City Admin teams review reports.
+                Listing details, including price, photographs, amenities, and availability, are
+                supplied by owners and brokers and are not independently verified line-by-line by
+                Gezalink. Gezalink disclaims all liability for inaccurate, outdated, or misleading
+                listing content. You are responsible for independently confirming all listing
+                details and for viewing the property in person or via a scheduled showing before
+                committing to any transaction. Use the in-app “Report” action to flag any listing
+                that appears inaccurate, duplicated, or suspicious; Gezalink’s SubCity and City Admin
+                teams review such reports and reserve the right to remove or restrict any listing at
+                their sole discretion.
               </Para>
             </Section>
             <Section title="7. Appointments & showings">
               <Para>
-                Showing requests are scheduled through the app and confirmed by the assigned
-                broker, owner, or SubCity representative. Please cancel a showing you can’t make as
-                early as possible so the slot can be offered to someone else — repeated no-shows may
-                limit your ability to request further showings.
+                Showing requests are scheduled through the Platform and must be confirmed by the
+                assigned broker, owner, or SubCity representative. You agree to cancel any showing
+                you are unable to attend as early as reasonably possible so that the slot may be
+                offered to another user. Gezalink reserves the right to limit or suspend a user’s
+                ability to request further showings following repeated failures to attend confirmed
+                appointments.
               </Para>
             </Section>
             <Section title="8. Boosted listings & payments">
               <Para>
                 Boost purchases are currently settled by manual bank transfer: you select a package,
-                transfer the shown amount to the listed bank account, and submit the transfer
-                reference for admin verification. Boosts activate only after verification and are
-                non-refundable once confirmed active, except where required by law or at Gezalink’s
-                discretion in cases of demonstrable error. Submitting a false or duplicate payment
-                reference is treated as attempted fraud.
+                transfer the stated amount to the designated bank account, and submit the transfer
+                reference for administrative verification. Boosts activate only upon successful
+                verification by Gezalink. All boost purchases are final and non-refundable once
+                confirmed active, except where a refund is required by applicable law or is granted
+                at Gezalink’s sole discretion in the case of demonstrable Gezalink error. Submission
+                of a false, altered, or duplicate payment reference constitutes attempted fraud and
+                will result in immediate account suspension and may be referred to the appropriate
+                authorities.
               </Para>
             </Section>
             <Section title="9. Prohibited conduct">
               <Para>
-                You agree not to: post fraudulent, discriminatory, or duplicate listings; harass or
-                impersonate other users, agents, or staff; scrape, mass-download, or reverse engineer
-                the app or its data; circumvent the anti-bypass policy in §5; or otherwise use
-                Gezalink for any unlawful purpose. We may remove content or suspend accounts that
-                violate this section.
+                You agree not to: post fraudulent, discriminatory, duplicate, or misleading listings;
+                harass, threaten, or impersonate any other user, agent, or member of Gezalink staff;
+                scrape, mass-download, reverse engineer, or attempt to extract the underlying data or
+                source code of the Platform; interfere with or disrupt the integrity or performance
+                of the Platform; circumvent the anti-bypass policy set out in Section 5; or use the
+                Platform for any unlawful, fraudulent, or unauthorized purpose. Gezalink reserves the
+                right, at its sole discretion and without prior notice, to remove any content and to
+                suspend or terminate any account that violates this Section.
               </Para>
             </Section>
             <Section title="10. Intellectual property">
               <Para>
-                The Gezalink app, brand, and platform (excluding listing content you or others
-                submit) are owned by Gezalink. You retain ownership of the listing photos, text, and
-                other content you submit, and grant Gezalink a license to host, display, and
-                distribute it on the platform for as long as your listing is active.
+                The Gezalink name, logo, application, and underlying platform technology (excluding
+                listing content submitted by users) are the exclusive property of Gezalink and are
+                protected by applicable intellectual property laws. No right, title, or interest in
+                such property is transferred to you by these Terms, and all rights not expressly
+                granted are reserved. You retain ownership of the listing photographs, text, and
+                other content you submit, and by submitting such content you grant Gezalink a
+                worldwide, royalty-free, non-exclusive license to host, reproduce, display, and
+                distribute it on and in connection with the Platform for as long as the associated
+                listing remains active and for a reasonable period thereafter for archival and
+                compliance purposes.
               </Para>
             </Section>
             <Section title="11. Disclaimers & limitation of liability">
               <Para>
-                Gezalink is provided “as is.” We do not guarantee uninterrupted availability, the
-                accuracy of third-party listing content, or the outcome of any transaction between
-                users. To the fullest extent permitted by Ethiopian law, Gezalink is not liable for
-                indirect, incidental, or consequential damages arising from your use of the
-                platform or any agreement you enter with another user.
+                THE PLATFORM IS PROVIDED “AS IS” AND “AS AVAILABLE,” WITHOUT WARRANTY OF ANY KIND,
+                EXPRESS OR IMPLIED, INCLUDING WITHOUT LIMITATION ANY WARRANTY OF MERCHANTABILITY,
+                FITNESS FOR A PARTICULAR PURPOSE, OR NON-INFRINGEMENT. GEZALINK DOES NOT WARRANT
+                UNINTERRUPTED OR ERROR-FREE OPERATION OF THE PLATFORM, THE ACCURACY OF ANY
+                THIRD-PARTY LISTING CONTENT, OR THE OUTCOME OF ANY TRANSACTION BETWEEN USERS. TO THE
+                FULLEST EXTENT PERMITTED BY APPLICABLE LAW, GEZALINK AND ITS OFFICERS, EMPLOYEES,
+                AND AGENTS SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL,
+                OR PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS, DATA, OR GOODWILL, ARISING OUT OF OR
+                RELATED TO YOUR USE OF THE PLATFORM OR ANY AGREEMENT YOU ENTER INTO WITH ANOTHER
+                USER, REGARDLESS OF THE THEORY OF LIABILITY. IN NO EVENT SHALL GEZALINK’S AGGREGATE
+                LIABILITY ARISING OUT OF OR RELATED TO THESE TERMS EXCEED THE GREATER OF (A) THE
+                AMOUNT OF FEES YOU PAID TO GEZALINK IN THE TWELVE MONTHS PRECEDING THE EVENT GIVING
+                RISE TO THE CLAIM, OR (B) ONE THOUSAND ETHIOPIAN BIRR (ETB 1,000).
               </Para>
             </Section>
-            <Section title="12. Suspension & termination">
+            <Section title="12. Indemnification">
               <Para>
-                We may suspend or terminate access for violations of these terms, suspected fraud,
-                or legal requirements. You may stop using the app and request account deletion at
-                any time by contacting support.
+                You agree to indemnify, defend, and hold harmless Gezalink and its officers,
+                employees, and agents from and against any claim, liability, damage, loss, and
+                expense, including reasonable legal fees, arising out of or in any way connected with
+                your access to or use of the Platform, your violation of these Terms, or your
+                violation of any right of a third party, including any owner, broker, or other user.
               </Para>
             </Section>
-            <Section title="13. Governing law">
+            <Section title="13. Suspension & termination">
               <Para>
-                These terms are governed by the laws of the Federal Democratic Republic of Ethiopia.
-                Disputes will first be attempted to be resolved informally through Gezalink support
-                before any formal proceeding.
+                Gezalink may suspend or terminate your access to the Platform, with or without
+                notice, for violation of these Terms, suspected fraud or abuse, or as required by
+                law, and shall not be liable to you or any third party for doing so. You may
+                discontinue use of the Platform and request deletion of your account at any time by
+                contacting support. Sections of these Terms that by their nature should survive
+                termination — including Sections 5, 9, 10, 11, 12, and 15 — shall survive.
               </Para>
             </Section>
-            <Section title="14. Changes to these terms">
+            <Section title="14. Governing law & dispute resolution">
               <Para>
-                We may update these terms as the platform evolves. Material changes will be
-                reflected here with an updated date; continued use after a change means you accept
-                the revised terms.
+                These Terms are governed by and construed in accordance with the laws of the Federal
+                Democratic Republic of Ethiopia, without regard to its conflict-of-laws principles.
+                The parties agree to first attempt in good faith to resolve any dispute informally by
+                contacting Gezalink support. If a dispute is not resolved within a reasonable time,
+                the courts of Addis Ababa, Ethiopia shall have exclusive jurisdiction to hear and
+                determine it, and you consent to the personal jurisdiction of those courts.
+              </Para>
+            </Section>
+            <Section title="15. Force majeure">
+              <Para>
+                Gezalink shall not be liable for any delay or failure to perform its obligations
+                under these Terms resulting from causes beyond its reasonable control, including but
+                not limited to acts of God, natural disaster, war, civil unrest, act of government,
+                labor dispute, internet or telecommunications failure, or failure of a third-party
+                service provider.
+              </Para>
+            </Section>
+            <Section title="16. General provisions">
+              <Para>
+                These Terms, together with the Privacy Policy, constitute the entire agreement
+                between you and Gezalink regarding the Platform and supersede any prior agreement or
+                understanding. Gezalink’s failure to enforce any right or provision of these Terms
+                shall not constitute a waiver of that right or provision. If any provision of these
+                Terms is held invalid or unenforceable, that provision shall be limited or eliminated
+                to the minimum extent necessary, and the remaining provisions shall remain in full
+                force and effect. You may not assign or transfer these Terms or any rights hereunder
+                without Gezalink’s prior written consent; Gezalink may freely assign these Terms in
+                connection with a merger, acquisition, or sale of assets.
+              </Para>
+            </Section>
+            <Section title="17. Changes to these terms">
+              <Para>
+                Gezalink reserves the right to modify these Terms at any time as the Platform
+                evolves. Material changes will be reflected on this page with an updated effective
+                date. Your continued use of the Platform following the posting of any change
+                constitutes your acceptance of the revised Terms.
               </Para>
             </Section>
           </>
         ) : (
           <>
-            <Section title="1. What we collect">
+            <Section title="1. Information we collect">
               <Para>
-                Account details: phone number or email, and your name. Profile: an optional profile
-                photo you upload. Activity: favorites, saved searches, appointment/showing requests,
-                and contact requests to owners, brokers, or the Gezalink call center — including the
-                message, phone number, and consent choices you provide. Device: a push-notification
-                token (if you allow notifications) and basic device/app info used for crash and
-                performance diagnostics.
+                Account information: your phone number or email address, and your name. Profile
+                information: an optional profile photograph you choose to upload. Activity
+                information: favorites, saved searches, appointment and showing requests, and contact
+                requests you submit to owners, brokers, or the Gezalink call center, including the
+                accompanying message, phone number, and any consent choices you provide. Device
+                information: a push-notification token (where you have enabled notifications) and
+                basic device and application information used for crash reporting and performance
+                diagnostics.
               </Para>
             </Section>
-            <Section title="2. How we use it">
+            <Section title="2. How we use your information">
               <Para>
-                To operate your account and sync it across devices; to route contact and showing
-                requests to the right owner, broker, or SubCity office; to send you appointment
-                reminders, saved-search matches, and status updates by push notification, SMS, or
-                in-app notice; and to monitor and improve app stability and performance through
-                aggregated analytics and crash reporting. We do not sell your personal data.
+                Gezalink uses the information described above to: operate and secure your account and
+                synchronize it across your devices; route contact and showing requests to the
+                appropriate owner, broker, or SubCity office; deliver appointment reminders,
+                saved-search matches, and status updates by push notification, SMS, or in-app notice;
+                enforce these Terms, including the anti-bypass policy; and monitor, maintain, and
+                improve the stability, security, and performance of the Platform through aggregated
+                analytics and crash reporting. Gezalink does not sell your personal data.
               </Para>
             </Section>
             <Section title="3. Location & listing coordinates">
               <Para>
-                To protect owners and brokers from being located precisely before a genuine inquiry,
-                exact listing coordinates are only shown after you’ve engaged with a listing; map
-                previews may show a jittered, approximate location beforehand. We do not collect
-                your own device location unless a future feature explicitly asks for it.
+                To protect owners and brokers from being precisely located before a genuine inquiry
+                is made, exact listing coordinates are disclosed only after you have engaged with a
+                listing; map previews may display a jittered, approximate location beforehand. Gezalink
+                does not collect your device’s precise location unless a future feature explicitly
+                requests and obtains your consent to do so.
               </Para>
             </Section>
-            <Section title="4. Who we share it with">
+            <Section title="4. How we share your information">
               <Para>
-                The owner, broker, or SubCity office you contact receives the details you submit for
-                that request (name, phone, message) so they can respond. Gezalink uses Supabase for
-                authentication, database, and file storage, Google for optional sign-in, Expo for
-                push-notification delivery, and standard analytics/crash-reporting tooling — each
-                processes data on Gezalink’s behalf under their own security commitments. We do not
-                sell or rent your personal data to third parties for marketing.
+                The owner, broker, or SubCity office you contact receives the information you submit
+                with that request (name, phone number, message) so that they may respond to you.
+                Gezalink engages Supabase for authentication, database, and file-storage services,
+                Google for optional sign-in, Expo for push-notification delivery, and standard
+                analytics and crash-reporting providers; each acts as a service provider processing
+                data on Gezalink’s behalf and is subject to its own security and confidentiality
+                commitments. Gezalink may also disclose information where required by law, to protect
+                the rights, property, or safety of Gezalink, its users, or the public, or in
+                connection with a merger, acquisition, or sale of assets. Gezalink does not sell or
+                rent your personal data to third parties for marketing purposes.
               </Para>
             </Section>
             <Section title="5. Data retention">
               <Para>
-                We keep your account and activity data for as long as your account is active, and
-                for a reasonable period afterward to resolve disputes, enforce these terms, and meet
-                legal obligations. You can request deletion at any time — see “Your rights” below.
+                Gezalink retains your account and activity data for as long as your account remains
+                active, and for a reasonable period thereafter as necessary to resolve disputes,
+                enforce these Terms, and comply with applicable legal obligations. You may request
+                deletion of your data at any time as described in “Your rights” below.
               </Para>
             </Section>
-            <Section title="6. Security">
+            <Section title="6. Data security">
               <Para>
-                Your data is transmitted over encrypted connections and stored with row-level access
-                controls that scope each user’s data to their own account. No system is perfectly
-                secure, but we design access around the principle that a user’s data should only be
-                reachable by that user and the specific parties they choose to contact.
+                Gezalink transmits your data over encrypted connections and stores it subject to
+                row-level access controls that scope each user’s data to that user’s own account.
+                While Gezalink employs commercially reasonable administrative, technical, and physical
+                safeguards designed to protect your information, no method of transmission or storage
+                is completely secure, and Gezalink cannot guarantee absolute security.
               </Para>
             </Section>
             <Section title="7. Children's privacy">
               <Para>
-                Gezalink is not directed at children and is not intended for use by anyone under 18.
-                We do not knowingly collect data from children.
+                The Platform is not directed to, and is not intended for use by, individuals under 18
+                years of age. Gezalink does not knowingly collect personal data from children. If
+                Gezalink becomes aware that it has inadvertently collected such data, it will take
+                reasonable steps to delete it.
               </Para>
             </Section>
             <Section title="8. Your rights">
               <Para>
                 Consistent with Ethiopia’s Personal Data Protection Proclamation, you may request
-                access to, correction of, or deletion of your personal data, and may withdraw
-                consent to notifications at any time in Account settings. Contact support to
-                exercise these rights.
+                access to, correction of, or deletion of your personal data, and may withdraw consent
+                to notifications at any time through Account settings. To exercise these rights,
+                contact Gezalink support, as identified in the About section of the app. Gezalink may
+                take reasonable steps to verify your identity before fulfilling any such request.
               </Para>
             </Section>
             <Section title="9. Changes to this policy">
               <Para>
-                We may update this policy as the platform evolves. Material changes will be
-                reflected here with an updated date.
+                Gezalink reserves the right to modify this Privacy Policy at any time as the Platform
+                evolves. Material changes will be reflected on this page with an updated effective
+                date, and your continued use of the Platform following such changes constitutes your
+                acceptance of the revised policy.
               </Para>
             </Section>
           </>

@@ -78,12 +78,58 @@ aws s3 rm s3://gezalink-media/smoke-test.txt \
 
 **Still TODO for Phase 2:**
 - [ ] Wire up `packages/api/src/verifications.ts` (line 95, 287) and `packages/api/src/transactions.ts` (line 247) uploads via `putDualWrite`. These are private docs — Phase 6 candidates, but no reason not to mirror them now.
-- [ ] Mobile clients still upload straight to Supabase via the client SDK. The tail cron mirrors them within 5 min. If we want synchronous dual-write for mobile, we need a portal route that mints a presigned PUT URL (`presignR2Put`) and a mobile change to PUT to both destinations. Recommendation: defer to Phase 4/5 — the cron is good enough for dual-write confidence-building.
-- [ ] Schedule the `/api/cron/mirror-to-r2` route on Vercel Cron (every 5 min) once R2 env vars are set on the deployment target.
+- [x] Mobile **photos** dual-write on upload: after the Supabase upload, the app calls the `mirror-listing-media` Edge Function (key-based Supabase→R2 copy, auth-gated, `listings/|submissions/` prefixes only). See `marketplace-app/src/services/supabase/media-upload.ts` (`mirrorToR2`) and `partner-app/src/services/storage.ts`. Closes the gap where mobile photos landed in Supabase only and 404'd on the R2 CDN. Gated on `EXPO_PUBLIC_MEDIA_CDN_BASE` (no-op in Supabase-only envs). Mobile **video** was already direct-to-R2 via `presign-video-upload`.
+- [x] **This client hop is now BEST-EFFORT, not blocking (2026-08-06).** It previously `throw`w on failure and hard-failed the user's save ("photo uploaded but couldn't be published to the CDN"). Root cause: `mirror-listing-media` imported the full `@aws-sdk/client-s3` + `supabase-js`; under a burst (several photos, each retried with a rapid backoff stampede) the heavy module graph blew the edge worker's boot budget and the **platform** returned `503 WORKER_LIMIT` before the function ran — the retry stampede made it worse. Two fixes: (1) rewrote the Edge Function to a tiny dependency surface — `aws4fetch` (~5KB SigV4 signer) for the R2 PUT + a plain `fetch` to `/auth/v1/user` for the caller check, `Deno.serve`, no aws-sdk/supabase-js (deployed v3); (2) the client now makes 2 gentle attempts and, on failure, does **not** throw — the photo is already durable in Supabase and the DB row is still created, so the `mirror-to-r2` cron re-mirrors it within 5 min. A durably-stored photo must never report "upload failed".
+- [x] `/api/cron/mirror-to-r2` is scheduled on Vercel Cron every 5 min (`apps/portal/vercel.json`) — this is the durable backstop for the best-effort client hop above. Sweeps `ListingMedia` image rows from the last 24h and mirrors any key missing from R2 (idempotent via HEAD).
 - [ ] Confirm `R2_ENDPOINT` etc. are set in Vercel (Preview first, then Production) before enabling the cron.
+- [x] Set the four `R2_*` vars as **Supabase Edge Function secrets** (for `presign-video-upload`, the mobile video-upload signer). Done on the shared project 2026-08-02 via the Management API. See the "How to enable dual-write" note above — this is a separate store from Vercel env.
+- [x] **Mobile profile avatars (2026-08-07)** — `presign-video-upload` gained a `presign_avatar` action: any authenticated user presigns a PUT under `avatars/{auth.uid()}/`, key minted server-side. Both mobile apps upload direct-to-R2, no dual-write/mirror step (avatars never touched Supabase Storage in a way worth mirroring — straight cutover, same as video). `marketplace-app/src/services/supabase/media-upload.ts` (`uploadAvatarPhoto`, `resolveAvatarUrl` now via `resolveMediaUrl`) and `partner-app/src/services/storage.ts` (`uploadProcessedImage('broker-avatars', …)`). The `profiles.avatar_url` column + `get_my_avatar_url`/`update_my_avatar`/`update_partner_profile` RPCs are storage-agnostic (plain text key), unchanged. Pre-existing avatars uploaded before this cutover remain in the Supabase `media` bucket and will 404 through the CDN — no backfill script; affected users just re-upload.
 
 **How to enable dual-write in an environment:**
 Set all four server-side env vars (`R2_ENDPOINT`, `R2_MEDIA_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`). Missing any = no-op, so partial config is safe. `isR2Enabled()` gates everything.
+
+**⚠️ These four vars must ALSO be set as Supabase Edge Function secrets** — not just
+in Vercel. The `presign-video-upload` function (mobile owner/broker video upload)
+signs R2 PUT URLs from its own secret store, which is **separate** from the Vercel
+env. If they're missing there, the function throws "R2 is not configured" and returns
+`500 internal_error`; both mobile apps surface this as "Couldn't reach the upload
+service." Vercel env vars do NOT propagate to Edge Functions.
+
+Set them via CLI:
+
+```bash
+set -a && source apps/portal/.env && set +a
+supabase secrets set --project-ref <ref> \
+  R2_ENDPOINT="$R2_ENDPOINT" \
+  R2_MEDIA_BUCKET="$R2_MEDIA_BUCKET" \
+  R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+  R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+```
+
+…or via the Management API (`POST https://api.supabase.com/v1/projects/<ref>/secrets`
+with a `[{name,value},…]` body and a `Bearer <personal-access-token>` header), or in
+the dashboard under **Project Settings → Edge Functions → Secrets**. Verify names with
+`supabase secrets list`. Secrets take effect on the function's next cold start — no
+redeploy needed.
+
+### Video poster thumbnails (convention — no DB row)
+
+Mobile video uploads now generate a poster on the uploader's device
+(`expo-video-thumbnails`) and store it as a **sibling of the video, under the
+`listings/` prefix** (which the client SDK is allowed to write to; the raw
+`videos/` object is uploaded by the presign flow and has no Supabase INSERT
+policy). Key convention: `videos/{id}/{base}.mp4` → `listings/{id}/{base}.jpg`.
+The gallery derives the poster URL from the video URL by the same swap. There is
+**no `listing_media` row** for a poster.
+
+Implications:
+- The poster is uploaded to Supabase then mirrored to R2. Its **R2 copy is
+  authoritative** (that's what the CDN serves). Its Supabase copy is disposable —
+  `media-reconcile` (Supabase-only) may reap it as an orphan after the grace
+  window; that's fine, R2 keeps serving.
+- **A future R2-side reconcile (Phase 5) must treat `listings/**.jpg` whose base
+  name matches a `videos/**` object as referenced**, or it will delete posters.
+- Deleting a video does not currently clean up its poster (minor R2 leak).
 
 ## Phase 3 — bulk copy legacy objects — DONE (2026-07-18)
 

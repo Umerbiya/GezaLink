@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getMyProfile, getAdvisorOfferQueue, type AdvisorOfferRow, type OfferPriorityBucket } from '@Gezalink/api';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { OfferAdvisorActions } from '@/components/call-center/OfferAdvisorActions';
 
 export const metadata = { title: 'Offer Queue | Gezalink Portal' };
 
@@ -82,6 +83,7 @@ export default async function AdvisorOfferQueuePage() {
                     <th className="py-2 pr-3 font-medium">Strength</th>
                     <th className="py-2 pr-3 font-medium">Rounds</th>
                     {actor.role === 'super_admin' ? <th className="py-2 pr-3 font-medium">Advisor</th> : null}
+                    <th className="py-2 pr-3 font-medium text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -113,6 +115,9 @@ export default async function AdvisorOfferQueuePage() {
                       {actor.role === 'super_admin' ? (
                         <td className="py-2.5 pr-3 text-muted-foreground">{r.advisor_name ?? '—'}</td>
                       ) : null}
+                      <td className="py-2.5 pr-3 text-right">
+                        <OfferAdvisorActions offerId={r.id} status={r.status} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>

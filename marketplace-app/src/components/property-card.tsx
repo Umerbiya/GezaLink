@@ -5,10 +5,12 @@ import {
   BedDouble,
   Building,
   Building2,
+  Handshake,
   Heart,
   House,
   Maximize,
   MapPin,
+  Percent,
   Store,
   Trees,
   Zap,
@@ -17,8 +19,10 @@ import { Pressable, type PressableProps, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Badge } from '@/components/ui/badge';
+import { DiscountCountdown } from '@/components/ui/discount-countdown';
 import { cn } from '@/lib/cn';
 import { formatPriceCompact } from '@/lib/format';
+import { discountPercent, isDiscountActive } from '@/services/listings';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import type { Property, PropertyType } from '@/types/property';
@@ -55,6 +59,8 @@ export interface PropertyCardProps extends Omit<PressableProps, 'style' | 'child
   onToggleFavorite?: () => void;
   /** Position in a list; staggers the entrance animation. */
   index?: number;
+  /** Count of currently-open negotiations on this listing (fetched separately; opt-in). */
+  activeOfferCount?: number;
   className?: string;
 }
 
@@ -64,11 +70,14 @@ export function PropertyCard({
   favorite = false,
   onToggleFavorite,
   index = 0,
+  activeOfferCount,
   className,
   ...rest
 }: PropertyCardProps) {
   const colors = useThemeColors();
   const TypeIcon = typeIcon[property.type];
+  const discountActive = isDiscountActive(property);
+  const discountPct = discountPercent(property);
 
   return (
     <Animated.View entering={FadeInDown.springify().damping(18).delay(Math.min(index, 8) * 45)}>
@@ -99,6 +108,13 @@ export function PropertyCard({
             label={property.type}
             icon={<TypeIcon size={13} color={colors.white} strokeWidth={2} />}
           />
+          {discountActive && discountPct != null ? (
+            <Badge
+              tone="danger"
+              label={`-${discountPct}%`}
+              icon={<Percent size={12} color={colors.white} strokeWidth={2.5} />}
+            />
+          ) : null}
           {property.boosted ? (
             <Badge
               tone="glassDark"
@@ -137,9 +153,21 @@ export function PropertyCard({
 
       {/* Body */}
       <View className="gap-1.5 p-4">
-        <Text className="text-[20px] font-bold tracking-tight text-ink">
-          {formatPriceCompact(property.price, property.priceUnit)}
-        </Text>
+        {discountActive ? (
+          <View className="flex-row flex-wrap items-baseline gap-2">
+            <Text className="text-[13px] font-medium text-ink-muted line-through">
+              {formatPriceCompact(property.price, property.priceUnit)}
+            </Text>
+            <Text className="text-[20px] font-bold tracking-tight text-danger">
+              {formatPriceCompact(property.discountPrice as number, property.priceUnit)}
+            </Text>
+            <DiscountCountdown expiresAt={property.discountExpiresAt as string} />
+          </View>
+        ) : (
+          <Text className="text-[20px] font-bold tracking-tight text-ink">
+            {formatPriceCompact(property.price, property.priceUnit)}
+          </Text>
+        )}
 
         <Text className="text-[15px] font-semibold leading-[21px] text-ink" numberOfLines={2}>
           {property.title}
@@ -159,6 +187,15 @@ export function PropertyCard({
           {property.baths > 0 ? <Metric icon={Bath} value={`${property.baths}`} /> : null}
           <Metric icon={Maximize} value={`${property.areaSqm}m²`} />
         </View>
+
+        {activeOfferCount != null && activeOfferCount > 0 ? (
+          <View className="flex-row items-center gap-1.5 pt-0.5">
+            <Handshake size={13} color={colors.brand.primary} strokeWidth={2} />
+            <Text className="text-[12px] font-medium text-brand-primary">
+              {activeOfferCount} {activeOfferCount === 1 ? 'person is' : 'people are'} negotiating
+            </Text>
+          </View>
+        ) : null}
       </View>
     </Pressable>
     </Animated.View>

@@ -31,7 +31,8 @@ export type OccupantType = 'family' | 'individual' | 'company' | 'students' | 'o
 /** Payload the tenant submits from the offer sheet. */
 export interface OfferInput {
   listingId: string;
-  amount: number;
+  /** ETB amount as a decimal string — money never round-trips through JS `number`. */
+  amount: string;
   occupantCount: number;
   /** Earliest acceptable move-in date, ISO YYYY-MM-DD. */
   moveInDate: string;
@@ -42,11 +43,11 @@ export interface OfferInput {
   hasPets?: boolean;
 }
 
-/** Row in the tenant's "My offers" list. */
+/** Row in the tenant's "My offers" list. Money fields are decimal strings (no-float rule). */
 export interface MyOffer {
   id: string;
   listingId: string;
-  currentAmount: number;
+  currentAmount: string;
   status: OfferStatus;
   lastActorRole: OfferActorRole;
   occupantCount: number;
@@ -54,17 +55,17 @@ export interface MyOffer {
   moveInEndDate: string | null;
   updatedAt: string;
   listingTitle: string;
-  listingPrice: number;
+  listingPrice: string;
   coverUrl?: string;
   /** Assigned GezaLink advisor (managed listings only); null when owner-direct. */
   advisorName: string | null;
 }
 
-/** Row in the owner/broker offers list (across all their listings). */
+/** Row in the owner/broker offers list (across all their listings). Money fields are decimal strings. */
 export interface OwnerOffer {
   id: string;
   listingId: string;
-  currentAmount: number;
+  currentAmount: string;
   status: OfferStatus;
   lastActorRole: OfferActorRole;
   occupantCount: number;
@@ -73,14 +74,15 @@ export interface OwnerOffer {
   updatedAt: string;
   tenantName: string;
   listingTitle: string;
-  listingPrice: number;
+  listingPrice: string;
 }
 
 export interface OfferEvent {
   id: string;
   actorRole: OfferActorRole;
   type: OfferEventType;
-  amount: number | null;
+  /** ETB amount as a decimal string; null for non-price events (accept/decline/…). */
+  amount: string | null;
   createdAt: string;
 }
 
@@ -89,7 +91,7 @@ export interface OfferThread {
   id: string;
   listingId: string;
   listingTitle: string;
-  listingPrice: number;
+  listingPrice: string;
   isHighValue: boolean;
   tenantId: string;
   tenantName: string;
@@ -102,8 +104,8 @@ export interface OfferThread {
   leaseDurationMonths: number | null;
   occupantType: OccupantType | null;
   hasPets: boolean;
-  initialAmount: number;
-  currentAmount: number;
+  initialAmount: string;
+  currentAmount: string;
   status: OfferStatus;
   lastActorRole: OfferActorRole;
   /** Which side the signed-in viewer is on. */

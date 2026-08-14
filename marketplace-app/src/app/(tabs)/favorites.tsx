@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ErrorView } from '@/components/errors/error-view';
 import { PropertyCard } from '@/components/property-card';
 import { Button } from '@/components/ui/button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
@@ -18,7 +19,7 @@ export default function FavoritesScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const { t } = useTranslation();
-  const { favorites, isFavorite, toggleFavorite, hydrated } = useFavorites();
+  const { favorites, isFavorite, toggleFavorite, hydrated, errorKind, retry, retrying } = useFavorites();
   const { getById, reload } = useListings();
   const tabBarHeight = useTabBarHeight();
   const [refreshing, setRefreshing] = useState(false);
@@ -47,13 +48,19 @@ export default function FavoritesScreen() {
       </View>
 
       {hydrated && listings.length === 0 ? (
-        <View className="flex-1 items-center justify-center gap-3 px-10">
-          <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-            <Heart size={26} color={colors.brand.primary} strokeWidth={2} />
-          </View>
-          <Body className="text-center font-semibold">{t('favorites.empty')}</Body>
-          <Caption className="text-center leading-[17px]">{t('favorites.emptyHint')}</Caption>
-          <Button label={t('favorites.browseListings')} className="mt-1" onPress={() => router.push('/')} />
+        <View className="flex-1 items-center justify-center px-10">
+          {errorKind ? (
+            <ErrorView kind={errorKind} variant="inline" onRetry={retry} retrying={retrying} />
+          ) : (
+            <View className="items-center gap-3">
+              <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
+                <Heart size={26} color={colors.brand.primary} strokeWidth={2} />
+              </View>
+              <Body className="text-center font-semibold">{t('favorites.empty')}</Body>
+              <Caption className="text-center leading-[17px]">{t('favorites.emptyHint')}</Caption>
+              <Button label={t('favorites.browseListings')} className="mt-1" onPress={() => router.push('/')} />
+            </View>
+          )}
         </View>
       ) : (
         <FlashList

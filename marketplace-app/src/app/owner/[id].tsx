@@ -16,6 +16,7 @@ import {
   MapPin,
   Maximize,
   Pencil,
+  Percent,
   RefreshCw,
   Rocket,
   Send,
@@ -23,6 +24,7 @@ import {
   Sparkles,
   Tag,
   Trash2,
+  XCircle,
   Zap,
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
@@ -34,8 +36,10 @@ import { RenewalBanner } from '@/components/renewal-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible } from '@/components/ui/collapsible';
+import { DiscountCountdown } from '@/components/ui/discount-countdown';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { useBrokerOwnerGuard } from '@/hooks/use-broker-owner-guard';
 import { useOwnerListingActions } from '@/hooks/use-owner-listing-actions';
 import { cn } from '@/lib/cn';
 import { formatDateLong } from '@/lib/date';
@@ -43,11 +47,15 @@ import { formatPriceCompact } from '@/lib/format';
 import { getRenewalState } from '@/lib/renewal';
 import type { MessageKey } from '@/i18n/messages';
 import { useTranslation } from '@/providers/locale-provider';
+import { discountPercent, isDiscountActive } from '@/services/listings';
+import { ErrorView } from '@/components/errors/error-view';
+import { classifyError, type AppErrorKind } from '@/lib/errors';
+import { captureError } from '@/lib/telemetry';
+import { useNetwork } from '@/providers/network-provider';
 import { fetchSubCities } from '@/services/supabase/geography-repo';
 import {
   fetchListingForEdit,
   fetchMyListings,
-  friendlyListingError,
   listListingMedia,
 } from '@/services/supabase/owner-listings-repo';
 import { getListingVideo, videoUrl } from '@/services/supabase/video-upload';
@@ -147,11 +155,13 @@ function AmenityChip({ icon: Icon, label }: { icon: IconComponent; label: string
 }
 
 export default function OwnerListingDetailScreen() {
+  const redirectingBroker = useBrokerOwnerGuard();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const { t } = useTranslation();
+  const { isOnline } = useNetwork();
 
   const [editable, setEditable] = useState<EditableListing | null>(null);
   const [summary, setSummary] = useState<MyListing | undefined>(undefined);
@@ -160,7 +170,7 @@ export default function OwnerListingDetailScreen() {
   const [cityName, setCityName] = useState<string | undefined>(undefined);
   const [subcityName, setSubcityName] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | undefined>();
+  const [errorKind, setErrorKind] = useState<AppErrorKind | null>(null);
 
   const load = useCallback(async () => {
     if (typeof id !== 'string') return;
@@ -179,9 +189,11 @@ export default function OwnerListingDetailScreen() {
       const photoUrls = media.map((m) => m.url);
       setImages(photoUrls.length > 0 ? photoUrls : found?.coverUrl ? [found.coverUrl] : []);
       setVideo(videoRow && videoRow.status === 'ready' ? (videoUrl(videoRow.storage_url) ?? undefined) : undefined);
-      setError(undefined);
+      setErrorKind(null);
     } catch (err) {
-      setError(friendlyListingError(err));
+      const kind = classifyError(err, isOnline);
+      setErrorKind(kind);
+      captureError(err, { screen: 'owner-listing-detail', kind });
       setLoading(false);
       return;
     }
@@ -198,6 +210,10 @@ export default function OwnerListingDetailScreen() {
     } finally {
       setLoading(false);
     }
+    // Deliberately excludes `isOnline` — it only affects how a caught error is
+    // classified, and refreshing `load`'s identity on every connectivity flap
+    // would re-run the focus effect below more than intended.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   // Refetch on every focus (not just mount) so edits made in /owner/new or a boost
@@ -208,11 +224,15 @@ export default function OwnerListingDetailScreen() {
     }, [load]),
   );
 
-  const { confirmSubmit, confirmRenew, confirmDelete } = useOwnerListingActions({
+  const { confirmSubmit, confirmRenew, confirmDelete, confirmEndDiscount } = useOwnerListingActions({
     onSubmitted: () => void load(),
     onRenewed: () => void load(),
     onDeleted: () => router.back(),
+    onDiscountEnded: () => void load(),
   });
+
+  // Broker sessions are redirected away by the guard above; render nothing meanwhile.
+  if (redirectingBroker) return null;
 
   if (loading) {
     return (
@@ -223,12 +243,7 @@ export default function OwnerListingDetailScreen() {
   }
 
   if (!editable) {
-    return (
-      <SafeAreaView edges={['top']} className="flex-1 items-center justify-center gap-4 bg-neutral-bg p-8">
-        <Body className="font-semibold">{error ?? t('owner.detail.notFound')}</Body>
-        <Button label={t('common.goBack')} variant="secondary" onPress={() => router.back()} />
-      </SafeAreaView>
-    );
+    return <ErrorView kind={errorKind ?? 'not-found'} variant="full" onRetry={() => void load()} />;
   }
 
   const canEdit = ['draft', 'pending_verification', 'active'].includes(editable.status);
@@ -259,6 +274,13 @@ export default function OwnerListingDetailScreen() {
           <View className="gap-3">
             <View className="flex-row flex-wrap items-center gap-2">
               <StatusBadge status={editable.status} />
+              {isDiscountActive(editable) && discountPercent(editable) != null ? (
+                <Badge
+                  tone="danger"
+                  label={`-${discountPercent(editable)}%`}
+                  icon={<Percent size={12} color={colors.white} strokeWidth={2.5} />}
+                />
+              ) : null}
               {summary?.isBoosted ? (
                 <Badge
                   tone="gold"
@@ -275,9 +297,21 @@ export default function OwnerListingDetailScreen() {
               ) : null}
             </View>
 
-            <Body className="text-[22px] font-bold tracking-tight text-ink">
-              {formatPriceCompact(editable.price, editable.purpose === 'sale' ? 'sale' : 'month')}
-            </Body>
+            {isDiscountActive(editable) ? (
+              <View className="flex-row flex-wrap items-baseline gap-2">
+                <Body className="font-medium text-ink-muted line-through">
+                  {formatPriceCompact(editable.price, editable.purpose === 'sale' ? 'sale' : 'month')}
+                </Body>
+                <Body className="text-[22px] font-bold tracking-tight text-danger">
+                  {formatPriceCompact(editable.discountPrice as number, editable.purpose === 'sale' ? 'sale' : 'month')}
+                </Body>
+                <DiscountCountdown expiresAt={editable.discountExpiresAt as string} />
+              </View>
+            ) : (
+              <Body className="text-[22px] font-bold tracking-tight text-ink">
+                {formatPriceCompact(editable.price, editable.purpose === 'sale' ? 'sale' : 'month')}
+              </Body>
+            )}
 
             <Heading level="h3">{editable.title}</Heading>
 
@@ -429,6 +463,15 @@ export default function OwnerListingDetailScreen() {
                 onPress={() =>
                   router.push({ pathname: '/owner/boost', params: { listingId: editable.id, title: editable.title } })
                 }
+              />
+            ) : null}
+            {isDiscountActive(editable) ? (
+              <Button
+                label={t('owner.action.endDiscount')}
+                variant="danger"
+                fullWidth
+                leftIcon={<XCircle size={18} color={colors.danger} strokeWidth={2.2} />}
+                onPress={() => confirmEndDiscount(listingRef)}
               />
             ) : null}
             <Button

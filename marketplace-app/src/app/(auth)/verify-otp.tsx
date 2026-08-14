@@ -1,12 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OtpInput } from '@/components/auth/otp-input';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatEthiopianPhone } from '@/lib/phone';
 import { useAuth } from '@/providers/auth-provider';
@@ -93,16 +94,15 @@ export default function VerifyOtpScreen() {
 
   return (
     <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-neutral-bg">
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View className="flex-row items-center px-4 pt-2">
-          <IconButton
-            accessibilityLabel={t('common.goBack')}
-            onPress={() => router.back()}
-            icon={<ArrowLeft size={22} color={colors.ink.secondary} strokeWidth={2} />}
-          />
-        </View>
+      <View className="flex-row items-center px-4 pt-2">
+        <IconButton
+          accessibilityLabel={t('common.goBack')}
+          onPress={() => router.back()}
+          icon={<ArrowLeft size={22} color={colors.ink.secondary} strokeWidth={2} />}
+        />
+      </View>
 
-        <View className="flex-1 gap-6 px-6 pt-6">
+      <FormScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 24, paddingHorizontal: 24, paddingTop: 24 }}>
           <View className="gap-2">
             <Heading level="h1">
               {mode === 'recovery' ? t('auth.otp.titleRecovery') : t('auth.otp.titleSignup')}
@@ -154,8 +154,7 @@ export default function VerifyOtpScreen() {
               {countdown > 0 ? t('auth.otp.resendIn', { count: countdown }) : t('auth.otp.resend')}
             </Caption>
           </Pressable>
-        </View>
-      </KeyboardAvoidingView>
+      </FormScrollView>
     </SafeAreaView>
   );
 }

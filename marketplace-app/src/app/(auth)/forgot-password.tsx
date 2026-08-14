@@ -1,17 +1,12 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Info, Phone } from 'lucide-react-native';
 import { useState } from 'react';
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  TouchableWithoutFeedback,
-  View,
-} from 'react-native';
+import { Keyboard, TouchableWithoutFeedback, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { isValidEthiopianPhone } from '@/lib/phone';
@@ -54,17 +49,16 @@ export default function ForgotPasswordScreen() {
 
   return (
     <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-neutral-bg">
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View className="flex-row items-center px-4 pt-2">
-          <IconButton
-            accessibilityLabel={t('common.goBack')}
-            onPress={() => router.back()}
-            icon={<ArrowLeft size={22} color={colors.ink.secondary} strokeWidth={2} />}
-          />
-        </View>
+      <View className="flex-row items-center px-4 pt-2">
+        <IconButton
+          accessibilityLabel={t('common.goBack')}
+          onPress={() => router.back()}
+          icon={<ArrowLeft size={22} color={colors.ink.secondary} strokeWidth={2} />}
+        />
+      </View>
 
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-          <View className="flex-1 gap-5 px-6 pt-6">
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <FormScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 20, paddingHorizontal: 24, paddingTop: 24 }}>
             <View className="gap-2">
               <Heading level="h1">{t('auth.forgotPassword.title')}</Heading>
               <Body muted>{t('auth.forgotPassword.subtitle')}</Body>
@@ -99,9 +93,8 @@ export default function ForgotPasswordScreen() {
             />
 
             <Caption className="text-center leading-[17px]">{t('auth.forgotPassword.googleHint')}</Caption>
-          </View>
-        </TouchableWithoutFeedback>
-      </KeyboardAvoidingView>
+        </FormScrollView>
+      </TouchableWithoutFeedback>
     </SafeAreaView>
   );
 }

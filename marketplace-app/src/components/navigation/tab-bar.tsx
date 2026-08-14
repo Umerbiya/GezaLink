@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
@@ -202,6 +203,8 @@ function DetachedFAB() {
 export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarProps) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
+  // Brokers list exclusively via partner-app — no "Add Listing" affordance here.
+  const { isBroker } = useAuth();
 
   // Lift the floating row above the home indicator / gesture nav bar.
   const bottomOffset = Math.max(insets.bottom, FLOAT_GAP);
@@ -230,7 +233,10 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
 
   const renderTab = useCallback(
     (route: TabRoute, index: number) => {
+      // Guards against a transient state/descriptor mismatch (e.g. mid Fast-Refresh)
+      // throwing and taking down the whole app tree via the root ErrorBoundary.
       const descriptor = descriptors[route.key];
+      if (!descriptor) return null;
       const options = descriptor.options;
       const isFocused = state.index === index;
 
@@ -317,8 +323,8 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
           </View>
         </View>
 
-        {/* Detached, circular FAB. */}
-        <DetachedFAB />
+        {/* Detached, circular "Add Listing" FAB — hidden for broker sessions. */}
+        {isBroker ? null : <DetachedFAB />}
       </Animated.View>
     </View>
   );

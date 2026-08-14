@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ErrorView } from '@/components/errors/error-view';
 import { PropertyCard } from '@/components/property-card';
 import { Button } from '@/components/ui/button';
 import { PropertyCardSkeleton } from '@/components/ui/skeleton';
@@ -12,25 +13,24 @@ import { cn } from '@/lib/cn';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
-import { buildDealSections, type DealSectionKey } from '@/services/listings';
+import { buildDiscountSections, type DiscountSectionKey } from '@/services/listings';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { MessageKey } from '@/i18n/messages';
 
-const SECTION_META: Record<DealSectionKey, { title: MessageKey; subtitle: MessageKey }> = {
-  offers: { title: 'deals.section.offers.title', subtitle: 'deals.section.offers.subtitle' },
-  featured: { title: 'deals.section.featured.title', subtitle: 'deals.section.featured.subtitle' },
-  verified: { title: 'deals.section.verified.title', subtitle: 'deals.section.verified.subtitle' },
+const SECTION_META: Record<DiscountSectionKey, { title: MessageKey; subtitle: MessageKey }> = {
+  endingSoon: { title: 'discounts.section.endingSoon.title', subtitle: 'discounts.section.endingSoon.subtitle' },
+  priceDrops: { title: 'discounts.section.priceDrops.title', subtitle: 'discounts.section.priceDrops.subtitle' },
 };
 
-export default function DealsScreen() {
+export default function DiscountsScreen() {
   const router = useRouter();
   const colors = useThemeColors();
   const { t } = useTranslation();
-  const { listings, hydrated, error, reload } = useListings();
+  const { listings, hydrated, errorKind, reload, retry, retrying } = useListings();
   const { isFavorite, toggleFavorite } = useFavorites();
   const [refreshing, setRefreshing] = useState(false);
 
-  const sections = buildDealSections(listings);
+  const sections = buildDiscountSections(listings);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -54,9 +54,9 @@ export default function DealsScreen() {
         </Pressable>
         <View className="flex-1">
           <Caption className="font-bold uppercase tracking-wider text-[10px] text-brand-primary">
-            {t('deals.eyebrow')}
+            {t('discounts.eyebrow')}
           </Caption>
-          <Heading level="h2">{t('deals.title')}</Heading>
+          <Heading level="h2">{t('discounts.title')}</Heading>
         </View>
       </View>
 
@@ -66,20 +66,18 @@ export default function DealsScreen() {
           <PropertyCardSkeleton />
         </View>
       ) : sections.length === 0 ? (
-        <View className="flex-1 items-center justify-center gap-3 px-10">
-          <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-            <Tag size={26} color={colors.brand.primary} strokeWidth={2} />
-          </View>
-          <Body className="text-center font-semibold">
-            {error ? t('deals.loadError') : t('deals.empty')}
-          </Body>
-          <Caption className="text-center leading-[17px]">
-            {error ? t('deals.loadErrorHint') : t('deals.emptyHint')}
-          </Caption>
-          {error ? (
-            <Button label={t('common.retry')} variant="secondary" className="mt-1" onPress={() => void reload()} />
+        <View className="flex-1 items-center justify-center px-10">
+          {errorKind ? (
+            <ErrorView kind={errorKind} variant="inline" onRetry={retry} retrying={retrying} />
           ) : (
-            <Button label={t('deals.browseListings')} className="mt-1" onPress={() => router.push('/')} />
+            <View className="items-center gap-3">
+              <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
+                <Tag size={26} color={colors.brand.primary} strokeWidth={2} />
+              </View>
+              <Body className="text-center font-semibold">{t('discounts.empty')}</Body>
+              <Caption className="text-center leading-[17px]">{t('discounts.emptyHint')}</Caption>
+              <Button label={t('discounts.browseListings')} className="mt-1" onPress={() => router.push('/')} />
+            </View>
           )}
         </View>
       ) : (

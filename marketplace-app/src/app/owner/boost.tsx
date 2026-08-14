@@ -1,20 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, BadgeCheck, Check, Rocket } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { useBrokerOwnerGuard } from '@/hooks/use-broker-owner-guard';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
 import { useTranslation } from '@/providers/locale-provider';
@@ -23,6 +18,7 @@ import { useThemeColors } from '@/theme/use-theme-colors';
 import type { BoostBank, BoostPackage } from '@/types/listing-management';
 
 export default function BoostScreen() {
+  const redirectingBroker = useBrokerOwnerGuard();
   const colors = useThemeColors();
   const router = useRouter();
   const { t } = useTranslation();
@@ -76,6 +72,9 @@ export default function BoostScreen() {
     }
   };
 
+  // Broker sessions are redirected away by the guard above; render nothing meanwhile.
+  if (redirectingBroker) return null;
+
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
       <View className="flex-row items-center gap-2 px-4 pb-1 pt-2">
@@ -103,12 +102,10 @@ export default function BoostScreen() {
           <Button label={t('common.done')} className="mt-1" onPress={() => router.replace('/owner')} />
         </View>
       ) : (
-        <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ padding: 20, gap: 22, paddingBottom: 40 }}
-          >
+        <FormScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 20, gap: 22, paddingBottom: 40 }}
+        >
             {params.title ? (
               <View className="flex-row items-center gap-2 rounded-field bg-brand-tint p-3">
                 <Rocket size={18} color={colors.brand.primary} strokeWidth={2} />
@@ -214,8 +211,7 @@ export default function BoostScreen() {
               disabled={!canSubmit || submitting}
               onPress={submit}
             />
-          </ScrollView>
-        </KeyboardAvoidingView>
+        </FormScrollView>
       )}
     </SafeAreaView>
   );

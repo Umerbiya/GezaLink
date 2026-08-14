@@ -1,5 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
-import { featuredFrom, filterListings, findListing } from '@/services/listings';
+import {
+  buildDiscountSections,
+  discountPercent,
+  featuredFrom,
+  filterListings,
+  findListing,
+  isDiscountActive,
+} from '@/services/listings';
 import type { Property } from '@/types/property';
 
 const mk = (over: Partial<Property>): Property => ({
@@ -14,6 +21,7 @@ const mk = (over: Partial<Property>): Property => ({
   subcity: 'Bole',
   city: 'Addis Ababa',
   coverImage: 'x',
+  lastRenewedAt: new Date().toISOString(),
   ...over,
 });
 
@@ -60,4 +68,45 @@ describe('featuredFrom', () => {
 describe('findListing', () => {
   it('finds by id', () => expect(findListing(data, 'b')?.id).toBe('b'));
   it('returns undefined when missing', () => expect(findListing(data, 'z')).toBeUndefined());
+});
+
+const NOW = new Date('2026-08-06T00:00:00Z').getTime();
+const inHours = (h: number) => new Date(NOW + h * 60 * 60 * 1000).toISOString();
+
+describe('isDiscountActive', () => {
+  it('is false when there is no discount price/expiry', () => expect(isDiscountActive(mk({}), NOW)).toBe(false));
+  it('is true while the expiry is in the future', () =>
+    expect(isDiscountActive(mk({ discountPrice: 40000, discountExpiresAt: inHours(1) }), NOW)).toBe(true));
+  it('is false once the expiry has passed', () =>
+    expect(isDiscountActive(mk({ discountPrice: 40000, discountExpiresAt: inHours(-1) }), NOW)).toBe(false));
+});
+
+describe('discountPercent', () => {
+  it('computes the percentage off for an active discount', () =>
+    expect(discountPercent(mk({ price: 50000, discountPrice: 40000, discountExpiresAt: inHours(1) }), NOW)).toBe(20));
+  it('is undefined when there is no active discount', () => expect(discountPercent(mk({}), NOW)).toBeUndefined());
+});
+
+describe('buildDiscountSections', () => {
+  it('splits active discounts into endingSoon (<=24h) and priceDrops (>24h), sections in order', () => {
+    const soon = mk({ id: 'soon', price: 50000, discountPrice: 45000, discountExpiresAt: inHours(2) });
+    const later = mk({ id: 'later', price: 50000, discountPrice: 25000, discountExpiresAt: inHours(72) });
+    const negotiable = mk({ id: 'neg', isNegotiable: true });
+    const sections = buildDiscountSections([soon, later, negotiable], NOW);
+    expect(sections.map((s) => s.key)).toEqual(['endingSoon', 'priceDrops']);
+    expect(ids(sections[0].data)).toEqual(['soon']);
+    expect(ids(sections[1].data)).toEqual(['later']);
+  });
+
+  it('excludes listings that are merely negotiable, boosted, or verified without an active discount', () => {
+    const negotiable = mk({ id: 'neg', isNegotiable: true });
+    const boosted = mk({ id: 'boost', boosted: true });
+    const verified = mk({ id: 'ver', verified: true });
+    expect(buildDiscountSections([negotiable, boosted, verified], NOW)).toEqual([]);
+  });
+
+  it('excludes demoted listings even with an active discount', () => {
+    const demoted = mk({ id: 'd', price: 50000, discountPrice: 45000, discountExpiresAt: inHours(1), isDemoted: true });
+    expect(buildDiscountSections([demoted], NOW)).toEqual([]);
+  });
 });

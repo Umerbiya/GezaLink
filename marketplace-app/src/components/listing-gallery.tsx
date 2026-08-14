@@ -1,9 +1,11 @@
+import { useEvent } from 'expo';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { Maximize2, Play, Video as VideoIcon } from 'lucide-react-native';
+import { Maximize2, Pause, Play, Video as VideoIcon } from 'lucide-react-native';
 import { type ComponentType, type RefObject, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
@@ -22,6 +24,7 @@ import { runOnJS } from 'react-native-reanimated';
 import { MediaLightbox } from '@/components/media-lightbox';
 import { IconButton } from '@/components/ui/icon-button';
 import { cn } from '@/lib/cn';
+import { posterUrlFor } from '@/services/supabase/video-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { MediaItem } from '@/types/media';
 
@@ -48,7 +51,12 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
   const [index, setIndex] = useState(0);
   const [videoActivated, setVideoActivated] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
   const heroRef = useRef<ScrollView>(null);
+
+  // Poster frame for the idle video slot (uploaded alongside the video). Falls
+  // back to the plain dark frame if absent or it fails to load.
+  const posterUri = useMemo(() => posterUrlFor(video), [video]);
 
   const media: MediaItem[] = useMemo(() => {
     const items: MediaItem[] = video ? [{ id: 'video', kind: 'video', uri: video }] : [];
@@ -63,6 +71,28 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
     p.loop = false;
     if (videoActivated) p.play();
   });
+
+  // Live playback state for the inline overlay control. The inline VideoView runs
+  // WITHOUT native controls: the surrounding carousel + gesture tree swallows the
+  // tap that re-summons the native control bar (so it shows once, auto-hides, then
+  // can't be recalled). Instead a small overlay button rendered outside the gesture
+  // tree drives play/pause, and it reflects this state.
+  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+  // `loading` while the video is fetching/buffering — drives the spinner shown on
+  // the overlay control after the user hits play (first load or a mid-play stall).
+  const { status } = useEvent(player, 'statusChange', { status: player.status });
+  const videoLoading = status === 'loading';
+
+  const toggleInlinePlay = () => {
+    if (player.playing) {
+      player.pause();
+    } else if (player.duration > 0 && player.currentTime >= player.duration - 0.25) {
+      // Ended — restart from the top rather than no-op.
+      player.replay();
+    } else {
+      player.play();
+    }
+  };
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = Math.round(e.nativeEvent.contentOffset.x / width);
@@ -90,11 +120,17 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
   // declared *simultaneous* with the carousel's scroll gesture — otherwise the scroll view
   // blocks them and nothing fires (the bug behind "tap/drag does nothing").
   const currentIdleVideo = media[index]?.kind === 'video' && !videoActivated;
+  // A video that's been started inline: its native play/pause controls own all
+  // taps, so the hero tap gesture must stand down (otherwise it swallows the tap
+  // and opens the lightbox instead of pausing).
+  const currentActiveVideo = media[index]?.kind === 'video' && videoActivated;
   // RNGH types `simultaneousWithExternalGesture` around component refs; our ScrollView ref
   // resolves to the correct native handler at runtime, so this structural cast is safe.
   const scrollGestureRef = heroRef as unknown as RefObject<ComponentType | null>;
   const heroTap = Gesture.Tap()
     .maxDuration(300)
+    // Disabled over a playing inline video so taps reach its native controls.
+    .enabled(!currentActiveVideo)
     // RNGH stores the ref and reads it during gesture handling, never during render.
     // eslint-disable-next-line react-hooks/refs
     .simultaneousWithExternalGesture(scrollGestureRef)
@@ -130,19 +166,32 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
           {media.map((item, i) => (
             <View key={item.id} style={{ width, height }}>
               {item.kind === 'video' ? (
-                videoActivated ? (
+                // Only bind the shared player to the inline surface when the
+                // lightbox is closed — two VideoViews on one player fight over
+                // which surface plays, so hand the player to exactly one at a time.
+                videoActivated && !lightboxOpen ? (
                   <VideoView
                     player={player}
-                    nativeControls
+                    nativeControls={false}
                     contentFit="cover"
                     style={{ width, height }}
                   />
                 ) : (
                   <View className="flex-1 items-center justify-center bg-ink">
-                    <View className="h-16 w-16 items-center justify-center rounded-full bg-white/20">
+                    {posterUri && !posterFailed ? (
+                      <Image
+                        source={{ uri: posterUri }}
+                        style={{ position: 'absolute', width, height }}
+                        contentFit="cover"
+                        transition={200}
+                        onError={() => setPosterFailed(true)}
+                        alt="Video preview"
+                      />
+                    ) : null}
+                    <View className="h-16 w-16 items-center justify-center rounded-full bg-black/45">
                       <Play size={28} color={colors.white} strokeWidth={2.25} fill={colors.white} />
                     </View>
-                    <Text className="mt-3 text-[13px] font-semibold uppercase tracking-wider text-white/80">
+                    <Text className="mt-3 text-[13px] font-semibold uppercase tracking-wider text-white">
                       Video
                     </Text>
                   </View>
@@ -170,6 +219,51 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
         className="absolute bottom-[62px] left-4 bg-black/45"
         icon={<Maximize2 size={17} color={colors.white} strokeWidth={2.25} />}
       />
+
+      {/* Reliable inline-play target. The hero's Tap gesture races the horizontal
+          ScrollView and frequently loses — taps get swallowed and nothing plays.
+          So playback is triggered by a plain Pressable rendered OUTSIDE the gesture
+          tree (same trick as the fullscreen button above, which is why that one
+          always works). Sized to the central play badge so horizontal swipes to the
+          photos still pass through; only mounted while the video slide is idle. */}
+      {currentIdleVideo ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Play video"
+          onPress={playInline}
+          style={{
+            position: 'absolute',
+            top: height / 2 - 48,
+            left: width / 2 - 48,
+            width: 96,
+            height: 96,
+            borderRadius: 48,
+          }}
+        />
+      ) : null}
+
+      {/* Inline play/pause for the activated video. Rendered OUTSIDE the gesture
+          tree (same trick as the fullscreen button) so its taps are never swallowed
+          — the native control bar's are, which is why it's disabled inline. Kept
+          small and centered so horizontal swipes to other slides pass around it. */}
+      {currentActiveVideo && !lightboxOpen ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isPlaying ? 'Pause video' : 'Play video'}
+          onPress={toggleInlinePlay}
+          disabled={videoLoading}
+          className="absolute h-14 w-14 items-center justify-center rounded-full bg-black/45"
+          style={{ top: height / 2 - 28, left: width / 2 - 28 }}
+        >
+          {videoLoading ? (
+            <ActivityIndicator color={colors.white} />
+          ) : isPlaying ? (
+            <Pause size={26} color={colors.white} strokeWidth={2.25} fill={colors.white} />
+          ) : (
+            <Play size={26} color={colors.white} strokeWidth={2.25} fill={colors.white} />
+          )}
+        </Pressable>
+      ) : null}
 
       {multiple ? (
         <>
@@ -211,6 +305,16 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
                 >
                   {item.kind === 'video' ? (
                     <View style={{ width: THUMB_W, height: THUMB_H }} className="items-center justify-center bg-ink">
+                      {posterUri && !posterFailed ? (
+                        <Image
+                          source={{ uri: posterUri }}
+                          style={{ position: 'absolute', width: THUMB_W, height: THUMB_H }}
+                          contentFit="cover"
+                          transition={150}
+                          onError={() => setPosterFailed(true)}
+                          alt="Video preview"
+                        />
+                      ) : null}
                       <VideoIcon size={16} color={colors.white} strokeWidth={2} />
                     </View>
                   ) : (
@@ -233,7 +337,13 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
         media={media}
         index={index}
         onIndexChange={setIndex}
-        onClose={() => setLightboxOpen(false)}
+        onClose={() => {
+          // Stop playback when leaving full screen (X, hardware back, or
+          // swipe-dismiss all route through here) — otherwise the shared player
+          // keeps playing after the lightbox is gone.
+          player.pause();
+          setLightboxOpen(false);
+        }}
         videoPlayer={video ? player : null}
       />
     </View>

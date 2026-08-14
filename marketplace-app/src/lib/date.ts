@@ -98,3 +98,25 @@ export function formatDateLong(epochMs: number): string {
   const d = new Date(epochMs);
   return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }
+
+// Africa/Addis_Ababa is a fixed UTC+3 offset (no DST), so "today"/"yesterday"
+// can be computed without a timezone database — just shift the epoch before
+// taking the calendar day, instead of using the device's local time zone.
+const ADDIS_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+function addisCalendarDayIndex(epochMs: number): number {
+  return Math.floor((epochMs + ADDIS_OFFSET_MS) / 86_400_000);
+}
+
+/**
+ * Whole Addis Ababa calendar days between `iso` and now (0 = today, 1 =
+ * yesterday, ...). Used for the listing "freshness" label — deliberately
+ * pinned to Addis Ababa's fixed offset rather than device-local time, so the
+ * day boundary is consistent regardless of where the tenant's phone thinks it
+ * is (e.g. diaspora users).
+ */
+export function daysAgoAddis(iso: string): number {
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return 0;
+  return Math.max(0, addisCalendarDayIndex(Date.now()) - addisCalendarDayIndex(ts));
+}

@@ -16,7 +16,7 @@ const KNOWN_STATIC_ROUTES = new Set([
   '/legal',
   '/about',
   '/appointments',
-  '/deals',
+  '/discounts',
   '/profile',
   '/owner',
   '/owner/new',

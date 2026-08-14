@@ -9,6 +9,7 @@ import {
   List,
   Map,
   MapPin,
+  Percent,
   Search,
   Store,
   Trees,
@@ -37,8 +38,11 @@ import { useAppointments } from '@/providers/appointments-provider';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
+import { isDiscountActive } from '@/services/listings';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { Property, PropertyType } from '@/types/property';
+
+const ENDING_SOON_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const propertyTypes: ChipOption[] = [
   { label: 'House', value: 'House', icon: House },
@@ -126,7 +130,7 @@ export default function DiscoveryScreen() {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useTabBarHeight();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { query, hydrated, reload } = useListings();
+  const { listings, query, hydrated, reload } = useListings();
   const { nextAppointment } = useAppointments();
   const colors = useThemeColors();
   const { t } = useTranslation();
@@ -167,6 +171,14 @@ export default function DiscoveryScreen() {
   const visible = useMemo(
     () => listingsInBounds(filtered, bounds),
     [filtered, bounds],
+  );
+
+  // Discounts visibility — today's Discounts screen has no other entry point besides the
+  // Account menu, so a compact banner here gives it a real chance of being seen.
+  const activeDiscounts = useMemo(() => listings.filter((l) => isDiscountActive(l, now)), [listings, now]);
+  const endingSoonCount = useMemo(
+    () => activeDiscounts.filter((l) => new Date(l.discountExpiresAt as string).getTime() - now <= ENDING_SOON_WINDOW_MS).length,
+    [activeDiscounts, now],
   );
 
   // ── Navigation ─────────────────────────────────────────────────
@@ -371,6 +383,37 @@ export default function DiscoveryScreen() {
               <Body className="font-semibold text-[14px] mt-0.5">{nextAppointment.listingTitle}</Body>
             </View>
             <View className="rounded-field bg-brand-primary px-3 py-1.5">
+              <Caption className="font-bold text-white text-[11px]">{t('discovery.open')}</Caption>
+            </View>
+          </Pressable>
+        ) : null}
+
+        {/* Discounts banner */}
+        {activeDiscounts.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/discounts')}
+            className="mx-5 mb-3 flex-row items-center gap-3 rounded-card border border-danger/20 bg-danger-bg p-4"
+            style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
+          >
+            <View className="h-11 w-11 items-center justify-center rounded-full bg-danger/15">
+              <Percent size={20} color={colors.danger} strokeWidth={2} />
+            </View>
+            <View className="flex-1">
+              <Caption className="font-bold uppercase tracking-wider text-[10px] text-danger">
+                {t('discovery.discountsEyebrow')}
+              </Caption>
+              <Body className="font-semibold text-[14px] mt-0.5">
+                {endingSoonCount > 0
+                  ? t(endingSoonCount === 1 ? 'discovery.discountsEndingSoonOne' : 'discovery.discountsEndingSoonOther', {
+                      count: endingSoonCount,
+                    })
+                  : t(activeDiscounts.length === 1 ? 'discovery.discountsActiveOne' : 'discovery.discountsActiveOther', {
+                      count: activeDiscounts.length,
+                    })}
+              </Body>
+            </View>
+            <View className="rounded-field bg-danger px-3 py-1.5">
               <Caption className="font-bold text-white text-[11px]">{t('discovery.open')}</Caption>
             </View>
           </Pressable>

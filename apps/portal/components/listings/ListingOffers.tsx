@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useTransition } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ChevronDown, ChevronRight, Users, CalendarDays, PawPrint, Tag } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { ChevronDown, ChevronRight, Users, CalendarDays, PawPrint, Tag, Loader2 } from 'lucide-react';
 import { formatETB, cn } from '@/lib/utils';
 import { formatDate } from '@/components/users/user-meta';
-import type { ListingOfferView } from '@Gezalink/api';
+import { getListingOffers, type ListingOfferView } from '@Gezalink/api';
 
 const STATUS_META: Record<string, { label: string; tone: string }> = {
   awaiting_owner: { label: 'Awaiting owner', tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' },
@@ -107,14 +108,44 @@ function OfferCard({ offer }: { offer: ListingOfferView }) {
   );
 }
 
-export function ListingOffers({ offers }: { offers: ListingOfferView[] }) {
+export function ListingOffers({
+  listingId,
+  initialOffers,
+  initialCursor,
+}: {
+  listingId: string;
+  initialOffers: ListingOfferView[];
+  initialCursor: string | null;
+}) {
+  const [offers, setOffers] = useState(initialOffers);
+  const [cursor, setCursor] = useState(initialCursor);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const loadMore = () => {
+    if (!cursor) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await getListingOffers(listingId, cursor);
+      if (res.error) {
+        setError('Could not load more offers. Try again.');
+        return;
+      }
+      setOffers((prev) => [...prev, ...res.data]);
+      setCursor(res.nextCursor);
+    });
+  };
+
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Tag className="h-5 w-5" />
           Offers
-          <span className="text-sm font-normal text-muted-foreground">({offers.length})</span>
+          <span className="text-sm font-normal text-muted-foreground">
+            ({offers.length}
+            {cursor ? '+' : ''})
+          </span>
         </CardTitle>
         <CardDescription>Tenant offers and negotiation history for this listing.</CardDescription>
       </CardHeader>
@@ -128,6 +159,15 @@ export function ListingOffers({ offers }: { offers: ListingOfferView[] }) {
             ))}
           </div>
         )}
+        {cursor ? (
+          <div className="mt-4 flex flex-col items-center gap-2">
+            <Button variant="outline" size="sm" onClick={loadMore} disabled={pending}>
+              {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Load more
+            </Button>
+            {error ? <p className="text-xs text-destructive">{error}</p> : null}
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );

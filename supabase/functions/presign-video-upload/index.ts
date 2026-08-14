@@ -13,6 +13,11 @@
 //                         object key is minted server-side. This is the photo
 //                         twin of the video presign — photos go direct to R2,
 //                         never through Supabase Storage.
+//   action: "presign_avatar" — sign a PUT URL for the caller's own profile
+//                         photo, under `avatars/{auth.uid()}/`. Any
+//                         authenticated user may presign their own avatar —
+//                         the key is minted server-side from the caller's id,
+//                         so nobody can write into another user's folder.
 //   action: "presign_poster" — sign a PUT URL for the row's *poster* key (a
 //                         sibling JPEG under `listings/`, derived server-side
 //                         from the video key so the client can't target an
@@ -171,6 +176,28 @@ serve(async (req) => {
       return jsonResponse({ upload_url: uploadUrl, object_key: key });
     } catch (err) {
       console.error('[presign-video-upload] presign_photo', err);
+      return jsonResponse({ error: 'internal_error' }, 500);
+    }
+  }
+
+  // ── Avatar presign ────────────────────────────────────────────────────────
+  // Any authenticated user may presign their own avatar upload; the key is
+  // minted server-side from the caller's id, so this needs no ownership
+  // lookup beyond "is this request authenticated at all" (already true above).
+  if (action === 'presign_avatar') {
+    try {
+      const { client, bucket } = r2Client();
+      const ext = photoExt(content_type);
+      const key = `avatars/${callerId}/${crypto.randomUUID()}.${ext}`;
+      const cmd = new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        ContentType: contentTypeForExt(ext),
+      });
+      const uploadUrl = await getSignedUrl(client, cmd, { expiresIn: 300 });
+      return jsonResponse({ upload_url: uploadUrl, object_key: key });
+    } catch (err) {
+      console.error('[presign-video-upload] presign_avatar', err);
       return jsonResponse({ error: 'internal_error' }, 500);
     }
   }

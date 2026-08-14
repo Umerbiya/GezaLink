@@ -15,6 +15,7 @@ import {
   Layers,
   MapPin,
   Minus,
+  Percent,
   Plus,
   Send,
   Sparkles,
@@ -24,17 +25,7 @@ import {
 } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  Switch,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ListingMediaManager } from '@/components/listing-media-manager';
@@ -43,15 +34,20 @@ import { PhotoPicker } from '@/components/photo-picker';
 import { VideoSlot } from '@/components/video-slot';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { InputField } from '@/components/ui/input-field';
+import { StickyFormFooter } from '@/components/ui/sticky-form-footer';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { useBrokerOwnerGuard } from '@/hooks/use-broker-owner-guard';
 import { cn } from '@/lib/cn';
 import { formatFloor } from '@/lib/format';
+import { isDiscountActive } from '@/services/listings';
 import { fetchSubCities } from '@/services/supabase/geography-repo';
 import { uploadListingPhoto, type LocalPhoto } from '@/services/supabase/media-upload';
 import { getListingVideo, type ListingVideo } from '@/services/supabase/video-upload';
 import {
   becomeOwner,
+  clearDiscount,
   createListing,
   fetchListingForEdit,
   friendlyListingError,
@@ -89,6 +85,14 @@ const FLOOR_OPTIONS: { value: string; label: string }[] = [
   { value: '-1', label: 'Basement 1 (B1)' },
   { value: '0', label: 'Ground floor (G)' },
   ...Array.from({ length: 40 }, (_, i) => ({ value: String(i + 1), label: `Floor ${i + 1}` })),
+];
+
+/** Discount-duration presets (days); the server caps a discount at 30 days total. */
+const DISCOUNT_DURATION_OPTIONS: { days: number; label: string }[] = [
+  { days: 1, label: '24 hours' },
+  { days: 3, label: '3 days' },
+  { days: 7, label: '7 days' },
+  { days: 14, label: '14 days' },
 ];
 
 /** Split a comma-separated facility-name field into a trimmed, blank-free list. */
@@ -334,10 +338,10 @@ function SubCitySheet({
 }
 
 export default function NewListingScreen() {
+  const redirectingBroker = useBrokerOwnerGuard();
   const colors = useThemeColors();
   const { colorScheme } = useColorScheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const isEdit = typeof id === 'string' && id.length > 0;
 
@@ -346,6 +350,13 @@ export default function NewListingScreen() {
   const [propertyType, setPropertyType] = useState('apartment');
   const [price, setPrice] = useState('');
   const [isNegotiable, setIsNegotiable] = useState(false);
+  const [discountEnabled, setDiscountEnabled] = useState(false);
+  const [discountPrice, setDiscountPrice] = useState('');
+  const [discountDurationDays, setDiscountDurationDays] = useState<number | null>(null);
+  // Set only when editing a listing that already has an active/scheduled discount — shown as
+  // "Active until <date>" with an "End discount now" action instead of duration chips, since we
+  // can't re-derive which preset (if any) produced the stored expiry.
+  const [existingDiscountExpiresAt, setExistingDiscountExpiresAt] = useState<string | undefined>();
   const [constructionStatus, setConstructionStatus] = useState<ConstructionStatus>('ready_to_move');
   const [selectedCityId, setSelectedCityId] = useState<string | undefined>();
   const [subCityId, setSubCityId] = useState<string | undefined>();
@@ -387,6 +398,9 @@ export default function NewListingScreen() {
   const [error, setError] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState<'draft' | 'review' | 'save' | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | undefined>();
+  // Reserves room above the keyboard for the sticky footer, so an auto-scrolled focused
+  // field doesn't land underneath it — see StickyFormFooter's `onHeightChange` doc.
+  const [footerHeight, setFooterHeight] = useState(0);
 
   // Bumped by the "Retry" button to re-run the effect below without calling a setState setter
   // synchronously from within an effect (see the `retryLoadSubCities` handler).
@@ -446,6 +460,14 @@ export default function NewListingScreen() {
         setPropertyType(l.propertyType);
         setPrice(String(l.price));
         setIsNegotiable(l.isNegotiable);
+        // Only hydrate as an existing discount if it's still active — a lapsed deal_price/
+        // deal_expires_at left over on the row (never cleared automatically; see
+        // isDiscountActive) should not resurface as "Active until <past date>" on edit.
+        if (isDiscountActive(l)) {
+          setDiscountEnabled(true);
+          setDiscountPrice(String(l.discountPrice));
+          setExistingDiscountExpiresAt(l.discountExpiresAt);
+        }
         setConstructionStatus(l.constructionStatus);
         setSubCityId(l.subCityId);
         setDescription(l.description ?? '');
@@ -483,12 +505,34 @@ export default function NewListingScreen() {
 
   const priceNum = Number(price.replace(/[^0-9.]/g, ''));
   const isResidential = propertyType !== 'land';
+
+  const discountPriceNum = Number(discountPrice.replace(/[^0-9.]/g, ''));
+  // A discount is only actually submitted once the owner picks a duration (new discount) or the
+  // listing already has one running (edit mode, shown as "Active until …" instead of chips).
+  // The actual expiry timestamp is computed at submit time (computeDiscountExpiresAt, called
+  // from an event handler) — Date.now() must never be read during render.
+  const hasDiscountExpiry = discountDurationDays != null || existingDiscountExpiresAt != null;
+  const discountPriceInvalid = discountEnabled && discountPrice.trim().length > 0 && !(discountPriceNum > 0 && discountPriceNum < priceNum);
+  const discountMissingInput = discountEnabled && !(discountPriceNum > 0 && discountPriceNum < priceNum && hasDiscountExpiry);
+  const discountError = discountPriceInvalid
+    ? 'Discount price must be a positive number below the asking price.'
+    : discountEnabled && discountPriceNum > 0 && !hasDiscountExpiry
+      ? 'Choose how long the discount should run.'
+      : undefined;
+
+  /** Computed only from an event handler (save/saveEdit) — never during render. */
+  const computeDiscountExpiresAt = (): string | undefined =>
+    discountDurationDays != null
+      ? new Date(Date.now() + discountDurationDays * 24 * 60 * 60 * 1000).toISOString()
+      : existingDiscountExpiresAt;
+
   const valid =
     title.trim().length >= 10 &&
     priceNum > 0 &&
     !!propertyType &&
     !!purpose &&
-    !!subCityId;
+    !!subCityId &&
+    !discountMissingInput;
 
   const toggleAmenity = (key: AmenityKey) =>
     setAmenities((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -572,6 +616,8 @@ export default function NewListingScreen() {
         nearbyMarkets: splitNames(nearbyMarkets),
         lat: location?.lat,
         lng: location?.lng,
+        discountPrice: discountEnabled ? discountPriceNum : undefined,
+        discountExpiresAt: discountEnabled ? computeDiscountExpiresAt() : undefined,
         ...amenities,
       });
 
@@ -646,6 +692,8 @@ export default function NewListingScreen() {
         nearbyMarkets: splitNames(nearbyMarkets),
         lat: location?.lat,
         lng: location?.lng,
+        discountPrice: discountEnabled ? discountPriceNum : undefined,
+        discountExpiresAt: discountEnabled ? computeDiscountExpiresAt() : undefined,
         ...amenities,
       });
 
@@ -687,7 +735,23 @@ export default function NewListingScreen() {
     }
   };
 
+  const endDiscountNow = async () => {
+    if (!isEdit) return;
+    try {
+      await clearDiscount(id);
+      setDiscountEnabled(false);
+      setDiscountPrice('');
+      setDiscountDurationDays(null);
+      setExistingDiscountExpiresAt(undefined);
+    } catch (err) {
+      setError(friendlyListingError(err));
+    }
+  };
+
   const busy = submitting !== null;
+
+  // Broker sessions are redirected away by the guard above; render nothing meanwhile.
+  if (redirectingBroker) return null;
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
@@ -711,18 +775,15 @@ export default function NewListingScreen() {
           <ActivityIndicator color={colors.brand.primary} />
         </View>
       ) : (
-        <KeyboardAvoidingView
-          className="flex-1"
-          // `undefined` on Android disables KeyboardAvoidingView entirely, leaving inputs near
-          // the bottom of the form (e.g. Description) covered by the keyboard — 'height' is the
-          // standard Android-safe behavior alongside iOS's 'padding'.
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={0}
-        >
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 120 }}
+        <>
+          <FormScrollView
+            style={{ flex: 1 }}
+            // `bottomOffset` is what actually keeps a scrolled-to field clear of the sticky
+            // footer (it's the target gap above the keyboard); `extraKeyboardSpace` has to
+            // match so the ScrollView has enough scrollable room to reach that position.
+            bottomOffset={footerHeight + 16}
+            extraKeyboardSpace={footerHeight + 16}
+            contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}
           >
             {/* Photos */}
             <Section
@@ -810,6 +871,63 @@ export default function NewListingScreen() {
                     thumbColor={colors.white}
                   />
                 </Pressable>
+              </View>
+
+              {/* Limited-time price drop ("Discount") */}
+              <View className="gap-2">
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setDiscountEnabled((v) => !v)}
+                  className="flex-row items-center justify-between rounded-field border border-card-border bg-neutral-bg px-4 py-3"
+                >
+                  <View className="flex-1">
+                    <Body className="text-[14px] font-medium">Limited-time price drop</Body>
+                    <Caption className="text-ink-secondary">Show a discounted price that expires automatically</Caption>
+                  </View>
+                  <Switch
+                    value={discountEnabled}
+                    onValueChange={setDiscountEnabled}
+                    trackColor={{ true: colors.brand.primary, false: colors.card.border }}
+                    thumbColor={colors.white}
+                  />
+                </Pressable>
+
+                {discountEnabled ? (
+                  <View className="gap-2 rounded-field border border-card-border bg-neutral-bg p-3">
+                    <InputField
+                      label="Discount price (ETB)"
+                      value={discountPrice}
+                      onChangeText={setDiscountPrice}
+                      keyboardType="number-pad"
+                      leftIcon={<Percent size={16} color={colors.ink.muted} strokeWidth={2} />}
+                    />
+                    {existingDiscountExpiresAt && discountDurationDays == null ? (
+                      <View className="flex-row items-center justify-between">
+                        <Caption className="text-ink-secondary">
+                          Active until {new Date(existingDiscountExpiresAt).toLocaleString()}
+                        </Caption>
+                        <Pressable accessibilityRole="button" onPress={() => void endDiscountNow()}>
+                          <Caption className="font-semibold text-danger">End discount now</Caption>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <>
+                        <FieldLabel label="Runs for" required />
+                        <View className="flex-row flex-wrap gap-2">
+                          {DISCOUNT_DURATION_OPTIONS.map((opt) => (
+                            <Chip
+                              key={opt.days}
+                              label={opt.label}
+                              active={discountDurationDays === opt.days}
+                              onPress={() => setDiscountDurationDays(opt.days)}
+                            />
+                          ))}
+                        </View>
+                      </>
+                    )}
+                    {discountError ? <Caption className="text-danger">{discountError}</Caption> : null}
+                  </View>
+                ) : null}
               </View>
 
               {/* Construction status */}
@@ -1066,12 +1184,11 @@ export default function NewListingScreen() {
                 <Caption>{statusMsg}</Caption>
               </View>
             ) : null}
-          </ScrollView>
+          </FormScrollView>
 
-          {/* Persistent footer */}
-          <View
-            style={{ paddingBottom: Math.max(insets.bottom, 16) }}
+          <StickyFormFooter
             className="border-t border-card-border bg-card-bg px-4 pt-4"
+            onHeightChange={setFooterHeight}
           >
             {isEdit ? (
               <Button
@@ -1101,8 +1218,8 @@ export default function NewListingScreen() {
                 />
               </View>
             )}
-          </View>
-        </KeyboardAvoidingView>
+          </StickyFormFooter>
+        </>
       )}
 
       <MapPicker

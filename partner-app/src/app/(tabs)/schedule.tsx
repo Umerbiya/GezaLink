@@ -1,13 +1,17 @@
+import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Lock } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useMenu } from '@/components/nav/menu-provider';
 import { cn } from '@/lib/cn';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 import { listSlots } from '@/services/schedule';
+import { publicUrl } from '@/services/storage';
 import type { CalendarSlot, SlotType } from '@/types';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -27,8 +31,17 @@ type DayState = 'past' | 'today' | 'future';
 
 export default function Schedule() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const { broker } = useAuth();
+  const { open: openMenu } = useMenu();
+
+  const avatarUrl = publicUrl(broker?.avatar_url);
+  const initials = (broker?.full_name ?? 'B')
+    .split(' ')
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('');
   const [cursor, setCursor] = useState(() => new Date());
   const [slots, setSlots] = useState<CalendarSlot[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -97,7 +110,7 @@ export default function Schedule() {
   return (
     <ScrollView
       className="flex-1 bg-neutral-bg"
-      contentContainerStyle={{ paddingTop: 12, paddingBottom: 48 }}
+      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 48 }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -111,12 +124,27 @@ export default function Schedule() {
       }
     >
       {/* Title */}
-      <View className="px-5 pb-4">
-        <Heading level="h1">Schedule</Heading>
-        <Caption className="mt-0.5">
-          {contextLabel}
-          {broker?.subcity_name ? ` · ${broker.subcity_name} SubCity` : ''}
-        </Caption>
+      <View className="flex-row items-start justify-between px-5 pb-4">
+        <View className="flex-1">
+          <Heading level="h1">Schedule</Heading>
+          <Caption className="mt-0.5">
+            {contextLabel}
+            {broker?.subcity_name ? ` · ${broker.subcity_name} SubCity` : ''}
+          </Caption>
+        </View>
+        <Pressable
+          accessibilityLabel="Open menu"
+          onPress={openMenu}
+          className="h-11 w-11 items-center justify-center overflow-hidden rounded-full"
+        >
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={{ width: 44, height: 44 }} contentFit="cover" />
+          ) : (
+            <View className="h-11 w-11 items-center justify-center rounded-full bg-nav-accent">
+              <Text className="text-[15px] font-bold text-white">{initials}</Text>
+            </View>
+          )}
+        </Pressable>
       </View>
 
       {broker?.is_blocked ? (

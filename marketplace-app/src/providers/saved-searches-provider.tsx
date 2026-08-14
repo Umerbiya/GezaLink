@@ -1,6 +1,10 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
+import { useErrorRetry } from '@/hooks/use-error-retry';
+import { classifyError, type AppErrorKind } from '@/lib/errors';
+import { captureError } from '@/lib/telemetry';
 import { useAuth } from '@/providers/auth-provider';
+import { useNetwork, useOnReconnect } from '@/providers/network-provider';
 import {
   deleteServerSavedSearch,
   fetchServerSavedSearches,
@@ -12,6 +16,12 @@ import type { SavedSearch, SearchFilters } from '@/types/search';
 interface SavedSearchesContextValue {
   searches: SavedSearch[];
   hydrated: boolean;
+  /** Classified reason the last server fetch failed — nothing loaded for this
+   * user yet while this is set. `null` once synced successfully. */
+  errorKind: AppErrorKind | null;
+  /** Guarded retry for use with `ErrorView` — deduped/debounced, see `useErrorRetry`. */
+  retry: () => void;
+  retrying: boolean;
   addSearch: (name: string, filters: SearchFilters, notify: boolean) => Promise<void>;
   removeSearch: (id: string) => void;
   toggleNotify: (id: string) => void;
@@ -26,8 +36,32 @@ const SavedSearchesContext = createContext<SavedSearchesContextValue | null>(nul
  */
 export function SavedSearchesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { isOnline } = useNetwork();
   const [searches, setSearches] = useState<SavedSearch[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const [errorKind, setErrorKind] = useState<AppErrorKind | null>(null);
+  /** Mirrors `errorKind` outside React state for `useOnReconnect`'s closure. */
+  const staleRef = useRef(false);
+
+  const syncFromServer = useCallback(
+    async (forUser: boolean) => {
+      if (!forUser) return;
+      try {
+        const server = await fetchServerSavedSearches();
+        setSearches(server);
+        setHydrated(true);
+        setErrorKind(null);
+        staleRef.current = false;
+      } catch (err) {
+        const kind = classifyError(err, isOnline);
+        setHydrated(true);
+        setErrorKind(kind);
+        staleRef.current = true;
+        captureError(err, { provider: 'saved-searches', kind });
+      }
+    },
+    [isOnline],
+  );
 
   useEffect(() => {
     let active = true;
@@ -39,20 +73,25 @@ export function SavedSearchesProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-      try {
-        const server = await fetchServerSavedSearches();
-        if (active) {
-          setSearches(server);
-          setHydrated(true);
-        }
-      } catch {
-        if (active) setHydrated(true);
-      }
+      if (active) await syncFromServer(true);
     })();
     return () => {
       active = false;
     };
+    // Deliberately keyed on `user` only — see the equivalent comment in
+    // favorites-provider.tsx for why `syncFromServer` is excluded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
+
+  const retryFn = useCallback(() => syncFromServer(!!user), [syncFromServer, user]);
+  const { retry, retrying } = useErrorRetry(retryFn);
+
+  // Retry automatically once connectivity is restored — same rationale as
+  // listings/appointments: a failed launch-time fetch otherwise only ever
+  // retries on a manual pull-to-refresh, which this screen doesn't even offer.
+  useOnReconnect(() => {
+    if (staleRef.current) retry();
+  });
 
   const addSearch = useCallback(
     async (name: string, filters: SearchFilters, notify: boolean) => {
@@ -81,7 +120,7 @@ export function SavedSearchesProvider({ children }: { children: ReactNode }) {
 
   return (
     <SavedSearchesContext.Provider
-      value={{ searches, hydrated, addSearch, removeSearch, toggleNotify }}
+      value={{ searches, hydrated, errorKind, retry, retrying, addSearch, removeSearch, toggleNotify }}
     >
       {children}
     </SavedSearchesContext.Provider>

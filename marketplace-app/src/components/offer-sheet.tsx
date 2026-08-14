@@ -1,15 +1,16 @@
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Minus, PawPrint, Plus, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Modal, Pressable, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { InputField } from '@/components/ui/input-field';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatShortDate, toISODate } from '@/lib/date';
 import { cn } from '@/lib/cn';
-import { groupThousands } from '@/lib/format';
+import { formatAmount, groupThousands } from '@/lib/format';
 import { friendlyOfferError, submitOffer } from '@/services/supabase/offers-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { OccupantType } from '@/types/offer';
@@ -197,7 +198,10 @@ export function OfferSheet({ listingId, listingPrice, isRent, onClose, onSubmitt
   const [hasPets, setHasPets] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const amount = Number(amountText.replace(/[^0-9]/g, ''));
+  // `amountText` holds the raw digit string (kept intact for submission, never
+  // round-tripped through a float). `amount` is a numeric parse used only for the
+  // local min-offer validation gate; the RPC re-validates server-side.
+  const amount = Number(amountText);
   const amountValid = amount >= minOffer;
   const showLowError = amountText.length > 0 && amount > 0 && amount < minOffer;
 
@@ -232,7 +236,7 @@ export function OfferSheet({ listingId, listingPrice, isRent, onClose, onSubmitt
     try {
       const offerId = await submitOffer({
         listingId,
-        amount,
+        amount: amountText,
         occupantCount: occupants,
         moveInDate: toISODate(rangeStart),
         moveInEndDate: toISODate(rangeEnd),
@@ -265,15 +269,14 @@ export function OfferSheet({ listingId, listingPrice, isRent, onClose, onSubmitt
               />
             </View>
 
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
+            <FormScrollView
               contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12, gap: 20 }}
             >
               <Section title={`Offer amount (ETB)${isRent ? ' / month' : ''}`}>
                 <InputField
                   label="Your offer"
                   keyboardType="number-pad"
-                  value={amountText ? groupThousands(amount) : ''}
+                  value={amountText ? formatAmount(amountText) : ''}
                   onChangeText={(txt) => setAmountText(txt.replace(/[^0-9]/g, ''))}
                   error={showLowError ? 'This offer is too low. Please offer a more reasonable amount.' : undefined}
                 />
@@ -371,7 +374,7 @@ export function OfferSheet({ listingId, listingPrice, isRent, onClose, onSubmitt
                 disabled={!canSubmit}
                 onPress={submit}
               />
-            </ScrollView>
+            </FormScrollView>
           </View>
 
           {/* Move-in calendar — opens on demand; tapping the backdrop dismisses it,

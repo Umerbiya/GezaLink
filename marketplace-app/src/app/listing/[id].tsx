@@ -7,10 +7,11 @@ import {
   BedDouble,
   Building,
   Building2,
+  CalendarClock,
   Camera,
   Car,
   Check,
-  Compass,
+  Clock,
   CookingPot,
   DoorOpen,
   Droplet,
@@ -19,16 +20,17 @@ import {
   Flame,
   GraduationCap,
   HardHat,
+  Handshake,
   Headset,
   Heart,
   Home,
   Hospital,
   Layers,
-  Lock,
   MapPin,
   Maximize,
   MessageCircle,
   Navigation,
+  Percent,
   Phone,
   Send,
   ShieldCheck,
@@ -52,26 +54,31 @@ import { Alert, Linking, Pressable, ScrollView, Share, Text, View } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trackEvent } from '@/lib/telemetry';
+import { ContactSheet, type ContactSheetAction } from '@/components/contact-sheet';
+import { ErrorView } from '@/components/errors/error-view';
 import { ListingMapView } from '@/components/listing-map-view';
 import { OfferSheet } from '@/components/offer-sheet';
 import { ReportSheet } from '@/components/report-sheet';
-import { TrustStrip } from '@/components/trust-strip';
 import { PropertyCard } from '@/components/property-card';
 import { Collapsible } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListingGallery } from '@/components/listing-gallery';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DiscountCountdown } from '@/components/ui/discount-countdown';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
 import type { MessageKey } from '@/i18n/messages';
+import { daysAgoAddis } from '@/lib/date';
 import { formatFloor, formatPrice, formatPriceCompact } from '@/lib/format';
 import { useAuth } from '@/providers/auth-provider';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
+import { discountPercent, isDiscountActive } from '@/services/listings';
 import { createContactAttempt } from '@/services/contact';
+import { fetchActiveOfferCounts } from '@/services/supabase/deals-repo';
 import { fetchSupabaseListingById } from '@/services/supabase/listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { ConstructionStatus, Property } from '@/types/property';
@@ -218,8 +225,9 @@ export default function ListingDetailScreen() {
   const colors = useThemeColors();
   const { colorScheme } = useColorScheme();
   const { t } = useTranslation();
-  const [calling, setCalling] = useState<'call' | 'whatsapp' | 'telegram' | null>(null);
+  const [calling, setCalling] = useState<'call' | 'whatsapp' | 'telegram' | 'schedule' | null>(null);
   const [showOffer, setShowOffer] = useState(false);
+  const [showContact, setShowContact] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const linkErrorTitle = t('about.linkError');
   const linkErrorBody = t('about.linkErrorBody');
@@ -236,6 +244,24 @@ export default function ListingDetailScreen() {
   useEffect(() => {
     if (viewedId) trackEvent({ name: 'listing_viewed', listingId: viewedId });
   }, [viewedId]);
+
+  // Live negotiation-activity signal — only worth a round trip for negotiable listings.
+  const [activeOfferCount, setActiveOfferCount] = useState<number | undefined>();
+  useEffect(() => {
+    if (!viewedId || !listing?.isNegotiable) return;
+    let active = true;
+    void (async () => {
+      try {
+        const counts = await fetchActiveOfferCounts([viewedId]);
+        if (active) setActiveOfferCount(counts.get(viewedId));
+      } catch {
+        /* best-effort signal only — never blocks the listing from rendering */
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [viewedId, listing?.isNegotiable]);
 
   useEffect(() => {
     if (!hydrated || providerListing || typeof id !== 'string') return;
@@ -271,15 +297,19 @@ export default function ListingDetailScreen() {
   }
 
   if (!listing) {
-    return (
-      <View className="flex-1 items-center justify-center gap-4 bg-neutral-bg p-8">
-        <Body className="font-semibold">{t('listing.notFound')}</Body>
-        <Button label={t('common.goBack')} variant="secondary" onPress={() => router.back()} />
-      </View>
-    );
+    return <ErrorView kind="not-found" variant="full" />;
   }
 
   const images = listing.images?.length ? listing.images : [listing.coverImage];
+  // Freshness label — driven by the renewal clock (last_renewed_at), never the
+  // listing's original creation date, which is intentionally not exposed to tenants.
+  const listedDays = daysAgoAddis(listing.lastRenewedAt);
+  const listedLabel =
+    listedDays === 0
+      ? t('listing.listedToday')
+      : listedDays === 1
+        ? t('listing.listedYesterday')
+        : t('listing.listedDaysAgo', { days: listedDays });
   const gated = listing.price >= appConfig.antiLeakageThresholdEtb;
   const fav = isFavorite(listing.id);
   const agent = listing.listedBy;
@@ -408,6 +438,26 @@ export default function ListingDetailScreen() {
     }
   };
 
+  // "Schedule Viewing" is a managed-marketplace affordance: the call center books the
+  // tour, so we record the attempt and dial the call center just like a direct call —
+  // only the telemetry channel differs so scheduling intent is measurable.
+  const handleScheduleViewing = async () => {
+    if (calling) return;
+    setCalling('schedule');
+    try {
+      const res = await createContactAttempt(listing.id);
+      trackEvent({ name: 'contact_agent_submitted', listingId: listing.id, channel: 'schedule' });
+      await Linking.openURL(`tel:${res.callCenterPhone}`).catch(() =>
+        Alert.alert(
+          t('appointments.callFailed'),
+          t('appointments.callFailedBody', { phone: res.callCenterPhone }),
+        ),
+      );
+    } finally {
+      setCalling(null);
+    }
+  };
+
   const handleSendOffer = () => {
     if (!user) {
       Alert.alert('Sign in required', 'Please sign in to send an offer.');
@@ -416,12 +466,91 @@ export default function ListingDetailScreen() {
     setShowOffer(true);
   };
 
+  // Channel colours use an 8-digit hex (≈10% alpha) so the leading icon sits on a
+  // translucent tint of its own platform colour inside the contact sheet.
+  const gezaLinkContactActions: ContactSheetAction[] = [
+    {
+      key: 'call',
+      icon: Phone,
+      label: t('listing.callAdvisor'),
+      hint: t('listing.callAdvisorHint'),
+      loading: calling === 'call',
+      onPress: handleCallGezaLink,
+    },
+    {
+      key: 'whatsapp',
+      icon: MessageCircle,
+      label: t('listing.whatsapp'),
+      hint: t('listing.whatsappHint'),
+      tone: colors.whatsapp,
+      toneBg: `${colors.whatsapp}1A`,
+      loading: calling === 'whatsapp',
+      onPress: handleWhatsappGezaLink,
+    },
+    {
+      key: 'telegram',
+      icon: Send,
+      label: t('listing.telegram'),
+      hint: t('listing.telegramHint'),
+      tone: colors.telegram,
+      toneBg: `${colors.telegram}1A`,
+      loading: calling === 'telegram',
+      onPress: handleTelegramGezaLink,
+    },
+    {
+      key: 'schedule',
+      icon: CalendarClock,
+      label: t('listing.scheduleViewing'),
+      hint: t('listing.scheduleViewingHint'),
+      loading: calling === 'schedule',
+      onPress: handleScheduleViewing,
+    },
+  ];
+
+  // Below the anti-leakage threshold the lister is contacted directly (no GezaLink
+  // mediation), so the sheet surfaces whichever direct channels the lister exposes.
+  const directContactActions: ContactSheetAction[] = [
+    ...(waNumber
+      ? [
+          {
+            key: 'whatsapp',
+            icon: MessageCircle,
+            label: t('listing.whatsapp'),
+            hint: t('listing.whatsappHint'),
+            tone: colors.whatsapp,
+            toneBg: `${colors.whatsapp}1A`,
+            onPress: () =>
+              openUrl(`https://wa.me/${waNumber.replace(/\D/g, '')}`, linkErrorTitle, linkErrorBody),
+          } satisfies ContactSheetAction,
+        ]
+      : []),
+    {
+      key: 'call',
+      icon: Phone,
+      label: t('listing.call'),
+      onPress: () => openUrl(`tel:${agent?.phone ?? ''}`, linkErrorTitle, linkErrorBody),
+    },
+    ...(tgHandle
+      ? [
+          {
+            key: 'telegram',
+            icon: Send,
+            label: t('listing.telegram'),
+            hint: t('listing.telegramHint'),
+            tone: colors.telegram,
+            toneBg: `${colors.telegram}1A`,
+            onPress: () => openTelegram(tgHandle, linkErrorTitle, linkErrorBody),
+          } satisfies ContactSheetAction,
+        ]
+      : []),
+  ];
+
   return (
     <View className="flex-1 bg-neutral-bg">
       <ScrollView
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: 180 }}
+        contentContainerStyle={{ paddingBottom: 132 + insets.bottom }}
       >
         {/* Gallery header */}
         <ListingGallery images={images} video={listing.video} height={GALLERY_HEIGHT} />
@@ -431,6 +560,13 @@ export default function ListingDetailScreen() {
           <View className="gap-3">
             <View className="flex-row flex-wrap gap-2">
               <Badge tone="neutral" label={listing.type} />
+              {isDiscountActive(listing) && discountPercent(listing) != null ? (
+                <Badge
+                  tone="danger"
+                  label={`-${discountPercent(listing)}%`}
+                  icon={<Percent size={12} color={colors.white} strokeWidth={2.5} />}
+                />
+              ) : null}
               {listing.boosted ? (
                 <Badge
                   tone="gold"
@@ -453,13 +589,37 @@ export default function ListingDetailScreen() {
                 />
               ) : null}
             </View>
-            <Heading level="h2">{formatPriceCompact(listing.price, listing.priceUnit)}</Heading>
+            {isDiscountActive(listing) ? (
+              <View className="flex-row flex-wrap items-baseline gap-2">
+                <Body className="font-medium text-ink-muted line-through">
+                  {formatPriceCompact(listing.price, listing.priceUnit)}
+                </Body>
+                <Heading level="h2" className="text-danger">
+                  {formatPriceCompact(listing.discountPrice as number, listing.priceUnit)}
+                </Heading>
+                <DiscountCountdown expiresAt={listing.discountExpiresAt as string} />
+              </View>
+            ) : (
+              <Heading level="h2">{formatPriceCompact(listing.price, listing.priceUnit)}</Heading>
+            )}
+            {activeOfferCount != null && activeOfferCount > 0 ? (
+              <View className="flex-row items-center gap-1.5">
+                <Handshake size={14} color={colors.brand.primary} strokeWidth={2} />
+                <Caption className="font-semibold text-brand-primary">
+                  {activeOfferCount} {activeOfferCount === 1 ? 'person is' : 'people are'} negotiating right now
+                </Caption>
+              </View>
+            ) : null}
             <Body className="text-[16px] font-semibold">{listing.title}</Body>
             <View className="flex-row items-center gap-1.5">
               <MapPin size={14} color={colors.ink.muted} strokeWidth={2} />
               <Caption className="font-medium tracking-wide">
                 {listing.subcity}, {listing.city}
               </Caption>
+            </View>
+            <View className="flex-row items-center gap-1.5">
+              <Clock size={14} color={colors.ink.muted} strokeWidth={2} />
+              <Caption className="font-medium tracking-wide">{listedLabel}</Caption>
             </View>
           </View>
 
@@ -638,104 +798,43 @@ export default function ListingDetailScreen() {
         </View>
       </View>
 
-      {/* Floating contact bar. */}
+      {/* Sticky footer — a docked action bar (not a floating card) with a single clear
+          hierarchy: the primary offer CTA dominates, and every communication channel is
+          consolidated behind one "Talk to GezaLink" secondary action that opens the sheet. */}
       <View
-        style={{ bottom: Math.max(insets.bottom, 16) }}
-        className="absolute left-4 right-4 gap-3 rounded-2xl border border-card-border bg-card-bg p-4 shadow-sm"
+        style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+        className="absolute inset-x-0 bottom-0 border-t border-card-border bg-neutral-bg px-5 pt-3"
       >
-        {/* Making an offer is a managed-marketplace affordance — only high-value
-            (anti-leakage gated) listings expose it. */}
         {gated ? (
-          <Button
-            label={t('listing.sendOffer')}
-            variant="secondary"
-            size="md"
-            leftIcon={<Tag size={17} color={colors.brand.primary} strokeWidth={2} />}
-            onPress={handleSendOffer}
-          />
-        ) : null}
-        {gated ? (
-          <View className="gap-2">
-            <View className="flex-row items-center gap-1.5">
-              <Lock size={13} color={colors.ink.muted} strokeWidth={2} />
-              <Caption>{t('listing.managedNotice')}</Caption>
-            </View>
-            <TrustStrip
-              items={[
-                { icon: ShieldCheck, label: t('listing.trustManaged') },
-                { icon: Headset, label: t('listing.trustAdvisors') },
-                { icon: Compass, label: t('listing.trustGuided') },
-              ]}
+          <View className="flex-row items-center gap-3">
+            <Button
+              label={t('listing.talkToGezaLink')}
+              variant="secondary"
+              size="lg"
+              className="flex-[2]"
+              leftIcon={<Headset size={18} color={colors.brand.primary} strokeWidth={2} />}
+              onPress={() => setShowContact(true)}
             />
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push({ pathname: '/legal', params: { tab: 'terms' } })}
-            >
-              <Caption className="text-[11px] leading-[15px]">
-                {t('listing.bypassDisclosure')}{' '}
-                <Caption className="text-[11px] font-semibold text-brand-primary">
-                  {t('listing.seeTerms')}
-                </Caption>
-                .
-              </Caption>
-            </Pressable>
-            <View className="flex-row items-center gap-3">
-              <IconButton
-                accessibilityLabel={t('listing.whatsappGezaLink')}
-                onPress={handleWhatsappGezaLink}
-                className="bg-whatsapp/10 h-11 w-11 rounded-[12px]"
-                icon={<MessageCircle size={20} color={colors.whatsapp} strokeWidth={2} />}
-              />
-              <Button
-                label={t('listing.callGezaLink')}
-                size="md"
-                className="flex-1"
-                loading={calling === 'call'}
-                leftIcon={<Phone size={18} color={colors.white} strokeWidth={2} />}
-                onPress={handleCallGezaLink}
-              />
-              <IconButton
-                accessibilityLabel={t('listing.telegramGezaLink')}
-                onPress={handleTelegramGezaLink}
-                className="bg-telegram/10 h-11 w-11 rounded-[12px]"
-                icon={<Send size={20} color={colors.telegram} strokeWidth={2} />}
-              />
-            </View>
+            <Button
+              label={t('listing.sendOffer')}
+              variant="primary"
+              size="lg"
+              className="flex-[3]"
+              leftIcon={<Tag size={18} color={colors.white} strokeWidth={2} />}
+              onPress={handleSendOffer}
+            />
           </View>
         ) : (
-          <View className="gap-2">
-            <View className="flex-row items-center gap-1.5">
-              <BadgeCheck size={13} color={colors.ink.muted} strokeWidth={2} />
-              <Caption>{t('listing.noCommissionNotice')}</Caption>
-            </View>
-            <View className="flex-row items-center gap-3">
-              {waNumber ? (
-                <IconButton
-                  accessibilityLabel={t('listing.whatsapp')}
-                  onPress={() =>
-                    openUrl(`https://wa.me/${waNumber.replace(/\D/g, '')}`, linkErrorTitle, linkErrorBody)
-                  }
-                  className="bg-whatsapp/10 h-11 w-11 rounded-[12px]"
-                  icon={<MessageCircle size={20} color={colors.whatsapp} strokeWidth={2} />}
-                />
-              ) : null}
-              <Button
-                label={t('listing.call')}
-                size="md"
-                className="flex-1"
-                leftIcon={<Phone size={18} color={colors.white} strokeWidth={2} />}
-                onPress={() => openUrl(`tel:${agent?.phone ?? ''}`, linkErrorTitle, linkErrorBody)}
-              />
-              {tgHandle ? (
-                <IconButton
-                  accessibilityLabel={t('listing.telegram')}
-                  onPress={() => openTelegram(tgHandle, linkErrorTitle, linkErrorBody)}
-                  className="bg-telegram/10 h-11 w-11 rounded-[12px]"
-                  icon={<Send size={20} color={colors.telegram} strokeWidth={2} />}
-                />
-              ) : null}
-            </View>
-          </View>
+          // Direct-lister case (below the anti-leakage threshold): no managed offer, so a
+          // single full-width primary opens the direct-contact channels.
+          <Button
+            label={t('listing.contact')}
+            variant="primary"
+            size="lg"
+            fullWidth
+            leftIcon={<Phone size={18} color={colors.white} strokeWidth={2} />}
+            onPress={() => setShowContact(true)}
+          />
         )}
       </View>
 
@@ -750,6 +849,39 @@ export default function ListingDetailScreen() {
             router.push({ pathname: '/offers/[id]', params: { id: offerId } });
           }}
         />
+      ) : null}
+
+      {showContact ? (
+        gated ? (
+          <ContactSheet
+            title={t('listing.talkToGezaLink')}
+            subtitle={t('listing.contactSheetSubtitle')}
+            actions={gezaLinkContactActions}
+            showTrustFooter
+            disclosure={
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/legal', params: { tab: 'terms' } })}
+              >
+                <Caption className="text-[11px] leading-[15px] text-ink-muted">
+                  {t('listing.bypassDisclosure')}{' '}
+                  <Caption className="text-[11px] font-semibold text-brand-primary">
+                    {t('listing.seeTerms')}
+                  </Caption>
+                  .
+                </Caption>
+              </Pressable>
+            }
+            onClose={() => setShowContact(false)}
+          />
+        ) : (
+          <ContactSheet
+            title={t('listing.contactDirectTitle')}
+            subtitle={t('listing.contactDirectSubtitle')}
+            actions={directContactActions}
+            onClose={() => setShowContact(false)}
+          />
+        )
       ) : null}
 
       {showReport ? (
