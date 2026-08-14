@@ -5,9 +5,10 @@ import { isAuthorizedCron } from '@/lib/cron-auth';
 
 // GET /api/cron/listing-lifecycle
 //
-// Enforces the 30/60-day renewal rule:
-//   - 30 days since last_renewed_at → is_demoted = true
-//   - 60 days since last_renewed_at → deleted_at = NOW() (soft-delete)
+// Enforces the listing expiry and renewal rules:
+//   - expires_at < now               → status = 'expired'
+//   - 30 days since last_renewed_at  → is_demoted = true
+//   - 60 days since last_renewed_at  → deleted_at = NOW() (soft-delete)
 //
 // Secured by CRON_SECRET header.
 // Schedule: daily at 02:00 UTC  ("0 2 * * *")

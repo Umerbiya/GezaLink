@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import {
   renewListing, deleteListing, closeListing, reopenListing,
-  setListingMapVisibility, errorMessage,
+  setListingMapVisibility, approveListing, rejectListing, errorMessage,
   type ListingListItem, type ListingStats,
 } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -33,9 +34,8 @@ import { ListingTabs } from './ListingTabs';
 import { ListingStatusBadge, ListingTierBadge, SOURCE_LABELS } from './listing-meta';
 import { formatETB, daysUntil } from '@/lib/utils';
 
-// Only these roles may flip the anti-leakage `show_map` guard (matches the
-// setListingMapVisibility server action's own RBAC check).
 const MAP_ADMIN_ROLES = ['super_admin', 'city_admin'];
+const APPROVAL_ROLES = ['super_admin', 'city_admin', 'subcity_admin'];
 
 interface ListingsTableProps {
   initialListings: ListingListItem[];
@@ -51,6 +51,7 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
   const searchParams = useSearchParams();
   const [isNavPending, startNav] = useTransition();
   const canToggleMap = MAP_ADMIN_ROLES.includes(actorRole);
+  const canApprove = APPROVAL_ROLES.includes(actorRole);
 
   const page = Number(searchParams.get('page') ?? '1') || 1;
   const pageSize = Number(searchParams.get('pageSize') ?? '20') || 20;
@@ -89,6 +90,9 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
   const [actionError, setActionError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ListingListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [rejectTarget, setRejectTarget] = useState<ListingListItem | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejecting, setRejecting] = useState(false);
 
   const runAction = (id: string, fn: (id: string) => Promise<{ error?: unknown }>) => {
     setActionError(null);
@@ -129,6 +133,23 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
         setActionError(errorMessage(res.error));
       } else {
         setDeleteTarget(null);
+        router.refresh();
+      }
+    });
+  };
+
+  const handleReject = () => {
+    if (!rejectTarget || !rejectReason.trim()) return;
+    setActionError(null);
+    setRejecting(true);
+    startAction(async () => {
+      const res = await rejectListing(rejectTarget.id, rejectReason.trim());
+      setRejecting(false);
+      if (res.error) {
+        setActionError(errorMessage(res.error));
+      } else {
+        setRejectTarget(null);
+        setRejectReason('');
         router.refresh();
       }
     });
@@ -184,10 +205,15 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
         header: 'Status',
         cell: ({ row }) => {
           const l = row.original;
+          // The listing-lifecycle cron (daily 02:00 UTC) transitions active → expired.
+          // Derive effective status locally so rows show correctly in the up-to-24h gap
+          // before the next cron run.
+          const pastDue = l.status === 'active' && !!l.expires_at && new Date(l.expires_at) < new Date();
+          const effectiveStatus = pastDue ? 'expired' : l.status;
           return (
             <div className="flex items-center gap-1.5">
-              <ListingStatusBadge status={l.status} />
-              {l.status === 'active' && l.expires_at && (
+              <ListingStatusBadge status={effectiveStatus} />
+              {l.status === 'active' && !pastDue && l.expires_at && (
                 <span
                   className="text-xs text-muted-foreground tabular-nums"
                   title={`Expires ${new Date(l.expires_at).toLocaleDateString()}`}
@@ -263,6 +289,18 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
                   {rowBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                 </Button>
               )}
+              {l.status === 'pending_verification' && canApprove && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Approve listing"
+                  disabled={rowBusy}
+                  onClick={() => runAction(l.id, approveListing)}
+                  className="text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10"
+                >
+                  {rowBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+                </Button>
+              )}
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={rowBusy} />}>
                   <MoreHorizontal className="h-4 w-4" />
@@ -279,6 +317,24 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
                     <DropdownMenuItem onClick={() => router.push(`/admin/listings/${l.id}/edit`)}>
                       <Pencil className="mr-2 h-4 w-4" /> Edit
                     </DropdownMenuItem>
+
+                    {l.status === 'pending_verification' && canApprove && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => runAction(l.id, approveListing)}
+                          className="text-emerald-600 focus:bg-emerald-500/10 focus:text-emerald-600 dark:text-emerald-400 dark:focus:text-emerald-400 [&_svg]:text-emerald-600 dark:[&_svg]:text-emerald-400"
+                        >
+                          <CheckCircle className="mr-2 h-4 w-4" /> Approve
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => { setActionError(null); setRejectTarget(l); setRejectReason(''); }}
+                          className="text-destructive focus:bg-destructive/10 focus:text-destructive [&_svg]:text-destructive"
+                        >
+                          <XCircle className="mr-2 h-4 w-4" /> Reject
+                        </DropdownMenuItem>
+                      </>
+                    )}
 
                     {l.status === 'active' && actorRole === 'subcity_admin' && (
                       <DropdownMenuItem
@@ -528,6 +584,52 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
             >
               {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
               Delete listing
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reject confirmation */}
+      <Dialog open={!!rejectTarget} onOpenChange={(v) => { if (!v && !rejecting) { setRejectTarget(null); setRejectReason(''); setActionError(null); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <XCircle className="h-4 w-4" /> Reject listing
+            </DialogTitle>
+            <DialogDescription>
+              Provide a reason for rejecting{' '}
+              <span className="font-medium text-foreground">{rejectTarget?.title}</span>.
+              The submitter will be notified and can fix and resubmit.
+            </DialogDescription>
+          </DialogHeader>
+
+          <Textarea
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="e.g. Missing photos, incorrect price, incomplete description…"
+            rows={3}
+            className="resize-none"
+          />
+
+          {actionError && (
+            <p className="text-sm text-destructive">{actionError}</p>
+          )}
+
+          <DialogFooter className="gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => { setRejectTarget(null); setRejectReason(''); setActionError(null); }}
+              disabled={rejecting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleReject}
+              disabled={rejecting || !rejectReason.trim()}
+            >
+              {rejecting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Reject listing
             </Button>
           </DialogFooter>
         </DialogContent>

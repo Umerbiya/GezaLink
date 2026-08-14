@@ -26,6 +26,7 @@ import { notifyInApp } from '../notifications';
 // Schedule: daily at 02:00 UTC  ("0 2 * * *")
 
 export interface ListingLifecycleResult {
+  expired: number;
   demoted: number;
   softDeleted: number;
   timestamp: string;
@@ -108,17 +109,35 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
     }
   }
 
-  // ── Step 1: Soft-delete listings stale for 60+ days ────────────────────────
+  // ── Step 1: Expire listings whose expires_at has passed ───────────────────
+  // expires_at is set to last_renewed_at + 30 days by approveListing/renewListing.
+  // Nothing else transitions active → expired, so without this step listings
+  // stay 'active' indefinitely past their expiry date.
+  //
+  // Must run BEFORE the demotion and soft-delete steps so those steps can
+  // operate on both 'active' and 'expired' listings consistently.
+  const expireBatch = await prisma.listing.updateMany({
+    where: {
+      deleted_at: null,
+      status: 'active',
+      expires_at: { lt: now },
+    },
+    data: {
+      status: 'expired',
+    },
+  });
+
+  // ── Step 2: Soft-delete listings stale for 60+ days ────────────────────────
   // Must run BEFORE the 30-day demotion step so a newly soft-deleted listing
   // isn't also counted in the demotion batch.
   //
-  // SAFETY: status = 'active' filter is mandatory — rented and sold listings
-  // must never be soft-deleted by this cron. They have a separate FOMO lifecycle
-  // managed by the fomo-closeout cron.
+  // Includes 'expired' because a listing that passed expires_at (Step 1 above)
+  // will be 'expired' by the time it reaches 60 days since last_renewed_at.
+  // SAFETY: never touch 'rented'/'sold' — those have a separate FOMO lifecycle.
   const softDeleteBatch = await prisma.listing.updateMany({
     where: {
       deleted_at: null,
-      status: 'active',          // ← REQUIRED: never touch rented or sold listings
+      status: { in: ['active', 'expired'] },
       last_renewed_at: {
         lt: sixtyDaysAgo,
       },
@@ -129,12 +148,14 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
     },
   });
 
-  // ── Step 2: Demote listings stale for 30–59 days ───────────────────────────
+  // ── Step 3: Demote listings stale for 30–59 days ───────────────────────────
   // Only target active, not-yet-demoted listings to avoid unnecessary DB writes.
+  // Expired listings (already past expires_at) are excluded — demotion is moot
+  // once a listing is no longer publicly visible.
   const demoteBatch = await prisma.listing.updateMany({
     where: {
-      deleted_at: null,        // still alive
-      is_demoted: false,       // not yet demoted
+      deleted_at: null,
+      is_demoted: false,
       status: 'active',
       last_renewed_at: {
         lt: thirtyDaysAgo,
@@ -146,17 +167,17 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
     },
   });
 
-  // §5.7 — demotion (reorders search) and soft-delete (removes from public view)
-  // both change the public listing set; invalidate the cached homepage aggregates.
-  if (demoteBatch.count > 0 || softDeleteBatch.count > 0) {
+  // §5.7 — expiry, demotion, and soft-delete all change the public listing set.
+  if (expireBatch.count > 0 || demoteBatch.count > 0 || softDeleteBatch.count > 0) {
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]);
   }
 
   console.log(
-    `[cron/listing-lifecycle] demoted=${demoteBatch.count} soft-deleted=${softDeleteBatch.count}`,
+    `[cron/listing-lifecycle] expired=${expireBatch.count} demoted=${demoteBatch.count} soft-deleted=${softDeleteBatch.count}`,
   );
 
   return {
+    expired: expireBatch.count,
     demoted: demoteBatch.count,
     softDeleted: softDeleteBatch.count,
     timestamp: now.toISOString(),
