@@ -20,17 +20,23 @@ import { notifyInApp } from './notifications';
 import { getCurrentSystemConfig } from './system-config-core';
 import Decimal from 'decimal.js';
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
 /**
- * Listing sources that have no broker payee.
- * When one of these sources closes a deal, we must NOT create a broker
- * PayoutRequest row, regardless of CommissionSetting.broker_share_percentage.
+ * Derived, read-only §8 variance signal: how far the closing price moved from
+ * the accepted-offer amount, as a percentage (positive = closed above the offer).
+ * Null when there's no accepted-offer figure to compare against. Purely
+ * informational in Phase 1 — Phase 5 builds the supervisor-approval gate on top
+ * of this; it gates nothing today.
  */
-const NO_BROKER_SOURCES = new Set([
-  'owner_self_listed',
-  'subcity_admin_sourced',
-]);
+function computeVariancePct(
+  acceptedOfferAmount: Prisma.Decimal | null,
+  closingPrice: Prisma.Decimal,
+): string | null {
+  if (!acceptedOfferAmount) return null;
+  const accepted = new Decimal(acceptedOfferAmount.toString());
+  if (accepted.isZero()) return null;
+  const closing = new Decimal(closingPrice.toString());
+  return closing.minus(accepted).dividedBy(accepted).times(100).toDecimalPlaces(2).toString();
+}
 
 // ── Phase 1 — Deal Submission ─────────────────────────────────────────────────
 
@@ -103,7 +109,6 @@ export async function closeListingDeal(input: {
       where: { id: input.listingId },
       include: {
         listing_transaction: { select: { id: true } },
-        local_broker: { select: { id: true, profile: { select: { phone_number: true, full_name: true } } } },
         sub_city: { include: { city: true } },
       },
     });
@@ -203,43 +208,24 @@ export async function closeListingDeal(input: {
       };
     }
 
-    const brokerPctLabel = new Decimal(rule.broker_pct).times(100).toFixed(2);
-    const subcityPctLabel = new Decimal(rule.subcity_pct).times(100).toFixed(2);
-    const cityPctLabel = new Decimal(rule.city_pct).times(100).toFixed(2);
-    const companyPctLabel = new Decimal(rule.company_pct).times(100).toFixed(2);
-
-    // ── Resolve payee profile IDs by the listing's geography (outside tx) ─────
-    // Commission shares are role-based and tied to the LISTING (its broker /
-    // sub-city / city), not to whoever executed the close. This keeps the split
-    // correct when a Premium Broker or City-Admin fallback closes the deal.
-    const subCityAdminProfile =
-      (await prisma.subCityAdminProfile.findFirst({
-        where: { assigned_sub_city_id: listing.sub_city_id, assignment_status: 'active' },
-        orderBy: { created_at: 'asc' },
-        select: { id: true },
-      })) ??
-      (await prisma.subCityAdminProfile.findFirst({
-        where: { assigned_sub_city_id: listing.sub_city_id },
-        orderBy: { created_at: 'asc' },
-        select: { id: true },
-      }));
-
-    const cityAdminProfile =
-      (await prisma.cityAdminProfile.findFirst({
-        where: { assigned_city_id: cityId, assignment_status: 'active' },
-        orderBy: { created_at: 'asc' },
-        select: { id: true },
-      })) ??
-      (await prisma.cityAdminProfile.findFirst({
-        where: { assigned_city_id: cityId },
-        orderBy: { created_at: 'asc' },
-        select: { id: true },
-      }));
-
-    const superAdmin = await prisma.profile.findFirst({
-      where: { role: 'super_admin' },
-      select: { id: true, phone_number: true },
+    // ── Resolve the accepted Offer this deal closes (§1, §8) ─────────────────
+    // Phase 1: commission is deferred to verification, but the transaction must
+    // still snapshot which Offer it closed and that offer's agreed amount. We
+    // link only when exactly ONE accepted offer resolves for the listing — a
+    // multi-unit listing may hold several, which we cannot disambiguate here
+    // without the offer→lead bridge (Phase 8). Per the require-if-present rule,
+    // a close with no unambiguous offer is still allowed but audit-flagged
+    // `closed_without_offer` rather than silently dropped. We NEVER fabricate an
+    // offer_id.
+    const acceptedOffers = await prisma.offer.findMany({
+      where: { listing_id: input.listingId, status: 'accepted' },
+      select: { id: true, current_amount: true },
     });
+    const linkedOffer = acceptedOffers.length === 1 ? acceptedOffers[0] : null;
+    const noOfferReason: string | null =
+      acceptedOffers.length === 0 ? 'no_accepted_offer'
+      : acceptedOffers.length > 1 ? 'ambiguous_accepted_offers'
+      : null;
 
     // City Finance team to notify that a deal awaits verification (Stage 9 → 10).
     const financeTeam = await prisma.cityFinanceProfile.findMany({
@@ -283,6 +269,12 @@ export async function closeListingDeal(input: {
           ...(input.paymentReference ? { payment_reference: input.paymentReference } : {}),
           ...(input.remarks ? { remarks: input.remarks } : {}),
           ...(input.leadId ? { lead_id: input.leadId } : {}),
+          // §1/§8 — link the accepted offer + snapshot its agreed amount (distinct
+          // from closing_price, never overwritten). Null when no unambiguous
+          // accepted offer resolved; the close is audit-flagged below.
+          ...(linkedOffer
+            ? { offer_id: linkedOffer.id, accepted_offer_amount: linkedOffer.current_amount }
+            : {}),
         },
       });
 
@@ -307,117 +299,15 @@ export async function closeListingDeal(input: {
         }
       }
 
-      const hasBroker =
-        !NO_BROKER_SOURCES.has(listingSource) &&
-        !!listing.local_broker_id &&
-        split.amounts.broker.greaterThan(0);
-
-      // 2 — Broker: ledger entry + PayoutRequest (only if applicable)
-      if (hasBroker) {
-        await tx.transactionLedgerEntry.create({
-          data: {
-            transaction_id: transaction.id,
-            recipient_id: listing.local_broker_id!,
-            amount: split.amounts.broker.toFixed(2),
-            entry_type: 'commission_credit',
-            note: `Broker share (${brokerPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
-          },
-        });
-
-        await tx.payoutRequest.create({
-          data: {
-            transaction_id: transaction.id,
-            payee_id: listing.local_broker_id!,
-            amount: split.amounts.broker.toFixed(2),
-            payout_type: 'broker',
-            status: 'pending',
-          },
-        });
-
-        // Update Broker Performance Rating (capped at 5.00)
-        const brokerProfile = await tx.localBrokerProfile.findUnique({
-          where: { id: listing.local_broker_id! },
-          select: { performance_rating: true },
-        });
-        if (brokerProfile) {
-          const currentRating = parseFloat(brokerProfile.performance_rating.toString());
-          const newRating = Math.min(5.00, currentRating + 0.1);
-          await tx.localBrokerProfile.update({
-            where: { id: listing.local_broker_id! },
-            data: { performance_rating: new Prisma.Decimal(newRating.toFixed(2)) },
-          });
-        }
-      }
-
-      // 3 — SubCity Admin: ledger entry + PayoutRequest (payee = the listing's
-      //     sub-city admin, resolved by geography — not necessarily the executor)
-      if (split.amounts.subcity_admin.greaterThan(0) && subCityAdminProfile) {
-        await tx.transactionLedgerEntry.create({
-          data: {
-            transaction_id: transaction.id,
-            recipient_id: subCityAdminProfile.id,
-            amount: split.amounts.subcity_admin.toFixed(2),
-            entry_type: 'commission_credit',
-            note: `SubCity Admin share (${subcityPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
-          },
-        });
-
-        await tx.payoutRequest.create({
-          data: {
-            transaction_id: transaction.id,
-            payee_id: subCityAdminProfile.id,
-            amount: split.amounts.subcity_admin.toFixed(2),
-            payout_type: 'subcity_admin',
-            status: 'pending',
-          },
-        });
-      }
-
-      // 4 — City Admin: ledger entry + PayoutRequest
-      if (split.amounts.city_admin.greaterThan(0) && cityAdminProfile) {
-        await tx.transactionLedgerEntry.create({
-          data: {
-            transaction_id: transaction.id,
-            recipient_id: cityAdminProfile.id,
-            amount: split.amounts.city_admin.toFixed(2),
-            entry_type: 'commission_credit',
-            note: `City Admin share (${cityPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
-          },
-        });
-
-        await tx.payoutRequest.create({
-          data: {
-            transaction_id: transaction.id,
-            payee_id: cityAdminProfile.id,
-            amount: split.amounts.city_admin.toFixed(2),
-            payout_type: 'city_admin',
-            status: 'pending',
-          },
-        });
-      }
-
-      // 5 — Company: ledger entry + PayoutRequest
-      if (split.amounts.company.greaterThan(0) && superAdmin) {
-        await tx.transactionLedgerEntry.create({
-          data: {
-            transaction_id: transaction.id,
-            recipient_id: superAdmin.id,
-            amount: split.amounts.company.toFixed(2),
-            entry_type: 'commission_credit',
-            note: `Company share (${companyPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
-          },
-        });
-
-        await tx.payoutRequest.create({
-          data: {
-            transaction_id: transaction.id,
-            payee_id: superAdmin.id,
-            amount: split.amounts.company.toFixed(2),
-            payout_type: 'company',
-            status: 'pending',
-          },
-        });
-      }
+      // ── Commission is NOT materialized here (Phase 1, §9/§10) ────────────────
+      // Ledger entries + PayoutRequest rows are deferred to financial
+      // verification (verifyDeal, packages/api/src/finance.ts): they are created
+      // only when DealVerificationStatus flips to `verified`. At close we merely
+      // freeze the resolved rule + computed total_commission on the transaction
+      // (above) as the immutable basis verifyDeal recomputes the split from. A
+      // deal that is later `rejected` therefore never had any commission rows —
+      // nothing to void. The broker performance-rating bump moves to verify too,
+      // so an unverified/rejected close never inflates a broker's rating.
 
       // 6 — Transition Listing status (rented | sold per spec §1.7)
       await tx.listing.update({
@@ -463,10 +353,15 @@ export async function closeListingDeal(input: {
           new_value: {
             listing_id: input.listingId,
             lead_id: input.leadId ?? null,
+            offer_id: linkedOffer?.id ?? null,
+            accepted_offer_amount: linkedOffer?.current_amount.toFixed(2) ?? null,
+            // §1 invariant signal: true when no unambiguous accepted offer backed
+            // this close (with the reason). Phase 8 will hard-require the offer.
+            closed_without_offer: linkedOffer ? false : true,
+            closed_without_offer_reason: noOfferReason,
             closing_price: closingPriceDec.toFixed(2),
             listing_source: listingSource,
             new_status: newStatus,
-            has_broker: hasBroker,
             commission_rule_id: rule.id,
             total_commission: split.total_commission.toFixed(2),
           } as Prisma.InputJsonValue,
@@ -474,26 +369,10 @@ export async function closeListingDeal(input: {
         },
       });
 
-      // 10 — Notify broker (queued, non-blocking)
-      if (hasBroker && listing.local_broker?.profile?.phone_number) {
-        await tx.notificationLog.create({
-          data: {
-            recipient: listing.local_broker.profile.phone_number,
-            channel: 'in_app',
-            template: 'commission_credit',
-            status: 'queued',
-            entity_type: 'listing_transaction',
-            entity_id: transaction.id,
-            payload: {
-              amount: split.amounts.broker.toFixed(2),
-              listing_id: input.listingId,
-              transaction_id: transaction.id,
-            } as Prisma.InputJsonValue,
-          },
-        });
-      }
+      // Commission-credit notification to the broker is deferred to verification
+      // (finance.ts emits `commission_unpaid` when the payout rows are created).
 
-      // 11 — Notify the City Finance team: a new deal awaits verification (Stage 9
+      // 10 — Notify the City Finance team: a new deal awaits verification (Stage 9
       //      → 10). In-app only (finance staff are portal/web users).
       for (const fin of financeTeam) {
         await notifyInApp(
@@ -610,6 +489,8 @@ export async function getTransactions(filters?: { listingId?: string; sub_city_i
       ...t,
       closing_price: t.closing_price.toString(),
       total_commission: t.total_commission?.toString() ?? null,
+      accepted_offer_amount: t.accepted_offer_amount?.toString() ?? null,
+      variance_pct: computeVariancePct(t.accepted_offer_amount, t.closing_price),
       payout_requests: t.payout_requests.map((p) => ({
         ...p,
         amount: p.amount.toString(),
@@ -675,6 +556,8 @@ export async function getTransaction(transactionId: string) {
       ...tx,
       closing_price: tx.closing_price.toString(),
       total_commission: tx.total_commission?.toString() ?? null,
+      accepted_offer_amount: tx.accepted_offer_amount?.toString() ?? null,
+      variance_pct: computeVariancePct(tx.accepted_offer_amount, tx.closing_price),
       payout_requests: tx.payout_requests.map((p) => ({
         ...p,
         amount: p.amount.toString(),

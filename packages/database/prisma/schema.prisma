@@ -232,6 +232,10 @@ enum AuditAction {
   showing_completed
   deal_closed
   deal_verified
+  // A pre-Phase-1 transaction that predates listing_transactions.offer_id and
+  // needs manual offer backfill/review (never fabricated). Emitted per legacy
+  // row by migration 20260815120000_txn_offer_link.
+  deal_offer_backfill_required
   invoice_generated
   commission_payment_submitted
   commission_paid
@@ -1351,6 +1355,8 @@ model Offer {
 
   events          OfferEvent[]
   advisor_actions OfferAdvisorAction[]
+  // The deal that closed against this offer, if any (one close per offer).
+  transaction     ListingTransaction?
 
   @@index([listing_id, status])
   @@index([tenant_id, status])
@@ -1693,6 +1699,21 @@ model ListingTransaction {
   // `converted`.
   lead_id String? @db.Uuid
   lead    Lead?   @relation(fields: [lead_id], references: [id], onDelete: SetNull, map: "fk_listing_transaction_lead")
+
+  // The accepted Offer this deal closed (§1: every close should terminate with
+  // an Offer). Nullable at the column level so legacy rows and the not-yet-wired
+  // Path-A / lead→offer bridge (Phase 8) survive; the close paths link it when an
+  // accepted offer is resolvable and audit-flag `closed_without_offer` otherwise.
+  // Restrict on delete — an Offer that closed a deal must not disappear.
+  // @unique: at most one close per offer (nullable → many legacy NULLs allowed).
+  offer_id String? @unique @db.Uuid
+  offer    Offer?  @relation(fields: [offer_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_offer")
+
+  // Snapshot of Offer.current_amount at the moment of close. Distinct from and
+  // NEVER overwritten by closing_price (§8: the post-showing closing figure).
+  // Co-located so Phase 5 can compute (closing_price − accepted_offer_amount)
+  // variance on real data; this phase only records it, gates nothing.
+  accepted_offer_amount Decimal? @db.Decimal(15, 2)
 
   // System-calculated at close from closing_price + commission rules. Read-only.
   total_commission Decimal? @db.Decimal(15, 2)

@@ -2,11 +2,20 @@
 
 import { prisma, type Prisma, type PaymentChannel } from '@Gezalink/database';
 import { revalidatePath } from 'next/cache';
+import Decimal from 'decimal.js';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { requireRecentReauth } from './session-security';
 import { notifyInApp } from './notifications';
+import { computeCommissionFromRule } from './commission';
+
+/**
+ * Listing sources with no broker payee — no broker PayoutRequest is created for
+ * these regardless of the rule's broker share. Mirrors the same set that used to
+ * live in transactions.ts (commission materialization moved here in Phase 1).
+ */
+const NO_BROKER_SOURCES = new Set<string>(['owner_self_listed', 'subcity_admin_sourced']);
 
 /**
  * City Finance — Pending Financial Verification + Verify/Reject (pr.web-portal
@@ -239,7 +248,9 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
     where: { id: transactionId, ...cityWhere(scope.cityId) },
     select: {
       id: true, verification_status: true, executed_by_id: true,
-      payout_requests: { select: { id: true, payee_id: true, payout_type: true, amount: true, status: true } },
+      closing_price: true, listing_source: true, commission_rule_id: true,
+      city_id: true, sub_city_id: true,
+      listing: { select: { sub_city_id: true, local_broker_id: true } },
     },
   });
   if (!t) return err('NOT_FOUND', 'Deal not found.');
@@ -247,8 +258,65 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
     return { data: null, error: appError('CONFLICT', 'This deal is not pending verification.') };
   }
 
+  // ── Recompute the commission split from the rule frozen at close ───────────
+  // Phase 1 (§9/§10): commission is materialized HERE, not at close. We recompute
+  // from the immutable inputs snapshotted on the transaction (closing_price +
+  // the frozen commission_rule_id), so verification — not the broker's close —
+  // is what actually creates the ledger entries and payout obligations. A deal
+  // that gets rejected instead never reaches this point, so no rows exist to void.
+  if (!t.commission_rule_id) {
+    return { data: null, error: appError('CONFLICT', 'Deal has no frozen commission rule; cannot verify.') };
+  }
+  const rule = await prisma.commissionRule.findUnique({ where: { id: t.commission_rule_id } });
+  if (!rule) return { data: null, error: appError('NOT_FOUND', 'Frozen commission rule not found.') };
+
+  let split: ReturnType<typeof computeCommissionFromRule>;
+  try {
+    split = computeCommissionFromRule(t.closing_price, rule);
+  } catch {
+    return { data: null, error: appError('COMMISSION_SPLIT_INVALID', 'Commission split fractions do not sum to 1.0000') };
+  }
+
+  // Payees resolved by the LISTING's geography (denormalized on the txn), active
+  // party preferred — same rule the close used before this moved to verification.
+  const subCityId = t.sub_city_id ?? t.listing.sub_city_id;
+  const subCityAdminProfile = subCityId
+    ? ((await prisma.subCityAdminProfile.findFirst({
+        where: { assigned_sub_city_id: subCityId, assignment_status: 'active' },
+        orderBy: { created_at: 'asc' }, select: { id: true },
+      })) ??
+      (await prisma.subCityAdminProfile.findFirst({
+        where: { assigned_sub_city_id: subCityId },
+        orderBy: { created_at: 'asc' }, select: { id: true },
+      })))
+    : null;
+  const cityAdminProfile = t.city_id
+    ? ((await prisma.cityAdminProfile.findFirst({
+        where: { assigned_city_id: t.city_id, assignment_status: 'active' },
+        orderBy: { created_at: 'asc' }, select: { id: true },
+      })) ??
+      (await prisma.cityAdminProfile.findFirst({
+        where: { assigned_city_id: t.city_id },
+        orderBy: { created_at: 'asc' }, select: { id: true },
+      })))
+    : null;
+  const superAdmin = await prisma.profile.findFirst({ where: { role: 'super_admin' }, select: { id: true } });
+
+  const hasBroker =
+    !NO_BROKER_SOURCES.has(t.listing_source) &&
+    !!t.listing.local_broker_id &&
+    split.amounts.broker.greaterThan(0);
+
+  const pct = (frac: Decimal.Value) => new Decimal(frac.toString()).times(100).toFixed(2);
+  const brokerPctLabel = pct(rule.broker_pct);
+  const subcityPctLabel = pct(rule.subcity_pct);
+  const cityPctLabel = pct(rule.city_pct);
+  const companyPctLabel = pct(rule.company_pct);
+
   try {
     const invoiceNumber = await prisma.$transaction(async (tx) => {
+      const now = new Date();
+
       await tx.listingTransaction.update({
         where: { id: transactionId },
         data: { verification_status: 'verified', verified_by_id: actor.id, verified_at: new Date() },
@@ -259,28 +327,109 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
         data: { invoice_number: number, transaction_id: transactionId, status: 'active', issued_by_id: actor.id },
       });
 
-      // City & Company commissions are internal receipts — auto-settled ("Received")
-      // the moment the deal is verified (Stage 10). Only Broker & SubCity require an
-      // active payout in Stage 11, so those stay `pending` (Unpaid). Each internal
-      // receipt gets a compensating payout_debit so the ledger nets to zero.
-      const now = new Date();
-      for (const p of t.payout_requests) {
-        const isInternal = p.payout_type === 'city_admin' || p.payout_type === 'company';
-        if (isInternal && p.status === 'pending') {
-          await tx.payoutRequest.update({
-            where: { id: p.id },
-            data: { status: 'settled', resolved_by_id: actor.id, resolved_at: now },
-          });
-          await tx.transactionLedgerEntry.create({
-            data: {
-              transaction_id: transactionId,
-              recipient_id: p.payee_id,
-              amount: p.amount,
-              entry_type: 'payout_debit',
-              note: `${p.payout_type === 'company' ? 'Company' : 'City'} share received (internal, auto-settled at verification)`,
-            },
+      // ── Materialize commission (deferred from close) ─────────────────────────
+      // Broker & SubCity → PayoutRequest(pending) (Unpaid, settled in Stage 11).
+      // City & Company are internal receipts → PayoutRequest(settled) plus a
+      // compensating payout_debit so the ledger nets to zero immediately.
+      const notifyPayees: string[] = [];
+
+      // 1 — Broker
+      if (hasBroker) {
+        await tx.transactionLedgerEntry.create({
+          data: {
+            transaction_id: transactionId, recipient_id: t.listing.local_broker_id!,
+            amount: split.amounts.broker.toFixed(2), entry_type: 'commission_credit',
+            note: `Broker share (${brokerPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
+          },
+        });
+        await tx.payoutRequest.create({
+          data: {
+            transaction_id: transactionId, payee_id: t.listing.local_broker_id!,
+            amount: split.amounts.broker.toFixed(2), payout_type: 'broker', status: 'pending',
+          },
+        });
+        notifyPayees.push(t.listing.local_broker_id!);
+
+        // Broker Performance Rating bump (capped at 5.00) — deferred from close so
+        // an unverified/rejected close never inflates a broker's rating.
+        const brokerProfile = await tx.localBrokerProfile.findUnique({
+          where: { id: t.listing.local_broker_id! }, select: { performance_rating: true },
+        });
+        if (brokerProfile) {
+          const newRating = Math.min(5.0, parseFloat(brokerProfile.performance_rating.toString()) + 0.1);
+          await tx.localBrokerProfile.update({
+            where: { id: t.listing.local_broker_id! },
+            data: { performance_rating: newRating.toFixed(2) },
           });
         }
+      }
+
+      // 2 — SubCity Admin
+      if (split.amounts.subcity_admin.greaterThan(0) && subCityAdminProfile) {
+        await tx.transactionLedgerEntry.create({
+          data: {
+            transaction_id: transactionId, recipient_id: subCityAdminProfile.id,
+            amount: split.amounts.subcity_admin.toFixed(2), entry_type: 'commission_credit',
+            note: `SubCity Admin share (${subcityPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
+          },
+        });
+        await tx.payoutRequest.create({
+          data: {
+            transaction_id: transactionId, payee_id: subCityAdminProfile.id,
+            amount: split.amounts.subcity_admin.toFixed(2), payout_type: 'subcity_admin', status: 'pending',
+          },
+        });
+        notifyPayees.push(subCityAdminProfile.id);
+      }
+
+      // 3 — City Admin (internal receipt: settled + compensating payout_debit)
+      if (split.amounts.city_admin.greaterThan(0) && cityAdminProfile) {
+        await tx.transactionLedgerEntry.create({
+          data: {
+            transaction_id: transactionId, recipient_id: cityAdminProfile.id,
+            amount: split.amounts.city_admin.toFixed(2), entry_type: 'commission_credit',
+            note: `City Admin share (${cityPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
+          },
+        });
+        await tx.payoutRequest.create({
+          data: {
+            transaction_id: transactionId, payee_id: cityAdminProfile.id,
+            amount: split.amounts.city_admin.toFixed(2), payout_type: 'city_admin',
+            status: 'settled', resolved_by_id: actor.id, resolved_at: now,
+          },
+        });
+        await tx.transactionLedgerEntry.create({
+          data: {
+            transaction_id: transactionId, recipient_id: cityAdminProfile.id,
+            amount: split.amounts.city_admin.toFixed(2), entry_type: 'payout_debit',
+            note: 'City share received (internal, auto-settled at verification)',
+          },
+        });
+      }
+
+      // 4 — Company (internal receipt: settled + compensating payout_debit)
+      if (split.amounts.company.greaterThan(0) && superAdmin) {
+        await tx.transactionLedgerEntry.create({
+          data: {
+            transaction_id: transactionId, recipient_id: superAdmin.id,
+            amount: split.amounts.company.toFixed(2), entry_type: 'commission_credit',
+            note: `Company share (${companyPctLabel}% of ETB ${split.total_commission.toFixed(2)} total commission)`,
+          },
+        });
+        await tx.payoutRequest.create({
+          data: {
+            transaction_id: transactionId, payee_id: superAdmin.id,
+            amount: split.amounts.company.toFixed(2), payout_type: 'company',
+            status: 'settled', resolved_by_id: actor.id, resolved_at: now,
+          },
+        });
+        await tx.transactionLedgerEntry.create({
+          data: {
+            transaction_id: transactionId, recipient_id: superAdmin.id,
+            amount: split.amounts.company.toFixed(2), entry_type: 'payout_debit',
+            note: 'Company share received (internal, auto-settled at verification)',
+          },
+        });
       }
 
       await tx.auditLog.create({
@@ -288,35 +437,36 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
           action: 'deal_verified', entity_type: 'listing_transaction', entity_id: transactionId, actor_id: actor.id,
           new_value: {
             invoice_number: number,
-            internal_receipts: t.payout_requests.filter((p) => (p.payout_type === 'city_admin' || p.payout_type === 'company') && p.status === 'pending').map((p) => p.payout_type),
+            total_commission: split.total_commission.toFixed(2),
+            commission_materialized_at_verification: true,
+            has_broker: hasBroker,
+            unpaid_payouts: notifyPayees.length,
           },
-          note: 'Deal verified; invoice issued; City & Company shares received',
+          note: 'Deal verified; invoice issued; commission materialized; City & Company shares received',
         },
       });
 
-      return number;
+      return { number, notifyPayees };
     });
 
     // Notify commission recipients (broker + subcity) that a payout is now due.
     // Done outside the DB transaction: notifyInApp's push step makes an external
     // HTTP call (Expo push API), which was blowing Prisma's 5s interactive
     // transaction timeout (P2028) and surfacing as "Failed to verify the deal."
-    for (const p of t.payout_requests) {
-      if (p.payout_type === 'broker' || p.payout_type === 'subcity_admin') {
-        await notifyInApp({
-          recipientId: p.payee_id,
-          template: 'commission_unpaid',
-          title: 'Commission pending payout',
-          body: 'A verified deal has an unpaid commission awaiting settlement.',
-          deepLink: '/dashboard/finance/my-ledger',
-          entityType: 'listing_transaction',
-          entityId: transactionId,
-        });
-      }
+    for (const payeeId of invoiceNumber.notifyPayees) {
+      await notifyInApp({
+        recipientId: payeeId,
+        template: 'commission_unpaid',
+        title: 'Commission pending payout',
+        body: 'A verified deal has an unpaid commission awaiting settlement.',
+        deepLink: '/dashboard/finance/my-ledger',
+        entityType: 'listing_transaction',
+        entityId: transactionId,
+      });
     }
 
     revalidatePath('/dashboard/finance/verifications');
-    return ok({ invoiceNumber });
+    return ok({ invoiceNumber: invoiceNumber.number });
   } catch (e) {
     console.error('[verifyDeal]', e);
     return err('INTERNAL', 'Failed to verify the deal.');
@@ -345,8 +495,10 @@ export async function rejectDeal(transactionId: string, reason: string): Promise
   try {
     await prisma.$transaction(async (tx) => {
       await tx.listingTransaction.update({ where: { id: transactionId }, data: { verification_status: 'rejected' } });
-      // Void the (still-unpaid) commission records created at close so nothing
-      // dangles against a rejected deal. Settled rows are immutable and untouched.
+      // Phase 1: commission rows are created at verification, not close, so a deal
+      // rejected here normally has NONE — this updateMany is a defensive no-op that
+      // also cleans up any rows left by a pre-Phase-1 close. Settled rows are
+      // immutable and untouched.
       await tx.payoutRequest.updateMany({
         where: { transaction_id: transactionId, status: { in: ['pending', 'approved', 'payment_submitted'] } },
         data: { status: 'rejected' },
