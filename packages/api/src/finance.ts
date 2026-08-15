@@ -251,11 +251,26 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
       closing_price: true, listing_source: true, commission_rule_id: true,
       city_id: true, sub_city_id: true,
       listing: { select: { sub_city_id: true, local_broker_id: true } },
+      agreement: { select: { id: true, status: true } },
     },
   });
   if (!t) return err('NOT_FOUND', 'Deal not found.');
   if (t.verification_status !== 'pending_financial_verification') {
     return { data: null, error: appError('CONFLICT', 'This deal is not pending verification.') };
+  }
+
+  // ── Agreement evidence gate (§9, Phase 2) ───────────────────────────────────
+  // This is the merged gate: DealVerificationStatus is not retired, but it can no
+  // longer reach `verified` without the paper evidence chain (code consumed, both
+  // signatures, photo) being complete. City Finance's single Verify action now
+  // reviews both the paper and the payment details together — see the schema
+  // comment on DealVerificationStatus for the full rationale. Every existing
+  // reader of verification_status keeps its current meaning unchanged.
+  if (!t.agreement) {
+    return { data: null, error: appError('CONFLICT', 'No Agreement is linked to this deal — cannot verify without the signed-paper evidence chain.') };
+  }
+  if (t.agreement.status !== 'photo_uploaded') {
+    return { data: null, error: appError('CONFLICT', `Agreement is '${t.agreement.status}', not yet 'photo_uploaded' — cannot verify.`) };
   }
 
   // ── Recompute the commission split from the rule frozen at close ───────────
@@ -320,6 +335,17 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
       await tx.listingTransaction.update({
         where: { id: transactionId },
         data: { verification_status: 'verified', verified_by_id: actor.id, verified_at: new Date() },
+      });
+
+      // Merged gate (§9, Phase 2): the Agreement reaches its own terminal
+      // `verified` state atomically with the transaction's — one action, two
+      // records flipped together, never independently reachable.
+      await tx.agreement.update({
+        where: { id: t.agreement!.id },
+        data: { status: 'verified', verified_at: now, verified_by_id: actor.id },
+      });
+      await tx.agreementEvent.create({
+        data: { agreement_id: t.agreement!.id, actor_id: actor.id, actor_role: actor.role, type: 'verified', occurred_at: now },
       });
 
       const number = await nextInvoiceNumber(tx, scope.cityId);

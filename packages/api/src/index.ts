@@ -40,4 +40,6 @@ export * from './dashboard';
 export * from './notifications';
 export * from './ratelimit';
 export * from './payments';
+export * from './agreement-codes';
+export * from './agreements';
 export * from './errors';

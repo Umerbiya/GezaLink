@@ -23,6 +23,7 @@ const APPROVED_GROUPS = new Set([
   'offer',
   'deal',
   'close-deal',
+  'agreement',
   'schedule',
   'showing',
   'notifications',

@@ -219,6 +219,8 @@ export interface DealClosureValues {
   payment_reference: string;
   documents: string[];
   remarks: string;
+  /** Serial from the physical signed paper (§9, Phase 2). Required to close. */
+  agreement_code: string;
 }
 
 /** Active company bank/wallet account shown at Deal Closure (list_deal_payment_accounts RPC). */

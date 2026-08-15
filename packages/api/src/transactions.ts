@@ -18,7 +18,15 @@ import { getEffectiveCommissionRule } from './commission-rules';
 import { resolveDealCloser } from './assignment';
 import { notifyInApp } from './notifications';
 import { getCurrentSystemConfig } from './system-config-core';
+import { validateAndConsumeAgreementCode, AGREEMENT_CODE_REJECT_MESSAGES, type AgreementCodeRejectReason } from './agreements';
 import Decimal from 'decimal.js';
+
+/** Thrown inside the close $transaction to abort + roll back on a bad Agreement Code. */
+class AgreementCodeRejectedError extends Error {
+  constructor(public reason: AgreementCodeRejectReason) {
+    super(AGREEMENT_CODE_REJECT_MESSAGES[reason]);
+  }
+}
 
 /**
  * Derived, read-only §8 variance signal: how far the closing price moved from
@@ -77,6 +85,12 @@ export async function closeListingDeal(input: {
    * `converted`. Optional — a deal may be closed without ever having a Lead.
    */
   leadId?: string;
+  /**
+   * The Agreement Code serial from the physical signed paper (§9, Phase 2).
+   * Required — closing without a valid, actor-allocated, unconsumed code
+   * backing a photo_uploaded Agreement is rejected, not silently allowed.
+   */
+  agreementCode: string;
 }) {
   try {
     const { data: actor } = await getMyProfile();
@@ -103,6 +117,7 @@ export async function closeListingDeal(input: {
     if (!input.sellerPhone?.trim()) return err('VALIDATION_ERROR', 'Seller / Owner phone is required');
     if (!input.paymentChannel) return err('VALIDATION_ERROR', 'Payment method is required');
     if (!input.paymentReference?.trim()) return err('VALIDATION_ERROR', 'Payment transaction reference is required');
+    if (!input.agreementCode?.trim()) return err('VALIDATION_ERROR', 'Agreement Code is required');
 
     // ── Load listing (outside tx — read only) ────────────────────────────────
     const listing = await prisma.listing.findUnique({
@@ -278,6 +293,16 @@ export async function closeListingDeal(input: {
         },
       });
 
+      // ── Agreement Code validation + consumption (§9, Phase 2) ────────────────
+      // Must happen inside this transaction: the code lookup, consumption, and
+      // this ListingTransaction's existence must commit or roll back together.
+      const codeResult = await validateAndConsumeAgreementCode(tx, actor.id, input.listingId, input.agreementCode);
+      if (!codeResult.ok) throw new AgreementCodeRejectedError(codeResult.reason);
+      await tx.agreement.update({
+        where: { id: codeResult.agreementId },
+        data: { transaction_id: transaction.id },
+      });
+
       // Stage 8 negotiation was manual/off-platform — closing the deal is the
       // moment the lead is actually won.
       if (input.leadId) {
@@ -403,6 +428,9 @@ export async function closeListingDeal(input: {
     }
     return ok({ transactionId: result.transactionId });
   } catch (e: any) {
+    if (e instanceof AgreementCodeRejectedError) {
+      return { data: null, error: appError('VALIDATION_ERROR', e.message) };
+    }
     console.error('[closeListingDeal]', e);
     return err('INTERNAL', 'An unexpected error occurred while closing the deal');
   }

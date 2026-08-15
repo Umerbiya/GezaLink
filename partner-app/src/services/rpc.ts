@@ -40,6 +40,13 @@ const MESSAGES: Record<string, string> = {
   invalid_amount: 'Enter a valid amount.',
   offer_too_low: 'That amount is too low for this listing.',
   counter_limit_reached: 'This negotiation has reached its counter-offer limit. Accept or decline to continue.',
+  // Agreement Code system (§9, Phase 2)
+  unknown_code: 'Agreement code not recognized.',
+  code_voided: 'This Agreement code has been voided.',
+  code_already_consumed: 'This Agreement code has already been used on another deal.',
+  wrong_owner: 'This Agreement code is not allocated to you.',
+  no_agreement_for_actor: 'No completed Agreement (signed + photographed) found for this listing under your account.',
+  invalid_state: 'This Agreement is not at the right stage for that action.',
 };
 
 const NETWORK_ERROR_MESSAGE = 'No internet connection. Check your network and try again.';

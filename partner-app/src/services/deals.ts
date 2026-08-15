@@ -39,6 +39,7 @@ export function closeDeal(leadId: string, values: DealClosureValues) {
       payment_reference: values.payment_reference.trim(),
       documents: values.documents,
       remarks: values.remarks.trim() || null,
+      agreement_code: values.agreement_code.trim().toUpperCase(),
     },
   });
 }

@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Banknote, Calculator, CreditCard, FileText, Info, MessageSquare, Users } from 'lucide-react-native';
+import { Banknote, Calculator, CreditCard, FileText, Info, KeyRound, MessageSquare, Users } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -51,6 +51,7 @@ const EMPTY: DealClosureValues = {
   payment_reference: '',
   documents: [],
   remarks: '',
+  agreement_code: '',
 };
 
 export default function CloseDeal() {
@@ -111,6 +112,7 @@ export default function CloseDeal() {
     form.seller_name.trim().length > 1 &&
     form.seller_phone.trim().length >= 9 &&
     form.payment_reference.trim().length > 0 &&
+    form.agreement_code.trim().length > 0 &&
     (!accountKind || availableAccounts.length === 0 || !!form.payment_account_id);
 
   const submit = async () => {
@@ -248,6 +250,22 @@ export default function CloseDeal() {
               </View>
             ) : null}
             <Input label="Payment Transaction Reference" required value={form.payment_reference} onChangeText={(v) => set({ payment_reference: v })} />
+          </Card>
+
+          <Card className="gap-4">
+            <SectionHeader
+              icon={<KeyRound size={18} color={colors.brand.primary} strokeWidth={2} />}
+              title="Agreement Code"
+              subtitle="The serial from the physical signed paper — must be allocated to you and back a completed, photographed Agreement for this listing."
+            />
+            <Input
+              label="Code Serial"
+              required
+              value={form.agreement_code}
+              onChangeText={(v) => set({ agreement_code: v.toUpperCase() })}
+              autoCapitalize="characters"
+              placeholder="e.g. GZ-2026-000123"
+            />
           </Card>
 
           <Card className="gap-3">

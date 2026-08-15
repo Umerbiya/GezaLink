@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   CalendarDays, AlertTriangle, User, Banknote, FileText,
-  Loader2, Paperclip, X, CreditCard, PieChart,
+  Loader2, Paperclip, X, CreditCard, PieChart, KeyRound,
 } from 'lucide-react';
 
 // Formats a decimal string as ETB with commas
@@ -133,6 +133,9 @@ export function DealClosedForm({
   const [paymentAccountId, setPaymentAccountId] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
   const [remarks, setRemarks] = useState('');
+  // §9 (Phase 2) — the serial from the physical signed paper. Close is rejected
+  // without a valid, actor-allocated, unconsumed code backing a completed Agreement.
+  const [agreementCode, setAgreementCode] = useState('');
 
   // Bank Transfer → kind 'bank'; Wallet → kind 'wallet'; Cash needs no account.
   const accountKind = paymentChannel === 'bank_transfer' ? 'bank' : paymentChannel === 'wallet' ? 'wallet' : null;
@@ -161,6 +164,7 @@ export function DealClosedForm({
     sellerPhone.trim() &&
     paymentChannel &&
     paymentReference.trim() &&
+    agreementCode.trim() &&
     (!accountKind || availableAccounts.length === 0 || !!paymentAccountId) &&
     (!isRent || (leaseStart && leaseEnd));
   const canConfirm = confirmTitle.trim() === listing.title.trim();
@@ -209,6 +213,7 @@ export function DealClosedForm({
         remarks: remarks.trim() || undefined,
         documents: documents.length ? documents.map((d) => d.key) : undefined,
         leadId,
+        agreementCode: agreementCode.trim(),
       });
 
       if (res?.error) {
@@ -445,7 +450,31 @@ export function DealClosedForm({
         </CardContent>
       </Card>
 
-      {/* ── 4. Supporting documents ───────────────────────────────────────── */}
+      {/* ── 4. Agreement Code ─────────────────────────────────────────────── */}
+      <Card className="bg-card border-border shadow-none">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-indigo-400" /> Agreement Code
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">
+            The serial number from the physical signed paper. Must be allocated to you and
+            back a completed, photographed Agreement for this listing.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2">
+            <FieldLabel required>Code Serial</FieldLabel>
+            <Input
+              value={agreementCode}
+              onChange={(e) => setAgreementCode(e.target.value.toUpperCase())}
+              className="bg-background border-border text-foreground font-mono"
+              placeholder="e.g. GZ-2026-000123"
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ── 5. Supporting documents ───────────────────────────────────────── */}
       <Card className="bg-card border-border shadow-none">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
@@ -495,7 +524,7 @@ export function DealClosedForm({
         </CardContent>
       </Card>
 
-      {/* ── 5. Commission preview — read-only, computed by the system ─────── */}
+      {/* ── 6. Commission preview — read-only, computed by the system ─────── */}
       {preview ? (
         <Card className="bg-card border-border shadow-none">
           <CardHeader className="pb-3">

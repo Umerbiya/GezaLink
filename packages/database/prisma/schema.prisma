@@ -291,11 +291,66 @@ enum ContractType {
   @@schema("public")
 }
 
-// Deal-closure verification lifecycle (Stage 9–10).
+// Deal-closure verification lifecycle (Stage 9–10). Phase 2 (§9): reaching
+// `verified` now requires the linked Agreement to be at `photo_uploaded` first
+// — see Agreement/AgreementStatus below. verifyDeal flips both atomically; this
+// enum is NOT retired or replaced, its trigger condition is extended. Every
+// existing reader of this field (ledger.ts, reports.ts, dashboard.ts) keeps its
+// current meaning: `verified` still means "commission is real, invoice issued."
 enum DealVerificationStatus {
   pending_financial_verification
   verified
   rejected
+
+  @@schema("public")
+}
+
+// ============================================================================
+// AGREEMENT CODE SYSTEM (pr-new.md §9, Phase 2)
+//
+// Codes are pre-issued in serial-numbered batches (AgreementCodeBatch), then
+// allocated one-by-one to a named actor (a subcity_admin or premium
+// local_broker — never free text). A code is consumed exactly once, at the
+// close-flow moment the actor enters its serial and it is validated against
+// their own in-progress Agreement. `voided` is tracked distinctly from
+// `consumed_on_deal` so "issued 50, closed 31, X voided, Y unaccounted" is a
+// straight count query, not an inference.
+// ============================================================================
+
+enum AgreementCodeStatus {
+  issued // minted in a batch, not yet handed to anyone
+  allocated_to_actor // handed to a specific subcity_admin / premium broker
+  consumed_on_deal // entered + validated at close; linked to exactly one Agreement
+  voided // administratively killed — never consumable again
+
+  @@schema("public")
+}
+
+// The signed-paper lifecycle (§9). `verified` is the Phase-2 commission gate —
+// see the DealVerificationStatus comment above for how the two relate.
+enum AgreementStatus {
+  draft // rep has started but not yet captured both parties' details
+  filled // owner + tenant name/contact, agreed amount, terms captured
+  tenant_signed // captured at the showing
+  owner_signed // frequently trails the tenant by hours/days
+  photo_uploaded // photo of the fully-signed paper (showing the code) attached
+  verified // City Finance reviewed the evidence chain + payment details (verifyDeal)
+
+  @@schema("public")
+}
+
+// Append-only round in an Agreement's history (mirrors OfferEvent). `contact_exchanged`
+// is written at `filled` — the one discrete, timestamped record of the moment
+// anti-leakage protection correctly ends for this deal.
+enum AgreementEventType {
+  drafted
+  filled
+  contact_exchanged
+  tenant_signed
+  owner_signed
+  photo_uploaded
+  code_consumed
+  verified
 
   @@schema("public")
 }
@@ -340,6 +395,11 @@ enum LegalDocumentType {
   owner_authorization // owner authorises platform to act
   lease_agreement // signed rental contract
   title_deed
+  // Photo of the fully-signed paper Agreement (showing the Agreement Code),
+  // uploaded at Agreement.status → photo_uploaded (§9, Phase 2). The evidentiary
+  // artifact for disputes — distinct from the printable AgreementDocument.tsx
+  // legal-terms view, which is generated, not uploaded.
+  signed_agreement_photo
 
   @@schema("public")
 }
@@ -533,6 +593,14 @@ model Profile {
   blocked_calendar_slots CalendarSlot[]   @relation("SlotBlockedBy")
   invoices_issued        Invoice[]
 
+  // Agreement Code system (§9, Phase 2)
+  agreement_code_batches_issued AgreementCodeBatch[] @relation("AgreementCodeBatchIssuer")
+  agreement_codes_allocated     AgreementCode[]      @relation("AllocatedAgreementCodes")
+  agreement_codes_voided        AgreementCode[]      @relation("VoidedAgreementCodes")
+  agreements_filled             Agreement[]          @relation("FilledAgreements")
+  agreements_verified           Agreement[]          @relation("VerifiedAgreements")
+  agreement_events              AgreementEvent[]
+
   @@index([deleted_at])
   @@map("profiles")
   @@schema("public")
@@ -564,6 +632,7 @@ model City {
   commission_rules        CommissionRule[]
   call_center_assignments CallCenterAssignment[]
   payment_accounts        CompanyPaymentAccount[]
+  agreement_code_batches  AgreementCodeBatch[]
 
   @@map("cities")
   @@schema("public")
@@ -1027,6 +1096,7 @@ model Listing {
   recently_viewed     RecentlyViewed[]
   offers              Offer[]
   reports             ListingReport[]
+  agreements          Agreement[]
 
   // ==========================================================================
   // INDEXES
@@ -1246,6 +1316,7 @@ model Lead {
   showing_requests    ShowingRequest[]
   contact_attempts    ContactAttempt[]
   listing_transaction ListingTransaction[]
+  agreements          Agreement[]
 
   @@index([listing_id, created_at])
   @@index([assigned_subcity_admin_id])
@@ -1536,6 +1607,7 @@ model ShowingRequest {
   listing_transaction_id String?             @db.Uuid
   dispute                Dispute?
   calendar_slot          CalendarSlot?
+  agreements             Agreement[]
 
   // Denormalized geo (P0) — populated by a DB trigger from the listing's sub_city.
   city_id     String? @db.Uuid
@@ -1747,12 +1819,170 @@ model ListingTransaction {
   payout_requests   PayoutRequest[]
   invoice           Invoice?
   ledger_adjustments LedgerAdjustment[]
+  // The signed-paper Agreement this deal closed against (§9, Phase 2). Reverse
+  // of Agreement.transaction_id, set at code consumption (close time).
+  agreement         Agreement?
 
   @@index([verification_status])
   @@index([city_id])
   @@index([sub_city_id])
   @@index([lead_id])
   @@map("listing_transactions")
+  @@schema("public")
+}
+
+// ============================================================================
+// AGREEMENT CODE SYSTEM (pr-new.md §9, Phase 2) — see enum comments above for
+// the lifecycle rationale.
+// ============================================================================
+
+model AgreementCodeBatch {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  city_id      String   @db.Uuid
+  city         City     @relation(fields: [city_id], references: [id], onDelete: Restrict, map: "fk_agreement_code_batch_city")
+  prefix       String // e.g. "GZ" — combined with a sequence to form serial_number
+  quantity     Int
+  issued_by_id String   @db.Uuid
+  issued_by    Profile  @relation("AgreementCodeBatchIssuer", fields: [issued_by_id], references: [id], onDelete: Restrict, map: "fk_agreement_code_batch_issuer")
+  issued_at    DateTime @default(now()) @db.Timestamptz(6)
+  note         String?
+
+  codes AgreementCode[]
+
+  @@index([city_id])
+  @@map("agreement_code_batches")
+  @@schema("public")
+}
+
+model AgreementCode {
+  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batch_id      String              @db.Uuid
+  batch         AgreementCodeBatch  @relation(fields: [batch_id], references: [id], onDelete: Restrict, map: "fk_agreement_code_batch")
+  serial_number String              @unique // e.g. "GZ-2026-000123" — human-typeable
+  status        AgreementCodeStatus @default(issued)
+
+  // Handed to exactly one named actor (subcity_admin or premium local_broker —
+  // enforced at the allocateCode action layer, not a DB constraint, matching
+  // how role checks elsewhere in this schema are application-enforced).
+  allocated_to_id String?  @db.Uuid
+  allocated_to    Profile? @relation("AllocatedAgreementCodes", fields: [allocated_to_id], references: [id], onDelete: SetNull, map: "fk_agreement_code_allocatee")
+  allocated_at    DateTime? @db.Timestamptz(6)
+
+  // Set together with status → consumed_on_deal. Restrict: a consumed code's
+  // Agreement must not disappear out from under the inventory record.
+  agreement_id String?    @unique @db.Uuid
+  agreement    Agreement? @relation(fields: [agreement_id], references: [id], onDelete: Restrict, map: "fk_agreement_code_agreement")
+  consumed_at  DateTime?  @db.Timestamptz(6)
+
+  voided_at    DateTime? @db.Timestamptz(6)
+  voided_by_id String?   @db.Uuid
+  voided_by    Profile?  @relation("VoidedAgreementCodes", fields: [voided_by_id], references: [id], onDelete: SetNull, map: "fk_agreement_code_voider")
+  void_reason  String?
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([batch_id])
+  @@index([status])
+  @@index([allocated_to_id, status])
+  @@map("agreement_codes")
+  @@schema("public")
+}
+
+// The signed-paper record (§9, Phase 2). Anchored to the listing (always
+// known) plus optional showing/lead context — the rep is physically at the
+// showing when filling this, so ShowingRequest is the natural fill-time
+// anchor, but not every close path has one (mirrors Phase 1's optional
+// Lead/Offer treatment).
+model Agreement {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_agreement_listing")
+
+  showing_request_id String?         @db.Uuid
+  showing_request     ShowingRequest? @relation(fields: [showing_request_id], references: [id], onDelete: SetNull, map: "fk_agreement_showing")
+
+  lead_id String? @db.Uuid
+  lead    Lead?   @relation(fields: [lead_id], references: [id], onDelete: SetNull, map: "fk_agreement_lead")
+
+  status AgreementStatus @default(draft)
+
+  filled_by_id String?  @db.Uuid
+  filled_by    Profile? @relation("FilledAgreements", fields: [filled_by_id], references: [id], onDelete: SetNull, map: "fk_agreement_filled_by")
+
+  owner_name  String?
+  owner_phone String?
+  tenant_name String?
+  tenant_phone String?
+  // The paper-agreed figure. Distinct from Offer.current_amount and
+  // ListingTransaction.closing_price — no reconciliation between the three in
+  // this phase.
+  agreed_amount       Decimal? @db.Decimal(15, 2)
+  lease_period_months Int?
+  // Anti-leakage no longer applies past `filled` (Objective 3) — bounded free
+  // text is safe here.
+  other_terms String? @db.Text
+
+  tenant_signed_at DateTime? @db.Timestamptz(6)
+  owner_signed_at  DateTime? @db.Timestamptz(6)
+
+  photo_document_id String?        @unique @db.Uuid
+  photo_document     LegalDocument? @relation(fields: [photo_document_id], references: [id], onDelete: SetNull, map: "fk_agreement_photo_document")
+
+  // ── Offline capture (Objective 3) — device-reported, distinct from the
+  // server's created_at/updated_at (which reflect sync time, not fill time). ──
+  device_filled_at DateTime? @db.Timestamptz(6)
+  fill_lat         Decimal?  @db.Decimal(10, 7)
+  fill_lng         Decimal?  @db.Decimal(10, 7)
+
+  // Client-generated idempotency key for offline draft sync — a retry of the
+  // same local draft upserts instead of duplicating.
+  client_draft_id String? @unique
+
+  // Reverse of AgreementCode.agreement_id — the single FK lives on AgreementCode
+  // (set at consumption, partner-app / portal close flow).
+  code AgreementCode?
+
+  transaction_id String?             @unique @db.Uuid
+  transaction    ListingTransaction? @relation(fields: [transaction_id], references: [id], onDelete: SetNull, map: "fk_agreement_transaction")
+
+  // Set by the retargeted verifyDeal (finance.ts) — the Phase-2 commission gate.
+  verified_at    DateTime? @db.Timestamptz(6)
+  verified_by_id String?   @db.Uuid
+  verified_by    Profile?  @relation("VerifiedAgreements", fields: [verified_by_id], references: [id], onDelete: SetNull, map: "fk_agreement_verified_by")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  events AgreementEvent[]
+
+  @@index([listing_id, status])
+  @@index([showing_request_id])
+  @@index([status])
+  @@map("agreements")
+  @@schema("public")
+}
+
+// Append-only round in an Agreement's history (mirrors OfferEvent).
+model AgreementEvent {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  agreement_id String    @db.Uuid
+  agreement    Agreement @relation(fields: [agreement_id], references: [id], onDelete: Cascade, map: "fk_agreement_event_agreement")
+
+  actor_id   String             @db.Uuid
+  actor      Profile            @relation(fields: [actor_id], references: [id], onDelete: Restrict, map: "fk_agreement_event_actor")
+  // The field actor's role at the time (subcity_admin or local_broker) — not
+  // tenant/owner, who never authenticate to write Agreement events.
+  actor_role UserRole
+  type       AgreementEventType
+
+  // Device-reported time when synced offline (may predate created_at by hours
+  // or days); falls back to created_at when the event was written online.
+  occurred_at DateTime @db.Timestamptz(6)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([agreement_id])
+  @@map("agreement_events")
   @@schema("public")
 }
 
@@ -2108,6 +2338,10 @@ model LegalDocument {
   // FK to profiles.id — enforced via SQL
   uploaded_by_id String   @db.Uuid
   created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  // Reverse of Agreement.photo_document_id — set when this row is the
+  // evidentiary signed_agreement_photo for an Agreement (§9, Phase 2).
+  agreement Agreement?
 
   @@index([listing_id])
   @@index([lease_contract_id])

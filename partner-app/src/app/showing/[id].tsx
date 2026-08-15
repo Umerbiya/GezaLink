@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { CheckCircle2, Ghost, Handshake, HelpCircle, MapPin, PlayCircle, RotateCcw, XCircle } from 'lucide-react-native';
+import { CheckCircle2, FileSignature, Ghost, Handshake, HelpCircle, MapPin, PlayCircle, RotateCcw, XCircle } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { Alert, TextInput, View } from 'react-native';
 
@@ -130,6 +130,21 @@ export default function ShowingExecution() {
             <CheckCircle2 size={40} color={colors.slot.done} strokeWidth={2} />
             <Heading level="h3">Showing {showing.status === 'cancelled' ? 'Cancelled' : 'Completed'}</Heading>
             {showing.outcome ? <Caption>Outcome: {OUTCOME_LABEL[showing.outcome]}</Caption> : null}
+            {showing.outcome === 'interested' && showing.listing_id ? (
+              <Button
+                label="Fill Agreement"
+                variant="secondary"
+                size="lg"
+                className="mt-3 w-full"
+                leftIcon={<FileSignature size={18} color={colors.brand.primary} strokeWidth={2} />}
+                onPress={() =>
+                  router.push({
+                    pathname: '/agreement/[listingId]',
+                    params: { listingId: showing.listing_id!, showingRequestId: showing.id, leadId: showing.lead_id ?? '' },
+                  })
+                }
+              />
+            ) : null}
             {showing.outcome === 'interested' && showing.lead_id ? (
               <Button
                 label="Close Deal"
