@@ -236,6 +236,10 @@ enum AuditAction {
   // needs manual offer backfill/review (never fabricated). Emitted per legacy
   // row by migration 20260815120000_txn_offer_link.
   deal_offer_backfill_required
+  // Phase 3, Objective 0 — the narrow super_admin escape hatch
+  // (verifyDealManualOverride), distinct from the normal `deal_verified`
+  // Agreement-gated path. Never conflate the two in any report/metric.
+  deal_verified_manual_override
   invoice_generated
   commission_payment_submitted
   commission_paid
@@ -301,6 +305,21 @@ enum DealVerificationStatus {
   pending_financial_verification
   verified
   rejected
+
+  @@schema("public")
+}
+
+// Phase 3, Objective 0 — which path produced a `verified` transaction. Every
+// verified deal must be traceable back to whichever path materialized its
+// commission: the normal Agreement-evidence gate, or the narrow, audited
+// super_admin escape hatch (verifyDealManualOverride) for transactions where
+// an Agreement is null or otherwise legitimately unreachable (pre-Phase-2
+// legacy rows, disputed/lost paperwork). Null until verified. Phase 5's
+// premium-integrity/variance tracking must read this and never count a
+// manual override the same as an agreement-verified close.
+enum VerifiedVia {
+  agreement
+  manual_override
 
   @@schema("public")
 }
@@ -1805,9 +1824,14 @@ model ListingTransaction {
   // FINANCIAL VERIFICATION (Stage 10) — City Finance reviews & verifies.
   // ==========================================================================
   verification_status DealVerificationStatus @default(pending_financial_verification)
-  // FK to profiles.id (City Finance user) — enforced via SQL.
+  // FK to profiles.id (City Finance user, OR the super_admin who used the
+  // manual override — see verified_via). Enforced via SQL.
   verified_by_id      String?                @db.Uuid
   verified_at         DateTime?              @db.Timestamptz(6)
+  // Which path produced `verified` (Phase 3, Objective 0). Null until verified.
+  verified_via        VerifiedVia?
+  // Mandatory justification when verified_via = manual_override; null otherwise.
+  manual_override_reason String? @db.Text
 
   // Denormalized geo (P0) — populated by a DB trigger from the listing's sub_city.
   city_id     String? @db.Uuid

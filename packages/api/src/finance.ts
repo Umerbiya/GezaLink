@@ -169,6 +169,11 @@ export interface VerificationDetail extends VerificationRow {
   distribution: { recipient: string; type: string; amount: string }[];
   documents: { id: string; doc_type: string; storage_url: string; created_at: Date }[];
   invoice_number: string | null;
+  // Phase 3, Objective 0 — which path produced `verified`, and why (manual
+  // override only). Null until verified. Surfaced here so a manual override is
+  // never invisible in the deal's own detail view, not just in audit_logs.
+  verified_via: string | null;
+  manual_override_reason: string | null;
 }
 
 export async function getVerificationDetail(transactionId: string): Promise<ServerActionResult<VerificationDetail>> {
@@ -181,6 +186,7 @@ export async function getVerificationDetail(transactionId: string): Promise<Serv
       id: true, closing_price: true, contract_type: true, payment_channel: true, payment_reference: true, closed_at: true,
       buyer_name: true, buyer_phone: true, seller_name: true, seller_phone: true,
       remarks: true, verification_status: true, total_commission: true, listing_id: true,
+      verified_via: true, manual_override_reason: true,
       listing: { select: { title: true } },
       executed_by: { select: { full_name: true } },
       payout_requests: { select: { amount: true, payout_type: true, payee: { select: { full_name: true } } } },
@@ -215,6 +221,8 @@ export async function getVerificationDetail(transactionId: string): Promise<Serv
     distribution: t.payout_requests.map((p) => ({ recipient: p.payee.full_name, type: p.payout_type, amount: p.amount.toString() })),
     documents,
     invoice_number: t.invoice?.invoice_number ?? null,
+    verified_via: t.verified_via,
+    manual_override_reason: t.manual_override_reason,
   });
 }
 
@@ -247,10 +255,7 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
   const t = await prisma.listingTransaction.findFirst({
     where: { id: transactionId, ...cityWhere(scope.cityId) },
     select: {
-      id: true, verification_status: true, executed_by_id: true,
-      closing_price: true, listing_source: true, commission_rule_id: true,
-      city_id: true, sub_city_id: true,
-      listing: { select: { sub_city_id: true, local_broker_id: true } },
+      id: true, verification_status: true,
       agreement: { select: { id: true, status: true } },
     },
   });
@@ -266,19 +271,109 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
   // reviews both the paper and the payment details together — see the schema
   // comment on DealVerificationStatus for the full rationale. Every existing
   // reader of verification_status keeps its current meaning unchanged.
+  //
+  // A transaction with NO reachable Agreement (pre-Phase-2 legacy rows, or
+  // disputed/lost paperwork) is NOT unblockable here — that's what
+  // verifyDealManualOverride (Phase 3, Objective 0) exists for, as a separate,
+  // narrower, audited super_admin action. This function never bypasses the gate.
   if (!t.agreement) {
-    return { data: null, error: appError('CONFLICT', 'No Agreement is linked to this deal — cannot verify without the signed-paper evidence chain.') };
+    return { data: null, error: appError('CONFLICT', 'No Agreement is linked to this deal — cannot verify without the signed-paper evidence chain. A super_admin may use the manual override if the Agreement is legitimately unreachable.') };
   }
   if (t.agreement.status !== 'photo_uploaded') {
     return { data: null, error: appError('CONFLICT', `Agreement is '${t.agreement.status}', not yet 'photo_uploaded' — cannot verify.`) };
   }
 
-  // ── Recompute the commission split from the rule frozen at close ───────────
-  // Phase 1 (§9/§10): commission is materialized HERE, not at close. We recompute
-  // from the immutable inputs snapshotted on the transaction (closing_price +
-  // the frozen commission_rule_id), so verification — not the broker's close —
-  // is what actually creates the ledger entries and payout obligations. A deal
-  // that gets rejected instead never reaches this point, so no rows exist to void.
+  return materializeVerifiedTransaction({
+    transactionId,
+    actor,
+    cityIdForInvoice: scope.cityId,
+    verifiedVia: 'agreement',
+    agreementId: t.agreement.id,
+  });
+}
+
+/**
+ * The narrow, audited super_admin escape hatch (Phase 3, Objective 0). Fixes a
+ * gap Phase 2 introduced: a transaction whose Agreement is null — or otherwise
+ * legitimately unreachable through the standard flow (pre-Phase-2 legacy rows,
+ * disputed/lost paperwork) — could never reach `verified` under the normal
+ * gate, permanently stranding commission that's rightfully owed.
+ *
+ * This is NOT a general bypass button: it does not touch or relax the
+ * Agreement.photo_uploaded precondition on `verifyDeal` above, it is a
+ * separate action for the disjoint case where that path is structurally
+ * unreachable. Restricted to super_admin (the role `verifyDeal` locks OUT via
+ * `canVerify: false`), requires a mandatory reason, is logged under a
+ * DISTINCT AuditAction (`deal_verified_manual_override`, never `deal_verified`),
+ * and stamps `verified_via = 'manual_override'` on the transaction so no
+ * report/metric — especially Phase 5's premium-integrity/variance tracking —
+ * can mistake it for an agreement-verified close.
+ */
+export async function verifyDealManualOverride(transactionId: string, reason: string): Promise<ServerActionResult<{ invoiceNumber: string }>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
+  if (actor.role !== 'super_admin') {
+    return err('FORBIDDEN', 'Only Super Admin can use the manual verification override.');
+  }
+  if (!reason?.trim()) {
+    return err('VALIDATION_ERROR', 'A justification is required to manually verify a deal.');
+  }
+
+  const reauth = await requireRecentReauth();
+  if (reauth.error) return { data: null, error: reauth.error };
+
+  const t = await prisma.listingTransaction.findUnique({
+    where: { id: transactionId },
+    select: { id: true, verification_status: true, city_id: true },
+  });
+  if (!t) return err('NOT_FOUND', 'Deal not found.');
+  if (t.verification_status !== 'pending_financial_verification') {
+    return { data: null, error: appError('CONFLICT', 'This deal is not pending verification.') };
+  }
+
+  return materializeVerifiedTransaction({
+    transactionId,
+    actor,
+    // super_admin is city-unscoped; fall back to the transaction's own
+    // denormalized city for invoice-number prefixing (never GLOBAL when the
+    // deal's city is known).
+    cityIdForInvoice: t.city_id,
+    verifiedVia: 'manual_override',
+    manualOverrideReason: reason.trim(),
+  });
+}
+
+/**
+ * Shared materialization core for both verification paths (Phase 1 commission
+ * deferral + Phase 3 Objective 0). Recomputes the commission split from the
+ * rule frozen at close, resolves payees by the listing's geography, and
+ * atomically: flips verification_status → verified (+ verified_via), flips the
+ * linked Agreement → verified (agreement path only), generates the Invoice,
+ * creates ledger/payout rows, and writes ONE audit log row tagged with the
+ * correct action for the path taken. Callers have already done their own
+ * role/precondition checks — this never re-derives authorization.
+ */
+type FinanceActor = NonNullable<Awaited<ReturnType<typeof getMyProfile>>['data']>;
+
+async function materializeVerifiedTransaction(params: {
+  transactionId: string;
+  actor: FinanceActor;
+  cityIdForInvoice: string | null;
+  verifiedVia: 'agreement' | 'manual_override';
+  agreementId?: string;
+  manualOverrideReason?: string;
+}): Promise<ServerActionResult<{ invoiceNumber: string }>> {
+  const { transactionId, actor, cityIdForInvoice, verifiedVia, agreementId, manualOverrideReason } = params;
+
+  const t = await prisma.listingTransaction.findUniqueOrThrow({
+    where: { id: transactionId },
+    select: {
+      closing_price: true, listing_source: true, commission_rule_id: true,
+      city_id: true, sub_city_id: true,
+      listing: { select: { sub_city_id: true, local_broker_id: true } },
+    },
+  });
+
   if (!t.commission_rule_id) {
     return { data: null, error: appError('CONFLICT', 'Deal has no frozen commission rule; cannot verify.') };
   }
@@ -334,21 +429,31 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
 
       await tx.listingTransaction.update({
         where: { id: transactionId },
-        data: { verification_status: 'verified', verified_by_id: actor.id, verified_at: new Date() },
+        data: {
+          verification_status: 'verified',
+          verified_by_id: actor.id,
+          verified_at: now,
+          verified_via: verifiedVia,
+          ...(verifiedVia === 'manual_override' ? { manual_override_reason: manualOverrideReason } : {}),
+        },
       });
 
       // Merged gate (§9, Phase 2): the Agreement reaches its own terminal
       // `verified` state atomically with the transaction's — one action, two
-      // records flipped together, never independently reachable.
-      await tx.agreement.update({
-        where: { id: t.agreement!.id },
-        data: { status: 'verified', verified_at: now, verified_by_id: actor.id },
-      });
-      await tx.agreementEvent.create({
-        data: { agreement_id: t.agreement!.id, actor_id: actor.id, actor_role: actor.role, type: 'verified', occurred_at: now },
-      });
+      // records flipped together, never independently reachable. Skipped
+      // entirely for the manual-override path, whose whole reason for existing
+      // is that no usable Agreement exists.
+      if (verifiedVia === 'agreement' && agreementId) {
+        await tx.agreement.update({
+          where: { id: agreementId },
+          data: { status: 'verified', verified_at: now, verified_by_id: actor.id },
+        });
+        await tx.agreementEvent.create({
+          data: { agreement_id: agreementId, actor_id: actor.id, actor_role: actor.role, type: 'verified', occurred_at: now },
+        });
+      }
 
-      const number = await nextInvoiceNumber(tx, scope.cityId);
+      const number = await nextInvoiceNumber(tx, cityIdForInvoice);
       await tx.invoice.create({
         data: { invoice_number: number, transaction_id: transactionId, status: 'active', issued_by_id: actor.id },
       });
@@ -458,17 +563,25 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
         });
       }
 
+      // Distinct AuditAction per path (Phase 3, Objective 0) — a manual
+      // override must never look like a standard agreement-verified event in
+      // any audit-log query or report.
       await tx.auditLog.create({
         data: {
-          action: 'deal_verified', entity_type: 'listing_transaction', entity_id: transactionId, actor_id: actor.id,
+          action: verifiedVia === 'agreement' ? 'deal_verified' : 'deal_verified_manual_override',
+          entity_type: 'listing_transaction', entity_id: transactionId, actor_id: actor.id,
           new_value: {
             invoice_number: number,
             total_commission: split.total_commission.toFixed(2),
             commission_materialized_at_verification: true,
             has_broker: hasBroker,
             unpaid_payouts: notifyPayees.length,
+            verified_via: verifiedVia,
+            ...(verifiedVia === 'manual_override' ? { manual_override_reason: manualOverrideReason } : {}),
           },
-          note: 'Deal verified; invoice issued; commission materialized; City & Company shares received',
+          note: verifiedVia === 'agreement'
+            ? 'Deal verified; invoice issued; commission materialized; City & Company shares received'
+            : `Deal manually verified by super_admin override — Agreement unreachable through the standard flow. Reason: ${manualOverrideReason}`,
         },
       });
 
@@ -494,7 +607,7 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
     revalidatePath('/dashboard/finance/verifications');
     return ok({ invoiceNumber: invoiceNumber.number });
   } catch (e) {
-    console.error('[verifyDeal]', e);
+    console.error('[materializeVerifiedTransaction]', e);
     return err('INTERNAL', 'Failed to verify the deal.');
   }
 }

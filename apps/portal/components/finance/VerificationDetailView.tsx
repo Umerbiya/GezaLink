@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { verifyDeal, rejectDeal, type VerificationDetail } from '@Gezalink/api';
+import { verifyDeal, rejectDeal, verifyDealManualOverride, type VerificationDetail } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
-import { ArrowLeft, ChevronRight, ExternalLink, FileText, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ChevronRight, ExternalLink, FileText, Loader2 } from 'lucide-react';
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
 
@@ -21,11 +21,14 @@ function docUrl(storageKey: string) {
   return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${storageKey}`;
 }
 
-export function VerificationDetailView({ deal, canVerify }: { deal: VerificationDetail; canVerify: boolean }) {
+export function VerificationDetailView({ deal, canVerify, isSuperAdmin }: { deal: VerificationDetail; canVerify: boolean; isSuperAdmin: boolean }) {
   const router = useRouter();
   const [reauthOpen, setReauthOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [overrideOpen, setOverrideOpen] = useState(false);
+  const [overrideReauthOpen, setOverrideReauthOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const [overrideReason, setOverrideReason] = useState('');
   const [msg, setMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -63,7 +66,21 @@ export function VerificationDetailView({ deal, canVerify }: { deal: Verification
         <Badge variant="secondary" className={`ml-auto shrink-0 capitalize ${deal.verification_status === 'verified' ? 'text-emerald-500' : deal.verification_status === 'rejected' ? 'text-red-400' : 'text-amber-500'}`}>
           {humanize(deal.verification_status)}
         </Badge>
+        {deal.verified_via === 'manual_override' && (
+          <Badge variant="secondary" className="shrink-0 border-amber-500/40 text-amber-500">
+            <AlertTriangle className="h-3 w-3 mr-1" /> Manual override
+          </Badge>
+        )}
       </div>
+
+      {deal.verified_via === 'manual_override' && (
+        <Card className="border-amber-500/40 bg-amber-500/5">
+          <CardContent className="py-3 text-sm text-amber-500">
+            <span className="font-semibold">Manually verified by super_admin override</span> — no Agreement was used.
+            {deal.manual_override_reason ? <> Reason: {deal.manual_override_reason}</> : null}
+          </CardContent>
+        </Card>
+      )}
 
       {msg && <p className={`text-sm ${msg.type === 'success' ? 'text-emerald-500' : 'text-red-400'}`}>{msg.text}</p>}
 
@@ -135,6 +152,32 @@ export function VerificationDetailView({ deal, canVerify }: { deal: Verification
               </CardContent>
             </Card>
           )}
+
+          {isSuperAdmin && pendingReview && (
+            <Card className="border-amber-500/40 bg-amber-500/5 shadow-none">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium text-amber-500 flex items-center gap-1.5">
+                  <AlertTriangle className="h-4 w-4" /> Manual override
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <p className="text-xs text-amber-500/90">
+                  Only for deals whose Agreement is legitimately unreachable through the
+                  standard flow (legacy rows predating the Agreement Code system,
+                  disputed or lost paperwork) — this does NOT check the signed-paper
+                  evidence chain. Logged separately from a normal verification and
+                  flagged distinctly everywhere this deal appears.
+                </p>
+                <Button
+                  onClick={() => { setOverrideReason(''); setMsg(null); setOverrideOpen(true); }}
+                  variant="outline"
+                  className="w-full border-amber-500/40 text-amber-500 hover:bg-amber-500/10"
+                >
+                  Manually verify (override)
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 
@@ -168,6 +211,55 @@ export function VerificationDetailView({ deal, canVerify }: { deal: Verification
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={overrideOpen} onOpenChange={setOverrideOpen}>
+        <DialogContent className="bg-background border-border text-foreground">
+          <DialogHeader>
+            <DialogTitle className="text-amber-500">Manually verify (override)</DialogTitle>
+            <DialogDescription>
+              This bypasses the Agreement-evidence gate entirely for this one deal. A
+              justification is required and is permanently recorded on the transaction
+              and in the audit log under a distinct action — it is never mistaken for a
+              standard Agreement-verified close.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2 space-y-2">
+            <Textarea
+              value={overrideReason}
+              onChange={(e) => setOverrideReason(e.target.value)}
+              rows={3}
+              placeholder="Why is the Agreement unreachable? (legacy transaction, lost/disputed paperwork…)"
+              className="bg-card border-border"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setOverrideOpen(false)} className="text-muted-foreground">Cancel</Button>
+            <Button
+              onClick={() => {
+                if (!overrideReason.trim()) { setMsg({ text: 'A justification is required.', type: 'error' }); return; }
+                setOverrideOpen(false);
+                setOverrideReauthOpen(true);
+              }}
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              Continue
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <PasswordReentryDialog
+        open={overrideReauthOpen}
+        onOpenChange={setOverrideReauthOpen}
+        title="Confirm manual override"
+        description="Re-enter your password to manually verify this deal without the Agreement-evidence gate. This is irreversible and permanently logged."
+        confirmLabel="Manually verify"
+        onConfirmed={async () => {
+          const res = await verifyDealManualOverride(deal.id, overrideReason.trim());
+          if (res.error) throw new Error(res.error.message);
+          router.push('/admin/finance/verifications');
+        }}
+      />
     </div>
   );
 }
