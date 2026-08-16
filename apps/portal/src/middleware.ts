@@ -51,6 +51,7 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/admin/commission/proposals', allowed: ['super_admin', 'city_admin'] },
   { prefix: '/admin/commission',     allowed: ['super_admin'] },
   { prefix: '/admin/agreement-codes', allowed: ['super_admin', 'city_admin'] },
+  { prefix: '/admin/reservation-conflicts', allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin/system-config',  allowed: ['super_admin'] },
   { prefix: '/admin/users',          allowed: ['super_admin', 'city_admin'] },
   { prefix: '/admin/audit',          allowed: ['super_admin', 'city_admin'] },

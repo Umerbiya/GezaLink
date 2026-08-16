@@ -232,8 +232,12 @@ export async function closeListingDeal(input: {
     // a close with no unambiguous offer is still allowed but audit-flagged
     // `closed_without_offer` rather than silently dropped. We NEVER fabricate an
     // offer_id.
+    // Exclude backup-queued offers (§6 Phase 3): once a Tier-2 reserve is taken,
+    // rival offers are flagged backup_queued_at, so the winner is the single
+    // remaining non-backup accepted offer. Without this, Tier-1's multiple-accepted
+    // offers would read as ambiguous and drop the link (Phase 1 null-offer path).
     const acceptedOffers = await prisma.offer.findMany({
-      where: { listing_id: input.listingId, status: 'accepted' },
+      where: { listing_id: input.listingId, status: 'accepted', backup_queued_at: null },
       select: { id: true, current_amount: true },
     });
     const linkedOffer = acceptedOffers.length === 1 ? acceptedOffers[0] : null;

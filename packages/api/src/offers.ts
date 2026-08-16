@@ -248,6 +248,10 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
     const offers = await prisma.offer.findMany({
       where: {
         status: { in: ['awaiting_owner', 'awaiting_tenant'] },
+        // Backup-queued offers (§6 Phase 3) have their SLA suspended — a reserve
+        // won on another offer paused them, so keep them out of the advisor queue
+        // until the reserve breaks and they're revived.
+        backup_queued_at: null,
         // Agents see their own assignments; super_admin sees all assigned offers.
         ...(actor.role === 'super_admin'
           ? { assigned_advisor_id: { not: null } }

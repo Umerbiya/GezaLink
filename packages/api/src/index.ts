@@ -42,4 +42,5 @@ export * from './ratelimit';
 export * from './payments';
 export * from './agreement-codes';
 export * from './agreements';
+export * from './reservations';
 export * from './errors';

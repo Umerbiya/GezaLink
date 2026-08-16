@@ -51,9 +51,18 @@ enum ListingStatus {
   sold
   expired
   closed
-  // A single-unit listing with an accepted offer, locked from new offers pending
-  // lease. Set atomically by respond_offer's accept branch; the fall-through flow
-  // (P1) is the only path back to `active`. Excluded from search (active-only).
+  // ── Two-tier reserve (§6, Phase 3) ────────────────────────────────────────
+  // Tier 1 (soft): a single-unit listing with at least one accepted offer, but
+  // NO tenant has signed the paper agreement yet. Stays discoverable, keeps
+  // taking new offers, and rival offers negotiate in parallel — "Showings in
+  // progress". Set by respond_offer's accept branch (replaces the old
+  // straight-to-`reserved` behavior).
+  under_offer
+  // Tier 2 (hard): the first tenant has signed their Agreement (Agreement.status
+  // → tenant_signed). Locked from new offers, 72h TTL to `verified` with one
+  // call-center extension. Now triggered at tenant-signature, NOT at offer
+  // acceptance (the old, unreliable single-tier lock point §6 replaced). The
+  // fall-through flow and the reserve-expiry cron are the paths back to `active`.
   reserved
   // Set by the call center during availability verification (Stage 5, Scenario A).
   unavailable
@@ -374,6 +383,16 @@ enum AgreementEventType {
   @@schema("public")
 }
 
+// §6 tie-break (Phase 3) — a second same-day signature on an already-reserved
+// single-unit listing. `pending` until an admin resolves it.
+enum ReservationConflictStatus {
+  pending
+  resolved_first_wins // default stance upheld: the earlier signer keeps the reserve
+  resolved_overridden // admin transferred the reserve to the later signer
+
+  @@schema("public")
+}
+
 enum InvoiceStatus {
   active
   void
@@ -619,6 +638,7 @@ model Profile {
   agreements_filled             Agreement[]          @relation("FilledAgreements")
   agreements_verified           Agreement[]          @relation("VerifiedAgreements")
   agreement_events              AgreementEvent[]
+  resolved_reservation_conflicts ReservationConflict[] @relation("ResolvedReservationConflicts")
 
   @@index([deleted_at])
   @@map("profiles")
@@ -944,10 +964,24 @@ model Listing {
   // Whether the asking price is open to negotiation. Shown as a badge on the card.
   is_negotiable Boolean @default(false)
 
-  // When true (the default), the property is a single rentable/sellable unit, so
-  // accepting one tenant offer auto-declines every other pending offer on it.
-  // Set false for multi-unit buildings where several offers can coexist.
+  // When true (the default), the property is a single rentable/sellable unit.
+  // Two-tier reserve (§6, Phase 3): accepting an offer no longer auto-declines
+  // rivals — it flips the listing to `under_offer` (Tier 1, soft) and rivals keep
+  // negotiating in parallel. The hard `reserved` lock (Tier 2) is now triggered
+  // later, at the first tenant's paper-agreement signature. Multi-unit listings
+  // (false) never reserve.
   is_single_unit Boolean @default(true)
+
+  // ── Two-tier reserve state (§6, Phase 3) — only meaningful while status =
+  //    `reserved` (Tier 2). Stamped when a tenant signs their Agreement. ──
+  // When the hard lock was taken (first tenant_signed).
+  reserved_at DateTime? @db.Timestamptz(6)
+  // 72h TTL to `verified`. The reserve-expiry cron auto-reopens the listing to
+  // `active` if this passes with no ListingTransaction yet. Cleared on reopen/close.
+  reserved_deadline_at DateTime? @db.Timestamptz(6)
+  // One call-center extension is allowed per reservation; this guards against a
+  // second. Reset when the listing leaves `reserved`.
+  reservation_extension_used Boolean @default(false)
 
   // MAP LEAKAGE GUARD — when false (the default), the exact pin is never exposed
   // to the public/mobile clients; only a generalized area is shown. Flipping this
@@ -1116,6 +1150,7 @@ model Listing {
   offers              Offer[]
   reports             ListingReport[]
   agreements          Agreement[]
+  reservation_conflicts ReservationConflict[]
 
   // ==========================================================================
   // INDEXES
@@ -1439,6 +1474,15 @@ model Offer {
   // implicitly when reminder_sent_at < updated_at, i.e. after any fresh activity.
   // The cron writes it via raw SQL so it never bumps updated_at (the idle clock).
   reminder_sent_at DateTime? @db.Timestamptz(6)
+
+  // ── Backup-offer queue (§6, Phase 3) ──────────────────────────────────────
+  // Stamped when another offer on this single-unit listing won the Tier-2 hard
+  // reserve (a tenant signed first). A backup offer is NOT terminal — it is a
+  // live offer whose SLA is suspended: excluded from the offer-expiry cron, the
+  // advisor SLA queue, and the close-flow's accepted-offer resolution while set.
+  // Cleared (with one consolidated re-notification) if the reserve breaks and the
+  // listing reopens. Null = a normal, non-suspended offer.
+  backup_queued_at DateTime? @db.Timestamptz(6)
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)
@@ -1979,6 +2023,8 @@ model Agreement {
   updated_at DateTime @updatedAt @db.Timestamptz(6)
 
   events AgreementEvent[]
+  reservation_conflicts_won  ReservationConflict[] @relation("ReservationConflictWinner")
+  reservation_conflicts_lost ReservationConflict[] @relation("ReservationConflictLoser")
 
   @@index([listing_id, status])
   @@index([showing_request_id])
@@ -2007,6 +2053,42 @@ model AgreementEvent {
 
   @@index([agreement_id])
   @@map("agreement_events")
+  @@schema("public")
+}
+
+// ============================================================================
+// RESERVATION CONFLICT (§6 tie-break, Phase 3)
+//
+// Two tenants can sign their Agreements for the same single-unit listing before
+// the first hard-reserve is visible to the second (parallel Tier-1 showings).
+// The first signature takes the reserve; a second signature while already
+// `reserved` does NOT silently fail and does NOT override — it records a
+// conflict here for a subcity/city admin to resolve (first-wins is the default
+// stance; the loser is offered backup/alternatives). Mirrors the Dispute
+// pattern: a small admin queue, never auto-resolved.
+// ============================================================================
+model ReservationConflict {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_reservation_conflict_listing")
+
+  // The signature that HELD the reserve (first in) vs. the one that arrived after.
+  winning_agreement_id String    @db.Uuid
+  winning_agreement    Agreement @relation("ReservationConflictWinner", fields: [winning_agreement_id], references: [id], onDelete: Restrict, map: "fk_reservation_conflict_winner")
+  losing_agreement_id  String    @db.Uuid
+  losing_agreement     Agreement @relation("ReservationConflictLoser", fields: [losing_agreement_id], references: [id], onDelete: Restrict, map: "fk_reservation_conflict_loser")
+
+  status          ReservationConflictStatus @default(pending)
+  resolution_note String?                   @db.Text
+  resolved_by_id  String?                   @db.Uuid
+  resolved_by     Profile?                  @relation("ResolvedReservationConflicts", fields: [resolved_by_id], references: [id], onDelete: SetNull, map: "fk_reservation_conflict_resolver")
+  resolved_at     DateTime?                 @db.Timestamptz(6)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([listing_id])
+  @@index([status])
+  @@map("reservation_conflicts")
   @@schema("public")
 }
 

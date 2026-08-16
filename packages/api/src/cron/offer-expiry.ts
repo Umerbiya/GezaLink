@@ -65,6 +65,7 @@ export async function runOfferExpiryCron(): Promise<OfferExpiryResult> {
         FROM public.listings l
        WHERE l.id = o.listing_id
          AND o.status IN ('awaiting_owner', 'awaiting_tenant')
+         AND o.backup_queued_at IS NULL
          AND o.updated_at < ${expireCutoff}
       RETURNING o.id, o.status::text AS status, o.tenant_id, o.listing_id,
                 coalesce(l.local_broker_id, l.owner_id) AS responder_id
@@ -100,6 +101,7 @@ export async function runOfferExpiryCron(): Promise<OfferExpiryResult> {
         FROM public.listings l
        WHERE l.id = o.listing_id
          AND o.status IN ('awaiting_owner', 'awaiting_tenant')
+         AND o.backup_queued_at IS NULL
          AND o.updated_at < ${reminderCutoff}
          AND o.updated_at >= ${expireCutoff}
          AND (o.reminder_sent_at IS NULL OR o.reminder_sent_at < o.updated_at)

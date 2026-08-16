@@ -167,13 +167,114 @@ async function markSigned(
       await tx.agreementEvent.create({
         data: { agreement_id: agreementId, actor_id: gate.actor.id, actor_role: gate.actor.role, type: eventType, occurred_at: occurred },
       });
+
+      // §6 Tier 2 (Phase 3): the FIRST tenant signature on a single-unit listing
+      // takes the hard `reserved` lock — this is the trigger, replacing the old
+      // lock-at-acceptance. The signature is always recorded (above); the reserve
+      // logic runs inside the same transaction and serializes on the listing row.
+      if (which === 'tenant') {
+        await applyTierTwoReserveOnTenantSigned(tx, {
+          agreementId,
+          listingId: agreement.listing_id,
+          tenantPhone: agreement.tenant_phone,
+        }, occurred);
+      }
     });
     revalidatePath('/admin/agreement-codes');
+    revalidatePath('/admin/reservation-conflicts');
     return ok({ id: agreementId, status: nextStatus });
   } catch (e) {
     console.error('[markSigned]', e);
     return err('INTERNAL', 'Failed to record signature.');
   }
+}
+
+/**
+ * 72-hour Tier-2 reservation TTL (§6). File-local ('use server' files may only
+ * export async functions); the mobile RPC mirrors this literal.
+ */
+const RESERVE_TTL_MS = 72 * 60 * 60 * 1000;
+
+/**
+ * §6 Tier 2 hard-reserve trigger, shared by the portal signature action and
+ * (mirrored in SQL) the mobile mark_agreement_tenant_signed RPC. Runs inside the
+ * caller's transaction. Takes a FOR UPDATE lock on the listing row so two tenants
+ * signing near-simultaneously on the same single-unit listing serialize: the
+ * first wins the reserve; the second is recorded as a ReservationConflict for
+ * admin tie-break rather than silently overwriting the reserve. Not exported —
+ * called only from markSigned in this file.
+ */
+async function applyTierTwoReserveOnTenantSigned(
+  tx: Prisma.TransactionClient,
+  agreement: { agreementId: string; listingId: string; tenantPhone: string | null },
+  occurred: Date,
+): Promise<void> {
+  const locked = await tx.$queryRaw<{ id: string; is_single_unit: boolean; status: string }[]>(
+    Prisma.sql`SELECT id, is_single_unit, status FROM listings WHERE id = ${agreement.listingId}::uuid FOR UPDATE`,
+  );
+  const listing = locked[0];
+  // Multi-unit listings never reserve (several tenants can transact in parallel).
+  if (!listing || !listing.is_single_unit) return;
+
+  if (listing.status === 'reserved') {
+    // Tie-break: someone already holds the reserve. Find that holder (the earliest
+    // still-live signed Agreement on this listing other than this one) and record a
+    // conflict for an admin — never silently drop or override the first reserve.
+    const winner = await tx.agreement.findFirst({
+      where: {
+        listing_id: agreement.listingId,
+        id: { not: agreement.agreementId },
+        status: { in: ['tenant_signed', 'owner_signed', 'photo_uploaded', 'verified'] },
+      },
+      orderBy: { tenant_signed_at: 'asc' },
+      select: { id: true },
+    });
+    if (winner) {
+      await tx.reservationConflict.create({
+        data: {
+          listing_id: agreement.listingId,
+          winning_agreement_id: winner.id,
+          losing_agreement_id: agreement.agreementId,
+        },
+      });
+    }
+    return;
+  }
+
+  // First signer wins: take the hard reserve with a 72h TTL.
+  await tx.listing.update({
+    where: { id: agreement.listingId },
+    data: {
+      status: 'reserved',
+      reserved_at: occurred,
+      reserved_deadline_at: new Date(occurred.getTime() + RESERVE_TTL_MS),
+      reservation_extension_used: false,
+    },
+  });
+
+  // Suspend every OTHER live offer on the listing as a backup (SLA paused). Best-
+  // effort winner identification via the Agreement's captured tenant phone — the
+  // offer↔agreement link doesn't exist until close (Phase 8), so this is the only
+  // available signal. If the winner can't be matched, all live offers are flagged
+  // and the close flow simply resolves no linked offer (Phase 1's require-if-present
+  // path), which is non-breaking.
+  const winnerOffer = agreement.tenantPhone
+    ? await tx.offer.findFirst({
+        where: { listing_id: agreement.listingId, status: 'accepted', tenant: { phone_number: agreement.tenantPhone } },
+        orderBy: { updated_at: 'desc' },
+        select: { id: true },
+      })
+    : null;
+
+  await tx.offer.updateMany({
+    where: {
+      listing_id: agreement.listingId,
+      backup_queued_at: null,
+      status: { in: ['accepted', 'awaiting_owner', 'awaiting_tenant'] },
+      ...(winnerOffer ? { id: { not: winnerOffer.id } } : {}),
+    },
+    data: { backup_queued_at: occurred },
+  });
 }
 
 /** Captured at the showing. */
