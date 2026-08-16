@@ -17,13 +17,13 @@ import openNextWorker from './.open-next/worker.js';
 const CRON_ROUTES: Record<string, string[]> = {
   '*/5 * * * *': ['/api/cron/contact-attempt-expiry', '/api/cron/mirror-to-r2'],
   '*/15 * * * *': ['/api/cron/showing-reminder', '/api/cron/sla-breach', '/api/cron/notifications'],
-  '0 * * * *': ['/api/cron/boost-expiry'],
+  // Offer SLA ghost ladder (§4) runs hourly so 12h/48h/5d transitions fire promptly.
+  '0 * * * *': ['/api/cron/boost-expiry', '/api/cron/offer-expiry'],
   '15 * * * *': ['/api/cron/fomo-closeout'],
   '30 * * * *': ['/api/cron/notify-saved-searches'],
   '45 * * * *': ['/api/cron/reserve-expiry'],
   '0 2 * * *': ['/api/cron/listing-lifecycle'],
   '0 3 * * *': ['/api/cron/lease-renewal'],
-  '0 4 * * *': ['/api/cron/offer-expiry'],
   '0 5 * * *': ['/api/cron/media-reconcile'],
 };
 

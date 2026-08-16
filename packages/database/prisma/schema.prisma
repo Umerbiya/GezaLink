@@ -252,6 +252,12 @@ enum AuditAction {
   invoice_generated
   commission_payment_submitted
   commission_paid
+  // §4 ghost ladder (Phase 5)
+  offer_ghosted // SLA cron flipped an idle turn to `ghost`
+  offer_ghost_expired // terminal ghost exit (≥3 attempts / ≥5 days) → expired
+  offer_closed_off_platform_organic // ghost resolved: off-platform close, no on-platform match (no flag)
+  offer_closed_off_platform_matched // ghost resolved: off-platform close matched an on-platform offer/lead → leakage review
+  listing_flagged_reverification // listing flagged as stale-inventory after ghost exit
 
   @@schema("public")
 }
@@ -498,10 +504,18 @@ enum OfferStatus {
   // rejected. Reopens a `reserved` single-unit listing back to `active`. Set by
   // report_fall_through (marketplace-app/db/2026-08-08-offer-fall-through.sql).
   fell_through
+  // §4 ghost ladder (Phase 5). A non-terminal queue state: an `awaiting_*` offer
+  // whose turn has been idle ≥48h with no response. The waiting party sees a
+  // "we're following up" message (never "dead"); the call center works it from a
+  // ghost queue. Resolved by respondToOfferOnBehalf (§11), an off-platform close,
+  // or the terminal exit (≥3 call attempts or ≥5 days → `expired`). Set by the
+  // offer-SLA cron (packages/api/src/cron/offer-expiry.ts).
+  ghost
   // Terminal: an `awaiting_*` offer aged out with no response. Distinct from
   // `declined`/`withdrawn` — no terms were rejected, the TTL simply elapsed. Set
-  // by the offer-expiry cron (packages/api/src/cron/offer-expiry.ts). Expiring
-  // offers never reserved the listing, so nothing is reopened.
+  // by the offer-SLA cron (packages/api/src/cron/offer-expiry.ts) — either the old
+  // idle path or the terminal ghost exit. Expiring offers never reserved the
+  // listing, so nothing is reopened.
   expired
 
   @@schema("public")
@@ -566,6 +580,13 @@ enum CallCenterActionType {
   offer_decline
   offer_counter
   reservation_extend
+  // §4 ghost resolution (Phase 5): a call-center dial on a ghosted offer that did
+  // NOT itself drive the offer (no answer, left a message, advised the party to
+  // update the app, etc.). Logged as a CallCenterOnBehalfAction so the attempt
+  // count is COUNT-derived from one source of truth (no denormalized counter);
+  // `verbal_consent_note` holds the required attempt-disposition note and
+  // `call_outcome` the reached/unreachable result. 3 attempts → terminal exit.
+  ghost_call_attempt
 
   @@schema("public")
 }
@@ -1033,6 +1054,12 @@ model Listing {
   // One call-center extension is allowed per reservation; this guards against a
   // second. Reset when the listing leaves `reserved`.
   reservation_extension_used Boolean @default(false)
+
+  // §4 terminal ghost exit (Phase 5): stamped when every offer on this listing has
+  // ghosted out (unreachable lister after ≥3 call attempts / ≥5 days) — a
+  // stale-inventory signal worth catching regardless of how the listing eventually
+  // closes. Surfaced to admins for re-verification; does NOT change listing status.
+  reverification_flagged_at DateTime? @db.Timestamptz(6)
 
   // MAP LEAKAGE GUARD — when false (the default), the exact pin is never exposed
   // to the public/mobile clients; only a generalized area is shown. Flipping this
@@ -1535,6 +1562,13 @@ model Offer {
   // Cleared (with one consolidated re-notification) if the reserve breaks and the
   // listing reopens. Null = a normal, non-suspended offer.
   backup_queued_at DateTime? @db.Timestamptz(6)
+
+  // ── §4 ghost ladder (Phase 5) ─────────────────────────────────────────────
+  // Set when the SLA cron flips an idle `awaiting_*` turn to `ghost` (≥48h). The
+  // 5-day terminal-exit clock counts from here. Cleared implicitly by any status
+  // move off `ghost` (resolved on-behalf, off-platform close, or exit → expired).
+  // Ghost call-attempt COUNT lives on CallCenterOnBehalfAction, not here.
+  ghost_at DateTime? @db.Timestamptz(6)
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)

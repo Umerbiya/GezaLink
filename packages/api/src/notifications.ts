@@ -34,7 +34,8 @@ export type NotificationTemplate =
   | 'showing_rescheduled_rep'
   | 'showing_rescheduled_tenant'
   | 'showing_cancelled_rep'
-  | 'showing_cancelled_tenant';
+  | 'showing_cancelled_tenant'
+  | 'offer_sla_sms';
 
 type TemplateMeta = {
   title: string;
@@ -175,6 +176,13 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
     body: (v) =>
       `Gezalink Admin: Owner has requested a ${v.duration_days}-day boost for listing ` +
       `"${v.listing_title}". Please review and activate in the portal.`,
+  },
+  // §4 ladder — the 12h auto-SMS leg to the party whose turn it is.
+  offer_sla_sms: {
+    title: 'Offer awaiting your response',
+    body: (v) =>
+      `Gezalink: you have an offer awaiting your response on "${v.listing_title}". ` +
+      `Open the app to accept, decline, or counter before it lapses.`,
   },
 };
 

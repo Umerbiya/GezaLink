@@ -147,9 +147,12 @@ export async function getListingOffers(listingId: string, cursor?: string): Prom
 // response-rate / trust guarantee.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Hours an owner-turn offer may sit before it is overdue / breached. */
-const SLA_OVERDUE_HOURS = 8;
-const SLA_BREACHED_HOURS = 24;
+// Repointed to the §4 ladder thresholds (Phase 5): `overdue` at the 12h auto-SMS
+// mark, `breached` at the 48h ghost mark. An offer that crosses 48h is flipped to
+// `ghost` by the SLA cron and leaves this (awaiting-only) queue for the ghost
+// queue, so `breached` here only ever covers the gap before the next hourly sweep.
+const SLA_OVERDUE_HOURS = 12;
+const SLA_BREACHED_HOURS = 48;
 
 // This is a live work queue of high-value ACTIVE negotiations, not a historical
 // archive — it's naturally bounded, and it can't be keyset-paginated because the
