@@ -544,6 +544,55 @@ enum OfferActorRole {
   @@schema("public")
 }
 
+// Whether an offer_events row was written by the party themselves (self-serve
+// respond_offer) or by a call-center agent acting on that party's behalf
+// (§11 respond_offer_on_behalf). `self` is the default so every pre-Phase-4 and
+// self-serve row keeps its meaning; `call_center` rows always carry a non-null
+// on_behalf_agent_id + call_record_id, making the on-behalf action traceable to
+// the human who took it — never a silent write.
+enum OfferActorType {
+  self
+  call_center
+
+  @@schema("public")
+}
+
+// The audited call-center-on-behalf action taken during a call (§11). Offer
+// responses (accept/decline/counter) plus the §6 reservation-TTL extension all
+// flow through the single CallCenterOnBehalfAction record so there is one
+// on-behalf mechanism, not two.
+enum CallCenterActionType {
+  offer_accept
+  offer_decline
+  offer_counter
+  reservation_extend
+
+  @@schema("public")
+}
+
+// Structured outcome of the call the agent placed before acting on-behalf.
+// `unreachable_documented` covers the ghost outcome-2 case where the party can't
+// be reached but the decline is nonetheless recorded against documented evidence.
+enum CallCenterActionOutcome {
+  reached_declined
+  reached_continuing
+  reached_extension
+  unreachable_documented
+
+  @@schema("public")
+}
+
+// Which party the agent acted for. `reserving_tenant` is the §6 reservation
+// extension case (the tenant holding the hard reserve), distinct from the
+// offer-negotiation tenant/owner sides.
+enum CallCenterOnBehalfParty {
+  tenant
+  owner
+  reserving_tenant
+
+  @@schema("public")
+}
+
 // Structured occupancy classification captured on an offer — deliberately a
 // closed enum (no free-text) to keep the anti-leakage protocol intact.
 enum OccupantType {
@@ -625,6 +674,8 @@ model Profile {
   tenant_offers                 Offer[]                  @relation("TenantOffers")
   advised_offers                Offer[]                  @relation("AdvisorOffers")
   offer_advisor_actions         OfferAdvisorAction[]     @relation("AdvisorActions")
+  on_behalf_offer_events        OfferEvent[]             @relation("OnBehalfOfferEvents")
+  call_center_on_behalf_actions CallCenterOnBehalfAction[] @relation("CallCenterOnBehalfActions")
 
   contact_attempts       ContactAttempt[] @relation("ProspectContactAttempts")
   calendar_slots         CalendarSlot[]   @relation("SlotOwner")
@@ -1151,6 +1202,7 @@ model Listing {
   reports             ListingReport[]
   agreements          Agreement[]
   reservation_conflicts ReservationConflict[]
+  on_behalf_actions   CallCenterOnBehalfAction[] @relation("OnBehalfActions")
 
   // ==========================================================================
   // INDEXES
@@ -1489,6 +1541,8 @@ model Offer {
 
   events          OfferEvent[]
   advisor_actions OfferAdvisorAction[]
+  // Audited call-center-on-behalf actions taken on this offer (§11).
+  on_behalf_actions CallCenterOnBehalfAction[] @relation("OnBehalfActions")
   // The deal that closed against this offer, if any (one close per offer).
   transaction     ListingTransaction?
 
@@ -1506,16 +1560,77 @@ model OfferEvent {
   offer_id String @db.Uuid
   offer    Offer  @relation(fields: [offer_id], references: [id], onDelete: Cascade, map: "fk_offer_event_offer")
 
-  // FK to profiles.id (the actor) — enforced via SQL, not Prisma.
+  // FK to profiles.id (the actor) — enforced via SQL, not Prisma. For an
+  // on-behalf row this is still the *represented party* (the tenant/owner whose
+  // decision this is), so the negotiation thread reads naturally; the agent who
+  // actually keyed it is on_behalf_agent_id.
   actor_id   String         @db.Uuid
   actor_role OfferActorRole
   type       OfferEventType
   amount     Decimal?       @db.Decimal(15, 2)
 
+  // §11 on-behalf audit. `self` for every self-serve / pre-Phase-4 row (both
+  // fields below null). `call_center` rows carry the acting agent + the call
+  // record that captured the outcome and verbal consent — so no on-behalf write
+  // is ever silent or ambiguous by convention.
+  actor_type        OfferActorType @default(self)
+  on_behalf_agent_id String?       @db.Uuid
+  on_behalf_agent    Profile?      @relation("OnBehalfOfferEvents", fields: [on_behalf_agent_id], references: [id], onDelete: SetNull, map: "fk_offer_event_on_behalf_agent")
+  call_record_id    String?        @db.Uuid
+  call_record       CallCenterOnBehalfAction? @relation(fields: [call_record_id], references: [id], onDelete: SetNull, map: "fk_offer_event_call_record")
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([offer_id, created_at])
   @@map("offer_events")
+  @@schema("public")
+}
+
+// The audited "call record" behind every call-center-on-behalf action (§11).
+// One row per on-behalf write: an offer accept/decline/counter, or a §6
+// reservation-TTL extension. Captures WHO acted (agent_id), FOR WHOM
+// (on_behalf_of), WHAT (action_type / counter_amount), the CALL OUTCOME, and the
+// mandatory verbal-consent note — the four §11 audit fields plus the consent
+// capture. Referenced from OfferEvent.call_record_id (this row's id is the
+// spec's `call_outcome_id`). Written only by the SECURITY DEFINER RPC
+// (respond_offer_on_behalf) and the portal extendReservation action; RLS is on
+// with no policies (deny-all to mobile; the Prisma pooler / definer bypass is the
+// only write path), matching offer_advisor_actions.
+model CallCenterOnBehalfAction {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // The staff member who placed the call and acted. onDelete: SetNull so a
+  // departing agent never erases the audit trail (mirrors OfferAdvisorAction).
+  agent_id String?  @db.Uuid
+  agent    Profile? @relation("CallCenterOnBehalfActions", fields: [agent_id], references: [id], onDelete: SetNull, map: "fk_on_behalf_action_agent")
+
+  // Offer-response actions carry offer_id; the reservation-extension action
+  // carries listing_id instead. Exactly one is set for any given row.
+  offer_id String? @db.Uuid
+  offer    Offer?  @relation("OnBehalfActions", fields: [offer_id], references: [id], onDelete: Cascade, map: "fk_on_behalf_action_offer")
+  listing_id String?  @db.Uuid
+  listing    Listing? @relation("OnBehalfActions", fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_on_behalf_action_listing")
+
+  action_type CallCenterActionType
+  on_behalf_of CallCenterOnBehalfParty
+  counter_amount Decimal? @db.Decimal(15, 2)
+
+  call_outcome CallCenterActionOutcome
+  // Mandatory: the verbal consent the agent captured on the call. Enforced
+  // non-empty at the RPC/action layer (§11 "verbal-consent capture logged
+  // against the call record").
+  verbal_consent_note String @db.Text
+  // Optional external call-log/recording reference if the contact center has one.
+  call_reference String?
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  events OfferEvent[]
+
+  @@index([offer_id, created_at])
+  @@index([listing_id, created_at])
+  @@index([agent_id, created_at])
+  @@map("call_center_on_behalf_actions")
   @@schema("public")
 }
 

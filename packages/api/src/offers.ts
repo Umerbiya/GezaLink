@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma, Prisma } from '@Gezalink/database';
 import { appError, err } from './errors';
 import { getMyProfile } from './profile';
+import { createClient, getServerSession } from './auth';
 
 // Sentinel that matches no row, so an admin with no resolvable assignment sees
 // nothing rather than everything (same pattern as listing-reports.ts).
@@ -530,4 +531,86 @@ export async function recordAdvisorAction(
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §11 Call-center on-behalf offer response (Phase 4).
+//
+// STRUCTURALLY SEPARATE from the self-serve respond path: this action calls the
+// dedicated SECURITY DEFINER RPC `respond_offer_on_behalf` (never `respond_offer`)
+// through a SESSION-BOUND Supabase client, so `auth.uid()` inside the function is
+// the acting agent and the RPC's own role gate (`_require_call_center_agent`)
+// authorizes it — the audit trail is unambiguous by construction, not by an
+// actor-type flag. The RPC writes a `call_center_on_behalf_actions` "call record"
+// (agent, outcome, mandatory verbal consent) that the resulting `offer_events` row
+// references. This is Phase 5's ghost-resolution (§4 outcomes 2 & 3) entry point.
+//
+// Sibling to recordAdvisorAction above (the advisor nudges/logs; this is the one
+// place the agent actually drives the offer state on a party's behalf).
+// ─────────────────────────────────────────────────────────────────────────────
+
+// The RPC raises bare SQL codes; surface them as-is so the caller can branch, with
+// a readable fallback message. Kept minimal — the RPC is the source of truth.
+const ON_BEHALF_ERROR_MESSAGES: Record<string, string> = {
+  not_call_center: 'You are not permitted to act on a party’s behalf.',
+  not_your_offer: 'This offer is assigned to another advisor.',
+  offer_not_managed: 'This offer has no assigned advisor — the on-behalf path does not apply.',
+  offer_not_found: 'Offer not found.',
+  offer_closed: 'This offer is no longer open.',
+  not_your_turn: 'It is not this party’s turn to respond.',
+  consent_required: 'A verbal-consent note is required to act on a party’s behalf.',
+  invalid_call_outcome: 'Select a valid call outcome.',
+  invalid_party: 'Choose which party you are acting for.',
+  invalid_amount: 'Enter a valid counter amount.',
+  offer_too_low: 'That counter is below the minimum allowed.',
+  counter_limit_reached: 'This negotiation has reached its counter limit.',
+};
+
+const respondOnBehalfSchema = z.object({
+  offerId: z.string().uuid(),
+  onBehalfOf: z.enum(['tenant', 'owner']),
+  action: z.enum(['accept', 'decline', 'counter']),
+  callOutcome: z.enum(['reached_declined', 'reached_continuing', 'unreachable_documented']),
+  // §11 verbal-consent capture — mandatory, non-empty.
+  verbalConsent: z.string().trim().min(1).max(1000),
+  // ETB decimal string (no-float rule); required for 'counter'.
+  counterAmount: z.string().trim().optional(),
+  callReference: z.string().trim().max(200).optional(),
+});
+
+export type RespondOnBehalfInput = z.input<typeof respondOnBehalfSchema>;
+
+export async function respondToOfferOnBehalf(
+  input: RespondOnBehalfInput,
+): Promise<{ data: { status: string } | null; error: ReturnType<typeof appError> | null }> {
+  const parsed = respondOnBehalfSchema.safeParse(input);
+  if (!parsed.success) {
+    return { data: null, error: appError('VALIDATION_ERROR', 'Invalid on-behalf action.') };
+  }
+  const { offerId, onBehalfOf, action, callOutcome, verbalConsent, counterAmount, callReference } = parsed.data;
+  if (action === 'counter' && (!counterAmount || !/^\d+(\.\d{1,2})?$/.test(counterAmount))) {
+    return { data: null, error: appError('VALIDATION_ERROR', 'Enter a valid counter amount.') };
+  }
+
+  const { data: { user } } = await getServerSession();
+  if (!user) return { data: null, error: appError('UNAUTHORIZED', 'You are not signed in.') };
+
+  // Session-bound client → auth.uid() = the agent inside the RPC (the same pattern
+  // public respondToOffer uses to reach respond_offer as the acting party).
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('respond_offer_on_behalf', {
+    p_offer_id: offerId,
+    p_on_behalf_of: onBehalfOf,
+    p_action: action,
+    p_counter_amount: counterAmount ?? null,
+    p_call_outcome: callOutcome,
+    p_verbal_consent: verbalConsent,
+    p_call_reference: callReference || null,
+  });
+  if (error) {
+    const code = error.message ?? '';
+    return { data: null, error: appError('CONFLICT', ON_BEHALF_ERROR_MESSAGES[code] ?? 'Could not complete the on-behalf action.') };
+  }
+
+  return { data: { status: (data as { status: string }).status }, error: null };
 }

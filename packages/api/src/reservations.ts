@@ -23,12 +23,26 @@ const RESERVE_ADMIN_ROLES = ['call_center_agent', 'subcity_admin', 'city_admin',
  * One-time call-center extension of a Tier-2 reservation's 72h TTL (§6). Pushes
  * reserved_deadline_at out by another 72h and burns the one-shot flag so a second
  * extension is refused. Only valid while the listing is actually `reserved`.
+ *
+ * §11 retrofit (Phase 4): this is an on-behalf action for the reserving tenant,
+ * so it flows through the SAME audited call-record as offer on-behalf responses
+ * (`call_center_on_behalf_actions`) — not a bespoke audit_logs write. A verbal
+ * consent note is mandatory; the structured call record plus the generic
+ * audit_logs row (which references it) give both the on-behalf trail and the
+ * admin audit stream, one mechanism rather than two.
  */
-export async function extendReservation(listingId: string): Promise<ServerActionResult<{ reserved_deadline_at: Date }>> {
+export async function extendReservation(
+  listingId: string,
+  verbalConsent: string,
+  callReference?: string,
+): Promise<ServerActionResult<{ reserved_deadline_at: Date }>> {
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
   if (!RESERVE_ADMIN_ROLES.includes(actor.role)) {
     return err('FORBIDDEN', 'You are not permitted to extend reservations.');
+  }
+  if (!verbalConsent?.trim()) {
+    return err('VALIDATION_ERROR', 'A verbal-consent note is required to extend a reservation on the tenant’s behalf.');
   }
 
   try {
@@ -50,14 +64,30 @@ export async function extendReservation(listingId: string): Promise<ServerAction
         where: { id: listingId },
         data: { reserved_deadline_at: newDeadline, reservation_extension_used: true },
       });
+      // §11 audited call record — same shape as an offer on-behalf action.
+      const callRecord = await tx.callCenterOnBehalfAction.create({
+        data: {
+          agent_id: actor.id,
+          listing_id: listingId,
+          action_type: 'reservation_extend',
+          on_behalf_of: 'reserving_tenant',
+          call_outcome: 'reached_extension',
+          verbal_consent_note: verbalConsent.trim(),
+          call_reference: callReference?.trim() || null,
+        },
+      });
       await tx.auditLog.create({
         data: {
           action: 'admin_override',
           entity_type: 'listing',
           entity_id: listingId,
           actor_id: actor.id,
-          new_value: { reserved_deadline_at: newDeadline.toISOString(), reservation_extension_used: true },
-          note: 'Reservation TTL extended once (§6 call-center extension)',
+          new_value: {
+            reserved_deadline_at: newDeadline.toISOString(),
+            reservation_extension_used: true,
+            call_record_id: callRecord.id,
+          },
+          note: 'Reservation TTL extended once (§6/§11 call-center on-behalf extension)',
         },
       });
       return { ok: true as const, data: { reserved_deadline_at: newDeadline } };
