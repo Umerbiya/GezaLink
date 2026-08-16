@@ -17,6 +17,44 @@ import { computeCommissionFromRule } from './commission';
  */
 const NO_BROKER_SOURCES = new Set<string>(['owner_self_listed', 'subcity_admin_sourced']);
 
+// §10 variance band: closing must be at least this fraction of the accepted offer,
+// else it's ">~10% below" and routes to supervisor approval before commission.
+const VARIANCE_MIN_RATIO = 0.9;
+
+/**
+ * §10 commission-integrity hold (Phase 5). Returns a human reason if this deal
+ * must NOT materialize commission without a city-admin+ supervisor approval, or
+ * null if it's clear. Two triggers: (1) an unresolved tenant confirmation
+ * (`pending`/`mismatch` — only ever set for premium-broker closes; witnessed and
+ * non-broker closes are `not_required` and never hold here), and (2)
+ * closing_price more than ~10% below accepted_offer_amount. NULL accepted amount
+ * = no comparison basis (don't block), matching computeVariancePct.
+ * Manual-override verifications never reach here (that path is disjoint from
+ * verifyDeal).
+ */
+function integrityHoldReason(t: {
+  closing_price: Prisma.Decimal;
+  accepted_offer_amount: Prisma.Decimal | null;
+  tenant_confirmation_status: string;
+}): string | null {
+  if (t.tenant_confirmation_status === 'mismatch') {
+    return 'The tenant reported a mismatch on the confirmed closing amount';
+  }
+  if (t.tenant_confirmation_status === 'pending') {
+    return 'Awaiting the tenant’s confirmation of the closing amount';
+  }
+  if (t.accepted_offer_amount) {
+    const accepted = new Decimal(t.accepted_offer_amount.toString());
+    if (!accepted.isZero()) {
+      const closing = new Decimal(t.closing_price.toString());
+      if (closing.lessThan(accepted.times(VARIANCE_MIN_RATIO))) {
+        return 'Closing amount is more than 10% below the accepted offer';
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * City Finance — Pending Financial Verification + Verify/Reject (pr.web-portal
  * §5.1–5.2, Stages 10). Deal closure (Stage 9) already created the
@@ -256,6 +294,8 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
     where: { id: transactionId, ...cityWhere(scope.cityId) },
     select: {
       id: true, verification_status: true,
+      closing_price: true, accepted_offer_amount: true,
+      tenant_confirmation_status: true, variance_approved_at: true,
       agreement: { select: { id: true, status: true } },
     },
   });
@@ -283,6 +323,17 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
     return { data: null, error: appError('CONFLICT', `Agreement is '${t.agreement.status}', not yet 'photo_uploaded' — cannot verify.`) };
   }
 
+  // ── §10 commission-integrity gate (Phase 5) ─────────────────────────────────
+  // The single choke point: a premium-broker close with an unresolved tenant
+  // confirmation, or a >10%-below-accepted variance, cannot materialize commission
+  // until a city-admin+ supervisor clears it (approveVarianceException stamps
+  // variance_approved_at). This routes such deals to approval — it does not block
+  // them outright (legitimate post-showing reductions happen).
+  const hold = integrityHoldReason(t);
+  if (hold && !t.variance_approved_at) {
+    return { data: null, error: appError('CONFLICT', `${hold} — this deal needs a City Admin variance approval before commission can be verified.`) };
+  }
+
   return materializeVerifiedTransaction({
     transactionId,
     actor,
@@ -290,6 +341,67 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
     verifiedVia: 'agreement',
     agreementId: t.agreement.id,
   });
+}
+
+/**
+ * §10 supervisor approval that clears a commission-integrity hold (variance band
+ * or unresolved premium-broker tenant confirmation) so City Finance can then
+ * verify the deal. Restricted to city_admin / super_admin — deliberately a level
+ * ABOVE the sub-city admin, since premium-broker variance exceptions are exactly
+ * the deals with no witness and the approver should sit above the broker
+ * relationship. Records the decision on the transaction (like verified_via /
+ * manual override — never silent) with a mandatory reason. Does NOT itself
+ * materialize commission; City Finance re-runs verifyDeal afterward.
+ */
+export async function approveVarianceException(transactionId: string, reason: string): Promise<ServerActionResult<{ id: string }>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
+  if (!['city_admin', 'super_admin'].includes(actor.role)) {
+    return err('FORBIDDEN', 'Only a City Admin or Super Admin can approve a variance exception.');
+  }
+  if (!reason?.trim()) return err('VALIDATION_ERROR', 'A justification is required to approve a variance exception.');
+
+  const reauth = await requireRecentReauth();
+  if (reauth.error) return { data: null, error: reauth.error };
+
+  const t = await prisma.listingTransaction.findUnique({
+    where: { id: transactionId },
+    select: { id: true, verification_status: true, variance_approved_at: true },
+  });
+  if (!t) return err('NOT_FOUND', 'Deal not found.');
+  if (t.verification_status !== 'pending_financial_verification') {
+    return { data: null, error: appError('CONFLICT', 'This deal is not pending verification.') };
+  }
+  if (t.variance_approved_at) {
+    return { data: null, error: appError('CONFLICT', 'This deal already has a variance approval.') };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.listingTransaction.update({
+        where: { id: transactionId },
+        data: {
+          variance_approved_by_id: actor.id,
+          variance_approved_at: new Date(),
+          variance_approval_reason: reason.trim(),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'variance_exception_approved',
+          entity_type: 'listing_transaction',
+          entity_id: transactionId,
+          actor_id: actor.id,
+          note: `Variance / tenant-confirmation integrity hold cleared: ${reason.trim()}`,
+        },
+      });
+    });
+    revalidatePath('/admin/finance');
+    return ok({ id: transactionId });
+  } catch (e) {
+    console.error('[approveVarianceException]', e);
+    return err('INTERNAL', 'Failed to approve the variance exception.');
+  }
 }
 
 /**

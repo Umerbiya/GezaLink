@@ -16,7 +16,7 @@ import { revalidatePath } from 'next/cache';
 import { computeCommissionFromRule } from './commission';
 import { getEffectiveCommissionRule } from './commission-rules';
 import { resolveDealCloser } from './assignment';
-import { notifyInApp } from './notifications';
+import { notifyInApp, dispatchNotification } from './notifications';
 import { getCurrentSystemConfig } from './system-config-core';
 import { validateAndConsumeAgreementCode, AGREEMENT_CODE_REJECT_MESSAGES, type AgreementCodeRejectReason } from './agreements';
 import Decimal from 'decimal.js';
@@ -238,9 +238,17 @@ export async function closeListingDeal(input: {
     // offers would read as ambiguous and drop the link (Phase 1 null-offer path).
     const acceptedOffers = await prisma.offer.findMany({
       where: { listing_id: input.listingId, status: 'accepted', backup_queued_at: null },
-      select: { id: true, current_amount: true },
+      select: { id: true, current_amount: true, tenant: { select: { id: true, phone_number: true } } },
     });
     const linkedOffer = acceptedOffers.length === 1 ? acceptedOffers[0] : null;
+
+    // §10 tenant confirmation (Phase 5): mandatory only when a PREMIUM broker
+    // closes (unmonitored, self-reporting the amount). A sub-city-admin-attended
+    // close has a witness → not required. Non-broker / non-premium closes stay
+    // `not_required` (the schema default).
+    const isPremiumClose =
+      actor.role === 'local_broker' &&
+      (await prisma.localBrokerProfile.findUnique({ where: { id: actor.id }, select: { tier: true } }))?.tier === 'premium';
     const noOfferReason: string | null =
       acceptedOffers.length === 0 ? 'no_accepted_offer'
       : acceptedOffers.length > 1 ? 'ambiguous_accepted_offers'
@@ -294,6 +302,8 @@ export async function closeListingDeal(input: {
           ...(linkedOffer
             ? { offer_id: linkedOffer.id, accepted_offer_amount: linkedOffer.current_amount }
             : {}),
+          // §10 — premium-broker close routes through mandatory tenant confirmation.
+          ...(isPremiumClose ? { tenant_confirmation_status: 'pending' as const } : {}),
         },
       });
 
@@ -421,6 +431,36 @@ export async function closeListingDeal(input: {
 
       return { transactionId: transaction.id };
     });
+
+    // §10 — best-effort tenant-confirmation prompt for a premium-broker close
+    // (outside the close transaction: a provider hiccup must never roll back the
+    // close). Reaches the tenant by SMS (offer tenant's number, or the buyer phone
+    // captured on the form) and, when we know their profile, an in-app push. The
+    // tenant confirms/reports mismatch via confirm_closing_amount; verifyDeal holds
+    // commission until then.
+    if (isPremiumClose) {
+      const amount = closingPriceDec.toFixed(2);
+      const vars = { listing_title: listing.title, amount };
+      const phone = linkedOffer?.tenant.phone_number ?? input.buyerPhone ?? null;
+      const tenantId = linkedOffer?.tenant.id ?? null;
+      try {
+        if (phone) {
+          await dispatchNotification({
+            template: 'tenant_confirm_amount', channel: 'sms', recipient: phone, vars,
+            entity_type: 'listing_transaction', entity_id: result.transactionId,
+          });
+        }
+        if (tenantId) {
+          await dispatchNotification({
+            template: 'tenant_confirm_amount', channel: 'in_app', recipient: tenantId, recipient_id: tenantId,
+            vars, entity_type: 'listing_transaction', entity_id: result.transactionId,
+            deep_link: `/offers/${linkedOffer?.id ?? ''}`,
+          });
+        }
+      } catch (e) {
+        console.error('[closeListingDeal] tenant-confirmation notify failed:', e);
+      }
+    }
 
     revalidatePath('/dashboard/listings');
     revalidatePath(`/dashboard/listings/${input.listingId}`);

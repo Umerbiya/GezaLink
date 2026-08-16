@@ -35,7 +35,8 @@ export type NotificationTemplate =
   | 'showing_rescheduled_tenant'
   | 'showing_cancelled_rep'
   | 'showing_cancelled_tenant'
-  | 'offer_sla_sms';
+  | 'offer_sla_sms'
+  | 'tenant_confirm_amount';
 
 type TemplateMeta = {
   title: string;
@@ -183,6 +184,13 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
     body: (v) =>
       `Gezalink: you have an offer awaiting your response on "${v.listing_title}". ` +
       `Open the app to accept, decline, or counter before it lapses.`,
+  },
+  // §10 premium-broker close — the mandatory tenant confirmation of the amount.
+  tenant_confirm_amount: {
+    title: 'Confirm your agreed amount',
+    body: (v) =>
+      `Gezalink: please confirm the agreed monthly rent for "${v.listing_title}" is ${v.amount} ETB. ` +
+      `Open the app to confirm or report a mismatch.`,
   },
 };
 

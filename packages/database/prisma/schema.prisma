@@ -258,6 +258,9 @@ enum AuditAction {
   offer_closed_off_platform_organic // ghost resolved: off-platform close, no on-platform match (no flag)
   offer_closed_off_platform_matched // ghost resolved: off-platform close matched an on-platform offer/lead → leakage review
   listing_flagged_reverification // listing flagged as stale-inventory after ghost exit
+  // §10 premium-broker commission integrity (Phase 5)
+  tenant_confirmation_recorded // tenant answered the closing-amount confirmation (confirmed | mismatch)
+  variance_exception_approved // supervisor (city_admin+) cleared a variance / confirmation integrity hold
 
   @@schema("public")
 }
@@ -335,6 +338,20 @@ enum DealVerificationStatus {
 enum VerifiedVia {
   agreement
   manual_override
+
+  @@schema("public")
+}
+
+// §10 tenant confirmation of a premium broker's self-reported closing amount
+// (Phase 5). `not_required` when there's a witness (sub-city-admin close) or no
+// broker; `pending` after a premium-broker close until the tenant answers the
+// "Confirm the agreed monthly rent is X ETB" prompt; `confirmed` | `mismatch`
+// thereafter. Mismatch is the tracked premium-integrity signal.
+enum TenantConfirmationStatus {
+  not_required
+  pending
+  confirmed
+  mismatch
 
   @@schema("public")
 }
@@ -697,6 +714,7 @@ model Profile {
   offer_advisor_actions         OfferAdvisorAction[]     @relation("AdvisorActions")
   on_behalf_offer_events        OfferEvent[]             @relation("OnBehalfOfferEvents")
   call_center_on_behalf_actions CallCenterOnBehalfAction[] @relation("CallCenterOnBehalfActions")
+  variance_approvals            ListingTransaction[]     @relation("VarianceApprovals")
 
   contact_attempts       ContactAttempt[] @relation("ProspectContactAttempts")
   calendar_slots         CalendarSlot[]   @relation("SlotOwner")
@@ -2025,6 +2043,27 @@ model ListingTransaction {
   verified_via        VerifiedVia?
   // Mandatory justification when verified_via = manual_override; null otherwise.
   manual_override_reason String? @db.Text
+
+  // ==========================================================================
+  // §10 PREMIUM-BROKER COMMISSION INTEGRITY (Phase 5)
+  // ==========================================================================
+  // Tenant confirmation of the self-reported closing amount ("Confirm the agreed
+  // monthly rent is X ETB"). `not_required` for sub-city-admin-attended closes
+  // (there's already a witness) and non-broker closes; `pending` → `confirmed` |
+  // `mismatch` for premium-broker closes. A premium-broker deal cannot reach
+  // `verified` while this is `pending`/`mismatch` unless a supervisor clears the
+  // hold (variance_approved_at). Mismatch rate is tracked per broker.
+  tenant_confirmation_status TenantConfirmationStatus @default(not_required)
+  tenant_confirmed_at        DateTime?                @db.Timestamptz(6)
+
+  // §10 variance band: a supervisor (city_admin+) approval that clears the
+  // integrity hold when closing_price is >~10% below accepted_offer_amount, or a
+  // premium-broker tenant confirmation is unresolved. Records the decision the
+  // same way verified_via records the manual override — never silent.
+  variance_approved_by_id  String?   @db.Uuid
+  variance_approved_by     Profile?  @relation("VarianceApprovals", fields: [variance_approved_by_id], references: [id], onDelete: SetNull, map: "fk_listing_transaction_variance_approver")
+  variance_approved_at     DateTime? @db.Timestamptz(6)
+  variance_approval_reason String?   @db.Text
 
   // Denormalized geo (P0) — populated by a DB trigger from the listing's sub_city.
   city_id     String? @db.Uuid
