@@ -41,6 +41,9 @@ export interface ListingListItem {
   ownership_verification_status: string;
   // Anti-leakage: exposed so the admin table can reflect/toggle current state.
   show_map: boolean;
+  // §4 ghost ladder (Phase 5): set when an offer on this listing ghost-expired, so
+  // the admin table can flag it for re-verification. Null = not flagged.
+  reverification_flagged_at: Date | null;
 }
 
 
@@ -240,6 +243,7 @@ export async function listListings(filters?: {
           is_demoted: true,
           ownership_verification_status: true,
           show_map: true,
+          reverification_flagged_at: true,
           sub_city: { select: { name: true, city: { select: { name: true } } } },
           sourcing_admin: { select: { profile: { select: { full_name: true } } } },
           local_broker: { select: { profile: { select: { full_name: true } }, tier: true } },

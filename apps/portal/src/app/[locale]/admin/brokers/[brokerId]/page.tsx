@@ -1,4 +1,4 @@
-import { getBrokerDetail, getMyProfile } from '@Gezalink/api';
+import { getBrokerDetail, getBrokerIntegrityMetrics, getMyProfile } from '@Gezalink/api';
 import { BrokerDetail } from '@/components/brokers/BrokerDetail';
 import { redirect, notFound } from 'next/navigation';
 
@@ -26,9 +26,13 @@ export default async function BrokerDetailPage({ params }: PageProps) {
     return notFound();
   }
 
+  // §10 integrity metrics — read-only, oversight roles only. Returns null (FORBIDDEN)
+  // for subcity_admin; the panel is hidden in that case.
+  const { data: metrics } = await getBrokerIntegrityMetrics(brokerId);
+
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
-      <BrokerDetail broker={broker as any} actorRole={actor.role} />
+      <BrokerDetail broker={broker as any} actorRole={actor.role} metrics={metrics} />
     </div>
   );
 }

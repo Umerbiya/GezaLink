@@ -212,6 +212,16 @@ export interface VerificationDetail extends VerificationRow {
   // never invisible in the deal's own detail view, not just in audit_logs.
   verified_via: string | null;
   manual_override_reason: string | null;
+  // §10 commission-integrity (Phase 5). `integrity_hold` is the human reason this
+  // deal is blocked from verifying without a city-admin+ variance approval (null =
+  // clear). Surfaced so the held state is visible in the detail view, not just an
+  // opaque verify failure. The variance_* fields carry the clearance once granted.
+  accepted_offer_amount: string | null;
+  tenant_confirmation_status: string;
+  integrity_hold: string | null;
+  variance_approved_at: Date | null;
+  variance_approved_by: string | null;
+  variance_approval_reason: string | null;
 }
 
 export async function getVerificationDetail(transactionId: string): Promise<ServerActionResult<VerificationDetail>> {
@@ -225,8 +235,11 @@ export async function getVerificationDetail(transactionId: string): Promise<Serv
       buyer_name: true, buyer_phone: true, seller_name: true, seller_phone: true,
       remarks: true, verification_status: true, total_commission: true, listing_id: true,
       verified_via: true, manual_override_reason: true,
+      accepted_offer_amount: true, tenant_confirmation_status: true,
+      variance_approved_at: true, variance_approval_reason: true,
       listing: { select: { title: true } },
       executed_by: { select: { full_name: true } },
+      variance_approved_by: { select: { full_name: true } },
       payout_requests: { select: { amount: true, payout_type: true, payee: { select: { full_name: true } } } },
       invoice: { select: { invoice_number: true } },
     },
@@ -261,6 +274,16 @@ export async function getVerificationDetail(transactionId: string): Promise<Serv
     invoice_number: t.invoice?.invoice_number ?? null,
     verified_via: t.verified_via,
     manual_override_reason: t.manual_override_reason,
+    accepted_offer_amount: t.accepted_offer_amount?.toString() ?? null,
+    tenant_confirmation_status: t.tenant_confirmation_status,
+    integrity_hold: integrityHoldReason({
+      closing_price: t.closing_price,
+      accepted_offer_amount: t.accepted_offer_amount,
+      tenant_confirmation_status: t.tenant_confirmation_status,
+    }),
+    variance_approved_at: t.variance_approved_at,
+    variance_approved_by: t.variance_approved_by?.full_name ?? null,
+    variance_approval_reason: t.variance_approval_reason,
   });
 }
 

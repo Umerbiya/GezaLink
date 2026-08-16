@@ -28,7 +28,7 @@ import { ColumnDef } from '@tanstack/react-table';
 import {
   Plus, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal,
   CheckCircle, XCircle, RefreshCw, XOctagon, Eye, Pencil, Clock, Trash2,
-  Search, X, SearchX, Loader2,
+  Search, X, SearchX, Loader2, ShieldAlert,
 } from 'lucide-react';
 import { ListingTabs } from './ListingTabs';
 import { ListingStatusBadge, ListingTierBadge, SOURCE_LABELS } from './listing-meta';
@@ -213,6 +213,14 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
           return (
             <div className="flex items-center gap-1.5">
               <ListingStatusBadge status={effectiveStatus} />
+              {l.reverification_flagged_at && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400"
+                  title={`Flagged for re-verification after a ghosted offer expired on ${new Date(l.reverification_flagged_at).toLocaleDateString()}`}
+                >
+                  <ShieldAlert className="h-3 w-3" /> Re-verify
+                </span>
+              )}
               {l.status === 'active' && !pastDue && l.expires_at && (
                 <span
                   className="text-xs text-muted-foreground tabular-nums"

@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { updateBrokerTier, toggleBrokerStatus, toggleComplianceFlag, errorMessage } from '@Gezalink/api';
+import { updateBrokerTier, toggleBrokerStatus, toggleComplianceFlag, errorMessage, type BrokerIntegrityMetrics } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -37,6 +37,31 @@ const AUDIT_TONE: Record<string, string> = {
   broker_tier_changed: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400',
   admin_override: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
 };
+
+/** One integrity-metric row: percentage + supporting count, tinted by severity.
+ *  A zero denominator reads as "no data" rather than a misleading 0%. */
+function MetricRow({ label, hint, rate, den }: { label: string; hint: string; rate: number; den: number }) {
+  const noData = den === 0;
+  const pct = Math.round(rate * 100);
+  const tone = noData
+    ? 'text-muted-foreground'
+    : pct >= 30
+      ? 'text-red-600 dark:text-red-400'
+      : pct >= 10
+        ? 'text-amber-600 dark:text-amber-400'
+        : 'text-foreground';
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-sm text-foreground">{label}</p>
+        <p className="text-xs text-muted-foreground mt-0.5">{hint}</p>
+      </div>
+      <span className={`text-lg font-semibold tabular-nums shrink-0 ${tone}`}>
+        {noData ? '—' : `${pct}%`}
+      </span>
+    </div>
+  );
+}
 
 function CopyButton({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
@@ -83,13 +108,14 @@ interface BrokerDetailProps {
     auditLogs: Array<{ id: string; action: string; note: string | null; created_at: Date }>;
   };
   actorRole: string;
+  metrics: BrokerIntegrityMetrics | null;
 }
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
+export function BrokerDetail({ broker, actorRole, metrics }: BrokerDetailProps) {
   const [tierLoading, startTierTransition] = useTransition();
   const [statusLoading, startStatusTransition] = useTransition();
   const [complianceLoading, startComplianceTransition] = useTransition();
@@ -252,6 +278,40 @@ export function BrokerDetail({ broker, actorRole }: BrokerDetailProps) {
               </div>
             </CardContent>
           </Card>
+
+          {/* §10 integrity metrics — read-only oversight signal. Hidden for roles
+              without oversight access (metrics === null). */}
+          {metrics && (
+            <Card className="shadow-none">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                  Integrity Metrics
+                  <span className="text-xs text-muted-foreground font-normal">(read-only)</span>
+                </CardTitle>
+                <CardDescription>Signals only — no automatic action is taken on these.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <MetricRow
+                  label="Variance rate"
+                  hint={`${metrics.variance_flagged}/${metrics.variance_basis} verified deals >10% below the accepted offer`}
+                  rate={metrics.variance_rate}
+                  den={metrics.variance_basis}
+                />
+                <MetricRow
+                  label="Tenant-confirmation mismatch"
+                  hint={`${metrics.confirmation_mismatch}/${metrics.confirmation_answered} answered confirmations reported a mismatch`}
+                  rate={metrics.mismatch_rate}
+                  den={metrics.confirmation_answered}
+                />
+                <MetricRow
+                  label="Dispute rate"
+                  hint={`${metrics.disputes} disputes over ${metrics.total_deals} deals`}
+                  rate={metrics.dispute_rate}
+                  den={metrics.total_deals}
+                />
+              </CardContent>
+            </Card>
+          )}
 
           {/* Identity Verification Panel */}
           <Card className="shadow-none">

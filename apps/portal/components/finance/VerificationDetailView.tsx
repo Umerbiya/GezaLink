@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { verifyDeal, rejectDeal, verifyDealManualOverride, type VerificationDetail } from '@Gezalink/api';
+import { verifyDeal, rejectDeal, verifyDealManualOverride, approveVarianceException, type VerificationDetail } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
-import { AlertTriangle, ArrowLeft, ChevronRight, ExternalLink, FileText, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ChevronRight, ExternalLink, FileText, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
 
@@ -21,18 +21,26 @@ function docUrl(storageKey: string) {
   return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${storageKey}`;
 }
 
-export function VerificationDetailView({ deal, canVerify, isSuperAdmin }: { deal: VerificationDetail; canVerify: boolean; isSuperAdmin: boolean }) {
+export function VerificationDetailView({ deal, canVerify, isSuperAdmin, canApproveVariance }: { deal: VerificationDetail; canVerify: boolean; isSuperAdmin: boolean; canApproveVariance: boolean }) {
   const router = useRouter();
   const [reauthOpen, setReauthOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [overrideReauthOpen, setOverrideReauthOpen] = useState(false);
+  const [varianceOpen, setVarianceOpen] = useState(false);
+  const [varianceReauthOpen, setVarianceReauthOpen] = useState(false);
+  const [varianceReason, setVarianceReason] = useState('');
   const [reason, setReason] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
   const [msg, setMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [pending, startTransition] = useTransition();
 
   const pendingReview = deal.verification_status === 'pending_financial_verification';
+  // §10 commission-integrity hold: blocked from verifying until a city-admin+
+  // supervisor clears it. `held` = actively blocking; once cleared the deal keeps
+  // the approval note but is no longer held.
+  const held = pendingReview && !!deal.integrity_hold && !deal.variance_approved_at;
+  const varianceCleared = !!deal.variance_approved_at;
 
   const doReject = () => {
     if (!reason.trim()) { setMsg({ text: 'A reason is required.', type: 'error' }); return; }
@@ -78,6 +86,38 @@ export function VerificationDetailView({ deal, canVerify, isSuperAdmin }: { deal
           <CardContent className="py-3 text-sm text-amber-500">
             <span className="font-semibold">Manually verified by super_admin override</span> — no Agreement was used.
             {deal.manual_override_reason ? <> Reason: {deal.manual_override_reason}</> : null}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* §10 commission-integrity hold — surfaced prominently so a held deal is
+          never mistaken for an ordinary pending one. */}
+      {held && (
+        <Card className="border-red-500/40 bg-red-500/5">
+          <CardContent className="py-3.5 text-sm space-y-2">
+            <div className="flex items-center gap-2 font-semibold text-red-400">
+              <ShieldAlert className="h-4 w-4 shrink-0" /> Commission hold — variance approval required
+            </div>
+            <p className="text-red-400/90">{deal.integrity_hold}.</p>
+            <p className="text-muted-foreground">
+              Commission cannot be verified until a City Admin approves this exception.
+              {deal.accepted_offer_amount && (
+                <> Closing <span className="font-medium text-foreground">{formatETB(deal.closing_price)}</span> vs accepted offer <span className="font-medium text-foreground">{formatETB(deal.accepted_offer_amount)}</span>.</>
+              )}
+              {deal.tenant_confirmation_status === 'mismatch' && <> The tenant reported the confirmed amount does not match.</>}
+              {deal.tenant_confirmation_status === 'pending' && <> The tenant has not yet confirmed the closing amount.</>}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {varianceCleared && (
+        <Card className="border-emerald-500/40 bg-emerald-500/5">
+          <CardContent className="py-3 text-sm text-emerald-500">
+            <span className="font-semibold inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4" /> Variance exception approved</span>
+            {deal.variance_approved_by ? <> by {deal.variance_approved_by}</> : null}
+            {deal.variance_approved_at ? <> · {new Date(deal.variance_approved_at).toLocaleString()}</> : null}
+            {deal.variance_approval_reason ? <span className="text-emerald-500/80"> — {deal.variance_approval_reason}</span> : null}
           </CardContent>
         </Card>
       )}
@@ -178,6 +218,30 @@ export function VerificationDetailView({ deal, canVerify, isSuperAdmin }: { deal
               </CardContent>
             </Card>
           )}
+
+          {canApproveVariance && held && (
+            <Card className="border-red-500/40 bg-red-500/5 shadow-none">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium text-red-400 flex items-center gap-1.5">
+                  <ShieldAlert className="h-4 w-4" /> Variance approval
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <p className="text-xs text-red-400/90">
+                  These are the no-witness premium-broker closes. Approving clears the
+                  commission hold so City Finance can verify — it does not itself verify.
+                  A justification is required and permanently recorded on the deal.
+                </p>
+                <Button
+                  onClick={() => { setVarianceReason(''); setMsg(null); setVarianceOpen(true); }}
+                  variant="outline"
+                  className="w-full border-red-500/40 text-red-400 hover:bg-red-500/10"
+                >
+                  Approve variance exception
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 
@@ -258,6 +322,55 @@ export function VerificationDetailView({ deal, canVerify, isSuperAdmin }: { deal
           const res = await verifyDealManualOverride(deal.id, overrideReason.trim());
           if (res.error) throw new Error(res.error.message);
           router.push('/admin/finance/verifications');
+        }}
+      />
+
+      <Dialog open={varianceOpen} onOpenChange={setVarianceOpen}>
+        <DialogContent className="bg-background border-border text-foreground">
+          <DialogHeader>
+            <DialogTitle className="text-red-400">Approve variance exception</DialogTitle>
+            <DialogDescription>
+              {deal.integrity_hold ? `${deal.integrity_hold}. ` : ''}
+              Approving clears the commission hold so City Finance can verify this deal.
+              The justification is permanently recorded on the transaction and in the
+              audit log. This does not itself verify or pay commission.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2 space-y-2">
+            <Textarea
+              value={varianceReason}
+              onChange={(e) => setVarianceReason(e.target.value)}
+              rows={3}
+              placeholder="Why is this below-band / unconfirmed close legitimate? (post-showing price reduction, tenant reached and agreed verbally…)"
+              className="bg-card border-border"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setVarianceOpen(false)} className="text-muted-foreground">Cancel</Button>
+            <Button
+              onClick={() => {
+                if (!varianceReason.trim()) { setMsg({ text: 'A justification is required.', type: 'error' }); return; }
+                setVarianceOpen(false);
+                setVarianceReauthOpen(true);
+              }}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              Continue
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <PasswordReentryDialog
+        open={varianceReauthOpen}
+        onOpenChange={setVarianceReauthOpen}
+        title="Confirm variance approval"
+        description="Re-enter your password to approve this commission-integrity exception. The clearance is permanently recorded on the deal."
+        confirmLabel="Approve exception"
+        onConfirmed={async () => {
+          const res = await approveVarianceException(deal.id, varianceReason.trim());
+          if (res.error) throw new Error(res.error.message);
+          router.refresh();
         }}
       />
     </div>

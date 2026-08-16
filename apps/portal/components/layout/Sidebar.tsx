@@ -25,6 +25,7 @@ import {
   GitBranch,
   Flag,
   Tag,
+  Ghost,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -71,6 +72,8 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         // qualification (§4.3) and showing scheduling (§4.5).
         { name: 'Call Center', href: '/admin/call-center', icon: PhoneCall, allowedRoles: ['super_admin', 'call_center_agent'] },
         { name: 'Offer Queue', href: '/admin/call-center/offers', icon: Tag, allowedRoles: ['super_admin', 'call_center_agent'] },
+        // §4 ghost ladder (Phase 5): offers idle ≥48h routed here for call-center follow-up.
+        { name: 'Ghost Queue', href: '/admin/call-center/ghost', icon: Ghost, allowedRoles: ['super_admin', 'call_center_agent'] },
         { name: 'Brokers', href: '/admin/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Listings', href: '/admin/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Leads', href: '/admin/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'] },
