@@ -87,8 +87,6 @@ is cleared — see below.)
 - ⚠️ **Mobile `confirm_closing_amount` still has no marketplace-app screen**
   (Phase 5) — unchanged; unconfirmed premium close still safely holds → variance
   approval.
-- ⚠️ **Commission materialization still hangs off `verifyDeal`** (Phase 1/2 note)
-  — when Phase 2's real agreement-`verified` gate lands, move the block there.
 - ⚠️ **Legacy `offer_id = NULL` transactions** (Phase 1) — the
   `deal_offer_backfill_required` audit worklist is untouched; still needs manual
   backfill before `offer_id` can become `NOT NULL` / hard-required.
