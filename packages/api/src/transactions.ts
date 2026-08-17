@@ -224,22 +224,32 @@ export async function closeListingDeal(input: {
     }
 
     // ── Resolve the accepted Offer this deal closes (§1, §8) ─────────────────
-    // Phase 1: commission is deferred to verification, but the transaction must
-    // still snapshot which Offer it closed and that offer's agreed amount. We
-    // link only when exactly ONE accepted offer resolves for the listing — a
-    // multi-unit listing may hold several, which we cannot disambiguate here
-    // without the offer→lead bridge (Phase 8). Per the require-if-present rule,
-    // a close with no unambiguous offer is still allowed but audit-flagged
-    // `closed_without_offer` rather than silently dropped. We NEVER fabricate an
-    // offer_id.
-    // Exclude backup-queued offers (§6 Phase 3): once a Tier-2 reserve is taken,
-    // rival offers are flagged backup_queued_at, so the winner is the single
-    // remaining non-backup accepted offer. Without this, Tier-1's multiple-accepted
-    // offers would read as ambiguous and drop the link (Phase 1 null-offer path).
-    const acceptedOffers = await prisma.offer.findMany({
-      where: { listing_id: input.listingId, status: 'accepted', backup_queued_at: null },
-      select: { id: true, current_amount: true, tenant: { select: { id: true, phone_number: true } } },
-    });
+    // Commission is deferred to verification, but the transaction must still
+    // snapshot which Offer it closed and that offer's agreed amount.
+    // §3 (Phase 6): when the close carries a Lead, resolution is EXACT — the
+    // winning Offer is the accepted offer attached to that Lead (offers.lead_id,
+    // set at acceptance / Path-A offer creation). This replaces the ambiguous
+    // "exactly one accepted offer on the listing" heuristic, which a Tier-1
+    // multi-accept listing could defeat.
+    // Fallback (no leadId, or a lead that predates the bridge): the single
+    // remaining non-backup accepted offer for the listing. Backup-queued offers
+    // (§6 Phase 3) are excluded — a Tier-2 reserve suspends rivals, so the winner
+    // is the one non-backup accepted offer. Per require-if-present, a close with
+    // no unambiguous offer still succeeds but is audit-flagged
+    // `closed_without_offer` rather than silently dropped. We NEVER fabricate an id.
+    const leadLinkedOffer = input.leadId
+      ? await prisma.offer.findFirst({
+          where: { lead_id: input.leadId, status: 'accepted', backup_queued_at: null },
+          orderBy: { updated_at: 'desc' },
+          select: { id: true, current_amount: true, tenant: { select: { id: true, phone_number: true } } },
+        })
+      : null;
+    const acceptedOffers = leadLinkedOffer
+      ? [leadLinkedOffer]
+      : await prisma.offer.findMany({
+          where: { listing_id: input.listingId, status: 'accepted', backup_queued_at: null },
+          select: { id: true, current_amount: true, tenant: { select: { id: true, phone_number: true } } },
+        });
     const linkedOffer = acceptedOffers.length === 1 ? acceptedOffers[0] : null;
 
     // §10 tenant confirmation (Phase 5): mandatory only when a PREMIUM broker

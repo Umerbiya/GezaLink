@@ -177,6 +177,7 @@ async function markSigned(
           agreementId,
           listingId: agreement.listing_id,
           tenantPhone: agreement.tenant_phone,
+          leadId: agreement.lead_id,
         }, occurred);
       }
     });
@@ -206,7 +207,7 @@ const RESERVE_TTL_MS = 72 * 60 * 60 * 1000;
  */
 async function applyTierTwoReserveOnTenantSigned(
   tx: Prisma.TransactionClient,
-  agreement: { agreementId: string; listingId: string; tenantPhone: string | null },
+  agreement: { agreementId: string; listingId: string; tenantPhone: string | null; leadId: string | null },
   occurred: Date,
 ): Promise<void> {
   const locked = await tx.$queryRaw<{ id: string; is_single_unit: boolean; status: string }[]>(
@@ -252,19 +253,28 @@ async function applyTierTwoReserveOnTenantSigned(
     },
   });
 
-  // Suspend every OTHER live offer on the listing as a backup (SLA paused). Best-
-  // effort winner identification via the Agreement's captured tenant phone — the
-  // offer↔agreement link doesn't exist until close (Phase 8), so this is the only
-  // available signal. If the winner can't be matched, all live offers are flagged
-  // and the close flow simply resolves no linked offer (Phase 1's require-if-present
-  // path), which is non-breaking.
-  const winnerOffer = agreement.tenantPhone
-    ? await tx.offer.findFirst({
-        where: { listing_id: agreement.listingId, status: 'accepted', tenant: { phone_number: agreement.tenantPhone } },
-        orderBy: { updated_at: 'desc' },
-        select: { id: true },
-      })
-    : null;
+  // Suspend every OTHER live offer on the listing as a backup (SLA paused).
+  // §3 (Phase 6): winner identification is now EXACT — the Agreement carries the
+  // Lead, and the winning Offer is the accepted offer attached to that same Lead
+  // (offers.lead_id, set at acceptance). The Phase-3 tenant-phone match is kept
+  // only as a fallback for legacy agreements whose lead predates the bridge (no
+  // offer-linked lead). If neither resolves, all live offers are flagged backup
+  // and the close links no offer (Phase 1's require-if-present path) — non-breaking.
+  const winnerOffer =
+    (agreement.leadId
+      ? await tx.offer.findFirst({
+          where: { listing_id: agreement.listingId, status: 'accepted', lead_id: agreement.leadId },
+          orderBy: { updated_at: 'desc' },
+          select: { id: true },
+        })
+      : null) ??
+    (agreement.tenantPhone
+      ? await tx.offer.findFirst({
+          where: { listing_id: agreement.listingId, status: 'accepted', tenant: { phone_number: agreement.tenantPhone } },
+          orderBy: { updated_at: 'desc' },
+          select: { id: true },
+        })
+      : null);
 
   await tx.offer.updateMany({
     where: {

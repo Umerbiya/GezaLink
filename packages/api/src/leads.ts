@@ -124,8 +124,19 @@ export async function getLeads(filters?: { status?: string }) {
       orderBy: { created_at: 'desc' }
     });
 
+    // §3 lead priority (Phase 6). A Path-B (`offer`) lead is warm — a number is
+    // already agreed and both qualification + availability are implied by
+    // acceptance — so it must surface ahead of a cold Path-A (`contact`) lead in
+    // the scheduling queue. Mirrors the advisor-queue bucket-rank pattern
+    // (offers.ts): a source rank dominates, recency (the DB order) is the
+    // within-rank tiebreak. Not a parallel priority system — the same idea.
+    const SOURCE_RANK: Record<string, number> = { offer: 0, contact: 1 };
+    const ranked = [...leads].sort(
+      (a, b) => (SOURCE_RANK[a.source] ?? 1) - (SOURCE_RANK[b.source] ?? 1),
+    );
+
     // Serialize Decimal -> string to safely cross the server->client boundary
-    const serialized = leads.map((l) => ({
+    const serialized = ranked.map((l) => ({
       ...l,
       listing: {
         ...l.listing,

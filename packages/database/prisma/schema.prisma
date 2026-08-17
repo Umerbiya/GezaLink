@@ -213,6 +213,20 @@ enum LeadStatus {
   @@schema("public")
 }
 
+// §3 entry paths (Phase 6). How a Lead came to exist:
+//   • contact — Path A: a ContactAttempt the call center qualified (or a direct
+//     web/mobile lead submission). Starts cold, runs Stages 4–6.
+//   • offer  — Path B: auto-created when a high-value Offer is ACCEPTED. Warm — a
+//     number is already agreed — so it skips qualification + the availability check
+//     (both implied by acceptance) and outranks a cold `contact` lead in the
+//     showing-scheduling queue.
+enum LeadSource {
+  contact
+  offer
+
+  @@schema("public")
+}
+
 enum AuditAction {
   status_change
   payout_edit
@@ -1437,6 +1451,11 @@ model Lead {
   status      LeadStatus @default(new)
   unlocked_at DateTime?  @db.Timestamptz(6)
 
+  // §3 entry path (Phase 6). `contact` = Path A (default, covers every legacy
+  // lead); `offer` = Path B, auto-created on offer acceptance and attached to the
+  // winning Offer via Offer.lead_id.
+  source LeadSource @default(contact)
+
   // 2-Hour SLA Tracking
   sla_due_at   DateTime? @db.Timestamptz(6)
   sla_breached Boolean   @default(false)
@@ -1468,12 +1487,22 @@ model Lead {
   contact_attempts    ContactAttempt[]
   listing_transaction ListingTransaction[]
   agreements          Agreement[]
+  // §3 offer→lead bridge (Phase 6). Offers whose negotiation this lead owns —
+  // one for a Path-B lead (the winning offer), zero-or-more for a Path-A lead
+  // that later produced an offer. The FK lives on Offer.lead_id.
+  offers              Offer[]              @relation("LeadOffers")
 
   @@index([listing_id, created_at])
   @@index([assigned_subcity_admin_id])
   @@index([prospect_contact]) // Crucial for velocity filter (anti-spam)
   @@index([city_id])
   @@index([sub_city_id])
+  // §3 dedup (Phase 6): fast lookup of an existing active lead for a
+  // (listing, authenticated tenant) pair. Non-unique by design — dedup is
+  // merge/surface, enforced in the write paths, not a DB constraint (guests have
+  // a null prospect id, and "active" spans several statuses a filtered unique
+  // index can't cleanly express).
+  @@index([listing_id, authenticated_prospect_id])
   @@map("leads")
   @@schema("public")
 }
@@ -1588,6 +1617,19 @@ model Offer {
   // Ghost call-attempt COUNT lives on CallCenterOnBehalfAction, not here.
   ghost_at DateTime? @db.Timestamptz(6)
 
+  // ── §3 offer→lead bridge (Phase 6) ────────────────────────────────────────
+  // The Lead whose deal this offer belongs to. Populated:
+  //   • Path B — on acceptance, when the auto-created (or deduped existing) Lead
+  //     is attached (mobile respond_offer / respond_offer_on_behalf).
+  //   • Path A — when a post-showing offer is created on an existing lead
+  //     (in-app or agent on-behalf).
+  // Makes the Agreement→winner resolution EXACT (Agreement.lead_id → this offer),
+  // replacing the Phase-3 best-effort tenant-phone match. Null for a pre-bridge
+  // or still-unaccepted offer. onDelete: SetNull so removing a lead never erases
+  // the negotiation thread.
+  lead_id String? @db.Uuid
+  lead    Lead?   @relation("LeadOffers", fields: [lead_id], references: [id], onDelete: SetNull, map: "fk_offer_lead")
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)
 
@@ -1601,6 +1643,8 @@ model Offer {
   @@index([listing_id, status])
   @@index([tenant_id, status])
   @@index([assigned_advisor_id, status])
+  // §3 bridge (Phase 6): resolve a lead's offers (winner lookup at Tier-2 / close).
+  @@index([lead_id, status])
   @@map("offers")
   @@schema("public")
 }
