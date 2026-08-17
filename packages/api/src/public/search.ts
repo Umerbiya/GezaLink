@@ -49,11 +49,27 @@ export interface SearchListingResult {
   listing_tier: string;
   is_boosted: boolean;
   is_demoted: boolean;
+  // Owner-flagged "open to offers" (card "Open to offers" affordance / parity).
+  is_negotiable: boolean;
+  // Owner-set, time-limited price drop (G9). Decimal string / ISO; both null unless
+  // a deal is active. The card evaluates (deal_price, deal_expires_at) vs now at
+  // read time — no cron flips them — for the struck-price + countdown treatment.
+  deal_price: string | null;
+  deal_expires_at: string | null;
+  // Renewal clock — drives the card freshness label, never activation/creation age (G7).
+  last_renewed_at: string | null;
+  // Karta / ownership verification state — powers the card "Verified" badge (L1).
+  ownership_verification_status: string;
   sub_city: { id: string; name: string };
+  // City name for the "subcity, city" location line (L2); search only selects it here.
+  city_name: string;
   primary_image_url: string | null;
+  /** Up to 6 image keys (cover first) powering the card's swipeable carousel (L3). */
+  image_urls: string[];
   image_count: number;
   bedrooms: number;
   bathrooms: number;
+  kitchens: number | null;
   area_sqm: string | null;
   is_furnished: boolean;
   activated_at: string | null;
@@ -80,14 +96,19 @@ const SEARCH_SELECT = {
   listing_tier: true,
   is_boosted: true,
   is_demoted: true,
+  is_negotiable: true,
+  deal_price: true,
+  deal_expires_at: true,
+  last_renewed_at: true,
+  ownership_verification_status: true,
   activated_at: true,
   status: true,
-  sub_city: { select: { id: true, name: true } },
+  sub_city: { select: { id: true, name: true, city: { select: { name: true } } } },
   media: {
-    where: { media_type: 'image' as const }, // cover thumbnail — never a video row
+    where: { media_type: 'image' as const }, // images only — never a video row
     select: { watermarked_url: true },
     orderBy: { created_at: 'asc' as const },
-    take: 1,
+    take: 6, // cover + up to 5 more for the card carousel (L3)
   },
   _count: {
     select: { media: true },
@@ -96,6 +117,7 @@ const SEARCH_SELECT = {
     select: {
       bedrooms: true,
       bathrooms: true,
+      kitchens: true,
       area_sqm: true,
       is_furnished: true,
     },
@@ -114,11 +136,19 @@ function serialize(raw: RawSearchListing): SearchListingResult {
     listing_tier: raw.listing_tier,
     is_boosted: raw.is_boosted,
     is_demoted: raw.is_demoted,
-    sub_city: raw.sub_city,
+    is_negotiable: raw.is_negotiable,
+    deal_price: raw.deal_price?.toString() ?? null,
+    deal_expires_at: raw.deal_expires_at?.toISOString() ?? null,
+    last_renewed_at: raw.last_renewed_at?.toISOString() ?? null,
+    ownership_verification_status: raw.ownership_verification_status,
+    sub_city: { id: raw.sub_city.id, name: raw.sub_city.name },
+    city_name: raw.sub_city.city.name,
     primary_image_url: raw.media[0]?.watermarked_url ?? null,
+    image_urls: raw.media.map((m) => m.watermarked_url).filter((u): u is string => Boolean(u)),
     image_count: raw._count.media,
     bedrooms: raw.property_metadata?.bedrooms ?? 0,
     bathrooms: raw.property_metadata?.bathrooms ?? 0,
+    kitchens: raw.property_metadata?.kitchens ?? null,
     area_sqm: raw.property_metadata?.area_sqm?.toString() ?? null,
     is_furnished: raw.property_metadata?.is_furnished ?? false,
     activated_at: raw.activated_at?.toISOString() ?? null,
@@ -168,12 +198,22 @@ export function buildWhere(
     where.listing_tier = 'tier_2_premium';
   }
 
-  // Full-text search via ILIKE (search_vector_tokens fallback)
+  // Free-text search. Mirrors mobile `services/listings.ts:30-33`, which matches
+  // title + subcity + city + type — web previously only matched title+description
+  // (L12), so "Bole" or "apartment" returned nothing. `property_type` is an enum,
+  // so it can't take an ILIKE `contains`; instead we match the query against the
+  // known type values and filter by `in`.
   if (filters.q) {
     const q = filters.q.trim();
+    const qLower = q.toLowerCase();
+    const TYPE_VALUES = ['house', 'apartment', 'condo', 'commercial', 'land'] as const;
+    const typeMatches = TYPE_VALUES.filter((t) => t.includes(qLower));
     where.OR = [
       { title: { contains: q, mode: 'insensitive' } },
       { description: { contains: q, mode: 'insensitive' } },
+      { sub_city: { name: { contains: q, mode: 'insensitive' } } },
+      { sub_city: { city: { name: { contains: q, mode: 'insensitive' } } } },
+      ...(typeMatches.length > 0 ? [{ property_type: { in: [...typeMatches] } }] : []),
     ];
   }
 
@@ -361,6 +401,51 @@ export async function searchListings(
       Sentry.captureException(err);
       throw err;
     }
+  });
+}
+
+// ============================================================================
+// DISCOUNTS (active, unexpired price drops)
+// ============================================================================
+
+/**
+ * Listings with an active, unexpired owner price drop — backs the `/discounts`
+ * surface and the Explore discounts banner (E9). Mirrors mobile
+ * `services/listings.ts` discount selectors: a deal is live purely when
+ * `deal_price` is set and `deal_expires_at` is in the future (no cron flips it),
+ * demoted listings never qualify, soonest-expiring first. The client splits the
+ * flat list into "ending soon" (<24h) vs "price drops" (>24h) at read time so a
+ * deal never lingers past its clock.
+ */
+export async function getDiscountedListings(limit = 48): Promise<SearchListingResult[]> {
+  const now = new Date();
+  const rows = await prisma.listing.findMany({
+    where: {
+      status: 'active',
+      is_public: true,
+      deleted_at: null,
+      is_demoted: false,
+      deal_price: { not: null },
+      deal_expires_at: { gt: now },
+    },
+    select: SEARCH_SELECT,
+    orderBy: [{ deal_expires_at: 'asc' }],
+    take: limit,
+  });
+  return rows.map(serialize);
+}
+
+/** Count of currently-active discounts — cheap signal for the Explore banner (E9). */
+export async function getActiveDiscountCount(): Promise<number> {
+  return prisma.listing.count({
+    where: {
+      status: 'active',
+      is_public: true,
+      deleted_at: null,
+      is_demoted: false,
+      deal_price: { not: null },
+      deal_expires_at: { gt: new Date() },
+    },
   });
 }
 

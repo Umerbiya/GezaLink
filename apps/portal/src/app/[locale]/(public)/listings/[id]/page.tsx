@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { setRequestLocale } from 'next-intl/server';
+import { setRequestLocale, getTranslations } from 'next-intl/server';
 import {
   BedDouble,
   Bath,
@@ -11,13 +11,21 @@ import {
   ChevronRight,
   CalendarClock,
   Hash,
+  CookingPot,
+  Tag,
+  GraduationCap,
+  Hospital,
+  Store,
+  type LucideIcon,
 } from 'lucide-react';
 import { getListingDetail, getSimilarListings } from '@Gezalink/api/public/listing-detail';
+import { getContactChannels } from '@Gezalink/api/public/contact-attempt';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
 import { routing } from '@/i18n/routing';
 import { Badge } from '@/components/ui/badge';
-import { formatETB } from '@/lib/utils';
+import { formatEtb, formatFloor, priceUnitForPurpose } from '@/lib/utils';
+import { isDiscountActive, discountPercent } from '@/lib/discount';
 import { JsonLd } from '@/components/marketplace/json-ld';
 import { ListingGallery } from '@/components/marketplace/listing-gallery';
 import { ListingContact } from '@/components/marketplace/listing-contact';
@@ -30,6 +38,7 @@ import { FavoriteButton } from '@/components/marketplace/favorite-button';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { RecordView } from '@/components/marketplace/record-view';
 import { RecentlyViewedRail } from '@/components/marketplace/recently-viewed-rail';
+import { NegotiationSignal } from '@/components/marketplace/negotiation-signal';
 import { Reveal } from '@/components/marketplace/reveal';
 
 // ISR: cache the public (guest) view; personalised contact reveal is client-side.
@@ -47,7 +56,7 @@ export async function generateMetadata({
   if (!listing) return { title: 'Listing not found · Gezalink' };
 
   const where = `${listing.sub_city.name}, ${listing.city_name}`;
-  const title = `${listing.title} — ${formatETB(listing.price)} · Gezalink`;
+  const title = `${listing.title} — ${formatEtb(listing.price, priceUnitForPurpose(listing.purpose))} · Gezalink`;
   const description =
     listing.description?.slice(0, 160) ??
     `${cap(listing.property_type)} ${listing.purpose === 'sale' ? 'for sale' : 'for rent'} in ${where}. Karta-verified on GezaLink.`;
@@ -70,15 +79,24 @@ function cap(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ') : s;
 }
 
-function postedLabel(activatedAt: string | null): string | null {
+type DetailT = Awaited<ReturnType<typeof getTranslations<'listingDetail'>>>;
+
+// Construction readiness labels → i18n keys (mobile `messages.ts:270-272`).
+const CONSTRUCTION_KEYS: Record<string, 'constructionReady' | 'constructionUnder' | 'constructionOffPlan'> = {
+  ready_to_move: 'constructionReady',
+  under_construction: 'constructionUnder',
+  off_plan: 'constructionOffPlan',
+};
+
+function postedLabel(activatedAt: string | null, t: DetailT): string | null {
   if (!activatedAt) return null;
   const days = Math.floor((Date.now() - new Date(activatedAt).getTime()) / 86_400_000);
   if (Number.isNaN(days)) return null;
-  if (days <= 0) return 'Posted today';
-  if (days === 1) return 'Posted yesterday';
-  if (days < 30) return `Posted ${days} days ago`;
+  if (days <= 0) return t('postedToday');
+  if (days === 1) return t('postedYesterday');
+  if (days < 30) return t('postedDays', { count: days });
   const months = Math.floor(days / 30);
-  return `Posted ${months} month${months > 1 ? 's' : ''} ago`;
+  return t('postedMonths', { count: months });
 }
 
 export default async function ListingDetailPage({
@@ -88,9 +106,16 @@ export default async function ListingDetailPage({
 }) {
   const { locale, id } = await params;
   setRequestLocale(locale);
+  const t = await getTranslations('listingDetail');
 
   const listing = await getListingDetail(id, { skipSession: true });
   if (!listing) notFound();
+
+  // Managed-marketplace channels for the "Talk to GezaLink" sheet (high-value
+  // listings). Company-owned numbers only — safe to render into the cached page.
+  const channels = listing.show_direct_contact
+    ? { callCenterPhone: null, companyWhatsapp: null, companyTelegram: null }
+    : await getContactChannels();
 
   const similar = await getSimilarListings(id);
   const meta = listing.property_metadata;
@@ -99,30 +124,56 @@ export default async function ListingDetailPage({
     .map((m) => resolveMediaUrl(m.watermarked_url))
     .filter((u): u is string => Boolean(u));
 
-  const posted = postedLabel(listing.activated_at);
+  // Freshness is driven by the renewal clock, never activation/creation age (G7).
+  const posted = postedLabel(listing.last_renewed_at, t);
   const shortId = listing.id.slice(0, 8).toUpperCase();
   const areaNum = meta?.area_sqm ? Number(meta.area_sqm) : 0;
   const pricePerSqm = areaNum > 0 ? Number(listing.price) / areaNum : null;
 
+  // Active price drop (G9): a pure function of (deal_price, deal_expires_at) vs now.
+  const deal = { price: listing.price, dealPrice: listing.deal_price, dealExpiresAt: listing.deal_expires_at };
+  const dealActive = isDiscountActive(deal);
+  const dealPct = discountPercent(deal);
+
+  const isLand = listing.property_type === 'land';
+  const verified = listing.ownership_verification_status === 'verified';
+  const isReserved = listing.status === 'rented' || listing.status === 'sold';
+
+  const notSpecified = t('notSpecified');
+  const constructionKey = CONSTRUCTION_KEYS[listing.construction_status];
+
   const specs = [
-    meta && meta.bedrooms > 0 ? { icon: BedDouble, label: `${meta.bedrooms} Bed${meta.bedrooms > 1 ? 's' : ''}` } : null,
-    meta && meta.bathrooms > 0 ? { icon: Bath, label: `${meta.bathrooms} Bath${meta.bathrooms > 1 ? 's' : ''}` } : null,
+    meta && meta.bedrooms > 0 ? { icon: BedDouble, label: t('specBeds', { count: meta.bedrooms }) } : null,
+    meta && meta.bathrooms > 0 ? { icon: Bath, label: t('specBaths', { count: meta.bathrooms }) } : null,
+    meta && meta.kitchens && meta.kitchens > 0 ? { icon: CookingPot, label: t('specKitchens', { count: meta.kitchens }) } : null,
     meta?.area_sqm ? { icon: Maximize, label: `${meta.area_sqm} m²` } : null,
     { icon: Building2, label: cap(listing.property_type) },
-  ].filter(Boolean) as { icon: typeof BedDouble; label: string }[];
+  ].filter(Boolean) as { icon: LucideIcon; label: string }[];
 
   const details: { label: string; value: string }[] = [
-    { label: 'Property type', value: cap(listing.property_type) },
-    { label: 'Listing type', value: listing.purpose === 'sale' ? 'For sale' : 'For rent' },
-    { label: 'Bedrooms', value: meta && meta.bedrooms > 0 ? String(meta.bedrooms) : 'Not specified' },
-    { label: 'Bathrooms', value: meta && meta.bathrooms > 0 ? String(meta.bathrooms) : 'Not specified' },
-    { label: 'Area', value: meta?.area_sqm ? `${meta.area_sqm} m²` : 'Not specified' },
-    { label: 'Floor', value: meta?.floor_count ? String(meta.floor_count) : 'Not specified' },
-    { label: 'Furnishing', value: meta?.is_furnished ? 'Furnished' : 'Unfurnished' },
-    { label: 'Parking', value: meta?.has_parking ? 'Available' : 'Not specified' },
-    { label: 'Price per m²', value: pricePerSqm ? formatETB(pricePerSqm) : 'Not specified' },
-    { label: 'Year built', value: 'Not specified' }, // NOTE: not in the data model.
+    { label: t('labelPropertyType'), value: cap(listing.property_type) },
+    { label: t('labelListingType'), value: listing.purpose === 'sale' ? t('valueForSale') : t('valueForRent') },
+    { label: t('labelBedrooms'), value: meta && meta.bedrooms > 0 ? String(meta.bedrooms) : notSpecified },
+    { label: t('labelBathrooms'), value: meta && meta.bathrooms > 0 ? String(meta.bathrooms) : notSpecified },
+    ...(meta && meta.kitchens && meta.kitchens > 0 ? [{ label: t('labelKitchens'), value: String(meta.kitchens) }] : []),
+    { label: t('labelArea'), value: meta?.area_sqm ? `${meta.area_sqm} m²` : notSpecified },
+    // Floor is meaningless for land; otherwise B/G formatting (mobile parity).
+    ...(!isLand && meta ? [{ label: t('labelFloor'), value: formatFloor(meta.floor_count) }] : []),
+    { label: t('labelConstruction'), value: constructionKey ? t(constructionKey) : cap(listing.construction_status) },
+    ...(meta?.woreda ? [{ label: t('labelWoreda'), value: meta.woreda }] : []),
+    { label: t('labelFurnishing'), value: meta?.is_furnished ? t('furnished') : t('unfurnished') },
+    { label: t('labelParking'), value: meta?.has_parking ? t('available') : notSpecified },
+    ...(listing.is_negotiable ? [{ label: t('labelNegotiable'), value: t('openToOffers') }] : []),
+    // Web-only enhancement (not shown on mobile) — kept as a useful buyer signal.
+    { label: t('labelPricePerSqm'), value: pricePerSqm ? formatEtb(pricePerSqm) : notSpecified },
   ];
+
+  // Neighborhood facility names — a category shows only when it carries names.
+  const neighborhood = [
+    meta?.nearby_schools?.length ? { icon: GraduationCap, label: t('schoolsNearby'), names: meta.nearby_schools } : null,
+    meta?.nearby_hospitals?.length ? { icon: Hospital, label: t('hospitalsNearby'), names: meta.nearby_hospitals } : null,
+    meta?.nearby_markets?.length ? { icon: Store, label: t('marketsNearby'), names: meta.nearby_markets } : null,
+  ].filter(Boolean) as { icon: LucideIcon; label: string; names: string[] }[];
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12">
@@ -179,9 +230,9 @@ export default async function ListingDetailPage({
 
       {/* Breadcrumb (truncates on small screens) */}
       <nav className="mb-4 flex min-w-0 items-center gap-1 text-sm text-muted-foreground" aria-label="Breadcrumb">
-        <Link href="/" className="shrink-0 hover:text-foreground">Home</Link>
+        <Link href="/" className="shrink-0 hover:text-foreground">{t('breadcrumbHome')}</Link>
         <ChevronRight className="size-3.5 shrink-0" />
-        <Link href="/listings" className="shrink-0 hover:text-foreground">Listings</Link>
+        <Link href="/listings" className="shrink-0 hover:text-foreground">{t('breadcrumbListings')}</Link>
         <ChevronRight className="size-3.5 shrink-0" />
         <span className="truncate text-foreground">{listing.title}</span>
       </nav>
@@ -196,29 +247,52 @@ export default async function ListingDetailPage({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                  <Badge variant="secondary">{listing.purpose === 'sale' ? 'For Sale' : 'For Rent'}</Badge>
-                  {meta?.karta_id && (
+                  <Badge variant="secondary">{listing.purpose === 'sale' ? t('forSale') : t('forRent')}</Badge>
+                  {isReserved && (
+                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                      {listing.status === 'sold' ? t('sold') : t('rented')}
+                    </span>
+                  )}
+                  {dealActive && dealPct != null && (
+                    <span className="rounded-full bg-[var(--danger)] px-2.5 py-0.5 text-xs font-semibold text-white">
+                      -{dealPct}%
+                    </span>
+                  )}
+                  {verified && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
-                      <ShieldCheck className="size-3" /> Karta Verified
+                      <ShieldCheck className="size-3" /> {t('verified')}
+                    </span>
+                  )}
+                  {listing.is_negotiable && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gold-bg px-2.5 py-0.5 text-xs font-semibold text-gold">
+                      <Tag className="size-3" /> {t('openToOffers')}
                     </span>
                   )}
                   {listing.listing_tier === 'premium' && (
-                    <span className="rounded-full bg-gold-bg px-2.5 py-0.5 text-xs font-semibold text-gold">Premium</span>
+                    <span className="rounded-full bg-gold-bg px-2.5 py-0.5 text-xs font-semibold text-gold">{t('premium')}</span>
                   )}
                 </div>
                 <h1 className="text-2xl font-bold tracking-[-0.02em] sm:text-3xl">{listing.title}</h1>
                 <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
                   <MapPin className="size-4 shrink-0 text-brand" />
                   {[listing.sub_city.name, listing.city_name].filter(Boolean).join(', ')}
-                  {meta?.woreda ? ` · Woreda ${meta.woreda}` : ''}
+                  {meta?.woreda ? ` · ${t('woreda')} ${meta.woreda}` : ''}
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1"><Hash className="size-3.5" /> Listing ID: {shortId}</span>
+                  <span className="inline-flex items-center gap-1"><Hash className="size-3.5" /> {t('listingId')}: {shortId}</span>
                   {posted && <span className="inline-flex items-center gap-1"><CalendarClock className="size-3.5" /> {posted}</span>}
                 </div>
+                {listing.is_negotiable && <NegotiationSignal listingId={listing.id} />}
               </div>
               <FavoriteButton listingId={listing.id} size={20} className="shrink-0" />
             </div>
+
+            {/* Demotion notice (§5.3) — still available, just less prominent. */}
+            {listing.is_demoted && (
+              <div className="mt-4 rounded-lg bg-brand-light px-3 py-2.5 text-sm text-muted-foreground">
+                {t('demotionNotice')}
+              </div>
+            )}
 
             {/* Spec chips */}
             <div className="mt-5 flex flex-wrap gap-2 border-y border-border py-4">
@@ -232,7 +306,7 @@ export default async function ListingDetailPage({
               ))}
               {meta?.is_furnished && (
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-sm font-medium">
-                  Furnished
+                  {t('furnished')}
                 </span>
               )}
             </div>
@@ -249,22 +323,22 @@ export default async function ListingDetailPage({
             <div className="flex items-start gap-3 rounded-2xl border border-brand/20 bg-brand-light px-4 py-3.5">
               <ShieldCheck className="mt-0.5 size-5 shrink-0 text-brand" />
               <p className="text-sm text-foreground/80">
-                <span className="font-semibold text-foreground">This listing is Karta-verified.</span>{' '}
-                Ownership documents were checked by our team before it went live{posted ? ` (${posted.toLowerCase()})` : ''}.
+                <span className="font-semibold text-foreground">{t('kartaVerifiedTitle')}</span>{' '}
+                {t('kartaVerifiedBody', { suffix: posted ? ` (${posted.toLowerCase()})` : '' })}
               </p>
             </div>
           )}
 
           {listing.description && (
             <section>
-              <h2 className="mb-2 text-lg font-semibold">About this property</h2>
+              <h2 className="mb-2 text-lg font-semibold">{t('aboutTitle')}</h2>
               <ListingDescription text={listing.description} />
             </section>
           )}
 
           <Reveal>
             <section>
-              <h2 className="mb-4 text-lg font-semibold">Property details</h2>
+              <h2 className="mb-4 text-lg font-semibold">{t('detailsTitle')}</h2>
               <dl className="grid grid-cols-1 gap-x-8 gap-y-0 sm:grid-cols-2">
                 {details.map((d) => (
                   <div key={d.label} className="flex items-center justify-between border-b border-border py-3 text-sm">
@@ -282,26 +356,47 @@ export default async function ListingDetailPage({
             </Reveal>
           )}
 
+          {/* Neighborhood — facility names, shown per-category only when present. */}
+          {neighborhood.length > 0 && (
+            <Reveal>
+              <section>
+                <h2 className="mb-4 text-lg font-semibold">{t('neighborhoodTitle')}</h2>
+                <div className="space-y-4">
+                  {neighborhood.map((n) => (
+                    <div key={n.label} className="flex items-start gap-3">
+                      <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-brand">
+                        <n.icon className="size-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{n.label}</p>
+                        <p className="text-sm text-muted-foreground">{n.names.join(' · ')}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </Reveal>
+          )}
+
           {/* Location */}
           <Reveal>
             <section>
-              <h2 className="mb-4 text-lg font-semibold">Location</h2>
+              <h2 className="mb-4 text-lg font-semibold">{t('locationTitle')}</h2>
               {listing.lat != null && listing.lng != null ? (
                 <div className="h-64 w-full overflow-hidden rounded-2xl border border-border">
-                  <LocationMap lat={listing.lat} lng={listing.lng} />
+                  <LocationMap lat={listing.lat} lng={listing.lng} showMap={listing.show_map} />
                 </div>
               ) : (
                 <div className="grid h-40 place-items-center rounded-2xl border border-dashed border-border text-sm text-muted-foreground">
-                  Approximate location available on request
+                  {t('locationUnavailable')}
                 </div>
               )}
               <p className="mt-3 text-sm text-muted-foreground">
                 <span className="font-medium text-foreground">
                   {listing.sub_city.name}
-                  {meta?.woreda ? `, Woreda ${meta.woreda}` : ''}, {listing.city_name}
-                </span>
-                . The map shows an approximate area — exact address is shared after you connect with the agent, to protect
-                everyone’s privacy.
+                  {meta?.woreda ? `, ${t('woreda')} ${meta.woreda}` : ''}, {listing.city_name}
+                </span>{' '}
+                {listing.show_map ? t('mapExact') : t('mapApprox')}
               </p>
             </section>
           </Reveal>
@@ -314,10 +409,16 @@ export default async function ListingDetailPage({
               listingId={listing.id}
               title={listing.title}
               price={listing.price}
+              dealPrice={listing.deal_price}
+              dealExpiresAt={listing.deal_expires_at}
               purpose={listing.purpose}
               showDirectContact={listing.show_direct_contact}
               whatsappLink={listing.whatsapp_link}
               telegramLink={listing.telegram_link}
+              directPhone={listing.direct_phone}
+              callCenterPhone={channels.callCenterPhone}
+              companyWhatsapp={channels.companyWhatsapp}
+              companyTelegram={channels.companyTelegram}
             />
           </div>
         </div>
@@ -326,7 +427,7 @@ export default async function ListingDetailPage({
       {similar.length > 0 && (
         <Reveal>
           <section className="mt-16">
-            <h2 className="mb-6 text-2xl font-bold tracking-[-0.02em]">Similar listings</h2>
+            <h2 className="mb-6 text-2xl font-bold tracking-[-0.02em]">{t('similarTitle')}</h2>
             <PropertyGrid items={similar} priorityCount={0} />
           </section>
         </Reveal>

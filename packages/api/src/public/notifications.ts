@@ -36,6 +36,17 @@ export async function markAllNotificationsRead(recipientId: string): Promise<voi
   });
 }
 
+export async function deleteNotification(id: string): Promise<void> {
+  const { data: { user } } = await getServerSession();
+  if (!user) throw new Error('UNAUTHORIZED');
+
+  // Scope the delete to the caller's own rows — a hard delete mirrors mobile's
+  // `delete_notification` RPC (marketplace-app notifications-repo.ts).
+  await prisma.inAppNotification.deleteMany({
+    where: { id, recipient_id: user.id }
+  });
+}
+
 export async function getNotifications(recipientId: string, cursor?: string): Promise<PaginatedResult> {
   try {
     await assertUser(recipientId);

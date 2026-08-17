@@ -23,7 +23,7 @@ export default function FavoritesPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-bold tracking-tight">Saved Homes</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t('savedHomesTitle')}</h1>
 
       <div className="mt-6">
         {!hydrated || (ids.length > 0 && isLoading) ? (
@@ -31,12 +31,12 @@ export default function FavoritesPage() {
         ) : ids.length === 0 ? (
           <div className="grid place-items-center rounded-xl border border-dashed border-border py-20 text-center">
             <Heart className="size-10 text-muted-foreground" />
-            <p className="mt-4 text-lg font-medium">No saved homes yet</p>
+            <p className="mt-4 text-lg font-medium">{t('noSavedTitle')}</p>
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Tap the heart on any listing to save it here — no account needed.
+              {t('noSavedBody')}
             </p>
             <Link href="/listings" className="mt-4 text-sm font-medium text-primary hover:underline">
-              Browse listings
+              {t('browseListings')}
             </Link>
           </div>
         ) : (

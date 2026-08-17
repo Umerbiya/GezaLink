@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Check } from 'lucide-react';
 import { createBrowserClient } from '@supabase/ssr';
 import { updateTenantProfile, requestAccountDeletion } from '@Gezalink/api/public/tenant-account';
@@ -18,6 +19,7 @@ export function ProfileForm({
   fullName: string;
   phone: string;
 }) {
+  const t = useTranslations('profileForm');
   const router = useRouter();
   const [name, setName] = useState(fullName);
   const [saving, setSaving] = useState(false);
@@ -32,7 +34,7 @@ export function ProfileForm({
     setError(null);
     const res = await updateTenantProfile(id, name.trim());
     setSaving(false);
-    if (res.error) setError('Could not save. Please try again.');
+    if (res.error) setError(t('saveError'));
     else {
       setSaved(true);
       router.refresh();
@@ -44,7 +46,7 @@ export function ProfileForm({
     const res = await requestAccountDeletion(id);
     if (res.error) {
       setDeleting(false);
-      setError('Could not delete your account. Please contact support.');
+      setError(t('deleteError'));
       return;
     }
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -59,21 +61,21 @@ export function ProfileForm({
     <div className="max-w-md space-y-8">
       <div className="space-y-3">
         <div>
-          <label className="mb-1 block text-sm font-medium">Full name</label>
+          <label className="mb-1 block text-sm font-medium">{t('fullName')}</label>
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
-          <label className="mb-1 block text-sm font-medium">Phone</label>
+          <label className="mb-1 block text-sm font-medium">{t('phone')}</label>
           <Input value={phone} disabled />
-          <p className="mt-1 text-xs text-muted-foreground">Your verified phone number can’t be changed here.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t('phoneHint')}</p>
         </div>
         <div className="flex items-center gap-3">
           <Button onClick={save} disabled={saving || !name.trim() || name.trim() === fullName}>
-            {saving ? 'Saving…' : 'Save changes'}
+            {saving ? t('saving') : t('saveChanges')}
           </Button>
           {saved && (
             <span className="flex items-center gap-1 text-sm text-muted-foreground">
-              <Check className="size-4 text-primary" /> Saved
+              <Check className="size-4 text-primary" /> {t('saved')}
             </span>
           )}
         </div>
@@ -81,21 +83,21 @@ export function ProfileForm({
       </div>
 
       <div className="border-t border-border pt-6">
-        <h2 className="text-sm font-semibold text-destructive">Delete account</h2>
+        <h2 className="text-sm font-semibold text-destructive">{t('deleteTitle')}</h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Your profile is anonymised and you’re signed out. This can’t be undone.
+          {t('deleteBody')}
         </p>
         {!confirming ? (
           <Button variant="outline" className="mt-3" onClick={() => setConfirming(true)}>
-            Delete my account
+            {t('deleteButton')}
           </Button>
         ) : (
           <div className="mt-3 flex items-center gap-2">
             <Button variant="destructive" onClick={del} disabled={deleting}>
-              {deleting ? 'Deleting…' : 'Yes, delete'}
+              {deleting ? t('deleting') : t('confirmDelete')}
             </Button>
             <Button variant="outline" onClick={() => setConfirming(false)} disabled={deleting}>
-              Cancel
+              {t('cancel')}
             </Button>
           </div>
         )}

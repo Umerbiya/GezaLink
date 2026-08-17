@@ -1,18 +1,23 @@
 'use client';
 
-import { LayoutGrid, MessageSquare, Heart, Search, User, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, MessageSquare, Tag, Calendar, Heart, Search, Bell, User, type LucideIcon } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
 
-const ITEMS: { href: string; label: string; icon: LucideIcon; exact?: boolean }[] = [
-  { href: '/account', label: 'Overview', icon: LayoutGrid, exact: true },
-  { href: '/account/leads', label: 'My enquiries', icon: MessageSquare },
-  { href: '/favorites', label: 'Saved Homes', icon: Heart },
-  { href: '/saved-searches', label: 'Saved Searches', icon: Search },
-  { href: '/account/profile', label: 'Profile', icon: User },
+const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean }[] = [
+  { href: '/account', labelKey: 'navOverview', icon: LayoutGrid, exact: true },
+  { href: '/offers', labelKey: 'navOffers', icon: Tag },
+  { href: '/appointments', labelKey: 'navViewings', icon: Calendar },
+  { href: '/account/leads', labelKey: 'navEnquiries', icon: MessageSquare },
+  { href: '/notifications', labelKey: 'navNotifications', icon: Bell },
+  { href: '/favorites', labelKey: 'navSavedHomes', icon: Heart },
+  { href: '/saved-searches', labelKey: 'navSavedSearches', icon: Search },
+  { href: '/account/profile', labelKey: 'navProfile', icon: User },
 ];
 
 export function AccountNav() {
+  const t = useTranslations('account');
   const pathname = usePathname(); // locale-stripped
 
   return (
@@ -31,7 +36,7 @@ export function AccountNav() {
             )}
           >
             <item.icon className="size-4" />
-            {item.label}
+            {t(item.labelKey)}
           </Link>
         );
       })}

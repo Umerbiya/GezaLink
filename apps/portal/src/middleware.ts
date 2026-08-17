@@ -240,14 +240,19 @@ export async function middleware(request: NextRequest) {
     return handleI18n(request);
   }
 
-  // ── Authenticated tenant surfaces (/account, /owner) ──────────────────────
+  // ── Authenticated tenant surfaces (/account, /owner, /offers, /appointments, /notifications) ─
   // Cheap cookie presence check only — role / is_owner is enforced at the page
   // level. No service-role lookup here so guest marketplace stays lookup-free.
   if (
     rest === '/account' ||
     rest.startsWith('/account/') ||
     rest === '/owner' ||
-    rest.startsWith('/owner/')
+    rest.startsWith('/owner/') ||
+    rest === '/offers' ||
+    rest.startsWith('/offers/') ||
+    rest === '/appointments' ||
+    rest.startsWith('/appointments/') ||
+    rest === '/notifications'
   ) {
     const userId = extractUserIdFromCookie(request);
     if (!userId) {

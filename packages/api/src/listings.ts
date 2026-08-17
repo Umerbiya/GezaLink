@@ -56,10 +56,16 @@ export interface CreateListingInput {
   purpose: string;
   sub_city_id: string;
   listing_source: string;
+  // Time-limited price drop. Must be < price; requires deal_expires_at
+  // (future, within 30 days) when set. See clearListingDeal to end one.
+  deal_price?: string;
+  deal_expires_at?: string; // ISO datetime string
   // Step 2 — metadata
   woreda?: string;
+  karta_id?: string;
   bedrooms?: number;
   bathrooms?: number;
+  kitchens?: number;
   area_sqm?: string;
   floor_count?: number;
   is_furnished?: boolean;
@@ -71,6 +77,13 @@ export interface CreateListingInput {
   has_elevator?: boolean;
   has_security_guard?: boolean;
   has_balcony_terrace?: boolean;
+  nearby_schools?: string[];
+  nearby_hospitals?: string[];
+  nearby_markets?: string[];
+  utilities_status?: Record<string, boolean>;
+  // When false, the listing is a multi-unit building — several tenant offers
+  // can coexist instead of accepting one auto-declining the rest.
+  is_single_unit?: boolean;
   // Step 3 — location
   lat?: string;
   lng?: string;
@@ -113,6 +126,38 @@ async function resolveSubCityConstraint(actorId: string, actorRole: string, requ
 function tierFromSource(source: string): string {
   if (source === 'premium_broker_sourced') return 'tier_2_premium';
   return 'tier_1_free';
+}
+
+const MAX_DEAL_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Shared with the mobile owner_update_listing/owner_create_listing RPCs
+// (marketplace-app/db/2026-08-06-listing-deals.sql) so a deal set from either
+// surface obeys the same rules: price relation, expiry required + in the
+// future, capped at 30 days out.
+function validateDealPricing(
+  priceDecimal: Prisma.Decimal,
+  dealPriceInput: string | undefined,
+  dealExpiresAtInput: string | undefined,
+): { dealPrice: Prisma.Decimal | null; dealExpiresAt: Date | null; error?: ReturnType<typeof appError> } {
+  if (!dealPriceInput) {
+    return { dealPrice: null, dealExpiresAt: null };
+  }
+  const dealPrice = new Prisma.Decimal(dealPriceInput);
+  if (dealPrice.lessThanOrEqualTo(0) || dealPrice.greaterThanOrEqualTo(priceDecimal)) {
+    return { dealPrice: null, dealExpiresAt: null, error: appError('VALIDATION_ERROR', 'The deal price must be lower than the asking price.') };
+  }
+  if (!dealExpiresAtInput) {
+    return { dealPrice: null, dealExpiresAt: null, error: appError('VALIDATION_ERROR', 'Choose how long the deal should run.') };
+  }
+  const dealExpiresAt = new Date(dealExpiresAtInput);
+  const now = Date.now();
+  if (Number.isNaN(dealExpiresAt.getTime()) || dealExpiresAt.getTime() <= now) {
+    return { dealPrice: null, dealExpiresAt: null, error: appError('VALIDATION_ERROR', 'Pick a deal end time in the future.') };
+  }
+  if (dealExpiresAt.getTime() > now + MAX_DEAL_DURATION_MS) {
+    return { dealPrice: null, dealExpiresAt: null, error: appError('VALIDATION_ERROR', 'A deal can run for at most 30 days.') };
+  }
+  return { dealPrice, dealExpiresAt };
 }
 
 // ---------------------------------------------------------------------------
@@ -339,6 +384,7 @@ export async function getListing(listingId: string) {
       data: {
         ...listing,
         price: listing.price.toString(),
+        deal_price: listing.deal_price?.toString() ?? null,
         lat: listing.lat?.toString() ?? null,
         lng: listing.lng?.toString() ?? null,
         property_metadata: listing.property_metadata
@@ -415,6 +461,7 @@ export async function getListingDetail(listingId: string) {
       data: {
         ...listing,
         price: listing.price.toString(),
+        deal_price: listing.deal_price?.toString() ?? null,
         lat: listing.lat?.toString() ?? null,
         lng: listing.lng?.toString() ?? null,
         property_metadata: listing.property_metadata
@@ -448,6 +495,11 @@ export async function createListing(input: CreateListingInput) {
     const priceDecimal = new Prisma.Decimal(input.price);
     if (priceDecimal.lessThanOrEqualTo(0)) {
       return { data: null, error: appError('VALIDATION_ERROR', 'Price must be greater than 0.') };
+    }
+
+    const { dealPrice, dealExpiresAt, error: dealError } = validateDealPricing(priceDecimal, input.deal_price, input.deal_expires_at);
+    if (dealError) {
+      return { data: null, error: dealError };
     }
 
     // Resolve attribution IDs
@@ -511,6 +563,8 @@ export async function createListing(input: CreateListingInput) {
           // and can only be flipped later by an admin via setListingMapVisibility.
           ...(input.construction_status && { construction_status: input.construction_status as any }),
           is_negotiable: input.is_negotiable ?? false,
+          is_single_unit: input.is_single_unit ?? true,
+          ...(dealPrice && { deal_price: dealPrice, deal_expires_at: dealExpiresAt, deal_started_at: new Date() }),
           ...(sourcingAdminId && { sourcing_admin_id: sourcingAdminId }),
           ...(localBrokerId && { local_broker_id: localBrokerId }),
           ...(input.lat && { lat: new Prisma.Decimal(input.lat) }),
@@ -518,8 +572,10 @@ export async function createListing(input: CreateListingInput) {
           property_metadata: {
             create: {
               woreda: input.woreda,
+              karta_id: input.karta_id,
               bedrooms: input.bedrooms ?? 0,
               bathrooms: input.bathrooms ?? 0,
+              kitchens: input.kitchens,
               area_sqm: input.area_sqm ? new Prisma.Decimal(input.area_sqm) : null,
               floor_count: input.floor_count ?? 0,
               is_furnished: input.is_furnished ?? false,
@@ -529,6 +585,10 @@ export async function createListing(input: CreateListingInput) {
               has_elevator: input.has_elevator ?? false,
               has_security_guard: input.has_security_guard ?? false,
               has_balcony_terrace: input.has_balcony_terrace ?? false,
+              ...(input.nearby_schools && { nearby_schools: input.nearby_schools }),
+              ...(input.nearby_hospitals && { nearby_hospitals: input.nearby_hospitals }),
+              ...(input.nearby_markets && { nearby_markets: input.nearby_markets }),
+              ...(input.utilities_status && { utilities_status: input.utilities_status }),
             },
           },
         },
@@ -577,6 +637,34 @@ export async function updateListing(listingId: string, input: Partial<CreateList
 
     const priceDecimal = input.price ? new Prisma.Decimal(input.price) : undefined;
 
+    // Deal pricing is only re-evaluated when the form actually includes the
+    // field (mirrors the is_negotiable/is_single_unit `!== undefined` gate
+    // below) — an empty deal_price clears the deal, matching owner_clear_deal.
+    let dealUpdate: { deal_price?: Prisma.Decimal | null; deal_expires_at?: Date | null; deal_started_at?: Date | null } = {};
+    if (input.deal_price !== undefined) {
+      const { dealPrice, dealExpiresAt, error: dealError } = validateDealPricing(
+        priceDecimal ?? existing.price,
+        input.deal_price,
+        input.deal_expires_at,
+      );
+      if (dealError) {
+        return { data: null, error: dealError };
+      }
+      // Reset the clock only when the deal is newly set or its terms changed —
+      // an unchanged deal keeps its original deal_started_at (mirrors
+      // owner_update_listing in marketplace-app/db/2026-08-06-listing-deals.sql).
+      const changed = dealPrice
+        ? existing.deal_price === null
+          || !existing.deal_price.equals(dealPrice)
+          || existing.deal_expires_at?.getTime() !== dealExpiresAt?.getTime()
+        : existing.deal_price !== null;
+      dealUpdate = {
+        deal_price: dealPrice,
+        deal_expires_at: dealExpiresAt,
+        deal_started_at: dealPrice ? (changed ? new Date() : existing.deal_started_at) : null,
+      };
+    }
+
     // listing_source is immutable after creation (see the Attribution field's
     // own hint text) — only who it's attributed to within that source can change.
     const effectiveSource = existing.listing_source;
@@ -624,6 +712,8 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           ...(input.purpose && { purpose: input.purpose as any }),
           ...(input.construction_status !== undefined && { construction_status: input.construction_status as any }),
           ...(input.is_negotiable !== undefined && { is_negotiable: input.is_negotiable }),
+          ...(input.is_single_unit !== undefined && { is_single_unit: input.is_single_unit }),
+          ...dealUpdate,
           ...(input.sub_city_id && { sub_city_id: input.sub_city_id }),
           ...(localBrokerIdUpdate && { local_broker_id: localBrokerIdUpdate }),
           ...(ownerIdUpdate && { owner_id: ownerIdUpdate }),
@@ -638,8 +728,10 @@ export async function updateListing(listingId: string, input: Partial<CreateList
         create: {
           id: listingId,
           woreda: input.woreda,
+          karta_id: input.karta_id,
           bedrooms: input.bedrooms ?? 0,
           bathrooms: input.bathrooms ?? 0,
+          kitchens: input.kitchens,
           area_sqm: input.area_sqm ? new Prisma.Decimal(input.area_sqm) : null,
           floor_count: input.floor_count ?? 0,
           is_furnished: input.is_furnished ?? false,
@@ -649,11 +741,17 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           has_elevator: input.has_elevator ?? false,
           has_security_guard: input.has_security_guard ?? false,
           has_balcony_terrace: input.has_balcony_terrace ?? false,
+          ...(input.nearby_schools && { nearby_schools: input.nearby_schools }),
+          ...(input.nearby_hospitals && { nearby_hospitals: input.nearby_hospitals }),
+          ...(input.nearby_markets && { nearby_markets: input.nearby_markets }),
+          ...(input.utilities_status && { utilities_status: input.utilities_status }),
         },
         update: {
           ...(input.woreda !== undefined && { woreda: input.woreda }),
+          ...(input.karta_id !== undefined && { karta_id: input.karta_id }),
           ...(input.bedrooms !== undefined && { bedrooms: input.bedrooms }),
           ...(input.bathrooms !== undefined && { bathrooms: input.bathrooms }),
+          ...(input.kitchens !== undefined && { kitchens: input.kitchens }),
           ...(input.area_sqm !== undefined && {
             area_sqm: input.area_sqm ? new Prisma.Decimal(input.area_sqm) : null,
           }),
@@ -665,6 +763,10 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           ...(input.has_elevator !== undefined && { has_elevator: input.has_elevator }),
           ...(input.has_security_guard !== undefined && { has_security_guard: input.has_security_guard }),
           ...(input.has_balcony_terrace !== undefined && { has_balcony_terrace: input.has_balcony_terrace }),
+          ...(input.nearby_schools !== undefined && { nearby_schools: input.nearby_schools }),
+          ...(input.nearby_hospitals !== undefined && { nearby_hospitals: input.nearby_hospitals }),
+          ...(input.nearby_markets !== undefined && { nearby_markets: input.nearby_markets }),
+          ...(input.utilities_status !== undefined && { utilities_status: input.utilities_status }),
         },
       });
     });
@@ -672,6 +774,35 @@ export async function updateListing(listingId: string, input: Partial<CreateList
     revalidatePath(`/dashboard/listings/${listingId}/edit`);
     revalidatePath(`/dashboard/listings/${listingId}`);
     revalidatePath('/dashboard/listings');
+    return { data: { id: listingId }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Clear an active/scheduled deal — one-tap equivalent of the mobile
+// owner_clear_deal RPC, without resubmitting the whole edit form.
+// ---------------------------------------------------------------------------
+
+export async function clearListingDeal(listingId: string) {
+  try {
+    const actor = await ensureListingActor();
+
+    const existing = await prisma.listing.findUnique({ where: { id: listingId } });
+    if (!existing || existing.deleted_at) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
+    if (existing.owner_id !== actor.id && !['super_admin', 'city_admin'].includes(actor.role)) {
+      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized to edit this listing.') };
+    }
+
+    await prisma.listing.update({
+      where: { id: listingId },
+      data: { deal_price: null, deal_expires_at: null, deal_started_at: null },
+    });
+
+    revalidatePath(`/dashboard/listings/${listingId}/edit`);
+    revalidatePath(`/dashboard/listings/${listingId}`);
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

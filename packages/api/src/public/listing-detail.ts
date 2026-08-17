@@ -5,6 +5,7 @@ import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
 import { logger } from '../logger';
 import { resolveMediaUrl } from '../media-url';
+import { jitterCoord } from '../geo-obfuscation';
 import * as Sentry from '@sentry/nextjs';
 
 export interface PublicListingDetail {
@@ -17,20 +18,47 @@ export interface PublicListingDetail {
   listing_tier: string;
   status: string;
   is_boosted: boolean;
+  // Owner-flagged "open to offers". Gates the "N people negotiating" signal (O8)
+  // — the Send Offer CTA itself is driven by managed-marketplace (high-value)
+  // status, mirroring mobile `listing/[id].tsx`.
+  is_negotiable: boolean;
+  // Readiness state (off_plan | under_construction | ready_to_move) — shown as a
+  // detail row (W53), mirroring mobile `listing/[id].tsx:343-352`.
+  construction_status: string;
+  // Owner-set, time-limited price drop (G9). Both null unless a deal is active;
+  // `deal_price` is a decimal string (never a float). The detail price block
+  // renders struck original + discounted + countdown while `deal_expires_at` > now.
+  deal_price: string | null;
+  deal_expires_at: string | null;
+  // Renewal clock — the tenant-facing "Posted N days ago" freshness label is
+  // driven by this, NOT activation/creation age (G7, mobile `listing/[id].tsx:304-312`).
+  last_renewed_at: string | null;
+  // Karta / ownership verification state — powers the "Verified" badge (W53).
+  ownership_verification_status: string;
+  // §5.3 demotion: show a soft "still available, less prominent" notice (W53).
+  is_demoted: boolean;
   sub_city: { id: string; name: string };
   city_name: string;
   lat: number | null;
   lng: number | null;
+  // When false, `lat`/`lng` are deterministically jittered (never the true pin)
+  // and the detail map must render a generalized-area circle, not an exact marker.
+  show_map: boolean;
   activated_at: string | null;
 
   property_metadata: {
     bedrooms: number;
     bathrooms: number;
+    kitchens: number | null;
     area_sqm: string | null;
     floor_count: number;
     is_furnished: boolean;
     woreda: string | null;
     karta_id: string | null;
+    // Nearby facility names, one-time owner-entered (empty arrays when none).
+    nearby_schools: string[];
+    nearby_hospitals: string[];
+    nearby_markets: string[];
     has_parking: boolean;
     has_generator: boolean;
     has_water_tank: boolean;
@@ -55,6 +83,9 @@ export interface PublicListingDetail {
   show_direct_contact: boolean;
   whatsapp_link: string | null;
   telegram_link: string | null;
+  // Raw owner phone (E.164/local) for a `tel:` dial link on below-threshold
+  // listings. Null when direct contact is gated or the owner has no phone.
+  direct_phone: string | null;
   existing_lead_id: string | null; // For State C client-side re-unlock
   has_active_showing: boolean;
 }
@@ -104,14 +135,26 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             purpose: true,
             listing_tier: true,
             is_boosted: true,
+            is_negotiable: true,
+            construction_status: true,
+            deal_price: true,
+            deal_expires_at: true,
+            last_renewed_at: true,
+            ownership_verification_status: true,
+            is_demoted: true,
             status: true,
             is_public: true,
             is_high_value: true,
             deleted_at: true,
             lat: true,
             lng: true,
+            show_map: true,
             activated_at: true,
             sub_city_id: true,
+            // Owner phone powers the below-threshold direct-contact affordances
+            // (C5): the tenant reaches the owner directly when the listing is not
+            // routed through the managed marketplace.
+            owner: { select: { phone_number: true } },
             sub_city: {
               select: {
                 id: true,
@@ -123,11 +166,15 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
               select: {
                 bedrooms: true,
                 bathrooms: true,
+                kitchens: true,
                 area_sqm: true,
                 floor_count: true,
                 is_furnished: true,
                 woreda: true,
                 karta_id: true,
+                nearby_schools: true,
+                nearby_hospitals: true,
+                nearby_markets: true,
                 has_parking: true,
                 has_generator: true,
                 has_water_tank: true,
@@ -182,25 +229,16 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
       // (§0/§1.3) so a later threshold change never re-gates this listing.
       const show_direct_contact = !listing.is_high_value;
 
-      let whatsapp_link = null;
-      let telegram_link = null;
+      let whatsapp_link: string | null = null;
+      let telegram_link: string | null = null;
+      let direct_phone: string | null = null;
 
-      if (show_direct_contact) {
-        const subcityAdmin = await prisma.subCityAdminProfile.findFirst({
-          where: {
-            assigned_sub_city_id: listing.sub_city_id,
-            is_active: true
-          },
-          orderBy: { created_at: 'asc' },
-          select: { subcity_phone_number: true }
-        });
-
-        if (subcityAdmin?.subcity_phone_number) {
-          const cleanPhone = subcityAdmin.subcity_phone_number.replace(/[^0-9]/g, '');
-          const encodedTitle = encodeURIComponent(`I'm interested in: ${listing.title}`);
-          whatsapp_link = `https://wa.me/${cleanPhone}?text=${encodedTitle}`;
-          telegram_link = `https://t.me/${cleanPhone}`;
-        }
+      if (show_direct_contact && listing.owner?.phone_number) {
+        direct_phone = listing.owner.phone_number;
+        const cleanPhone = listing.owner.phone_number.replace(/[^0-9]/g, '');
+        const encodedTitle = encodeURIComponent(`I'm interested in: ${listing.title}`);
+        whatsapp_link = `https://wa.me/${cleanPhone}?text=${encodedTitle}`;
+        telegram_link = `https://t.me/${cleanPhone}`;
       }
 
       // Mask Karta ID if not premium
@@ -213,10 +251,25 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
           : `K${'•'.repeat(5)}`;
       }
 
-      // Geolocation masking
-      const isFree = listing.listing_tier === 'tier_1_free';
-      const lat = isFree && listing.lat ? Number(listing.lat) : null;
-      const lng = isFree && listing.lng ? Number(listing.lng) : null;
+      // ANTI-LEAKAGE geolocation gate. The exact pin only leaves the server when
+      // `show_map = true` (an explicit City/Super admin decision). Otherwise emit a
+      // deterministically-jittered center — the detail map draws a generalized-area
+      // circle — so a free/protected listing never exposes its true coordinate.
+      // (Gated on `show_map`, never on `listing_tier`.)
+      let lat: number | null = null;
+      let lng: number | null = null;
+      if (listing.lat != null && listing.lng != null) {
+        const exactLat = Number(listing.lat);
+        const exactLng = Number(listing.lng);
+        if (listing.show_map) {
+          lat = exactLat;
+          lng = exactLng;
+        } else {
+          const jittered = jitterCoord(listing.id, exactLat, exactLng);
+          lat = jittered.lat;
+          lng = jittered.lng;
+        }
+      }
 
       logger.info({
         action: 'getListingDetail',
@@ -235,10 +288,18 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         listing_tier: listing.listing_tier,
         status: listing.status,
         is_boosted: listing.is_boosted,
+        is_negotiable: listing.is_negotiable,
+        construction_status: listing.construction_status,
+        deal_price: listing.deal_price?.toString() ?? null,
+        deal_expires_at: listing.deal_expires_at?.toISOString() ?? null,
+        last_renewed_at: listing.last_renewed_at?.toISOString() ?? null,
+        ownership_verification_status: listing.ownership_verification_status,
+        is_demoted: listing.is_demoted,
         sub_city: { id: listing.sub_city.id, name: listing.sub_city.name },
         city_name: listing.sub_city.city.name,
         lat,
         lng,
+        show_map: listing.show_map,
         activated_at: listing.activated_at?.toISOString() ?? null,
 
         property_metadata: listing.property_metadata ? {
@@ -262,6 +323,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         show_direct_contact,
         whatsapp_link,
         telegram_link,
+        direct_phone,
         existing_lead_id: existingLead?.id ?? null,
         has_active_showing: !!existingShowing,
       };

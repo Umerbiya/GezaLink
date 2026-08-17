@@ -7,7 +7,7 @@ import { ensureListingActor } from './listings';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
 import { deleteR2Mirror } from './storage/mirror';
-import { isR2Enabled, putR2Object } from './storage/r2';
+import { isR2Enabled, putR2Object, presignR2Put, getR2ObjectSize, removeR2Objects } from './storage/r2';
 
 // Service role client for bypassing RLS to generate signed upload URLs
 const getAdminSupabase = () => {
@@ -214,6 +214,141 @@ export async function deleteMedia(listingId: string, mediaId: string) {
 
     revalidatePath(`/dashboard/listings/${listingId}/media`);
     return { data: { success: true }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Video upload — presign/confirm flow, mirroring the mobile owner_request_video_upload
+// / presign-video-upload Edge Function pair (marketplace-app/db/2026-07-31-owner-listing-video.sql)
+// so the admin portal and mobile owner flow enforce the same rules. Unlike photos,
+// this uploads the raw file straight to R2 from the browser (no watermark/WebP
+// pipeline, no Cloudflare Worker request body in the path) — the portal only
+// mints the presigned URL and verifies what actually landed.
+// ---------------------------------------------------------------------------
+
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const VIDEO_EXT_BY_CONTENT_TYPE: Record<string, string> = {
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+};
+
+export async function requestVideoUpload(listingId: string, contentType: string, sizeBytes: number) {
+  try {
+    const actor = await ensureListingActor();
+
+    const listing = await prisma.listing.findUnique({ where: { id: listingId } });
+    if (!listing) throw new Error('Listing not found');
+    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
+      throw new Error('Not authorized to upload media to this listing');
+    }
+
+    const ext = VIDEO_EXT_BY_CONTENT_TYPE[contentType];
+    if (!ext) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Only MP4 or WebM video is supported.') };
+    }
+    if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_VIDEO_BYTES) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Video must be under 50MB.') };
+    }
+
+    // One video per listing — a failed row doesn't block a retry.
+    const existingVideo = await prisma.listingMedia.findFirst({
+      where: { listing_id: listingId, media_type: 'video', status: { not: 'failed' } },
+    });
+    if (existingVideo) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'This listing already has a video — delete it before uploading a new one.') };
+    }
+
+    if (!isR2Enabled()) {
+      return { data: null, error: appError('INTERNAL', 'R2 storage is not configured') };
+    }
+
+    const key = `videos/${listingId}/${crypto.randomBytes(16).toString('hex')}.${ext}`;
+    let uploadSource: 'owner_upload' | 'company_photographer' = 'owner_upload';
+    if (['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
+      uploadSource = 'company_photographer';
+    }
+
+    const media = await prisma.listingMedia.create({
+      data: {
+        listing_id: listingId,
+        storage_url: key,
+        // Video is never watermarked — 'applied' (not the 'pending' default)
+        // so nothing waits on a watermark job that will never run for this row.
+        watermark_status: 'applied',
+        watermarked_url: key,
+        upload_source: uploadSource,
+        uploaded_by_id: actor.id,
+        is_primary: false,
+        sort_order: -1, // video rows always sort first (see schema comment)
+        media_type: 'video',
+        provider: 'r2',
+        status: 'pending',
+        size_bytes: sizeBytes,
+      },
+      select: { id: true },
+    });
+
+    const uploadUrl = await presignR2Put(key, contentType, 300);
+
+    return { data: { mediaId: media.id, objectKey: key, uploadUrl }, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+export async function confirmVideoUpload(mediaId: string) {
+  try {
+    const actor = await ensureListingActor();
+
+    const media = await prisma.listingMedia.findUnique({ where: { id: mediaId } });
+    if (!media || media.media_type !== 'video') return { data: null, error: appError('NOT_FOUND', 'Video not found') };
+
+    const listing = await prisma.listing.findUnique({ where: { id: media.listing_id } });
+    if (!listing) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
+    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
+      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized') };
+    }
+
+    // A presigned PUT's signature doesn't cap Content-Length, so verify what
+    // actually landed rather than trusting the size declared at request time.
+    const size = await getR2ObjectSize(media.storage_url);
+    if (size === null || size > MAX_VIDEO_BYTES) {
+      if (size !== null) await removeR2Objects([media.storage_url]);
+      await prisma.listingMedia.update({ where: { id: mediaId }, data: { status: 'failed' } });
+      return {
+        data: null,
+        error: appError('VALIDATION_ERROR', size === null ? 'Upload not found — try again.' : 'Video exceeds the 50MB limit.'),
+      };
+    }
+
+    const updated = await prisma.listingMedia.update({
+      where: { id: mediaId },
+      data: { status: 'ready', size_bytes: size },
+      select: { id: true, storage_url: true, status: true, size_bytes: true },
+    });
+
+    revalidatePath(`/dashboard/listings/${media.listing_id}/media`);
+    return { data: updated, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// Narrow read for the edit form's video slot — a sibling to getListingMedia,
+// which is deliberately image-only (see its own comment above).
+export async function getListingVideo(listingId: string) {
+  try {
+    const video = await prisma.listingMedia.findFirst({
+      where: { listing_id: listingId, media_type: 'video', status: { not: 'failed' } },
+      orderBy: { created_at: 'desc' },
+      select: { id: true, storage_url: true, status: true, size_bytes: true, created_at: true },
+    });
+    return { data: video, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

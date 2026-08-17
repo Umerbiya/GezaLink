@@ -45,7 +45,7 @@ interface Agg {
   disputes: bigint;
 }
 
-const rate = (num: bigint, den: bigint): number => (den > 0n ? Number(num) / Number(den) : 0);
+const rate = (num: bigint, den: bigint): number => (den > BigInt(0) ? Number(num) / Number(den) : 0);
 
 export async function getBrokerIntegrityMetrics(brokerId: string): Promise<ServerActionResult<BrokerIntegrityMetrics>> {
   const { data: actor } = await getMyProfile();

@@ -1,24 +1,29 @@
-import { MessageSquare, Heart, Search, ArrowRight } from 'lucide-react';
+import { MessageSquare, Tag, Calendar, Bell, Heart, Search, ArrowRight } from 'lucide-react';
+import { getTranslations } from 'next-intl/server';
 import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
 import { Link } from '@/i18n/navigation';
 
 export default async function AccountOverviewPage() {
+  const t = await getTranslations('account');
   const { data: profile } = await getTenantProfile();
 
   const cards = [
-    { href: '/account/leads', icon: MessageSquare, title: 'My enquiries', body: 'Properties you’ve contacted an agent about.' },
-    { href: '/favorites', icon: Heart, title: 'Saved Homes', body: 'Listings you’ve saved.' },
-    { href: '/saved-searches', icon: Search, title: 'Saved Searches', body: 'Get back to your searches in one tap.' },
+    { href: '/offers', icon: Tag, title: t('navOffers'), body: t('cardOffersBody') },
+    { href: '/appointments', icon: Calendar, title: t('navViewings'), body: t('cardViewingsBody') },
+    { href: '/account/leads', icon: MessageSquare, title: t('navEnquiries'), body: t('cardEnquiriesBody') },
+    { href: '/notifications', icon: Bell, title: t('navNotifications'), body: t('cardNotificationsBody') },
+    { href: '/favorites', icon: Heart, title: t('navSavedHomes'), body: t('cardSavedHomesBody') },
+    { href: '/saved-searches', icon: Search, title: t('navSavedSearches'), body: t('cardSavedSearchesBody') },
   ];
 
   return (
     <div>
       <h1 className="text-2xl font-bold tracking-tight">
-        Welcome{profile?.full_name ? `, ${profile.full_name}` : ''}
+        {profile?.full_name ? t('welcomeName', { name: profile.full_name }) : t('welcome')}
       </h1>
-      <p className="mt-1 text-sm text-muted-foreground">Manage your enquiries and saved items.</p>
+      <p className="mt-1 text-sm text-muted-foreground">{t('manageSubtitle')}</p>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (
           <Link
             key={c.href}

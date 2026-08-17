@@ -29,19 +29,17 @@ export async function generateMetadata({
 }
 
 // NOTE (needs backend): these social-proof figures are placeholders. Wire to
-// aggregate queries (verified-listing count, distinct sub-cities, etc.).
-const STATS = [
-  { value: '12,000+', label: 'Verified listings' },
-  { value: '11', label: 'Sub-cities covered' },
-  { value: '40,000+', label: 'Home seekers' },
-  { value: '< 2 hrs', label: 'Avg. response' },
-];
+// aggregate queries (verified-listing count, distinct sub-cities, etc.). Values
+// stay numeric; labels come from the i18n catalog (see STATS/STEPS mapping below).
+const STAT_VALUES = ['12,000+', '11', '40,000+', '< 2 hrs'] as const;
+const STAT_LABEL_KEYS = ['statsVerifiedListings', 'statsSubcities', 'statsHomeSeekers', 'statsResponse'] as const;
 
-const STEPS = [
-  { icon: Search, title: 'Search', body: 'Browse homes for rent or sale across Addis — filter by sub-city, price, and amenities.' },
-  { icon: ShieldCheck, title: 'Verify', body: 'Every listing is Karta-checked against ownership documents before it goes live.' },
-  { icon: KeyRound, title: 'Move in', body: 'Connect with the agent through our verified channel and close with confidence.' },
-];
+const STEP_ICONS = [Search, ShieldCheck, KeyRound] as const;
+const STEP_KEYS = [
+  { title: 'stepSearchTitle', body: 'stepSearchBody' },
+  { title: 'stepVerifyTitle', body: 'stepVerifyBody' },
+  { title: 'stepMoveTitle', body: 'stepMoveBody' },
+] as const;
 
 // NOTE (sample copy): replace with real, consented testimonials before launch.
 const TESTIMONIALS = [
@@ -87,7 +85,7 @@ export default async function HomePage({
                 {t('browseInventory')}
               </Link>
               <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="size-4 text-[#7ee0b8]" /> Every listing Karta-verified
+                <ShieldCheck className="size-4 text-[#7ee0b8]" /> {t('everyListingVerified')}
               </span>
             </div>
           </div>
@@ -97,10 +95,10 @@ export default async function HomePage({
       {/* ── Trust strip ──────────────────────────────────────────────────── */}
       <section className="border-y border-border bg-muted/40">
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 py-10 sm:px-6 lg:grid-cols-4 lg:px-8">
-          {STATS.map((s) => (
-            <div key={s.label} className="text-center lg:text-left">
-              <p className="text-3xl font-bold tracking-tight text-brand">{s.value}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{s.label}</p>
+          {STAT_VALUES.map((value, i) => (
+            <div key={STAT_LABEL_KEYS[i]} className="text-center lg:text-left">
+              <p className="text-3xl font-bold tracking-tight text-brand">{value}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{t(STAT_LABEL_KEYS[i])}</p>
             </div>
           ))}
         </div>
@@ -138,16 +136,19 @@ export default async function HomePage({
               <p className="mt-2 text-muted-foreground">{t('howItWorksSubtitle')}</p>
             </div>
             <ol className="mt-12 grid gap-8 sm:grid-cols-3">
-              {STEPS.map((step, i) => (
-                <li key={step.title} className="relative">
-                  <span className="text-sm font-semibold tabular-nums text-gold">0{i + 1}</span>
-                  <span className="mt-4 grid size-12 place-items-center rounded-2xl bg-brand-light text-brand">
-                    <step.icon className="size-6" />
-                  </span>
-                  <h3 className="mt-4 text-lg font-semibold">{step.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
-                </li>
-              ))}
+              {STEP_KEYS.map((step, i) => {
+                const Icon = STEP_ICONS[i];
+                return (
+                  <li key={step.title} className="relative">
+                    <span className="text-sm font-semibold tabular-nums text-gold">0{i + 1}</span>
+                    <span className="mt-4 grid size-12 place-items-center rounded-2xl bg-brand-light text-brand">
+                      <Icon className="size-6" />
+                    </span>
+                    <h3 className="mt-4 text-lg font-semibold">{t(step.title)}</h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t(step.body)}</p>
+                  </li>
+                );
+              })}
             </ol>
           </Reveal>
         </div>
@@ -156,7 +157,7 @@ export default async function HomePage({
       {/* ── Testimonials ─────────────────────────────────────────────────── */}
       <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:py-28 lg:px-8">
         <Reveal>
-          <h2 className="text-3xl font-bold tracking-[-0.02em]">What our users say</h2>
+          <h2 className="text-3xl font-bold tracking-[-0.02em]">{t('testimonialsTitle')}</h2>
           <div className="mt-10 grid gap-6 md:grid-cols-3">
             {TESTIMONIALS.map((tst) => (
               <figure key={tst.name} className="flex flex-col rounded-2xl border border-border bg-card p-6">

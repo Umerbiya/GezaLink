@@ -33,7 +33,13 @@ export interface SearchFilters {
   sort?: SearchSort;
 }
 
-/** Card projection — the common denominator of SearchListingResult + SimilarListing. */
+/**
+ * Card projection — the common denominator of SearchListingResult + SimilarListing.
+ * The mobile-parity card fields (city, kitchens, discount, verified, status …) are
+ * OPTIONAL: `searchListings` supplies them, while the leaner SimilarListing /
+ * getListingCardsByIds projections omit them and the card degrades gracefully
+ * (no discount treatment, no verified/status badge) when they're absent.
+ */
 export interface PropertyCardData {
   id: string;
   title: string;
@@ -43,11 +49,29 @@ export interface PropertyCardData {
   listing_tier: string;
   is_boosted: boolean;
   sub_city: { id: string; name: string };
+  /** City name for the "subcity, city" location line (L2). */
+  city_name?: string | null;
   primary_image_url: string | null;
+  /**
+   * Up to a handful of image keys (cover first) for the card's swipeable carousel (L3).
+   * OPTIONAL: only `searchListings` supplies them; leaner projections (SimilarListing,
+   * getListingCardsByIds) omit it and the card falls back to the single cover image.
+   */
+  image_urls?: string[];
   bedrooms: number;
   bathrooms: number;
+  kitchens?: number | null;
   area_sqm: string | null;
   is_furnished: boolean;
+  /** Owner-flagged "open to offers" (L1/G6 card affordance). */
+  is_negotiable?: boolean;
+  /** Owner-set, time-limited price drop (G9); decimal string / ISO, both null-able. */
+  deal_price?: string | null;
+  deal_expires_at?: string | null;
+  /** Ownership/Karta verification state — powers the card "Verified" badge (L1). */
+  ownership_verification_status?: string;
+  /** Listing lifecycle status; a Sold/Rented card badge shows for non-active rows (L10). */
+  status?: string;
 }
 
 /** A guest saved search awaiting sync to `SavedSearch` on login (§2.6). */

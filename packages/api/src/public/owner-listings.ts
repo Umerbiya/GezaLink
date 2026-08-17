@@ -246,6 +246,7 @@ export async function getOwnerListings(): Promise<Result<any[]>> {
         status: true,
         listing_tier: true,
         price: true,
+        purpose: true,
         activated_at: true,
         listing_source: true,
         last_renewed_at: true,

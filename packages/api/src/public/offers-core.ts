@@ -1,0 +1,174 @@
+import { z } from 'zod';
+
+/**
+ * Pure, client-safe core for the tenant offers layer: shared types, the friendly
+ * error map, input validation, and terminal-state helpers. Intentionally free of
+ * `server-only` / `next/headers` (like media-url.ts) so it is unit-testable and
+ * importable from client components; the server actions live in `offers.ts`.
+ *
+ * Types mirror `marketplace-app/src/types/offer.ts` — the two codebases can't
+ * share code, so keep these in sync with the mobile source of truth.
+ */
+
+export type OfferStatus =
+  | 'awaiting_owner'
+  | 'awaiting_tenant'
+  | 'accepted'
+  | 'declined'
+  | 'withdrawn'
+  | 'auto_declined'
+  | 'fell_through'
+  | 'expired';
+
+export type OfferActorRole = 'tenant' | 'owner';
+
+export type OfferEventType =
+  | 'offer'
+  | 'counter'
+  | 'accept'
+  | 'decline'
+  | 'withdraw'
+  | 'auto_decline'
+  | 'fell_through';
+
+export type OccupantType = 'family' | 'individual' | 'company' | 'students' | 'other';
+
+export interface OfferInput {
+  listingId: string;
+  /** ETB amount as a decimal string — money never round-trips through JS `number`. */
+  amount: string;
+  occupantCount: number;
+  /** Earliest acceptable move-in date, ISO YYYY-MM-DD. */
+  moveInDate: string;
+  moveInEndDate?: string | null;
+  leaseDurationMonths?: number | null;
+  occupantType?: OccupantType | null;
+  hasPets?: boolean;
+}
+
+export interface MyOffer {
+  id: string;
+  listingId: string;
+  currentAmount: string;
+  status: OfferStatus;
+  lastActorRole: OfferActorRole;
+  occupantCount: number;
+  moveInDate: string;
+  moveInEndDate: string | null;
+  updatedAt: string;
+  listingTitle: string;
+  listingPrice: string;
+  coverUrl: string | null;
+  advisorName: string | null;
+}
+
+export interface OfferEvent {
+  id: string;
+  actorRole: OfferActorRole;
+  type: OfferEventType;
+  amount: string | null;
+  createdAt: string;
+}
+
+export interface OfferThread {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  listingPrice: string;
+  isHighValue: boolean;
+  tenantId: string;
+  tenantName: string;
+  ownerId: string;
+  advisorName: string | null;
+  occupantCount: number;
+  moveInDate: string;
+  moveInEndDate: string | null;
+  leaseDurationMonths: number | null;
+  occupantType: OccupantType | null;
+  hasPets: boolean;
+  initialAmount: string;
+  currentAmount: string;
+  status: OfferStatus;
+  lastActorRole: OfferActorRole;
+  viewerRole: OfferActorRole;
+  events: OfferEvent[];
+}
+
+export type OfferContact =
+  | { mode: 'call_center'; advisorName: string | null }
+  | { mode: 'direct'; name: string; phone: string };
+
+/**
+ * Result envelope for offer actions. `error` is user-ready copy; `code` is the
+ * raw RPC message so a caller can branch on a specific failure (e.g. reopen the
+ * sheet on `counter_limit_reached`).
+ */
+export interface OfferResult<T> {
+  data?: T;
+  error?: string;
+  code?: string;
+}
+
+export interface OffersCursor {
+  updatedAt: string;
+  id: string;
+}
+export interface OffersPage {
+  items: MyOffer[];
+  nextCursor: OffersCursor | null;
+}
+
+export const OFFERS_PAGE_SIZE = 20;
+
+/** A terminal offer no longer accepts actions. */
+export function isOfferClosed(status: OfferStatus): boolean {
+  return (
+    status === 'accepted' ||
+    status === 'declined' ||
+    status === 'withdrawn' ||
+    status === 'auto_declined' ||
+    status === 'fell_through' ||
+    status === 'expired'
+  );
+}
+
+// ── Friendly error map (ported from mobile `offers-repo.ts:23-44`) ────────────
+
+export const OFFER_ERROR_MESSAGES: Record<string, string> = {
+  unauthenticated: 'Please sign in to continue.',
+  listing_not_found: 'This listing is no longer available.',
+  own_listing: 'You cannot send an offer on your own listing.',
+  invalid_amount: 'Enter a valid offer amount.',
+  offer_too_low: 'That offer is too low for this listing. Try raising it.',
+  invalid_occupants: 'Enter how many people will live here.',
+  invalid_move_in_date: 'Pick a move-in date that is not in the past.',
+  offer_exists: 'You already have an active offer on this listing.',
+  offer_not_found: 'This offer no longer exists.',
+  forbidden: 'You are not part of this negotiation.',
+  offer_closed: 'This negotiation is already closed.',
+  not_your_turn: "It's the other party's turn to respond.",
+  not_accepted: 'This can only be done on an accepted offer.',
+  counter_limit_reached:
+    'This negotiation has reached its counter-offer limit. Accept or decline to continue.',
+};
+
+/** Map a raw RPC RAISE message (or Supabase error) to user-ready copy. */
+export function friendlyOfferError(code: string | undefined | null): string {
+  return OFFER_ERROR_MESSAGES[code ?? ''] ?? 'Something went wrong. Please try again.';
+}
+
+// ── Input validation ──────────────────────────────────────────────────────────
+
+/** Decimal-string money guard: digits with an optional fractional part, no sign. */
+export const isDecimalAmount = (v: string): boolean => /^\d+(\.\d+)?$/.test(v);
+
+export const offerInputSchema = z.object({
+  listingId: z.string().uuid(),
+  amount: z.string().refine(isDecimalAmount, 'invalid_amount'),
+  occupantCount: z.number().int().positive(),
+  moveInDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  moveInEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  leaseDurationMonths: z.number().int().positive().nullish(),
+  occupantType: z.enum(['family', 'individual', 'company', 'students', 'other']).nullish(),
+  hasPets: z.boolean().optional(),
+});

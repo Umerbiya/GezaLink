@@ -6,8 +6,9 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { TiptapEditor } from './TiptapEditor';
 import { MediaUploader, type MediaItem } from './MediaUploader';
+import { VideoUploader, type VideoItem } from './VideoUploader';
 import {
-  createListing, updateListing, publishListing, searchOwnerCandidates,
+  createListing, updateListing, publishListing, searchOwnerCandidates, clearListingDeal,
   BROKER_TIER_BY_SOURCE,
   type CreateListingInput,
 } from '@Gezalink/api';
@@ -61,11 +62,32 @@ const LISTING_SOURCES = [
   { value: 'premium_broker_sourced', label: 'Premium Broker Sourced' },
 ];
 
+const FLOOR_OPTIONS = [
+  { label: 'Basement 3 (B3)', value: '-3' },
+  { label: 'Basement 2 (B2)', value: '-2' },
+  { label: 'Basement 1 (B1)', value: '-1' },
+  { label: 'Ground Floor (G)', value: '0' },
+  ...Array.from({ length: 30 }, (_, i) => ({ label: `Floor ${i + 1}`, value: String(i + 1) })),
+];
+
 // Numeric columns on PropertyMetadata (Prisma `Int`). The form stores raw input
 // strings; these MUST be converted to numbers (or dropped) before hitting the
 // server action, or Prisma rejects a string for an Int field and the save fails
 // with a generic "unexpected error".
-const NUMERIC_INT_FIELDS = ['bedrooms', 'bathrooms', 'floor_count'] as const;
+const NUMERIC_INT_FIELDS = ['bedrooms', 'bathrooms', 'kitchens', 'floor_count'] as const;
+
+// Common utility flags — kept to a small fixed set for now (matches the
+// example shape in the schema's own comment on `utilities_status`); can grow
+// into a more flexible editor later.
+const UTILITY_KEYS = [
+  { key: 'water', label: 'Water' },
+  { key: 'electricity', label: 'Electricity' },
+  { key: 'internet', label: 'Internet' },
+] as const;
+
+// String[] columns on PropertyMetadata, edited as comma-separated text rather
+// than a dedicated tag input — simple for now, can be tightened later.
+const NEARBY_LIST_FIELDS = ['nearby_schools', 'nearby_hospitals', 'nearby_markets'] as const;
 
 // Shared field styles — taller, full-width inputs for a professional form.
 const inputCls =
@@ -83,11 +105,35 @@ function coerceInt(v: unknown): number | undefined {
   return Number.isFinite(n) ? Math.trunc(n) : undefined;
 }
 
+// Form state always holds deal_expires_at as an ISO string (matching what the
+// server sends/expects) — these only convert to/from the browser-local,
+// timezone-less string a <input type="datetime-local"> requires, so a
+// datetime picked in the admin's local time lands on the right UTC instant.
+function toLocalDatetimeInputValue(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fromLocalDatetimeInputValue(local: string): string {
+  if (!local) return '';
+  const d = new Date(local);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+}
+
 /** Convert the controlled form state into a clean API payload. */
 function toPayload(form: Partial<CreateListingInput>): Partial<CreateListingInput> {
   const out: Record<string, unknown> = { ...form };
   for (const f of NUMERIC_INT_FIELDS) {
     out[f] = coerceInt((form as Record<string, unknown>)[f]);
+  }
+  // Comma-split lists can carry a trailing empty entry while the user is
+  // still typing (e.g. "School A, ") — strip those before submitting.
+  for (const f of NEARBY_LIST_FIELDS) {
+    const list = (form as Record<string, unknown>)[f];
+    if (Array.isArray(list)) out[f] = list.map((s) => String(s).trim()).filter(Boolean);
   }
   // Trim optional free-text so blank strings don't overwrite meaningfully.
   if (typeof out.title === 'string') out.title = out.title.trim();
@@ -142,13 +188,16 @@ function Field({ label, hint, error, className = '', children }: {
 // Sections
 // ---------------------------------------------------------------------------
 
-function CoreDetails({ form, set, subCities, actorRole, errors }: {
+function CoreDetails({ form, set, subCities, actorRole, errors, onClearDeal, clearingDeal }: {
   form: Partial<CreateListingInput>;
   set: (k: keyof CreateListingInput, v: string) => void;
   subCities: SubCity[];
   actorRole: string;
   errors: Record<string, string>;
+  onClearDeal?: () => void;
+  clearingDeal?: boolean;
 }) {
+  const hasActiveDeal = !!form.deal_price && !!form.deal_expires_at;
   return (
     <div className="space-y-5">
       <Field
@@ -211,6 +260,36 @@ function CoreDetails({ form, set, subCities, actorRole, errors }: {
           </Select>
         </Field>
       </div>
+
+      <Separator className="bg-muted" />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Field
+          label="Deal Price (ETB)"
+          error={errors.deal_price}
+          hint="Optional — must be lower than the asking price."
+          className="lg:col-span-2"
+        >
+          <Input value={form.deal_price ?? ''} onChange={e => set('deal_price' as any, e.target.value)}
+            placeholder="e.g. 20000" inputMode="decimal" className={inputCls} />
+        </Field>
+        <Field
+          label="Deal Ends"
+          error={errors.deal_expires_at}
+          hint="Required with a deal price — ends within 30 days."
+          className="lg:col-span-2"
+        >
+          <div className="flex gap-2">
+            <Input type="datetime-local" value={toLocalDatetimeInputValue(form.deal_expires_at)}
+              onChange={e => set('deal_expires_at' as any, fromLocalDatetimeInputValue(e.target.value))} className={inputCls} />
+            {hasActiveDeal && onClearDeal && (
+              <Button type="button" variant="outline" onClick={onClearDeal} disabled={clearingDeal} className="h-11 shrink-0">
+                {clearingDeal ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Clear Deal'}
+              </Button>
+            )}
+          </div>
+        </Field>
+      </div>
     </div>
   );
 }
@@ -225,17 +304,25 @@ function AmenityCheckBox({ label, checked, onChange }: { label: string; checked:
   );
 }
 
-function PropertyInfo({ form, set, toggle }: {
+function PropertyInfo({ form, set, toggle, setList, toggleUtility }: {
   form: Partial<CreateListingInput>;
   set: (k: keyof CreateListingInput, v: string) => void;
   toggle: (k: keyof CreateListingInput) => void;
+  setList: (k: keyof CreateListingInput, v: string[]) => void;
+  toggleUtility: (key: string) => void;
 }) {
+  const utilities = (form.utilities_status as Record<string, boolean> | undefined) ?? {};
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
         <Field label="Woreda">
           <Input value={form.woreda ?? ''} onChange={e => set('woreda', e.target.value)}
             placeholder="e.g. Woreda 7" className={inputCls} />
+        </Field>
+        <Field label="Karta ID" hint="Optional — land title reference.">
+          <Input value={(form.karta_id as any) ?? ''} onChange={e => set('karta_id' as any, e.target.value)}
+            placeholder="e.g. KT-12345" className={inputCls} />
         </Field>
         <Field label="Area (sqm)">
           <Input value={form.area_sqm ?? ''} onChange={e => set('area_sqm', e.target.value)}
@@ -249,13 +336,24 @@ function PropertyInfo({ form, set, toggle }: {
           <Input type="number" min={0} value={(form.bathrooms as any) ?? ''} onChange={e => set('bathrooms' as any, e.target.value)}
             className={inputCls} />
         </Field>
-        <Field label="Floor Count">
-          <Input type="number" min={0} value={(form.floor_count as any) ?? ''} onChange={e => set('floor_count' as any, e.target.value)}
+        <Field label="Kitchens">
+          <Input type="number" min={0} value={(form.kitchens as any) ?? ''} onChange={e => set('kitchens' as any, e.target.value)}
             className={inputCls} />
+        </Field>
+        <Field label="Floor">
+          <Select
+            value={String(form.floor_count ?? 0)}
+            onValueChange={(v: string | null) => v != null && set('floor_count' as any, v)}
+          >
+            <SelectTrigger className={triggerCls}><SelectValue placeholder="Select floor..." /></SelectTrigger>
+            <SelectContent>
+              {FLOOR_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </Field>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Construction Status" hint="Construction / readiness state shown on the listing card.">
           <Select
             value={(form.construction_status as string) ?? ''}
@@ -277,6 +375,15 @@ function PropertyInfo({ form, set, toggle }: {
             <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors">Price is negotiable</span>
           </label>
         </Field>
+
+        <Field label="Units" hint="Multi-unit buildings allow several offers to coexist.">
+          <label className="flex h-11 items-center gap-2.5 cursor-pointer group rounded-lg border border-border bg-muted/20 px-3 hover:border-border transition-colors">
+            <input type="checkbox" checked={form.is_single_unit === false}
+              onChange={() => set('is_single_unit' as any, (form.is_single_unit === false) as any)}
+              className="h-4 w-4 rounded border-border bg-card checked:bg-indigo-500 checked:border-indigo-500 accent-indigo-500" />
+            <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors">Multi-unit building</span>
+          </label>
+        </Field>
       </div>
 
       <Separator className="bg-muted" />
@@ -291,6 +398,40 @@ function PropertyInfo({ form, set, toggle }: {
           <AmenityCheckBox label="Elevator" checked={!!form.has_elevator} onChange={() => toggle('has_elevator')} />
           <AmenityCheckBox label="Security Guard" checked={!!form.has_security_guard} onChange={() => toggle('has_security_guard')} />
           <AmenityCheckBox label="Balcony / Terrace" checked={!!form.has_balcony_terrace} onChange={() => toggle('has_balcony_terrace')} />
+        </div>
+      </div>
+
+      <Separator className="bg-muted" />
+
+      <div>
+        <p className="text-xs font-medium text-muted-foreground mb-3">Utilities</p>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          {UTILITY_KEYS.map(({ key, label }) => (
+            <AmenityCheckBox key={key} label={label} checked={!!utilities[key]} onChange={() => toggleUtility(key)} />
+          ))}
+        </div>
+      </div>
+
+      <Separator className="bg-muted" />
+
+      <div>
+        <p className="text-xs font-medium text-muted-foreground mb-3">Nearby Places</p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Field label="Schools" hint="Comma-separated">
+            <Input value={((form.nearby_schools as string[]) ?? []).join(', ')}
+              onChange={e => setList('nearby_schools' as any, e.target.value.split(',').map(s => s.trimStart()))}
+              placeholder="e.g. ABC Academy" className={inputCls} />
+          </Field>
+          <Field label="Hospitals" hint="Comma-separated">
+            <Input value={((form.nearby_hospitals as string[]) ?? []).join(', ')}
+              onChange={e => setList('nearby_hospitals' as any, e.target.value.split(',').map(s => s.trimStart()))}
+              placeholder="e.g. Bethzatha Hospital" className={inputCls} />
+          </Field>
+          <Field label="Markets" hint="Comma-separated">
+            <Input value={((form.nearby_markets as string[]) ?? []).join(', ')}
+              onChange={e => setList('nearby_markets' as any, e.target.value.split(',').map(s => s.trimStart()))}
+              placeholder="e.g. Shola Market" className={inputCls} />
+          </Field>
         </div>
       </div>
     </div>
@@ -413,10 +554,12 @@ function Attribution({ form, set, brokers, actorRole, errors, initialOwner }: {
   );
 }
 
-function PhotosSection({ listingId, media, setMedia, onSaveDraft, saving }: {
+function PhotosSection({ listingId, media, setMedia, video, setVideo, onSaveDraft, saving }: {
   listingId?: string;
   media: MediaItem[];
   setMedia: (m: MediaItem[]) => void;
+  video: VideoItem | null;
+  setVideo: (v: VideoItem | null) => void;
   onSaveDraft: () => void;
   saving: boolean;
 }) {
@@ -431,7 +574,16 @@ function PhotosSection({ listingId, media, setMedia, onSaveDraft, saving }: {
       </div>
     );
   }
-  return <MediaUploader listingId={listingId} media={media} onMediaChange={setMedia} />;
+  return (
+    <div className="space-y-6">
+      <MediaUploader listingId={listingId} media={media} onMediaChange={setMedia} />
+      <Separator className="bg-muted" />
+      <div>
+        <p className="text-xs font-medium text-muted-foreground mb-3">Walkthrough Video (optional)</p>
+        <VideoUploader listingId={listingId} video={video} onVideoChange={setVideo} />
+      </div>
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -477,6 +629,7 @@ interface ListingFormProps {
   /** The currently-linked owner profile, for display when editing an owner-listed listing. */
   initialOwner?: OwnerCandidate;
   initialMedia?: MediaItem[];
+  initialVideo?: VideoItem | null;
   subCities: SubCity[];
   brokers: Broker[];
   actorRole: string;
@@ -484,13 +637,15 @@ interface ListingFormProps {
 }
 
 export function ListingForm({
-  mode, listingId, currentStatus, initialData, initialOwner, initialMedia, subCities, brokers, actorRole, assignedSubCityId
+  mode, listingId, currentStatus, initialData, initialOwner, initialMedia, initialVideo, subCities, brokers, actorRole, assignedSubCityId
 }: ListingFormProps) {
   const router = useRouter();
   const [form, setForm] = useState<Partial<CreateListingInput>>(initialData ?? {
     ...(actorRole === 'subcity_admin' && assignedSubCityId ? { sub_city_id: assignedSubCityId } : {}),
+    floor_count: 0,
   });
   const [media, setMedia] = useState<MediaItem[]>(initialMedia ?? []);
+  const [video, setVideo] = useState<VideoItem | null>(initialVideo ?? null);
   const [saving, startSave] = useTransition();
   const [submitting, startSubmit] = useTransition();
   const [savedId, setSavedId] = useState<string | undefined>(listingId);
@@ -499,6 +654,7 @@ export function ListingForm({
   const [saved, setSaved] = useState(false);
   const [complianceBlock, setComplianceBlock] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [clearingDeal, startClearDeal] = useTransition();
 
   const set = useCallback((k: keyof CreateListingInput, v: string) => {
     setForm(f => ({ ...f, [k]: v }));
@@ -506,6 +662,20 @@ export function ListingForm({
 
   const toggle = useCallback((k: keyof CreateListingInput) => {
     setForm(f => ({ ...f, [k]: !f[k] }));
+  }, []);
+
+  const setList = useCallback((k: keyof CreateListingInput, v: string[]) => {
+    setForm(f => ({ ...f, [k]: v }));
+  }, []);
+
+  const toggleUtility = useCallback((key: string) => {
+    setForm(f => ({
+      ...f,
+      utilities_status: {
+        ...((f.utilities_status as Record<string, boolean>) ?? {}),
+        [key]: !((f.utilities_status as Record<string, boolean> | undefined)?.[key]),
+      },
+    }));
   }, []);
 
   const fieldErrors = useMemo(() => validateDraft(form, actorRole), [form, actorRole]);
@@ -540,6 +710,19 @@ export function ListingForm({
       }
     });
   }, [form, savedId, hasRequiredForDraft]);
+
+  const handleClearDeal = () => {
+    if (!savedId) return;
+    setError(null);
+    startClearDeal(async () => {
+      const res = await clearListingDeal(savedId);
+      if (res.error) {
+        setError(res.error.message);
+      } else {
+        setForm(f => ({ ...f, deal_price: '', deal_expires_at: '' }));
+      }
+    });
+  };
 
   const handlePublish = () => {
     if (!savedId) {
@@ -629,11 +812,12 @@ export function ListingForm({
       )}
 
       <Section icon={Building2} title="Core Details" description="The essentials shown to seekers.">
-        <CoreDetails form={form} set={set} subCities={subCities} actorRole={actorRole} errors={visibleErrors} />
+        <CoreDetails form={form} set={set} subCities={subCities} actorRole={actorRole} errors={visibleErrors}
+          onClearDeal={savedId ? handleClearDeal : undefined} clearingDeal={clearingDeal} />
       </Section>
 
       <Section icon={Info} title="Property Info" description="Specifications and amenities.">
-        <PropertyInfo form={form} set={set} toggle={toggle} />
+        <PropertyInfo form={form} set={set} toggle={toggle} setList={setList} toggleUtility={toggleUtility} />
       </Section>
 
       <Section icon={MapPin} title="Location" description="Pinpoint the property on the map.">
@@ -645,7 +829,7 @@ export function ListingForm({
       </Section>
 
       <Section icon={Images} title="Photos" description="Save a draft to unlock uploads, then add photos.">
-        <PhotosSection listingId={savedId} media={media} setMedia={setMedia} onSaveDraft={handleSaveDraft} saving={saving} />
+        <PhotosSection listingId={savedId} media={media} setMedia={setMedia} video={video} setVideo={setVideo} onSaveDraft={handleSaveDraft} saving={saving} />
       </Section>
 
       {/* Action footer — sits at the bottom of the form, in normal flow */}

@@ -1,22 +1,38 @@
 'use client';
 
 import { create } from 'zustand';
+import { createSavedSearch, deleteSavedSearch } from '@Gezalink/api/public/saved-searches';
 import { readGuest, writeGuest, clearGuest, GUEST_KEYS } from '@/lib/guest-storage';
 import { buildSavedSearchName } from '@/lib/saved-search-name';
 import type { SearchFilters, SavedSearchDraft } from '@/lib/marketplace-types';
 
 /**
- * Guest saved searches. Auto-names via `buildSavedSearchName` when the user
- * doesn't supply one (§3.5). Synced to `SavedSearch` on login (P2).
+ * Saved searches. Guest mode is the default: saves persist to localStorage and
+ * are merged into `SavedSearch` on login (§3.5). On sign-in the sync orchestrator
+ * flips the store into server mode via `setServerSearches` — from then on it is
+ * an optimistic overlay of the DB truth (so the cron can fire new-match alerts,
+ * W59/F2) and does NOT write guest storage. Auto-names via `buildSavedSearchName`
+ * when the user doesn't supply one.
  */
 interface SavedSearchesStore {
   items: SavedSearchDraft[];
   hydrated: boolean;
+  serverMode: boolean;
   hydrate: () => void;
   add: (filters: SearchFilters, opts?: { name?: string; subCityName?: string | null }) => SavedSearchDraft;
   remove: (id: string) => void;
+  /** Called by the sync orchestrator after login — server becomes source of truth. */
+  setServerSearches: (rows: ServerSavedSearch[]) => void;
   getGuestDrafts: () => SavedSearchDraft[];
   clearLocal: () => void;
+}
+
+/** The subset of the DB `SavedSearch` row the store renders. */
+export interface ServerSavedSearch {
+  id: string;
+  name: string;
+  filters: unknown;
+  created_at: Date | string;
 }
 
 function newId(): string {
@@ -27,6 +43,7 @@ function newId(): string {
 export const useSavedSearchesStore = create<SavedSearchesStore>((set, get) => ({
   items: [],
   hydrated: false,
+  serverMode: false,
 
   hydrate: () => {
     if (get().hydrated) return;
@@ -41,17 +58,50 @@ export const useSavedSearchesStore = create<SavedSearchesStore>((set, get) => ({
       filters,
       createdAt: new Date().toISOString(),
     };
-    const next = [draft, ...get().items];
+    const prev = get().items;
+    const next = [draft, ...prev];
     set({ items: next });
-    writeGuest(GUEST_KEYS.savedSearches, next);
+
+    if (get().serverMode) {
+      // Optimistic: persist to the DB, then swap the temp id for the real row id
+      // so a later delete targets the right row. Revert on failure.
+      void createSavedSearch({ name: draft.name, filters })
+        .then((res) => {
+          if (res?.data?.id) {
+            set({ items: get().items.map((s) => (s.id === draft.id ? { ...s, id: res.data!.id } : s)) });
+          } else {
+            set({ items: get().items.filter((s) => s.id !== draft.id) });
+          }
+        })
+        .catch(() => set({ items: get().items.filter((s) => s.id !== draft.id) }));
+    } else {
+      writeGuest(GUEST_KEYS.savedSearches, next);
+    }
     return draft;
   },
 
   remove: (id) => {
-    const next = get().items.filter((s) => s.id !== id);
+    const prev = get().items;
+    const next = prev.filter((s) => s.id !== id);
     set({ items: next });
-    writeGuest(GUEST_KEYS.savedSearches, next);
+    if (get().serverMode) {
+      void deleteSavedSearch(id).catch(() => set({ items: prev }));
+    } else {
+      writeGuest(GUEST_KEYS.savedSearches, next);
+    }
   },
+
+  setServerSearches: (rows) =>
+    set({
+      serverMode: true,
+      hydrated: true,
+      items: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        filters: (r.filters ?? {}) as SearchFilters,
+        createdAt: new Date(r.created_at).toISOString(),
+      })),
+    }),
 
   getGuestDrafts: () => get().items,
 

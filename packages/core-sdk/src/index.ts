@@ -41,6 +41,17 @@ export type { AuthSession } from './types';
 export { formatETB } from './format/money';
 export type { FormatEtbOptions } from './format/money';
 
+// Public-marketplace price formatting (mobile parity — amount-leads, "ETB" trails,
+// "/ month" for rentals). Distinct from the admin-side `formatETB` above.
+export {
+  formatEtb,
+  formatEtbCompact,
+  groupThousands,
+  abbreviateNumber,
+  priceUnitForPurpose,
+} from './format/price';
+export type { PriceUnit } from './format/price';
+
 // ── Crypto ──────────────────────────────────────────────────────────────────
 export { generateFileChecksum } from './crypto';
 

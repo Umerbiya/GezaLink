@@ -11,6 +11,6 @@ const View = dynamic(() => import('@/components/marketplace/location-map-view'),
   ),
 });
 
-export function LocationMap({ lat, lng }: { lat: number; lng: number }) {
-  return <View lat={lat} lng={lng} />;
+export function LocationMap({ lat, lng, showMap }: { lat: number; lng: number; showMap?: boolean }) {
+  return <View lat={lat} lng={lng} showMap={showMap} />;
 }

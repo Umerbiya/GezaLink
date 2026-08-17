@@ -4,7 +4,7 @@ import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
 import { getOwnerListings } from '@Gezalink/api/public/owner-listings';
 import { Link } from '@/i18n/navigation';
 import { Badge } from '@/components/ui/badge';
-import { formatETB } from '@/lib/utils';
+import { formatEtb, priceUnitForPurpose } from '@/lib/utils';
 
 const STATUS_LABEL: Record<string, string> = {
   draft: 'Draft',
@@ -88,10 +88,10 @@ export default async function OwnerPage({
             <li key={l.id} className="flex items-center justify-between gap-4 p-4">
               <div className="min-w-0">
                 <p className="truncate font-medium">{l.title}</p>
-                <p className="text-sm text-muted-foreground">{formatETB(String(l.price))}</p>
+                <p className="text-sm text-muted-foreground">{formatEtb(String(l.price), priceUnitForPurpose(l.purpose))}</p>
               </div>
               <div className="flex items-center gap-3">
-                {l.is_boosted && <Badge className="bg-amber-500 text-white hover:bg-amber-500">Featured</Badge>}
+                {l.is_boosted && <Badge className="bg-gold text-white hover:bg-gold">Featured</Badge>}
                 <Badge variant={statusVariant(l.status)}>{STATUS_LABEL[l.status] ?? l.status}</Badge>
                 {l.status === 'active' && (
                   <Link href={`/listings/${l.id}`} className="text-sm font-medium text-primary hover:underline">

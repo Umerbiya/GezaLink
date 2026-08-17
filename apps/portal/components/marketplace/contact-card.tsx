@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { MessageCircle, Send, CalendarDays } from 'lucide-react';
 import { submitLead } from '@Gezalink/api/public/leads';
 import { Button } from '@/components/ui/button';
-import { formatETB } from '@/lib/utils';
+import { formatEtb, priceUnitForPurpose } from '@/lib/utils';
 import { useGatedAction } from '@/hooks/use-gated-action';
 
 /**
@@ -53,7 +53,7 @@ export function ContactCard({
 
   return (
     <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-      <p className="text-2xl font-bold tracking-tight">{formatETB(price)}</p>
+      <p className="text-2xl font-bold tracking-tight">{formatEtb(price, priceUnitForPurpose(purpose))}</p>
       <p className="text-sm text-muted-foreground">{purpose === 'sale' ? 'For sale' : 'For rent'}</p>
 
       <div className="mt-4 space-y-2">
@@ -74,7 +74,7 @@ export function ContactCard({
                 href={tg}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-[#229ED9] font-medium text-white hover:opacity-90"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-[#0088CC] font-medium text-white hover:opacity-90"
               >
                 <Send className="size-4" /> Telegram
               </a>

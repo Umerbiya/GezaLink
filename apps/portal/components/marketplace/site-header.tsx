@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { LocaleSwitcher } from '@/components/marketplace/locale-switcher';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { HeaderAuthButton } from '@/components/marketplace/header-auth-button';
+import { NotificationsBell } from '@/components/marketplace/notifications-bell';
 import { MobileNav } from '@/components/marketplace/mobile-nav';
 
 /**
@@ -27,6 +28,7 @@ export function SiteHeader() {
   const links = [
     { href: '/listings?purpose=sale', label: nav('buy') },
     { href: '/listings?purpose=rent', label: nav('rent') },
+    { href: '/discounts', label: nav('deals') },
     { href: '/owner', label: nav('sell') },
     { href: '/map', label: nav('search') },
   ];
@@ -61,6 +63,7 @@ export function SiteHeader() {
           >
             {nav('savedHomes')}
           </Link>
+          <NotificationsBell />
           <ThemeToggle />
           <LocaleSwitcher />
           <HeaderAuthButton signInLabel={nav('signUpLogin')} accountLabel={nav('account')} />

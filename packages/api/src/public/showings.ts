@@ -3,8 +3,33 @@
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
+import { resolveMediaUrl } from '../media-url';
 
 export type Result<T = void> = { data?: T; error?: string };
+
+/**
+ * A tenant's showing (property viewing) with the listing summary the appointments
+ * UI needs — the web counterpart of the mobile `get_my_appointments` RPC shape
+ * (`services/supabase/appointments-repo.ts`). `status` is the raw `ShowingStatus`;
+ * the client derives the coarse bucket + "expired" state from it + `scheduled_at`.
+ */
+export interface TenantShowing {
+  id: string;
+  status: string;
+  scheduled_at: string | null;
+  client_confirmed: boolean;
+  owner_confirmed: boolean;
+  created_at: string;
+  listing: {
+    id: string;
+    title: string;
+    price: string;
+    purpose: string;
+    subcity: string;
+    city: string;
+    cover_image: string | null;
+  };
+}
 
 export type RequestShowingInput = {
   listing_id: string;
@@ -148,26 +173,58 @@ export async function cancelShowing(showingId: string): Promise<Result> {
   }
 }
 
-export async function getTenantShowings(): Promise<Result<any[]>> {
+export async function getTenantShowings(): Promise<Result<TenantShowing[]>> {
   const { user, error } = await assertTenantSession();
   if (error || !user) return { error };
 
   try {
     const showings = await prisma.showingRequest.findMany({
       where: { client_id: user.id },
-      include: {
-        listing: { select: { title: true } },
-        assigned_subcity_admin: {
+      select: {
+        id: true,
+        status: true,
+        scheduled_at: true,
+        client_confirmed: true,
+        owner_confirmed: true,
+        created_at: true,
+        listing: {
           select: {
-            subcity_phone_number: true,
-            profile: { select: { phone_number: true } }
-          }
-        }
+            id: true,
+            title: true,
+            price: true,
+            purpose: true,
+            sub_city: { select: { name: true, city: { select: { name: true } } } },
+            media: {
+              where: { media_type: 'image' }, // cover thumbnail — never a video row
+              select: { watermarked_url: true },
+              orderBy: { created_at: 'asc' },
+              take: 1,
+            },
+          },
+        },
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { created_at: 'desc' },
     });
 
-    return { data: showings as any[] };
+    const data: TenantShowing[] = showings.map((s) => ({
+      id: s.id,
+      status: s.status,
+      scheduled_at: s.scheduled_at?.toISOString() ?? null,
+      client_confirmed: s.client_confirmed,
+      owner_confirmed: s.owner_confirmed,
+      created_at: s.created_at.toISOString(),
+      listing: {
+        id: s.listing.id,
+        title: s.listing.title,
+        price: s.listing.price.toString(),
+        purpose: s.listing.purpose,
+        subcity: s.listing.sub_city.name,
+        city: s.listing.sub_city.city.name,
+        cover_image: resolveMediaUrl(s.listing.media[0]?.watermarked_url),
+      },
+    }));
+
+    return { data };
   } catch (err) {
     console.error('getTenantShowings error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };

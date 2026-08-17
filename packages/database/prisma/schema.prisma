@@ -1081,6 +1081,19 @@ model Listing {
   // Multi-currency support can be added later if diaspora flows emerge.
   price Decimal @db.Decimal(15, 2)
 
+  // Owner-set, time-limited price drop. Distinct from is_negotiable — a deal is a
+  // concrete lower price with a hard expiry, not an openness to haggle. "Active" is
+  // a pure function of (deal_price, deal_expires_at) vs now(), computed at read time
+  // (no cron flips this). deal_price must stay < price (DB check constraint).
+  // Mirrors marketplace-app/db/2026-08-06-listing-deals.sql, which added these
+  // columns directly to the shared DB ahead of this migration.
+  deal_price Decimal? @db.Decimal(15, 2)
+  // deal_started_at resets only when the price/expiry actually change — an
+  // unchanged deal keeps its original clock (see owner_update_listing in the SQL
+  // file above for the reference implementation of that rule).
+  deal_expires_at DateTime? @db.Timestamptz(6)
+  deal_started_at DateTime? @db.Timestamptz(6)
+
   property_type PropertyType
   purpose       ListingPurpose
 

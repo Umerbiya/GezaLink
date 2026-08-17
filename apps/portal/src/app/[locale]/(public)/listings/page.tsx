@@ -1,12 +1,15 @@
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import { SearchX } from 'lucide-react';
-import { searchListings } from '@Gezalink/api/public/search';
+import { searchListings, getActiveDiscountCount } from '@Gezalink/api/public/search';
 import { parseSearchFilters } from '@/lib/search-params';
 import { SearchBar } from '@/components/marketplace/search-bar';
 import { FilterSheet } from '@/components/marketplace/filter-sheet';
 import { SortMenu } from '@/components/marketplace/sort-menu';
 import { SaveSearchButton } from '@/components/marketplace/save-search-button';
 import { FilterChips } from '@/components/marketplace/filter-chips';
+import { TypeChips } from '@/components/marketplace/type-chips';
+import { DiscountsBanner } from '@/components/marketplace/discounts-banner';
+import { NextViewingBanner } from '@/components/marketplace/next-viewing-banner';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { LoadMoreListings } from '@/components/marketplace/load-more-listings';
 import { Link } from '@/i18n/navigation';
@@ -24,16 +27,17 @@ export default async function ListingsPage({
 
   const sp = await searchParams;
   const filters = parseSearchFilters(sp);
-  const { items, nextCursor, total } = await searchListings(
-    filters as Parameters<typeof searchListings>[0],
-    undefined,
-  );
+  const [{ items, nextCursor, total }, discountCount] = await Promise.all([
+    searchListings(filters as Parameters<typeof searchListings>[0], undefined),
+    getActiveDiscountCount(),
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       {/* Toolbar */}
       <div className="space-y-4">
         <SearchBar />
+        <TypeChips />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <FilterSheet />
@@ -47,6 +51,12 @@ export default async function ListingsPage({
           </div>
         </div>
         <FilterChips />
+      </div>
+
+      {/* Explore banners — imminent viewing (client island, guest-safe) + live deals */}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <NextViewingBanner />
+        <DiscountsBanner count={discountCount} />
       </div>
 
       {/* Results */}

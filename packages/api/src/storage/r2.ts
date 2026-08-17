@@ -92,6 +92,23 @@ export async function r2ObjectExists(key: string): Promise<boolean> {
   }
 }
 
+/**
+ * Actual uploaded size of an R2 object, or null if it doesn't exist. A
+ * presigned PUT's signature doesn't cap Content-Length, so confirm-style
+ * flows (see requestVideoUpload/confirmVideoUpload in media.ts) HEAD the
+ * object after upload to verify what the client actually sent.
+ */
+export async function getR2ObjectSize(key: string): Promise<number | null> {
+  const cfg = requireConfig();
+  try {
+    const res = await client().send(new HeadObjectCommand({ Bucket: cfg.bucket, Key: key }));
+    return res.ContentLength ?? null;
+  } catch (err: any) {
+    if (err?.$metadata?.httpStatusCode === 404 || err?.name === 'NotFound') return null;
+    throw err;
+  }
+}
+
 export async function putR2Object(
   key: string,
   body: Uint8Array | Buffer,

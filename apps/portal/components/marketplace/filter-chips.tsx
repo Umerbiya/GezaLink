@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useRouter, usePathname } from '@/i18n/navigation';
 import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
-import { formatETB } from '@/lib/utils';
+import { formatEtb } from '@/lib/utils';
 import type { SearchFilters } from '@/lib/marketplace-types';
 
 const TYPE_LABEL: Record<string, string> = {
@@ -53,10 +53,10 @@ export function FilterChips({ subCityNames }: { subCityNames?: Record<string, st
   if (f.min_price != null || f.max_price != null) {
     const label =
       f.min_price != null && f.max_price != null
-        ? `${formatETB(f.min_price)} – ${formatETB(f.max_price)}`
+        ? `${formatEtb(f.min_price)} – ${formatEtb(f.max_price)}`
         : f.max_price != null
-          ? `Up to ${formatETB(f.max_price)}`
-          : `From ${formatETB(f.min_price!)}`;
+          ? `Up to ${formatEtb(f.max_price)}`
+          : `From ${formatEtb(f.min_price!)}`;
     push('price', label, { min_price: undefined, max_price: undefined });
   }
   if (f.bedrooms != null) push('bedrooms', `${f.bedrooms}+ bed`, { bedrooms: undefined });

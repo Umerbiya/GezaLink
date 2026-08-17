@@ -5,6 +5,7 @@ import {
   BedDouble,
   Building,
   Building2,
+  CookingPot,
   Handshake,
   Heart,
   House,
@@ -185,6 +186,9 @@ export function PropertyCard({
         <View className="flex-row items-center gap-5">
           {property.beds > 0 ? <Metric icon={BedDouble} value={`${property.beds}`} /> : null}
           {property.baths > 0 ? <Metric icon={Bath} value={`${property.baths}`} /> : null}
+          {property.kitchens != null && property.kitchens > 0 ? (
+            <Metric icon={CookingPot} value={`${property.kitchens}`} />
+          ) : null}
           <Metric icon={Maximize} value={`${property.areaSqm}m²`} />
         </View>
 

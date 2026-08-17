@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import * as Sentry from '@sentry/nextjs';
 import { syncGuestFavorites, getUserFavorites } from '@Gezalink/api/public/favorites';
-import { syncGuestSavedSearches } from '@Gezalink/api/public/saved-searches';
+import { syncGuestSavedSearches, listSavedSearches } from '@Gezalink/api/public/saved-searches';
 import { syncGuestRecentlyViewed } from '@Gezalink/api/public/recently-viewed';
 import { runHistoricalAdoptionSync } from '@Gezalink/api/public/adoption-sync';
 import { useFavoritesStore } from '@/stores/favorites';
@@ -51,12 +51,21 @@ async function hydrateFavoritesFromServer(): Promise<void> {
   }
 }
 
+async function hydrateSavedSearchesFromServer(): Promise<void> {
+  try {
+    const res = await listSavedSearches();
+    if (res?.data) useSavedSearchesStore.getState().setServerSearches(res.data);
+  } catch {
+    /* non-fatal — store keeps its current items */
+  }
+}
+
 export async function runGuestSync(queryClient: QueryClient): Promise<void> {
   if (syncInFlight) return;
 
   if (alreadySynced()) {
-    // Already merged this session; just make sure the store reflects server truth.
-    await hydrateFavoritesFromServer();
+    // Already merged this session; just make sure the stores reflect server truth.
+    await Promise.all([hydrateFavoritesFromServer(), hydrateSavedSearchesFromServer()]);
     return;
   }
 
@@ -108,7 +117,7 @@ export async function runGuestSync(queryClient: QueryClient): Promise<void> {
       /* logged server-side */
     }
 
-    await hydrateFavoritesFromServer();
+    await Promise.all([hydrateFavoritesFromServer(), hydrateSavedSearchesFromServer()]);
 
     queryClient.invalidateQueries({ queryKey: ['favorite-cards'] });
     queryClient.invalidateQueries({ queryKey: ['recently-viewed-cards'] });

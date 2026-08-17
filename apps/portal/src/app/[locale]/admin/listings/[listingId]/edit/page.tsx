@@ -1,4 +1,4 @@
-import { getListing, getListingMedia, getMyProfile } from '@Gezalink/api';
+import { getListing, getListingMedia, getListingVideo, getMyProfile } from '@Gezalink/api';
 import { prisma } from '@Gezalink/database';
 import { ListingForm } from '@/components/listings/ListingForm';
 import { notFound, redirect } from 'next/navigation';
@@ -14,10 +14,11 @@ export async function generateMetadata({ params }: PageProps) {
 
 export default async function EditListingPage({ params }: PageProps) {
   const { listingId } = await params;
-  const [{ data: actor }, { data: listing, error }, { data: media }] = await Promise.all([
+  const [{ data: actor }, { data: listing, error }, { data: media }, { data: video }] = await Promise.all([
     getMyProfile(),
     getListing(listingId),
     getListingMedia(listingId),
+    getListingVideo(listingId),
   ]);
 
   if (!actor) redirect('/auth/login');
@@ -53,13 +54,18 @@ export default async function EditListingPage({ params }: PageProps) {
     purpose: listing.purpose,
     construction_status: listing.construction_status ?? undefined,
     is_negotiable: listing.is_negotiable ?? false,
+    is_single_unit: listing.is_single_unit ?? true,
+    deal_price: listing.deal_price ?? '',
+    deal_expires_at: listing.deal_expires_at?.toISOString() ?? '',
     sub_city_id: listing.sub_city_id,
     listing_source: listing.listing_source,
     lat: listing.lat ?? '',
     lng: listing.lng ?? '',
     woreda: listing.property_metadata?.woreda ?? '',
+    karta_id: listing.property_metadata?.karta_id ?? '',
     bedrooms: listing.property_metadata?.bedrooms ?? 0,
     bathrooms: listing.property_metadata?.bathrooms ?? 0,
+    kitchens: listing.property_metadata?.kitchens ?? undefined,
     area_sqm: listing.property_metadata?.area_sqm ?? '',
     floor_count: listing.property_metadata?.floor_count ?? 0,
     is_furnished: listing.property_metadata?.is_furnished ?? false,
@@ -69,6 +75,10 @@ export default async function EditListingPage({ params }: PageProps) {
     has_elevator: listing.property_metadata?.has_elevator ?? false,
     has_security_guard: listing.property_metadata?.has_security_guard ?? false,
     has_balcony_terrace: listing.property_metadata?.has_balcony_terrace ?? false,
+    nearby_schools: listing.property_metadata?.nearby_schools ?? [],
+    nearby_hospitals: listing.property_metadata?.nearby_hospitals ?? [],
+    nearby_markets: listing.property_metadata?.nearby_markets ?? [],
+    utilities_status: (listing.property_metadata?.utilities_status as Record<string, boolean>) ?? {},
     local_broker_id: listing.local_broker_id ?? '',
     owner_id: listing.listing_source === 'owner_self_listed' ? listing.owner_id : '',
   };
@@ -86,6 +96,7 @@ export default async function EditListingPage({ params }: PageProps) {
           phone_number: listing.owner.phone_number,
         } : undefined}
         initialMedia={(media ?? []) as any}
+        initialVideo={video as any}
         subCities={subCities}
         brokers={brokers}
         actorRole={actor.role}

@@ -1,4 +1,15 @@
-import { BadgeCheck, Bath, BedDouble, Handshake, Heart, Maximize, MapPin, Percent, Zap } from 'lucide-react-native';
+import {
+  BadgeCheck,
+  Bath,
+  BedDouble,
+  CookingPot,
+  Handshake,
+  Heart,
+  Maximize,
+  MapPin,
+  Percent,
+  Zap,
+} from 'lucide-react-native';
 import { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -145,6 +156,9 @@ export const PropertyFeedCard = memo(function PropertyFeedCard({
         <View className="flex-row items-center gap-5">
           {property.beds > 0 ? <Metric icon={BedDouble} value={`${property.beds}`} /> : null}
           {property.baths > 0 ? <Metric icon={Bath} value={`${property.baths}`} /> : null}
+          {property.kitchens != null && property.kitchens > 0 ? (
+            <Metric icon={CookingPot} value={`${property.kitchens}`} />
+          ) : null}
           <Metric icon={Maximize} value={`${property.areaSqm}m²`} />
         </View>
 
