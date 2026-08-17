@@ -44,5 +44,6 @@ export * from './agreement-codes';
 export * from './agreements';
 export * from './reservations';
 export * from './ghost-offers';
+export * from './lister-verification';
 export * from './broker-integrity';
 export * from './errors';

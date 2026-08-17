@@ -1,6 +1,7 @@
 import 'server-only';
 import { prisma, Prisma } from '@Gezalink/database';
 import { dispatchNotification } from '../notifications';
+import { createListerVerificationTask } from '../lister-verification-core';
 
 // ============================================================================
 // OFFER SLA GHOST LADDER CRON  (§4, Phase 5)
@@ -153,6 +154,18 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
           note: 'Offer turn idle ≥48h with no response — surfaced to the call-center ghost queue.',
         },
       });
+
+      // §3 Obj 4 (Phase 6): when the unresponsive party is the LISTER (the tenant
+      // is waiting), spawn a Lister Verification Task so the lister-chase is tracked
+      // as its own job — not folded into the offer's tenant-conversion metrics.
+      // Owner-awaited ghosts (tenant unresponsive) are a tenant chase, not this.
+      if (waitingIsTenant) {
+        await createListerVerificationTask(tx, {
+          listingId: offer.listing_id,
+          trigger: 'ghost_ladder',
+          offerId: id,
+        });
+      }
     });
     ghostNotified += 1;
   }

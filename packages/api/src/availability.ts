@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { notifyInApp, dispatchNotification } from './notifications';
+import { createListerVerificationTask } from './lister-verification-core';
 
 /** Showing statuses that are still "live" (not terminal) — a swap must clear these. */
 const LIVE_SHOWING_STATUSES = ['requested', 'dispatched', 'scheduled', 'confirmed', 'in_progress'] as const;
@@ -51,6 +52,49 @@ export async function markAvailabilityConfirmed(leadId: string): Promise<ServerA
 
   revalidatePath(`/dashboard/call-center/lead/${leadId}`);
   return ok({ id: leadId });
+}
+
+/**
+ * Scenario C — the agent could NOT reach the lister to confirm availability
+ * (Path A Stage 5, §3 Obj 4). Distinct from Unavailable (Scenario A, which is a
+ * confirmed negative): here the lister is simply unresponsive, so the chase is
+ * tracked as a Lister Verification Task (its own queue/SLA) rather than closing
+ * the lead. The lead stays where it is — the showing can resume once the lister
+ * is reached and confirms availability.
+ */
+export async function markListerUnreachable(leadId: string): Promise<ServerActionResult<{ taskId: string }>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, listing_id: true } });
+  if (!lead) return err('NOT_FOUND', 'Lead not found.');
+
+  try {
+    const task = await prisma.$transaction(async (tx) => {
+      const { id } = await createListerVerificationTask(tx, {
+        listingId: lead.listing_id,
+        trigger: 'availability_check',
+        leadId: lead.id,
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'availability_verified',
+          entity_type: 'lead',
+          entity_id: leadId,
+          actor_id: actor.id,
+          note: 'Lister unreachable during availability check — Lister Verification Task opened (§3 Obj 4)',
+        },
+      });
+      return id;
+    });
+
+    revalidatePath(`/dashboard/call-center/lead/${leadId}`);
+    revalidatePath('/admin/call-center/lister-verification');
+    return ok({ taskId: task });
+  } catch (e) {
+    console.error('[markListerUnreachable]', e);
+    return err('INTERNAL', 'Failed to open the verification task.');
+  }
 }
 
 export type UnavailableReason = 'already_rented' | 'already_sold' | 'owner_changed_mind' | 'price_changed' | 'temporarily_unavailable';

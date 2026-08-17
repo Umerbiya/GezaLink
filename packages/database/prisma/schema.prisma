@@ -650,6 +650,36 @@ enum CallCenterOnBehalfParty {
   @@schema("public")
 }
 
+// §3 Lister Verification Task (Phase 6). What triggered the lister-chase:
+//   • ghost_ladder      — an offer ghosted awaiting the LISTER (owner unresponsive).
+//   • availability_check — Path A Stage 5: the agent couldn't reach the lister to
+//                          confirm the property is still available.
+// A distinct entity from a Lead (this chases the lister, not the tenant) and from
+// CallCenterOnBehalfAction (that acts FOR a party; this verifies the lister), so
+// Lead-conversion metrics stay uncontaminated by lister-chasing work.
+enum ListerVerificationTrigger {
+  ghost_ladder
+  availability_check
+
+  @@schema("public")
+}
+
+enum ListerVerificationTaskStatus {
+  open
+  resolved
+
+  @@schema("public")
+}
+
+// Terminal disposition of a lister-verification chase.
+enum ListerVerificationOutcome {
+  confirmed_available   // lister reached; property still available → resume/keep active
+  confirmed_unavailable // lister reached; rented/sold/withdrawn → listing closed/flagged
+  unreachable           // lister not reachable after the attempts → flag for re-verification
+
+  @@schema("public")
+}
+
 // Structured occupancy classification captured on an offer — deliberately a
 // closed enum (no free-text) to keep the anti-leakage protocol intact.
 enum OccupantType {
@@ -1267,6 +1297,7 @@ model Listing {
   agreements          Agreement[]
   reservation_conflicts ReservationConflict[]
   on_behalf_actions   CallCenterOnBehalfAction[] @relation("OnBehalfActions")
+  lister_verification_tasks ListerVerificationTask[] @relation("ListerVerificationTasks")
 
   // ==========================================================================
   // INDEXES
@@ -1732,6 +1763,51 @@ model CallCenterOnBehalfAction {
   @@index([listing_id, created_at])
   @@index([agent_id, created_at])
   @@map("call_center_on_behalf_actions")
+  @@schema("public")
+}
+
+// §3 Lister Verification Task (Phase 6). Its OWN entity + queue for the distinct
+// job of chasing an unresponsive LISTER — deliberately NOT a Lead (that tracks
+// tenant interest / conversion) and NOT a CallCenterOnBehalfAction (that acts FOR
+// a party). Fed by two triggers: an offer ghosting while awaiting the owner
+// (ghost_ladder), and a Path-A availability check where the lister can't be
+// reached (availability_check). Attempts + outcome codes live here so lister-
+// chasing has its own SLA and never contaminates Lead-conversion metrics.
+//
+// offer_id / lead_id / resolved_by_id are FK-enforced in SQL (not Prisma
+// relations) to keep the Offer/Lead/Profile models untouched — the migration adds
+// the constraints. Only `listing` carries a Prisma relation (the queue read needs
+// the listing).
+model ListerVerificationTask {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  listing_id String  @db.Uuid
+  listing    Listing @relation("ListerVerificationTasks", fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_lister_verification_listing")
+
+  trigger ListerVerificationTrigger
+  status  ListerVerificationTaskStatus @default(open)
+
+  // Provenance (exactly one set by trigger): the ghosted offer, or the Path-A
+  // lead whose availability check failed. FK to offers.id / leads.id via SQL.
+  offer_id String? @db.Uuid
+  lead_id  String? @db.Uuid
+
+  // The chase SLA + attempt accounting (its own clock, separate from offers/leads).
+  sla_due_at    DateTime @db.Timestamptz(6)
+  attempt_count Int      @default(0)
+
+  // Terminal disposition (null while open). FK to profiles.id via SQL.
+  outcome         ListerVerificationOutcome?
+  resolution_note String?                    @db.Text
+  resolved_by_id  String?                    @db.Uuid
+  resolved_at     DateTime?                  @db.Timestamptz(6)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, sla_due_at]) // the open-queue read (oldest-SLA first)
+  @@index([listing_id, status])
+  @@map("lister_verification_tasks")
   @@schema("public")
 }
 
