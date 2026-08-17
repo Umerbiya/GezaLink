@@ -166,6 +166,11 @@ export interface ContactAttemptDetail {
   expires_at: Date;
   tenant_tag: string;
   converted_lead_id: string | null;
+  // §3 dedup (Phase 6): a live offer this tenant already has on this listing.
+  // When present, the agent should work the existing offer/lead rather than open
+  // a fresh qualification (the offer already carries a price and, once accepted,
+  // its own auto-created lead). Null when the pair has no live offer.
+  live_offer: { id: string; status: string; current_amount: string; lead_id: string | null } | null;
   listing: {
     id: string; title: string; description: string | null; price: string;
     property_type: string; purpose: string; listing_source: string; is_high_value: boolean;
@@ -204,6 +209,24 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
     return err('NOT_FOUND', 'Contact attempt not found.');
   }
 
+  // §3 dedup: does this tenant already have a live offer on this listing? Match on
+  // the authenticated tenant id or the captured phone. Live = non-terminal.
+  const identity = [
+    ...(a.authenticated_prospect_id ? [{ tenant_id: a.authenticated_prospect_id }] : []),
+    ...(a.prospect_contact ? [{ tenant: { phone_number: a.prospect_contact } }] : []),
+  ];
+  const liveOffer = identity.length
+    ? await prisma.offer.findFirst({
+        where: {
+          listing_id: a.listing.id,
+          status: { in: ['awaiting_owner', 'awaiting_tenant', 'accepted', 'ghost'] },
+          OR: identity,
+        },
+        orderBy: { updated_at: 'desc' },
+        select: { id: true, status: true, current_amount: true, lead_id: true },
+      })
+    : null;
+
   return ok({
     id: a.id,
     status: a.status,
@@ -211,6 +234,9 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
     expires_at: a.expires_at,
     tenant_tag: tenantTag(a.authenticated_prospect_id ?? a.prospect_contact ?? a.device_id),
     converted_lead_id: a.converted_lead_id,
+    live_offer: liveOffer
+      ? { id: liveOffer.id, status: liveOffer.status, current_amount: liveOffer.current_amount.toString(), lead_id: liveOffer.lead_id }
+      : null,
     listing: {
       id: a.listing.id,
       title: a.listing.title,
@@ -450,9 +476,33 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
     if (p) { prospectName = p.full_name; prospectContact = prospectContact || p.phone_number; }
   }
 
+  // §3 dedup (Phase 6): a tenant who both taps "Call GezaLink" AND submits an
+  // offer on the same listing must not fork into two leads / two showing
+  // schedules. Application-level (not a DB constraint): the identity key is fuzzy
+  // (authenticated id OR phone) and guests legitimately have neither, so the rule
+  // is merge, not reject. If an active lead already exists for this
+  // (listing, tenant) pair, this attempt converts ONTO it rather than creating a
+  // second one. Only runs when we have at least one identity signal.
+  const dedupIdentity = [
+    ...(attempt.authenticated_prospect_id ? [{ authenticated_prospect_id: attempt.authenticated_prospect_id }] : []),
+    ...(attempt.prospect_contact ? [{ prospect_contact: attempt.prospect_contact }] : []),
+  ];
+
   try {
     const leadId = await prisma.$transaction(async (tx) => {
-      const lead = await tx.lead.create({
+      const existing = dedupIdentity.length
+        ? await tx.lead.findFirst({
+            where: {
+              listing_id: attempt.listing_id,
+              status: { notIn: ['converted', 'archived'] },
+              OR: dedupIdentity,
+            },
+            orderBy: { created_at: 'desc' },
+            select: { id: true },
+          })
+        : null;
+
+      const lead = existing ?? await tx.lead.create({
         data: {
           listing_id: attempt.listing_id,
           prospect_name: prospectName,
@@ -466,7 +516,7 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
       });
 
       // Atomic guard: only flip if still pending & unexpired. Losing this race
-      // (count 0) throws → the Lead above is rolled back.
+      // (count 0) throws → any Lead created above is rolled back.
       const flipped = await tx.contactAttempt.updateMany({
         where: { id: attemptId, status: 'pending', expires_at: { gt: new Date() } },
         data: { status: 'converted', converted_lead_id: lead.id, converted_at: new Date(), converted_by_id: actor.id },
@@ -479,8 +529,10 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
           entity_type: 'contact_attempt',
           entity_id: attemptId,
           actor_id: actor.id,
-          new_value: { converted_lead_id: lead.id },
-          note: 'Converted contact attempt to lead',
+          new_value: { converted_lead_id: lead.id, merged: !!existing },
+          note: existing
+            ? 'Converted contact attempt onto an existing active lead (dedup)'
+            : 'Converted contact attempt to lead',
         },
       });
 
