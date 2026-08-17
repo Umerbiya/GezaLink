@@ -288,12 +288,12 @@ async function applyTierTwoReserveOnTenantSigned(
 }
 
 /** Captured at the showing. */
-export function markTenantSigned(agreementId: string, occurredAt: string) {
+export async function markTenantSigned(agreementId: string, occurredAt: string) {
   return markSigned(agreementId, 'tenant', occurredAt);
 }
 
 /** Frequently trails the tenant's signature by hours/days. */
-export function markOwnerSigned(agreementId: string, occurredAt: string) {
+export async function markOwnerSigned(agreementId: string, occurredAt: string) {
   return markSigned(agreementId, 'owner', occurredAt);
 }
 
@@ -404,12 +404,3 @@ export async function validateAndConsumeAgreementCode(
 
   return { ok: true, agreementId: agreement.id };
 }
-
-export const AGREEMENT_CODE_REJECT_MESSAGES: Record<AgreementCodeRejectReason, string> = {
-  unknown_code: 'Agreement code not recognized.',
-  code_voided: 'This Agreement code has been voided.',
-  code_already_consumed: 'This Agreement code has already been used on another deal.',
-  wrong_owner: 'This Agreement code is not allocated to you.',
-  no_agreement_for_actor: 'No completed Agreement (signed + photographed) found for this listing under your account.',
-  agreement_incomplete: 'The Agreement for this listing is not yet at the photo-uploaded stage.',
-};

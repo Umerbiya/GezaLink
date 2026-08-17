@@ -18,7 +18,8 @@ import { getEffectiveCommissionRule } from './commission-rules';
 import { resolveDealCloser } from './assignment';
 import { notifyInApp, dispatchNotification } from './notifications';
 import { getCurrentSystemConfig } from './system-config-core';
-import { validateAndConsumeAgreementCode, AGREEMENT_CODE_REJECT_MESSAGES, type AgreementCodeRejectReason } from './agreements';
+import { validateAndConsumeAgreementCode, type AgreementCodeRejectReason } from './agreements';
+import { AGREEMENT_CODE_REJECT_MESSAGES } from './agreements-core';
 import Decimal from 'decimal.js';
 
 /** Thrown inside the close $transaction to abort + roll back on a bad Agreement Code. */
