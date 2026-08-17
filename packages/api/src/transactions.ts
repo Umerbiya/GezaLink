@@ -130,8 +130,22 @@ export async function closeListingDeal(input: {
 
     if (!listing) return err('NOT_FOUND', 'Listing not found');
 
-    if (listing.status !== 'active') {
-      throw new Error(`Listing must be 'active' to close. Current status is '${listing.status}'. Double submissions are not allowed.`);
+    // §6 (Phase 6): a managed on-platform deal reaches close while the listing is
+    // `under_offer` (Tier 1 — an offer was accepted, showings in progress) or
+    // `reserved` (Tier 2 — the tenant signed the paper). Both must be closeable;
+    // the old `=== 'active'` guard is exactly what blocked closing an
+    // on-platform-accepted offer through the portal (Phase 1's discovered blocker).
+    // No reserved-specific check is needed: the agreement-code consumption below
+    // (validateAndConsumeAgreementCode) ties the close to the actual signed
+    // Agreement, and winner resolution excludes backup-queued rivals + uses the
+    // exact lead↔offer link — so the reserve holder is what closes. Terminal
+    // statuses (rented/sold/…) still reject, catching double submissions.
+    const CLOSEABLE_STATUSES: ListingStatus[] = ['active', 'under_offer', 'reserved'];
+    if (!CLOSEABLE_STATUSES.includes(listing.status)) {
+      return {
+        data: null,
+        error: appError('CONFLICT', `This listing can't be closed (status '${listing.status}'). It may already be closed — double submissions are not allowed.`),
+      };
     }
 
     if (listing.listing_transaction) {
