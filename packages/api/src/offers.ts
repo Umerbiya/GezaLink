@@ -617,3 +617,77 @@ export async function respondToOfferOnBehalf(
 
   return { data: { status: (data as { status: string }).status }, error: null };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §3 Path A (Phase 6) — CREATE an offer on the tenant's behalf.
+//
+// The fallback when a showing completes with no offer and the tenant can't/won't
+// submit one in-app. Same structural guarantees as respondToOfferOnBehalf above:
+// a session-bound client → auth.uid() = the agent → the RPC's own
+// `_require_call_center_agent` gate authorizes it, and the RPC writes the §11 call
+// record (agent, verbal consent) that the resulting offer_events row references.
+// Attaches to the existing Path-A lead (p_lead_id) so no second lead forks.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const SUBMIT_ON_BEHALF_ERROR_MESSAGES: Record<string, string> = {
+  not_call_center: 'You are not permitted to act on a party’s behalf.',
+  consent_required: 'A verbal-consent note is required to act on a party’s behalf.',
+  lead_not_found: 'Lead not found.',
+  lead_closed: 'This lead is already closed.',
+  tenant_not_registered: 'This tenant has no registered account — an offer can’t be created on their behalf yet.',
+  listing_not_available: 'This listing is no longer accepting offers.',
+  invalid_amount: 'Enter a valid offer amount.',
+  offer_too_low: 'That offer is below the minimum allowed.',
+  invalid_occupants: 'Enter a valid occupant count.',
+  invalid_move_in_date: 'Enter a valid move-in date.',
+  offer_exists: 'This tenant already has a live offer on this listing.',
+};
+
+const submitOnBehalfSchema = z.object({
+  leadId: z.string().uuid(),
+  // ETB decimal string (no-float rule).
+  amount: z.string().trim().regex(/^\d+(\.\d{1,2})?$/, 'Enter a valid offer amount.'),
+  occupantCount: z.number().int().min(1).max(50),
+  moveInDate: z.string().trim().min(1), // ISO date
+  verbalConsent: z.string().trim().min(1).max(1000),
+  leaseDurationMonths: z.number().int().min(1).max(120).optional(),
+  occupantType: z.string().trim().optional(),
+  hasPets: z.boolean().optional(),
+  moveInEnd: z.string().trim().optional(),
+  callReference: z.string().trim().max(200).optional(),
+});
+
+export type SubmitOfferOnBehalfInput = z.input<typeof submitOnBehalfSchema>;
+
+export async function submitOfferOnBehalf(
+  input: SubmitOfferOnBehalfInput,
+): Promise<{ data: { offerId: string } | null; error: ReturnType<typeof appError> | null }> {
+  const parsed = submitOnBehalfSchema.safeParse(input);
+  if (!parsed.success) {
+    return { data: null, error: appError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid offer.') };
+  }
+  const p = parsed.data;
+
+  const { data: { user } } = await getServerSession();
+  if (!user) return { data: null, error: appError('UNAUTHORIZED', 'You are not signed in.') };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('submit_offer_on_behalf', {
+    p_lead_id: p.leadId,
+    p_amount: p.amount,
+    p_occupant_count: p.occupantCount,
+    p_move_in_date: p.moveInDate,
+    p_verbal_consent: p.verbalConsent,
+    p_lease_duration_months: p.leaseDurationMonths ?? null,
+    p_occupant_type: p.occupantType || null,
+    p_has_pets: p.hasPets ?? false,
+    p_move_in_end: p.moveInEnd || null,
+    p_call_reference: p.callReference || null,
+  });
+  if (error) {
+    const code = error.message ?? '';
+    return { data: null, error: appError('CONFLICT', SUBMIT_ON_BEHALF_ERROR_MESSAGES[code] ?? 'Could not create the offer on the tenant’s behalf.') };
+  }
+
+  return { data: { offerId: (data as { offer_id: string }).offer_id }, error: null };
+}

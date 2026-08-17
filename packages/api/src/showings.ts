@@ -401,12 +401,89 @@ export async function completeShowing(showingId: string) {
       });
     });
 
+    // §3 Path A (Phase 6): a showing that completes with NO offer on the lead has
+    // no commission basis and no anti-leakage price on record. Prompt the tenant
+    // (push + SMS) to submit one in-app. If they can't/don't, the call-center
+    // agent creates it on their behalf (submitOfferOnBehalf). Best-effort and
+    // post-commit — never blocks completion. Managed (high-value) flow only.
+    await promptPostShowingOfferIfMissing(showingId, actor.id);
+
     revalidatePath('/dashboard/showings');
     revalidatePath(`/dashboard/showings/${showingId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+/**
+ * §3 Path A mandatory-offer prompt. Called post-commit from completeShowing.
+ * If the completed showing's lead has no live/accepted offer (and the tenant has
+ * none on this listing), prompt the tenant to submit one. Managed (high-value)
+ * listings only. File-local (not exported): 'use server' only exports actions.
+ * Fully best-effort — swallows its own errors so it never breaks completion.
+ */
+async function promptPostShowingOfferIfMissing(showingId: string, actorId: string): Promise<void> {
+  try {
+    const showing = await prisma.showingRequest.findUnique({
+      where: { id: showingId },
+      select: {
+        lead_id: true,
+        client_id: true,
+        client: { select: { phone_number: true } },
+        listing: { select: { id: true, title: true, is_high_value: true } },
+      },
+    });
+    if (!showing || !showing.lead_id || !showing.listing.is_high_value) return;
+
+    // Already has a price on record? An offer attached to this lead, OR any live/
+    // accepted offer this tenant holds on the listing. Either satisfies §3.
+    const LIVE = ['awaiting_owner', 'awaiting_tenant', 'accepted', 'ghost'] as const;
+    const existing = await prisma.offer.findFirst({
+      where: {
+        status: { in: [...LIVE] },
+        OR: [
+          { lead_id: showing.lead_id },
+          { listing_id: showing.listing.id, tenant_id: showing.client_id },
+        ],
+      },
+      select: { id: true },
+    });
+    if (existing) return;
+
+    await notifyInApp({
+      recipientId: showing.client_id,
+      template: 'post_showing_offer_prompt',
+      title: 'Send your offer',
+      body: `How was the showing for "${showing.listing.title}"? If you're interested, send your offer in the app so we can proceed.`,
+      deepLink: `/listing/${showing.listing.id}`,
+      entityType: 'lead',
+      entityId: showing.lead_id,
+    });
+
+    if (showing.client?.phone_number) {
+      await dispatchNotification({
+        template: 'post_showing_offer_prompt',
+        channel: 'sms',
+        recipient: showing.client.phone_number,
+        vars: { listing_title: showing.listing.title },
+        entity_type: 'lead',
+        entity_id: showing.lead_id,
+      });
+    }
+
+    await prisma.auditLog.create({
+      data: {
+        action: 'status_change',
+        entity_type: 'lead',
+        entity_id: showing.lead_id,
+        actor_id: actorId,
+        note: 'Post-showing offer prompt sent — showing completed with no offer on record (§3 Path A).',
+      },
+    });
+  } catch (e) {
+    console.error('[promptPostShowingOfferIfMissing]', e);
   }
 }
 

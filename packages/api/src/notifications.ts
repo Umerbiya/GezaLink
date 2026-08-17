@@ -36,7 +36,8 @@ export type NotificationTemplate =
   | 'showing_cancelled_rep'
   | 'showing_cancelled_tenant'
   | 'offer_sla_sms'
-  | 'tenant_confirm_amount';
+  | 'tenant_confirm_amount'
+  | 'post_showing_offer_prompt';
 
 type TemplateMeta = {
   title: string;
@@ -191,6 +192,14 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
     body: (v) =>
       `Gezalink: please confirm the agreed monthly rent for "${v.listing_title}" is ${v.amount} ETB. ` +
       `Open the app to confirm or report a mismatch.`,
+  },
+  // §3 Path A — a showing completed with no offer on record. Prompt the tenant to
+  // submit one in-app so the deal has a commission basis + anti-leakage audit trail.
+  post_showing_offer_prompt: {
+    title: 'Send your offer',
+    body: (v) =>
+      `Gezalink: how was the showing for "${v.listing_title}"? If you're interested, ` +
+      `send your offer in the app so we can proceed.`,
   },
 };
 

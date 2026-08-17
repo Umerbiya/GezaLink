@@ -611,6 +611,11 @@ enum CallCenterActionType {
   offer_decline
   offer_counter
   reservation_extend
+  // §3 Path A (Phase 6): the agent created an Offer on the tenant's behalf after a
+  // showing completed with no offer on record (submit_offer_on_behalf). Same §11
+  // audit path (agent, verbal consent, call record) as the response actions — NOT
+  // a second on-behalf mechanism.
+  offer_submit
   // §4 ghost resolution (Phase 5): a call-center dial on a ghosted offer that did
   // NOT itself drive the offer (no answer, left a message, advised the party to
   // update the app, etc.). Logged as a CallCenterOnBehalfAction so the attempt
