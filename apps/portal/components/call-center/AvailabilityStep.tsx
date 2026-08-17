@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   markAvailabilityConfirmed,
   markAvailabilityUnavailable,
+  markListerUnreachable,
   getSimilarListings,
   swapLeadProperty,
   type LeadForQualification,
@@ -21,7 +22,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink, RefreshCcw, Phone, CalendarClock, Repeat, Lock } from 'lucide-react';
+import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink, RefreshCcw, Phone, CalendarClock, Repeat, Lock, PhoneOff } from 'lucide-react';
 
 // Non-closing showing outcomes that keep the lead alive for re-engagement (§7.5).
 const REENGAGE_OUTCOMES = ['not_interested', 'needs_follow_up', 'tenant_did_not_attend', 'owner_cancelled'];
@@ -89,6 +90,18 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
     setError(null);
     startTransition(async () => {
       const res = await markAvailabilityConfirmed(lead.id);
+      if (res.error) { setError(res.error.message); return; }
+      router.refresh();
+    });
+  };
+
+  // Scenario C (§3 Obj 4): the lister couldn't be reached to confirm availability.
+  // Opens a Lister Verification Task (its own queue/SLA) and leaves the lead where
+  // it is — the showing resumes once the lister is reached.
+  const listerUnreachable = () => {
+    setError(null);
+    startTransition(async () => {
+      const res = await markListerUnreachable(lead.id);
       if (res.error) { setError(res.error.message); return; }
       router.refresh();
     });
@@ -201,6 +214,12 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
               </Button>
               <Button onClick={() => { setError(null); setUnavailOpen(true); }} variant="outline" className="border-destructive/30 text-destructive hover:bg-destructive/10">
                 <XCircle className="h-4 w-4" /> Unavailable (Handle &amp; Close)
+              </Button>
+              {/* Scenario C — couldn't reach the lister. Distinct from Unavailable:
+                  the lead stays alive, a Lister Verification Task tracks the chase. */}
+              <Button onClick={listerUnreachable} disabled={pending} variant="outline" className="border-amber-500/30 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400">
+                {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PhoneOff className="h-4 w-4" />}
+                Couldn&rsquo;t reach lister
               </Button>
             </div>
           </>

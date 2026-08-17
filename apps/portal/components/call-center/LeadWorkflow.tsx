@@ -8,6 +8,7 @@ import { pipelineIndex } from '@/components/call-center/PipelineProgress';
 import { LeadQualification } from '@/components/call-center/LeadQualification';
 import { AvailabilityStep } from '@/components/call-center/AvailabilityStep';
 import { ScheduleStep } from '@/components/call-center/ScheduleStep';
+import { OfferOnBehalfPanel } from '@/components/call-center/OfferOnBehalfPanel';
 import { BackButton } from '@/components/ui/back-button';
 import { cn } from '@/lib/utils';
 import { ClipboardCheck, Home, CalendarCheck, CheckCircle2 } from 'lucide-react';
@@ -72,6 +73,11 @@ export function LeadWorkflow({ lead }: { lead: LeadForQualification }) {
       {tab === 'qualify' && <LeadQualification lead={lead} onQualified={() => setTab('availability')} />}
       {tab === 'availability' && <AvailabilityStep lead={lead} onScheduleClick={() => setTab('schedule')} />}
       {tab === 'schedule' && <ScheduleStep lead={lead} onBooked={() => setTab('availability')} />}
+
+      {/* §3 Path A (Phase 6): the showing is done but no offer exists — let the
+          agent create one on the tenant's behalf. Always visible (not tab-bound)
+          so it can't be missed after a completed visit. */}
+      {lead.showing_status === 'completed' && <OfferOnBehalfPanel lead={lead} />}
     </div>
   );
 }
