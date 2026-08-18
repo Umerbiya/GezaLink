@@ -405,6 +405,50 @@ export async function searchListings(
 }
 
 // ============================================================================
+// FEATURED (home-page hero feed)
+// ============================================================================
+
+/**
+ * Home-page "Featured" feed. Prioritises premium-tier inventory (boosted-first),
+ * then backfills any remaining slots with the newest active listings so the
+ * section is never under-filled while regular inventory exists. Returns [] only
+ * when there are no active public listings at all (caller keeps the skeleton).
+ */
+export async function getFeaturedListings(limit = 8): Promise<SearchListingResult[]> {
+  const base = {
+    status: 'active' as const,
+    is_public: true,
+    deleted_at: null,
+    is_demoted: false,
+  };
+  // Boosted first, then boost recency, then newest activation (matches the
+  // §6.6 featured tie-break used by buildOrderBy('newest')).
+  const orderBy: Prisma.ListingOrderByWithRelationInput[] = [
+    { is_boosted: 'desc' },
+    { boosted_at: 'desc' },
+    { activated_at: 'desc' },
+  ];
+
+  // 1. Premium-tier inventory first.
+  const premium = await prisma.listing.findMany({
+    where: { ...base, listing_tier: 'tier_2_premium' },
+    select: SEARCH_SELECT,
+    orderBy,
+    take: limit,
+  });
+  if (premium.length >= limit) return premium.map(serialize);
+
+  // 2. Backfill remaining slots with the newest active listings (deduped).
+  const fill = await prisma.listing.findMany({
+    where: { ...base, id: { notIn: premium.map((r) => r.id) } },
+    select: SEARCH_SELECT,
+    orderBy,
+    take: limit - premium.length,
+  });
+  return [...premium, ...fill].map(serialize);
+}
+
+// ============================================================================
 // DISCOUNTS (active, unexpired price drops)
 // ============================================================================
 

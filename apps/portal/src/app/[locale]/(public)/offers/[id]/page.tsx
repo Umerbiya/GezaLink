@@ -18,7 +18,7 @@ export default async function OfferThreadPage({
   const res = await getOfferThread(id);
 
   // Middleware blocks anonymous access; guard the lapsed-session edge case.
-  if (res.code === 'unauthenticated') redirect(`/${locale}`);
+  if (res.code === 'unauthenticated') redirect(`/${locale}?signin=1&redirect=/offers`);
 
   if (!res.data) {
     return (

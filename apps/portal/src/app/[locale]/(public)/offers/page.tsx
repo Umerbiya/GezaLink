@@ -18,7 +18,7 @@ export default async function MyOffersPage({
 
   // Middleware already blocks anonymous access; this guards the edge case where
   // the session lapsed between the cookie check and this fetch.
-  if (res.code === 'unauthenticated') redirect(`/${locale}`);
+  if (res.code === 'unauthenticated') redirect(`/${locale}?signin=1&redirect=/offers`);
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">

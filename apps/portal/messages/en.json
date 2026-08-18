@@ -2,7 +2,7 @@
   "nav": {
     "buy": "Buy",
     "rent": "Rent",
-    "sell": "Sell",
+    "listProperty": "List property",
     "deals": "Deals",
     "mortgage": "Mortgage",
     "findBrokers": "Find Brokers",
@@ -14,7 +14,8 @@
     "home": "Home",
     "search": "Search",
     "saved": "Saved",
-    "account": "Account"
+    "account": "Account",
+    "finishSetup": "Finish setup"
   },
   "footer": {
     "description": "Ethiopia's most trusted property marketplace. Every listing Karta-verified before it goes live.",
@@ -231,7 +232,11 @@
     "view": "View",
     "listingFallback": "Listing",
     "profileTitle": "Profile",
-    "profileSubtitle": "Manage your details and account."
+    "profileSubtitle": "Manage your details and account.",
+    "identityVerified": "Verified",
+    "identityUnverified": "Unverified",
+    "emailNotSet": "No email added",
+    "accountLabel": "Account"
   },
   "profileForm": {
     "fullName": "Full name",
@@ -247,7 +252,12 @@
     "deleting": "Deleting…",
     "confirmDelete": "Yes, delete",
     "cancel": "Cancel",
-    "deleteError": "Could not delete your account. Please contact support."
+    "deleteError": "Could not delete your account. Please contact support.",
+    "email": "Email",
+    "emailPlaceholder": "you@example.com",
+    "emailHint": "Used for sign-in and password reset.",
+    "emailInvalid": "Enter a valid email address.",
+    "emailInUse": "That email is already in use."
   },
   "owner": {
     "title": "Owner Portal",

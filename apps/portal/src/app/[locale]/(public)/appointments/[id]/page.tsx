@@ -21,7 +21,8 @@ export default async function AppointmentDetailPage({
   // (mirrors the mobile appointments provider's shared dataset + getById).
   const [res, channels] = await Promise.all([getTenantShowings(), getContactChannels()]);
 
-  if (res.error === 'UNAUTHENTICATED' || res.error === 'UNAUTHORIZED') redirect(`/${locale}`);
+  if (res.error === 'UNAUTHENTICATED' || res.error === 'UNAUTHORIZED')
+    redirect(`/${locale}?signin=1&redirect=/appointments`);
 
   const showing = res.data?.find((s) => s.id === id);
 

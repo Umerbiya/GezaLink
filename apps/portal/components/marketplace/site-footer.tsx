@@ -18,7 +18,7 @@ export async function SiteFooter() {
       links: [
         { label: nav('buy'), href: '/listings?purpose=sale' },
         { label: nav('rent'), href: '/listings?purpose=rent' },
-        { label: nav('sell'), href: '/owner' },
+        { label: nav('listProperty'), href: '/owner' },
         { label: nav('search'), href: '/map' },
         { label: 'Browse inventory', href: '/listings' },
       ],
@@ -43,7 +43,7 @@ export async function SiteFooter() {
     {
       heading: 'For brokers',
       links: [
-        { label: nav('sell'), href: '/owner' },
+        { label: nav('listProperty'), href: '/owner' },
         { label: nav('agentPortal'), href: '/admin' },
       ],
     },

@@ -28,7 +28,7 @@ export default async function NotificationsPage({
   // Middleware guards anonymous access; this catches a lapsed session / non-tenant
   // between the cookie check and here.
   const { data: profile } = await getTenantProfile();
-  if (!profile) redirect(`/${locale}`);
+  if (!profile) redirect(`/${locale}?signin=1&redirect=/notifications`);
 
   const res = await getNotifications(profile.id);
   const items: NotificationItem[] = ((res.items ?? []) as RawNotification[]).map((n) => ({

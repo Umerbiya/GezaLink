@@ -11,13 +11,72 @@ type Slide =
   | { kind: 'video'; src: string; poster: string | null };
 
 /**
- * Listing gallery: hero + scrollable thumbnail strip, and a fullscreen lightbox
- * with arrow / keyboard / swipe navigation and a media counter. Degrades
- * gracefully for 0–1 items.
+ * Map a video URL's extension to a MIME type so the `<source>` carries an
+ * explicit `type`. R2/CDN objects occasionally serve a generic content-type,
+ * and a typeless `<source>` makes some browsers refuse to play — declaring the
+ * type up front lets them attempt playback regardless. Returns `undefined` for
+ * unknown extensions so the attribute is simply omitted.
+ */
+function videoMimeType(url: string): string | undefined {
+  const path = url.split(/[?#]/)[0].toLowerCase();
+  if (path.endsWith('.webm')) return 'video/webm';
+  if (path.endsWith('.ogv') || path.endsWith('.ogg')) return 'video/ogg';
+  if (path.endsWith('.mov')) return 'video/quicktime';
+  if (path.endsWith('.m4v') || path.endsWith('.mp4')) return 'video/mp4';
+  return undefined;
+}
+
+/**
+ * Airbnb-style mosaic layout picked by media count. The hero tile spans a 2×2
+ * block; the rest fill a right-hand grid. Everything below `md` uses a swipeable
+ * single-slide carousel instead (see `ListingGallery`).
+ */
+function mosaicLayout(n: number): { container: string; tiles: { i: number; span: string }[] } {
+  if (n === 1) {
+    return { container: 'grid grid-cols-1 aspect-[16/9]', tiles: [{ i: 0, span: '' }] };
+  }
+  if (n === 2) {
+    return { container: 'grid grid-cols-2 gap-2 aspect-[2/1]', tiles: [{ i: 0, span: '' }, { i: 1, span: '' }] };
+  }
+  if (n === 3) {
+    return {
+      container: 'grid grid-cols-3 grid-rows-2 gap-2 aspect-[3/2]',
+      tiles: [{ i: 0, span: 'col-span-2 row-span-2' }, { i: 1, span: '' }, { i: 2, span: '' }],
+    };
+  }
+  if (n === 4) {
+    return {
+      container: 'grid grid-cols-2 grid-rows-2 gap-2 aspect-[3/2]',
+      tiles: [0, 1, 2, 3].map((i) => ({ i, span: '' })),
+    };
+  }
+  // n >= 5 — the classic hero + 2×2 mosaic.
+  return {
+    container: 'grid grid-cols-4 grid-rows-2 gap-2 aspect-[3/2]',
+    tiles: [
+      { i: 0, span: 'col-span-2 row-span-2' },
+      { i: 1, span: '' },
+      { i: 2, span: '' },
+      { i: 3, span: '' },
+      { i: 4, span: '' },
+    ],
+  };
+}
+
+/**
+ * Listing gallery — an Airbnb-grade photo viewer.
+ *
+ * - **Desktop (`md`+):** a mosaic grid (hero + 2×2) with a floating "Show all
+ *   photos" button; every tile opens a fullscreen lightbox.
+ * - **Mobile:** a swipeable single-slide carousel with a counter and dots.
+ * - **Lightbox:** arrow / keyboard / swipe navigation, a media counter and a
+ *   thumbnail rail.
  *
  * When the listing has a video (owner/broker upload) it is always the first
- * slide. The `<video>` uses `preload="none"` so nothing is fetched until the
- * viewer presses play — the first photo doubles as the poster.
+ * slide. On desktop the video tile shows the poster + a play badge and opens the
+ * lightbox (which autoplays); on mobile it plays inline (tap-to-play). The first
+ * photo doubles as the poster — with a video but no photos we fall back to
+ * `preload="metadata"` so the frame shows instead of a black void.
  */
 export function ListingGallery({
   images,
@@ -35,7 +94,18 @@ export function ListingGallery({
 
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
+  const [heroPlaying, setHeroPlaying] = useState(false);
+  const heroVideoRef = useRef<HTMLVideoElement>(null);
   const total = slides.length;
+
+  const openAt = useCallback((i: number) => {
+    setActive(i);
+    setOpen(true);
+  }, []);
+
+  // Re-arm the mobile tap-to-play overlay whenever the slide changes (the keyed
+  // <video> remounts and resets, so the overlay must reappear).
+  useEffect(() => setHeroPlaying(false), [active]);
 
   const go = useCallback(
     (dir: number) => setActive((i) => (i + dir + total) % total),
@@ -59,7 +129,7 @@ export function ListingGallery({
     };
   }, [open, go]);
 
-  // Swipe support.
+  // Swipe support (mobile carousel + lightbox).
   const touchX = useRef<number | null>(null);
   const onTouchStart = (e: React.TouchEvent) => {
     touchX.current = e.touches[0].clientX;
@@ -84,97 +154,119 @@ export function ListingGallery({
 
   const current = slides[active];
   const counterLabel = video ? `${active + 1}/${total}` : `${active + 1}/${total} photos`;
+  const layout = mosaicLayout(total);
 
   return (
-    <div className="space-y-3">
-      {/* Hero */}
-      <div className="group relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-muted">
-        {current.kind === 'video' ? (
-          <video
-            key={current.src}
-            controls
-            preload="none"
-            playsInline
-            poster={current.poster ?? undefined}
-            className="absolute inset-0 size-full bg-black object-contain"
-          >
-            <source src={current.src} />
-          </video>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label="Open photo gallery"
-            className="absolute inset-0 size-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Image
-              src={current.src}
-              alt={`${alt} — photo ${active + 1} of ${total}`}
-              fill
-              sizes="(max-width: 1024px) 100vw, 66vw"
-              className="object-cover"
-              priority
-              unoptimized={shouldBypassOptimizer(current.src)}
-            />
-          </button>
-        )}
+    <>
+      {/* ── Mobile: swipeable carousel ────────────────────────────────── */}
+      <div className="md:hidden">
+        <div
+          className="group relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-muted"
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
+        >
+          {current.kind === 'video' ? (
+            <>
+              <video
+                key={current.src}
+                ref={heroVideoRef}
+                controls
+                preload={current.poster ? 'none' : 'metadata'}
+                playsInline
+                poster={current.poster ?? undefined}
+                onPlay={() => setHeroPlaying(true)}
+                className="absolute inset-0 size-full bg-black object-contain"
+              >
+                <source src={current.src} type={videoMimeType(current.src)} />
+              </video>
+              {!heroPlaying && (
+                <button
+                  type="button"
+                  onClick={() => void heroVideoRef.current?.play()}
+                  aria-label="Play video"
+                  className="absolute inset-0 grid place-items-center bg-black/20 transition active:bg-black/30"
+                >
+                  <span className="grid size-16 place-items-center rounded-full bg-white/90 text-black shadow-lg">
+                    <Play className="size-7 translate-x-0.5 fill-current" />
+                  </span>
+                </button>
+              )}
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openAt(active)}
+              aria-label="Open photo gallery"
+              className="absolute inset-0 size-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Image
+                src={current.src}
+                alt={`${alt} — photo ${active + 1} of ${total}`}
+                fill
+                sizes="100vw"
+                className="object-cover"
+                priority
+                unoptimized={shouldBypassOptimizer(current.src)}
+              />
+            </button>
+          )}
 
-        <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white">
-          {counterLabel}
-        </span>
+          <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white">
+            {counterLabel}
+          </span>
 
-        {current.kind === 'image' && (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-background/90 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm backdrop-blur transition hover:bg-background"
-          >
-            <Images className="size-4" /> View all photos
-          </button>
-        )}
+          {total > 1 && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
+              {slides.map((_, i) => (
+                <span
+                  key={i}
+                  className={cn(
+                    'h-1.5 rounded-full bg-white transition-all',
+                    i === active ? 'w-4' : 'w-1.5 opacity-60',
+                  )}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── Desktop: Airbnb mosaic ────────────────────────────────────── */}
+      <div className="relative hidden md:block">
+        <div className={cn(layout.container, 'overflow-hidden rounded-2xl')}>
+          {layout.tiles.map(({ i, span }) => {
+            const slide = slides[i];
+            const isVideo = slide.kind === 'video';
+            return (
+              <button
+                key={`${slide.src}-${i}`}
+                type="button"
+                onClick={() => openAt(i)}
+                aria-label={isVideo ? 'Play video tour' : `View photo ${i + 1}`}
+                className={cn(
+                  'group/tile relative overflow-hidden bg-muted outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                  span,
+                )}
+              >
+                <MosaicMedia slide={slide} alt={alt} priority={i === 0} />
+                <span className="pointer-events-none absolute inset-0 bg-black/0 transition group-hover/tile:bg-black/10" />
+              </button>
+            );
+          })}
+        </div>
 
         {total > 1 && (
-          <>
-            <GalleryArrow side="left" label="Previous item" onClick={() => go(-1)} />
-            <GalleryArrow side="right" label="Next item" onClick={() => go(1)} />
-          </>
+          <button
+            type="button"
+            onClick={() => openAt(0)}
+            className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-lg border border-black/10 bg-white/95 px-4 py-2 text-sm font-semibold text-neutral-900 shadow-md backdrop-blur transition hover:scale-[1.02] hover:bg-white"
+          >
+            <Images className="size-4" /> Show all photos
+          </button>
         )}
       </div>
 
-      {/* Thumbnail strip */}
-      {total > 1 && (
-        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Media thumbnails">
-          {slides.map((slide, i) => (
-            <button
-              key={`${slide.src}-${i}`}
-              type="button"
-              role="tab"
-              aria-selected={i === active}
-              aria-label={slide.kind === 'video' ? 'View video' : `View photo ${i + 1}`}
-              onClick={() => setActive(i)}
-              className={cn(
-                'relative h-16 w-24 shrink-0 overflow-hidden rounded-lg ring-offset-2 ring-offset-background transition',
-                i === active ? 'ring-2 ring-primary' : 'opacity-60 hover:opacity-100',
-              )}
-            >
-              {slide.kind === 'video' ? (
-                <VideoThumb poster={slide.poster} />
-              ) : (
-                <Image
-                  src={slide.src}
-                  alt=""
-                  fill
-                  sizes="96px"
-                  className="object-cover"
-                  unoptimized={shouldBypassOptimizer(slide.src)}
-                />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Lightbox */}
+      {/* ── Lightbox ──────────────────────────────────────────────────── */}
       {open && (
         <div
           className="fixed inset-0 z-[100] flex flex-col bg-black/95"
@@ -208,7 +300,7 @@ export function ListingGallery({
                 poster={current.poster ?? undefined}
                 className="absolute inset-0 size-full object-contain"
               >
-                <source src={current.src} />
+                <source src={current.src} type={videoMimeType(current.src)} />
               </video>
             ) : (
               <Image
@@ -259,7 +351,46 @@ export function ListingGallery({
           )}
         </div>
       )}
-    </div>
+    </>
+  );
+}
+
+/** A single mosaic tile's media: photo, or a video poster with a play badge. */
+function MosaicMedia({ slide, alt, priority }: { slide: Slide; alt: string; priority?: boolean }) {
+  if (slide.kind === 'video') {
+    return (
+      <>
+        {slide.poster ? (
+          <Image
+            src={slide.poster}
+            alt={`${alt} — video tour`}
+            fill
+            sizes="(min-width: 1024px) 50vw, 66vw"
+            className="object-cover"
+            priority={priority}
+            unoptimized={shouldBypassOptimizer(slide.poster)}
+          />
+        ) : (
+          <span className="absolute inset-0 bg-neutral-900" />
+        )}
+        <span className="absolute inset-0 grid place-items-center bg-black/20 transition group-hover/tile:bg-black/30">
+          <span className="grid size-14 place-items-center rounded-full bg-white/90 text-black shadow-lg">
+            <Play className="size-6 translate-x-0.5 fill-current" />
+          </span>
+        </span>
+      </>
+    );
+  }
+  return (
+    <Image
+      src={slide.src}
+      alt={alt}
+      fill
+      sizes="(min-width: 1024px) 50vw, 66vw"
+      className="object-cover"
+      priority={priority}
+      unoptimized={shouldBypassOptimizer(slide.src)}
+    />
   );
 }
 

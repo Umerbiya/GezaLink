@@ -704,6 +704,10 @@ model Profile {
 
   full_name    String
   phone_number String   @unique(map: "uq_profiles_phone_number")
+  // Optional email identity — enables email+password sign-in, Google-linked
+  // accounts, and email password-reset. Phone stays the primary identifier;
+  // email is captured optionally at registration or via a Google login.
+  email        String?  @unique(map: "uq_profiles_email")
   role         UserRole @default(tenant)
 
   // Owner capability flag — a tenant who has listed (or is listing) property.

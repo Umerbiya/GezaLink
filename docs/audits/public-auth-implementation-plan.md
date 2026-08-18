@@ -1,0 +1,264 @@
+# Public-Web Auth — Correct Implementation Plan & To-Do
+
+**Scope:** `apps/portal/src/app/[locale]/(public)/*` (tenant marketplace). Keep the **in-app modal**
+as the sign-in surface (no full login page), but replace the phone-OTP-only flow with a complete
+multi-method auth system.
+
+**Target auth model (agreed with product):**
+
+- **Sign in** = (email **or** phone) **+ password**, **or** Google. *No OTP on normal sign-in.*
+- **Register** = phone number → **OTP** (to that phone) → set name + password (email optional).
+- **Forgot password** = user picks a channel (**phone or email**) → **OTP** to that channel → set new
+  password. If the account already has a phone number, the OTP defaults to that number.
+- Everything stays inside the modal. Google is the one exception — OAuth needs a full-page redirect,
+  so intent is preserved across the round trip and the modal/replay resumes on return.
+
+---
+
+## ✅ Implementation status (2026-08-18)
+
+**Shipped (code, type-check clean, api tests 84/84):**
+- **Phase 3** — `?signin` dead-end fixed. Middleware now sends `redirect=<path>`
+  (`src/middleware.ts`); new `components/marketplace/auth-intent-opener.tsx` consumes it, opens the
+  modal, and lands the user back. Also handles the post-Google `complete_profile=1` hand-off.
+- **Phase 1** — `Profile.email` added (schema + generated client + migration
+  `20260818150000_add_profile_email`). **Migration NOT applied to the live DB — run it yourself.**
+- **Phase 2** — server actions in `packages/api/src/public/auth.ts`: `signInWithPassword`,
+  `startPhoneRegistration`, `completeRegistration`, `startPasswordReset`, `verifyResetOtp`,
+  `setNewPassword`, `startPhoneLink`, `completeProfileWithPhone`; pure helpers in
+  `auth-core.ts` (+14 unit tests); rate-limits `getPasswordSignInLimit`/`getPasswordResetLimit`;
+  tenant OAuth callback `src/app/[locale]/auth/callback/route.ts`.
+- **Phase 4** — modal reworked into a mode machine (`auth-modal-host.tsx`): sign-in (password +
+  Google + forgot/create links + legacy phone-code fallback), register (phone→OTP→name+password+email),
+  forgot (channel→OTP→new password), complete-after-Google (add phone). Store carries `mode`.
+- **Phase 5** — hydration race fixed: `useGatedAction` waits for `ready` (cookie read, no network) with
+  a 2s safety timer; `AuthSyncListener` always resolves `ready`; `HeaderAuthButton` shows a placeholder
+  until ready.
+
+**Still required before this works end-to-end (YOUR action):**
+- **Supabase config (Phase 0):** enable Email(password) + Google OAuth providers; add the callback
+  redirect URL(s) `…/{locale}/auth/callback`; set SMS + email OTP templates. Add `Profile.email`
+  migration to the DB (`pnpm db:migrate` / `prisma migrate deploy`).
+- **Env:** Google provider is configured in Supabase (no app key needed client-side beyond the anon key).
+
+**Deliberately deferred (documented, not half-wired):**
+- **Phase 6 (session-drift recovery):** returning an `UNAUTHENTICATED` code from every gated action and
+  re-opening the modal touches ~6 caller files; left as a follow-up to avoid partial wiring.
+- **Phase 7 (full en/am i18n):** the new modal copy is English-only for now (the prior modal was too);
+  translating the ~30 new strings is a self-contained follow-up.
+- **Mobile `db/` drift note:** low-touch (mobile keys off `auth.users`, not `Profile.email`); confirm
+  before shipping.
+
+---
+
+**Two problems this plan fixes at once:**
+1. **Feature request:** password + Google + phone-OTP-registration + forgot-password (the above model).
+2. **Existing P0 bug:** direct navigation to a gated route (`/offers`, `/account`, `/appointments`,
+   `/notifications`, `/owner`) redirects to `/{locale}?signin=1`, but **nothing reads `?signin=1`** —
+   the user lands on the homepage with no sign-in prompt. The redirect is a dead end.
+   (`apps/portal/src/middleware.ts` sets it; no consumer exists.)
+
+---
+
+## Current state (what exists, verified)
+
+| Piece | File | Status |
+|---|---|---|
+| Gating hook | `apps/portal/hooks/use-gated-action.ts` | ✅ works, but ignores `ready` (hydration race) |
+| Auth modal | `components/marketplace/auth-modal-host.tsx` | ⚠️ phone-OTP-only (phone → OTP → name) |
+| Client auth store | `stores/auth.ts` | ✅ has `userId` + unused `ready` flag |
+| Modal store (intent replay) | `stores/auth-modal.ts` | ✅ captures + replays `onSuccess` |
+| Session listener | `components/auth-sync-listener.tsx` | ✅ mounts; resolves session async (causes race) |
+| Server auth actions | `packages/api/src/public/auth.ts` | ⚠️ only `requestOtp`/`verifyOtp`/`createTenantProfile` |
+| Server SSR client | `packages/api/src/auth.ts` | ✅ `createClient()` cookie-bound |
+| Header sign-in button | `components/marketplace/header-auth-button.tsx` | ✅ opens modal; flashes on hydration |
+| Sign-out | `components/marketplace/sign-out-button.tsx` | ✅ clears client + cookies + sync marker |
+| Route gate | `apps/portal/src/middleware.ts` | ⚠️ redirects to dead `?signin=1`, no `redirect=` path |
+| `Profile.email` | `packages/database/prisma/schema.prisma` | ❌ does not exist (only `phone_number`) |
+
+---
+
+## Decisions to confirm (flagged, non-blocking — sensible defaults chosen)
+
+- **D1 — Existing phone-OTP users have no password.** Default: keep a **"Sign in with phone code"**
+  fallback link in the modal for legacy/no-password accounts, and let anyone set a password via
+  Forgot-password. (Alternative: force a one-time password set on next sign-in.)
+- **D2 — Email at registration.** Default: **phone is the primary registration identifier**, email is
+  an **optional** field captured at the name/password step (enables email sign-in + email reset later).
+  (Alternative: also allow email-first registration with an email-confirmation link.)
+- **D3 — Google account linking.** Default: a Google sign-in whose email/phone matches an existing
+  profile **links** to it; otherwise it creates a new tenant profile (name from Google, phone left
+  blank until they add one). Confirm whether an unverified-phone Google user may perform phone-gated
+  actions (offers/showings) before adding a phone.
+- **D4 — Reset delivery to email.** Email OTP vs. magic-link. Default: **email OTP** (6-digit) to match
+  the phone UX and keep it all in the modal.
+
+---
+
+## Phase 0 — Backend / Supabase enablement (do first; mostly config)
+
+- [ ] **Enable Email provider (password)** in Supabase Auth (email+password sign-in/sign-up).
+- [ ] **Confirm Phone provider + SMS OTP** still enabled (already used today).
+- [ ] **Enable Google OAuth provider** — client ID/secret; add redirect URLs for local + Cloudflare
+  Worker deploy origin(s) to the allow-list.
+- [ ] Confirm SMS OTP works for **both** sign-up and password-reset templates; add/adjust the reset SMS
+  + email OTP templates.
+- [ ] Set Auth URL config (`Site URL`, additional redirect URLs) for the portal origin(s).
+
+*No app code — but it gates every later phase. Record the Google client ID in env (`.env.local` +
+`wrangler.jsonc` vars) and document in CLAUDE.md env table.*
+
+---
+
+## Phase 1 — Schema: add `email` to Profile
+
+- [ ] Add `email String? @unique(map: "uq_profiles_email")` to `model Profile`
+  (`packages/database/prisma/schema.prisma`).
+- [ ] `pnpm db:migrate` (dev) → new dated Prisma migration.
+- [ ] **Mobile drift (per CLAUDE.md):** add the matching dated SQL to `marketplace-app/db/` +
+  `partner-app/db/` if their views/RPCs read profile identity, and update each `db/README.md` index.
+  (Likely low-touch — mobile keys off `auth.users`, not `Profile.email`.)
+- [ ] `pnpm db:generate`, then `pnpm type-check`.
+
+---
+
+## Phase 2 — Server actions: the auth API (`packages/api/src/public/auth.ts`)
+
+All return the existing `Result` shape (`{ success, error? }`) or `ServerActionResult<T>`; all rate-limited.
+
+**Sign-in (password):**
+- [ ] `signInWithPassword({ identifier, password })` — detect email vs phone (regex on `identifier`),
+  call `supabase.auth.signInWithPassword({ email|phone, password })`. Generic error on failure (never
+  reveal which field was wrong). New rate-limit `getPasswordSignInLimit()` (per identifier + per IP).
+
+**Google (OAuth):**
+- [ ] `getGoogleOAuthUrl(redirectTo)` — `supabase.auth.signInWithOAuth({ provider:'google',
+  options:{ redirectTo, skipBrowserRedirect:true } })` returns the URL; client navigates to it.
+  (Or do it client-side with the browser client — see Phase 4.)
+- [ ] **OAuth callback route** `apps/portal/src/app/[locale]/auth/callback/route.ts` (tenant-scoped;
+  distinct from the staff `mobile-callback`): `exchangeCodeForSession(code)`, ensure a `Profile` row
+  exists (create tenant profile from Google identity if new — D3), then redirect to the preserved
+  `redirect` path (default `/{locale}`).
+
+**Registration (phone → OTP → password):**
+- [ ] `startPhoneRegistration(phone)` — `signInWithOtp({ phone, options:{ shouldCreateUser:true } })`.
+- [ ] `verifyRegistrationOtp(phone, token)` — `verifyOtp({ phone, token, type:'sms' })` → returns user.
+- [ ] `completeRegistration(userId, { fullName, password, email? })` — `updateUser({ password, email })`
+  then create the `Profile` (reuse/rename `createTenantProfile`; sanitize name; enforce unique
+  email/phone). Rate-limited (reuse `getAccountCreateLimit`).
+
+**Forgot password (channel choice → OTP → new password):**
+- [ ] `startPasswordReset({ channel:'phone'|'email', identifier })` — phone → `signInWithOtp({ phone,
+  shouldCreateUser:false })`; email → `signInWithOtp({ email, shouldCreateUser:false })` (email OTP, D4).
+  Generic success regardless of account existence (no enumeration). New `getPasswordResetLimit()`.
+- [ ] `verifyResetOtp({ channel, identifier, token })` — `verifyOtp` with `type:'sms'|'email'`.
+- [ ] `setNewPassword(password)` — session-bound `updateUser({ password })` after OTP verify.
+
+**Hygiene:**
+- [ ] Password policy validator (min length, etc.) in a client-safe `auth-core.ts` (a `'use server'`
+  file can only export async fns) + friendly error map; unit-test identifier detection + validation +
+  error mapping (`__tests__/auth-core.test.ts`).
+- [ ] Keep amounts/secrets server-only; never return password/OTP details to the client.
+
+---
+
+## Phase 3 — Fix the `?signin=1` dead-end + return-to-intent (the P0 bug)
+
+- [ ] **Middleware** (`apps/portal/src/middleware.ts`): when redirecting a guest off a gated tenant
+  route, append **`redirect=<original pathname+search>`** alongside `signin=1` (currently only
+  `signin=1`).
+- [ ] **New client consumer** — a small island mounted in `(public)/layout.tsx` (e.g.
+  `auth-intent-opener.tsx`) that reads `?signin=1` (+ `?redirect=`), opens the modal in **sign-in
+  mode** with `onSuccess = () => router.replace(redirect ?? '/{locale}')`, and strips the params from
+  the URL. This closes the dead end so direct navigation to `/offers` etc. actually prompts sign-in
+  and then lands the user where they were going.
+- [ ] Ensure gated **buttons** (Contact, Send Offer, Schedule viewing, Save) still use the in-place
+  modal + closure replay (no navigation) — unchanged behaviour, just re-verified against the reworked
+  modal.
+
+---
+
+## Phase 4 — Rework the modal (`components/marketplace/auth-modal-host.tsx`)
+
+Turn the 3-step phone flow into a **mode machine**: `signin` (default) · `register` · `forgot`, each
+preserving `onSuccess`/`runPending` replay.
+
+- [ ] **Sign-in mode (default):** identifier (email/phone) + password fields; **primary "Sign in"**;
+  **"Continue with Google"** button; **"Forgot password?"** and **"Create account"** links; optional
+  **"Sign in with a phone code"** legacy fallback (D1).
+- [ ] **Register mode:** phone → OTP → (name + password + optional email) → success.
+- [ ] **Forgot mode:** choose channel (phone/email; prefill phone if known) → OTP → new password →
+  drop back into a signed-in success.
+- [ ] **Google flow:** before navigating to the OAuth URL, **persist the pending intent** (the
+  `reason` + a marker) and the current path to `sessionStorage`; the callback route (Phase 2) returns
+  to `redirect`, and an on-load check reopens/replays intent if one was captured. (In-page closures
+  can't survive a full redirect — only route-level intent does; document this limitation.)
+- [ ] Keep the modal accessible (focus, escape, error announce) and i18n-driven (Phase 7).
+
+---
+
+## Phase 5 — Fix the hydration race (signed-in users wrongly gated / button flash)
+
+Root cause: `useGatedAction` and `HeaderAuthButton` read `userId` before `AuthSyncListener` resolves
+the session, so a signed-in user can briefly be treated as a guest.
+
+- [ ] **Seed auth state from the server.** The `(public)/layout.tsx` (server) already can call
+  `getServerSession()`. Pass the initial `userId` into the store via a tiny hydrator
+  (mirror `guest-store-hydrator.tsx`), so `ready:true` from first paint.
+- [ ] **`useGatedAction`:** if `!ready`, defer the decision (await readiness) instead of assuming
+  guest; use the store's `ready` flag (currently unused outside `notifications-bell`).
+- [ ] **`HeaderAuthButton`:** render a neutral placeholder until `ready` to avoid the sign-in↔account
+  flash.
+
+---
+
+## Phase 6 — Session-drift recovery on gated server actions
+
+- [ ] Add a distinct auth error code (e.g. `appError('UNAUTHENTICATED', …)`) returned by tenant server
+  actions when the session is missing/expired.
+- [ ] Client callers of gated actions (offers, showings, contact, notifications) detect that code and
+  **re-open the auth modal** (sign-in mode, replay the action), so an expired session doesn't fail
+  silently while the client store still shows `userId`.
+
+---
+
+## Phase 7 — i18n, rate-limits, polish
+
+- [ ] All new modal copy through `next-intl` (`en` + `am`): sign-in/register/forgot labels, errors,
+  Google button, channel picker, password rules. Mirror mobile keys where they exist.
+- [ ] Add rate-limit helpers: `getPasswordSignInLimit`, `getPasswordResetLimit` (+ verify), keep OTP
+  limits; per-identifier and per-IP.
+- [ ] Brand tokens only (`#0E7A57`), no raw color literals; Google button uses its brand mark per
+  Google's guidelines.
+- [ ] Verify `/saved-searches` stays guest-OK (local store) and is **not** added to the gated list.
+
+---
+
+## Phase 8 — Verify
+
+- [ ] `pnpm type-check`, `pnpm lint`, `pnpm --filter @Gezalink/api test`.
+- [ ] **Manual matrix (seeded):**
+  - Register with phone → OTP → set password/name → land signed in.
+  - Sign in with phone+password; sign in with email+password; sign in with Google (redirect + return).
+  - Forgot password via phone OTP; via email OTP; set new password; sign in with it.
+  - **Dead-end fix:** as guest open `/offers` directly → modal appears → after auth lands on `/offers`.
+  - **Button gate:** as guest tap Send Offer → modal → after auth the offer sheet reopens (replay).
+  - **Race:** hard-refresh `/account` as a signed-in user → no sign-in flash, no false modal.
+  - **Expiry:** clear the session cookie, tap a gated action → modal re-opens (Phase 6).
+  - Sign out → client + cookies cleared; gated routes redirect again.
+
+---
+
+## Suggested order
+
+```
+Phase 0 (Supabase config)  ─►  Phase 1 (schema)  ─►  Phase 2 (server actions)
+Phase 3 (dead-end fix) can land in parallel — small, high value, unblocks the redirect prompt.
+Phase 4 (modal) depends on 2. Phase 5 (race) + 6 (drift) + 7 (i18n) fold in after 4.
+Phase 8 verifies throughout.
+```
+
+Do **Phase 3** early even before the full method set — it alone fixes the "no sign-in prompt on
+protected pages" bug you reported. The password/Google/reset work (Phases 0–2, 4) is the larger build.
+</content>
+</invoke>

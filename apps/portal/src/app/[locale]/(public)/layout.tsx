@@ -1,6 +1,7 @@
 import { SiteHeader } from '@/components/marketplace/site-header';
 import { SiteFooter } from '@/components/marketplace/site-footer';
 import { AuthModalHost } from '@/components/marketplace/auth-modal-host';
+import { AuthIntentOpener } from '@/components/marketplace/auth-intent-opener';
 
 /**
  * Public marketplace chrome. The `.marketplace` class scopes the emerald brand
@@ -15,6 +16,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
       <main className="flex-1">{children}</main>
       <SiteFooter />
       <AuthModalHost />
+      <AuthIntentOpener />
     </div>
   );
 }

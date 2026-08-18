@@ -276,49 +276,7 @@ html {
   animation: heart-pop 0.42s ease;
 }
 
-/* ── Hero cityscape (3D background) ────────────────────────────────────────
-   The emerald gradient is the SSR-safe base + WebGL fallback; the canvas fades
-   in over it once the Three.js scene is ready. */
-.hero-city {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  opacity: 0;
-  transition: opacity 0.9s ease;
-  background: linear-gradient(
-    180deg,
-    #06231c 0%,
-    #0b4633 24%,
-    #0e7a57 48%,
-    #35b488 64%,
-    #bfe9d6 76%,
-    #081310 92%,
-    #050d0b 100%
-  );
-}
-.hero-city.is-loaded {
-  opacity: 1;
-}
-.hero-city__canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.hero-city.no-webgl .hero-city__canvas {
-  display: none;
-}
-.hero-city__vignette {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(120% 100% at 50% 28%, rgba(0, 0, 0, 0) 55%, rgba(3, 10, 8, 0.55) 100%);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .hero-city {
-    transition: opacity 0.4s ease;
-  }
   html {
     scroll-behavior: auto;
   }

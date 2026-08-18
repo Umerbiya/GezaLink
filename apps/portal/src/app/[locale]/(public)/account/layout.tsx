@@ -1,12 +1,14 @@
 import { redirect } from 'next/navigation';
-import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
+import { getPublicAuthState } from '@Gezalink/api/public/tenant-account';
 import { AccountNav } from '@/components/marketplace/account-nav';
 import { SignOutButton } from '@/components/marketplace/sign-out-button';
 
 /**
- * Authenticated tenant account shell. The proxy already blocks unauthenticated
- * access to `/account/*`; this adds a server-side guard (redirects to home if
- * the session isn't a tenant) and renders the account sub-navigation.
+ * Authenticated tenant account shell. Server-validated guard (the source of
+ * truth): unauthenticated visitors are prompted to sign in and authenticated
+ * users without a tenant profile are routed to finish setup — both via the
+ * home-page auth modal (params consumed by AuthIntentOpener), landing back on
+ * /account afterwards.
  */
 export default async function AccountLayout({
   children,
@@ -16,8 +18,9 @@ export default async function AccountLayout({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const { data: profile } = await getTenantProfile();
-  if (!profile) redirect(`/${locale}`);
+  const { userId, hasProfile } = await getPublicAuthState();
+  if (!userId) redirect(`/${locale}?signin=1&redirect=/account`);
+  if (!hasProfile) redirect(`/${locale}?complete_profile=1&redirect=/account`);
 
   return (
     <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[220px_1fr] lg:px-8">

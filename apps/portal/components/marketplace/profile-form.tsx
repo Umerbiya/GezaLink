@@ -14,28 +14,40 @@ export function ProfileForm({
   id,
   fullName,
   phone,
+  email: initialEmail = '',
 }: {
   id: string;
   fullName: string;
   phone: string;
+  email?: string;
 }) {
   const t = useTranslations('profileForm');
   const router = useRouter();
   const [name, setName] = useState(fullName);
+  const [email, setEmail] = useState(initialEmail);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  const dirty = name.trim() !== fullName || email.trim() !== initialEmail;
+
   const save = async () => {
     setSaving(true);
     setSaved(false);
     setError(null);
-    const res = await updateTenantProfile(id, name.trim());
+    const res = await updateTenantProfile(id, name.trim(), email.trim());
     setSaving(false);
-    if (res.error) setError(t('saveError'));
-    else {
+    if (res.error) {
+      setError(
+        res.error === 'EMAIL_IN_USE'
+          ? t('emailInUse')
+          : res.error === 'INVALID_EMAIL'
+            ? t('emailInvalid')
+            : t('saveError'),
+      );
+    } else {
       setSaved(true);
       router.refresh();
     }
@@ -69,8 +81,19 @@ export function ProfileForm({
           <Input value={phone} disabled />
           <p className="mt-1 text-xs text-muted-foreground">{t('phoneHint')}</p>
         </div>
+        <div>
+          <label className="mb-1 block text-sm font-medium">{t('email')}</label>
+          <Input
+            type="email"
+            inputMode="email"
+            placeholder={t('emailPlaceholder')}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <p className="mt-1 text-xs text-muted-foreground">{t('emailHint')}</p>
+        </div>
         <div className="flex items-center gap-3">
-          <Button onClick={save} disabled={saving || !name.trim() || name.trim() === fullName}>
+          <Button onClick={save} disabled={saving || !name.trim() || !dirty}>
             {saving ? t('saving') : t('saveChanges')}
           </Button>
           {saved && (

@@ -2,7 +2,7 @@
   "nav": {
     "buy": "ግዛ",
     "rent": "ተከራይ",
-    "sell": "ሽጥ",
+    "listProperty": "ንብረት አስመዝግብ",
     "deals": "ቅናሾች",
     "mortgage": "ሞርጌጅ",
     "findBrokers": "ደላላ ፈልግ",
@@ -14,7 +14,8 @@
     "home": "ዋና ገጽ",
     "search": "ፈልግ",
     "saved": "የተቀመጡ",
-    "account": "አካውንት"
+    "account": "አካውንት",
+    "finishSetup": "ማዋቀር ጨርስ"
   },
   "footer": {
     "description": "በኢትዮጵያ ታማኝ የሆነ የንብረት ገበያ። እያንዳንዱ ንብረት ወደ ገበያ ከመውጣቱ በፊት በካርታ የተረጋገጠ ነው።",
@@ -231,7 +232,11 @@
     "view": "እይ",
     "listingFallback": "ንብረት",
     "profileTitle": "መገለጫ",
-    "profileSubtitle": "ዝርዝሮችዎን እና አካውንትዎን ያስተዳድሩ።"
+    "profileSubtitle": "ዝርዝሮችዎን እና አካውንትዎን ያስተዳድሩ።",
+    "identityVerified": "የተረጋገጠ",
+    "identityUnverified": "ያልተረጋገጠ",
+    "emailNotSet": "ኢሜይል አልተጨመረም",
+    "accountLabel": "አካውንት"
   },
   "profileForm": {
     "fullName": "ሙሉ ስም",
@@ -247,7 +252,12 @@
     "deleting": "በመሰረዝ ላይ…",
     "confirmDelete": "አዎ, ሰርዝ",
     "cancel": "ይቅር",
-    "deleteError": "አካውንትዎን መሰረዝ አልተቻለም። እባክዎ ድጋፍን ያግኙ።"
+    "deleteError": "አካውንትዎን መሰረዝ አልተቻለም። እባክዎ ድጋፍን ያግኙ።",
+    "email": "ኢሜይል",
+    "emailPlaceholder": "you@example.com",
+    "emailHint": "ለመግቢያ እና ለይለፍ ቃል ዳግም ማስጀመሪያ ይውላል።",
+    "emailInvalid": "ትክክለኛ ኢሜይል ያስገቡ።",
+    "emailInUse": "ይህ ኢሜይል አስቀድሞ ጥቅም ላይ ውሏል።"
   },
   "owner": {
     "title": "የባለቤት ፖርታል",

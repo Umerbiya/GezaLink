@@ -18,7 +18,8 @@ export default async function AppointmentsPage({
 
   // Middleware already blocks anonymous access; this guards the edge case where the
   // session lapsed (or a non-tenant hit the page) between the cookie check and here.
-  if (res.error === 'UNAUTHENTICATED' || res.error === 'UNAUTHORIZED') redirect(`/${locale}`);
+  if (res.error === 'UNAUTHENTICATED' || res.error === 'UNAUTHORIZED')
+    redirect(`/${locale}?signin=1&redirect=/appointments`);
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">

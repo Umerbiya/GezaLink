@@ -72,6 +72,28 @@ export function getAccountCreateLimit() {
   return _accountCreateLimit;
 }
 
+// Password sign-in: 10 attempts per identifier/IP per 10 minutes.
+let _passwordSignInLimit: Ratelimit | null = null;
+export function getPasswordSignInLimit() {
+  const r = getRedis();
+  if (!r) return null;
+  if (!_passwordSignInLimit) {
+    _passwordSignInLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(10, '10 m'), analytics: true });
+  }
+  return _passwordSignInLimit;
+}
+
+// Password-reset requests: 3 per identifier/IP per 15 minutes.
+let _passwordResetLimit: Ratelimit | null = null;
+export function getPasswordResetLimit() {
+  const r = getRedis();
+  if (!r) return null;
+  if (!_passwordResetLimit) {
+    _passwordResetLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(3, '15 m'), analytics: true });
+  }
+  return _passwordResetLimit;
+}
+
 // Max 5 lead submissions per IP per hour.
 // Independent of the per-phone velocity check in submitLead (which is DB-level).
 // Together they enforce both IP-level and phone-level abuse prevention (§6.2).

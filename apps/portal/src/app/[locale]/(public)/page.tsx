@@ -1,16 +1,18 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { ShieldCheck, ArrowRight, Search, KeyRound, Quote, Star } from 'lucide-react';
-import { searchListings } from '@Gezalink/api/public/search';
+import { getFeaturedListings } from '@Gezalink/api/public/search';
+import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
 import { routing } from '@/i18n/routing';
 import { SearchBar } from '@/components/marketplace/search-bar';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { PropertyGridSkeleton } from '@/components/marketplace/skeletons';
 import { RecentlyViewedRail } from '@/components/marketplace/recently-viewed-rail';
-import { HeroCityscape } from '@/components/marketplace/hero-cityscape';
+import { HeroShowcase, type HeroShowcaseImage } from '@/components/marketplace/hero-showcase';
 import { NewsletterSignup } from '@/components/marketplace/newsletter-signup';
 import { Reveal } from '@/components/marketplace/reveal';
+import { formatEtbCompact, priceUnitForPurpose } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,55 +59,72 @@ export default async function HomePage({
   setRequestLocale(locale);
   const t = await getTranslations('home');
 
-  const { items } = await searchListings({ tier: 'premium' }, undefined);
-  const featured = items.slice(0, 8);
+  const featured = await getFeaturedListings(8);
+
+  // Top featured photos feed the hero's parallax visual (doubles as a live preview).
+  const heroImages: HeroShowcaseImage[] = featured
+    .map((item) => {
+      const src = resolveMediaUrl(item.primary_image_url);
+      if (!src) return null;
+      const location = item.city_name
+        ? `${item.sub_city.name}, ${item.city_name}`
+        : item.sub_city.name;
+      return {
+        src,
+        alt: item.title,
+        price: formatEtbCompact(item.price, priceUnitForPurpose(item.purpose)),
+        location,
+      };
+    })
+    .filter((x): x is HeroShowcaseImage => x !== null)
+    .slice(0, 3);
 
   return (
     <>
-      {/* ── Hero: animated 3D emerald cityscape ──────────────────────────── */}
-      <section className="relative flex min-h-[86vh] items-center overflow-hidden">
-        <HeroCityscape />
-        {/* Left scrim so the headline stays legible over the moving scene */}
-        <div className="absolute inset-0 z-[1] bg-gradient-to-r from-[#04120e]/85 via-[#04120e]/45 to-transparent" />
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur">
-              <ShieldCheck className="size-3.5 text-[#7ee0b8]" />
+      {/* ── Hero: split — copy + search on the left, live listing parallax right ─ */}
+      <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-brand-light/40 via-background to-background">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:min-h-[560px] lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-16">
+          {/* Left: headline, search, quick links, inline stats */}
+          <div className="max-w-xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-brand-light/60 px-3 py-1.5 text-xs font-medium text-brand">
+              <ShieldCheck className="size-3.5" />
               {t('trustedBadge')}
             </span>
-            <h1 className="mt-5 text-4xl font-bold leading-[1.05] tracking-[-0.02em] text-white sm:text-5xl lg:text-6xl">
+            <h1 className="mt-5 text-4xl font-bold leading-[1.05] tracking-[-0.02em] text-foreground sm:text-5xl lg:text-6xl">
               {t('heroTitle')}
             </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/75">{t('heroSubtitle')}</p>
-            <div className="mt-8 max-w-xl">
+            <p className="mt-5 text-lg leading-relaxed text-muted-foreground">{t('heroSubtitle')}</p>
+            <div className="mt-7">
               <SearchBar placeholder={t('searchPlaceholder')} />
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-white/80">
-              <Link href="/listings" className="font-semibold text-white hover:underline">
+            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              <Link href="/listings" className="font-semibold text-brand hover:underline">
                 {t('browseInventory')}
               </Link>
               <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="size-4 text-[#7ee0b8]" /> {t('everyListingVerified')}
+                <ShieldCheck className="size-4 text-brand" /> {t('everyListingVerified')}
               </span>
             </div>
+            {/* Inline stats (replaces the old full-width trust strip) */}
+            <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-6 sm:grid-cols-4">
+              {STAT_VALUES.map((value, i) => (
+                <div key={STAT_LABEL_KEYS[i]}>
+                  <dt className="text-xl font-bold tracking-tight text-brand sm:text-2xl">{value}</dt>
+                  <dd className="mt-0.5 text-xs text-muted-foreground">{t(STAT_LABEL_KEYS[i])}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          {/* Right: parallax listing showcase */}
+          <div className="relative h-[300px] sm:h-[380px] lg:h-[440px]">
+            <HeroShowcase images={heroImages} />
           </div>
         </div>
       </section>
 
-      {/* ── Trust strip ──────────────────────────────────────────────────── */}
-      <section className="border-y border-border bg-muted/40">
-        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 py-10 sm:px-6 lg:grid-cols-4 lg:px-8">
-          {STAT_VALUES.map((value, i) => (
-            <div key={STAT_LABEL_KEYS[i]} className="text-center lg:text-left">
-              <p className="text-3xl font-bold tracking-tight text-brand">{value}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{t(STAT_LABEL_KEYS[i])}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── Featured ─────────────────────────────────────────────────────── */}
-      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:py-28 lg:px-8">
+      {/* ── Featured (pulled up so cards land above the fold) ─────────────── */}
+      <section className="mx-auto max-w-7xl px-4 pb-20 pt-10 sm:px-6 lg:pb-28 lg:pt-14 lg:px-8">
         <Reveal>
           <div className="mb-8 flex items-end justify-between gap-4">
             <div>
@@ -113,7 +132,7 @@ export default async function HomePage({
               <p className="mt-2 max-w-lg text-muted-foreground">{t('featuredSubtitle')}</p>
             </div>
             <Link
-              href="/listings?tier=premium"
+              href="/listings"
               className="hidden shrink-0 items-center gap-1 text-sm font-semibold text-brand hover:underline sm:flex"
             >
               {t('viewAll')} <ArrowRight className="size-4" />

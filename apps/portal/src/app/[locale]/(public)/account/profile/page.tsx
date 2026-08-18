@@ -16,6 +16,7 @@ export default async function AccountProfilePage() {
           id={profile.id}
           fullName={profile.full_name ?? ''}
           phone={profile.phone_number ?? ''}
+          email={profile.email ?? ''}
         />
       </div>
     </div>

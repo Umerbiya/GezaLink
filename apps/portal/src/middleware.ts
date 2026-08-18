@@ -258,6 +258,10 @@ export async function middleware(request: NextRequest) {
     if (!userId) {
       const url = new URL(`/${locale}`, request.url);
       url.searchParams.set('signin', '1');
+      // Preserve the intended destination (locale-less path + query) so the
+      // client can land the user there after the modal auth succeeds. Consumed
+      // by AuthIntentOpener; validated to be a same-origin path on the client.
+      url.searchParams.set('redirect', `${rest}${request.nextUrl.search}`);
       return NextResponse.redirect(url);
     }
     return handleI18n(request);
