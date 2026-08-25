@@ -63,7 +63,7 @@ export default async function HomePage({
 
   // Top featured photos feed the hero's parallax visual (doubles as a live preview).
   const heroImages: HeroShowcaseImage[] = featured
-    .map((item) => {
+    .map((item): HeroShowcaseImage | null => {
       const src = resolveMediaUrl(item.primary_image_url);
       if (!src) return null;
       const location = item.city_name

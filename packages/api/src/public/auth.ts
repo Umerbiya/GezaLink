@@ -52,7 +52,8 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
       data: {
         id: userId,
         full_name: sanitizedName,
-        phone_number: session.data.user.phone || '', // phone should be present since they authenticated via SMS OTP
+        phone_number: session.data.user.phone || null,
+        email: session.data.user.email?.toLowerCase() ?? null,
         role: 'tenant',
       },
     });
@@ -157,12 +158,72 @@ export async function startPhoneRegistration(phone: string): Promise<Result> {
 }
 
 /**
- * Finish registration after OTP verification: set the account password (+ email
- * if provided) and create the tenant Profile. Requires the just-verified session.
+ * Start email registration: sends an email OTP (Supabase magic-link/OTP grant),
+ * creating the auth user if needed.
+ */
+export async function startEmailRegistration(email: string): Promise<Result> {
+  const normalized = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+    return { success: false, error: 'Enter a valid email address.' };
+  }
+
+  try {
+    await checkRateLimit(getOtpRequestLimit(), normalized);
+  } catch {
+    return { success: false, error: 'Too many requests. Please try again later.' };
+  }
+
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signInWithOtp({ email: normalized });
+    if (error) {
+      console.error('Email OTP error:', error);
+      return { success: false, error: 'Authentication failed. Please try again.' };
+    }
+    return { success: true };
+  } catch (err: any) {
+    console.error('startEmailRegistration error:', err);
+    return { success: false, error: 'Too many requests. Please try again later.' };
+  }
+}
+
+/** Verify the email registration OTP; establishes a session on success. */
+export async function verifyEmailRegistrationOtp(
+  email: string,
+  token: string,
+): Promise<Result & { user?: any }> {
+  const normalized = email.trim().toLowerCase();
+  try {
+    await checkRateLimit(getOtpVerifyLimit(), normalized);
+  } catch {
+    return { success: false, error: 'Too many attempts. Please try again later.' };
+  }
+
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: normalized,
+      token,
+      type: 'email',
+    });
+    if (error || !data.user) {
+      return { success: false, error: 'Invalid verification code.' };
+    }
+    return { success: true, user: data.user };
+  } catch (err: any) {
+    console.error('verifyEmailRegistrationOtp error:', err);
+    return { success: false, error: 'Something went wrong. Please try again.' };
+  }
+}
+
+/**
+ * Finish registration after OTP verification: set the account password and
+ * create the tenant Profile. Derives phone/email from the just-verified session
+ * (whichever channel the user registered with). Requires an active session.
  */
 export async function completeRegistration(
   userId: string,
-  input: { fullName: string; password: string; email?: string },
+  input: { fullName: string; password: string },
 ): Promise<Result> {
   const session = await getServerSession();
   if (!session.data.user || session.data.user.id !== userId) {
@@ -181,34 +242,22 @@ export async function completeRegistration(
   const pwError = validatePassword(input.password);
   if (pwError) return { success: false, error: pwError };
 
-  const email = input.email?.trim().toLowerCase() || null;
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { success: false, error: 'Enter a valid email address.' };
-  }
+  const phone = session.data.user.phone || null;
+  const email = session.data.user.email?.toLowerCase() ?? null;
 
   try {
     const supabase = await createClient();
-    // Set password (+ email) on the authenticated user.
-    const { error: updErr } = await supabase.auth.updateUser({
-      password: input.password,
-      ...(email ? { email } : {}),
-    });
+    const { error: updErr } = await supabase.auth.updateUser({ password: input.password });
     if (updErr) return { success: false, error: friendlyAuthError(updErr.message) };
 
     const existing = await prisma.profile.findUnique({ where: { id: userId } });
-    if (existing) {
-      // Profile already exists (returning user) — just backfill email if new.
-      if (email && existing.email !== email) {
-        await prisma.profile.update({ where: { id: userId }, data: { email } });
-      }
-      return { success: true };
-    }
+    if (existing) return { success: true };
 
     await prisma.profile.create({
       data: {
         id: userId,
         full_name: sanitizedName,
-        phone_number: session.data.user.phone || '',
+        phone_number: phone,
         email,
         role: 'tenant',
       },
@@ -295,99 +344,6 @@ export async function verifyResetOtp(
   } catch (err: any) {
     console.error('verifyResetOtp error:', err);
     return { success: false, error: 'Something went wrong. Please try again.' };
-  }
-}
-
-// ─── Complete profile after Google (add a phone) ────────────────────────────
-
-/**
- * Start linking a phone to the current (e.g. Google-authenticated) session by
- * sending a phone-change OTP. Used to finish account setup for a Google user who
- * has no phone yet (phone is the platform's mandatory primary identifier).
- */
-export async function startPhoneLink(phone: string): Promise<Result> {
-  const session = await getServerSession();
-  if (!session.data.user) return { success: false, error: 'Unauthorized' };
-
-  const normalized = normalizePhone(phone);
-  if (!normalized) return { success: false, error: 'Enter a valid phone number.' };
-
-  try {
-    await checkRateLimit(getOtpRequestLimit(), normalized);
-  } catch {
-    return { success: false, error: 'Too many requests. Please try again later.' };
-  }
-
-  try {
-    const supabase = await createClient();
-    const { error } = await supabase.auth.updateUser({ phone: normalized });
-    if (error) return { success: false, error: friendlyAuthError(error.message) };
-    return { success: true };
-  } catch (err: any) {
-    console.error('startPhoneLink error:', err);
-    return { success: false, error: 'Something went wrong. Please try again.' };
-  }
-}
-
-/**
- * Verify the phone-change OTP and create the tenant Profile for a Google user
- * (no password — they authenticate via Google). Backfills email from the session.
- */
-export async function completeProfileWithPhone(
-  fullName: string,
-  phone: string,
-  token: string,
-): Promise<Result> {
-  const session = await getServerSession();
-  if (!session.data.user) return { success: false, error: 'Unauthorized' };
-  const userId = session.data.user.id;
-
-  const sanitizedName = sanitizeText(fullName, { maxLength: 100 });
-  if (!sanitizedName) return { success: false, error: 'Invalid name provided.' };
-
-  const normalized = normalizePhone(phone);
-  if (!normalized) return { success: false, error: 'Enter a valid phone number.' };
-
-  try {
-    await checkRateLimit(getOtpVerifyLimit(), normalized);
-  } catch {
-    return { success: false, error: 'Too many attempts. Please try again later.' };
-  }
-
-  try {
-    const supabase = await createClient();
-    const { error: vErr } = await supabase.auth.verifyOtp({
-      phone: normalized,
-      token,
-      type: 'phone_change',
-    });
-    if (vErr) return { success: false, error: friendlyAuthError(vErr.message) };
-
-    const email = session.data.user.email?.toLowerCase() ?? null;
-    const existing = await prisma.profile.findUnique({ where: { id: userId } });
-    if (existing) {
-      await prisma.profile.update({
-        where: { id: userId },
-        data: { phone_number: normalized, ...(email && !existing.email ? { email } : {}) },
-      });
-    } else {
-      await prisma.profile.create({
-        data: {
-          id: userId,
-          full_name: sanitizedName,
-          phone_number: normalized,
-          email,
-          role: 'tenant',
-        },
-      });
-    }
-    return { success: true };
-  } catch (err: any) {
-    if (err?.code === 'P2002') {
-      return { success: false, error: 'That phone number is already in use.' };
-    }
-    console.error('completeProfileWithPhone error:', err);
-    return { success: false, error: 'Internal server error' };
   }
 }
 

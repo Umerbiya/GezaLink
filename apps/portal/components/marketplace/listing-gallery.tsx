@@ -27,6 +27,17 @@ function videoMimeType(url: string): string | undefined {
 }
 
 /**
+ * Append a media-fragment timestamp (`#t=0.1`) so the browser seeks a fraction
+ * of a second in and paints that frame as a still — a real cover image derived
+ * from the video itself, for listings that have a video but no photos. Without
+ * this (and without a `poster`) browsers show a black void until playback.
+ * Left untouched if the URL already carries a fragment.
+ */
+function videoFrameSrc(url: string): string {
+  return url.includes('#') ? url : `${url}#t=0.1`;
+}
+
+/**
  * Airbnb-style mosaic layout picked by media count. The hero tile spans a 2×2
  * block; the rest fill a right-hand grid. Everything below `md` uses a swipeable
  * single-slide carousel instead (see `ListingGallery`).
@@ -171,13 +182,16 @@ export function ListingGallery({
                 key={current.src}
                 ref={heroVideoRef}
                 controls
-                preload={current.poster ? 'none' : 'metadata'}
+                preload="metadata"
                 playsInline
                 poster={current.poster ?? undefined}
                 onPlay={() => setHeroPlaying(true)}
                 className="absolute inset-0 size-full bg-black object-contain"
               >
-                <source src={current.src} type={videoMimeType(current.src)} />
+                <source
+                  src={current.poster ? current.src : videoFrameSrc(current.src)}
+                  type={videoMimeType(current.src)}
+                />
               </video>
               {!heroPlaying && (
                 <button
@@ -296,11 +310,16 @@ export function ListingGallery({
                 key={`lb-${current.src}`}
                 controls
                 autoPlay
+                muted
                 playsInline
+                preload="auto"
                 poster={current.poster ?? undefined}
                 className="absolute inset-0 size-full object-contain"
               >
-                <source src={current.src} type={videoMimeType(current.src)} />
+                <source
+                  src={current.poster ? current.src : videoFrameSrc(current.src)}
+                  type={videoMimeType(current.src)}
+                />
               </video>
             ) : (
               <Image
@@ -334,7 +353,7 @@ export function ListingGallery({
                   )}
                 >
                   {slide.kind === 'video' ? (
-                    <VideoThumb poster={slide.poster} />
+                    <VideoThumb poster={slide.poster} src={slide.src} />
                   ) : (
                     <Image
                       src={slide.src}
@@ -371,7 +390,16 @@ function MosaicMedia({ slide, alt, priority }: { slide: Slide; alt: string; prio
             unoptimized={shouldBypassOptimizer(slide.poster)}
           />
         ) : (
-          <span className="absolute inset-0 bg-neutral-900" />
+          // No photos to use as a cover — paint a still frame from the video itself.
+          <video
+            src={videoFrameSrc(slide.src)}
+            muted
+            playsInline
+            preload="metadata"
+            aria-hidden
+            tabIndex={-1}
+            className="absolute inset-0 size-full bg-neutral-900 object-cover"
+          />
         )}
         <span className="absolute inset-0 grid place-items-center bg-black/20 transition group-hover/tile:bg-black/30">
           <span className="grid size-14 place-items-center rounded-full bg-white/90 text-black shadow-lg">
@@ -394,11 +422,12 @@ function MosaicMedia({ slide, alt, priority }: { slide: Slide; alt: string; prio
   );
 }
 
-/** Video thumbnail: the poster photo (if any) dimmed behind a play badge. */
-function VideoThumb({ poster }: { poster: string | null }) {
+/** Video thumbnail: a still frame (poster photo, else a frame from the video)
+ * dimmed behind a play badge. */
+function VideoThumb({ poster, src }: { poster: string | null; src: string }) {
   return (
     <span className="absolute inset-0 grid place-items-center bg-black">
-      {poster && (
+      {poster ? (
         <Image
           src={poster}
           alt=""
@@ -406,6 +435,16 @@ function VideoThumb({ poster }: { poster: string | null }) {
           sizes="96px"
           className="object-cover opacity-60"
           unoptimized={shouldBypassOptimizer(poster)}
+        />
+      ) : (
+        <video
+          src={videoFrameSrc(src)}
+          muted
+          playsInline
+          preload="metadata"
+          aria-hidden
+          tabIndex={-1}
+          className="absolute inset-0 size-full object-cover opacity-60"
         />
       )}
       <span className="relative grid size-7 place-items-center rounded-full bg-white/85 text-black">

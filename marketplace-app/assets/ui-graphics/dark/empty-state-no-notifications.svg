@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="empty-state-no-notifications">
+<defs>
+  <linearGradient id="emerald" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#34D399"/>
+    <stop offset="1" stop-color="#10B981"/>
+  </linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="5" stdDeviation="6" flood-opacity=".14"/>
+  </filter>
+</defs>
+<path d="M0 0H240V240H0Z" fill="#0F172A"/>
+
+<path d="M68 151V103C68 75 91 54 120 54C149 54 172 75 172 103V151L187 166H53L68 151Z" fill="#1E293B" stroke="#10B981" stroke-width="6" stroke-linejoin="round"/>
+<path d="M104 181C107 193 116 199 120 199C124 199 133 193 136 181" fill="none" stroke="#F8FAFC" stroke-width="5" stroke-linecap="round"/>
+<path d="M120 41V28M56 62L47 52M184 62L193 52" stroke="#64748B" stroke-width="4" stroke-linecap="round"/>
+<path d="M105 108h30M105 122h30" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+<path d="M108 139h24" stroke="#10B981" stroke-width="5" stroke-linecap="round"/>
+<path d="M42 105H27M213 105H198" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+<path d="M100 219H140" stroke="#10B981" stroke-width="5" stroke-linecap="round"/>
+
+</svg>

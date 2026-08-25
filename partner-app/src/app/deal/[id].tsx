@@ -79,18 +79,28 @@ export default function DealDetail() {
           <Row label="Phone" value={deal.seller_phone ?? '—'} />
         </Section>
 
-        {/* Commission */}
+        {/* Commission. The broker's own share only exists once City Finance verifies
+            the deal and creates the payout (A2); until then show the frozen total
+            and say plainly that the split is still to come. */}
         <Section title="Your Commission">
-          <View className="flex-row items-center justify-between">
-            <Heading level="h2" className="text-brand-primary">
-              {formatEtb(deal.commission_amount)}
-            </Heading>
-            <Badge label={COMMISSION_STATUS_LABEL[deal.commission_status ?? 'pending']} tone={commissionTone(deal.commission_status)} />
-          </View>
+          {deal.commission_amount != null ? (
+            <View className="flex-row items-center justify-between">
+              <Heading level="h2" className="text-brand-primary">
+                {formatEtb(deal.commission_amount)}
+              </Heading>
+              <Badge label={COMMISSION_STATUS_LABEL[deal.commission_status ?? 'pending']} tone={commissionTone(deal.commission_status)} />
+            </View>
+          ) : (
+            <Body className="font-semibold text-warning">Pending Financial Verification</Body>
+          )}
           {deal.total_commission != null ? (
             <Row label="Total Commission" value={formatEtb(deal.total_commission)} />
           ) : null}
-          <Caption className="mt-1">Commission amounts are calculated by the system and are read-only.</Caption>
+          <Caption className="mt-1">
+            {deal.commission_amount != null
+              ? 'Commission amounts are calculated by the system and are read-only.'
+              : 'Commission amounts are calculated by the system and are read-only. Your share is worked out when City Finance verifies this deal.'}
+          </Caption>
         </Section>
 
         {/* Commission payment — only once paid */}

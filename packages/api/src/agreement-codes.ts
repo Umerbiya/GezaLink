@@ -255,7 +255,7 @@ export async function searchAllocatees(query: string): Promise<ServerActionResul
     take: 20,
   });
 
-  return ok(rows.map((r) => ({ id: r.id, full_name: r.full_name, role: r.role, sublabel: r.phone_number })));
+  return ok(rows.map((r) => ({ id: r.id, full_name: r.full_name, role: r.role, sublabel: r.phone_number ?? '—' })));
 }
 
 /** Batch-level summary — issued vs. consumed vs. voided vs. unaccounted-for. */

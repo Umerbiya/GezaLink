@@ -27,6 +27,7 @@ export interface OwnerOfferRow {
   move_in_date: string;
   move_in_end_date: string | null;
   updated_at: string;
+  backup_queued_at: string | null;
   tenant_name: string;
   listing_title: string;
   listing_price: string;
@@ -43,6 +44,7 @@ export function mapOwnerOfferRow(r: OwnerOfferRow): OwnerOffer {
     moveInDate: r.move_in_date,
     moveInEndDate: r.move_in_end_date,
     updatedAt: r.updated_at,
+    backupQueuedAt: r.backup_queued_at ?? null,
     tenantName: r.tenant_name,
     listingTitle: r.listing_title,
     listingPrice: r.listing_price,
@@ -87,6 +89,7 @@ export interface OfferThreadRow {
   current_amount: string;
   status: OfferStatus;
   last_actor_role: OfferActorRole;
+  backup_queued_at: string | null;
   viewer_role: OfferActorRole;
   events: OfferEventRow[];
 }
@@ -112,6 +115,7 @@ export function mapOfferThreadRow(r: OfferThreadRow): OfferThread {
     currentAmount: r.current_amount,
     status: r.status,
     lastActorRole: r.last_actor_role,
+    backupQueuedAt: r.backup_queued_at ?? null,
     viewerRole: r.viewer_role,
     events: (r.events ?? []).map(
       (e): OfferEvent => ({

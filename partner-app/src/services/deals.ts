@@ -5,8 +5,14 @@ export function listBrokerDeals(bucket: DealFilterBucket) {
   return rpc<BrokerDeal[]>('list_broker_deals', { p_bucket: bucket });
 }
 
-export function getBrokerDeal(payoutId: string) {
-  return rpc<BrokerDeal>('get_broker_deal', { p_payout_id: payoutId });
+/**
+ * One deal. `dealId` is the payout id once City Finance has verified the deal, or
+ * the listing_transaction id while it is still pending verification (a payout row
+ * doesn't exist yet — audit A2). The RPC accepts either; its parameter keeps the
+ * name `p_payout_id` because renaming it is a PostgREST signature change.
+ */
+export function getBrokerDeal(dealId: string) {
+  return rpc<BrokerDeal>('get_broker_deal', { p_payout_id: dealId });
 }
 
 /** Active company bank/wallet accounts for the lead's listing's city. */

@@ -15,57 +15,49 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  requestOtpAction,
   verifyOtpAction,
-  createTenantProfile,
   signInWithPassword,
   startPhoneRegistration,
+  startEmailRegistration,
+  verifyEmailRegistrationOtp,
   completeRegistration,
   startPasswordReset,
   verifyResetOtp,
   setNewPassword,
-  startPhoneLink,
-  completeProfileWithPhone,
 } from '@Gezalink/api/public/auth';
-import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
 import { detectIdentifier, validatePassword, type ResetChannel } from '@Gezalink/api/public/auth-core';
 import { useAuthModalStore, type AuthModalMode } from '@/stores/auth-modal';
 import { useAuthStore } from '@/stores/auth';
 import { runGuestSync } from '@/lib/sync/orchestrator';
 
+type Channel = 'phone' | 'email';
+
 type Step =
   // signin
   | 'signin'
   // register
-  | 'reg_phone'
+  | 'reg_channel'
   | 'reg_otp'
   | 'reg_details'
   // forgot
   | 'forgot_start'
   | 'forgot_otp'
-  | 'forgot_newpw'
-  // legacy OTP sign-in fallback / new-user name after OTP
-  | 'otp_phone'
-  | 'otp_code'
-  | 'otp_name'
-  // complete profile after Google (no phone)
-  | 'complete_phone'
-  | 'complete_otp';
+  | 'forgot_newpw';
 
 const START_STEP: Record<AuthModalMode, Step> = {
   signin: 'signin',
-  register: 'reg_phone',
+  register: 'reg_channel',
   forgot: 'forgot_start',
-  complete: 'complete_phone',
 };
 
 /**
- * Multi-method auth modal (§4). Modes: sign-in (email/phone + password or
- * Google), register (phone → OTP → name + password), forgot (channel → OTP →
- * new password), and complete-profile (add a phone after a Google login). On
- * success it flips client auth state, runs the guest→profile sync, refreshes
- * server components, closes, and replays the captured high-intent action.
- * Google is a full-page OAuth redirect, so only route-level intent survives it.
+ * Multi-method auth modal. Three flows only:
+ *  • Sign in — email/phone + password OR Google
+ *  • Sign up — phone (SMS OTP) OR email (email OTP) OR Google → set name/password
+ *  • Forgot password — channel (phone/email) → OTP → new password
+ *
+ * Google is a full-page OAuth redirect and produces a complete profile on the
+ * server side (see auth/callback/route.ts) — no "finish setup" follow-up.
  */
 export function AuthModalHost() {
   const open = useAuthModalStore((s) => s.open);
@@ -86,11 +78,11 @@ export function AuthModalHost() {
   // Shared field state across modes.
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [phone, setPhone] = useState('');
+  const [regChannel, setRegChannel] = useState<Channel>('phone');
+  const [regIdentifier, setRegIdentifier] = useState(''); // phone or email being registered
   const [otp, setOtp] = useState('');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [channel, setChannel] = useState<ResetChannel>('phone');
+  const [forgotChannel, setForgotChannel] = useState<ResetChannel>('phone');
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
 
   // Reset the machine to the mode the caller requested each time it opens.
@@ -101,11 +93,11 @@ export function AuthModalHost() {
     setError(null);
     setIdentifier('');
     setPassword('');
-    setPhone('');
+    setRegChannel('phone');
+    setRegIdentifier('');
     setOtp('');
     setName('');
-    setEmail('');
-    setChannel('phone');
+    setForgotChannel('phone');
     setPendingUserId(null);
   }, [open, storeMode]);
 
@@ -162,11 +154,15 @@ export function AuthModalHost() {
     await finish(res.user.id as string);
   }
 
-  // ── Register (phone → OTP → details) ───────────────────────────────────────
-  async function submitRegPhone() {
+  // ── Register (channel → OTP → details) ─────────────────────────────────────
+  async function submitRegChannel() {
     setLoading(true);
     setError(null);
-    const res = await startPhoneRegistration(phone.trim());
+    const value = regIdentifier.trim();
+    const res =
+      regChannel === 'phone'
+        ? await startPhoneRegistration(value)
+        : await startEmailRegistration(value);
     setLoading(false);
     if (res.success) setStep('reg_otp');
     else setError(res.error ?? 'Could not send the code.');
@@ -175,7 +171,11 @@ export function AuthModalHost() {
   async function submitRegOtp() {
     setLoading(true);
     setError(null);
-    const res = await verifyOtpAction(phone.trim(), otp.trim());
+    const value = regIdentifier.trim();
+    const res =
+      regChannel === 'phone'
+        ? await verifyOtpAction(value, otp.trim())
+        : await verifyEmailRegistrationOtp(value, otp.trim());
     setLoading(false);
     if (!res.success || !res.user) {
       setError(res.error ?? 'Invalid code.');
@@ -197,7 +197,6 @@ export function AuthModalHost() {
     const res = await completeRegistration(pendingUserId, {
       fullName: name.trim(),
       password,
-      email: email.trim() || undefined,
     });
     setLoading(false);
     if (res.success) await finish(pendingUserId);
@@ -208,7 +207,7 @@ export function AuthModalHost() {
   async function submitForgotStart() {
     setLoading(true);
     setError(null);
-    const res = await startPasswordReset(channel, identifier.trim());
+    const res = await startPasswordReset(forgotChannel, identifier.trim());
     setLoading(false);
     if (res.success) setStep('forgot_otp');
     else setError(res.error ?? 'Could not send the code.');
@@ -217,7 +216,7 @@ export function AuthModalHost() {
   async function submitForgotOtp() {
     setLoading(true);
     setError(null);
-    const res = await verifyResetOtp(channel, identifier.trim(), otp.trim());
+    const res = await verifyResetOtp(forgotChannel, identifier.trim(), otp.trim());
     setLoading(false);
     if (!res.success || !res.user) {
       setError(res.error ?? 'Invalid code.');
@@ -242,71 +241,6 @@ export function AuthModalHost() {
     else setError(res.error ?? 'Could not update your password.');
   }
 
-  // ── Legacy OTP sign-in fallback (accounts without a password) ──────────────
-  async function submitOtpPhone() {
-    setLoading(true);
-    setError(null);
-    const res = await requestOtpAction(phone.trim());
-    setLoading(false);
-    if (res.success) setStep('otp_code');
-    else setError(res.error ?? 'Could not send the code.');
-  }
-
-  async function submitOtpCode() {
-    setLoading(true);
-    setError(null);
-    const res = await verifyOtpAction(phone.trim(), otp.trim());
-    if (!res.success || !res.user) {
-      setLoading(false);
-      setError(res.error ?? 'Invalid code.');
-      return;
-    }
-    const uid = res.user.id as string;
-    setPendingUserId(uid);
-    const profile = await getTenantProfile();
-    setLoading(false);
-    if (profile.data) await finish(uid);
-    else setStep('otp_name');
-  }
-
-  async function submitOtpName() {
-    if (!pendingUserId) return;
-    setLoading(true);
-    setError(null);
-    // Legacy OTP accounts have no password — just create the profile by name.
-    const res = await createTenantProfile(pendingUserId, name.trim());
-    setLoading(false);
-    if (res.success) await finish(pendingUserId);
-    else setError(res.error ?? 'Could not finish signing in.');
-  }
-
-  // ── Complete profile after Google (add a phone) ────────────────────────────
-  async function submitCompletePhone() {
-    setLoading(true);
-    setError(null);
-    const res = await startPhoneLink(phone.trim());
-    setLoading(false);
-    if (res.success) setStep('complete_otp');
-    else setError(res.error ?? 'Could not send the code.');
-  }
-
-  async function submitCompleteOtp() {
-    setLoading(true);
-    setError(null);
-    const res = await completeProfileWithPhone(name.trim() || 'GezaLink user', phone.trim(), otp.trim());
-    setLoading(false);
-    if (!res.success) {
-      setError(res.error ?? 'Could not verify the code.');
-      return;
-    }
-    const uid = useAuthStore.getState().userId;
-    if (uid) await finish(uid);
-    else {
-      router.refresh();
-      close();
-    }
-  }
-
   const title =
     step === 'signin'
       ? reason ?? 'Sign in'
@@ -314,16 +248,14 @@ export function AuthModalHost() {
         ? 'Create your account'
         : step.startsWith('forgot_')
           ? 'Reset your password'
-          : step.startsWith('complete_')
-            ? 'Add your phone number'
-            : reason ?? 'Sign in';
+          : reason ?? 'Sign in';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{describe(step, phone)}</DialogDescription>
+          <DialogDescription>{describe(step, regChannel, regIdentifier)}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
@@ -346,7 +278,10 @@ export function AuthModalHost() {
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={() => setStep('forgot_start')}
+                  onClick={() => {
+                    setIdentifier('');
+                    setStep('forgot_start');
+                  }}
                   className="text-xs text-muted-foreground hover:text-foreground"
                 >
                   Forgot password?
@@ -370,41 +305,58 @@ export function AuthModalHost() {
                 New here?{' '}
                 <button
                   type="button"
-                  onClick={() => setStep('reg_phone')}
+                  onClick={() => setStep('reg_channel')}
                   className="font-medium text-primary hover:underline"
                 >
                   Create an account
                 </button>
               </div>
-              <div className="text-center">
-                <button
-                  type="button"
-                  onClick={() => setStep('otp_phone')}
-                  className="text-xs text-muted-foreground hover:text-foreground"
-                >
-                  Sign in with a phone code instead
-                </button>
-              </div>
             </>
           )}
 
-          {/* REGISTER — phone */}
-          {step === 'reg_phone' && (
-            <PhoneStep
-              phone={phone}
-              setPhone={setPhone}
-              loading={loading}
-              cta={loading ? 'Sending…' : 'Send code'}
-              onSubmit={submitRegPhone}
-              footer={
-                <BackLink onClick={() => setStep('signin')} label="Back to sign in" />
-              }
-            />
+          {/* REGISTER — channel + identifier */}
+          {step === 'reg_channel' && (
+            <>
+              <div className="flex gap-2">
+                <ChannelChip active={regChannel === 'phone'} onClick={() => setRegChannel('phone')} label="Phone" />
+                <ChannelChip active={regChannel === 'email'} onClick={() => setRegChannel('email')} label="Email" />
+              </div>
+              <Input
+                autoFocus
+                type={regChannel === 'phone' ? 'tel' : 'email'}
+                inputMode={regChannel === 'phone' ? 'tel' : 'email'}
+                placeholder={regChannel === 'phone' ? '+251 9XX XXX XXX' : 'you@example.com'}
+                value={regIdentifier}
+                onChange={(e) => setRegIdentifier(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && regIdentifier.trim() && submitRegChannel()}
+              />
+              <Button className="w-full" disabled={loading || !regIdentifier.trim()} onClick={submitRegChannel}>
+                {loading ? 'Sending…' : 'Send code'}
+              </Button>
+
+              <div className="flex items-center gap-3 py-1">
+                <span className="h-px flex-1 bg-border" />
+                <span className="text-xs text-muted-foreground">or</span>
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              <Button variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
+                Continue with Google
+              </Button>
+
+              <BackLink onClick={() => setStep('signin')} label="Back to sign in" />
+            </>
           )}
 
           {/* REGISTER — otp */}
           {step === 'reg_otp' && (
-            <OtpStep otp={otp} setOtp={setOtp} loading={loading} onSubmit={submitRegOtp} onBack={() => setStep('reg_phone')} />
+            <OtpStep
+              otp={otp}
+              setOtp={setOtp}
+              loading={loading}
+              onSubmit={submitRegOtp}
+              onBack={() => setStep('reg_channel')}
+              backLabel={regChannel === 'phone' ? 'Change number' : 'Change email'}
+            />
           )}
 
           {/* REGISTER — details */}
@@ -417,12 +369,6 @@ export function AuthModalHost() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              <Input
-                type="email"
-                placeholder="Email (optional)"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
               <Button className="w-full" disabled={loading || !name.trim() || !password} onClick={submitRegDetails}>
                 {loading ? 'Creating…' : 'Create account'}
               </Button>
@@ -433,12 +379,12 @@ export function AuthModalHost() {
           {step === 'forgot_start' && (
             <>
               <div className="flex gap-2">
-                <ChannelChip active={channel === 'phone'} onClick={() => setChannel('phone')} label="Phone" />
-                <ChannelChip active={channel === 'email'} onClick={() => setChannel('email')} label="Email" />
+                <ChannelChip active={forgotChannel === 'phone'} onClick={() => setForgotChannel('phone')} label="Phone" />
+                <ChannelChip active={forgotChannel === 'email'} onClick={() => setForgotChannel('email')} label="Email" />
               </div>
               <Input
                 autoFocus
-                placeholder={channel === 'phone' ? '+251 9XX XXX XXX' : 'you@example.com'}
+                placeholder={forgotChannel === 'phone' ? '+251 9XX XXX XXX' : 'you@example.com'}
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
               />
@@ -451,7 +397,14 @@ export function AuthModalHost() {
 
           {/* FORGOT — otp */}
           {step === 'forgot_otp' && (
-            <OtpStep otp={otp} setOtp={setOtp} loading={loading} onSubmit={submitForgotOtp} onBack={() => setStep('forgot_start')} />
+            <OtpStep
+              otp={otp}
+              setOtp={setOtp}
+              loading={loading}
+              onSubmit={submitForgotOtp}
+              onBack={() => setStep('forgot_start')}
+              backLabel="Change"
+            />
           )}
 
           {/* FORGOT — new password */}
@@ -471,44 +424,6 @@ export function AuthModalHost() {
             </>
           )}
 
-          {/* LEGACY OTP sign-in */}
-          {step === 'otp_phone' && (
-            <PhoneStep
-              phone={phone}
-              setPhone={setPhone}
-              loading={loading}
-              cta={loading ? 'Sending…' : 'Send code'}
-              onSubmit={submitOtpPhone}
-              footer={<BackLink onClick={() => setStep('signin')} label="Back to sign in" />}
-            />
-          )}
-          {step === 'otp_code' && (
-            <OtpStep otp={otp} setOtp={setOtp} loading={loading} onSubmit={submitOtpCode} onBack={() => setStep('otp_phone')} />
-          )}
-          {step === 'otp_name' && (
-            <>
-              <Input autoFocus placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} />
-              <Button className="w-full" disabled={loading || !name.trim()} onClick={submitOtpName}>
-                {loading ? 'Finishing…' : 'Continue'}
-              </Button>
-            </>
-          )}
-
-          {/* COMPLETE profile after Google */}
-          {step === 'complete_phone' && (
-            <PhoneStep
-              phone={phone}
-              setPhone={setPhone}
-              loading={loading}
-              cta={loading ? 'Sending…' : 'Send code'}
-              onSubmit={submitCompletePhone}
-              footer={null}
-            />
-          )}
-          {step === 'complete_otp' && (
-            <OtpStep otp={otp} setOtp={setOtp} loading={loading} onSubmit={submitCompleteOtp} onBack={() => setStep('complete_phone')} />
-          )}
-
           {error && <p className="text-center text-sm text-destructive">{error}</p>}
         </div>
       </DialogContent>
@@ -516,64 +431,25 @@ export function AuthModalHost() {
   );
 }
 
-function describe(step: Step, phone: string): string {
+function describe(step: Step, regChannel: Channel, regIdentifier: string): string {
   switch (step) {
     case 'signin':
       return 'Use your email or phone and password, or continue with Google.';
-    case 'reg_phone':
-    case 'otp_phone':
-    case 'complete_phone':
-      return 'Enter your phone number to receive a one-time code.';
+    case 'reg_channel':
+      return 'Register with a phone number, email, or Google.';
     case 'reg_otp':
-    case 'otp_code':
+      return `Enter the code sent to ${regIdentifier || (regChannel === 'phone' ? 'your phone' : 'your email')}.`;
     case 'forgot_otp':
-    case 'complete_otp':
-      return `Enter the code sent to ${phone || 'you'}.`;
+      return 'Enter the code we just sent you.';
     case 'reg_details':
       return 'Set a name and password to finish creating your account.';
     case 'forgot_start':
       return 'Where should we send your reset code?';
     case 'forgot_newpw':
       return 'Choose a new password for your account.';
-    case 'otp_name':
-      return 'Almost there — what should we call you?';
     default:
       return '';
   }
-}
-
-function PhoneStep({
-  phone,
-  setPhone,
-  loading,
-  cta,
-  onSubmit,
-  footer,
-}: {
-  phone: string;
-  setPhone: (v: string) => void;
-  loading: boolean;
-  cta: string;
-  onSubmit: () => void;
-  footer: React.ReactNode;
-}) {
-  return (
-    <>
-      <Input
-        type="tel"
-        inputMode="tel"
-        autoFocus
-        placeholder="+251 9XX XXX XXX"
-        value={phone}
-        onChange={(e) => setPhone(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && phone && onSubmit()}
-      />
-      <Button className="w-full" disabled={loading || !phone.trim()} onClick={onSubmit}>
-        {cta}
-      </Button>
-      {footer}
-    </>
-  );
 }
 
 function OtpStep({
@@ -582,12 +458,14 @@ function OtpStep({
   loading,
   onSubmit,
   onBack,
+  backLabel,
 }: {
   otp: string;
   setOtp: (v: string) => void;
   loading: boolean;
   onSubmit: () => void;
   onBack: () => void;
+  backLabel: string;
 }) {
   return (
     <>
@@ -603,7 +481,7 @@ function OtpStep({
       <Button className="w-full" disabled={loading || otp.length < 4} onClick={onSubmit}>
         {loading ? 'Verifying…' : 'Verify'}
       </Button>
-      <BackLink onClick={onBack} label="Change number" />
+      <BackLink onClick={onBack} label={backLabel} />
     </>
   );
 }

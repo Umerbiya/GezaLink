@@ -703,10 +703,13 @@ model Profile {
   id String @id @db.Uuid
 
   full_name    String
-  phone_number String   @unique(map: "uq_profiles_phone_number")
+  // Phone is optional so Google sign-ups (and email-registered accounts) can
+  // exist without one. Postgres unique-indexes treat NULLs as distinct, so the
+  // unique constraint is preserved for accounts that do set a phone. SMS-only
+  // flows must guard on `phone_number != null`.
+  phone_number String?  @unique(map: "uq_profiles_phone_number")
   // Optional email identity — enables email+password sign-in, Google-linked
-  // accounts, and email password-reset. Phone stays the primary identifier;
-  // email is captured optionally at registration or via a Google login.
+  // accounts, and email password-reset.
   email        String?  @unique(map: "uq_profiles_email")
   role         UserRole @default(tenant)
 

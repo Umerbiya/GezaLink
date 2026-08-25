@@ -23,8 +23,7 @@ export function AuthIntentOpener() {
 
     const params = new URLSearchParams(window.location.search);
     const wantsSignin = params.get('signin') === '1';
-    const wantsComplete = params.get('complete_profile') === '1';
-    if (!wantsSignin && !wantsComplete) return;
+    if (!wantsSignin) return;
     handled.current = true;
 
     // Only accept a same-origin, locale-less path (starts with a single "/").
@@ -34,19 +33,12 @@ export function AuthIntentOpener() {
     // Strip the hand-off params so a refresh/back doesn't re-trigger the modal.
     params.delete('signin');
     params.delete('redirect');
-    params.delete('complete_profile');
     const clean = window.location.pathname + (params.toString() ? `?${params}` : '');
     window.history.replaceState(null, '', clean);
 
     const goToDest = () => {
       if (dest) router.replace(dest);
     };
-
-    // After a Google login with no phone: prompt to add one (mode "complete").
-    if (wantsComplete) {
-      openModal({ reason: 'Finish setting up your account', mode: 'complete', onSuccess: goToDest });
-      return;
-    }
 
     // Already signed in on the client (rare cookie/store skew) → just proceed.
     if (useAuthStore.getState().userId) {

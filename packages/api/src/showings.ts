@@ -224,16 +224,20 @@ export async function dispatchShowing(showingId: string) {
     });
 
     // Deliver the code to the client over SMS (best-effort; NotificationLog + retry cron
-    // owns delivery guarantees). Failure here must not roll back the dispatch.
-    await dispatchNotification({
-      channel: 'sms',
-      template: 'showing_verification_code',
-      recipient: showing.client.phone_number,
-      recipient_id: showing.client_id,
-      entity_type: 'showing_request',
-      entity_id: showingId,
-      vars: { listing_title: showing.listing.title, code },
-    }).catch((e) => console.error('[dispatchShowing] code SMS failed', e));
+    // owns delivery guarantees). Failure here must not roll back the dispatch. Skip
+    // silently for phone-less clients (e.g. Google-registered) — the in-app notify below
+    // still tells them to expect the code.
+    if (showing.client.phone_number) {
+      await dispatchNotification({
+        channel: 'sms',
+        template: 'showing_verification_code',
+        recipient: showing.client.phone_number,
+        recipient_id: showing.client_id,
+        entity_type: 'showing_request',
+        entity_id: showingId,
+        vars: { listing_title: showing.listing.title, code },
+      }).catch((e) => console.error('[dispatchShowing] code SMS failed', e));
+    }
 
     // The tenant's "reply" in the mobile app: an agent is now handling the visit.
     // The OTP itself only travels over SMS — never persisted in the in-app feed.

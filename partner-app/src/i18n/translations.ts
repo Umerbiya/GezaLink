@@ -36,6 +36,8 @@ const en = {
   'profile.status': 'Status',
   'profile.brokerStatus': 'Broker Status',
   'profile.restricted': 'Restricted by City Admin',
+  'profile.navigation': 'Navigation',
+  'profile.offers': 'Offers',
   'profile.account': 'Account',
   'profile.editProfile': 'Edit Profile',
   'profile.changePassword': 'Change Password',
@@ -44,12 +46,61 @@ const en = {
   'profile.appearance': 'Appearance',
   'profile.theme': 'Theme',
   'profile.language': 'Language',
+  'profile.pageTitle': 'Profile',
+  'profile.tapToChangePhoto': 'Tap to change photo',
+  'profile.about': 'About',
+  'profile.aboutGezalink': 'About GezaLink',
+  'profile.privacyPolicy': 'Privacy Policy',
+  'profile.termsConditions': 'Terms and Conditions',
   'profile.logOut': 'Log Out',
+  'profile.signOutConfirmTitle': 'Sign out',
+  'profile.signOutConfirmBody': 'Are you sure you want to sign out?',
+
+  // Common
+  'common.cancel': 'Cancel',
+  'common.goBack': 'Go back',
 
   // Theme options
   'theme.system': 'System',
   'theme.light': 'Light',
   'theme.dark': 'Dark',
+
+  // About screen
+  'about.title': 'About GezaLink',
+  'about.linkError': 'Unable to open link',
+  'about.linkErrorBody': 'Please try again later.',
+  'about.version': 'Version {version}',
+  'about.mission': 'Our mission',
+  'about.missionBody':
+    "GezaLink gives brokers and agents one place to manage listings, deals, and showings for verified property owners across Ethiopia's SubCity network — helping you close faster with a managed, commission-protected pipeline.",
+  'about.getInTouch': 'Get in touch',
+  'about.callSupport': 'Call GezaLink support',
+  'about.emailSupport': 'Email support',
+  'about.website': 'Website',
+  'about.legal': 'Legal',
+  'about.readOur': 'Read our',
+  'about.footer': "Built for Ethiopia's broker network.",
+
+  // Legal screen
+  'legal.privacyTitle': 'Privacy Policy',
+  'legal.termsTitle': 'Terms & Conditions',
+  'legal.lastUpdated': 'Last updated: July 2026 · Questions? Contact support in the About section.',
+  'legal.languageNote':
+    'This document is available in English only. Contact support if you need help understanding it in Amharic.',
+
+  // Bottom tab bar
+  'tabs.dashboard': 'Dashboard',
+  'tabs.dashboardA11y': 'Dashboard tab',
+  'tabs.listings': 'Listings',
+  'tabs.listingsA11y': 'Listings tab',
+  'tabs.deals': 'Deals',
+  'tabs.dealsA11y': 'Deals tab',
+  'tabs.schedule': 'Schedule',
+  'tabs.scheduleA11y': 'Schedule tab',
+  'tabs.offers': 'Offers',
+  'tabs.offersA11y': 'Offers tab',
+  'tabs.account': 'Account',
+  'tabs.accountA11y': 'Account tab',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -78,6 +129,8 @@ const am: Partial<Record<TranslationKey, string>> = {
   'profile.status': 'ሁኔታ',
   'profile.brokerStatus': 'የደላላ ሁኔታ',
   'profile.restricted': 'በከተማ አስተዳዳሪ ተገድቧል',
+  'profile.navigation': 'አሰሳ',
+  'profile.offers': 'ቅናሾች',
   'profile.account': 'መለያ',
   'profile.editProfile': 'መገለጫ አስተካክል',
   'profile.changePassword': 'የይለፍ ቃል ቀይር',
@@ -86,12 +139,54 @@ const am: Partial<Record<TranslationKey, string>> = {
   'profile.appearance': 'ገጽታ',
   'profile.theme': 'ገጽታ',
   'profile.language': 'ቋንቋ',
+  'profile.pageTitle': 'መገለጫ',
+  'profile.tapToChangePhoto': 'ፎቶ ለመቀየር ይንኩ',
+  'profile.about': 'ስለ',
+  'profile.aboutGezalink': 'ስለ GezaLink',
+  'profile.privacyPolicy': 'የግላዊነት ፖሊሲ',
+  'profile.termsConditions': 'ውሎች እና ሁኔታዎች',
   'profile.logOut': 'ውጣ',
+  'profile.signOutConfirmTitle': 'ውጣ',
+  'profile.signOutConfirmBody': 'መውጣት እንደሚፈልጉ እርግጠኛ ነዎት?',
+
+  // Common
+  'common.cancel': 'ይቅር',
+  'common.goBack': 'ተመለስ',
 
   // Theme options
   'theme.system': 'የስርዓት',
   'theme.light': 'ብርሃን',
   'theme.dark': 'ጨለማ',
+
+  // About screen
+  'about.title': 'ስለ GezaLink',
+  'about.linkError': 'አገናኝ መክፈት አልተቻለም',
+  'about.linkErrorBody': 'እባክዎ ቆይተው እንደገና ይሞክሩ።',
+  'about.version': 'ስሪት {version}',
+  'about.mission': 'ተልእኳችን',
+  'about.missionBody':
+    'GezaLink ደላሎች እና ወኪሎች ለተረጋገጡ የንብረት ባለቤቶች ዝርዝሮችን፣ ስምምነቶችን እና ቀጠሮዎችን በአንድ ቦታ እንዲያስተዳድሩ ያስችላቸዋል — በኢትዮጵያ ክፍለ ከተማ አውታረመረብ ውስጥ በተደራጀ፣ ኮሚሽን-የተጠበቀ ሂደት በፍጥነት ስምምነት እንዲዘጉ ይረዳዎታል።',
+  'about.getInTouch': 'ያግኙን',
+  'about.callSupport': 'ወደ GezaLink ድጋፍ ይደውሉ',
+  'about.emailSupport': 'በኢሜይል ድጋፍ ያግኙ',
+  'about.website': 'ድህረ ገጽ',
+  'about.legal': 'ህጋዊ',
+  'about.readOur': 'ያንብቡ',
+  'about.footer': 'ለኢትዮጵያ የደላላ አውታረመረብ የተዘጋጀ።',
+
+  // Legal screen
+  'legal.privacyTitle': 'የግላዊነት ፖሊሲ',
+  'legal.termsTitle': 'ውሎች እና ሁኔታዎች',
+  'legal.lastUpdated': 'መጨረሻ የተዘመነው፡ ሐምሌ 2026 · ጥያቄ አለዎት? በስለ ክፍሉ ውስጥ ድጋፍን ያግኙ።',
+  'legal.languageNote': 'ይህ ሰነድ በእንግሊዝኛ ብቻ ይገኛል። በአማርኛ ለመረዳት እርዳታ ከፈለጉ ድጋፍን ያግኙ።',
+
+  // Bottom tab bar
+  'tabs.dashboard': 'ዳሽቦርድ',
+  'tabs.listings': 'ዝርዝሮች',
+  'tabs.deals': 'ስምምነቶች',
+  'tabs.schedule': 'መርሃ ግብር',
+  'tabs.offers': 'ቅናሾች',
+  'tabs.account': 'መለያ',
 };
 
 export const translations: Record<Locale, Partial<Record<TranslationKey, string>>> = {

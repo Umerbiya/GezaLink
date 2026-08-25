@@ -20,6 +20,7 @@ function ownerRow(overrides: Partial<OwnerOfferRow> = {}): OwnerOfferRow {
     move_in_date: '2026-09-01',
     move_in_end_date: null,
     updated_at: '2026-08-09T06:35:00Z',
+    backup_queued_at: null,
     tenant_name: 'Sara T.',
     listing_title: 'Bole 2BR',
     listing_price: '15000',
@@ -39,6 +40,7 @@ test('mapOwnerOfferRow maps snake_case row → camelCase domain, preserving mone
     moveInDate: '2026-09-01',
     moveInEndDate: null,
     updatedAt: '2026-08-09T06:35:00Z',
+    backupQueuedAt: null,
     tenantName: 'Sara T.',
     listingTitle: 'Bole 2BR',
     listingPrice: '15000',
@@ -80,6 +82,7 @@ test('mapOfferThreadRow maps the thread + event history and coerces booleans', (
     current_amount: '12000',
     status: 'awaiting_owner',
     last_actor_role: 'tenant',
+    backup_queued_at: null,
     viewer_role: 'owner',
     events: [
       { id: 'e1', actor_role: 'tenant', type: 'offer', amount: '11000', created_at: '2026-08-01T00:00:00Z' },
@@ -99,6 +102,13 @@ test('mapOfferThreadRow maps the thread + event history and coerces booleans', (
     amount: '12000',
     createdAt: '2026-08-02T00:00:00Z',
   });
+});
+
+test('mapOwnerOfferRow carries backup_queued_at through (B3 — suspended backup offer)', () => {
+  const mapped = mapOwnerOfferRow(
+    ownerRow({ status: 'accepted', backup_queued_at: '2026-08-20T09:00:00Z' }),
+  );
+  assert.equal(mapped.backupQueuedAt, '2026-08-20T09:00:00Z');
 });
 
 test('mapOfferThreadRow tolerates a missing events array', () => {

@@ -298,8 +298,8 @@ export interface LeadForQualification {
     id: string; title: string; price: string; sub_city: string; city: string; is_high_value: boolean;
     // Stage 5 — who the operator calls to confirm availability. `broker` is set for
     // every broker-sourced listing; `owner` is the fallback for owner_self_listed.
-    owner: { full_name: string; phone_number: string };
-    broker: { full_name: string; phone_number: string; tier: string } | null;
+    owner: { full_name: string; phone_number: string | null };
+    broker: { full_name: string; phone_number: string | null; tier: string } | null;
   };
   // Latest showing outcome for the CURRENT listing (Stage 7.5 re-engagement).
   // null when the current listing hasn't been shown yet (e.g. after a re-point).
@@ -473,7 +473,7 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
       where: { id: attempt.authenticated_prospect_id },
       select: { full_name: true, phone_number: true },
     });
-    if (p) { prospectName = p.full_name; prospectContact = prospectContact || p.phone_number; }
+    if (p) { prospectName = p.full_name; prospectContact = prospectContact || p.phone_number || ''; }
   }
 
   // §3 dedup (Phase 6): a tenant who both taps "Call GezaLink" AND submits an

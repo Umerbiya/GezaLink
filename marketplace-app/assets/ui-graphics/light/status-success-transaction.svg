@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="status-success-transaction">
+<defs>
+  <linearGradient id="emerald" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="rgb(14, 122, 87)"/>
+    <stop offset="1" stop-color="#0E7A57"/>
+  </linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="5" stdDeviation="6" flood-opacity=".14"/>
+  </filter>
+</defs>
+<path d="M0 0H240V240H0Z" fill="#FFFFFF"/>
+
+<path d="M55 125V84L120 34L185 84V125" fill="#F8FAFC" stroke="rgb(14, 122, 87)" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M82 125V98H112V125M128 125V98H158V125" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="4"/>
+<path d="M120 34L185 84" fill="none" stroke="rgb(14, 122, 87)" stroke-width="7" stroke-linecap="round"/>
+<path d="M65 155C65 141 76 130 90 130H117C131 130 142 141 142 155V174C142 188 131 199 117 199H90C76 199 65 188 65 174Z" fill="#F8FAFC" stroke="#334155" stroke-width="5"/>
+<path d="M84 162L98 176L125 148" fill="none" stroke="rgb(14, 122, 87)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M42 63L47 74L58 79L47 84L42 95L37 84L26 79L37 74Z" fill="rgb(14, 122, 87)"/>
+<path d="M190 45L194 54L203 58L194 62L190 71L186 62L177 58L186 54Z" fill="rgb(14, 122, 87)"/>
+<path d="M199 149L203 157L211 161L203 165L199 173L195 165L187 161L195 157Z" fill="rgb(14, 122, 87)"/>
+
+</svg>

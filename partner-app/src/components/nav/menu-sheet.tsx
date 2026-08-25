@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { Bell, CalendarDays, ChevronRight, LogOut } from 'lucide-react-native';
+import { Bell, ChevronRight, LogOut } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -96,14 +96,6 @@ export function MenuSheet({ visible, onClose }: { visible: boolean; onClose: () 
 
   const items: MenuItem[] = [
     { key: 'notifications', label: 'Notifications', Icon: Bell, onPress: () => go('/notifications'), visible: true },
-    {
-      key: 'schedule',
-      label: 'Schedule',
-      Icon: CalendarDays,
-      onPress: () => go('/(tabs)/schedule'),
-      // SubCity admins have Schedule as a tab already; premium brokers reach it here.
-      visible: broker?.tier === 'premium',
-    },
   ];
 
   return (

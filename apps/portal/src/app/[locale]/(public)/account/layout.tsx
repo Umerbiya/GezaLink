@@ -5,10 +5,11 @@ import { SignOutButton } from '@/components/marketplace/sign-out-button';
 
 /**
  * Authenticated tenant account shell. Server-validated guard (the source of
- * truth): unauthenticated visitors are prompted to sign in and authenticated
- * users without a tenant profile are routed to finish setup — both via the
- * home-page auth modal (params consumed by AuthIntentOpener), landing back on
- * /account afterwards.
+ * truth): unauthenticated visitors are prompted to sign in via the home-page
+ * auth modal (`?signin=1` is consumed by AuthIntentOpener) and land back on
+ * /account afterwards. All auth paths (phone OTP, email OTP, Google) create
+ * the tenant profile atomically, so a signed-in session without a profile is
+ * treated as a server-side error rather than a UX branch.
  */
 export default async function AccountLayout({
   children,
@@ -18,9 +19,8 @@ export default async function AccountLayout({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const { userId, hasProfile } = await getPublicAuthState();
+  const { userId } = await getPublicAuthState();
   if (!userId) redirect(`/${locale}?signin=1&redirect=/account`);
-  if (!hasProfile) redirect(`/${locale}?complete_profile=1&redirect=/account`);
 
   return (
     <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[220px_1fr] lg:px-8">

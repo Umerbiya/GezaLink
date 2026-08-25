@@ -4,6 +4,10 @@
 export const appConfig = {
   /** Support / call-center number brokers can reach for escalations. */
   callCenterPhone: '+251960010010',
+  /** Support email shown on the About screen. */
+  supportEmail: 'support@gezalink.com',
+  /** Support website shown on the About screen. */
+  supportWebsite: 'https://gezalink.com',
   /** Fixed daily showing slots (pr-broker §9.1). start/end are 24h "HH:mm". */
   daySlots: [
     { index: 1, start: '06:00', end: '09:00' },

@@ -645,7 +645,9 @@ export async function processNotificationRetries(): Promise<{
           `Please investigate immediately.`;
 
         await Promise.allSettled(
-          superAdmins.map((sa) => _sendTelegram(sa.phone_number, alertText)),
+          superAdmins
+            .filter((sa): sa is typeof sa & { phone_number: string } => Boolean(sa.phone_number))
+            .map((sa) => _sendTelegram(sa.phone_number, alertText)),
         );
 
         // §6.3 — surface retry-exhaustion to Sentry too (the Telegram fan-out can

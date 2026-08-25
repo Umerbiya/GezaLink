@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="288" viewBox="0 0 288 288" fill="none">
+  <title>GezaLink Splash Icon — Dark</title>
+  <desc>Standalone GezaLink house and link icon for dark backgrounds.</desc>
+  <g transform="translate(21 39) scale(0.46) translate(-183 -24)">
+    <path d="M205 220 L409 52 L620 220" stroke="#FFFFFF" stroke-width="45" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M205 220 V414 C205 440 225 458 254 458 H420 C439 458 452 443 452 420 V346 H324" stroke="#FFFFFF" stroke-width="45" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M549 250 V407 C549 438 570 457 598 457 H696" stroke="#FFFFFF" stroke-width="45" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="386" y="217" width="22" height="24" fill="#027B51"/>
+    <rect x="417" y="217" width="22" height="24" fill="#027B51"/>
+    <rect x="386" y="249" width="22" height="24" fill="#027B51"/>
+    <rect x="417" y="249" width="22" height="24" fill="#027B51"/>
+  </g>
+</svg>

@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AnimatedSplash } from '@/components/branding/animated-splash';
 import { ErrorView } from '@/components/errors/error-view';
 import { NetworkBanner } from '@/components/network-banner';
 import { useErrorRetry } from '@/hooks/use-error-retry';
@@ -52,9 +53,11 @@ function SessionGate({ children }: { children: ReactNode }) {
   const { status } = useOnboarding();
   const ready = !initializing && status !== 'loading';
   useEffect(() => {
+    // Fast path: if state resolves before the JS splash ever mounts, hide the
+    // native splash here. Otherwise AnimatedSplash hides it on first layout.
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);
-  if (!ready) return null;
+  if (!ready) return <AnimatedSplash />;
   return <>{children}</>;
 }
 

@@ -41,7 +41,7 @@ const ListingMapPicker = dynamic(() => import('./ListingMapPicker'), {
 
 interface SubCity { id: string; name: string; city: { name: string } }
 interface Broker { id: string; tier: string; profile: { full_name: string; phone_number: string } }
-interface OwnerCandidate { id: string; full_name: string; phone_number: string }
+interface OwnerCandidate { id: string; full_name: string; phone_number: string | null }
 
 const PROPERTY_TYPES = ['house', 'apartment', 'condo', 'commercial', 'land'];
 const PURPOSES = ['rent', 'sale'];
@@ -491,7 +491,7 @@ function Attribution({ form, set, brokers, actorRole, errors, initialOwner }: {
   };
 
   const ownerOptions: SearchableSelectOption[] = initialOwner
-    ? [{ value: initialOwner.id, label: initialOwner.full_name, sublabel: initialOwner.phone_number }]
+    ? [{ value: initialOwner.id, label: initialOwner.full_name, sublabel: initialOwner.phone_number ?? undefined }]
     : [];
 
   return (
@@ -538,7 +538,7 @@ function Attribution({ form, set, brokers, actorRole, errors, initialOwner }: {
                 return (res.data ?? []).map((p) => ({
                   value: p.id,
                   label: p.full_name,
-                  sublabel: p.phone_number,
+                  sublabel: p.phone_number ?? undefined,
                 }));
               }}
               options={ownerOptions.length > 0 ? ownerOptions : undefined}

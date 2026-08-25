@@ -6,6 +6,7 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMenu } from '@/components/nav/menu-provider';
+import { useTabBarHeight } from '@/components/nav/use-tab-bar-height';
 import { cn } from '@/lib/cn';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { useAuth } from '@/providers/auth-provider';
@@ -32,6 +33,7 @@ type DayState = 'past' | 'today' | 'future';
 export default function Schedule() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useTabBarHeight();
   const colors = useThemeColors();
   const { broker } = useAuth();
   const { open: openMenu } = useMenu();
@@ -110,7 +112,7 @@ export default function Schedule() {
   return (
     <ScrollView
       className="flex-1 bg-neutral-bg"
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 48 }}
+      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: tabBarHeight }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}

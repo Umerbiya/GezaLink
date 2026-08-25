@@ -30,7 +30,7 @@ export interface AccountData {
   id: string;
   role: string;
   full_name: string;
-  phone_number: string;
+  phone_number: string | null;
   avatar_url: string | null;
   email: string | null;
   assignment_status: string;

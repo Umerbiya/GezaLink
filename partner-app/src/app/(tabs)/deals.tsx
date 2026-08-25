@@ -4,6 +4,7 @@ import React, { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useTabBarHeight } from '@/components/nav/use-tab-bar-height';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Segmented } from '@/components/ui/segmented';
@@ -25,6 +26,7 @@ const BUCKETS = [
 export default function Deals() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useTabBarHeight();
   const colors = useThemeColors();
   const params = useLocalSearchParams<{ bucket?: string }>();
   const [bucket, setBucket] = useState<DealFilterBucket>((params.bucket as DealFilterBucket) ?? 'all');
@@ -71,9 +73,18 @@ export default function Deals() {
         <FlatList
           data={items}
           keyExtractor={(i) => i.payout_id ?? i.transaction_id}
-          contentContainerStyle={{ padding: 20, gap: 12, flexGrow: 1 }}
+          contentContainerStyle={{ padding: 20, paddingBottom: tabBarHeight, gap: 12, flexGrow: 1 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />}
-          renderItem={({ item }) => <DealCard deal={item} onPress={() => item.payout_id && router.push({ pathname: '/deal/[id]', params: { id: item.payout_id } })} />}
+          renderItem={({ item }) => (
+            <DealCard
+              deal={item}
+              // A deal closed but not yet verified has no payout row (A2) — get_broker_deal
+              // accepts the transaction id in that window.
+              onPress={() =>
+                router.push({ pathname: '/deal/[id]', params: { id: item.payout_id ?? item.transaction_id } })
+              }
+            />
+          )}
           ListEmptyComponent={
             <EmptyState
               title="No deals here"
@@ -100,7 +111,11 @@ function DealCard({ deal, onPress }: { deal: BrokerDeal; onPress: () => void }) 
       </View>
       <View className="flex-row justify-between">
         <Caption>Your Commission</Caption>
-        <Caption className="font-semibold text-brand-primary">{formatEtb(deal.commission_amount)}</Caption>
+        {/* Null until City Finance verifies and the payout is created (A2) —
+            never render it as ETB 0. */}
+        <Caption className="font-semibold text-brand-primary">
+          {deal.commission_amount != null ? formatEtb(deal.commission_amount) : 'Pending verification'}
+        </Caption>
       </View>
       {deal.invoice_number ? (
         <View className="flex-row justify-between">

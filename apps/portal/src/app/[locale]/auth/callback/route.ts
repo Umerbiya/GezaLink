@@ -4,13 +4,13 @@ import { prisma } from '@Gezalink/database';
 
 /**
  * Tenant OAuth callback (Google). Exchanges the PKCE `code` for a session
- * (setting the auth cookies), ensures a tenant Profile exists when the identity
- * already carries a phone, then redirects to the preserved `next` path.
+ * (setting the auth cookies), ensures a tenant Profile exists — creating one
+ * with phone=null if this is a first-time Google user — then redirects to the
+ * preserved `next` path.
  *
- * A brand-new Google user without a phone has NO profile yet — phone is the
- * platform's primary identifier and stays mandatory — so we forward with
- * `complete_profile=1`; the client modal collects a phone (+ OTP) to finish
- * account creation. Distinct from the staff `mobile-callback` bridge.
+ * Google users never see a follow-up "add phone" step; phone is optional at
+ * the schema level and can be added later from the account settings page.
+ * Distinct from the staff `mobile-callback` bridge.
  */
 export async function GET(request: NextRequest, ctx: { params: Promise<{ locale: string }> }) {
   const { locale } = await ctx.params;
@@ -41,24 +41,19 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ locale:
   try {
     const profile = await prisma.profile.findUnique({ where: { id: user.id } });
     if (!profile) {
-      const phone = user.phone || null;
-      if (phone) {
-        await prisma.profile.create({
-          data: {
-            id: user.id,
-            full_name:
-              (user.user_metadata?.full_name as string) ||
-              (user.user_metadata?.name as string) ||
-              'GezaLink user',
-            phone_number: phone,
-            email: user.email?.toLowerCase() ?? null,
-            role: 'tenant',
-          },
-        });
-      } else {
-        // No phone on the identity — defer to the client "complete profile" step.
-        dest.searchParams.set('complete_profile', '1');
-      }
+      const fullName =
+        (user.user_metadata?.full_name as string) ||
+        (user.user_metadata?.name as string) ||
+        'GezaLink user';
+      await prisma.profile.create({
+        data: {
+          id: user.id,
+          full_name: fullName,
+          phone_number: user.phone || null,
+          email: user.email?.toLowerCase() ?? null,
+          role: 'tenant',
+        },
+      });
     } else if (user.email && !profile.email) {
       // Backfill email captured from Google onto an existing profile.
       await prisma.profile
@@ -67,8 +62,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ locale:
     }
   } catch (err) {
     console.error('OAuth callback profile sync error:', err);
-    // Non-fatal — session is set; let them in and prompt to complete later.
-    dest.searchParams.set('complete_profile', '1');
+    // Non-fatal — session is set; account page will surface the issue.
   }
 
   return NextResponse.redirect(dest);

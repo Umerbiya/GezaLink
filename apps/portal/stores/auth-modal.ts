@@ -3,7 +3,7 @@
 import { create } from 'zustand';
 
 /** Which view the auth modal opens on. */
-export type AuthModalMode = 'signin' | 'register' | 'forgot' | 'complete';
+export type AuthModalMode = 'signin' | 'register' | 'forgot';
 
 /**
  * State for the gated-conversion auth modal. Holds the pending action captured

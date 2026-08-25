@@ -85,7 +85,6 @@ export function SiteHeader() {
           <HeaderAuthButton
             signInLabel={nav('signUpLogin')}
             accountLabel={nav('account')}
-            finishSetupLabel={nav('finishSetup')}
           />
         </div>
       </div>

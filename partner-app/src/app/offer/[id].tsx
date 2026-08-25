@@ -54,11 +54,21 @@ const OCCUPANT_LABELS: Record<OccupantType, string> = {
   other: 'Other',
 };
 
-function statusChip(status: OfferStatus, isMyTurn: boolean): { label: string; tone: Tone } {
+/** A backup-queued offer is still `accepted` server-side, but a different tenant
+ *  signed first and holds the listing's Tier-2 reserve — it must never read as a
+ *  live green "Accepted" (audit B3/A10). */
+function statusChip(
+  status: OfferStatus,
+  isMyTurn: boolean,
+  backupQueuedAt: string | null,
+): { label: string; tone: Tone } {
+  if (status === 'accepted' && backupQueuedAt) return { label: 'Backup offer', tone: 'info' };
   switch (status) {
     case 'awaiting_owner':
     case 'awaiting_tenant':
       return isMyTurn ? { label: 'Your turn', tone: 'warning' } : { label: 'Awaiting tenant', tone: 'neutral' };
+    case 'ghost':
+      return { label: 'Following up', tone: 'warning' };
     case 'accepted':
       return { label: 'Accepted', tone: 'success' };
     case 'declined':
@@ -195,8 +205,22 @@ export default function OfferThreadScreen() {
     );
   }
 
-  const isMyTurn = thread.status === 'awaiting_owner' && thread.viewerRole === 'owner';
-  const chip = statusChip(thread.status, isMyTurn);
+  // §4 ghost ladder (A1): at T+48h the SLA cron freezes the awaiting direction and
+  // flips the offer to `ghost`. It is NOT terminal — respond_offer accepts `ghost`
+  // and derives the awaited party from last_actor_role, so the broker can still
+  // answer and their response clears the ghost flag. Keeping the action bar hidden
+  // here is what locked them out of their own negotiation.
+  // `ghost` froze the awaiting direction, but last_actor_role encodes it losslessly:
+  // the waiting party is the last actor, so the AWAITED party is the opposite. The
+  // broker (always the 'owner' side) is awaited iff the tenant acted last — the same
+  // derivation respond_offer does server-side, so the bar never shows when the RPC
+  // would answer `not_your_turn`.
+  const isGhost = thread.status === 'ghost';
+  const isMyTurn =
+    thread.viewerRole === 'owner' &&
+    (thread.status === 'awaiting_owner' || (isGhost && thread.lastActorRole === 'tenant'));
+  const isBackup = thread.status === 'accepted' && !!thread.backupQueuedAt;
+  const chip = statusChip(thread.status, isMyTurn, thread.backupQueuedAt);
   const minOffer = Math.round(Number(thread.listingPrice) * MIN_OFFER_FRACTION);
   const counterValid = Number(counterText) >= minOffer;
   const counterRounds = thread.events.filter((e) => e.type === 'counter').length;
@@ -277,8 +301,17 @@ export default function OfferThreadScreen() {
           <View className="gap-3 rounded-card border border-brand-primary bg-brand-tint p-4">
             <View className="flex-row items-center gap-2">
               <Check size={16} color={colors.brand.primary} strokeWidth={2.5} />
-              <Body className="font-semibold text-brand-dark">Offer accepted</Body>
+              <Body className="font-semibold text-brand-dark">
+                {isBackup ? 'Offer accepted — backup' : 'Offer accepted'}
+              </Body>
             </View>
+            {isBackup ? (
+              <Caption className="text-ink-secondary">
+                Another tenant signed the agreement first and currently holds this listing. This
+                offer stays live as a backup and reactivates automatically if that reservation
+                lapses.
+              </Caption>
+            ) : null}
             {contact?.mode === 'direct' ? (
               <>
                 <Caption className="text-ink-secondary">
@@ -310,7 +343,9 @@ export default function OfferThreadScreen() {
               onPress={() =>
                 confirm(
                   'Report fall-through',
-                  "Let us know the arrangement fell through. The listing reopens for new offers. This isn't a rejection of anyone's terms.",
+                  isBackup
+                    ? "Let us know this backup arrangement fell through. It closes this offer only — the listing stays reserved for the tenant who signed first. This isn't a rejection of anyone's terms."
+                    : "Let us know the arrangement fell through. The listing reopens for new offers. This isn't a rejection of anyone's terms.",
                   () => void runAction(() => reportFallThrough(thread.id)),
                 )
               }
@@ -371,6 +406,12 @@ export default function OfferThreadScreen() {
       {/* Action bar — only while it's the broker's turn to respond. */}
       {isMyTurn ? (
         <StickyFormFooter minBottomPadding={20} className="border-t border-card-border bg-card-bg px-4 pt-3">
+          {/* Explains why the chip reads "Following up" while the bar is live. */}
+          {isGhost ? (
+            <Caption className="pb-2.5 text-center text-warning">
+              This offer went quiet — your response reopens it.
+            </Caption>
+          ) : null}
           {countering ? (
             <View className="gap-3">
               <Input

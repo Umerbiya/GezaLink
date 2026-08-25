@@ -5,6 +5,7 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMenu } from '@/components/nav/menu-provider';
+import { useTabBarHeight } from '@/components/nav/use-tab-bar-height';
 import { Card } from '@/components/ui/card';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
@@ -19,6 +20,7 @@ import type { DashboardStats } from '@/types';
 export default function Dashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useTabBarHeight();
   const colors = useThemeColors();
   const { broker } = useAuth();
   const { open: openMenu } = useMenu();
@@ -60,7 +62,7 @@ export default function Dashboard() {
   return (
     <ScrollView
       className="flex-1 bg-neutral-bg"
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 32 }}
+      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: tabBarHeight }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />}
     >
       {/* Header */}

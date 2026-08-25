@@ -7,11 +7,15 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "channel": "development"
+      "channel": "development",
+      "pnpm": "9.15.9",
+      "node": "20.19.0"
     },
     "preview": {
       "distribution": "internal",
       "channel": "preview",
+      "pnpm": "9.15.9",
+      "node": "20.19.0",
       "android": {
         "buildType": "apk"
       },
@@ -22,7 +26,9 @@
     },
     "production": {
       "channel": "production",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "pnpm": "9.15.9",
+      "node": "20.19.0"
     }
   },
   "submit": {

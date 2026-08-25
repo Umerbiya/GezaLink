@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { OfferContact, OfferStatus, OfferThread, OwnerOffer } from '@/types';
+import type { OfferContact, OfferFilterBucket, OfferStatus, OfferThread, OwnerOffer } from '@/types';
 import {
   mapOfferThreadRow,
   mapOwnerOfferRow,
@@ -45,11 +45,15 @@ async function notifyOffer(offerId: string): Promise<void> {
 }
 
 /** One keyset page of offers on the broker's managed listings, newest activity first. */
-export async function fetchOwnerOffers(cursor?: OffersCursor | null): Promise<Result<OffersPage>> {
+export async function fetchOwnerOffers(
+  bucket: OfferFilterBucket = 'all',
+  cursor?: OffersCursor | null,
+): Promise<Result<OffersPage>> {
   const res = await rpc<OwnerOfferRow[]>('owner_list_offers', {
     p_limit: OFFERS_PAGE_SIZE,
     p_cursor_updated_at: cursor?.updatedAt ?? null,
     p_cursor_id: cursor?.id ?? null,
+    p_bucket: bucket,
   });
   if (res.error !== null) return res;
   const items = (res.data ?? []).map(mapOwnerOfferRow);

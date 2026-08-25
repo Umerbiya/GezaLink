@@ -5,6 +5,7 @@ import { Alert, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ListingCard } from '@/components/listing-card';
+import { useTabBarHeight } from '@/components/nav/use-tab-bar-height';
 import { Segmented } from '@/components/ui/segmented';
 import { EmptyState, LoadingScreen } from '@/components/ui/states';
 import { Heading } from '@/components/ui/typography';
@@ -25,6 +26,7 @@ const FILTERS = [
 export default function Listings() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useTabBarHeight();
   const colors = useThemeColors();
   const params = useLocalSearchParams<{ status?: string }>();
   const [filter, setFilter] = useState(params.status ?? 'all');
@@ -91,7 +93,7 @@ export default function Listings() {
         <FlatList
           data={items}
           keyExtractor={(i) => i.id}
-          contentContainerStyle={{ padding: 20, gap: 12, flexGrow: 1 }}
+          contentContainerStyle={{ padding: 20, paddingBottom: tabBarHeight, gap: 12, flexGrow: 1 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />}
           renderItem={({ item }) => (
             <ListingCard

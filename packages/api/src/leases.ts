@@ -134,7 +134,7 @@ export async function renewLease(leaseId: string, newLeaseStart: Date, newLeaseE
       });
 
       const adminProfile = await tx.profile.findUnique({ where: { id: actor.id } });
-      if (adminProfile) {
+      if (adminProfile?.phone_number) {
         await tx.notificationLog.create({
           data: {
             recipient: adminProfile.phone_number,

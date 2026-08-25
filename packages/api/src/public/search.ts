@@ -87,7 +87,7 @@ export interface SearchResult {
 // SELECT SHAPE
 // ============================================================================
 
-const SEARCH_SELECT = {
+export const SEARCH_SELECT = {
   id: true,
   title: true,
   price: true,
@@ -126,7 +126,7 @@ const SEARCH_SELECT = {
 
 type RawSearchListing = Prisma.ListingGetPayload<{ select: typeof SEARCH_SELECT }>;
 
-function serialize(raw: RawSearchListing): SearchListingResult {
+export function serialize(raw: RawSearchListing): SearchListingResult {
   return {
     id: raw.id,
     title: raw.title,
@@ -260,7 +260,7 @@ export function buildWhere(
 // BUILD ORDER BY
 // ============================================================================
 
-function buildOrderBy(
+export function buildOrderBy(
   sort: SearchSort = 'newest'
 ): Prisma.ListingOrderByWithRelationInput[] {
   switch (sort) {

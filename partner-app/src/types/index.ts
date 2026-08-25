@@ -188,7 +188,9 @@ export interface BrokerDeal {
   listing_id: string;
   listing_title: string;
   closing_price: number;
-  commission_amount: number;
+  /** The broker's own payout share. NULL until City Finance verifies the deal and
+   *  the payout_request is created (A2) — render the pending state, not "ETB 0". */
+  commission_amount: number | null;
   total_commission: number | null;
   contract_type: 'rental' | 'sale' | null;
   payment_channel: string | null;
@@ -312,6 +314,9 @@ export type OfferStatus =
   | 'withdrawn'
   | 'auto_declined'
   | 'fell_through'
+  /** §4 ghost ladder: an `awaiting_*` offer idle ≥48h. Non-terminal — the call
+   *  center works it from a ghost queue; the waiting party sees "following up". */
+  | 'ghost'
   | 'expired';
 
 export type OfferActorRole = 'tenant' | 'owner';
@@ -338,6 +343,10 @@ export interface OwnerOffer {
   moveInDate: string;
   moveInEndDate: string | null;
   updatedAt: string;
+  /** Set when another offer on this single-unit listing won the Tier-2 hard
+   *  reserve (a tenant signed first). A backup offer is still `accepted` but its
+   *  SLA is suspended — it must never render as a plain live "Accepted" (B3/A10). */
+  backupQueuedAt: string | null;
   tenantName: string;
   listingTitle: string;
   listingPrice: string;
@@ -373,6 +382,8 @@ export interface OfferThread {
   currentAmount: string;
   status: OfferStatus;
   lastActorRole: OfferActorRole;
+  /** See OwnerOffer.backupQueuedAt — another tenant currently holds the reserve. */
+  backupQueuedAt: string | null;
   /** Which side the signed-in viewer is on. For a broker this is always 'owner'. */
   viewerRole: OfferActorRole;
   events: OfferEvent[];
@@ -393,4 +404,32 @@ export function isOfferClosed(status: OfferStatus): boolean {
     status === 'fell_through' ||
     status === 'expired'
   );
+}
+
+/**
+ * Filter tabs on the broker's Offers list, ordered by where an offer sits in the
+ * negotiation lifecycle (mirrors the Deals tab's All/Pending/Active/Paid shape).
+ * `pending` = still under negotiation (either party's turn, incl. `ghost` idle
+ * offers). `declined` is a catch-all "closed, not accepted" bucket — including
+ * `fell_through`, since that offer never resulted in a live deal even though it
+ * passed through `accepted` first.
+ */
+export type OfferBucket = 'pending' | 'accepted' | 'declined';
+export type OfferFilterBucket = 'all' | OfferBucket;
+
+export function offerBucket(status: OfferStatus): OfferBucket {
+  switch (status) {
+    case 'awaiting_owner':
+    case 'awaiting_tenant':
+    case 'ghost':
+      return 'pending';
+    case 'accepted':
+      return 'accepted';
+    case 'declined':
+    case 'withdrawn':
+    case 'auto_declined':
+    case 'fell_through':
+    case 'expired':
+      return 'declined';
+  }
 }

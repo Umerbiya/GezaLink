@@ -155,21 +155,23 @@ export async function settlePayout(payoutId: string, bankReferenceId: string): P
       });
 
       // 4 — Notify payee (queued)
-      await tx.notificationLog.create({
-        data: {
-          recipient: payout.payee.phone_number,
-          channel: 'in_app',
-          template: 'payout_settled',
-          status: 'queued',
-          entity_type: 'payout_request',
-          entity_id: payoutId,
-          payload: {
-            amount: payout.amount.toString(),
-            payout_type: payout.payout_type,
-            bank_reference_id: bankReferenceId,
-          } as Prisma.InputJsonValue,
-        },
-      });
+      if (payout.payee.phone_number) {
+        await tx.notificationLog.create({
+          data: {
+            recipient: payout.payee.phone_number,
+            channel: 'in_app',
+            template: 'payout_settled',
+            status: 'queued',
+            entity_type: 'payout_request',
+            entity_id: payoutId,
+            payload: {
+              amount: payout.amount.toString(),
+              payout_type: payout.payout_type,
+              bank_reference_id: bankReferenceId,
+            } as Prisma.InputJsonValue,
+          },
+        });
+      }
     });
 
     revalidatePath('/dashboard/payouts');
@@ -267,21 +269,23 @@ export async function rejectPayout(payoutId: string, reason: string): Promise<Se
         },
       });
 
-      await tx.notificationLog.create({
-        data: {
-          recipient: payout.payee.phone_number,
-          channel: 'in_app',
-          template: 'payout_rejected',
-          status: 'queued',
-          entity_type: 'payout_request',
-          entity_id: payoutId,
-          payload: {
-            amount: payout.amount.toString(),
-            reason: reason.trim(),
-            payout_type: payout.payout_type,
-          } as Prisma.InputJsonValue,
-        },
-      });
+      if (payout.payee.phone_number) {
+        await tx.notificationLog.create({
+          data: {
+            recipient: payout.payee.phone_number,
+            channel: 'in_app',
+            template: 'payout_rejected',
+            status: 'queued',
+            entity_type: 'payout_request',
+            entity_id: payoutId,
+            payload: {
+              amount: payout.amount.toString(),
+              reason: reason.trim(),
+              payout_type: payout.payout_type,
+            } as Prisma.InputJsonValue,
+          },
+        });
+      }
     });
 
     revalidatePath('/dashboard/payouts');
@@ -306,7 +310,7 @@ export async function rejectPayout(payoutId: string, reason: string): Promise<Se
 
 export interface PayoutRow {
   id: string;
-  payee: { id: string; full_name: string; role: string; phone_number: string };
+  payee: { id: string; full_name: string; role: string; phone_number: string | null };
   transaction: { id: string; listing_source: string; closed_at: Date; listing: { id: string; title: string }; closing_price: string };
   amount: string;
   status: string;
