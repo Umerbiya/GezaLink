@@ -1,4 +1,8 @@
 export type AppErrorCode =
+  // No valid session at all (expired/cleared cookie) — the client re-opens the
+  // auth modal and replays the action. Distinct from UNAUTHORIZED, which means
+  // a valid session that isn't allowed to touch this resource.
+  | 'UNAUTHENTICATED'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
@@ -33,6 +37,7 @@ export type ServerActionResult<T> =
   | { data: null; error: AppError };
 
 const STATUS_MAP: Record<AppErrorCode, AppError['status']> = {
+  UNAUTHENTICATED: 401,
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
   NOT_FOUND: 404,

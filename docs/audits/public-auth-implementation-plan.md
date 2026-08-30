@@ -15,9 +15,9 @@ multi-method auth system.
 
 ---
 
-## ✅ Implementation status (2026-08-18)
+## ✅ Implementation status (2026-08-30 — Phases 1–7 complete)
 
-**Shipped (code, type-check clean, api tests 84/84):**
+**Shipped (code, type-check 5/5 clean, api tests 94/94):**
 - **Phase 3** — `?signin` dead-end fixed. Middleware now sends `redirect=<path>`
   (`src/middleware.ts`); new `components/marketplace/auth-intent-opener.tsx` consumes it, opens the
   modal, and lands the user back. Also handles the post-Google `complete_profile=1` hand-off.
@@ -29,11 +29,29 @@ multi-method auth system.
   `auth-core.ts` (+14 unit tests); rate-limits `getPasswordSignInLimit`/`getPasswordResetLimit`;
   tenant OAuth callback `src/app/[locale]/auth/callback/route.ts`.
 - **Phase 4** — modal reworked into a mode machine (`auth-modal-host.tsx`): sign-in (password +
-  Google + forgot/create links + legacy phone-code fallback), register (phone→OTP→name+password+email),
-  forgot (channel→OTP→new password), complete-after-Google (add phone). Store carries `mode`.
+  Google + forgot/create links), register (phone **or email** → OTP → name+password), forgot
+  (channel→OTP→new password). Store carries `mode` (`signin` | `register` | `forgot`).
+  *Correction to an earlier draft of this doc:* there is **no** "sign in with a phone code" link on the
+  sign-in step, and no complete-after-Google step — Google produces a complete profile server-side in
+  `auth/callback/route.ts`. A legacy no-password account signs in by setting one through
+  **Forgot password** (D1 still holds, via that route rather than a fallback link).
 - **Phase 5** — hydration race fixed: `useGatedAction` waits for `ready` (cookie read, no network) with
   a 2s safety timer; `AuthSyncListener` always resolves `ready`; `HeaderAuthButton` shows a placeholder
   until ready.
+- **Phase 6 (2026-08-30)** — session-drift recovery. New client-safe
+  `packages/api/src/public/session-errors.ts` (`UNAUTHENTICATED` + `isUnauthenticated()`, 6 unit tests)
+  detects all four envelope shapes the tenant surface returns; `AppErrorCode` gains `UNAUTHENTICATED`
+  (401). `public/notifications.ts` mutations now **return** `{ error }` instead of throwing (a thrown
+  Server Action error is redacted in production, so drift was undetectable). New portal hook
+  `hooks/use-session-recovery.ts` clears the stale client store, re-opens the modal in sign-in mode and
+  replays the action. Wired into offer-sheet, offer-thread, my-offers-list, schedule-viewing-sheet
+  (eligibility + submit), appointment-detail-view (cancel), notifications-list (open/mark-all/delete).
+- **Phase 7 (2026-08-30)** — full en/am i18n of the modal. `auth-core.ts` now returns stable
+  `AuthErrorCode`s (`AUTH_ERROR_MESSAGES` + `authErrorCode()` + `passwordErrorCode()`); every action in
+  `public/auth.ts` returns `{ success, error, code }` — `error` stays user-ready English, `code` is what
+  the client renders in-locale. 62 new `auth.*` keys in `messages/{en,am}.json` (48 copy + 14
+  `auth.errors.<code>`), en/am key sets verified identical. The modal, `HeaderAuthButton` and
+  `AuthIntentOpener` are `useTranslations('auth')`-driven; the error line got `role="alert"`.
 
 **Still required before this works end-to-end (YOUR action):**
 - **Supabase config (Phase 0):** enable Email(password) + Google OAuth providers; add the callback
@@ -41,13 +59,18 @@ multi-method auth system.
   migration to the DB (`pnpm db:migrate` / `prisma migrate deploy`).
 - **Env:** Google provider is configured in Supabase (no app key needed client-side beyond the anon key).
 
-**Deliberately deferred (documented, not half-wired):**
-- **Phase 6 (session-drift recovery):** returning an `UNAUTHENTICATED` code from every gated action and
-  re-opening the modal touches ~6 caller files; left as a follow-up to avoid partial wiring.
-- **Phase 7 (full en/am i18n):** the new modal copy is English-only for now (the prior modal was too);
-  translating the ~30 new strings is a self-contained follow-up.
+**Known, deliberate non-coverage:**
+- **`createContactAttempt` has no drift recovery** — by design it *fails open* (it always returns the
+  call-center channels, recording the attempt anonymously when there is no session) so a hiccup never
+  blocks a tenant from reaching the call center. It never returns `UNAUTHENTICATED`, so there is nothing
+  to recover from.
+- **Guest stores (favorites / saved searches / recently viewed)** fall back to the local store on drift
+  rather than prompting — that is the intended guest behaviour (F1/F2 in `parity-gaps.md`).
 - **Mobile `db/` drift note:** low-touch (mobile keys off `auth.users`, not `Profile.email`); confirm
   before shipping.
+- **`pnpm lint` cannot run for `apps/portal`** — eslint 9 fails to resolve the `react-hooks` plugin
+  referenced by `eslint.config.mjs`; **pre-existing** (reproduces with all of this work stashed) and
+  unrelated to these phases.
 
 ---
 
@@ -64,6 +87,8 @@ multi-method auth system.
 
 | Piece | File | Status |
 |---|---|---|
+*(state as first audited — every ⚠️/❌ row below is now closed; see the status block above.)*
+
 | Gating hook | `apps/portal/hooks/use-gated-action.ts` | ✅ works, but ignores `ready` (hydration race) |
 | Auth modal | `components/marketplace/auth-modal-host.tsx` | ⚠️ phone-OTP-only (phone → OTP → name) |
 | Client auth store | `stores/auth.ts` | ✅ has `userId` + unused `ready` flag |
@@ -212,40 +237,66 @@ the session, so a signed-in user can briefly be treated as a guest.
 
 ---
 
-## Phase 6 — Session-drift recovery on gated server actions
+## Phase 6 — Session-drift recovery on gated server actions  ✅ DONE (2026-08-30)
 
-- [ ] Add a distinct auth error code (e.g. `appError('UNAUTHENTICATED', …)`) returned by tenant server
-  actions when the session is missing/expired.
-- [ ] Client callers of gated actions (offers, showings, contact, notifications) detect that code and
-  **re-open the auth modal** (sign-in mode, replay the action), so an expired session doesn't fail
-  silently while the client store still shows `userId`.
+- [x] Distinct auth code returned by tenant server actions when the session is missing/expired.
+  `showings.ts` and `tenant-account.ts` already returned `'UNAUTHENTICATED'`; `offers.ts` already
+  returned `code: 'unauthenticated'`; `notifications.ts` was converted from **throwing**
+  `Error('UNAUTHORIZED')` to returning `{ error: 'UNAUTHENTICATED' }` (a thrown Server Action error is
+  redacted in production, so the client could never tell drift from a real failure), and
+  `AppErrorCode` gained `UNAUTHENTICATED` (401) for future `appError()` callers.
+- [x] One detector for all of them: `packages/api/src/public/session-errors.ts` — client-safe (no
+  `'use server'`), accepts the bare code, `{ error }`, `{ code }` and `{ error: { code } }`, and is
+  deliberately **false** for `UNAUTHORIZED`/`FORBIDDEN` (a permission failure must not loop the user
+  through the sign-in modal). 6 unit tests.
+- [x] Client callers detect it and **re-open the auth modal** (sign-in mode, replaying the action) via
+  the new `apps/portal/hooks/use-session-recovery.ts`, which also clears the stale `userId` so the
+  store stops disagreeing with the server: `offer-sheet` (submit), `offer-thread` (accept/decline/
+  counter/withdraw/fall-through), `my-offers-list` (retry + load-more), `schedule-viewing-sheet`
+  (eligibility check + submit), `appointment-detail-view` (cancel — split so the replay doesn't
+  re-prompt the confirm), `notifications-list` (open/mark-read, mark-all, delete-commit).
 
 ---
 
-## Phase 7 — i18n, rate-limits, polish
+## Phase 7 — i18n, rate-limits, polish  ✅ DONE (2026-08-30)
 
-- [ ] All new modal copy through `next-intl` (`en` + `am`): sign-in/register/forgot labels, errors,
-  Google button, channel picker, password rules. Mirror mobile keys where they exist.
-- [ ] Add rate-limit helpers: `getPasswordSignInLimit`, `getPasswordResetLimit` (+ verify), keep OTP
-  limits; per-identifier and per-IP.
-- [ ] Brand tokens only (`#0E7A57`), no raw color literals; Google button uses its brand mark per
-  Google's guidelines.
-- [ ] Verify `/saved-searches` stays guest-OK (local store) and is **not** added to the gated list.
+- [x] All modal copy through `next-intl` (`en` + `am`): titles/subtitles per step, identifier/password
+  fields, forgot + create links, Google button, channel picker, OTP step, password rules, and the
+  sign-in **reasons** raised by `HeaderAuthButton` / `AuthIntentOpener`. 62 `auth.*` keys, en/am key
+  sets verified identical.
+- [x] **Errors are translated too** — server actions now return a stable `code` (`AuthErrorCode` in
+  `auth-core.ts`) beside the English `error`; the modal renders `auth.errors.<code>` and only falls
+  back to the server sentence when a code is absent. Anti-enumeration is unchanged: the codes are as
+  generic as the English was (`invalid_credentials`, `maybe_sent`, …).
+- [x] Rate-limit helpers `getPasswordSignInLimit` / `getPasswordResetLimit` (+ OTP limits) — landed
+  with Phase 2; per-identifier and per-IP.
+- [x] No raw color literals in the modal (it inherits `primary`/`border`/`destructive` tokens).
+  *Deferred:* the Google button is text-only ("Continue with Google") — adding Google's brand mark per
+  their guidelines is a follow-up.
+- [x] `/saved-searches` stays guest-OK (local store) and is **not** in the middleware gated list
+  (`middleware.ts` gates `/account`, `/owner`, `/offers`, `/appointments`, `/notifications` only).
 
 ---
 
 ## Phase 8 — Verify
 
-- [ ] `pnpm type-check`, `pnpm lint`, `pnpm --filter @Gezalink/api test`.
-- [ ] **Manual matrix (seeded):**
+- [x] `pnpm type-check` → 5/5 clean; `pnpm --filter @Gezalink/api test` → **94/94** (10 files; +6
+  `session-errors`, +4 `auth-core` code-mapping). `pnpm lint`: core-sdk/api clean (warnings only);
+  **`apps/portal` lint cannot run** — eslint 9 fails to resolve the `react-hooks` plugin referenced by
+  `apps/portal/eslint.config.mjs`. Pre-existing: it reproduces identically with this work stashed.
+- [ ] **Manual matrix (seeded)** — still pending; needs the Phase 0 Supabase config + the `Profile.email`
+  migration applied. Nothing below can run until a provider is enabled:
   - Register with phone → OTP → set password/name → land signed in.
   - Sign in with phone+password; sign in with email+password; sign in with Google (redirect + return).
   - Forgot password via phone OTP; via email OTP; set new password; sign in with it.
   - **Dead-end fix:** as guest open `/offers` directly → modal appears → after auth lands on `/offers`.
   - **Button gate:** as guest tap Send Offer → modal → after auth the offer sheet reopens (replay).
   - **Race:** hard-refresh `/account` as a signed-in user → no sign-in flash, no false modal.
-  - **Expiry:** clear the session cookie, tap a gated action → modal re-opens (Phase 6).
+  - **Expiry:** clear the session cookie, tap a gated action (Send Offer, cancel a viewing, delete a
+    notification) → modal re-opens and the action replays after re-auth (Phase 6).
   - Sign out → client + cookies cleared; gated routes redirect again.
+  - **i18n:** switch to `am` and walk sign-in / register / forgot — no English left, including error
+    lines (force one with a wrong password and one with a bad OTP) (Phase 7).
 
 ---
 

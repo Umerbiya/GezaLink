@@ -2,6 +2,7 @@
 
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
+import { UNAUTHENTICATED } from './session-errors';
 
 export type PaginatedResult<T = any> = {
   items: T[];
@@ -9,47 +10,61 @@ export type PaginatedResult<T = any> = {
   error?: string;
 };
 
+/** `{ error }` on failure; `UNAUTHENTICATED` specifically means "no session". */
+export type MutationResult = { error?: string };
+
+/**
+ * Mutations return the failure instead of throwing: a thrown Server Action error
+ * is redacted to a generic message in production, so the client could never tell
+ * session drift from a real failure. `UNAUTHENTICATED` (no session) is what the
+ * client recovers from by re-opening the auth modal; `UNAUTHORIZED` (someone
+ * else's rows) is a plain error.
+ */
 async function assertUser(recipientId: string) {
   const { data: { user }, error } = await getServerSession();
-  if (error || !user || user.id !== recipientId) {
-    throw new Error('UNAUTHORIZED');
-  }
-  return user;
+  if (error || !user) return { user: null, error: UNAUTHENTICATED };
+  if (user.id !== recipientId) return { user: null, error: 'UNAUTHORIZED' };
+  return { user, error: undefined };
 }
 
-export async function markNotificationRead(id: string): Promise<void> {
+export async function markNotificationRead(id: string): Promise<MutationResult> {
   const { data: { user } } = await getServerSession();
-  if (!user) throw new Error('UNAUTHORIZED');
+  if (!user) return { error: UNAUTHENTICATED };
 
   await prisma.inAppNotification.updateMany({
     where: { id, recipient_id: user.id },
     data: { is_read: true, read_at: new Date() }
   });
+  return {};
 }
 
-export async function markAllNotificationsRead(recipientId: string): Promise<void> {
-  await assertUser(recipientId);
+export async function markAllNotificationsRead(recipientId: string): Promise<MutationResult> {
+  const { error } = await assertUser(recipientId);
+  if (error) return { error };
 
   await prisma.inAppNotification.updateMany({
     where: { recipient_id: recipientId, is_read: false },
     data: { is_read: true, read_at: new Date() }
   });
+  return {};
 }
 
-export async function deleteNotification(id: string): Promise<void> {
+export async function deleteNotification(id: string): Promise<MutationResult> {
   const { data: { user } } = await getServerSession();
-  if (!user) throw new Error('UNAUTHORIZED');
+  if (!user) return { error: UNAUTHENTICATED };
 
   // Scope the delete to the caller's own rows — a hard delete mirrors mobile's
   // `delete_notification` RPC (marketplace-app notifications-repo.ts).
   await prisma.inAppNotification.deleteMany({
     where: { id, recipient_id: user.id }
   });
+  return {};
 }
 
 export async function getNotifications(recipientId: string, cursor?: string): Promise<PaginatedResult> {
   try {
-    await assertUser(recipientId);
+    const auth = await assertUser(recipientId);
+    if (auth.error) return { items: [], error: auth.error };
 
     const PAGE_SIZE = 20;
 
@@ -75,7 +90,8 @@ export async function getNotifications(recipientId: string, cursor?: string): Pr
 
 export async function getUnreadCount(recipientId: string): Promise<number> {
   try {
-    await assertUser(recipientId);
+    const { error } = await assertUser(recipientId);
+    if (error) return 0;
     return await prisma.inAppNotification.count({
       where: { recipient_id: recipientId, is_read: false }
     });
@@ -92,9 +108,11 @@ interface PushSubscriptionPayload {
   };
 }
 
-export async function registerPushSubscription(recipientId: string, subscription: PushSubscriptionPayload): Promise<void> {
-  await assertUser(recipientId);
+export async function registerPushSubscription(recipientId: string, subscription: PushSubscriptionPayload): Promise<MutationResult> {
+  const { error } = await assertUser(recipientId);
+  if (error) return { error };
   // PushSubscription model does not exist in the database yet.
   // This is a placeholder for future implementation.
   console.log('registerPushSubscription called for', recipientId, subscription);
+  return {};
 }

@@ -48,38 +48,87 @@ export function detectIdentifier(raw: string): AuthIdentifier | null {
   return phone ? { kind: 'phone', phone } : null;
 }
 
+/**
+ * Stable machine codes for every auth failure the modal can show. The server
+ * returns the code alongside the English message so the client can render the
+ * user's own locale (`auth.errors.<code>` in the portal message catalogs) —
+ * translating a server-formatted English sentence is not possible (Phase 7).
+ */
+export type AuthErrorCode =
+  | 'invalid_credentials'
+  | 'account_exists'
+  | 'invalid_code'
+  | 'rate_limited'
+  | 'weak_password'
+  | 'maybe_sent'
+  | 'invalid_identifier'
+  | 'invalid_phone'
+  | 'invalid_email'
+  | 'invalid_name'
+  | 'identity_taken'
+  | 'unauthorized'
+  // Client-side fallback when an OTP request fails without a server code.
+  | 'send_failed'
+  | 'generic';
+
+/** English copy for each code — the fallback when a locale has no string. */
+export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
+  invalid_credentials: 'Incorrect credentials. Check your details and try again.',
+  account_exists: 'An account with these details already exists. Try signing in instead.',
+  invalid_code: 'That code is invalid or has expired. Request a new one.',
+  rate_limited: 'Too many attempts. Please try again later.',
+  weak_password: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
+  // Anti-enumeration: never confirm an account does/doesn't exist.
+  maybe_sent: 'If that account exists, we’ve sent a code.',
+  invalid_identifier: 'Enter your email or phone and password.',
+  invalid_phone: 'Enter a valid phone number.',
+  invalid_email: 'Enter a valid email address.',
+  invalid_name: 'Enter your name.',
+  identity_taken: 'That email or phone is already in use.',
+  unauthorized: 'Your session has expired. Please sign in again.',
+  send_failed: 'Could not send the code.',
+  generic: 'Something went wrong. Please try again.',
+};
+
+export function authMessage(code: AuthErrorCode): string {
+  return AUTH_ERROR_MESSAGES[code];
+}
+
+/** Password policy as a code (server + client share one rule). */
+export function passwordErrorCode(pw: string): AuthErrorCode | null {
+  return pw.length < MIN_PASSWORD_LENGTH ? 'weak_password' : null;
+}
+
 export function validatePassword(pw: string): string | null {
-  if (pw.length < MIN_PASSWORD_LENGTH) {
-    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
-  }
-  return null;
+  const code = passwordErrorCode(pw);
+  return code ? AUTH_ERROR_MESSAGES[code] : null;
 }
 
 /**
- * Map raw Supabase auth error text to safe, generic, user-facing copy. Never
- * leaks which field was wrong (anti-enumeration). Falls back to a generic line.
+ * Classify raw Supabase auth error text. Never leaks which field was wrong
+ * (anti-enumeration); unknown text falls back to `generic`.
  */
-export function friendlyAuthError(raw: string | null | undefined): string {
+export function authErrorCode(raw: string | null | undefined): AuthErrorCode {
   const m = (raw ?? '').toLowerCase();
-  if (!m) return 'Something went wrong. Please try again.';
+  if (!m) return 'generic';
   if (m.includes('invalid login credentials') || m.includes('invalid_credentials')) {
-    return 'Incorrect credentials. Check your details and try again.';
+    return 'invalid_credentials';
   }
   if (m.includes('already registered') || m.includes('already exists') || m.includes('user_already')) {
-    return 'An account with these details already exists. Try signing in instead.';
+    return 'account_exists';
   }
   if (m.includes('token has expired') || m.includes('expired') || m.includes('invalid_otp') || m.includes('invalid token')) {
-    return 'That code is invalid or has expired. Request a new one.';
+    return 'invalid_code';
   }
   if (m.includes('rate') || m.includes('too many') || m.includes('over_request_rate')) {
-    return 'Too many attempts. Please try again later.';
+    return 'rate_limited';
   }
-  if (m.includes('weak') || m.includes('password')) {
-    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
-  }
-  if (m.includes('not found') || m.includes('no user')) {
-    // Anti-enumeration: never confirm an account does/doesn't exist.
-    return 'If that account exists, we’ve sent a code.';
-  }
-  return 'Something went wrong. Please try again.';
+  if (m.includes('weak') || m.includes('password')) return 'weak_password';
+  if (m.includes('not found') || m.includes('no user')) return 'maybe_sent';
+  return 'generic';
+}
+
+/** Map raw Supabase auth error text to safe, generic, user-facing English copy. */
+export function friendlyAuthError(raw: string | null | undefined): string {
+  return AUTH_ERROR_MESSAGES[authErrorCode(raw)];
 }

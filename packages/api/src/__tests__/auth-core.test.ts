@@ -4,7 +4,10 @@ import {
   normalizePhone,
   isValidEmail,
   validatePassword,
+  passwordErrorCode,
   friendlyAuthError,
+  authErrorCode,
+  AUTH_ERROR_MESSAGES,
   MIN_PASSWORD_LENGTH,
 } from '../public/auth-core';
 
@@ -84,5 +87,38 @@ describe('friendlyAuthError', () => {
   it('falls back generically for unknown/empty', () => {
     expect(friendlyAuthError('')).toMatch(/something went wrong/i);
     expect(friendlyAuthError(undefined)).toMatch(/something went wrong/i);
+  });
+});
+
+// The modal renders errors from `code`, not from the server's English sentence
+// (Phase 7 i18n) — so every raw failure must classify to a stable code.
+describe('authErrorCode', () => {
+  it('classifies the raw Supabase failures the modal must handle', () => {
+    expect(authErrorCode('Invalid login credentials')).toBe('invalid_credentials');
+    expect(authErrorCode('User already registered')).toBe('account_exists');
+    expect(authErrorCode('Token has expired or is invalid')).toBe('invalid_code');
+    expect(authErrorCode('over_request_rate_limit')).toBe('rate_limited');
+    expect(authErrorCode('Password is too weak')).toBe('weak_password');
+    expect(authErrorCode('User not found')).toBe('maybe_sent');
+  });
+
+  it('falls back to generic for unknown/empty text', () => {
+    expect(authErrorCode('')).toBe('generic');
+    expect(authErrorCode(undefined)).toBe('generic');
+    expect(authErrorCode('kaboom')).toBe('generic');
+  });
+
+  it('keeps friendlyAuthError as the English rendering of the same code', () => {
+    expect(friendlyAuthError('Invalid login credentials')).toBe(
+      AUTH_ERROR_MESSAGES.invalid_credentials,
+    );
+  });
+});
+
+describe('passwordErrorCode', () => {
+  it('matches validatePassword, as a code', () => {
+    expect(passwordErrorCode('a'.repeat(MIN_PASSWORD_LENGTH))).toBeNull();
+    expect(passwordErrorCode('short')).toBe('weak_password');
+    expect(validatePassword('short')).toBe(AUTH_ERROR_MESSAGES.weak_password);
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import { UserRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { useAuthStore } from '@/stores/auth';
 import { useAuthModalStore } from '@/stores/auth-modal';
@@ -21,6 +22,7 @@ export function HeaderAuthButton({
   signInLabel: string;
   accountLabel: string;
 }) {
+  const t = useTranslations('auth');
   const userId = useAuthStore((s) => s.userId);
   const ready = useAuthStore((s) => s.ready);
   const openModal = useAuthModalStore((s) => s.openModal);
@@ -45,7 +47,7 @@ export function HeaderAuthButton({
   return (
     <button
       type="button"
-      onClick={() => openModal({ reason: 'Sign in to GezaLink' })}
+      onClick={() => openModal({ reason: t('signInReasonDefault') })}
       className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
     >
       {signInLabel}

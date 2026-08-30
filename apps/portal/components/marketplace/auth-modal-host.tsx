@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useRouter, usePathname } from '@/i18n/navigation';
 import {
   Dialog,
@@ -25,7 +25,13 @@ import {
   verifyResetOtp,
   setNewPassword,
 } from '@Gezalink/api/public/auth';
-import { detectIdentifier, validatePassword, type ResetChannel } from '@Gezalink/api/public/auth-core';
+import {
+  detectIdentifier,
+  passwordErrorCode,
+  MIN_PASSWORD_LENGTH,
+  type AuthErrorCode,
+  type ResetChannel,
+} from '@Gezalink/api/public/auth-core';
 import { useAuthModalStore, type AuthModalMode } from '@/stores/auth-modal';
 import { useAuthStore } from '@/stores/auth';
 import { runGuestSync } from '@/lib/sync/orchestrator';
@@ -50,6 +56,9 @@ const START_STEP: Record<AuthModalMode, Step> = {
   forgot: 'forgot_start',
 };
 
+/** Every server action result carries a machine `code`; render it in-locale. */
+type AuthResult = { success: boolean; error?: string; code?: AuthErrorCode };
+
 /**
  * Multi-method auth modal. Three flows only:
  *  • Sign in — email/phone + password OR Google
@@ -58,8 +67,13 @@ const START_STEP: Record<AuthModalMode, Step> = {
  *
  * Google is a full-page OAuth redirect and produces a complete profile on the
  * server side (see auth/callback/route.ts) — no "finish setup" follow-up.
+ *
+ * All copy is `next-intl`-driven (`auth` namespace, en + am). Server failures are
+ * rendered from their `code` (`auth.errors.<code>`), never from the server's
+ * English sentence — that is only the fallback when a code is missing.
  */
 export function AuthModalHost() {
+  const t = useTranslations('auth');
   const open = useAuthModalStore((s) => s.open);
   const reason = useAuthModalStore((s) => s.reason);
   const storeMode = useAuthModalStore((s) => s.mode);
@@ -84,6 +98,15 @@ export function AuthModalHost() {
   const [name, setName] = useState('');
   const [forgotChannel, setForgotChannel] = useState<ResetChannel>('phone');
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
+
+  /** Localised copy for a failed action; falls back to the server's English. */
+  const errText = (res: AuthResult, fallback: AuthErrorCode = 'generic'): string =>
+    res.code
+      ? t(`errors.${res.code}`, { min: MIN_PASSWORD_LENGTH })
+      : res.error ?? t(`errors.${fallback}`, { min: MIN_PASSWORD_LENGTH });
+
+  const codeText = (code: AuthErrorCode): string =>
+    t(`errors.${code}`, { min: MIN_PASSWORD_LENGTH });
 
   // Reset the machine to the mode the caller requested each time it opens.
   useEffect(() => {
@@ -118,7 +141,7 @@ export function AuthModalHost() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !anon) {
-      setError('Google sign-in is unavailable right now.');
+      setError(t('googleUnavailable'));
       return;
     }
     setLoading(true);
@@ -132,7 +155,7 @@ export function AuthModalHost() {
     });
     if (oErr) {
       setLoading(false);
-      setError('Could not start Google sign-in. Please try again.');
+      setError(t('googleFailed'));
     }
     // On success the browser navigates to Google; nothing else to do here.
   }
@@ -140,7 +163,7 @@ export function AuthModalHost() {
   // ── Sign in (password) ─────────────────────────────────────────────────────
   async function submitSignIn() {
     if (!detectIdentifier(identifier)) {
-      setError('Enter a valid email or phone number.');
+      setError(codeText('invalid_identifier'));
       return;
     }
     setLoading(true);
@@ -148,7 +171,7 @@ export function AuthModalHost() {
     const res = await signInWithPassword(identifier.trim(), password);
     if (!res.success || !res.user) {
       setLoading(false);
-      setError(res.error ?? 'Incorrect credentials.');
+      setError(errText(res, 'invalid_credentials'));
       return;
     }
     await finish(res.user.id as string);
@@ -165,7 +188,7 @@ export function AuthModalHost() {
         : await startEmailRegistration(value);
     setLoading(false);
     if (res.success) setStep('reg_otp');
-    else setError(res.error ?? 'Could not send the code.');
+    else setError(errText(res, 'send_failed'));
   }
 
   async function submitRegOtp() {
@@ -178,7 +201,7 @@ export function AuthModalHost() {
         : await verifyEmailRegistrationOtp(value, otp.trim());
     setLoading(false);
     if (!res.success || !res.user) {
-      setError(res.error ?? 'Invalid code.');
+      setError(errText(res, 'invalid_code'));
       return;
     }
     setPendingUserId(res.user.id as string);
@@ -187,9 +210,9 @@ export function AuthModalHost() {
 
   async function submitRegDetails() {
     if (!pendingUserId) return;
-    const pwErr = validatePassword(password);
+    const pwErr = passwordErrorCode(password);
     if (pwErr) {
-      setError(pwErr);
+      setError(codeText(pwErr));
       return;
     }
     setLoading(true);
@@ -200,7 +223,7 @@ export function AuthModalHost() {
     });
     setLoading(false);
     if (res.success) await finish(pendingUserId);
-    else setError(res.error ?? 'Could not create your account.');
+    else setError(errText(res));
   }
 
   // ── Forgot password (channel → OTP → new password) ─────────────────────────
@@ -210,7 +233,7 @@ export function AuthModalHost() {
     const res = await startPasswordReset(forgotChannel, identifier.trim());
     setLoading(false);
     if (res.success) setStep('forgot_otp');
-    else setError(res.error ?? 'Could not send the code.');
+    else setError(errText(res, 'send_failed'));
   }
 
   async function submitForgotOtp() {
@@ -219,7 +242,7 @@ export function AuthModalHost() {
     const res = await verifyResetOtp(forgotChannel, identifier.trim(), otp.trim());
     setLoading(false);
     if (!res.success || !res.user) {
-      setError(res.error ?? 'Invalid code.');
+      setError(errText(res, 'invalid_code'));
       return;
     }
     setPendingUserId(res.user.id as string);
@@ -228,9 +251,9 @@ export function AuthModalHost() {
 
   async function submitForgotNewPw() {
     if (!pendingUserId) return;
-    const pwErr = validatePassword(password);
+    const pwErr = passwordErrorCode(password);
     if (pwErr) {
-      setError(pwErr);
+      setError(codeText(pwErr));
       return;
     }
     setLoading(true);
@@ -238,24 +261,46 @@ export function AuthModalHost() {
     const res = await setNewPassword(password);
     setLoading(false);
     if (res.success) await finish(pendingUserId);
-    else setError(res.error ?? 'Could not update your password.');
+    else setError(errText(res));
   }
 
   const title =
     step === 'signin'
-      ? reason ?? 'Sign in'
+      ? reason ?? t('signIn')
       : step.startsWith('reg_')
-        ? 'Create your account'
+        ? t('createAccount')
         : step.startsWith('forgot_')
-          ? 'Reset your password'
-          : reason ?? 'Sign in';
+          ? t('resetPassword')
+          : reason ?? t('signIn');
+
+  const otpTarget =
+    regIdentifier || (regChannel === 'phone' ? t('yourPhone') : t('yourEmail'));
+
+  const description = (() => {
+    switch (step) {
+      case 'signin':
+        return t('signInSubtitle');
+      case 'reg_channel':
+        return t('registerSubtitle');
+      case 'reg_otp':
+        return t('otpSubtitle', { target: otpTarget });
+      case 'reg_details':
+        return t('detailsSubtitle');
+      case 'forgot_start':
+        return t('forgotSubtitle');
+      case 'forgot_otp':
+        return t('resetOtpSubtitle');
+      case 'forgot_newpw':
+        return t('newPasswordSubtitle');
+    }
+  })();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{describe(step, regChannel, regIdentifier)}</DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
@@ -264,13 +309,13 @@ export function AuthModalHost() {
             <>
               <Input
                 autoFocus
-                placeholder="Email or phone"
+                placeholder={t('identifierPlaceholder')}
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
               />
               <Input
                 type="password"
-                placeholder="Password"
+                placeholder={t('passwordPlaceholder')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && identifier && password && submitSignIn()}
@@ -284,31 +329,27 @@ export function AuthModalHost() {
                   }}
                   className="text-xs text-muted-foreground hover:text-foreground"
                 >
-                  Forgot password?
+                  {t('forgotLink')}
                 </button>
               </div>
               <Button className="w-full" disabled={loading || !identifier || !password} onClick={submitSignIn}>
-                {loading ? 'Signing in…' : 'Sign in'}
+                {loading ? t('signingIn') : t('signInAction')}
               </Button>
 
-              <div className="flex items-center gap-3 py-1">
-                <span className="h-px flex-1 bg-border" />
-                <span className="text-xs text-muted-foreground">or</span>
-                <span className="h-px flex-1 bg-border" />
-              </div>
+              <Divider label={t('or')} />
 
               <Button variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
-                Continue with Google
+                {t('google')}
               </Button>
 
               <div className="pt-1 text-center text-sm text-muted-foreground">
-                New here?{' '}
+                {t('newHere')}{' '}
                 <button
                   type="button"
                   onClick={() => setStep('reg_channel')}
                   className="font-medium text-primary hover:underline"
                 >
-                  Create an account
+                  {t('createAccountLink')}
                 </button>
               </div>
             </>
@@ -318,32 +359,28 @@ export function AuthModalHost() {
           {step === 'reg_channel' && (
             <>
               <div className="flex gap-2">
-                <ChannelChip active={regChannel === 'phone'} onClick={() => setRegChannel('phone')} label="Phone" />
-                <ChannelChip active={regChannel === 'email'} onClick={() => setRegChannel('email')} label="Email" />
+                <ChannelChip active={regChannel === 'phone'} onClick={() => setRegChannel('phone')} label={t('phone')} />
+                <ChannelChip active={regChannel === 'email'} onClick={() => setRegChannel('email')} label={t('email')} />
               </div>
               <Input
                 autoFocus
                 type={regChannel === 'phone' ? 'tel' : 'email'}
                 inputMode={regChannel === 'phone' ? 'tel' : 'email'}
-                placeholder={regChannel === 'phone' ? '+251 9XX XXX XXX' : 'you@example.com'}
+                placeholder={regChannel === 'phone' ? t('phonePlaceholder') : t('emailPlaceholder')}
                 value={regIdentifier}
                 onChange={(e) => setRegIdentifier(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && regIdentifier.trim() && submitRegChannel()}
               />
               <Button className="w-full" disabled={loading || !regIdentifier.trim()} onClick={submitRegChannel}>
-                {loading ? 'Sending…' : 'Send code'}
+                {loading ? t('sending') : t('sendCode')}
               </Button>
 
-              <div className="flex items-center gap-3 py-1">
-                <span className="h-px flex-1 bg-border" />
-                <span className="text-xs text-muted-foreground">or</span>
-                <span className="h-px flex-1 bg-border" />
-              </div>
+              <Divider label={t('or')} />
               <Button variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
-                Continue with Google
+                {t('google')}
               </Button>
 
-              <BackLink onClick={() => setStep('signin')} label="Back to sign in" />
+              <BackLink onClick={() => setStep('signin')} label={t('backToSignIn')} />
             </>
           )}
 
@@ -355,22 +392,25 @@ export function AuthModalHost() {
               loading={loading}
               onSubmit={submitRegOtp}
               onBack={() => setStep('reg_channel')}
-              backLabel={regChannel === 'phone' ? 'Change number' : 'Change email'}
+              backLabel={regChannel === 'phone' ? t('changePhone') : t('changeEmail')}
+              placeholder={t('otpPlaceholder')}
+              verifyLabel={t('verify')}
+              verifyingLabel={t('verifying')}
             />
           )}
 
           {/* REGISTER — details */}
           {step === 'reg_details' && (
             <>
-              <Input autoFocus placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} />
+              <Input autoFocus placeholder={t('fullName')} value={name} onChange={(e) => setName(e.target.value)} />
               <Input
                 type="password"
-                placeholder="Create a password (min 8 chars)"
+                placeholder={t('passwordCreatePlaceholder', { min: MIN_PASSWORD_LENGTH })}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
               <Button className="w-full" disabled={loading || !name.trim() || !password} onClick={submitRegDetails}>
-                {loading ? 'Creating…' : 'Create account'}
+                {loading ? t('creating') : t('createAccountAction')}
               </Button>
             </>
           )}
@@ -379,19 +419,19 @@ export function AuthModalHost() {
           {step === 'forgot_start' && (
             <>
               <div className="flex gap-2">
-                <ChannelChip active={forgotChannel === 'phone'} onClick={() => setForgotChannel('phone')} label="Phone" />
-                <ChannelChip active={forgotChannel === 'email'} onClick={() => setForgotChannel('email')} label="Email" />
+                <ChannelChip active={forgotChannel === 'phone'} onClick={() => setForgotChannel('phone')} label={t('phone')} />
+                <ChannelChip active={forgotChannel === 'email'} onClick={() => setForgotChannel('email')} label={t('email')} />
               </div>
               <Input
                 autoFocus
-                placeholder={forgotChannel === 'phone' ? '+251 9XX XXX XXX' : 'you@example.com'}
+                placeholder={forgotChannel === 'phone' ? t('phonePlaceholder') : t('emailPlaceholder')}
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
               />
               <Button className="w-full" disabled={loading || !identifier.trim()} onClick={submitForgotStart}>
-                {loading ? 'Sending…' : 'Send reset code'}
+                {loading ? t('sending') : t('sendResetCode')}
               </Button>
-              <BackLink onClick={() => setStep('signin')} label="Back to sign in" />
+              <BackLink onClick={() => setStep('signin')} label={t('backToSignIn')} />
             </>
           )}
 
@@ -403,7 +443,10 @@ export function AuthModalHost() {
               loading={loading}
               onSubmit={submitForgotOtp}
               onBack={() => setStep('forgot_start')}
-              backLabel="Change"
+              backLabel={t('change')}
+              placeholder={t('otpPlaceholder')}
+              verifyLabel={t('verify')}
+              verifyingLabel={t('verifying')}
             />
           )}
 
@@ -413,43 +456,36 @@ export function AuthModalHost() {
               <Input
                 autoFocus
                 type="password"
-                placeholder="New password (min 8 chars)"
+                placeholder={t('newPasswordPlaceholder', { min: MIN_PASSWORD_LENGTH })}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && password && submitForgotNewPw()}
               />
               <Button className="w-full" disabled={loading || !password} onClick={submitForgotNewPw}>
-                {loading ? 'Updating…' : 'Set new password'}
+                {loading ? t('updating') : t('setNewPassword')}
               </Button>
             </>
           )}
 
-          {error && <p className="text-center text-sm text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" aria-live="polite" className="text-center text-sm text-destructive">
+              {error}
+            </p>
+          )}
         </div>
       </DialogContent>
     </Dialog>
   );
 }
 
-function describe(step: Step, regChannel: Channel, regIdentifier: string): string {
-  switch (step) {
-    case 'signin':
-      return 'Use your email or phone and password, or continue with Google.';
-    case 'reg_channel':
-      return 'Register with a phone number, email, or Google.';
-    case 'reg_otp':
-      return `Enter the code sent to ${regIdentifier || (regChannel === 'phone' ? 'your phone' : 'your email')}.`;
-    case 'forgot_otp':
-      return 'Enter the code we just sent you.';
-    case 'reg_details':
-      return 'Set a name and password to finish creating your account.';
-    case 'forgot_start':
-      return 'Where should we send your reset code?';
-    case 'forgot_newpw':
-      return 'Choose a new password for your account.';
-    default:
-      return '';
-  }
+function Divider({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-3 py-1">
+      <span className="h-px flex-1 bg-border" />
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  );
 }
 
 function OtpStep({
@@ -459,6 +495,9 @@ function OtpStep({
   onSubmit,
   onBack,
   backLabel,
+  placeholder,
+  verifyLabel,
+  verifyingLabel,
 }: {
   otp: string;
   setOtp: (v: string) => void;
@@ -466,6 +505,9 @@ function OtpStep({
   onSubmit: () => void;
   onBack: () => void;
   backLabel: string;
+  placeholder: string;
+  verifyLabel: string;
+  verifyingLabel: string;
 }) {
   return (
     <>
@@ -473,13 +515,13 @@ function OtpStep({
         inputMode="numeric"
         autoFocus
         maxLength={6}
-        placeholder="123456"
+        placeholder={placeholder}
         value={otp}
         onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
         onKeyDown={(e) => e.key === 'Enter' && otp.length >= 4 && onSubmit()}
       />
       <Button className="w-full" disabled={loading || otp.length < 4} onClick={onSubmit}>
-        {loading ? 'Verifying…' : 'Verify'}
+        {loading ? verifyingLabel : verifyLabel}
       </Button>
       <BackLink onClick={onBack} label={backLabel} />
     </>

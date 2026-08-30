@@ -14,30 +14,40 @@ import { sanitizeText } from '../sanitize';
 import {
   detectIdentifier,
   normalizePhone,
-  validatePassword,
-  friendlyAuthError,
+  passwordErrorCode,
+  authErrorCode,
+  authMessage,
+  isValidEmail,
+  type AuthErrorCode,
   type ResetChannel,
 } from './auth-core';
 
-export type Result = { success: boolean; error?: string };
+/**
+ * `error` is user-ready English; `code` is the stable machine code the client
+ * uses to render the message in the user's own locale (`auth.errors.<code>`).
+ * Both are always set together — never return one without the other.
+ */
+export type Result = { success: boolean; error?: string; code?: AuthErrorCode };
+
+const fail = (code: AuthErrorCode): Result => ({ success: false, error: authMessage(code), code });
 
 export async function createTenantProfile(userId: string, fullName: string): Promise<Result> {
   const session = await getServerSession();
 
   if (!session.data.user || session.data.user.id !== userId) {
-    return { success: false, error: 'Unauthorized' };
+    return fail('unauthorized');
   }
 
   // Rate limit account creation: 2 per hour per IP
   try {
     await checkRateLimit(getAccountCreateLimit());
   } catch {
-    return { success: false, error: 'Too many requests. Please try again later.' };
+    return fail('rate_limited');
   }
 
   // Sanitize full name
   const sanitizedName = sanitizeText(fullName, { maxLength: 100 });
-  if (!sanitizedName) return { success: false, error: 'Invalid name provided.' };
+  if (!sanitizedName) return fail('invalid_name');
 
   try {
     const existing = await prisma.profile.findUnique({
@@ -45,7 +55,7 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
     });
 
     if (existing) {
-      return { success: false, error: 'Profile already exists' };
+      return fail('identity_taken');
     }
 
     await prisma.profile.create({
@@ -61,7 +71,7 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
     return { success: true };
   } catch (err: any) {
     console.error('Failed to create tenant profile:', err);
-    return { success: false, error: 'Internal server error' };
+    return fail('generic');
   }
 }
 
@@ -76,12 +86,12 @@ export async function requestOtpAction(phone: string): Promise<Result> {
 
     if (error) {
       console.error('Auth error:', error);
-      return { success: false, error: 'Authentication failed. Please try again.' }; // Generic message
+      return fail(authErrorCode(error.message)); // Never leaks which field was wrong
     }
     return { success: true };
   } catch (err: any) {
     console.error('OTP request error:', err);
-    return { success: false, error: 'Too many requests. Please try again later.' };
+    return fail('rate_limited');
   }
 }
 
@@ -98,13 +108,13 @@ export async function verifyOtpAction(phone: string, token: string): Promise<Res
 
     if (error || !data.user) {
       console.error('Auth verification error:', error);
-      return { success: false, error: 'Invalid verification code.' }; // Generic message
+      return fail('invalid_code');
     }
 
     return { success: true, user: data.user };
   } catch (err: any) {
     console.error('OTP verify error:', err);
-    return { success: false, error: 'Too many attempts. Please try again later.' };
+    return fail('rate_limited');
   }
 }
 
@@ -121,13 +131,13 @@ export async function signInWithPassword(
 ): Promise<Result & { user?: any }> {
   const id = detectIdentifier(identifier);
   if (!id || !password) {
-    return { success: false, error: 'Enter your email or phone and password.' };
+    return fail('invalid_identifier');
   }
 
   try {
     await checkRateLimit(getPasswordSignInLimit(), id.kind === 'email' ? id.email : id.phone);
   } catch {
-    return { success: false, error: 'Too many attempts. Please try again later.' };
+    return fail('rate_limited');
   }
 
   try {
@@ -136,12 +146,12 @@ export async function signInWithPassword(
       id.kind === 'email' ? { email: id.email, password } : { phone: id.phone, password },
     );
     if (error || !data.user) {
-      return { success: false, error: friendlyAuthError(error?.message) };
+      return fail(authErrorCode(error?.message));
     }
     return { success: true, user: data.user };
   } catch (err: any) {
     console.error('Password sign-in error:', err);
-    return { success: false, error: 'Something went wrong. Please try again.' };
+    return fail('generic');
   }
 }
 
@@ -153,7 +163,7 @@ export async function signInWithPassword(
  */
 export async function startPhoneRegistration(phone: string): Promise<Result> {
   const normalized = normalizePhone(phone);
-  if (!normalized) return { success: false, error: 'Enter a valid phone number.' };
+  if (!normalized) return fail('invalid_phone');
   return requestOtpAction(normalized);
 }
 
@@ -163,14 +173,12 @@ export async function startPhoneRegistration(phone: string): Promise<Result> {
  */
 export async function startEmailRegistration(email: string): Promise<Result> {
   const normalized = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-    return { success: false, error: 'Enter a valid email address.' };
-  }
+  if (!isValidEmail(normalized)) return fail('invalid_email');
 
   try {
     await checkRateLimit(getOtpRequestLimit(), normalized);
   } catch {
-    return { success: false, error: 'Too many requests. Please try again later.' };
+    return fail('rate_limited');
   }
 
   try {
@@ -178,12 +186,12 @@ export async function startEmailRegistration(email: string): Promise<Result> {
     const { error } = await supabase.auth.signInWithOtp({ email: normalized });
     if (error) {
       console.error('Email OTP error:', error);
-      return { success: false, error: 'Authentication failed. Please try again.' };
+      return fail(authErrorCode(error.message));
     }
     return { success: true };
   } catch (err: any) {
     console.error('startEmailRegistration error:', err);
-    return { success: false, error: 'Too many requests. Please try again later.' };
+    return fail('rate_limited');
   }
 }
 
@@ -196,7 +204,7 @@ export async function verifyEmailRegistrationOtp(
   try {
     await checkRateLimit(getOtpVerifyLimit(), normalized);
   } catch {
-    return { success: false, error: 'Too many attempts. Please try again later.' };
+    return fail('rate_limited');
   }
 
   try {
@@ -207,12 +215,12 @@ export async function verifyEmailRegistrationOtp(
       type: 'email',
     });
     if (error || !data.user) {
-      return { success: false, error: 'Invalid verification code.' };
+      return fail('invalid_code');
     }
     return { success: true, user: data.user };
   } catch (err: any) {
     console.error('verifyEmailRegistrationOtp error:', err);
-    return { success: false, error: 'Something went wrong. Please try again.' };
+    return fail('generic');
   }
 }
 
@@ -227,20 +235,20 @@ export async function completeRegistration(
 ): Promise<Result> {
   const session = await getServerSession();
   if (!session.data.user || session.data.user.id !== userId) {
-    return { success: false, error: 'Unauthorized' };
+    return fail('unauthorized');
   }
 
   try {
     await checkRateLimit(getAccountCreateLimit());
   } catch {
-    return { success: false, error: 'Too many requests. Please try again later.' };
+    return fail('rate_limited');
   }
 
   const sanitizedName = sanitizeText(input.fullName, { maxLength: 100 });
-  if (!sanitizedName) return { success: false, error: 'Invalid name provided.' };
+  if (!sanitizedName) return fail('invalid_name');
 
-  const pwError = validatePassword(input.password);
-  if (pwError) return { success: false, error: pwError };
+  const pwError = passwordErrorCode(input.password);
+  if (pwError) return fail(pwError);
 
   const phone = session.data.user.phone || null;
   const email = session.data.user.email?.toLowerCase() ?? null;
@@ -248,7 +256,7 @@ export async function completeRegistration(
   try {
     const supabase = await createClient();
     const { error: updErr } = await supabase.auth.updateUser({ password: input.password });
-    if (updErr) return { success: false, error: friendlyAuthError(updErr.message) };
+    if (updErr) return fail(authErrorCode(updErr.message));
 
     const existing = await prisma.profile.findUnique({ where: { id: userId } });
     if (existing) return { success: true };
@@ -265,10 +273,10 @@ export async function completeRegistration(
     return { success: true };
   } catch (err: any) {
     if (err?.code === 'P2002') {
-      return { success: false, error: 'That email or phone is already in use.' };
+      return fail('identity_taken');
     }
     console.error('completeRegistration error:', err);
-    return { success: false, error: 'Internal server error' };
+    return fail('generic');
   }
 }
 
@@ -286,20 +294,18 @@ export async function startPasswordReset(
   try {
     await checkRateLimit(getPasswordResetLimit(), identifier);
   } catch {
-    return { success: false, error: 'Too many attempts. Please try again later.' };
+    return fail('rate_limited');
   }
 
   try {
     const supabase = await createClient();
     if (channel === 'phone') {
       const phone = normalizePhone(identifier);
-      if (!phone) return { success: false, error: 'Enter a valid phone number.' };
+      if (!phone) return fail('invalid_phone');
       await supabase.auth.signInWithOtp({ phone, options: { shouldCreateUser: false } });
     } else {
       const email = identifier.trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return { success: false, error: 'Enter a valid email address.' };
-      }
+      if (!isValidEmail(email)) return fail('invalid_email');
       await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     }
     // Generic success regardless of whether the account exists.
@@ -319,7 +325,7 @@ export async function verifyResetOtp(
   try {
     await checkRateLimit(getOtpVerifyLimit(), identifier);
   } catch {
-    return { success: false, error: 'Too many attempts. Please try again later.' };
+    return fail('rate_limited');
   }
 
   try {
@@ -338,30 +344,30 @@ export async function verifyResetOtp(
           });
 
     if (error || !data.user) {
-      return { success: false, error: friendlyAuthError(error?.message) };
+      return fail(authErrorCode(error?.message));
     }
     return { success: true, user: data.user };
   } catch (err: any) {
     console.error('verifyResetOtp error:', err);
-    return { success: false, error: 'Something went wrong. Please try again.' };
+    return fail('generic');
   }
 }
 
 /** Set a new password on the (reset-verified) authenticated session. */
 export async function setNewPassword(password: string): Promise<Result> {
   const session = await getServerSession();
-  if (!session.data.user) return { success: false, error: 'Unauthorized' };
+  if (!session.data.user) return fail('unauthorized');
 
-  const pwError = validatePassword(password);
-  if (pwError) return { success: false, error: pwError };
+  const pwError = passwordErrorCode(password);
+  if (pwError) return fail(pwError);
 
   try {
     const supabase = await createClient();
     const { error } = await supabase.auth.updateUser({ password });
-    if (error) return { success: false, error: friendlyAuthError(error.message) };
+    if (error) return fail(authErrorCode(error.message));
     return { success: true };
   } catch (err: any) {
     console.error('setNewPassword error:', err);
-    return { success: false, error: 'Something went wrong. Please try again.' };
+    return fail('generic');
   }
 }

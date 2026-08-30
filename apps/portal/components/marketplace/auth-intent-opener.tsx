@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { useRouter } from '@/i18n/navigation';
 import { useAuthStore } from '@/stores/auth';
 import { useAuthModalStore } from '@/stores/auth-modal';
@@ -14,6 +15,7 @@ import { useAuthModalStore } from '@/stores/auth-modal';
  * Renders nothing; mounted once in the public layout.
  */
 export function AuthIntentOpener() {
+  const t = useTranslations('auth');
   const router = useRouter();
   const openModal = useAuthModalStore((s) => s.openModal);
   const handled = useRef(false);
@@ -46,8 +48,8 @@ export function AuthIntentOpener() {
       return;
     }
 
-    openModal({ reason: 'Sign in to continue', onSuccess: goToDest });
-  }, [openModal, router]);
+    openModal({ reason: t('signInReasonContinue'), onSuccess: goToDest });
+  }, [openModal, router, t]);
 
   return null;
 }

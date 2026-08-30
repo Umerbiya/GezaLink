@@ -15,6 +15,7 @@
     "./public/map": "./src/public/map.ts",
     "./public/auth": "./src/public/auth.ts",
     "./public/auth-core": "./src/public/auth-core.ts",
+    "./public/session-errors": "./src/public/session-errors.ts",
     "./public/leads": "./src/public/leads.ts",
     "./public/contact-attempt": "./src/public/contact-attempt.ts",
     "./public/offers": "./src/public/offers.ts",
