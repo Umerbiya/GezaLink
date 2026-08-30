@@ -53,7 +53,10 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale, id } = await params;
   const listing = await getListingDetail(id, { skipSession: true });
-  if (!listing) return { title: 'Listing not found · Gezalink' };
+  if (!listing) {
+    const tErr = await getTranslations({ locale, namespace: 'errors' });
+    return { title: tErr('listingNotFoundMeta') };
+  }
 
   const where = `${listing.sub_city.name}, ${listing.city_name}`;
   const title = `${listing.title} — ${formatEtb(listing.price, priceUnitForPurpose(listing.purpose))} · Gezalink`;
@@ -107,6 +110,7 @@ export default async function ListingDetailPage({
   const { locale, id } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('listingDetail');
+  const tCommon = await getTranslations('common');
 
   const listing = await getListingDetail(id, { skipSession: true });
   if (!listing) notFound();
@@ -229,7 +233,7 @@ export default async function ListingDetailPage({
       />
 
       {/* Breadcrumb (truncates on small screens) */}
-      <nav className="mb-4 flex min-w-0 items-center gap-1 text-sm text-muted-foreground" aria-label="Breadcrumb">
+      <nav className="mb-4 flex min-w-0 items-center gap-1 text-sm text-muted-foreground" aria-label={tCommon('breadcrumb')}>
         <Link href="/" className="shrink-0 hover:text-foreground">{t('breadcrumbHome')}</Link>
         <ChevronRight className="size-3.5 shrink-0" />
         <Link href="/listings" className="shrink-0 hover:text-foreground">{t('breadcrumbListings')}</Link>

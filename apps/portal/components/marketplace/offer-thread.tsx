@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { CalendarDays, Check, Headset, PawPrint, Phone, Users, X } from 'lucide-react';
 import {
   getOfferContact,
@@ -19,38 +20,38 @@ import type {
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn, formatShortDate, timeAgo } from '@/lib/utils';
 import { threadStatusPill, groupThousands } from '@/lib/offer-status';
 
 const MIN_OFFER_FRACTION = 0.5;
 
-const OCCUPANT_LABELS: Record<OccupantType, string> = {
-  family: 'Family',
-  individual: 'Individual',
-  students: 'Students',
-  company: 'Company',
-  other: 'Other',
+type Translator = ReturnType<typeof useTranslations<'offers'>>;
+
+const EVENT_KEY: Record<OfferEvent['type'], string> = {
+  offer: 'event.offer',
+  counter: 'event.counter',
+  accept: 'event.accept',
+  decline: 'event.decline',
+  withdraw: 'event.withdraw',
+  auto_decline: 'event.autoDecline',
+  fell_through: 'event.fellThrough',
 };
 
-function eventLine(ev: OfferEvent, viewerRole: OfferThread['viewerRole'], tenantName: string): string {
-  const who = ev.actorRole === viewerRole ? 'You' : ev.actorRole === 'tenant' ? tenantName : 'The owner';
-  const amount = ev.amount != null ? `${groupThousands(ev.amount)} ETB` : '';
-  switch (ev.type) {
-    case 'offer':
-      return `${who} offered ${amount}`;
-    case 'counter':
-      return `${who} countered at ${amount}`;
-    case 'accept':
-      return `${who} accepted the offer`;
-    case 'decline':
-      return `${who} declined the offer`;
-    case 'withdraw':
-      return `${who} withdrew the offer`;
-    case 'auto_decline':
-      return 'Offer closed — another offer was accepted';
-    case 'fell_through':
-      return `${who} reported the arrangement fell through`;
-  }
+function eventLine(
+  t: Translator,
+  ev: OfferEvent,
+  viewerRole: OfferThread['viewerRole'],
+  tenantName: string,
+): string {
+  const who =
+    ev.actorRole === viewerRole
+      ? t('event.you')
+      : ev.actorRole === 'tenant'
+        ? tenantName
+        : t('event.theOwner');
+  const amount = ev.amount != null ? t('amountEtb', { amount: groupThousands(ev.amount) }) : '';
+  return t(EVENT_KEY[ev.type], { who, amount });
 }
 
 function SummaryRow({ icon: Icon, label }: { icon: typeof Users; label: string }) {
@@ -63,6 +64,8 @@ function SummaryRow({ icon: Icon, label }: { icon: typeof Users; label: string }
 }
 
 export function OfferThreadView({ initialThread }: { initialThread: OfferThread }) {
+  const t = useTranslations('offers');
+  const recoverSession = useSessionRecovery();
   const [thread, setThread] = useState<OfferThread>(initialThread);
   const [contact, setContact] = useState<OfferContact | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,11 +95,11 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
     thread.isHighValue &&
     thread.viewerRole === 'tenant' &&
     (thread.status === 'awaiting_owner' || thread.status === 'awaiting_tenant');
-  const advisorFirstName = thread.advisorName?.trim().split(/\s+/)[0] ?? 'Your advisor';
+  const advisorFirstName = thread.advisorName?.trim().split(/\s+/)[0] ?? t('thread.advisorDefault');
   const advisorSubtitle =
     thread.status === 'awaiting_owner'
-      ? `${advisorFirstName} is following up with the owner on your offer — you don’t need to contact anyone.`
-      : `${advisorFirstName} is here to help. Review the owner’s response below.`;
+      ? t('thread.advisorWaitingOwner', { name: advisorFirstName })
+      : t('thread.advisorReview', { name: advisorFirstName });
 
   // Local gate only — the amount sent to the RPC stays the raw digit string; the
   // server re-validates against the listing price.
@@ -105,11 +108,32 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
 
   const pill = threadStatusPill(thread.status, isMyTurn);
 
-  const runAction = async (action: () => Promise<{ error?: string }>) => {
+  // Composed summary lines — built from whole messages, never by concatenating
+  // translated fragments (word order differs between en and am).
+  const occupants = t('thread.occupants', { count: thread.occupantCount });
+  const occupantsLabel = thread.occupantType
+    ? t('thread.occupantsWithType', { occupants, type: t(`occupantType.${thread.occupantType}`) })
+    : occupants;
+  const moveIn = thread.moveInEndDate
+    ? t('thread.moveInRange', {
+        start: formatShortDate(thread.moveInDate),
+        end: formatShortDate(thread.moveInEndDate),
+      })
+    : t('thread.moveIn', { date: formatShortDate(thread.moveInDate) });
+  const moveInLabel = thread.leaseDurationMonths
+    ? t('thread.withLease', { moveIn, months: thread.leaseDurationMonths })
+    : moveIn;
+
+  const runAction = async (action: () => Promise<{ error?: string; code?: string }>) => {
     if (busy) return;
     setBusy(true);
     setError(null);
     const res = await action();
+    // Expired session → re-auth in the modal, then replay this exact action.
+    if (recoverSession(res, () => void runAction(action))) {
+      setBusy(false);
+      return;
+    }
     if (res.error) {
       setError(res.error);
       setBusy(false);
@@ -143,32 +167,26 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
           </Link>
           <div className="flex items-end justify-between gap-3">
             <div>
-              <p className="text-xs text-muted-foreground">Current offer</p>
-              <p className="text-2xl font-bold text-brand">{groupThousands(thread.currentAmount)} ETB</p>
-              <p className="text-xs text-muted-foreground">Asking {groupThousands(thread.listingPrice)} ETB</p>
+              <p className="text-xs text-muted-foreground">{t('thread.currentOffer')}</p>
+              <p className="text-2xl font-bold text-brand">
+                {t('amountEtb', { amount: groupThousands(thread.currentAmount) })}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t('thread.asking', { amount: groupThousands(thread.listingPrice) })}
+              </p>
             </div>
             <span className={cn('shrink-0 rounded-full px-3 py-1 text-xs font-semibold', pill.className)}>
-              {pill.label}
+              {t(pill.labelKey)}
             </span>
           </div>
 
           <div className="space-y-2 border-t border-border pt-3">
-            {thread.viewerRole === 'owner' && <SummaryRow icon={Users} label={`From ${thread.tenantName}`} />}
-            <SummaryRow
-              icon={Users}
-              label={`${thread.occupantCount} occupant${thread.occupantCount === 1 ? '' : 's'}${
-                thread.occupantType ? ` · ${OCCUPANT_LABELS[thread.occupantType]}` : ''
-              }`}
-            />
-            <SummaryRow
-              icon={CalendarDays}
-              label={`${
-                thread.moveInEndDate
-                  ? `Move-in ${formatShortDate(thread.moveInDate)} – ${formatShortDate(thread.moveInEndDate)}`
-                  : `Move-in ${formatShortDate(thread.moveInDate)}`
-              }${thread.leaseDurationMonths ? ` · ${thread.leaseDurationMonths}-month lease` : ''}`}
-            />
-            {thread.hasPets && <SummaryRow icon={PawPrint} label="Has pets" />}
+            {thread.viewerRole === 'owner' && (
+              <SummaryRow icon={Users} label={t('thread.fromTenant', { name: thread.tenantName })} />
+            )}
+            <SummaryRow icon={Users} label={occupantsLabel} />
+            <SummaryRow icon={CalendarDays} label={moveInLabel} />
+            {thread.hasPets && <SummaryRow icon={PawPrint} label={t('thread.hasPets')} />}
           </div>
         </div>
 
@@ -179,7 +197,7 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
               <Headset className="size-5" />
             </span>
             <div>
-              <p className="text-sm font-semibold">{advisorFirstName} · your GezaLink advisor</p>
+              <p className="text-sm font-semibold">{t('thread.advisorTitle', { name: advisorFirstName })}</p>
               <p className="mt-0.5 text-sm text-muted-foreground">{advisorSubtitle}</p>
             </div>
           </div>
@@ -190,30 +208,32 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
           <div className="space-y-3 rounded-2xl border border-brand bg-brand-light p-4">
             <div className="flex items-center gap-2">
               <Check className="size-4 text-brand" strokeWidth={2.5} />
-              <p className="font-semibold text-brand">Offer accepted</p>
+              <p className="font-semibold text-brand">{t('thread.accepted')}</p>
             </div>
             {contact?.mode === 'direct' ? (
               <>
                 <p className="text-sm text-muted-foreground">
-                  You can now contact {contact.name} directly to arrange the viewing.
+                  {t('thread.contactDirect', { name: contact.name })}
                 </p>
                 <Button className="w-full gap-2" onClick={openContactCall}>
-                  <Phone className="size-4" /> Call {contact.name}
+                  <Phone className="size-4" /> {t('thread.callName', { name: contact.name })}
                 </Button>
               </>
             ) : contact?.mode === 'call_center' ? (
               <>
                 <p className="text-sm text-muted-foreground">
                   {contact.advisorName?.trim()
-                    ? `${contact.advisorName.trim().split(/\s+/)[0]} is arranging your viewing — confirming availability with the owner and scheduling a time. You’ll receive a confirmation here. No need to contact the owner directly.`
-                    : 'Your GezaLink advisor is arranging your viewing — confirming availability with the owner and scheduling a time. You’ll receive a confirmation here.'}
+                    ? t('thread.contactManagedNamed', {
+                        name: contact.advisorName.trim().split(/\s+/)[0],
+                      })
+                    : t('thread.contactManaged')}
                 </p>
                 <Button className="w-full gap-2" onClick={openContactCall}>
-                  <Phone className="size-4" /> Call your advisor
+                  <Phone className="size-4" /> {t('thread.callAdvisor')}
                 </Button>
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">Loading contact details…</p>
+              <p className="text-sm text-muted-foreground">{t('thread.loadingContact')}</p>
             )}
 
             {/* Fall-through — either party can report an accepted arrangement collapsed. */}
@@ -224,15 +244,15 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
                 if (
                   window.confirm(
                     thread.isHighValue
-                      ? "Let us know the arrangement fell through — your GezaLink advisor will follow up and re-list the property. This isn't a rejection of anyone's terms."
-                      : "Let us know the arrangement fell through. The listing reopens for new offers. This isn't a rejection of anyone's terms.",
+                      ? t('thread.fellThroughConfirmManaged')
+                      : t('thread.fellThroughConfirm'),
                   )
                 ) {
                   void runAction(() => reportFallThrough(thread.id));
                 }
               }}
             >
-              The arrangement fell through
+              {t('thread.fellThroughAction')}
             </button>
           </div>
         )}
@@ -240,12 +260,11 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
         {/* Fall-through notice (terminal) */}
         {thread.status === 'fell_through' && (
           <div className="space-y-2 rounded-2xl border border-border bg-card p-4">
-            <p className="font-semibold">This arrangement fell through</p>
+            <p className="font-semibold">{t('thread.fellThroughTitle')}</p>
             <p className="text-sm text-muted-foreground">
-              The accepted offer didn’t proceed to a lease. This is not a rejection of anyone’s terms.
               {thread.isHighValue
-                ? ' Your GezaLink advisor will follow up on next steps.'
-                : ' The listing is open again for new offers.'}
+                ? t('thread.fellThroughBodyManaged')
+                : t('thread.fellThroughBodyDirect')}
             </p>
           </div>
         )}
@@ -253,22 +272,21 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
         {/* Expiry notice (terminal) */}
         {thread.status === 'expired' && (
           <div className="space-y-2 rounded-2xl border border-border bg-card p-4">
-            <p className="font-semibold">This offer expired</p>
-            <p className="text-sm text-muted-foreground">
-              It closed automatically after going without a response. No terms were rejected — you can
-              start a new offer on the listing if it’s still available.
-            </p>
+            <p className="font-semibold">{t('thread.expiredTitle')}</p>
+            <p className="text-sm text-muted-foreground">{t('thread.expiredBody')}</p>
           </div>
         )}
 
         {/* Timeline (O5) */}
         <div className="space-y-3">
-          <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">History</p>
+          <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
+            {t('thread.history')}
+          </p>
           {thread.events.map((ev) => (
             <div key={ev.id} className="flex items-start gap-3">
               <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm">{eventLine(ev, thread.viewerRole, thread.tenantName)}</p>
+                <p className="text-sm">{eventLine(t, ev, thread.viewerRole, thread.tenantName)}</p>
                 <p className="text-xs text-muted-foreground">{timeAgo(ev.createdAt)}</p>
               </div>
             </div>
@@ -286,14 +304,14 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
                 <div>
                   <Input
                     inputMode="numeric"
-                    placeholder="Counter amount (ETB)"
+                    placeholder={t('thread.counterPlaceholder')}
                     value={counterText ? groupThousands(counterText) : ''}
                     onChange={(e) => setCounterText(e.target.value.replace(/[^0-9]/g, ''))}
                     aria-invalid={counterText.length > 0 && !counterValid}
                     className="h-11 text-base"
                   />
                   {counterText.length > 0 && !counterValid && (
-                    <p className="mt-1 text-xs text-destructive">This amount is too low.</p>
+                    <p className="mt-1 text-xs text-destructive">{t('thread.counterTooLow')}</p>
                   )}
                 </div>
                 <div className="flex gap-3">
@@ -305,14 +323,14 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
                       setCounterText('');
                     }}
                   >
-                    Cancel
+                    {t('thread.cancel')}
                   </Button>
                   <Button
                     className="h-11 flex-1"
                     disabled={!counterValid || busy}
                     onClick={() => void runAction(() => respondToOffer(thread.id, 'counter', counterText))}
                   >
-                    Send counter
+                    {t('thread.sendCounter')}
                   </Button>
                 </div>
               </div>
@@ -324,27 +342,27 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
                     className="h-11 flex-1"
                     disabled={busy}
                     onClick={() => {
-                      if (window.confirm('Decline this offer? This ends the negotiation.')) {
+                      if (window.confirm(t('thread.declineConfirm'))) {
                         void runAction(() => respondToOffer(thread.id, 'decline'));
                       }
                     }}
                   >
-                    Decline
+                    {t('thread.decline')}
                   </Button>
                   <Button variant="outline" className="h-11 flex-1" onClick={() => setCountering(true)}>
-                    Counter
+                    {t('thread.counter')}
                   </Button>
                 </div>
                 <Button
                   className="h-11 w-full"
                   disabled={busy}
                   onClick={() => {
-                    if (window.confirm(`Accept ${groupThousands(thread.currentAmount)} ETB?`)) {
+                    if (window.confirm(t('thread.acceptConfirm', { amount: groupThousands(thread.currentAmount) }))) {
                       void runAction(() => respondToOffer(thread.id, 'accept'));
                     }
                   }}
                 >
-                  Accept {groupThousands(thread.currentAmount)} ETB
+                  {t('thread.accept', { amount: groupThousands(thread.currentAmount) })}
                 </Button>
               </div>
             ) : canWithdraw ? (
@@ -353,12 +371,12 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
                 className="h-11 w-full gap-2"
                 disabled={busy}
                 onClick={() => {
-                  if (window.confirm('Withdraw your pending offer?')) {
+                  if (window.confirm(t('thread.withdrawConfirm'))) {
                     void runAction(() => withdrawOffer(thread.id));
                   }
                 }}
               >
-                <X className="size-4" /> Withdraw offer
+                <X className="size-4" /> {t('thread.withdraw')}
               </Button>
             ) : null}
           </div>

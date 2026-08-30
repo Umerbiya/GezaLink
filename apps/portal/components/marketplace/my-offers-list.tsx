@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { CircleAlert, Headset, Home, RotateCw, Tag } from 'lucide-react';
 import { getMyOffers } from '@Gezalink/api/public/offers';
 import type { MyOffer, OffersCursor } from '@Gezalink/api/public/offers-core';
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/button';
+import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn, timeAgo } from '@/lib/utils';
 import { myOfferStatusPill, groupThousands } from '@/lib/offer-status';
 
@@ -25,6 +27,8 @@ export function MyOffersList({
   initialCursor: OffersCursor | null;
   initialError: boolean;
 }) {
+  const t = useTranslations('offers');
+  const recoverSession = useSessionRecovery();
   const [items, setItems] = useState<MyOffer[]>(initialItems);
   const [cursor, setCursor] = useState<OffersCursor | null>(initialCursor);
   const [error, setError] = useState(initialError);
@@ -34,6 +38,11 @@ export function MyOffersList({
   const retry = async () => {
     setRetrying(true);
     const res = await getMyOffers();
+    // A page rendered before the session expired: sign back in, then reload it.
+    if (recoverSession(res, () => void retry())) {
+      setRetrying(false);
+      return;
+    }
     if (res.error || !res.data) {
       setError(true);
     } else {
@@ -48,6 +57,10 @@ export function MyOffersList({
     if (loadingMore || !cursor) return;
     setLoadingMore(true);
     const res = await getMyOffers(cursor);
+    if (recoverSession(res, () => void loadMore())) {
+      setLoadingMore(false);
+      return;
+    }
     if (res.data) {
       setItems((prev) => [...prev, ...res.data!.items]);
       setCursor(res.data.nextCursor);
@@ -61,12 +74,10 @@ export function MyOffersList({
         <span className="grid size-14 place-items-center rounded-full bg-brand-light text-brand">
           <CircleAlert className="size-7" />
         </span>
-        <p className="text-lg font-medium">Couldn’t load your offers</p>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          Something went wrong reaching GezaLink. Check your connection and try again.
-        </p>
+        <p className="text-lg font-medium">{t('errorTitle')}</p>
+        <p className="max-w-sm text-sm text-muted-foreground">{t('errorBody')}</p>
         <Button className="mt-1 gap-2" disabled={retrying} onClick={retry}>
-          <RotateCw className="size-4" /> {retrying ? 'Retrying…' : 'Try again'}
+          <RotateCw className="size-4" /> {retrying ? t('retrying') : t('retry')}
         </Button>
       </div>
     );
@@ -78,12 +89,10 @@ export function MyOffersList({
         <span className="grid size-14 place-items-center rounded-full bg-brand-light text-brand">
           <Tag className="size-7" />
         </span>
-        <p className="text-lg font-medium">No offers yet</p>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          Offers you send to owners show up here so you can track and negotiate them.
-        </p>
+        <p className="text-lg font-medium">{t('emptyTitle')}</p>
+        <p className="max-w-sm text-sm text-muted-foreground">{t('emptyBody')}</p>
         <Link href="/listings" className="mt-1 text-sm font-medium text-primary hover:underline">
-          Browse listings
+          {t('browse')}
         </Link>
       </div>
     );
@@ -114,16 +123,18 @@ export function MyOffersList({
             )}
             <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
               <p className="truncate text-sm font-semibold">{offer.listingTitle}</p>
-              <p className="text-sm font-bold text-brand">{groupThousands(offer.currentAmount)} ETB</p>
+              <p className="text-sm font-bold text-brand">
+                {t('amountEtb', { amount: groupThousands(offer.currentAmount) })}
+              </p>
               <div className="flex items-center gap-2">
                 <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', pill.className)}>
-                  {pill.label}
+                  {t(pill.labelKey)}
                 </span>
                 <span className="text-xs text-muted-foreground">{timeAgo(offer.updatedAt)}</span>
               </div>
               {advisor && (
                 <span className="flex items-center gap-1 text-xs text-brand">
-                  <Headset className="size-3" /> Advisor · {advisor}
+                  <Headset className="size-3" /> {t('advisor', { name: advisor })}
                 </span>
               )}
             </div>
@@ -134,7 +145,7 @@ export function MyOffersList({
       {cursor && (
         <div className="pt-2 text-center">
           <Button variant="outline" disabled={loadingMore} onClick={loadMore}>
-            {loadingMore ? 'Loading…' : 'Load more'}
+            {loadingMore ? t('loading') : t('loadMore')}
           </Button>
         </div>
       )}

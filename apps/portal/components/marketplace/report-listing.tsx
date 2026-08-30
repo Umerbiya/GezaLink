@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 import { useState } from 'react';
 import { Flag, Check } from 'lucide-react';
 
@@ -11,6 +13,7 @@ import { Flag, Check } from 'lucide-react';
  * (e.g. a `ListingReport` row) before relying on it.
  */
 export function ReportListing({ listingId }: { listingId: string }) {
+  const t = useTranslations('common');
   const [sent, setSent] = useState(false);
 
   if (sent) {
@@ -31,7 +34,7 @@ export function ReportListing({ listingId }: { listingId: string }) {
       }}
       className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-destructive"
     >
-      <Flag className="size-3.5" /> Report this listing
+      <Flag className="size-3.5" /> {t('reportListing')}
     </button>
   );
 }

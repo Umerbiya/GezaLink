@@ -1,26 +1,21 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Calendar, Clock, MapPin, ChevronRight, AlertTriangle } from 'lucide-react';
 import type { TenantShowing } from '@Gezalink/api/public/showings';
 import {
   type AppointmentFilter,
-  emptyCopy,
   matchesAppointmentFilter,
   showingDisplayStage,
 } from '@/lib/appointment-status';
 import { cn, formatViewingDate, formatViewingTime } from '@/lib/utils';
 import { Link } from '@/i18n/navigation';
 
-const FILTERS: { key: AppointmentFilter; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'upcoming', label: 'Upcoming' },
-  { key: 'expired', label: 'Expired' },
-  { key: 'completed', label: 'Completed' },
-  { key: 'cancelled', label: 'Cancelled' },
-];
+const FILTERS: AppointmentFilter[] = ['all', 'upcoming', 'expired', 'completed', 'cancelled'];
 
 function AppointmentRow({ showing }: { showing: TenantShowing }) {
+  const t = useTranslations('appointments');
   const stage = showingDisplayStage(showing);
   const StageIcon = stage.icon;
 
@@ -36,7 +31,7 @@ function AppointmentRow({ showing }: { showing: TenantShowing }) {
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-sm font-semibold">{showing.listing.title}</p>
           <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold', stage.className)}>
-            {stage.label}
+            {t(`stage.${stage.key}.label`)}
           </span>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -68,11 +63,12 @@ export function AppointmentsList({
   initialItems: TenantShowing[];
   initialError: boolean;
 }) {
+  const t = useTranslations('appointments');
   const [filter, setFilter] = useState<AppointmentFilter>('all');
 
   const counts = useMemo(() => {
     const c: Record<AppointmentFilter, number> = { all: 0, upcoming: 0, expired: 0, completed: 0, cancelled: 0 };
-    for (const f of FILTERS) c[f.key] = initialItems.filter((s) => matchesAppointmentFilter(s, f.key)).length;
+    for (const f of FILTERS) c[f] = initialItems.filter((s) => matchesAppointmentFilter(s, f)).length;
     return c;
   }, [initialItems]);
 
@@ -85,13 +81,11 @@ export function AppointmentsList({
     return (
       <div className="mt-6 grid place-items-center rounded-xl border border-dashed border-border py-16 text-center">
         <AlertTriangle className="size-9 text-muted-foreground" />
-        <p className="mt-3 text-sm font-medium">Couldn’t load your viewings</p>
-        <p className="mt-1 text-xs text-muted-foreground">Please refresh the page and try again.</p>
+        <p className="mt-3 text-sm font-medium">{t('errorTitle')}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{t('errorBody')}</p>
       </div>
     );
   }
-
-  const copy = emptyCopy[filter];
 
   return (
     <div className="mt-6">
@@ -99,24 +93,24 @@ export function AppointmentsList({
       <div className="flex gap-1 overflow-x-auto pb-1">
         {FILTERS.map((f) => (
           <button
-            key={f.key}
+            key={f}
             type="button"
-            onClick={() => setFilter(f.key)}
+            onClick={() => setFilter(f)}
             className={cn(
               'flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors',
-              filter === f.key
+              filter === f
                 ? 'bg-brand text-primary-foreground'
                 : 'bg-muted text-muted-foreground hover:text-foreground',
             )}
           >
-            {f.label}
+            {t(`filter.${f}`)}
             <span
               className={cn(
                 'rounded-full px-1.5 text-xs font-semibold',
-                filter === f.key ? 'bg-white/20' : 'bg-background/70',
+                filter === f ? 'bg-white/20' : 'bg-background/70',
               )}
             >
-              {counts[f.key]}
+              {counts[f]}
             </span>
           </button>
         ))}
@@ -128,8 +122,8 @@ export function AppointmentsList({
           <span className="grid size-12 place-items-center rounded-full bg-brand-light text-brand">
             <Calendar className="size-5" />
           </span>
-          <p className="mt-3 text-sm font-semibold">{copy.title}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{copy.hint}</p>
+          <p className="mt-3 text-sm font-semibold">{t(`empty.${filter}.title`)}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t(`empty.${filter}.hint`)}</p>
         </div>
       ) : (
         <div className="mt-4 space-y-3">

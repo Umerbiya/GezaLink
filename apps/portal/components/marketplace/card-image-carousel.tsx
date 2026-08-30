@@ -29,6 +29,7 @@ export function CardImageCarousel({
   sizes: string;
 }) {
   const t = useTranslations('card');
+  const tCommon = useTranslations('common');
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const total = images.length;
@@ -80,7 +81,7 @@ export function CardImageCarousel({
       {index > 0 && (
         <button
           type="button"
-          aria-label="Previous image"
+          aria-label={tCommon('previousImage')}
           onClick={() => scrollTo(index - 1)}
           className="absolute left-2 top-1/2 hidden -translate-y-1/2 place-items-center rounded-full bg-background/85 p-1 text-foreground opacity-0 shadow-sm backdrop-blur transition-opacity group-hover/carousel:opacity-100 sm:grid"
         >
@@ -90,7 +91,7 @@ export function CardImageCarousel({
       {index < total - 1 && (
         <button
           type="button"
-          aria-label="Next image"
+          aria-label={tCommon('nextImage')}
           onClick={() => scrollTo(index + 1)}
           className="absolute right-2 top-1/2 hidden -translate-y-1/2 place-items-center rounded-full bg-background/85 p-1 text-foreground opacity-0 shadow-sm backdrop-blur transition-opacity group-hover/carousel:opacity-100 sm:grid"
         >

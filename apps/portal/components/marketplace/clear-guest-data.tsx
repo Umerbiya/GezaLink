@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 import { useState } from 'react';
 import { Trash2, Check } from 'lucide-react';
 import { clearAllGuest } from '@/lib/guest-storage';
@@ -14,6 +16,7 @@ import { useContactInfoStore } from '@/stores/contact-info';
  * 90-day TTL — a user can purge on demand without signing in.
  */
 export function ClearGuestData() {
+  const t = useTranslations('common');
   const [done, setDone] = useState(false);
 
   const onClear = () => {
@@ -39,7 +42,7 @@ export function ClearGuestData() {
       onClick={onClear}
       className="mx-auto flex items-center gap-1.5 text-sm text-muted-foreground hover:text-destructive"
     >
-      <Trash2 className="size-4" /> Clear my saved info from this device
+      <Trash2 className="size-4" /> {t('clearGuestData')}
     </button>
   );
 }

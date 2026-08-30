@@ -1,6 +1,6 @@
 'use client';
 
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { usePathname } from '@/i18n/navigation';
 import { routing } from '@/i18n/routing';
@@ -16,6 +16,7 @@ const LABELS: Record<string, string> = { en: 'EN', am: 'አማ' };
  * that script server-side once — clean console — and the links are crawlable.
  */
 export function LocaleSwitcher() {
+  const t = useTranslations('common');
   const active = useLocale();
   const pathname = usePathname(); // locale-stripped
   const searchParams = useSearchParams();
@@ -23,7 +24,7 @@ export function LocaleSwitcher() {
   const suffix = qs ? `?${qs}` : '';
 
   return (
-    <div className="inline-flex items-center rounded-full border border-border p-0.5" role="group" aria-label="Language">
+    <div className="inline-flex items-center rounded-full border border-border p-0.5" role="group" aria-label={t('language')}>
       {routing.locales.map((locale) => {
         const current = locale === active;
         return (

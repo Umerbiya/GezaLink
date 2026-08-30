@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -10,6 +12,7 @@ import { cn } from '@/lib/utils';
  * threshold so short descriptions render fully with no control.
  */
 export function ListingDescription({ text }: { text: string }) {
+  const t = useTranslations('common');
   const [expanded, setExpanded] = useState(false);
   const isLong = text.length > 320;
 
@@ -29,7 +32,7 @@ export function ListingDescription({ text }: { text: string }) {
           onClick={() => setExpanded((v) => !v)}
           className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
         >
-          {expanded ? 'Show less' : 'Show more'}
+          {expanded ? t('showLess') : t('showMore')}
           <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
         </button>
       )}

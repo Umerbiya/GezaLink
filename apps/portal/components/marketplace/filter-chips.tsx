@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useRouter, usePathname } from '@/i18n/navigation';
@@ -7,21 +8,22 @@ import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
 import { formatEtb } from '@/lib/utils';
 import type { SearchFilters } from '@/lib/marketplace-types';
 
-const TYPE_LABEL: Record<string, string> = {
-  house: 'House',
-  apartment: 'Apartment',
-  condo: 'Condo',
-  commercial: 'Commercial',
-  land: 'Land',
+/** Chip labels reuse the shared `card.*` / `amenities.*` catalogs (see FilterSheet). */
+const TYPE_KEY: Record<string, string> = {
+  house: 'typeHouse',
+  apartment: 'typeApartment',
+  condo: 'typeCondo',
+  commercial: 'typeCommercial',
+  land: 'typeLand',
 };
-const AMENITY_LABEL: Record<string, string> = {
-  has_parking: 'Parking',
-  has_generator: 'Generator',
-  has_water_tank: 'Water tank',
-  has_elevator: 'Elevator',
-  has_security_guard: 'Security',
-  has_balcony_terrace: 'Balcony',
-  is_furnished: 'Furnished',
+const AMENITY_KEY: Record<string, string> = {
+  has_parking: 'parking',
+  has_generator: 'generator',
+  has_water_tank: 'waterTank',
+  has_elevator: 'elevator',
+  has_security_guard: 'securityGuard',
+  has_balcony_terrace: 'balconyTerrace',
+  is_furnished: 'furnished',
 };
 
 interface Chip {
@@ -32,6 +34,9 @@ interface Chip {
 
 /** Removable pills for the active filters. Hidden when nothing is active. */
 export function FilterChips({ subCityNames }: { subCityNames?: Record<string, string> }) {
+  const t = useTranslations('listings');
+  const tCard = useTranslations('card');
+  const tAmenity = useTranslations('amenities');
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -41,14 +46,16 @@ export function FilterChips({ subCityNames }: { subCityNames?: Record<string, st
   const push = (key: string, label: string, patch: Partial<SearchFilters>) =>
     chips.push({ key, label, next: { ...f, ...patch } });
 
-  if (f.purpose) push('purpose', f.purpose === 'sale' ? 'For Sale' : 'For Rent', { purpose: undefined });
-  for (const t of f.property_type ?? []) {
-    push(`type-${t}`, TYPE_LABEL[t] ?? t, {
-      property_type: (f.property_type ?? []).filter((x) => x !== t),
+  if (f.purpose) {
+    push('purpose', f.purpose === 'sale' ? tCard('forSale') : tCard('forRent'), { purpose: undefined });
+  }
+  for (const ty of f.property_type ?? []) {
+    push(`type-${ty}`, TYPE_KEY[ty] ? tCard(TYPE_KEY[ty]) : ty, {
+      property_type: (f.property_type ?? []).filter((x) => x !== ty),
     });
   }
   if (f.sub_city_id) {
-    push('sub_city', subCityNames?.[f.sub_city_id] ?? 'Sub-city', { sub_city_id: undefined });
+    push('sub_city', subCityNames?.[f.sub_city_id] ?? t('filters.subCity'), { sub_city_id: undefined });
   }
   if (f.min_price != null || f.max_price != null) {
     const label =
@@ -59,13 +66,17 @@ export function FilterChips({ subCityNames }: { subCityNames?: Record<string, st
           : `From ${formatEtb(f.min_price!)}`;
     push('price', label, { min_price: undefined, max_price: undefined });
   }
-  if (f.bedrooms != null) push('bedrooms', `${f.bedrooms}+ bed`, { bedrooms: undefined });
-  if (f.bathrooms != null) push('bathrooms', `${f.bathrooms}+ bath`, { bathrooms: undefined });
-  if (f.min_area != null || f.max_area != null) {
-    push('area', 'Area', { min_area: undefined, max_area: undefined });
+  if (f.bedrooms != null) {
+    push('bedrooms', t('filters.bedsPlus', { count: f.bedrooms }), { bedrooms: undefined });
   }
-  for (const key of Object.keys(AMENITY_LABEL) as (keyof SearchFilters)[]) {
-    if (f[key]) push(String(key), AMENITY_LABEL[String(key)], { [key]: undefined });
+  if (f.bathrooms != null) {
+    push('bathrooms', t('filters.bathsPlus', { count: f.bathrooms }), { bathrooms: undefined });
+  }
+  if (f.min_area != null || f.max_area != null) {
+    push('area', t('filters.areaChip'), { min_area: undefined, max_area: undefined });
+  }
+  for (const key of Object.keys(AMENITY_KEY) as (keyof SearchFilters)[]) {
+    if (f[key]) push(String(key), tAmenity(AMENITY_KEY[String(key)]), { [key]: undefined });
   }
 
   if (chips.length === 0) return null;
@@ -91,7 +102,7 @@ export function FilterChips({ subCityNames }: { subCityNames?: Record<string, st
         onClick={() => router.push({ pathname, query: f.q ? { q: f.q } : {} })}
         className="text-xs font-medium text-primary hover:underline"
       >
-        Clear all
+        {t('filters.clearAll')}
       </button>
     </div>
   );

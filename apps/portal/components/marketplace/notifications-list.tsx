@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Bell, Trash2, CheckCheck } from 'lucide-react';
 import {
   deleteNotification as deleteNotificationAction,
@@ -9,6 +10,7 @@ import {
 } from '@Gezalink/api/public/notifications';
 import { resolveNotificationHref } from '@/lib/notification-link';
 import { useRouter } from '@/i18n/navigation';
+import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn, timeAgo } from '@/lib/utils';
 
 const UNDO_SECONDS = 5;
@@ -36,7 +38,11 @@ export function NotificationsList({
   initialItems: NotificationItem[];
   recipientId: string;
 }) {
+  const t = useTranslations('notificationsCenter');
   const router = useRouter(); // locale-aware; accepts locale-stripped hrefs
+  const recoverSession = useSessionRecovery();
+  const recoverRef = useRef(recoverSession);
+  recoverRef.current = recoverSession;
   const [items, setItems] = useState<NotificationItem[]>(initialItems);
 
   // A row pressed for delete enters a 5s undo window (rendered inline in place of
@@ -50,7 +56,13 @@ export function NotificationsList({
       const { [id]: _gone, ...rest } = prev;
       return rest;
     });
-    void deleteNotificationAction(id).catch(() => {});
+    // The row is already gone locally; if the session expired the delete never
+    // landed, so re-auth and re-issue it rather than letting it reappear.
+    void deleteNotificationAction(id)
+      .then((res) => {
+        recoverRef.current(res, () => void deleteNotificationAction(id).catch(() => {}));
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(
@@ -97,10 +109,13 @@ export function NotificationsList({
   }, []);
 
   const open = useCallback(
-    (n: NotificationItem) => {
+    async (n: NotificationItem) => {
       if (!n.is_read) {
         setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
-        void markNotificationRead(n.id).catch(() => {});
+        const res = await markNotificationRead(n.id).catch(() => ({}));
+        // Session expired: sign back in and replay the open (mark + deep-link)
+        // instead of navigating into a route that would just bounce us back.
+        if (recoverRef.current(res, () => void open({ ...n, is_read: false }))) return;
       }
       const href = resolveNotificationHref(n.deep_link);
       if (href) router.push(href);
@@ -108,9 +123,10 @@ export function NotificationsList({
     [router],
   );
 
-  const markAll = useCallback(() => {
+  const markAll = useCallback(async () => {
     setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    void markAllNotificationsRead(recipientId).catch(() => {});
+    const res = await markAllNotificationsRead(recipientId).catch(() => ({}));
+    recoverRef.current(res, () => void markAll());
   }, [recipientId]);
 
   const hasUnread = items.some((n) => !n.is_read);
@@ -121,10 +137,8 @@ export function NotificationsList({
         <span className="grid size-12 place-items-center rounded-full bg-brand-light text-brand">
           <Bell className="size-5" />
         </span>
-        <p className="mt-3 text-sm font-semibold">You’re all caught up</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          New offers, viewings and enquiry updates will show up here.
-        </p>
+        <p className="mt-3 text-sm font-semibold">{t('emptyTitle')}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{t('emptyBody')}</p>
       </div>
     );
   }
@@ -135,10 +149,10 @@ export function NotificationsList({
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={markAll}
+            onClick={() => void markAll()}
             className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-light"
           >
-            <CheckCheck className="size-4" /> Mark all read
+            <CheckCheck className="size-4" /> {t('markAllRead')}
           </button>
         </div>
       ) : null}
@@ -152,13 +166,13 @@ export function NotificationsList({
                 key={n.id}
                 className="flex items-center justify-between rounded-xl border border-border bg-card p-4"
               >
-                <span className="text-sm text-muted-foreground">Notification deleted</span>
+                <span className="text-sm text-muted-foreground">{t('deleted')}</span>
                 <button
                   type="button"
                   onClick={() => undoDelete(n.id)}
                   className="text-sm font-semibold text-brand hover:underline"
                 >
-                  Undo ({remaining})
+                  {t('undo', { seconds: remaining })}
                 </button>
               </div>
             );
@@ -173,7 +187,7 @@ export function NotificationsList({
             >
               <button
                 type="button"
-                onClick={() => open(n)}
+                onClick={() => void open(n)}
                 className="min-w-0 flex-1 text-left"
               >
                 <div className="flex items-center gap-2">
@@ -185,7 +199,7 @@ export function NotificationsList({
               </button>
               <button
                 type="button"
-                aria-label="Delete notification"
+                aria-label={t('deleteLabel')}
                 onClick={() => requestDelete(n.id)}
                 className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"
               >

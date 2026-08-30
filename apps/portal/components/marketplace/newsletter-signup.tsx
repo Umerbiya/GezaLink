@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 import { useState } from 'react';
 import { Check, Send } from 'lucide-react';
 
@@ -11,6 +13,7 @@ import { Check, Send } from 'lucide-react';
  * table (or an ESP webhook) before relying on captured emails.
  */
 export function NewsletterSignup() {
+  const t = useTranslations('common');
   const [email, setEmail] = useState('');
   const [done, setDone] = useState(false);
 
@@ -41,14 +44,14 @@ export function NewsletterSignup() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            aria-label="Email address"
+            aria-label={t('emailAddress')}
             className="h-12 flex-1 rounded-full border border-primary-foreground/25 bg-primary-foreground/10 px-5 text-sm text-primary-foreground placeholder:text-primary-foreground/50 outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/60"
           />
           <button
             type="submit"
             className="inline-flex h-12 items-center gap-2 rounded-full bg-primary-foreground px-5 text-sm font-semibold text-primary hover:opacity-90"
           >
-            <Send className="size-4" /> Subscribe
+            <Send className="size-4" /> {t('subscribe')}
           </button>
         </form>
       )}

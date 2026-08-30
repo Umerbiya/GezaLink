@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { CalendarClock, CheckCircle2, Phone } from 'lucide-react';
 import { getShowingEligibility, requestShowing } from '@Gezalink/api/public/showings';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Link } from '@/i18n/navigation';
+import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn } from '@/lib/utils';
 
 /**
@@ -50,6 +52,13 @@ export function ScheduleViewingSheet({
   listingId: string;
   callCenterPhone: string | null;
 }) {
+  const t = useTranslations('scheduleViewing');
+  const recoverSession = useSessionRecovery();
+  const recoverRef = useRef(recoverSession);
+  recoverRef.current = recoverSession;
+  // Lets the post-re-auth replay re-run the *current* eligibility check.
+  const checkRef = useRef<() => void>(() => {});
+
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [when, setWhen] = useState('');
   const [note, setNote] = useState('');
@@ -64,21 +73,29 @@ export function ScheduleViewingSheet({
   useEffect(() => {
     if (!open) return;
     let active = true;
-    getShowingEligibility(listingId).then((res) => {
-      if (!active) return;
-      setMinWhen(nowLocalISO());
-      if (res.eligible) return setPhase({ kind: 'form' });
-      switch (res.reason) {
-        case 'LEAD_REQUIRED':
-          return setPhase({ kind: 'managed' });
-        case 'DUPLICATE_SHOWING':
-          return setPhase({ kind: 'duplicate' });
-        case 'LISTING_NOT_ACTIVE':
-          return setPhase({ kind: 'unavailable' });
-        default:
-          return setPhase({ kind: 'error' });
-      }
-    });
+    const check = () => {
+      getShowingEligibility(listingId).then((res) => {
+        if (!active) return;
+        setMinWhen(nowLocalISO());
+        if (res.eligible) return setPhase({ kind: 'form' });
+        switch (res.reason) {
+          case 'UNAUTHENTICATED':
+            // Session drifted after the gate — re-auth, then re-check.
+            if (recoverRef.current(res.reason, () => checkRef.current())) return;
+            return setPhase({ kind: 'error' });
+          case 'LEAD_REQUIRED':
+            return setPhase({ kind: 'managed' });
+          case 'DUPLICATE_SHOWING':
+            return setPhase({ kind: 'duplicate' });
+          case 'LISTING_NOT_ACTIVE':
+            return setPhase({ kind: 'unavailable' });
+          default:
+            return setPhase({ kind: 'error' });
+        }
+      });
+    };
+    checkRef.current = check;
+    check();
     return () => {
       active = false;
     };
@@ -105,12 +122,15 @@ export function ScheduleViewingSheet({
         tenant_note: note.trim() || undefined,
       });
       if (res.error) {
+        // Session expired between opening the sheet and submitting — re-auth and
+        // replay the request rather than dropping the tenant's chosen slot.
+        if (recoverSession(res, () => void submit())) return;
         // A race (e.g. the listing closed, or a duplicate slipped in between the
         // eligibility check and submit) — reflect the terminal reason inline.
         if (res.error === 'DUPLICATE_SHOWING') return setPhase({ kind: 'duplicate' });
         if (res.error === 'LEAD_REQUIRED') return setPhase({ kind: 'managed' });
         if (res.error === 'LISTING_NOT_ACTIVE') return setPhase({ kind: 'unavailable' });
-        setError('Something went wrong. Please try again.');
+        setError(t('genericError'));
         return;
       }
       setPhase({ kind: 'done' });
@@ -126,19 +146,19 @@ export function ScheduleViewingSheet({
         className="mx-auto max-h-[92dvh] w-full gap-0 overflow-y-auto rounded-t-2xl p-0 sm:max-w-lg"
       >
         <SheetHeader className="border-b border-border px-5 py-4">
-          <SheetTitle className="text-lg">Schedule a viewing</SheetTitle>
+          <SheetTitle className="text-lg">{t('title')}</SheetTitle>
         </SheetHeader>
 
         <div className="flex flex-col gap-5 px-5 py-5">
           {phase.kind === 'loading' && (
-            <p className="py-8 text-center text-sm text-muted-foreground">Checking availability…</p>
+            <p className="py-8 text-center text-sm text-muted-foreground">{t('checking')}</p>
           )}
 
           {phase.kind === 'form' && (
             <>
               <div className="flex flex-col gap-2.5">
                 <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-                  Preferred date &amp; time
+                  {t('dateLabel')}
                 </p>
                 <div className="relative">
                   <Input
@@ -154,27 +174,25 @@ export function ScheduleViewingSheet({
 
               <div className="flex flex-col gap-2.5">
                 <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-                  Note for the agent (optional)
+                  {t('noteLabel')}
                 </p>
                 <textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value.slice(0, 300))}
                   rows={3}
-                  placeholder="Anything the agent should know before the viewing"
+                  placeholder={t('notePlaceholder')}
                   className="w-full resize-none rounded-lg border border-border bg-transparent px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </div>
 
-              <p className="text-xs text-muted-foreground">
-                GezaLink confirms your viewing and arranges the visit. You can track it under My viewings.
-              </p>
+              <p className="text-xs text-muted-foreground">{t('trackNote')}</p>
 
               {error && (
                 <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
               )}
 
               <Button size="lg" className="h-11 w-full" disabled={!when || submitting} onClick={submit}>
-                {submitting ? 'Requesting…' : 'Request viewing'}
+                {submitting ? t('submitting') : t('submit')}
               </Button>
             </>
           )}
@@ -185,17 +203,15 @@ export function ScheduleViewingSheet({
                 <CalendarClock className="size-6" />
               </span>
               <div>
-                <p className="font-semibold">GezaLink books viewings for this property</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Talk to our team and they’ll arrange a time that works for you.
-                </p>
+                <p className="font-semibold">{t('managedTitle')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t('managedBody')}</p>
               </div>
               {callCenterPhone && (
                 <a
                   href={`tel:${callCenterPhone}`}
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0E7A57] font-medium text-white hover:opacity-90"
                 >
-                  <Phone className="size-4" /> Call GezaLink
+                  <Phone className="size-4" /> {t('callGezalink')}
                 </a>
               )}
             </div>
@@ -207,30 +223,28 @@ export function ScheduleViewingSheet({
                 <CalendarClock className="size-6" />
               </span>
               <div>
-                <p className="font-semibold">You already have a viewing for this listing</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Manage or reschedule it from My viewings.
-                </p>
+                <p className="font-semibold">{t('duplicateTitle')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t('duplicateBody')}</p>
               </div>
               <Link
                 href="/appointments"
                 onClick={() => handleOpenChange(false)}
                 className={cn(buttonVariants({ size: 'lg' }), 'h-11 w-full')}
               >
-                View my viewings
+                {t('viewMyViewings')}
               </Link>
             </div>
           )}
 
           {phase.kind === 'unavailable' && (
             <p className="py-8 text-center text-sm text-muted-foreground">
-              This listing is no longer available for viewings.
+              {t('unavailable')}
             </p>
           )}
 
           {phase.kind === 'error' && (
             <p className="py-8 text-center text-sm text-muted-foreground">
-              We couldn’t check availability. Please try again.
+              {t('checkError')}
             </p>
           )}
 
@@ -240,17 +254,15 @@ export function ScheduleViewingSheet({
                 <CheckCircle2 className="size-6" />
               </span>
               <div>
-                <p className="font-semibold">Viewing requested</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  GezaLink will confirm your viewing shortly. Track it under My viewings.
-                </p>
+                <p className="font-semibold">{t('doneTitle')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t('doneBody')}</p>
               </div>
               <Link
                 href="/appointments"
                 onClick={() => handleOpenChange(false)}
                 className={cn(buttonVariants({ size: 'lg' }), 'h-11 w-full')}
               >
-                View my viewings
+                {t('viewMyViewings')}
               </Link>
             </div>
           )}

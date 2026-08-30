@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
 import { useRecentlyViewedStore } from '@/stores/recently-viewed';
 import { hydrateListingCards } from '@/src/app/[locale]/(public)/actions';
@@ -11,12 +12,14 @@ import { PropertyCard } from '@/components/marketplace/property-card';
  * `excludeId` hides the listing currently being viewed (on the detail page).
  */
 export function RecentlyViewedRail({
-  title = 'Recently viewed',
+  title,
   excludeId,
 }: {
+  /** Overrides the default translated heading. */
   title?: string;
   excludeId?: string;
 }) {
+  const t = useTranslations('common');
   const hydrated = useRecentlyViewedStore((s) => s.hydrated);
   const ids = useRecentlyViewedStore((s) => s.ids).filter((id) => id !== excludeId);
 

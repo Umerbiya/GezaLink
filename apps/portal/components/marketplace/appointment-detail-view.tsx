@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import {
   Calendar,
   Clock,
@@ -24,6 +25,7 @@ import {
   showingDisplayStage,
   toRawStatus,
 } from '@/lib/appointment-status';
+import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn, formatEtb, priceUnitForPurpose, formatViewingDate, formatViewingTime } from '@/lib/utils';
 import { shouldBypassOptimizer } from '@/lib/image-opt';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -41,6 +43,7 @@ function tgLink(handle: string) {
 
 /** Horizontal progress stepper: requested → dispatched → scheduled → confirmed → completed. */
 function StageStepper({ current }: { current: string }) {
+  const t = useTranslations('appointments');
   const currentIndex = appointmentStageIndex(toRawStatus(current));
   return (
     <div className="flex items-start">
@@ -68,7 +71,7 @@ function StageStepper({ current }: { current: string }) {
                 reached ? 'text-foreground' : 'text-muted-foreground',
               )}
             >
-              {appointmentStages[stage].label}
+              {t(`stage.${appointmentStages[stage].key}.label`)}
             </span>
           </div>
         );
@@ -103,7 +106,9 @@ export function AppointmentDetailView({
   showing: TenantShowing;
   channels: ContactChannels;
 }) {
+  const t = useTranslations('appointments');
   const router = useRouter();
+  const recoverSession = useSessionRecovery();
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,32 +123,39 @@ export function AppointmentDetailView({
   // cancel — an expired viewing is rescheduled through the call center instead.
   const canCancel = !cancelled && !completed && !expired && raw !== 'in_progress';
 
-  const purposeLabel = showing.listing.purpose === 'sale' ? 'For sale' : 'For rent';
+  const purposeLabel = showing.listing.purpose === 'sale' ? t('detail.forSale') : t('detail.forRent');
   const heroTone = cancelled || expired ? 'bg-[var(--danger)]/10 text-[var(--danger)]' : completed ? 'bg-muted text-muted-foreground' : 'bg-brand-light text-brand';
 
-  const handleCancel = async () => {
-    if (!window.confirm('Cancel this viewing? This can’t be undone.')) return;
+  // Split from `handleCancel` so the post-re-auth replay doesn't re-prompt: the
+  // tenant already confirmed before the session drift was discovered.
+  const confirmedCancel = async () => {
     setCancelling(true);
     setError(null);
     const res = await cancelShowing(showing.id);
     setCancelling(false);
+    if (recoverSession(res, () => void confirmedCancel())) return;
     if (res.error) {
-      setError('Couldn’t cancel this viewing. Please try again.');
+      setError(t('detail.cancelError'));
       return;
     }
     router.refresh();
   };
 
+  const handleCancel = async () => {
+    if (!window.confirm(t('detail.cancelConfirm'))) return;
+    await confirmedCancel();
+  };
+
   const rescheduleChannels = [
-    channels.callCenterPhone && { key: 'call', icon: Phone, label: 'Call', href: `tel:${channels.callCenterPhone}` },
-    channels.companyWhatsapp && { key: 'wa', icon: MessageCircle, label: 'WhatsApp', href: waLink(channels.companyWhatsapp) },
-    channels.companyTelegram && { key: 'tg', icon: Send, label: 'Telegram', href: tgLink(channels.companyTelegram) },
+    channels.callCenterPhone && { key: 'call', icon: Phone, label: t('detail.call'), href: `tel:${channels.callCenterPhone}` },
+    channels.companyWhatsapp && { key: 'wa', icon: MessageCircle, label: t('detail.whatsapp'), href: waLink(channels.companyWhatsapp) },
+    channels.companyTelegram && { key: 'tg', icon: Send, label: t('detail.telegram'), href: tgLink(channels.companyTelegram) },
   ].filter(Boolean) as { key: string; icon: typeof Phone; label: string; href: string }[];
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 px-4 py-8 sm:px-6 lg:px-8">
       <Link href="/appointments" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
-        ← My viewings
+        ← {t('back')}
       </Link>
 
       {/* Status hero */}
@@ -152,8 +164,8 @@ export function AppointmentDetailView({
           <StageIcon className="size-6" />
         </span>
         <div>
-          <h1 className="text-lg font-bold">{stage.label}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{stage.description}</p>
+          <h1 className="text-lg font-bold">{t(`stage.${stage.key}.label`)}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t(`stage.${stage.key}.description`)}</p>
         </div>
         {!cancelled && !expired && (
           <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-brand-light px-3 py-1.5 text-xs font-semibold text-brand">
@@ -167,10 +179,8 @@ export function AppointmentDetailView({
       {expired && rescheduleChannels.length > 0 && (
         <div className="space-y-3 rounded-2xl border border-border bg-card p-5">
           <div>
-            <p className="text-sm font-semibold">Reschedule your viewing</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              This viewing date has passed. Contact the GezaLink call center to arrange a new time.
-            </p>
+            <p className="text-sm font-semibold">{t('detail.rescheduleTitle')}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t('detail.rescheduleBody')}</p>
           </div>
           <div className="flex gap-2">
             {rescheduleChannels.map((c) => (
@@ -234,11 +244,11 @@ export function AppointmentDetailView({
 
       {/* Viewing details */}
       <div className="rounded-2xl border border-border bg-card px-4">
-        <DetailRow icon={Calendar} label="Date" value={formatViewingDate(showing.scheduled_at)} />
+        <DetailRow icon={Calendar} label={t('detail.date')} value={formatViewingDate(showing.scheduled_at)} />
         <div className="h-px bg-border" />
-        <DetailRow icon={Clock} label="Time" value={formatViewingTime(showing.scheduled_at)} />
+        <DetailRow icon={Clock} label={t('detail.time')} value={formatViewingTime(showing.scheduled_at)} />
         <div className="h-px bg-border" />
-        <DetailRow icon={Tag} label="Type" value="Property viewing" />
+        <DetailRow icon={Tag} label={t('detail.type')} value={t('detail.propertyViewing')} />
       </div>
 
       {/* Actions */}
@@ -248,7 +258,7 @@ export function AppointmentDetailView({
           href={`/listings/${showing.listing.id}`}
           className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-full')}
         >
-          View listing
+          {t('detail.viewListing')}
         </Link>
         {canCancel && (
           <Button
@@ -258,7 +268,7 @@ export function AppointmentDetailView({
             disabled={cancelling}
             onClick={handleCancel}
           >
-            {cancelling ? 'Cancelling…' : 'Cancel viewing'}
+            {cancelling ? t('detail.cancelling') : t('detail.cancelViewing')}
           </Button>
         )}
         {channels.callCenterPhone && (
@@ -266,7 +276,7 @@ export function AppointmentDetailView({
             href={`tel:${channels.callCenterPhone}`}
             className="flex items-center justify-center gap-1.5 py-1 text-xs text-muted-foreground hover:text-foreground"
           >
-            <Phone className="size-3.5" /> Need help? Call the call center
+            <Phone className="size-3.5" /> {t('detail.needHelp')}
           </a>
         )}
       </div>

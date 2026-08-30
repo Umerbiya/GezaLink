@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Search } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from '@/i18n/navigation';
@@ -12,12 +13,14 @@ import { cn } from '@/lib/utils';
  * `/listings`, preserving any active filters. Locale-aware via the i18n router.
  */
 export function SearchBar({
-  placeholder = 'Search by sub-city, neighbourhood or listing ID…',
+  placeholder,
   className,
 }: {
+  /** Overrides the default translated placeholder (the home hero passes its own). */
   placeholder?: string;
   className?: string;
 }) {
+  const t = useTranslations('listings');
   const router = useRouter();
   const searchParams = useSearchParams();
   const [value, setValue] = useState(searchParams.get('q') ?? '');
@@ -36,15 +39,15 @@ export function SearchBar({
         type="search"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        placeholder={placeholder}
-        aria-label="Search listings"
+        placeholder={placeholder ?? t('searchPlaceholder')}
+        aria-label={t('searchAria')}
         className="h-12 w-full rounded-full border border-border bg-background pl-12 pr-28 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       <button
         type="submit"
         className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
       >
-        Search
+        {t('searchButton')}
       </button>
     </form>
   );

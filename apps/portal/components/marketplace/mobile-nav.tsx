@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 import { useState } from 'react';
 import { Menu } from 'lucide-react';
 import {
@@ -15,12 +17,13 @@ import { Link } from '@/i18n/navigation';
  * Slide-in navigation drawer for small screens. Links close the drawer on tap.
  */
 export function MobileNav({ items }: { items: { href: string; label: string }[] }) {
+  const t = useTranslations('common');
   const [open, setOpen] = useState(false);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
-        aria-label="Open menu"
+        aria-label={t('openMenu')}
         className="grid size-10 place-items-center rounded-full text-foreground hover:bg-muted md:hidden"
       >
         <Menu className="size-5" />

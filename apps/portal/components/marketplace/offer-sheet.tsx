@@ -1,12 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { CalendarDays, Check, Minus, PawPrint, Plus } from 'lucide-react';
 import { submitOffer } from '@Gezalink/api/public/offers';
 import type { OccupantType } from '@Gezalink/api/public/offers-core';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn } from '@/lib/utils';
 
 /**
@@ -22,13 +24,7 @@ import { cn } from '@/lib/utils';
 
 const MIN_OFFER_FRACTION = 0.5;
 
-const OCCUPANT_TYPES: { key: OccupantType; label: string }[] = [
-  { key: 'family', label: 'Family' },
-  { key: 'individual', label: 'Individual' },
-  { key: 'students', label: 'Students' },
-  { key: 'company', label: 'Company' },
-  { key: 'other', label: 'Other' },
-];
+const OCCUPANT_TYPES: OccupantType[] = ['family', 'individual', 'students', 'company', 'other'];
 
 /** Group a bare digit string in thousands without ever touching a float. */
 function groupThousands(digits: string): string {
@@ -58,6 +54,8 @@ export function OfferSheet({
   isRent: boolean;
   onSubmitted: (offerId: string) => void;
 }) {
+  const t = useTranslations('offers');
+  const recoverSession = useSessionRecovery();
   const today = useMemo(() => todayISO(), []);
   const minOffer = Math.round(Number(listingPrice) * MIN_OFFER_FRACTION);
 
@@ -100,8 +98,11 @@ export function OfferSheet({
         occupantType: occupantType ?? null,
         hasPets,
       });
+      // Session drifted since the gate (expired/cleared cookie) — re-auth and
+      // replay the submit instead of surfacing a dead "please sign in" error.
+      if (recoverSession(res, () => void submit())) return;
       if (res.error || !res.data) {
-        setError(res.error ?? 'Something went wrong. Please try again.');
+        setError(res.error ?? t('sheet.genericError'));
         return;
       }
       onSubmitted(res.data.offerId);
@@ -117,40 +118,39 @@ export function OfferSheet({
         className="mx-auto max-h-[92dvh] w-full gap-0 overflow-y-auto rounded-t-2xl p-0 sm:max-w-lg"
       >
         <SheetHeader className="border-b border-border px-5 py-4">
-          <SheetTitle className="text-lg">Send an offer</SheetTitle>
+          <SheetTitle className="text-lg">{t('sheet.title')}</SheetTitle>
         </SheetHeader>
 
         <div className="flex flex-col gap-6 px-5 py-5">
           {/* Amount */}
-          <Section title={`Offer amount (ETB)${isRent ? ' / month' : ''}`}>
+          <Section title={isRent ? t('sheet.amountLabelRent') : t('sheet.amountLabel')}>
             <Input
               inputMode="numeric"
-              placeholder="Your offer"
+              placeholder={t('sheet.amountPlaceholder')}
               value={amountText ? groupThousands(amountText) : ''}
               onChange={(e) => setAmountText(e.target.value.replace(/[^0-9]/g, ''))}
               aria-invalid={showLowError}
               className="h-11 text-base"
             />
             {showLowError ? (
-              <p className="text-xs text-destructive">
-                This offer is too low. Please offer a more reasonable amount.
-              </p>
+              <p className="text-xs text-destructive">{t('sheet.tooLow')}</p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Asking price: {groupThousands(String(Math.round(Number(listingPrice))))} ETB
-                {isRent ? '/mo' : ''}
+                {t(isRent ? 'sheet.askingPriceRent' : 'sheet.askingPrice', {
+                  amount: groupThousands(String(Math.round(Number(listingPrice)))),
+                })}
               </p>
             )}
           </Section>
 
           {/* Occupants */}
-          <Section title="Number of occupants">
+          <Section title={t('sheet.occupantsLabel')}>
             <div className="flex w-fit items-center gap-4 rounded-lg border border-border px-2 py-1.5">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="Fewer occupants"
+                aria-label={t('sheet.fewerOccupants')}
                 onClick={() => setOccupants((n) => Math.max(1, n - 1))}
               >
                 <Minus className="size-4" />
@@ -160,7 +160,7 @@ export function OfferSheet({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="More occupants"
+                aria-label={t('sheet.moreOccupants')}
                 onClick={() => setOccupants((n) => Math.min(50, n + 1))}
               >
                 <Plus className="size-4" />
@@ -169,10 +169,10 @@ export function OfferSheet({
           </Section>
 
           {/* Move-in window */}
-          <Section title="Preferred move-in window">
+          <Section title={t('sheet.moveInLabel')}>
             <div className="flex flex-col gap-2 sm:flex-row">
               <label className="flex-1 text-xs text-muted-foreground">
-                Earliest
+                {t('sheet.earliest')}
                 <div className="relative mt-1">
                   <Input
                     type="date"
@@ -188,7 +188,7 @@ export function OfferSheet({
                 </div>
               </label>
               <label className="flex-1 text-xs text-muted-foreground">
-                Latest
+                {t('sheet.latest')}
                 <div className="relative mt-1">
                   <Input
                     type="date"
@@ -205,30 +205,30 @@ export function OfferSheet({
 
           {/* Lease duration — rentals only */}
           {isRent && (
-            <Section title="Lease duration (months)">
+            <Section title={t('sheet.leaseLabel')}>
               <Input
                 inputMode="numeric"
-                placeholder="Number of months"
+                placeholder={t('sheet.leasePlaceholder')}
                 value={leaseText}
                 onChange={(e) => setLeaseText(e.target.value.replace(/[^0-9]/g, ''))}
                 aria-invalid={leaseInvalid}
                 className="h-11 text-base"
               />
-              {leaseInvalid && <p className="text-xs text-destructive">Enter at least 1 month.</p>}
+              {leaseInvalid && <p className="text-xs text-destructive">{t('sheet.leaseMin')}</p>}
             </Section>
           )}
 
           {/* Occupant type */}
-          <Section title="Who will live here">
+          <Section title={t('sheet.occupantTypeLabel')}>
             <div className="flex flex-wrap gap-2">
               {OCCUPANT_TYPES.map((o) => {
-                const active = occupantType === o.key;
+                const active = occupantType === o;
                 return (
                   <button
-                    key={o.key}
+                    key={o}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setOccupantType((cur) => (cur === o.key ? undefined : o.key))}
+                    onClick={() => setOccupantType((cur) => (cur === o ? undefined : o))}
                     className={cn(
                       'rounded-full border px-4 py-2 text-sm font-medium transition-colors',
                       active
@@ -236,7 +236,7 @@ export function OfferSheet({
                         : 'border-border text-muted-foreground hover:text-foreground',
                     )}
                   >
-                    {o.label}
+                    {t(`occupantType.${o}`)}
                   </button>
                 );
               })}
@@ -254,7 +254,7 @@ export function OfferSheet({
             <span className="grid size-9 place-items-center rounded-full bg-brand-light text-brand">
               <PawPrint className="size-4" />
             </span>
-            <span className="flex-1 font-medium">I have pets</span>
+            <span className="flex-1 font-medium">{t('sheet.hasPets')}</span>
             <span
               className={cn(
                 'grid size-6 place-items-center rounded-md border',
@@ -265,16 +265,14 @@ export function OfferSheet({
             </span>
           </button>
 
-          <p className="text-xs text-muted-foreground">
-            Offers keep your contact private until one is accepted — everything stays on GezaLink.
-          </p>
+          <p className="text-xs text-muted-foreground">{t('sheet.privacyNote')}</p>
 
           {error && (
             <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
           )}
 
           <Button size="lg" className="h-11 w-full" disabled={!canSubmit} onClick={submit}>
-            {submitting ? 'Sending…' : 'Send offer'}
+            {submitting ? t('sheet.sending') : t('sheet.send')}
           </Button>
         </div>
       </SheetContent>

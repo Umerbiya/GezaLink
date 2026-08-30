@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Search, Trash2 } from 'lucide-react';
 import { useSavedSearchesStore } from '@/stores/saved-searches';
 import { useAuthStore } from '@/stores/auth';
@@ -7,6 +8,7 @@ import { filtersToQuery } from '@/lib/search-params';
 import { Link } from '@/i18n/navigation';
 
 export default function SavedSearchesPage() {
+  const t = useTranslations('savedSearches');
   const hydrated = useSavedSearchesStore((s) => s.hydrated);
   const serverMode = useSavedSearchesStore((s) => s.serverMode);
   const items = useSavedSearchesStore((s) => s.items);
@@ -20,7 +22,7 @@ export default function SavedSearchesPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-bold tracking-tight">Saved Searches</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
 
       <div className="mt-6">
         {loading ? (
@@ -37,12 +39,10 @@ export default function SavedSearchesPage() {
         ) : items.length === 0 ? (
           <div className="grid place-items-center rounded-xl border border-dashed border-border py-16 text-center">
             <Search className="size-10 text-muted-foreground" />
-            <p className="mt-4 text-lg font-medium">No saved searches yet</p>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Save a search from the listings page to get back to it in one tap.
-            </p>
+            <p className="mt-4 text-lg font-medium">{t('emptyTitle')}</p>
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">{t('emptyBody')}</p>
             <Link href="/listings" className="mt-4 text-sm font-medium text-primary hover:underline">
-              Start searching
+              {t('startSearching')}
             </Link>
           </div>
         ) : (
@@ -55,12 +55,12 @@ export default function SavedSearchesPage() {
                 >
                   <p className="truncate font-medium">{s.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    Saved {new Date(s.createdAt).toLocaleDateString()}
+                    {t('savedOn', { date: new Date(s.createdAt).toLocaleDateString() })}
                   </p>
                 </Link>
                 <button
                   type="button"
-                  aria-label="Delete saved search"
+                  aria-label={t('deleteLabel')}
                   onClick={() => remove(s.id)}
                   className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-destructive"
                 >

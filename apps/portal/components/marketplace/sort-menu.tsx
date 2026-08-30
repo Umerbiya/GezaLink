@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { useRouter, usePathname } from '@/i18n/navigation';
 import {
@@ -12,14 +13,15 @@ import {
 import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
 import type { SearchSort } from '@/lib/marketplace-types';
 
-const OPTIONS: { value: SearchSort; label: string }[] = [
-  { value: 'newest', label: 'Newest first' },
-  { value: 'price_asc', label: 'Price: Low to High' },
-  { value: 'price_desc', label: 'Price: High to Low' },
-  { value: 'relevance', label: 'Relevance' },
+const OPTIONS: { value: SearchSort; key: string }[] = [
+  { value: 'newest', key: 'newest' },
+  { value: 'price_asc', key: 'priceAsc' },
+  { value: 'price_desc', key: 'priceDesc' },
+  { value: 'relevance', key: 'relevance' },
 ];
 
 export function SortMenu() {
+  const t = useTranslations('listings');
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -33,13 +35,13 @@ export function SortMenu() {
 
   return (
     <Select value={current} onValueChange={onChange}>
-      <SelectTrigger className="w-[180px]" aria-label="Sort listings">
+      <SelectTrigger className="w-[180px]" aria-label={t('sortAria')}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         {OPTIONS.map((o) => (
           <SelectItem key={o.value} value={o.value}>
-            {o.label}
+            {t(o.key)}
           </SelectItem>
         ))}
       </SelectContent>

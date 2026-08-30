@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { PropertyGridSkeleton } from '@/components/marketplace/skeletons';
@@ -18,6 +20,7 @@ export function LoadMoreListings({
   filters: SearchFilters;
   initialCursor: string | null;
 }) {
+  const t = useTranslations('common');
   const [items, setItems] = useState<PropertyCardData[]>([]);
   const [cursor, setCursor] = useState<string | null>(initialCursor);
   const [loading, setLoading] = useState(false);
@@ -68,7 +71,7 @@ export function LoadMoreListings({
 
       {error && (
         <div className="mt-6 text-center">
-          <p className="text-sm text-muted-foreground">Couldn’t load more listings.</p>
+          <p className="text-sm text-muted-foreground">{t('loadMoreError')}</p>
           <button onClick={loadMore} className="mt-2 text-sm font-medium text-primary hover:underline">
             Retry
           </button>
@@ -82,7 +85,7 @@ export function LoadMoreListings({
             onClick={loadMore}
             className="rounded-full border border-border px-6 py-2.5 text-sm font-medium hover:bg-muted"
           >
-            Load more
+            {t('loadMore')}
           </button>
         </div>
       )}

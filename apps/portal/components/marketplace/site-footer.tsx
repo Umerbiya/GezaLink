@@ -14,13 +14,13 @@ export async function SiteFooter() {
 
   const columns: { heading: string; links: { label: string; href: string; external?: boolean }[] }[] = [
     {
-      heading: 'Explore',
+      heading: footer('explore'),
       links: [
         { label: nav('buy'), href: '/listings?purpose=sale' },
         { label: nav('rent'), href: '/listings?purpose=rent' },
         { label: nav('listProperty'), href: '/owner' },
         { label: nav('search'), href: '/map' },
-        { label: 'Browse inventory', href: '/listings' },
+        { label: footer('browseInventory'), href: '/listings' },
       ],
     },
     {
@@ -28,7 +28,7 @@ export async function SiteFooter() {
       links: [
         { label: footer('about'), href: '/company/about' },
         { label: footer('contact'), href: '/company/contact' },
-        { label: 'FAQ', href: '/company/faq' },
+        { label: footer('faq'), href: '/company/faq' },
         { label: footer('careers'), href: '/company/contact' },
       ],
     },
@@ -41,7 +41,7 @@ export async function SiteFooter() {
       ],
     },
     {
-      heading: 'For brokers',
+      heading: footer('forBrokers'),
       links: [
         { label: nav('listProperty'), href: '/owner' },
         { label: nav('agentPortal'), href: '/admin' },

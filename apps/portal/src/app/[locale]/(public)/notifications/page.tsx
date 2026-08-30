@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
 import { getNotifications } from '@Gezalink/api/public/notifications';
 import { NotificationsList, type NotificationItem } from '@/components/marketplace/notifications-list';
@@ -7,7 +8,15 @@ import { NotificationsList, type NotificationItem } from '@/components/marketpla
 // Personalised, session-scoped — never cache.
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = { title: 'Notifications · GezaLink' };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: 'notificationsCenter' });
+  return { title: t('metaTitle') };
+}
 
 interface RawNotification {
   id: string;
@@ -27,6 +36,7 @@ export default async function NotificationsPage({
 
   // Middleware guards anonymous access; this catches a lapsed session / non-tenant
   // between the cookie check and here.
+  const t = await getTranslations({ locale, namespace: 'notificationsCenter' });
   const { data: profile } = await getTenantProfile();
   if (!profile) redirect(`/${locale}?signin=1&redirect=/notifications`);
 
@@ -42,10 +52,8 @@ export default async function NotificationsPage({
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-bold tracking-tight">Notifications</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Updates on your offers, viewings and enquiries.
-      </p>
+      <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
+      <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
 
       <NotificationsList initialItems={items} recipientId={profile.id} />
     </div>

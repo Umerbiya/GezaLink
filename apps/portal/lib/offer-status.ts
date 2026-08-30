@@ -1,10 +1,13 @@
 import type { OfferStatus } from '@Gezalink/api/public/offers-core';
 
 /**
- * Offer status → pill copy + colour, ported verbatim from the mobile source of
+ * Offer status → pill *key* + colour, ported verbatim from the mobile source of
  * truth (`marketplace-app/src/app/offers/index.tsx` and `offers/[id].tsx`) so the
  * two clients stay in sync. Web token map: gold = "your turn", brand = accepted,
  * muted = every other/terminal state.
+ *
+ * `labelKey` is relative to the `offers` next-intl namespace — copy lives in the
+ * message catalogs, never here, so the pills translate with the rest of the UI.
  */
 
 const GOLD = 'bg-gold-bg text-gold';
@@ -12,7 +15,8 @@ const BRAND = 'bg-brand text-primary-foreground';
 const MUTED = 'bg-muted text-muted-foreground';
 
 export interface StatusPill {
-  label: string;
+  /** Key within the `offers` namespace, e.g. `status.yourTurn`. */
+  labelKey: string;
   className: string;
 }
 
@@ -20,21 +24,21 @@ export interface StatusPill {
 export function myOfferStatusPill(status: OfferStatus): StatusPill {
   switch (status) {
     case 'awaiting_tenant':
-      return { label: 'Your turn', className: GOLD };
+      return { labelKey: 'status.yourTurn', className: GOLD };
     case 'awaiting_owner':
-      return { label: 'With owner', className: MUTED };
+      return { labelKey: 'status.withOwner', className: MUTED };
     case 'accepted':
-      return { label: 'Accepted', className: BRAND };
+      return { labelKey: 'status.accepted', className: BRAND };
     case 'declined':
-      return { label: 'Declined', className: MUTED };
+      return { labelKey: 'status.declined', className: MUTED };
     case 'withdrawn':
-      return { label: 'Withdrawn', className: MUTED };
+      return { labelKey: 'status.withdrawn', className: MUTED };
     case 'auto_declined':
-      return { label: 'Closed', className: MUTED };
+      return { labelKey: 'status.closed', className: MUTED };
     case 'fell_through':
-      return { label: 'Fell through', className: MUTED };
+      return { labelKey: 'status.fellThrough', className: MUTED };
     case 'expired':
-      return { label: 'Expired', className: MUTED };
+      return { labelKey: 'status.expired', className: MUTED };
   }
 }
 
@@ -44,20 +48,20 @@ export function threadStatusPill(status: OfferStatus, isMyTurn: boolean): Status
     case 'awaiting_owner':
     case 'awaiting_tenant':
       return isMyTurn
-        ? { label: 'Your turn', className: GOLD }
-        : { label: 'With the owner', className: MUTED };
+        ? { labelKey: 'status.yourTurn', className: GOLD }
+        : { labelKey: 'status.withTheOwner', className: MUTED };
     case 'accepted':
-      return { label: 'Accepted', className: BRAND };
+      return { labelKey: 'status.accepted', className: BRAND };
     case 'declined':
-      return { label: 'Declined', className: MUTED };
+      return { labelKey: 'status.declined', className: MUTED };
     case 'withdrawn':
-      return { label: 'Withdrawn', className: MUTED };
+      return { labelKey: 'status.withdrawn', className: MUTED };
     case 'auto_declined':
-      return { label: 'Closed', className: MUTED };
+      return { labelKey: 'status.closed', className: MUTED };
     case 'fell_through':
-      return { label: 'Fell through', className: MUTED };
+      return { labelKey: 'status.fellThrough', className: MUTED };
     case 'expired':
-      return { label: 'Expired', className: MUTED };
+      return { labelKey: 'status.expired', className: MUTED };
   }
 }
 

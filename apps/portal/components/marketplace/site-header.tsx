@@ -17,6 +17,7 @@ import { MobileNav } from '@/components/marketplace/mobile-nav';
  */
 export function SiteHeader() {
   const nav = useTranslations('nav');
+  const common = useTranslations('common');
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -52,12 +53,12 @@ export function SiteHeader() {
               { href: '/favorites', label: nav('savedHomes') },
             ]}
           />
-          <Link href="/" className="text-xl font-bold tracking-tight" aria-label="GezaLink home">
+          <Link href="/" className="text-xl font-bold tracking-tight" aria-label={common('homeLink')}>
             Geza<span className="text-brand">link</span>
           </Link>
         </div>
 
-        <nav className="hidden items-center gap-7 text-sm font-medium md:flex" aria-label="Primary">
+        <nav className="hidden items-center gap-7 text-sm font-medium md:flex" aria-label={common('primaryNav')}>
           {links.map((l) => (
             <Link key={l.href} href={l.href} className="text-muted-foreground transition-colors hover:text-foreground">
               {l.label}

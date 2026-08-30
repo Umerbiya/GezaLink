@@ -60,7 +60,7 @@ issue) and the detail tier-masking leak (A8).
 |---|---|---|---|---|---|---|
 | **AUTH & SECURITY** |
 | A1 | Anonymous can browse/search/detail/map | whole app gated (`_layout.tsx:92-120`) but that is the platform diff | public: middleware i18n-only for `/`,`/listings`,`/listings/[id]`,`/map` (`middleware.ts:259-260`) | WEB_OK | — | Permitted divergence, correctly implemented |
-| A2 | Gated action prompts sign-in (modal, replays intent) | native auth stack | `useGatedAction`→`AuthModalHost`, `runPending()` replays (`hooks/use-gated-action.ts:15-18`, `auth-modal-host.tsx:66-73`) | MATCH | — | Return-to-intent works; modal not redirect |
+| A2 | Gated action prompts sign-in (modal, replays intent) | native auth stack | `useGatedAction`→`AuthModalHost`, `runPending()` replays (`hooks/use-gated-action.ts`, `auth-modal-host.tsx`); an **expired** session mid-action re-opens the modal and replays too (`hooks/use-session-recovery.ts`, `public/session-errors.ts`) | MATCH | — | Return-to-intent works; modal not redirect. Session-drift recovery added by auth-plan Phase 6 |
 | A3 | No blanket guard on public routes | n/a | `/account`,`/owner` cookie-gated only (`middleware.ts:244-257`) | MATCH | — | ✔ |
 | A4 | `storage_url` (images) never to browser | view exposes public urls only | only `watermarked_url` selected (`listing-detail.ts:143-147`,`search.ts:86-91`) | MATCH | — | ✔ |
 | A5 | `anti_leakage_threshold_etb` never to browser | `40000` client const (`app-config.ts:11`) | never selected in public api | MATCH | — | ✔ (web has no threshold constant client-side) |
@@ -121,10 +121,10 @@ issue) and the detail tier-masking leak (A8).
 | F4 | My appointments / offers / discounts in account | account menu (`(tabs)/account.tsx:129-194`) | account nav + overview surface My offers (W52) + **My viewings** (W56) + **Notifications** (W57) (`account-nav.tsx`, `account/page.tsx`) | MATCH | P1 | offers, appointments, notifications all present |
 | F5 | Language en/am + theme switch | `(tabs)/account.tsx:241-299` | locale-switcher present; theme via portal | PARTIAL | P3 | verify locale switch in public header |
 | **MONEY / I18N / DESIGN** |
-| G1 | ETB format `45,000 ETB / month`, compact `30M ETB`, no float | `lib/format.ts:7-56` | shared `formatEtb`/`formatEtbCompact` (`core-sdk/format/price.ts`, W58): `45,000 ETB / month` on detail/owner, `30M ETB`/`129.5K ETB/mo` compact on cards/pins, string-grouped (no float) | MATCH | — | **W58** — symbol order + `/month` + compact all aligned; admin `formatETB` unchanged |
+| G1 | ETB format `45,000 ETB / month`, compact `30M ETB`, no float | `lib/format.ts:7-56` | shared `formatEtb`/`formatEtbCompact` (`core-sdk/format/price.ts`, W58): `45,000 ETB / month` on detail/owner, `30M ETB`/`129.5K ETB/mo` compact on cards/pins, string-grouped (no float) | MATCH | — | **W58** — symbol order + `/month` + compact all aligned; admin `formatETB` unchanged. **Known split (2026-08-30, product decision):** `formatEtb` keeps a literal `ETB` in every locale (mobile spec), while the `am` offer/appointment copy says `ብር` — so `/am` shows `129.5K ETB/mo` on a card and `45,000 ብር` in the offer thread. Making `formatEtb` locale-aware is the open follow-up |
 | G2 | Offer amounts kept as decimal strings (no float) | `offer-sheet.tsx:204`,`types/offer.ts:33` | N/A (no offers) | MISSING | P1 | must preserve when building offers |
 | G3 | Locales en + am, English fallback | `i18n/messages.ts:1-8` | en + am via next-intl (`routing`) | MATCH | — | ✔ both support en/am |
-| G4 | Hardcoded strings exist on mobile too | offer sheet etc. | home (W58) **plus** detail page, `ListingContact`, `AmenitiesGrid`, cards, and account/favorites/leads/profile now `en`+`am` (W58 follow-up) | MATCH | P2 | public site is `am`-complete; new namespaces `listingDetail`(ext)/`listingContact`/`amenities`/`card`/`account`(ext)/`profileForm` |
+| G4 | Hardcoded strings exist on mobile too | offer sheet etc. | home (W58) **plus** detail page, `ListingContact`, `AmenitiesGrid`, cards, account/favorites/leads/profile (W58 follow-up), **and the auth modal + its error copy** (auth-plan Phase 7) now `en`+`am` | MATCH | P2 | **Full sweep done (2026-08-30):** offers (sheet/list/thread/status pills), appointments (list/detail/stages), notifications, schedule-viewing, discounts, **plus** the browse chrome (filters/sort/search/chips/banners/gallery), saved-searches, owner, error boundaries, about/faq/contact. 691 keys, en/am identical. New namespaces `offers`/`appointments`/`notificationsCenter`/`scheduleViewing`/`discounts`/`common`/`savedSearches`; `listings`/`owner`/`company`/`errors`/`footer` extended. Filters/chips/type-chips now reuse the existing `card.type*` + `amenities.*` keys instead of three private English label maps. **Deliberate exclusions:** `company/terms` + `company/privacy` legal prose (needs a reviewed legal translation, not MT), notification row `title`/`body` (server-written English — needs templating), home testimonial placeholders |
 | G5 | Brand `#0E7A57` consistent | tokens `#0E7A57`/`#12936A` (`theme/tokens.ts:47-66`) | `bg-brand` in home/detail/cards ✔; map markers/circles brand (W48); owner Featured badge `bg-gold` (W58) | MATCH | — | **W58** — no raw orange/amber/indigo/emerald left in public UI |
 | G6 | Badge/tag vocabulary (Boosted/Verified/Open to offers/-N%) | `property-card.tsx`, `listing/[id].tsx:560-590` | card+detail: type/Verified/−N%/Featured/Open-to-offers on brand palette (W53 detail, W54 card) | MATCH | — | mobile card carries no "Open to offers" pill either; residual token sweep done in W58 |
 | G7 | Freshness label from `last_renewed_at`, hide created/activated | `listing/[id].tsx:306-312`,`property.ts:77-83` | "Posted N days ago" from `last_renewed_at` (`listings/[id]/page.tsx`, W53) | MATCH | P2 | W53 (detail) — activation age no longer exposed; card side in W54 |
@@ -138,7 +138,7 @@ issue) and the detail tier-masking leak (A8).
 **Auth model**
 - ✔ Anonymous reaches `/`, `/listings`, `/listings/[id]`, `/map`, `/company/*` — middleware i18n-only (`middleware.ts:259-260`).
 - ✔ Gated actions prompt via modal (Contact, Request showing, Save); Offers (W52), Appointments (W56) and Notifications (W57) now have visible affordances — account nav/overview cards + a header notifications bell (`site-header.tsx`, `account/page.tsx`, `account-nav.tsx`, `notifications-bell.tsx`).
-- ✔ Return-to-intent works — `runPending()` replays the captured closure (`auth-modal-host.tsx:66-73`). (No offer form to preserve because offers are absent.)
+- ✔ Return-to-intent works — `runPending()` replays the captured closure (`auth-modal-host.tsx`), including after a **mid-action session expiry** (`use-session-recovery.ts` detects `UNAUTHENTICATED` and replays post-re-auth).
 - ✔ No middleware blanket-guards a public route (`middleware.ts:244-260`).
 
 **Security invariants**
@@ -182,7 +182,7 @@ routing, fall-through/expiry notices, and counterparty push (W52). O6 is status-
 **Money & i18n**
 - ✖ ETB format differs (symbol order, no `/month`, no compact, floats) (G1).
 - ✔ en + am supported both sides (G3).
-- ✔ Public copy is `en`+`am` complete — home, detail, contact, amenities, cards, and account surfaces all translated (G4).
+- ✔ Public copy is `en`+`am` complete — the **whole** `(public)` surface (2026-08-30 sweep): home, detail, contact, amenities, cards, account, auth modal, offers, appointments, notifications, discounts, browse chrome, saved searches, owner, error boundaries, about/faq/contact (G4). Excluded on purpose: `company/terms` + `company/privacy` legal prose, and server-written notification row text.
 
 **Design**
 - ◐ `#0E7A57` used in home/detail/cards but **not** on map markers/some badges (G5, E7).

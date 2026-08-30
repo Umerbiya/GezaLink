@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { House, Building2, Building, Store, Trees, LayoutGrid, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useRouter, usePathname } from '@/i18n/navigation';
@@ -7,12 +8,13 @@ import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
 import { cn } from '@/lib/utils';
 import type { SearchPropertyType } from '@/lib/marketplace-types';
 
-const TYPES: { value: SearchPropertyType; label: string; icon: LucideIcon }[] = [
-  { value: 'house', label: 'House', icon: House },
-  { value: 'apartment', label: 'Apartment', icon: Building2 },
-  { value: 'condo', label: 'Condo', icon: Building },
-  { value: 'commercial', label: 'Commercial', icon: Store },
-  { value: 'land', label: 'Land', icon: Trees },
+/** Labels reuse the shared `card.*` catalog (see FilterSheet / FilterChips). */
+const TYPES: { value: SearchPropertyType; key: string; icon: LucideIcon }[] = [
+  { value: 'house', key: 'typeHouse', icon: House },
+  { value: 'apartment', key: 'typeApartment', icon: Building2 },
+  { value: 'condo', key: 'typeCondo', icon: Building },
+  { value: 'commercial', key: 'typeCommercial', icon: Store },
+  { value: 'land', key: 'typeLand', icon: Trees },
 ];
 
 /**
@@ -22,6 +24,8 @@ const TYPES: { value: SearchPropertyType; label: string; icon: LucideIcon }[] = 
  * navigating fresh (no cursor carried).
  */
 export function TypeChips() {
+  const t = useTranslations('card');
+  const tListings = useTranslations('listings');
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -45,11 +49,11 @@ export function TypeChips() {
   return (
     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <button type="button" onClick={() => go([])} className={chip(selected.length === 0)}>
-        <LayoutGrid className="size-4" /> All
+        <LayoutGrid className="size-4" /> {tListings('filters.any')}
       </button>
-      {TYPES.map(({ value, label, icon: Icon }) => (
+      {TYPES.map(({ value, key, icon: Icon }) => (
         <button key={value} type="button" onClick={() => toggle(value)} className={chip(selected.includes(value))}>
-          <Icon className="size-4" /> {label}
+          <Icon className="size-4" /> {t(key)}
         </button>
       ))}
     </div>

@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { ChevronLeft, ChevronRight, X, Images, ImageOff, Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { shouldBypassOptimizer } from '@/lib/image-opt';
@@ -98,6 +99,7 @@ export function ListingGallery({
   alt: string;
   video?: string | null;
 }) {
+  const t = useTranslations('common');
   const slides = useMemo<Slide[]>(() => {
     const items: Slide[] = video ? [{ kind: 'video', src: video, poster: images[0] ?? null }] : [];
     return items.concat(images.map((src) => ({ kind: 'image' as const, src })));
@@ -157,7 +159,7 @@ export function ListingGallery({
       <div className="grid aspect-[16/10] w-full place-items-center rounded-2xl bg-muted text-muted-foreground">
         <div className="text-center">
           <ImageOff className="mx-auto size-10" />
-          <p className="mt-2 text-sm">No photos yet</p>
+          <p className="mt-2 text-sm">{t('noPhotos')}</p>
         </div>
       </div>
     );
@@ -197,7 +199,7 @@ export function ListingGallery({
                 <button
                   type="button"
                   onClick={() => void heroVideoRef.current?.play()}
-                  aria-label="Play video"
+                  aria-label={t('playVideo')}
                   className="absolute inset-0 grid place-items-center bg-black/20 transition active:bg-black/30"
                 >
                   <span className="grid size-16 place-items-center rounded-full bg-white/90 text-black shadow-lg">
@@ -210,7 +212,7 @@ export function ListingGallery({
             <button
               type="button"
               onClick={() => openAt(active)}
-              aria-label="Open photo gallery"
+              aria-label={t('openGallery')}
               className="absolute inset-0 size-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Image
@@ -256,7 +258,7 @@ export function ListingGallery({
                 key={`${slide.src}-${i}`}
                 type="button"
                 onClick={() => openAt(i)}
-                aria-label={isVideo ? 'Play video tour' : `View photo ${i + 1}`}
+                aria-label={isVideo ? t('playVideoTour') : t('viewPhoto', { index: i + 1 })}
                 className={cn(
                   'group/tile relative overflow-hidden bg-muted outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                   span,
@@ -286,7 +288,7 @@ export function ListingGallery({
           className="fixed inset-0 z-[100] flex flex-col bg-black/95"
           role="dialog"
           aria-modal="true"
-          aria-label="Media gallery"
+          aria-label={t('mediaGallery')}
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
         >
@@ -297,7 +299,7 @@ export function ListingGallery({
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label="Close gallery"
+              aria-label={t('closeGallery')}
               className="grid size-10 place-items-center rounded-full transition hover:bg-white/10"
             >
               <X className="size-6" />
@@ -346,7 +348,7 @@ export function ListingGallery({
                   key={`lb-${slide.src}-${i}`}
                   type="button"
                   onClick={() => setActive(i)}
-                  aria-label={slide.kind === 'video' ? 'View video' : `View photo ${i + 1}`}
+                  aria-label={slide.kind === 'video' ? t('viewVideo') : t('viewPhoto', { index: i + 1 })}
                   className={cn(
                     'relative h-14 w-20 shrink-0 overflow-hidden rounded ring-offset-1 ring-offset-black transition',
                     i === active ? 'ring-2 ring-white' : 'opacity-50 hover:opacity-100',

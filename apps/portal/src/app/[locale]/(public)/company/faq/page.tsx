@@ -12,28 +12,7 @@ export async function generateMetadata({
   return { title: `${t('faqTitle')} · Gezalink`, description: t('tagline') };
 }
 
-const FAQS = [
-  {
-    q: 'Do I need an account to browse listings?',
-    a: 'No. You can search, filter, view listings, save favorites and save searches as a guest. An account is only needed when you want to contact an agent or sync your saved items across devices.',
-  },
-  {
-    q: 'What does “Karta-verified” mean?',
-    a: 'Before a listing goes live, our team checks it against ownership (Karta) documentation. It’s our safeguard against fake or duplicate listings.',
-  },
-  {
-    q: 'How do I contact the agent for a property?',
-    a: 'Open a listing and tap “Contact agent”. You’ll sign in with your phone number, and we connect you through GezaLink’s verified WhatsApp/Telegram channel — your details are never shown publicly.',
-  },
-  {
-    q: 'Will my saved favorites carry over when I sign in?',
-    a: 'Yes. Anything you save as a guest — favorites, saved searches, recently viewed — is merged into your profile the first time you sign in.',
-  },
-  {
-    q: 'How do I list my property?',
-    a: 'Tap “List for free”, verify your identity, and submit your property with photos. Our team reviews and publishes it, and routes enquiries to you.',
-  },
-];
+const FAQ_KEYS = ['faq1', 'faq2', 'faq3', 'faq4', 'faq5'] as const;
 
 export default async function FaqPage({
   params,
@@ -50,19 +29,19 @@ export default async function FaqPage({
         data={{
           '@context': 'https://schema.org',
           '@type': 'FAQPage',
-          mainEntity: FAQS.map((f) => ({
+          mainEntity: FAQ_KEYS.map((k) => ({
             '@type': 'Question',
-            name: f.q,
-            acceptedAnswer: { '@type': 'Answer', text: f.a },
+            name: t(`${k}q`),
+            acceptedAnswer: { '@type': 'Answer', text: t(`${k}a`) },
           })),
         }}
       />
       <h1 className="text-3xl font-bold tracking-tight">{t('faqTitle')}</h1>
       <dl className="mt-8 divide-y divide-border">
-        {FAQS.map((f) => (
-          <div key={f.q} className="py-5">
-            <dt className="font-semibold">{f.q}</dt>
-            <dd className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.a}</dd>
+        {FAQ_KEYS.map((k) => (
+          <div key={k} className="py-5">
+            <dt className="font-semibold">{t(`${k}q`)}</dt>
+            <dd className="mt-2 text-sm leading-relaxed text-muted-foreground">{t(`${k}a`)}</dd>
           </div>
         ))}
       </dl>

@@ -14,9 +14,11 @@ import type { TenantShowing } from '@Gezalink/api/public/showings';
 /**
  * Web mirror of mobile `lib/appointment-status.ts` — the single source of truth
  * for presenting a showing_request's raw server status to the tenant, shared by
- * the appointments list card and the detail page so the two never drift. Copy is
- * inline English (public web is English pending the G4/W58 i18n sweep); tones map
- * to the same web token set used by the offers pills.
+ * the appointments list card and the detail page so the two never drift.
+ *
+ * This module carries **no copy**: each stage exposes a `key` into the
+ * `appointments.stage.*` next-intl namespace, so labels/descriptions translate
+ * with the rest of the UI. Tones map to the same web token set as the offer pills.
  */
 
 export type AppointmentRawStatus =
@@ -37,75 +39,35 @@ const GOLD = 'bg-gold-bg text-gold';
 const BRAND = 'bg-brand text-primary-foreground';
 const DANGER = 'bg-[var(--danger)]/10 text-[var(--danger)]';
 
+/**
+ * A raw status, plus the derived `expired` state — the key set of
+ * `appointments.stage.*` in the message catalogs.
+ */
+export type AppointmentStageKey = AppointmentRawStatus | 'expired';
+
 export interface StageConfig {
   className: string;
-  label: string;
+  /** Key within the `appointments` namespace: `stage.<key>.label` / `.description`. */
+  key: AppointmentStageKey;
   icon: LucideIcon;
-  /** Tenant-facing explanation of what this stage means. */
-  description: string;
 }
 
 export const appointmentStages: Record<AppointmentRawStatus, StageConfig> = {
-  requested: {
-    className: NEUTRAL,
-    label: 'Requested',
-    icon: Clock,
-    description: 'We’ve received your viewing request and are assigning a GezaLink rep.',
-  },
-  dispatched: {
-    className: GOLD,
-    label: 'Dispatched',
-    icon: Send,
-    description: 'A GezaLink rep has been assigned and is arranging your viewing.',
-  },
-  scheduled: {
-    className: GOLD,
-    label: 'Scheduled',
-    icon: CalendarClock,
-    description: 'A viewing slot has been set. We’ll confirm the final details shortly.',
-  },
-  confirmed: {
-    className: BRAND,
-    label: 'Confirmed',
-    icon: CalendarCheck,
-    description: 'Your viewing is confirmed. Please arrive on time and bring a valid ID.',
-  },
-  in_progress: {
-    className: BRAND,
-    label: 'In progress',
-    icon: Navigation,
-    description: 'The rep has started the viewing and is on-site.',
-  },
-  completed: {
-    className: NEUTRAL,
-    label: 'Completed',
-    icon: CheckCircle2,
-    description: 'This viewing is complete. We hope it was helpful.',
-  },
-  cancelled: {
-    className: NEUTRAL,
-    label: 'Cancelled',
-    icon: XCircle,
-    description: 'This viewing was cancelled.',
-  },
-  bypassed: {
-    className: NEUTRAL,
-    label: 'Cancelled',
-    icon: XCircle,
-    description: 'This viewing was cancelled.',
-  },
+  requested: { className: NEUTRAL, key: 'requested', icon: Clock },
+  dispatched: { className: GOLD, key: 'dispatched', icon: Send },
+  scheduled: { className: GOLD, key: 'scheduled', icon: CalendarClock },
+  confirmed: { className: BRAND, key: 'confirmed', icon: CalendarCheck },
+  in_progress: { className: BRAND, key: 'in_progress', icon: Navigation },
+  completed: { className: NEUTRAL, key: 'completed', icon: CheckCircle2 },
+  cancelled: { className: NEUTRAL, key: 'cancelled', icon: XCircle },
+  bypassed: { className: NEUTRAL, key: 'bypassed', icon: XCircle },
 };
 
 /**
  * "Expired" is a derived, client-only state (not a server ShowingStatus): a
  * still-pending viewing whose scheduled day is already in the past.
  */
-const expiredStage: StageConfig = {
-  className: DANGER,
-  label: 'Expired',
-  icon: CalendarX,
-  description: 'This viewing date has passed. Reschedule through the call center below.',
-};
+const expiredStage: StageConfig = { className: DANGER, key: 'expired', icon: CalendarX };
 
 export function toRawStatus(status: string): AppointmentRawStatus {
   return (appointmentStages[status as AppointmentRawStatus] ? status : 'requested') as AppointmentRawStatus;
@@ -189,12 +151,3 @@ export function matchesAppointmentFilter(s: TenantShowing, filter: AppointmentFi
       return coarse === 'cancelled';
   }
 }
-
-/** Empty-state copy per tab (title + hint). */
-export const emptyCopy: Record<AppointmentFilter, { title: string; hint: string }> = {
-  all: { title: 'No viewings yet', hint: 'Book a viewing from any listing to see it here.' },
-  upcoming: { title: 'No upcoming viewings', hint: 'Your scheduled viewings will appear here.' },
-  expired: { title: 'No expired viewings', hint: 'Viewings whose date has passed show up here.' },
-  completed: { title: 'No completed viewings', hint: 'Viewings you’ve attended will appear here.' },
-  cancelled: { title: 'No cancelled viewings', hint: 'Viewings you’ve cancelled will appear here.' },
-};

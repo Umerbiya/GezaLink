@@ -451,7 +451,32 @@ public components (`property-card`, `listing-contact`, `contact-card`, `filter-c
   (no green literals) so were left unadded; WA/TG literal-vs-token and a ~2px card-radius delta are accepted
   differences. Full writeup: [`design-token-audit.md`](./design-token-audit.md).
 
-**Acceptance:** G1 → MATCH; G5 → MATCH; G4 → MATCH (home + detail/account/favorites follow-up landed).
+- [x] **i18n (G4) — full public sweep (2026-08-30, third follow-up)** — everything the earlier passes
+  left in English is now `en`+`am`: the **offers** spine (sheet, My Offers, negotiation thread,
+  status pills, "N negotiating"), **appointments** (list, filter tabs, stage stepper, detail),
+  **notifications** (list + header bell), the **schedule-viewing** sheet, the **discounts** page, the
+  **browse chrome** (filter sheet, sort menu, search bar, filter/type chips, banners, gallery,
+  save-search, share, report, favourite, newsletter, mobile nav, sign-out, clear-guest-data),
+  **saved searches**, the **owner** page, the four **error boundaries** + listing not-found, and
+  **about / FAQ / contact**. 691 keys, en/am key sets identical. New namespaces: `offers`,
+  `appointments`, `notificationsCenter`, `scheduleViewing`, `discounts`, `common`, `savedSearches`;
+  `listings`, `owner`, `company`, `errors`, `footer` extended.
+  - `lib/offer-status.ts` and `lib/appointment-status.ts` now carry **no copy** — they return message
+    *keys* (`StatusPill.labelKey`, `StageConfig.key`), so the pills/stages translate with the UI and
+    the compiler enumerates every consumer.
+  - `filter-sheet` / `filter-chips` / `type-chips` were each carrying a private English label map for
+    property types and amenities; all three now read the existing `card.type*` / `amenities.*` keys —
+    three duplicated maps deleted, not translated.
+  - Deleted `components/marketplace/contact-card.tsx`: dead since W49 replaced it with
+    `ListingContact` (nothing imported it), so it was removed rather than translated.
+  - **Not translated, on purpose:** `company/terms` + `company/privacy` bodies (legally operative
+    text — needs a reviewed translation, not this pass), notification row `title`/`body` (written
+    server-side in English; needs templating), and the home testimonial placeholders.
+  - **Known consequence of the `ብር` decision:** `formatEtb` keeps a literal `ETB` in every locale
+    (mobile G1 spec), so `/am` shows `129.5K ETB/mo` on a card and `45,000 ብር` in the offer thread.
+    Recorded in `parity-gaps.md` G1 as the open follow-up.
+
+**Acceptance:** G1 → MATCH; G5 → MATCH; G4 → MATCH (home + detail/account/favorites + full public sweep).
 **Verified:** `pnpm type-check` clean (5/5); `@Gezalink/core-sdk` 21/21 (13 new); `@Gezalink/api` 70/70.
 **Verify:** a rent listing card shows `129.5K ETB/mo`, its detail rail shows `… ETB / month`; switch
 locale to `am` and confirm the detail, account, favorites and card surfaces show no English.

@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 import { useState } from 'react';
 import { BookmarkPlus, Check } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
@@ -12,6 +14,7 @@ import { parseSearchFilters, activeFilterCount } from '@/lib/search-params';
  * required — guests may save searches, same as favorites.
  */
 export function SaveSearchButton() {
+  const t = useTranslations('common');
   const searchParams = useSearchParams();
   const add = useSavedSearchesStore((s) => s.add);
   const [saved, setSaved] = useState(false);
@@ -33,7 +36,7 @@ export function SaveSearchButton() {
       className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50"
     >
       {saved ? <Check className="size-4 text-primary" /> : <BookmarkPlus className="size-4" />}
-      {saved ? 'Saved' : 'Save search'}
+      {saved ? t('searchSaved') : t('saveSearch')}
     </button>
   );
 }

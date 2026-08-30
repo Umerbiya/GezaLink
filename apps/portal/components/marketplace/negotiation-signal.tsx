@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Handshake } from 'lucide-react';
 import { getActiveOfferCounts } from '@Gezalink/api/public/offers';
 
@@ -11,6 +12,7 @@ import { getActiveOfferCounts } from '@Gezalink/api/public/offers';
  * detail page stays static while the count stays fresh (no PII — a safe aggregate).
  */
 export function NegotiationSignal({ listingId }: { listingId: string }) {
+  const t = useTranslations('offers');
   const [count, setCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export function NegotiationSignal({ listingId }: { listingId: string }) {
   return (
     <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-brand">
       <Handshake className="size-4 shrink-0" />
-      {count} {count === 1 ? 'person is' : 'people are'} negotiating right now
+      {t('negotiating', { count })}
     </p>
   );
 }

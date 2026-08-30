@@ -23,9 +23,9 @@ export default async function ContactPage({
   const t = await getTranslations('company');
 
   const rows = [
-    { icon: Mail, label: 'Email', value: 'support@gezalink.com', href: 'mailto:support@gezalink.com' },
-    { icon: Phone, label: 'Phone', value: '+251 11 000 0000', href: 'tel:+251110000000' },
-    { icon: Clock, label: 'Hours', value: 'Mon–Sat, 8:30–17:30 EAT' },
+    { icon: Mail, label: t('contactEmail'), value: 'support@gezalink.com', href: 'mailto:support@gezalink.com' },
+    { icon: Phone, label: t('contactPhone'), value: '+251 11 000 0000', href: 'tel:+251110000000' },
+    { icon: Clock, label: t('contactHours'), value: t('contactHoursValue') },
   ];
 
   return (
@@ -46,9 +46,7 @@ export default async function ContactPage({
         }}
       />
       <h1 className="text-3xl font-bold tracking-tight">{t('contactTitle')}</h1>
-      <p className="mt-3 text-muted-foreground">
-        Questions about the platform, a listing, or your account? We’re here to help.
-      </p>
+      <p className="mt-3 text-muted-foreground">{t('contactIntro')}</p>
 
       <ul className="mt-8 divide-y divide-border rounded-xl border border-border">
         {rows.map((r) => (
@@ -67,8 +65,8 @@ export default async function ContactPage({
       <div className="mt-6 flex items-start gap-2 rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
         <MessageCircle className="mt-0.5 size-4 shrink-0 text-primary" />
         <p>
-          Enquiring about a specific property? Open the listing and tap <strong>Contact agent</strong> —
-          we’ll connect you through GezaLink’s verified channel.
+          {t('contactListingNote')} <strong>{t('contactListingNoteAction')}</strong>{' '}
+          {t('contactNoteTail')}
         </p>
       </div>
     </div>

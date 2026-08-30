@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { CalendarCheck, ChevronRight } from 'lucide-react';
 import { getTenantShowings, type TenantShowing } from '@Gezalink/api/public/showings';
 import { coarseStatus, toRawStatus, isShowingExpired } from '@/lib/appointment-status';
@@ -21,14 +22,20 @@ function nextViewing(showings: TenantShowing[], now: number): TenantShowing | nu
     .sort((a, b) => new Date(a.scheduled_at as string).getTime() - new Date(b.scheduled_at as string).getTime())[0] ?? null;
 }
 
-function whenLabel(scheduledAt: string, now: number): string {
+function whenLabel(
+  t: ReturnType<typeof useTranslations<'common'>>,
+  scheduledAt: string,
+  now: number,
+): string {
   const ms = new Date(scheduledAt).getTime() - now;
   const isToday = new Date(scheduledAt).toDateString() === new Date(now).toDateString();
   if (isToday) {
     const minutes = Math.max(1, Math.round(ms / 60_000));
-    return minutes < 60 ? `Today · in ${minutes}m` : `Today · in ${Math.round(minutes / 60)}h`;
+    return minutes < 60
+      ? t('viewingTodayMinutes', { minutes })
+      : t('viewingTodayHours', { hours: Math.round(minutes / 60) });
   }
-  return 'Upcoming viewing tomorrow';
+  return t('viewingTomorrow');
 }
 
 /**
@@ -38,6 +45,7 @@ function whenLabel(scheduledAt: string, now: number): string {
  * (the action returns an auth error) or when no viewing is imminent.
  */
 export function NextViewingBanner() {
+  const t = useTranslations('common');
   const [viewing, setViewing] = useState<TenantShowing | null>(null);
 
   useEffect(() => {
@@ -67,7 +75,7 @@ export function NextViewingBanner() {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[11px] font-bold uppercase tracking-wider text-brand">
-          {whenLabel(viewing.scheduled_at as string, Date.now())}
+          {whenLabel(t, viewing.scheduled_at as string, Date.now())}
         </span>
         <span className="mt-0.5 block truncate text-sm font-semibold text-foreground">
           {viewing.listing.title}

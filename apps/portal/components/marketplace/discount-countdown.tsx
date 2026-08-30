@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -22,6 +24,7 @@ function formatRemaining(ms: number): string {
  * and renders nothing once expired.
  */
 export function DiscountCountdown({ expiresAt, className }: { expiresAt: string; className?: string }) {
+  const t = useTranslations('common');
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -34,7 +37,7 @@ export function DiscountCountdown({ expiresAt, className }: { expiresAt: string;
 
   return (
     <span className={cn('text-xs font-semibold text-[var(--danger)]', className)}>
-      Ends in {formatRemaining(remainingMs)}
+      {t('endsIn', { remaining: formatRemaining(remainingMs) })}
     </span>
   );
 }

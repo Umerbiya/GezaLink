@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 import { useState } from 'react';
 import { Heart } from 'lucide-react';
 import { useFavoritesStore } from '@/stores/favorites';
@@ -18,6 +20,7 @@ export function FavoriteButton({
   className?: string;
   size?: number;
 }) {
+  const t = useTranslations('common');
   const hydrated = useFavoritesStore((s) => s.hydrated);
   const isFavorite = useFavoritesStore((s) => s.ids.includes(listingId));
   const toggle = useFavoritesStore((s) => s.toggle);
@@ -28,7 +31,7 @@ export function FavoriteButton({
     <button
       type="button"
       aria-pressed={active}
-      aria-label={active ? 'Remove from saved homes' : 'Save home'}
+      aria-label={active ? t('removeFromSaved') : t('saveHome')}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();

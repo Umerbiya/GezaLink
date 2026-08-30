@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Bell } from 'lucide-react';
 import { getUnreadCount } from '@Gezalink/api/public/notifications';
 import { Link, usePathname } from '@/i18n/navigation';
@@ -13,6 +14,7 @@ import { useAuthStore } from '@/stores/auth';
  * for guests (they have no notifications surface).
  */
 export function NotificationsBell() {
+  const t = useTranslations('notificationsCenter');
   const ready = useAuthStore((s) => s.ready);
   const userId = useAuthStore((s) => s.userId);
   const pathname = usePathname();
@@ -42,7 +44,7 @@ export function NotificationsBell() {
   return (
     <Link
       href="/notifications"
-      aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
+      aria-label={count > 0 ? t('bellUnread', { count }) : t('bell')}
       className="relative rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >
       <Bell className="size-5" />
