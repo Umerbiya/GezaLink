@@ -487,13 +487,13 @@ export async function closeListingDeal(input: {
       }
     }
 
-    revalidatePath('/dashboard/listings');
-    revalidatePath(`/dashboard/listings/${input.listingId}`);
-    revalidatePath('/dashboard/payouts');
+    revalidatePath('/admin/listings');
+    revalidatePath(`/admin/listings/${input.listingId}`);
+    revalidatePath('/admin/payouts');
     if (input.leadId) {
-      revalidatePath('/dashboard/leads');
-      revalidatePath(`/dashboard/leads/${input.leadId}`);
-      revalidatePath(`/dashboard/call-center/lead/${input.leadId}`);
+      revalidatePath('/admin/leads');
+      revalidatePath(`/admin/leads/${input.leadId}`);
+      revalidatePath(`/admin/call-center/lead/${input.leadId}`);
     }
     return ok({ transactionId: result.transactionId });
   } catch (e: any) {

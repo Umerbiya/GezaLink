@@ -397,7 +397,7 @@ export async function createBroker(input: CreateBrokerInput) {
       return { data: null, error: appError('INTERNAL', `Failed to create broker profile: ${txError?.message ?? 'unknown error'}`) };
     }
 
-    revalidatePath('/dashboard/brokers');
+    revalidatePath('/admin/brokers');
     return { data: { id: authUserId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -452,8 +452,8 @@ export async function updateBrokerTier(brokerId: string, newTier: BrokerTier) {
       payload: { tier: newTier, previous_tier: updated.oldTier },
     });
 
-    revalidatePath('/dashboard/brokers');
-    revalidatePath(`/dashboard/brokers/${brokerId}`);
+    revalidatePath('/admin/brokers');
+    revalidatePath(`/admin/brokers/${brokerId}`);
     return { data: updated.result, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -481,8 +481,8 @@ export async function toggleBrokerStatus(brokerId: string, isActive: boolean) {
       where: { id: brokerId },
       data: { is_active: isActive },
     });
-    revalidatePath('/dashboard/brokers');
-    revalidatePath(`/dashboard/brokers/${brokerId}`);
+    revalidatePath('/admin/brokers');
+    revalidatePath(`/admin/brokers/${brokerId}`);
     return { data: true, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -577,7 +577,7 @@ export async function deleteBroker(brokerId: string) {
         });
       });
 
-      revalidatePath('/dashboard/brokers');
+      revalidatePath('/admin/brokers');
       return { data: { soft: true }, error: null };
     }
 
@@ -597,7 +597,7 @@ export async function deleteBroker(brokerId: string) {
       });
     });
 
-    revalidatePath('/dashboard/brokers');
+    revalidatePath('/admin/brokers');
     return { data: { soft: false }, error: null };
   } catch (e: any) {
     console.error('[deleteBroker]', e);
@@ -639,8 +639,8 @@ export async function toggleComplianceFlag(brokerId: string, isFlagged: boolean)
       payload: { is_blocked: isFlagged },
     });
 
-    revalidatePath('/dashboard/brokers');
-    revalidatePath(`/dashboard/brokers/${brokerId}`);
+    revalidatePath('/admin/brokers');
+    revalidatePath(`/admin/brokers/${brokerId}`);
     return { data: true, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

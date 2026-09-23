@@ -77,7 +77,7 @@ export async function createBoostPackage(input: BoostPackageInput): Promise<Serv
   const row = await prisma.boostPackage.create({
     data: { label: input.label.trim(), duration_days: input.duration_days, price_etb: price, sort_order: input.sort_order ?? 0 },
   });
-  revalidatePath('/dashboard/system-config/boost-packages');
+  revalidatePath('/admin/system-config/boost-packages');
   return ok({ id: row.id });
 }
 
@@ -101,7 +101,7 @@ export async function updateBoostPackage(id: string, input: BoostPackageInput): 
     where: { id },
     data: { label: input.label.trim(), duration_days: input.duration_days, price_etb: price, sort_order: input.sort_order ?? existing.sort_order },
   });
-  revalidatePath('/dashboard/system-config/boost-packages');
+  revalidatePath('/admin/system-config/boost-packages');
   return ok({ id });
 }
 
@@ -114,7 +114,7 @@ export async function setBoostPackageActive(id: string, isActive: boolean): Prom
   const existing = await prisma.boostPackage.findUnique({ where: { id } });
   if (!existing) return err('NOT_FOUND', 'Boost package not found.');
   await prisma.boostPackage.update({ where: { id }, data: { is_active: isActive } });
-  revalidatePath('/dashboard/system-config/boost-packages');
+  revalidatePath('/admin/system-config/boost-packages');
   return ok({ id });
 }
 
@@ -165,7 +165,7 @@ export async function createBoostBankAccount(input: BoostBankAccountInput): Prom
       account_number: input.account_number.trim(), sort_order: input.sort_order ?? 0,
     },
   });
-  revalidatePath('/dashboard/system-config/boost-packages');
+  revalidatePath('/admin/system-config/boost-packages');
   return ok({ id: row.id });
 }
 
@@ -188,7 +188,7 @@ export async function updateBoostBankAccount(id: string, input: BoostBankAccount
       account_number: input.account_number.trim(), sort_order: input.sort_order ?? existing.sort_order,
     },
   });
-  revalidatePath('/dashboard/system-config/boost-packages');
+  revalidatePath('/admin/system-config/boost-packages');
   return ok({ id });
 }
 
@@ -201,7 +201,7 @@ export async function setBoostBankAccountActive(id: string, isActive: boolean): 
   const existing = await prisma.boostBankAccount.findUnique({ where: { id } });
   if (!existing) return err('NOT_FOUND', 'Bank account not found.');
   await prisma.boostBankAccount.update({ where: { id }, data: { is_active: isActive } });
-  revalidatePath('/dashboard/system-config/boost-packages');
+  revalidatePath('/admin/system-config/boost-packages');
   return ok({ id });
 }
 
@@ -402,8 +402,8 @@ export async function approveBoostRequest(id: string): Promise<ServerActionResul
       );
     });
 
-    revalidatePath('/dashboard/listings/boost-requests');
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings/boost-requests');
+    revalidatePath('/admin/listings');
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings, PUBLIC_CACHE_TAGS.featured]);
     return ok({ id: record.id });
   } catch (e: any) {
@@ -476,7 +476,7 @@ export async function rejectBoostRequest(id: string, reason?: string): Promise<S
       );
     });
 
-    revalidatePath('/dashboard/listings/boost-requests');
+    revalidatePath('/admin/listings/boost-requests');
     return ok({ id: record.id });
   } catch (e) {
     console.error('[rejectBoostRequest]', e);

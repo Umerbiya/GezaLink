@@ -763,7 +763,7 @@ export async function retryNotification(logId: string) {
       });
     }
 
-    revalidatePath('/dashboard/notifications');
+    revalidatePath('/admin/notifications');
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

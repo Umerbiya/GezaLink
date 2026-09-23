@@ -174,7 +174,7 @@ export async function settlePayout(payoutId: string, bankReferenceId: string): P
       }
     });
 
-    revalidatePath('/dashboard/payouts');
+    revalidatePath('/admin/payouts');
     return ok({ settled: true });
   } catch (e: any) {
     console.error('[settlePayout]', e);
@@ -288,7 +288,7 @@ export async function rejectPayout(payoutId: string, reason: string): Promise<Se
       }
     });
 
-    revalidatePath('/dashboard/payouts');
+    revalidatePath('/admin/payouts');
     return ok({ rejected: true });
   } catch (e: any) {
     console.error('[rejectPayout]', e);
@@ -491,7 +491,7 @@ export async function approvePayout(payoutIds: string | string[]): Promise<Serve
       }
     });
 
-    revalidatePath('/dashboard/payouts');
+    revalidatePath('/admin/payouts');
     return ok({ approved: true });
   } catch (e: any) {
     console.error('[approvePayout]', e);

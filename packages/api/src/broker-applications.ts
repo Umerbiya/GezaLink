@@ -212,8 +212,8 @@ export async function approveBrokerApplication(applicationId: string) {
       });
     });
 
-    revalidatePath('/dashboard/brokers');
-    revalidatePath('/dashboard/brokers/requests');
+    revalidatePath('/admin/brokers');
+    revalidatePath('/admin/brokers/requests');
     return { data: { id: app.applicant_id }, error: null };
   } catch (e: any) {
     console.error('[approveBrokerApplication]', e);
@@ -239,7 +239,7 @@ export async function rejectBrokerApplication(applicationId: string, reason: str
       },
     });
 
-    revalidatePath('/dashboard/brokers/requests');
+    revalidatePath('/admin/brokers/requests');
     return { data: true, error: null };
   } catch (e: any) {
     console.error('[rejectBrokerApplication]', e);

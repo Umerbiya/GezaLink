@@ -290,7 +290,7 @@ export async function createShowing(leadId: string, slotKey: string): Promise<Se
       console.error('[createShowing] notification dispatch failed', notifyErr);
     }
 
-    revalidatePath(`/dashboard/call-center/lead/${leadId}`);
+    revalidatePath(`/admin/call-center/lead/${leadId}`);
     return ok({ showingId });
   } catch (e) {
     // Unique(owner_id, start_at) violation → the slot was blocked/booked between
@@ -485,9 +485,9 @@ export async function rescheduleShowing(showingId: string, slotKey: string): Pro
       console.error('[rescheduleShowing] notification dispatch failed', notifyErr);
     }
 
-    if (showing.lead?.id) revalidatePath(`/dashboard/call-center/lead/${showing.lead.id}`);
-    revalidatePath('/dashboard/schedule');
-    revalidatePath('/dashboard/showings');
+    if (showing.lead?.id) revalidatePath(`/admin/call-center/lead/${showing.lead.id}`);
+    revalidatePath('/admin/schedule');
+    revalidatePath('/admin/showings');
     return ok({ showingId });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {

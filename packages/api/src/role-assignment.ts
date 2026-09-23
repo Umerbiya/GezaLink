@@ -161,8 +161,8 @@ async function setAssignment(
       return p;
     });
 
-    revalidatePath('/dashboard/users');
-    revalidatePath(`/dashboard/users/${profileId}`);
+    revalidatePath('/admin/users');
+    revalidatePath(`/admin/users/${profileId}`);
     return ok(updated);
   } catch (e) {
     console.error('[setAssignment]', e);

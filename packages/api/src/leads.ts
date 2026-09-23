@@ -8,77 +8,6 @@ import { revalidatePath } from 'next/cache';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
 
-export async function submitLead(input: {
-  listing_id: string;
-  prospect_name: string;
-  prospect_contact: string;
-  message: string;
-  tc_accepted_at: Date;
-}) {
-  try {
-    if (!input.tc_accepted_at) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Terms and Conditions must be accepted.') };
-    }
-
-    // Velocity Filter
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const recentLeadsCount = await prisma.lead.count({
-      where: {
-        prospect_contact: input.prospect_contact,
-        created_at: { gte: oneDayAgo }
-      }
-    });
-
-    if (recentLeadsCount >= 3) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'LEAD_VELOCITY_EXCEEDED') };
-    }
-
-    const listing = await prisma.listing.findUnique({
-      where: { id: input.listing_id },
-      select: { sub_city_id: true }
-    });
-
-    if (!listing) return { data: null, error: appError('NOT_FOUND', 'Listing not found.') };
-
-    // Find assigned SubCity Admin
-    const activeAdmin = await prisma.subCityAdminProfile.findFirst({
-      where: { assigned_sub_city_id: listing.sub_city_id, is_active: true }
-    });
-
-    if (!activeAdmin) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'No active SubCity Admin available for routing.') };
-    }
-
-    const slaDueAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
-
-    const lead = await prisma.lead.create({
-      data: {
-        listing_id: input.listing_id,
-        prospect_name: input.prospect_name,
-        prospect_contact: input.prospect_contact,
-        message: input.message,
-        tc_accepted_at: input.tc_accepted_at,
-        assigned_subcity_admin_id: activeAdmin.id,
-        sla_due_at: slaDueAt,
-      }
-    });
-
-    await prisma.auditLog.create({
-      data: {
-        action: 'lead_generated',
-        entity_type: 'lead',
-        entity_id: lead.id,
-        new_value: { listing_id: input.listing_id, prospect_contact: input.prospect_contact } as any,
-      }
-    });
-
-    return { data: lead, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
 export async function getLeads(filters?: { status?: string }) {
   try {
     const { data: actor } = await getMyProfile();
@@ -211,6 +140,13 @@ export async function updateLeadStatus(leadId: string, newStatus: 'new' | 'unloc
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
+    // This legacy path has no managed-pipeline transition logic (no qualify/
+    // schedule/negotiate handling) — once a lead has moved into the managed
+    // pipeline via qualifyLead+, only that pipeline may write its status.
+    if (!['new', 'unlocked', 'contacted'].includes(lead.status)) {
+      return { data: null, error: appError('CONFLICT', 'This lead has moved past the legacy pipeline and can no longer be updated here.') };
+    }
+
     let updateData: any = { status: newStatus as any };
     if (newStatus === 'unlocked' && lead.status === 'new') {
       updateData.unlocked_at = new Date();
@@ -245,8 +181,8 @@ export async function updateLeadStatus(leadId: string, newStatus: 'new' | 'unloc
       }
     });
 
-    revalidatePath('/dashboard/leads');
-    revalidatePath(`/dashboard/leads/${leadId}`);
+    revalidatePath('/admin/leads');
+    revalidatePath(`/admin/leads/${leadId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -378,7 +314,7 @@ export async function updateSystemConfig(input: {
       return row;
     });
 
-    revalidatePath('/dashboard/system-config');
+    revalidatePath('/admin/system-config');
     // §5.7 — anti-leakage threshold is read by public-web (getSystemConfig).
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.config]);
 

@@ -739,7 +739,7 @@ async function materializeVerifiedTransaction(params: {
       });
     }
 
-    revalidatePath('/dashboard/finance/verifications');
+    revalidatePath('/admin/finance/verifications');
     return ok({ invoiceNumber: invoiceNumber.number });
   } catch (e) {
     console.error('[materializeVerifiedTransaction]', e);
@@ -793,7 +793,7 @@ export async function rejectDeal(transactionId: string, reason: string): Promise
         data: { action: 'verification_rejected', entity_type: 'listing_transaction', entity_id: transactionId, actor_id: actor.id, new_value: { reason: reason.trim() }, note: `Deal rejected: ${reason.trim()}` },
       });
     });
-    revalidatePath('/dashboard/finance/verifications');
+    revalidatePath('/admin/finance/verifications');
     return ok({ id: transactionId });
   } catch (e) {
     console.error('[rejectDeal]', e);
@@ -920,7 +920,7 @@ export async function submitCommissionPayment(payoutId: string, input: SubmitPay
         tx,
       );
     });
-    revalidatePath('/dashboard/finance/commissions');
+    revalidatePath('/admin/finance/commissions');
     return ok({ id: payoutId });
   } catch (e) {
     console.error('[submitCommissionPayment]', e);
@@ -986,7 +986,7 @@ export async function confirmCommissionPaid(payoutId: string): Promise<ServerAct
         tx,
       );
     });
-    revalidatePath('/dashboard/finance/commissions');
+    revalidatePath('/admin/finance/commissions');
     return ok({ id: payoutId });
   } catch (e) {
     console.error('[confirmCommissionPaid]', e);
@@ -1125,7 +1125,7 @@ export async function requestAdjustment(transactionId: string, input: { amount: 
     select: { id: true },
   });
   await prisma.auditLog.create({ data: { action: 'admin_override', entity_type: 'ledger_adjustment', entity_id: row.id, actor_id: actor.id, new_value: { kind: 'adjustment', amount, transaction_id: transactionId }, note: 'Adjustment requested' } });
-  revalidatePath('/dashboard/finance/adjustments');
+  revalidatePath('/admin/finance/adjustments');
   return ok(row);
 }
 
@@ -1148,7 +1148,7 @@ export async function requestReversal(transactionId: string, reason: string): Pr
     select: { id: true },
   });
   await prisma.auditLog.create({ data: { action: 'admin_override', entity_type: 'ledger_adjustment', entity_id: row.id, actor_id: actor.id, new_value: { kind: 'reversal', transaction_id: transactionId }, note: 'Reversal requested' } });
-  revalidatePath('/dashboard/finance/adjustments');
+  revalidatePath('/admin/finance/adjustments');
   return ok(row);
 }
 
@@ -1200,7 +1200,7 @@ export async function approveAdjustment(adjustmentId: string): Promise<ServerAct
       await tx.ledgerAdjustment.update({ where: { id: adjustmentId }, data: { status: 'approved', approved_by_id: actor.id, resolved_at: new Date() } });
       await tx.auditLog.create({ data: { action: 'admin_override', entity_type: 'ledger_adjustment', entity_id: adjustmentId, actor_id: actor.id, new_value: { status: 'approved', kind: adj.kind }, note: `${adj.kind} approved — compensating ledger written` } });
     });
-    revalidatePath('/dashboard/finance/adjustments');
+    revalidatePath('/admin/finance/adjustments');
     return ok({ id: adjustmentId });
   } catch (e) {
     console.error('[approveAdjustment]', e);
@@ -1220,7 +1220,7 @@ export async function rejectAdjustment(adjustmentId: string, reason: string): Pr
 
   await prisma.ledgerAdjustment.update({ where: { id: adjustmentId }, data: { status: 'rejected', approved_by_id: actor.id, resolved_at: new Date() } });
   await prisma.auditLog.create({ data: { action: 'admin_override', entity_type: 'ledger_adjustment', entity_id: adjustmentId, actor_id: actor.id, new_value: { status: 'rejected', reason: reason.trim() }, note: `Correction rejected: ${reason.trim()}` } });
-  revalidatePath('/dashboard/finance/adjustments');
+  revalidatePath('/admin/finance/adjustments');
   return ok({ id: adjustmentId });
 }
 

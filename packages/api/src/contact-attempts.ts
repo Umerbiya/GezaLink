@@ -426,7 +426,7 @@ export async function qualifyLead(leadId: string, input: QualifyLeadInput): Prom
         },
       });
     });
-    revalidatePath(`/dashboard/call-center/lead/${leadId}`);
+    revalidatePath(`/admin/call-center/lead/${leadId}`);
     return ok({ id: leadId });
   } catch (e) {
     console.error('[qualifyLead]', e);
@@ -539,7 +539,7 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
       return lead.id;
     });
 
-    revalidatePath('/dashboard/call-center');
+    revalidatePath('/admin/call-center');
     return ok({ leadId });
   } catch (e) {
     if (e instanceof Error && e.message === 'RACE_LOST') {

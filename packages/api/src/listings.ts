@@ -608,7 +608,7 @@ export async function createListing(input: CreateListingInput) {
       return newListing;
     });
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     return { data: { id: listing.id }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -771,9 +771,9 @@ export async function updateListing(listingId: string, input: Partial<CreateList
       });
     });
 
-    revalidatePath(`/dashboard/listings/${listingId}/edit`);
-    revalidatePath(`/dashboard/listings/${listingId}`);
-    revalidatePath('/dashboard/listings');
+    revalidatePath(`/admin/listings/${listingId}/edit`);
+    revalidatePath(`/admin/listings/${listingId}`);
+    revalidatePath('/admin/listings');
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -801,8 +801,8 @@ export async function clearListingDeal(listingId: string) {
       data: { deal_price: null, deal_expires_at: null, deal_started_at: null },
     });
 
-    revalidatePath(`/dashboard/listings/${listingId}/edit`);
-    revalidatePath(`/dashboard/listings/${listingId}`);
+    revalidatePath(`/admin/listings/${listingId}/edit`);
+    revalidatePath(`/admin/listings/${listingId}`);
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -872,8 +872,8 @@ export async function publishListing(listingId: string) {
       });
     });
 
-    revalidatePath('/dashboard/listings');
-    revalidatePath(`/dashboard/listings/${listingId}`);
+    revalidatePath('/admin/listings');
+    revalidatePath(`/admin/listings/${listingId}`);
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // now active/public immediately
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
@@ -949,7 +949,7 @@ export async function approveListing(listingId: string) {
       });
     }
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — approval makes it public
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
@@ -1014,7 +1014,7 @@ export async function rejectListing(listingId: string, reason: string) {
       });
     }
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — rejection removes it from public
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
@@ -1058,7 +1058,7 @@ export async function renewListing(listingId: string) {
       });
     });
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — renewal clears demotion, reorders
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
@@ -1141,7 +1141,7 @@ export async function boostListing(listingId: string) {
       });
     });
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings, PUBLIC_CACHE_TAGS.featured]); // §5.7 — boost changes Featured
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
@@ -1204,7 +1204,7 @@ export async function unboostListing(listingId: string) {
       });
     });
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings, PUBLIC_CACHE_TAGS.featured]);
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
@@ -1245,8 +1245,8 @@ export async function closeListing(listingId: string) {
       });
     });
 
-    revalidatePath('/dashboard/listings');
-    revalidatePath(`/dashboard/listings/${listingId}`);
+    revalidatePath('/admin/listings');
+    revalidatePath(`/admin/listings/${listingId}`);
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — closed leaves public view
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
@@ -1293,8 +1293,8 @@ export async function reopenListing(listingId: string) {
       });
     });
 
-    revalidatePath('/dashboard/listings');
-    revalidatePath(`/dashboard/listings/${listingId}`);
+    revalidatePath('/admin/listings');
+    revalidatePath(`/admin/listings/${listingId}`);
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]);
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
@@ -1398,7 +1398,7 @@ export async function deleteListing(listingId: string) {
       await deleteStorageObjectsForMedia(media);
     }
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     if (existing.is_public) {
       await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — removed from public view
     }
@@ -1459,7 +1459,7 @@ export async function setListingMapVisibility(listingId: string, showMap: boolea
       });
     });
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     // A live listing's map exposure changed — refresh public/mobile caches.
     if (existing.is_public) {
       await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]);
@@ -1530,7 +1530,7 @@ export async function reclassifyAllListings(): Promise<{ data: { updated: number
       return { updated, scanned: published.length };
     });
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.config]);
     return { data: result, error: null };
   } catch (e: any) {

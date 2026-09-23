@@ -191,7 +191,7 @@ export async function createDispute(input: {
       return dispute;
     });
 
-    revalidatePath('/dashboard/disputes');
+    revalidatePath('/admin/disputes');
     return { data: result, error: null };
   } catch (e: any) {
     console.error('[createDispute]', e);
@@ -315,8 +315,8 @@ export async function resolveDispute(disputeId: string, resolution: string, note
       });
     });
 
-    revalidatePath('/dashboard/disputes');
-    revalidatePath(`/dashboard/disputes/${disputeId}`);
+    revalidatePath('/admin/disputes');
+    revalidatePath(`/admin/disputes/${disputeId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[resolveDispute]', e);

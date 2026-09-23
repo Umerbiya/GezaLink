@@ -147,8 +147,8 @@ export async function renewLease(leaseId: string, newLeaseStart: Date, newLeaseE
       }
     });
 
-    revalidatePath('/dashboard/lease-contracts');
-    revalidatePath(`/dashboard/lease-contracts/${leaseId}`);
+    revalidatePath('/admin/lease-contracts');
+    revalidatePath(`/admin/lease-contracts/${leaseId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

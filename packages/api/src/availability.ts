@@ -50,7 +50,7 @@ export async function markAvailabilityConfirmed(leadId: string): Promise<ServerA
     });
   });
 
-  revalidatePath(`/dashboard/call-center/lead/${leadId}`);
+  revalidatePath(`/admin/call-center/lead/${leadId}`);
   return ok({ id: leadId });
 }
 
@@ -88,7 +88,7 @@ export async function markListerUnreachable(leadId: string): Promise<ServerActio
       return id;
     });
 
-    revalidatePath(`/dashboard/call-center/lead/${leadId}`);
+    revalidatePath(`/admin/call-center/lead/${leadId}`);
     revalidatePath('/admin/call-center/lister-verification');
     return ok({ taskId: task });
   } catch (e) {
@@ -114,15 +114,18 @@ const REASON_TO_LISTING_STATUS: Record<UnavailableReason, ListingStatus | null> 
  */
 export async function markAvailabilityUnavailable(
   leadId: string,
-  input: { reason: UnavailableReason; new_price?: string; return_date?: string },
+  input: { reason: UnavailableReason; new_price?: string; return_date?: string; listing_status?: ListingStatus },
 ): Promise<ServerActionResult<{ id: string }>> {
   const actor = await ensureCallCenter();
   if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
 
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true, listing_id: true } });
   if (!lead) return err('NOT_FOUND', 'Lead not found.');
+  if (['converted', 'archived'].includes(lead.status)) {
+    return err('CONFLICT', 'This lead is already closed.');
+  }
 
-  const listingStatus = REASON_TO_LISTING_STATUS[input.reason];
+  const listingStatus = input.listing_status !== undefined ? input.listing_status : REASON_TO_LISTING_STATUS[input.reason];
   let newPrice: string | null = null;
   if (input.reason === 'price_changed') {
     if (!input.new_price?.trim()) return err('VALIDATION_ERROR', 'Enter the new price.');
@@ -166,7 +169,7 @@ export async function markAvailabilityUnavailable(
       }
     });
 
-    revalidatePath(`/dashboard/call-center/lead/${leadId}`);
+    revalidatePath(`/admin/call-center/lead/${leadId}`);
     return ok({ id: leadId });
   } catch (e) {
     console.error('[markAvailabilityUnavailable]', e);
@@ -322,9 +325,9 @@ export async function swapLeadProperty(
     }
   }
 
-  revalidatePath(`/dashboard/call-center/lead/${leadId}`);
-  revalidatePath('/dashboard/schedule');
-  revalidatePath('/dashboard/showings');
+  revalidatePath(`/admin/call-center/lead/${leadId}`);
+  revalidatePath('/admin/schedule');
+  revalidatePath('/admin/showings');
   return ok({ id: leadId });
 }
 

@@ -220,7 +220,7 @@ export async function createCommissionRule(
       return row;
     });
 
-    revalidatePath('/dashboard/commission');
+    revalidatePath('/admin/commission');
     return ok(serialize(created));
   } catch (e) {
     console.error('[createCommissionRule]', e);
@@ -358,7 +358,7 @@ export async function proposeCommissionOverride(
         note: 'City Admin proposed a commission override (pending Super Admin review)',
       },
     });
-    revalidatePath('/dashboard/commission/proposals');
+    revalidatePath('/admin/commission/proposals');
     const city = await prisma.city.findUnique({ where: { id: ca.assigned_city_id }, select: { name: true } });
     return ok(serializeProposal(
       row,
@@ -464,8 +464,8 @@ export async function approveCommissionProposal(proposalId: string): Promise<Ser
       return rule.id;
     });
 
-    revalidatePath('/dashboard/commission');
-    revalidatePath('/dashboard/commission/proposals');
+    revalidatePath('/admin/commission');
+    revalidatePath('/admin/commission/proposals');
     return ok({ ruleId });
   } catch (e) {
     console.error('[approveCommissionProposal]', e);
@@ -497,7 +497,7 @@ export async function rejectCommissionProposal(proposalId: string, note: string)
         note: `Rejected commission-override proposal: ${note.trim()}`,
       },
     });
-    revalidatePath('/dashboard/commission/proposals');
+    revalidatePath('/admin/commission/proposals');
     return ok({ id: proposalId });
   } catch (e) {
     console.error('[rejectCommissionProposal]', e);

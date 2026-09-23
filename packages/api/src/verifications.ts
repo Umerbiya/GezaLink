@@ -114,8 +114,8 @@ export async function uploadOwnershipDocument(listingId: string, formData: FormD
       data: { ownership_verification_status: 'pending' }
     });
 
-    revalidatePath(`/dashboard/listings/${listingId}/edit`);
-    revalidatePath('/dashboard/listings');
+    revalidatePath(`/admin/listings/${listingId}/edit`);
+    revalidatePath('/admin/listings');
 
     return { data: verification, error: null };
   } catch (e: any) {
@@ -181,7 +181,7 @@ export async function approveOwnership(listingId: string, documentId: string) {
       });
     });
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -229,7 +229,7 @@ export async function rejectOwnership(listingId: string, documentId: string, rea
       });
     });
 
-    revalidatePath('/dashboard/listings');
+    revalidatePath('/admin/listings');
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -304,7 +304,7 @@ export async function uploadIdentityDocument(profileId: string, formData: FormDa
       data: { identity_verification_status: 'pending' }
     });
 
-    revalidatePath(`/dashboard/users/${profileId}/verify`);
+    revalidatePath(`/admin/users/${profileId}/verify`);
     return { data: verification, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -345,7 +345,7 @@ export async function approveIdentity(documentId: string) {
       });
     });
 
-    revalidatePath('/dashboard/users');
+    revalidatePath('/admin/users');
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -390,7 +390,7 @@ export async function rejectIdentity(documentId: string, reason: string) {
       });
     });
 
-    revalidatePath('/dashboard/users');
+    revalidatePath('/admin/users');
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

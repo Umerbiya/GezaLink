@@ -99,7 +99,7 @@ export async function updateCommissionSetting(listingSource: any, newSetting: {
       });
     });
 
-    revalidatePath('/dashboard/commission');
+    revalidatePath('/admin/commission');
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

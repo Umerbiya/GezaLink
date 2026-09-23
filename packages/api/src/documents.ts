@@ -105,8 +105,8 @@ export async function uploadDocument(input: {
       }
     });
 
-    if (input.listingId) revalidatePath(`/dashboard/listings/${input.listingId}/documents`);
-    if (input.leaseId) revalidatePath(`/dashboard/lease-contracts/${input.leaseId}/documents`);
+    if (input.listingId) revalidatePath(`/admin/listings/${input.listingId}/documents`);
+    if (input.leaseId) revalidatePath(`/admin/lease-contracts/${input.leaseId}/documents`);
 
     return { data: doc, error: null };
   } catch (e: any) {

@@ -154,7 +154,7 @@ export async function updateSubCityPhone(adminId: string, phone: string) {
       });
     });
 
-    revalidatePath('/dashboard/settings/profile');
+    revalidatePath('/admin/settings/profile');
     return { data: { subcity_phone_number: formattedPhone }, error: null };
   } catch (e: any) {
     if (e instanceof ForbiddenError) {
@@ -216,7 +216,7 @@ export async function updateSubCityBankDetails(
       },
     });
 
-    revalidatePath('/dashboard/settings/profile');
+    revalidatePath('/admin/settings/profile');
     return { data: true, error: null };
   } catch (e: any) {
     if (e instanceof ForbiddenError) {
@@ -242,7 +242,7 @@ export async function clearSubCityBankDetails(adminId: string) {
       data: { bank_account_name: null, bank_account_number: null, bank_name: null },
     });
 
-    revalidatePath('/dashboard/settings/profile');
+    revalidatePath('/admin/settings/profile');
     return { data: true, error: null };
   } catch (e: any) {
     if (e instanceof ForbiddenError) {

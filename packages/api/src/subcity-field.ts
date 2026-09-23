@@ -679,7 +679,7 @@ export async function blockScheduleSlot(date: string, slotIndex: number, type: '
       });
     });
 
-    revalidatePath('/dashboard/schedule');
+    revalidatePath('/admin/schedule');
     return { data: { success: true }, error: null };
   } catch (e) {
     console.error('[blockScheduleSlot]', e);
@@ -700,7 +700,7 @@ export async function unblockScheduleSlot(slotId: string) {
     if (!slot) return { data: null, error: appError('NOT_FOUND', 'Block not found') };
 
     await prisma.calendarSlot.delete({ where: { id: slotId } });
-    revalidatePath('/dashboard/schedule');
+    revalidatePath('/admin/schedule');
     return { data: { success: true }, error: null };
   } catch (e) {
     console.error('[unblockScheduleSlot]', e);
@@ -799,8 +799,8 @@ export async function startFieldShowing(showingId: string, lat: number | null, l
       });
     });
 
-    revalidatePath('/dashboard/schedule');
-    revalidatePath(`/dashboard/schedule/showings/${showingId}`);
+    revalidatePath('/admin/schedule');
+    revalidatePath(`/admin/schedule/showings/${showingId}`);
     return {
       data: { started_at: startedAt.toISOString(), located: lat !== null, location_verified: !suspiciousLocation },
       error: null,
@@ -859,7 +859,7 @@ export async function verifyFieldShowingCode(showingId: string, code: string) {
       });
     });
 
-    revalidatePath(`/dashboard/schedule/showings/${showingId}`);
+    revalidatePath(`/admin/schedule/showings/${showingId}`);
     return { data: { verified: true }, error: null };
   } catch (e) {
     console.error('[verifyFieldShowingCode]', e);
@@ -957,8 +957,8 @@ export async function completeFieldShowing(showingId: string, outcome: string, n
       );
     }
 
-    revalidatePath('/dashboard/schedule');
-    revalidatePath(`/dashboard/schedule/showings/${showingId}`);
+    revalidatePath('/admin/schedule');
+    revalidatePath(`/admin/schedule/showings/${showingId}`);
     return { data: { success: true, outcome }, error: null };
   } catch (e) {
     console.error('[completeFieldShowing]', e);
@@ -1077,7 +1077,7 @@ export async function rescheduleFieldShowing(showingId: string, date: string, sl
       });
     }
 
-    revalidatePath('/dashboard/schedule');
+    revalidatePath('/admin/schedule');
     return { data: { success: true }, error: null };
   } catch (e) {
     console.error('[rescheduleFieldShowing]', e);

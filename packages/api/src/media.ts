@@ -96,7 +96,7 @@ export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Ar
       },
     });
 
-    revalidatePath(`/dashboard/listings/${listingId}/media`);
+    revalidatePath(`/admin/listings/${listingId}/media`);
     return { data: media, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -130,7 +130,7 @@ export async function reorderMedia(listingId: string, orderedMediaIds: string[])
       )
     );
 
-    revalidatePath(`/dashboard/listings/${listingId}/media`);
+    revalidatePath(`/admin/listings/${listingId}/media`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -163,7 +163,7 @@ export async function setPrimaryMedia(listingId: string, mediaId: string) {
       });
     });
 
-    revalidatePath(`/dashboard/listings/${listingId}/media`);
+    revalidatePath(`/admin/listings/${listingId}/media`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -212,7 +212,7 @@ export async function deleteMedia(listingId: string, mediaId: string) {
       where: { id: mediaId }
     });
 
-    revalidatePath(`/dashboard/listings/${listingId}/media`);
+    revalidatePath(`/admin/listings/${listingId}/media`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -331,7 +331,7 @@ export async function confirmVideoUpload(mediaId: string) {
       select: { id: true, storage_url: true, status: true, size_bytes: true },
     });
 
-    revalidatePath(`/dashboard/listings/${media.listing_id}/media`);
+    revalidatePath(`/admin/listings/${media.listing_id}/media`);
     return { data: updated, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

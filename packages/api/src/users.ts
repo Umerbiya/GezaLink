@@ -503,7 +503,7 @@ export async function createUser(input: CreateUserInput) {
       return { data: null, error: appError('INTERNAL', `Failed to create user profile: ${txError?.message ?? 'unknown error'}`) };
     }
 
-    revalidatePath('/dashboard/users');
+    revalidatePath('/admin/users');
     return { data: { id: authUserId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -550,8 +550,8 @@ export async function updateUserRole(profileId: string, newRole: PortalRole) {
       return result;
     });
 
-    revalidatePath('/dashboard/users');
-    revalidatePath(`/dashboard/users/${profileId}`);
+    revalidatePath('/admin/users');
+    revalidatePath(`/admin/users/${profileId}`);
     return { data: updated, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -583,8 +583,8 @@ export async function deactivateUser(profileId: string) {
       });
     });
 
-    revalidatePath('/dashboard/users');
-    revalidatePath(`/dashboard/users/${profileId}`);
+    revalidatePath('/admin/users');
+    revalidatePath(`/admin/users/${profileId}`);
     return { data: true, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -612,8 +612,8 @@ export async function reactivateUser(profileId: string) {
       });
     });
 
-    revalidatePath('/dashboard/users');
-    revalidatePath(`/dashboard/users/${profileId}`);
+    revalidatePath('/admin/users');
+    revalidatePath(`/admin/users/${profileId}`);
     return { data: true, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -659,8 +659,8 @@ export async function updateUserProfile(profileId: string, data: { full_name: st
       return result;
     });
 
-    revalidatePath('/dashboard/users');
-    revalidatePath(`/dashboard/users/${profileId}`);
+    revalidatePath('/admin/users');
+    revalidatePath(`/admin/users/${profileId}`);
     return { data: updated, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -746,7 +746,7 @@ export async function deleteUserProfile(profileId: string) {
       });
     }
 
-    revalidatePath('/dashboard/users');
+    revalidatePath('/admin/users');
     return { data: true, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

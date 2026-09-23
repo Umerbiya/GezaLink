@@ -138,7 +138,7 @@ export async function createCity(input: CityInput) {
       return newCity;
     });
 
-    revalidatePath('/dashboard/geography');
+    revalidatePath('/admin/geography');
     return { data: serializeCity(city), error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -176,7 +176,7 @@ export async function updateCity(id: string, input: CityInput) {
       return updatedCity;
     });
 
-    revalidatePath('/dashboard/geography');
+    revalidatePath('/admin/geography');
     return { data: serializeCity(city), error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -201,7 +201,7 @@ export async function setCityActive(id: string, isActive: boolean) {
       );
       return updated;
     });
-    revalidatePath('/dashboard/geography');
+    revalidatePath('/admin/geography');
     return { data: serializeCity(city), error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -228,7 +228,7 @@ export async function deleteCity(id: string) {
       await logAudit(tx, 'city', id, profile.id, oldCity, null, `Deleted city`);
     });
 
-    revalidatePath('/dashboard/geography');
+    revalidatePath('/admin/geography');
     return { data: true, error: null };
   } catch (e: any) {
     if (e.code === 'P2003') {
@@ -303,7 +303,7 @@ export async function createSubCity(cityId: string, input: SubCityInput) {
       return newSub;
     });
 
-    revalidatePath(`/dashboard/geography/${cityId}`);
+    revalidatePath(`/admin/geography/${cityId}`);
     return { data: subCity, error: null };
   } catch (e: any) {
     if (e.code === 'P2002') {
@@ -345,7 +345,7 @@ export async function updateSubCity(id: string, input: SubCityInput) {
       return updatedSub;
     });
 
-    revalidatePath(`/dashboard/geography/${oldSub.city_id}`);
+    revalidatePath(`/admin/geography/${oldSub.city_id}`);
     return { data: subCity, error: null };
   } catch (e: any) {
     if (e.code === 'P2002') {
@@ -369,7 +369,7 @@ export async function setSubCityActive(id: string, isActive: boolean) {
       );
       return updated;
     });
-    revalidatePath(`/dashboard/geography/${oldSub.city_id}`);
+    revalidatePath(`/admin/geography/${oldSub.city_id}`);
     return { data: subCity, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -398,7 +398,7 @@ export async function deleteSubCity(id: string) {
       return oldSub;
     });
 
-    revalidatePath(`/dashboard/geography/${result.city_id}`);
+    revalidatePath(`/admin/geography/${result.city_id}`);
     return { data: true, error: null };
   } catch (e: any) {
     if (e.code === 'P2003') {

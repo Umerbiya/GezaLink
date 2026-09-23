@@ -135,7 +135,7 @@ export async function createCompanyPaymentAccount(
       sort_order: input.sort_order ?? 0,
     },
   });
-  revalidatePath('/dashboard/system-config/payment-accounts');
+  revalidatePath('/admin/system-config/payment-accounts');
   return ok({ id: row.id });
 }
 
@@ -168,7 +168,7 @@ export async function updateCompanyPaymentAccount(
       sort_order: input.sort_order ?? existing.sort_order,
     },
   });
-  revalidatePath('/dashboard/system-config/payment-accounts');
+  revalidatePath('/admin/system-config/payment-accounts');
   return ok({ id });
 }
 
@@ -184,6 +184,6 @@ export async function setCompanyPaymentAccountActive(
   const existing = await prisma.companyPaymentAccount.findUnique({ where: { id } });
   if (!existing) return err('NOT_FOUND', 'Payment account not found.');
   await prisma.companyPaymentAccount.update({ where: { id }, data: { is_active: isActive } });
-  revalidatePath('/dashboard/system-config/payment-accounts');
+  revalidatePath('/admin/system-config/payment-accounts');
   return ok({ id });
 }

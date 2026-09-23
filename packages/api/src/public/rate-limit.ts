@@ -95,7 +95,7 @@ export function getPasswordResetLimit() {
 }
 
 // Max 5 lead submissions per IP per hour.
-// Independent of the per-phone velocity check in submitLead (which is DB-level).
+// Independent of the per-phone velocity check in createContactAttempt (which is DB-level).
 // Together they enforce both IP-level and phone-level abuse prevention (§6.2).
 let _leadSubmitLimit: Ratelimit | null = null;
 export function getLeadSubmitLimit() {

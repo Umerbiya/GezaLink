@@ -42,6 +42,11 @@ export function LeadDetail({ lead }: { lead: any }) {
   const isConverted = lead.status === 'converted';
   const activeIdx = pipelineIndex(lead.status);
   const contactRevealed = !isNew;
+  // Once a lead enters the managed pipeline (qualified+), only that pipeline's
+  // own actions (qualify/schedule/negotiate) may change its status — these
+  // legacy buttons must not fire past that point (mirrors the server-side
+  // guard in updateLeadStatus).
+  const isManagedPipeline = activeIdx >= pipelineIndex('qualified');
 
   return (
     <div className="space-y-6">
@@ -112,7 +117,7 @@ export function LeadDetail({ lead }: { lead: any }) {
                 variant="outline"
                 size="sm"
                 className="text-amber-600 hover:text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 border-amber-500/20"
-                disabled={isPending || isConverted || isArchived}
+                disabled={isPending || isConverted || isArchived || isManagedPipeline}
                 onClick={() => run('contact', 'contacted')}
               >
                 {busy === 'contact' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PhoneCall className="h-3.5 w-3.5" />}
@@ -122,7 +127,7 @@ export function LeadDetail({ lead }: { lead: any }) {
                 variant="outline"
                 size="sm"
                 className="text-cyan-600 hover:text-cyan-600 hover:bg-cyan-500/10 dark:text-cyan-400 border-cyan-500/20"
-                disabled={isPending || isConverted || isArchived}
+                disabled={isPending || isConverted || isArchived || isManagedPipeline}
                 onClick={() => run('convert', 'converted')}
               >
                 {busy === 'convert' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
@@ -132,7 +137,7 @@ export function LeadDetail({ lead }: { lead: any }) {
                 variant="outline"
                 size="sm"
                 className="text-muted-foreground"
-                disabled={isPending || isArchived}
+                disabled={isPending || isArchived || isManagedPipeline}
                 onClick={() => run('archive', 'archived')}
               >
                 {busy === 'archive' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}

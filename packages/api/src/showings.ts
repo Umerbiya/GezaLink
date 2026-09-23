@@ -252,8 +252,8 @@ export async function dispatchShowing(showingId: string) {
       payload: { listing_title: showing.listing.title },
     });
 
-    revalidatePath('/dashboard/showings');
-    revalidatePath(`/dashboard/showings/${showingId}`);
+    revalidatePath('/admin/showings');
+    revalidatePath(`/admin/showings/${showingId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -303,8 +303,8 @@ export async function confirmShowing(showingId: string, party: 'owner' = 'owner'
       });
     });
 
-    revalidatePath('/dashboard/showings');
-    revalidatePath(`/dashboard/showings/${showingId}`);
+    revalidatePath('/admin/showings');
+    revalidatePath(`/admin/showings/${showingId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -369,8 +369,8 @@ export async function verifyShowingCode(showingId: string, code: string) {
       });
     });
 
-    revalidatePath('/dashboard/showings');
-    revalidatePath(`/dashboard/showings/${showingId}`);
+    revalidatePath('/admin/showings');
+    revalidatePath(`/admin/showings/${showingId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -412,8 +412,8 @@ export async function completeShowing(showingId: string) {
     // post-commit — never blocks completion. Managed (high-value) flow only.
     await promptPostShowingOfferIfMissing(showingId, actor.id);
 
-    revalidatePath('/dashboard/showings');
-    revalidatePath(`/dashboard/showings/${showingId}`);
+    revalidatePath('/admin/showings');
+    revalidatePath(`/admin/showings/${showingId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -518,8 +518,8 @@ export async function cancelShowing(showingId: string, note?: string) {
       });
     });
 
-    revalidatePath('/dashboard/showings');
-    revalidatePath(`/dashboard/showings/${showingId}`);
+    revalidatePath('/admin/showings');
+    revalidatePath(`/admin/showings/${showingId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -597,8 +597,8 @@ export async function flagBypass(showingId: string, note: string) {
       }
     });
 
-    revalidatePath('/dashboard/showings');
-    revalidatePath(`/dashboard/showings/${showingId}`);
+    revalidatePath('/admin/showings');
+    revalidatePath(`/admin/showings/${showingId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -667,8 +667,8 @@ export async function scheduleShowing(showingId: string, scheduledAt: string) {
       });
     });
 
-    revalidatePath('/dashboard/showings');
-    revalidatePath(`/dashboard/showings/${showingId}`);
+    revalidatePath('/admin/showings');
+    revalidatePath(`/admin/showings/${showingId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -720,8 +720,8 @@ export async function assignShowingToAdmin(showingId: string, subcityAdminId: st
       });
     });
 
-    revalidatePath('/dashboard/showings');
-    revalidatePath(`/dashboard/showings/${showingId}`);
+    revalidatePath('/admin/showings');
+    revalidatePath(`/admin/showings/${showingId}`);
     return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);

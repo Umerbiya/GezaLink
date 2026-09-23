@@ -139,7 +139,7 @@ export async function updateMyProfile(input: {
       throw e;
     }
 
-    revalidatePath('/dashboard/settings/account');
+    revalidatePath('/admin/settings/account');
     return ok({ full_name, phone_number });
   } catch (e) {
     console.error('[updateMyProfile]', e);
@@ -176,7 +176,7 @@ export async function updateMyNotificationPrefs(
       data: { notification_prefs: merged as any },
     });
 
-    revalidatePath('/dashboard/settings/account');
+    revalidatePath('/admin/settings/account');
     return ok(merged);
   } catch (e) {
     console.error('[updateMyNotificationPrefs]', e);
