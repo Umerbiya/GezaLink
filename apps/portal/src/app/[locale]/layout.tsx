@@ -30,7 +30,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.com'),
   title: 'Gezalink',
   description: "Ethiopia's trusted property marketplace",
-  icons: { icon: '/icon.svg' },
+  // Favicon + apple-touch-icon are wired automatically from the brand assets at
+  // `src/app/icon.svg` and `src/app/apple-icon.png` (Next.js file conventions).
 };
 
 /**

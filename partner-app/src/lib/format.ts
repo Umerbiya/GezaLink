@@ -1,20 +1,20 @@
-/** Group thousands with commas without relying on Intl (RN Hermes-safe). */
-export function groupThousands(n: number): string {
-  const neg = n < 0;
-  const s = Math.abs(Math.round(n)).toString();
-  let out = '';
-  for (let i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 === 0) out += ',';
-    out += s[i];
-  }
-  return neg ? `-${out}` : out;
+import { formatCents, parseMoneyCents } from './money';
+
+/**
+ * Group thousands without relying on Intl (RN Hermes-safe). String-first: an ETB
+ * amount is parsed to integer cents and formatted from the digits, so a
+ * Decimal(15,2) value keeps its cents instead of being Math.round-ed away (audit B1).
+ */
+export function groupThousands(value: number | string): string {
+  return formatCents(parseMoneyCents(value) ?? 0);
 }
 
-/** ETB currency, e.g. "ETB 25,000" or "ETB 25,000 / month". */
+/** ETB currency, e.g. "ETB 25,000", "ETB 25,000.50" or "ETB 25,000 / month". */
 export function formatEtb(amount: number | string | null | undefined, perMonth = false): string {
-  const n = typeof amount === 'string' ? Number(amount) : (amount ?? 0);
-  if (!Number.isFinite(n)) return 'ETB —';
-  return `ETB ${groupThousands(n)}${perMonth ? ' / month' : ''}`;
+  // null/undefined has always rendered as "ETB 0"; only an unparseable value is "—".
+  const cents = amount === null || amount === undefined ? 0 : parseMoneyCents(amount);
+  if (cents === null) return 'ETB —';
+  return `ETB ${formatCents(cents)}${perMonth ? ' / month' : ''}`;
 }
 
 /** "Jul 8, 2026" */

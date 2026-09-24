@@ -19,8 +19,8 @@ import { getMyProfile } from './profile';
  * Rules are versioned by effective_from; editing a scope closes the current open
  * rule and inserts a new one, so a Deal can freeze the rule effective at its
  * close time. getEffectiveCommissionRule is the resolver the deal-close/verify
- * phases (P7/P11) use to pick + freeze the correct rule. The legacy
- * CommissionSetting remains the live source until that switch lands.
+ * phases (P7/P11) use to pick + freeze the correct rule — the sole live source
+ * for commission math (the legacy CommissionSetting model has been deleted).
  */
 
 export interface CommissionRuleDTO {

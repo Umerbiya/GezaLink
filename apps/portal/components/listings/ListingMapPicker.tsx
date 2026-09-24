@@ -1,20 +1,11 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { useEffect, useRef, useState } from 'react';
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 
-// Fix for default marker icon in Leaflet + Next.js
-const customIcon = new L.Icon({
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-});
+// OpenFreeMap `positron` vector base.
+const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
 interface ListingMapPickerProps {
   lat: number | null;
@@ -23,57 +14,76 @@ interface ListingMapPickerProps {
 }
 
 // Default to Addis Ababa
-const DEFAULT_CENTER: [number, number] = [9.0054, 38.7636];
-
-function LocationMarker({ position, setPosition }: { position: L.LatLng | null; setPosition: (p: L.LatLng) => void }) {
-  useMapEvents({
-    click(e) {
-      setPosition(e.latlng);
-    },
-  });
-
-  return position === null ? null : (
-    <Marker position={position} icon={customIcon} />
-  );
-}
+const DEFAULT_CENTER: [number, number] = [38.7636, 9.0054]; // [lng, lat]
 
 export default function ListingMapPicker({ lat, lng, onChange }: ListingMapPickerProps) {
-  const [position, setPosition] = useState<L.LatLng | null>(lat && lng ? new L.LatLng(lat, lng) : null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
   const [mapReady, setMapReady] = useState(false);
 
-  // Hold onChange in a ref so the emit effect below only depends on `position`.
-  // Callers commonly pass an inline function (new identity every render); if the
-  // effect depended on `onChange` directly, each emit would re-render the parent,
-  // produce a fresh onChange, and re-fire the effect — an infinite update loop.
+  // Hold onChange in a ref so the map effect never depends on it. Callers commonly
+  // pass an inline function (new identity every render); depending on it directly
+  // would tear down and rebuild the map on every parent render.
   const onChangeRef = useRef(onChange);
   useEffect(() => { onChangeRef.current = onChange; });
-
-  useEffect(() => {
-    if (position) {
-      onChangeRef.current(position.lat, position.lng);
-    }
-  }, [position]);
 
   useEffect(() => {
     setMapReady(true);
   }, []);
 
+  useEffect(() => {
+    if (!mapReady || !containerRef.current) return;
+
+    const hasInitial = lat != null && lng != null;
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: MAP_STYLE,
+      center: hasInitial ? [lng as number, lat as number] : DEFAULT_CENTER,
+      zoom: 13,
+    });
+    mapRef.current = map;
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+
+    const place = (nextLng: number, nextLat: number, emit = true) => {
+      if (markerRef.current) {
+        markerRef.current.setLngLat([nextLng, nextLat]);
+      } else {
+        const marker = new maplibregl.Marker({ draggable: true })
+          .setLngLat([nextLng, nextLat])
+          .addTo(map);
+        marker.on('dragend', () => {
+          const p = marker.getLngLat();
+          onChangeRef.current(p.lat, p.lng);
+        });
+        markerRef.current = marker;
+      }
+      if (emit) onChangeRef.current(nextLat, nextLng);
+    };
+
+    if (hasInitial) place(lng as number, lat as number, false);
+
+    map.on('click', (e) => place(e.lngLat.lng, e.lngLat.lat));
+
+    const resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(containerRef.current);
+
+    return () => {
+      resizeObserver.disconnect();
+      markerRef.current?.remove();
+      markerRef.current = null;
+      map.remove();
+      mapRef.current = null;
+    };
+    // Rebuild only when the picker (re)mounts; live updates go through `place`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapReady]);
+
   if (!mapReady) return <div className="h-64 bg-card rounded-lg animate-pulse" />;
 
   return (
     <div className="h-64 rounded-lg overflow-hidden border border-border z-0 relative">
-      <MapContainer 
-        center={position || DEFAULT_CENTER} 
-        zoom={13} 
-        scrollWheelZoom={true} 
-        style={{ height: '100%', width: '100%' }}
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        <LocationMarker position={position} setPosition={setPosition} />
-      </MapContainer>
+      <div ref={containerRef} className="h-full w-full" />
     </div>
   );
 }

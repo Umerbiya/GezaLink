@@ -1,13 +1,16 @@
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Bell, BellOff, Bookmark, Search, Trash2 } from 'lucide-react-native';
+import { Bell, BellOff, Bookmark, Search, Trash2 } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ErrorView } from '@/components/errors/error-view';
+import { FindMeSheet } from '@/components/find-me-sheet';
 import { AnimatedItem } from '@/components/ui/animated-item';
-import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { IconButton } from '@/components/ui/icon-button';
-import { Body, Caption, Heading } from '@/components/ui/typography';
+import { ScreenHeader } from '@/components/ui/screen-header';
+import { Body, Caption } from '@/components/ui/typography';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
@@ -19,11 +22,13 @@ function SavedSearchRow({
   onApply,
   onToggleNotify,
   onDelete,
+  onFindMe,
 }: {
   search: SavedSearch;
   onApply: () => void;
   onToggleNotify: () => void;
   onDelete: () => void;
+  onFindMe: () => void;
 }) {
   const colors = useThemeColors();
   const { t } = useTranslation();
@@ -69,6 +74,13 @@ function SavedSearchRow({
           </Caption>
         </Pressable>
         <View className="flex-row items-center gap-2">
+          {/* Turns this row's passive "tell me if one appears" into "go and look
+              for it" — the same pairing the web saved-searches list offers. */}
+          <IconButton
+            accessibilityLabel={t('findMe.cta')}
+            onPress={onFindMe}
+            icon={<Search size={18} color={colors.brand.primary} strokeWidth={2} />}
+          />
           <Switch
             value={search.notify}
             onValueChange={onToggleNotify}
@@ -91,41 +103,34 @@ export default function SavedSearchesScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { searches, hydrated, errorKind, retry, retrying, removeSearch, toggleNotify } = useSavedSearches();
+  // Which row (if any) has the find-me sheet open. Holds the search itself so the
+  // sheet can show what is being looked for and cite the saved search it came from.
+  const [findMeFor, setFindMeFor] = useState<SavedSearch | null>(null);
 
   const applySearch = (search: SavedSearch) =>
     router.push({ pathname: '/search', params: { filters: JSON.stringify(search.filters) } });
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <View className="flex-row items-center gap-2 px-4 pb-1 pt-2">
-        <IconButton
-          accessibilityLabel={t('common.goBack')}
-          onPress={() => router.back()}
-          icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
-        />
-        <Heading level="h3">{t('savedSearches.title')}</Heading>
-      </View>
+      <ScreenHeader title={t('savedSearches.title')} onBack={() => router.back()} />
 
       {hydrated && searches.length === 0 ? (
-        <View className="flex-1 items-center justify-center px-10">
-          {errorKind ? (
+        errorKind ? (
+          <View className="flex-1 items-center justify-center px-10">
             <ErrorView kind={errorKind} variant="inline" onRetry={retry} retrying={retrying} />
-          ) : (
-            <View className="items-center gap-3">
-              <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-                <Bookmark size={26} color={colors.brand.primary} strokeWidth={2} />
-              </View>
-              <Body className="text-center font-semibold">{t('savedSearches.empty')}</Body>
-              <Caption className="text-center leading-[17px]">{t('savedSearches.emptyHint')}</Caption>
-              <Button
-                label={t('savedSearches.goToSearch')}
-                className="mt-1"
-                leftIcon={<Search size={17} color={colors.white} strokeWidth={2.2} />}
-                onPress={() => router.push('/search')}
-              />
-            </View>
-          )}
-        </View>
+          </View>
+        ) : (
+          <EmptyState
+            icon={Bookmark}
+            title={t('savedSearches.empty')}
+            description={t('savedSearches.emptyHint')}
+            action={{
+              label: t('savedSearches.goToSearch'),
+              onPress: () => router.push('/search'),
+              leftIcon: <Search size={17} color={colors.white} strokeWidth={2.2} />,
+            }}
+          />
+        )
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -138,11 +143,20 @@ export default function SavedSearchesScreen() {
                 onApply={() => applySearch(search)}
                 onToggleNotify={() => toggleNotify(search.id)}
                 onDelete={() => removeSearch(search.id)}
+                onFindMe={() => setFindMeFor(search)}
               />
             </AnimatedItem>
           ))}
         </ScrollView>
       )}
+
+      {findMeFor ? (
+        <FindMeSheet
+          filters={findMeFor.filters}
+          savedSearchId={findMeFor.id}
+          onClose={() => setFindMeFor(null)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

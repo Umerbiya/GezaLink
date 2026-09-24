@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useTransition } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import type { ListingStatus } from '@Gezalink/database';
 import {
   markAvailabilityConfirmed,
   markAvailabilityUnavailable,
-  markListerUnreachable,
+  logListerCall,
   getSimilarListings,
   swapLeadProperty,
   type LeadForQualification,
@@ -14,6 +14,9 @@ import {
   type UnavailableReason,
 } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
+import { CLOSURE_REASON_LABELS } from '@Gezalink/api/lead-closure';
+import type { CallDisposition } from '@Gezalink/api/call-disposition';
+import { CallOutcomeBar } from '@/components/call-center/CallOutcomeBar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,7 +25,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink, RefreshCcw, Phone, CalendarClock, Repeat, Lock, PhoneOff } from 'lucide-react';
+import { CheckCircle2, XCircle, CalendarPlus, Loader2, ExternalLink, CalendarCheck, CalendarClock, Repeat, Lock } from 'lucide-react';
 
 // Non-closing showing outcomes that keep the lead alive for re-engagement (§7.5).
 const REENGAGE_OUTCOMES = ['not_interested', 'needs_follow_up', 'tenant_did_not_attend', 'owner_cancelled'];
@@ -39,13 +42,39 @@ const REASONS: { value: UnavailableReason; label: string }[] = [
   { value: 'temporarily_unavailable', label: 'Temporarily Unavailable' },
 ];
 
-export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQualification; onScheduleClick?: () => void }) {
+const DEFAULT_LISTING_STATUS_BY_REASON: Record<UnavailableReason, ListingStatus> = {
+  already_rented: 'rented_outside_platform',
+  already_sold: 'sold_outside_platform',
+  owner_changed_mind: 'unavailable',
+  price_changed: 'active',
+  temporarily_unavailable: 'temporarily_closed',
+};
+
+const LISTING_STATUS_OPTIONS: { value: ListingStatus; label: string }[] = [
+  { value: 'rented_outside_platform', label: 'Rented Outside Platform' },
+  { value: 'rented', label: 'Rented (Platform)' },
+  { value: 'sold_outside_platform', label: 'Sold Outside Platform' },
+  { value: 'sold', label: 'Sold (Platform)' },
+  { value: 'unavailable', label: 'Unavailable / Owner Changed Mind' },
+  { value: 'temporarily_closed', label: 'Temporarily Closed' },
+  { value: 'closed', label: 'Closed' },
+  { value: 'expired', label: 'Expired' },
+];
+
+/**
+ * Stage 5 — availability verification. `onScheduleClick` switches the workflow to
+ * its Schedule tab; it is no longer optional, because the standalone
+ * /lead/[leadId]/schedule route this component used to link to as a fallback was
+ * deleted in Phase 6 (the tab is the only scheduling surface now).
+ */
+export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQualification; onScheduleClick: () => void }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const [unavailOpen, setUnavailOpen] = useState(false);
   const [reason, setReason] = useState<UnavailableReason>('already_rented');
+  const [selectedListingStatus, setSelectedListingStatus] = useState<ListingStatus>('rented_outside_platform');
   const [newPrice, setNewPrice] = useState('');
   const [returnDate, setReturnDate] = useState('');
   const [similar, setSimilar] = useState<SimilarListing[]>([]);
@@ -77,6 +106,14 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
     }
   }, [closed, showSwap, lead.listing.id]);
 
+  const handleReasonChange = (newReason: UnavailableReason) => {
+    setReason(newReason);
+    const defaultStatus = DEFAULT_LISTING_STATUS_BY_REASON[newReason];
+    if (defaultStatus) {
+      setSelectedListingStatus(defaultStatus);
+    }
+  };
+
   const swap = (listingId: string) => {
     setError(null);
     startTransition(async () => {
@@ -92,19 +129,23 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
       const res = await markAvailabilityConfirmed(lead.id);
       if (res.error) { setError(res.error.message); return; }
       router.refresh();
+      onScheduleClick();
     });
   };
 
-  // Scenario C (§3 Obj 4): the lister couldn't be reached to confirm availability.
-  // Opens a Lister Verification Task (its own queue/SLA) and leaves the lead where
-  // it is — the showing resumes once the lister is reached.
-  const listerUnreachable = () => {
-    setError(null);
-    startTransition(async () => {
-      const res = await markListerUnreachable(lead.id);
-      if (res.error) { setError(res.error.message); return; }
-      router.refresh();
-    });
+  /**
+   * Log the dial the agent just placed (Phase 6, C5.2). Scenario C (§3 Obj 4) —
+   * the lister couldn't be reached — is now one of the four outcomes rather than
+   * its own button: any unreachable outcome opens (or counts another attempt on)
+   * the Lister Verification Task, leaving the lead where it is, and `connected`
+   * simply records that the conversation happened before the agent presses
+   * Available or Not available below.
+   */
+  const logCall = async (disposition: CallDisposition, note: string) => {
+    const res = await logListerCall(lead.id, disposition, note);
+    if (res.error) return { error: res.error.message };
+    router.refresh();
+    return { error: null };
   };
 
   const submitUnavailable = () => {
@@ -112,6 +153,7 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
     startTransition(async () => {
       const res = await markAvailabilityUnavailable(lead.id, {
         reason,
+        listing_status: reason === 'price_changed' ? undefined : selectedListingStatus,
         new_price: reason === 'price_changed' ? newPrice : undefined,
         return_date: reason === 'temporarily_unavailable' ? returnDate || undefined : undefined,
       });
@@ -131,32 +173,32 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
     <Card className="bg-card border-border shadow-none max-w-2xl">
       <CardHeader className="pb-3">
         <CardTitle className="text-base flex items-center gap-2">
-          Availability (Stage 5)
+          Availability Verification (Stage 5)
           {reengageable && <Badge variant="outline" className="font-medium bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400">Re-engage</Badge>}
           {confirmed && <Badge variant="outline" className="font-medium bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400">Available</Badge>}
           {scheduled && <Badge variant="outline" className="font-medium bg-primary/10 text-primary border-primary/20">Showing scheduled</Badge>}
-          {closed && <Badge variant="outline" className="font-medium bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400">Closed — unavailable</Badge>}
+          {/* Phase 5 — an archived lead is no longer necessarily an unavailable
+              PROPERTY: it may have been closed for a customer-side reason. Say
+              which, and fall back to the bare "Closed" for the pre-Phase-5 rows
+              that carry no reason rather than asserting one. */}
+          {closed && (
+            <Badge variant="outline" className="font-medium bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400">
+              {lead.closure_reason ? `Closed — ${CLOSURE_REASON_LABELS[lead.closure_reason].toLowerCase()}` : 'Closed'}
+            </Badge>
+          )}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        {/* Who to call — the broker for broker-sourced listings, else the owner directly. */}
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">
-              {lead.listing.broker ? `${lead.listing.broker.tier} broker` : 'Property owner'}
-            </p>
-            <p className="truncate text-sm font-medium text-foreground">
-              {lead.listing.broker ? lead.listing.broker.full_name : lead.listing.owner.full_name}
-            </p>
-          </div>
-          <a
-            href={`tel:${lead.listing.broker ? lead.listing.broker.phone_number : lead.listing.owner.phone_number}`}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/80"
-          >
-            <Phone className="h-3.5 w-3.5" />
-            {lead.listing.broker ? lead.listing.broker.phone_number : lead.listing.owner.phone_number}
-          </a>
-        </div>
+        {/* Who to call — the broker for broker-sourced listings, else the owner
+            directly — and how the call went, in one place (Phase 6, C5.2). */}
+        <CallOutcomeBar
+          name={lead.listing.broker ? lead.listing.broker.full_name : lead.listing.owner.full_name}
+          phone={lead.listing.broker ? lead.listing.broker.phone_number : lead.listing.owner.phone_number}
+          label={`Lister contact: ${lead.listing.broker ? `${lead.listing.broker.tier} broker` : 'property owner'}`}
+          notePlaceholder="What the lister said about availability"
+          onLog={logCall}
+          disabled={pending}
+        />
 
         {/* Swap property — re-point the lead onto another listing (§7.5.2). Shown
             after a non-closing outcome (re-engagement) or while a live showing is
@@ -203,42 +245,36 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
         )}
 
         {canVerify && (
-          <>
-            <p className="text-sm text-muted-foreground">
-              Confirm availability with the owner/broker by phone, then record the outcome.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={confirmAvailable} disabled={pending} className="bg-emerald-600 text-white hover:bg-emerald-700">
+          <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+            <div>
+              <p className="text-sm font-medium text-foreground">Record Availability Verification</p>
+              <p className="text-xs text-muted-foreground">
+                Call the lister above and log how it went. If they confirmed the property is available, proceed
+                straight to scheduling; if it&rsquo;s gone, update the listing status. An unanswered call already
+                opened the chase — nothing more to record here.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Button onClick={confirmAvailable} disabled={pending} className="bg-emerald-600 text-white hover:bg-emerald-700 font-medium">
                 {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                Available (Proceed)
+                Available (Proceed to Schedule)
               </Button>
-              <Button onClick={() => { setError(null); setUnavailOpen(true); }} variant="outline" className="border-destructive/30 text-destructive hover:bg-destructive/10">
-                <XCircle className="h-4 w-4" /> Unavailable (Handle &amp; Close)
-              </Button>
-              {/* Scenario C — couldn't reach the lister. Distinct from Unavailable:
-                  the lead stays alive, a Lister Verification Task tracks the chase. */}
-              <Button onClick={listerUnreachable} disabled={pending} variant="outline" className="border-amber-500/30 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400">
-                {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PhoneOff className="h-4 w-4" />}
-                Couldn&rsquo;t reach lister
+              <Button onClick={() => { setError(null); setUnavailOpen(true); }} variant="outline" className="border-destructive/30 text-destructive hover:bg-destructive/10 font-medium">
+                <XCircle className="h-4 w-4" /> Not Available (Change Listing Status)
               </Button>
             </div>
-          </>
+          </div>
         )}
 
         {confirmed && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">Availability confirmed. Book a showing on the rep&rsquo;s calendar.</p>
-            {onScheduleClick ? (
-              <Button onClick={onScheduleClick} className="shrink-0">
-                <CalendarPlus className="h-4 w-4" /> Schedule a showing
-              </Button>
-            ) : (
-              <Link href={`/admin/call-center/lead/${lead.id}/schedule`} className="shrink-0">
-                <Button>
-                  <CalendarPlus className="h-4 w-4" /> Schedule a showing
-                </Button>
-              </Link>
-            )}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-4">
+            <div>
+              <p className="text-sm font-medium text-foreground">Availability Confirmed</p>
+              <p className="text-xs text-muted-foreground">Book a showing slot on the field rep&rsquo;s calendar.</p>
+            </div>
+            <Button onClick={onScheduleClick} className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700">
+              <CalendarPlus className="h-4 w-4" /> Continue to Schedule Setup
+            </Button>
           </div>
         )}
 
@@ -252,12 +288,14 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
                   {lead.showing_scheduled_at ? <span className="text-muted-foreground"> · {fmtWhen(lead.showing_scheduled_at)}</span> : null}
                 </span>
               </div>
+              {/* Phase 6: one way to move a showing, not three. Rescheduling lives
+                  on the Schedule tab (which owns the rep's calendar); this sends
+                  the operator there rather than being a second entry point into
+                  the route that used to exist. */}
               {canReschedule && (
-                <Link href={`/admin/call-center/lead/${lead.id}/reschedule`}>
-                  <Button variant="outline" size="sm">
-                    <RefreshCcw className="h-3.5 w-3.5" /> Reschedule
-                  </Button>
-                </Link>
+                <Button variant="outline" size="sm" onClick={onScheduleClick}>
+                  <CalendarCheck className="h-3.5 w-3.5" /> Manage showing
+                </Button>
               )}
             </div>
             {liveVerified && (
@@ -273,7 +311,7 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
 
         {/* Similar-listing recommendations (§4.7) */}
         {closed && (
-          <div className="space-y-2">
+          <div className="space-y-2 pt-2">
             <div className="text-sm font-medium text-foreground">Recommend similar listings</div>
             {similar.length === 0 ? (
               <p className="text-sm text-muted-foreground">No similar active listings found.</p>
@@ -300,35 +338,54 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
         )}
       </CardContent>
 
-      {/* Unavailable reason dialog */}
+      {/* Unavailable & Listing Status Dialog */}
       <Dialog open={unavailOpen} onOpenChange={setUnavailOpen}>
         <DialogContent className="bg-background border-border text-foreground">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-destructive">
-              <XCircle className="h-4 w-4" /> Mark unavailable
+              <XCircle className="h-4 w-4" /> Mark Not Available &amp; Update Listing
             </DialogTitle>
-            <DialogDescription>Records the reason, updates the listing status, and closes the lead.</DialogDescription>
+            <DialogDescription>
+              Record why the property is not available, set the new listing status, and archive this lead.
+            </DialogDescription>
           </DialogHeader>
-          <div className="py-2 space-y-3">
+          <div className="py-2 space-y-4">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-muted-foreground">Reason</label>
-              <Select value={reason} onValueChange={(v) => setReason((v as UnavailableReason) ?? 'already_rented')}>
+              <label className="text-sm font-medium text-foreground">Reason</label>
+              <Select value={reason} onValueChange={(v) => handleReasonChange(v as UnavailableReason)}>
                 <SelectTrigger className="bg-card border-border"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {REASONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
-            {reason === 'price_changed' && (
+
+            {reason !== 'price_changed' && (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-muted-foreground">New price (ETB)</label>
-                <Input inputMode="decimal" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} className="bg-card border-border" />
-                <p className="text-xs text-muted-foreground">Flagged for owner review — not auto-applied.</p>
+                <label className="text-sm font-medium text-foreground">Update Listing Status To</label>
+                <Select value={selectedListingStatus} onValueChange={(v) => setSelectedListingStatus(v as ListingStatus)}>
+                  <SelectTrigger className="bg-card border-border"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {LISTING_STATUS_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">This updates the property&rsquo;s status in the database.</p>
               </div>
             )}
+
+            {reason === 'price_changed' && (
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground">New price (ETB)</label>
+                <Input inputMode="decimal" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} className="bg-card border-border" />
+                <p className="text-xs text-muted-foreground">Flagged for owner review — listing stays active.</p>
+              </div>
+            )}
+
             {reason === 'temporarily_unavailable' && (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-muted-foreground">Return date (optional)</label>
+                <label className="text-sm font-medium text-foreground">Expected Return Date (optional)</label>
                 <Input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} className="bg-card border-border" />
               </div>
             )}
@@ -337,7 +394,7 @@ export function AvailabilityStep({ lead, onScheduleClick }: { lead: LeadForQuali
           <DialogFooter>
             <Button variant="ghost" onClick={() => setUnavailOpen(false)} className="text-muted-foreground">Cancel</Button>
             <Button variant="destructive" onClick={submitUnavailable} disabled={pending}>
-              {pending && <Loader2 className="h-4 w-4 animate-spin" />} Confirm &amp; Close
+              {pending && <Loader2 className="h-4 w-4 animate-spin" />} Update Listing &amp; Close Lead
             </Button>
           </DialogFooter>
         </DialogContent>

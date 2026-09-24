@@ -1,10 +1,10 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, FileText, Globe, Mail, Phone, ShieldCheck } from 'lucide-react-native';
+import { FileText, Globe, Mail, Phone, ShieldCheck } from 'lucide-react-native';
 import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { IconButton } from '@/components/ui/icon-button';
+import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
 import { useTranslation } from '@/providers/locale-provider';
@@ -46,7 +46,6 @@ function LinkRow({
 }
 
 export default function AboutScreen() {
-  const colors = useThemeColors();
   const router = useRouter();
   const { t } = useTranslation();
 
@@ -58,14 +57,7 @@ export default function AboutScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <View className="flex-row items-center gap-2 px-4 pb-1 pt-2">
-        <IconButton
-          accessibilityLabel={t('common.goBack')}
-          onPress={() => router.back()}
-          icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
-        />
-        <Heading level="h3">{t('about.title')}</Heading>
-      </View>
+      <ScreenHeader title={t('about.title')} onBack={() => router.back()} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 20 }}>
         {/* Brand mark + version */}

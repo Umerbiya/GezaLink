@@ -1,9 +1,8 @@
 'use client';
 
-import 'leaflet/dist/leaflet.css';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { List, Map as MapIcon, SearchX } from 'lucide-react';
 import { parseSearchFilters } from '@/lib/search-params';
@@ -38,6 +37,7 @@ type Bounds = { sw: { lat: number; lng: number }; ne: { lat: number; lng: number
  * between the full-width list and a full-screen map.
  */
 export function MapView() {
+  const tErrors = useTranslations('errors');
   const locale = useLocale() as 'en' | 'am';
   const searchParams = useSearchParams();
 
@@ -124,8 +124,8 @@ export function MapView() {
               <FilterSheet />
               <p className="text-sm text-muted-foreground">
                 {hasSearched
-                  ? `${total.toLocaleString()} ${total === 1 ? 'result' : 'results'} in this area`
-                  : 'Searching this area…'}
+                  ? tErrors('resultsInArea', { count: total })
+                  : tErrors('searchingArea')}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -147,12 +147,12 @@ export function MapView() {
           ) : hasSearched && listings.length === 0 ? (
             <div className="grid place-items-center rounded-xl border border-dashed border-border py-20 text-center">
               <SearchX className="size-10 text-muted-foreground" />
-              <p className="mt-4 text-lg font-medium">No listings in this area</p>
+              <p className="mt-4 text-lg font-medium">{tErrors('noListingsInArea')}</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Zoom out or pan the map to explore more.
+                {tErrors('noListingsInAreaBody')}
               </p>
               <Link href="/listings" className="mt-3 text-sm font-medium text-primary hover:underline">
-                Browse all listings
+                {tErrors('browseAllListings')}
               </Link>
             </div>
           ) : (

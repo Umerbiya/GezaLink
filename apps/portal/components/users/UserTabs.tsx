@@ -3,7 +3,7 @@
 import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, usePathname } from 'next/navigation';
-import { Users, MapPin, Map, Headphones, Banknote } from 'lucide-react';
+import { Users, MapPin, Map, Headphones, Banknote, UserCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 function UserTabsInner({ actorRole }: { actorRole?: string }) {
@@ -27,7 +27,7 @@ function UserTabsInner({ actorRole }: { actorRole?: string }) {
       href: '/admin/users/administrative',
       icon: Users,
       isActive: currentGroup === 'administrative' && !currentRole,
-      allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'],
+      allowedRoles: ['super_admin', 'city_admin'],
     },
     {
       name: 'City Admins',
@@ -41,7 +41,7 @@ function UserTabsInner({ actorRole }: { actorRole?: string }) {
       href: '/admin/users/administrative?role=subcity_admin',
       icon: MapPin,
       isActive: currentGroup === 'administrative' && currentRole === 'subcity_admin',
-      allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'],
+      allowedRoles: ['super_admin', 'city_admin'],
     },
     {
       name: 'City Finance',
@@ -51,13 +51,30 @@ function UserTabsInner({ actorRole }: { actorRole?: string }) {
       allowedRoles: ['super_admin', 'city_admin'],
     },
     {
-      name: 'Call Center',
+      // Label matches ROLE_LABELS.call_center_agent in user-meta.tsx — the tab and
+      // the badge on the rows it lists must not read as two different roles.
+      name: 'Intake Agents',
       href: '/admin/users/administrative?role=call_center_agent',
       icon: Headphones,
       isActive: currentGroup === 'administrative' && currentRole === 'call_center_agent',
       allowedRoles: ['super_admin', 'city_admin'],
     },
+    {
+      name: 'Advisors',
+      href: '/admin/users/administrative?role=advisor',
+      icon: UserCheck,
+      isActive: currentGroup === 'administrative' && currentRole === 'advisor',
+      allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'],
+    },
   ].filter(tab => !actorRole || tab.allowedRoles.includes(actorRole));
+
+  // A SubCity Admin is left with the single "Advisors" tab — buildScopedWhere()
+  // narrows this screen to advisors in their sub-city no matter what `role` is
+  // requested, so there is nothing to switch between. Render no tab strip rather
+  // than a one-item one that looks clickable but changes nothing.
+  if (adminTabs.length <= 1) {
+    return null;
+  }
 
   return (
     <div className="w-full border-b border-border mb-6">

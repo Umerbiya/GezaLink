@@ -14,6 +14,7 @@ export type PortalRole =
   | 'subcity_admin'
   | 'city_finance'
   | 'call_center_agent'
+  | 'advisor'
   | 'city_admin'
   | 'super_admin';
 
@@ -24,6 +25,7 @@ export const PORTAL_ROLES: PortalRole[] = [
   'subcity_admin',
   'city_finance',
   'call_center_agent',
+  'advisor',
   'city_admin',
   'super_admin',
 ];
@@ -45,6 +47,11 @@ export const PORTAL_STAFF_ROLES: PortalRole[] = [
   'city_admin',
   'city_finance',
   'call_center_agent',
+  // Advisors work their offer queue in the portal (the §4 resolver cutover is
+  // what starts routing offers to them), so they need portal admission — the
+  // surface they actually reach is narrowed by ROUTE_RULES in the proxy and by
+  // the per-action role gates, not here.
+  'advisor',
   'subcity_admin',
 ];
 

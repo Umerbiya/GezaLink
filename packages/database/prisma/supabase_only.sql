@@ -84,7 +84,6 @@ ALTER TABLE public.notification_logs           ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.in_app_notifications        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.push_subscriptions          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.legal_documents             ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.commission_settings         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_configuration        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ownership_verifications     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.identity_verifications      ENABLE ROW LEVEL SECURITY;
@@ -306,17 +305,6 @@ CREATE POLICY policy_showing_requests_subcity_admin_all
     )
     OR public.fn_get_auth_user_role() IN ('super_admin', 'city_admin')
   );
-
--- ------------------------------------------------------------------------------
--- COMMISSION SETTINGS — read for all authenticated; write for super_admin only
--- ------------------------------------------------------------------------------
-CREATE POLICY policy_commission_settings_auth_select
-  ON public.commission_settings FOR SELECT
-  USING (auth.uid() IS NOT NULL);
-
-CREATE POLICY policy_commission_settings_super_admin_write
-  ON public.commission_settings FOR ALL
-  USING (public.fn_get_auth_user_role() = 'super_admin');
 
 -- ------------------------------------------------------------------------------
 -- SYSTEM CONFIGURATION — read for admins; write for super_admin only

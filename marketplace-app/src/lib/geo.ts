@@ -1,7 +1,7 @@
 /** Geographic helpers for the map-driven Discovery feed. */
 import type { Property } from '@/types/property';
 
-/** A rectangular map viewport (WGS84 degrees), as reported by Leaflet's `getBounds()`. */
+/** A rectangular map viewport (WGS84 degrees), as reported by MapLibre's `getBounds()`. */
 export interface MapBounds {
   north: number;
   south: number;

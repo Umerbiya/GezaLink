@@ -26,10 +26,13 @@ export default async function UsersPage({ searchParams }: PageProps) {
 
   if (resolvedParams.role) {
     rolesToFetch = [resolvedParams.role as PortalRole];
+  } else if (actor?.role === 'subcity_admin') {
+    // Advisors are the only staff a SubCity Admin provisions or sees here.
+    rolesToFetch = ['advisor'];
   } else {
     rolesToFetch = actor?.role === 'super_admin'
-      ? ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent']
-      : ['subcity_admin', 'city_finance', 'call_center_agent'];
+      ? ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'advisor']
+      : ['subcity_admin', 'city_finance', 'call_center_agent', 'advisor'];
   }
 
   if (actor?.role === 'city_admin') {
@@ -51,16 +54,24 @@ export default async function UsersPage({ searchParams }: PageProps) {
   ]);
 
   let cityFilter: string | undefined;
+  let subCityFilter: string | undefined;
   if (actor?.role === 'city_admin') {
     const adminProfile = await (prisma as any).cityAdminProfile.findUnique({
       where: { id: actor.id },
     });
     cityFilter = adminProfile?.assigned_city_id;
+  } else if (actor?.role === 'subcity_admin') {
+    // The create modal may only offer this admin their own sub-city — createUser
+    // rejects anything else anyway.
+    const adminProfile = await (prisma as any).subCityAdminProfile.findUnique({
+      where: { id: actor.id },
+    });
+    subCityFilter = adminProfile?.assigned_sub_city_id;
   }
 
   // Fetch sub-cities for the create modal dropdown
   const subCities = await prisma.subCity.findMany({
-    where: cityFilter ? { city_id: cityFilter } : undefined,
+    where: subCityFilter ? { id: subCityFilter } : cityFilter ? { city_id: cityFilter } : undefined,
     orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
     select: {
       id: true,

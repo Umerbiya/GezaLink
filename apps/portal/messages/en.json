@@ -748,5 +748,23 @@
     "startSearching": "Start searching",
     "savedOn": "Saved {date}",
     "deleteLabel": "Delete saved search"
+  },
+  "findMe": {
+    "cta": "Have us find it",
+    "title": "Have us find it for you",
+    "subtitle": "Tell us how to reach you and we'll search for a match, then call you.",
+    "name": "Your name",
+    "phone": "Phone, WhatsApp or Telegram",
+    "occupants": "People moving in",
+    "moveIn": "Move in from",
+    "notes": "Anything else?",
+    "notesPlaceholder": "e.g. must have parking, near a school, quiet street",
+    "submit": "Send request",
+    "submitting": "Sending…",
+    "successTitle": "Request sent",
+    "successBody": "Our team will look for a match and call you on the number you gave us.",
+    "done": "Done",
+    "close": "Close",
+    "privacy": "We only use your contact details to reach you about this request."
   }
 }

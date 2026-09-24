@@ -115,13 +115,14 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               // Dev only: allow Unsplash so seed/sample listing imagery renders.
               // Production stays locked to the Supabase CDN (+ optional media CDN).
-              `img-src 'self' blob: data: https://${supabaseRef}.supabase.co https://*.tile.openstreetmap.org${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}${process.env.NODE_ENV === 'development' ? ' https://images.unsplash.com' : ''}`,
+              `img-src 'self' blob: data: https://${supabaseRef}.supabase.co https://tiles.openfreemap.org${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}${process.env.NODE_ENV === 'development' ? ' https://images.unsplash.com' : ''}`,
               `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",
-              `connect-src 'self' https://${supabaseRef}.supabase.co wss://${supabaseRef}.supabase.co`,
+              // openfreemap.org: MapLibre vector basemap — style JSON, vector tiles, glyph PBFs, sprite JSON.
+              `connect-src 'self' https://${supabaseRef}.supabase.co wss://${supabaseRef}.supabase.co https://tiles.openfreemap.org`,
               "frame-ancestors 'none'",
-              "worker-src blob:",  // required by react-dropzone and leaflet
+              "worker-src blob:",  // required by react-dropzone and maplibre-gl
             ].join('; '),
           },
           {

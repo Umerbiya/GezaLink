@@ -11,9 +11,11 @@ import {
   unblockStaff,
   revokeStaff,
   getBlockImpact,
+  reassignAdvisorWorkload,
   errorMessage,
   type PortalRole,
   type BlockImpact,
+  type AdvisorWorkloadTransfer,
 } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -140,6 +142,17 @@ interface UserDetailProps {
       blocked_at?: Date | null;
       assigned_city: { id: string; name: string };
     } | null;
+    advisor?: {
+      is_active: boolean;
+      assignment_status?: string;
+      block_reason?: string | null;
+      blocked_at?: Date | null;
+      assigned_sub_city: {
+        id: string;
+        name: string;
+        city: { id: string; name: string };
+      };
+    } | null;
   };
   auditLogs: Array<{
     id: string;
@@ -180,8 +193,10 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
     actorRole === 'super_admin'
       ? ['super_admin', 'city_admin', 'subcity_admin']
       : actorRole === 'city_admin'
-        ? ['subcity_admin', 'city_finance', 'call_center_agent']
-        : ['subcity_admin'];
+        ? ['subcity_admin', 'city_finance', 'call_center_agent', 'advisor']
+        : actorRole === 'subcity_admin'
+          ? ['advisor']
+          : ['subcity_admin'];
 
   const handleRoleUpdate = () => {
     if (selectedRole === profile.role) return;
@@ -215,14 +230,17 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
 
   // ── Access control: block / unblock / revoke (§1.5) ───────────────────────
   // Mirrors canManageAssignment() in packages/api/src/role-assignment.ts.
-  const BLOCKABLE_ROLES = ['city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'local_broker'];
-  const CITY_ADMIN_MANAGES = ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent'];
+  const BLOCKABLE_ROLES = ['city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'local_broker', 'advisor'];
+  const CITY_ADMIN_MANAGES = ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent', 'advisor'];
   const canManageAccess =
     BLOCKABLE_ROLES.includes(profile.role) &&
     (actorRole === 'super_admin' ||
-      (actorRole === 'city_admin' && CITY_ADMIN_MANAGES.includes(profile.role)));
+      (actorRole === 'city_admin' && CITY_ADMIN_MANAGES.includes(profile.role)) ||
+      // A SubCity Admin disciplines advisors only — the server re-checks that the
+      // advisor actually sits in their sub-city.
+      (actorRole === 'subcity_admin' && profile.role === 'advisor'));
   const assignmentStatus = profile.assignment_status ?? 'active';
-  const roleBlock = profile.city_admin ?? profile.subcity_admin ?? null;
+  const roleBlock = profile.city_admin ?? profile.subcity_admin ?? profile.advisor ?? null;
 
   const [accessLoading, startAccessTransition] = useTransition();
   const [accessError, setAccessError] = useState<string | null>(null);
@@ -231,6 +249,27 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
   const [reauthOpen, setReauthOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [blockImpact, setBlockImpact] = useState<BlockImpact | null>(null);
+
+  // Workload hand-over (advisor-role plan §10, decision 2 — inverse case).
+  // Offered for whoever can be holding advisor-shaped work, and only once they
+  // are off `active`: while they are active the cases are rightly theirs.
+  // Revoking runs this automatically; the button covers a blocked advisor whose
+  // caseload should move anyway, and is the retry if the automatic pass failed.
+  const holdsAdvisorWork = profile.role === 'advisor' || profile.role === 'call_center_agent';
+  const [transfer, setTransfer] = useState<AdvisorWorkloadTransfer | null>(null);
+
+  const handleReassign = () => {
+    setAccessError(null);
+    setTransfer(null);
+    startAccessTransition(async () => {
+      const res = await reassignAdvisorWorkload(profile.id);
+      if (res.error) setAccessError(res.error.message);
+      else {
+        setTransfer(res.data);
+        router.refresh();
+      }
+    });
+  };
 
   const openBlockDialog = () => {
     setReason('');
@@ -316,6 +355,13 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                       <MapPin className="h-3.5 w-3.5 shrink-0" />
                       {profile.subcity_admin.assigned_sub_city.city.name} &rarr;{' '}
                       {profile.subcity_admin.assigned_sub_city.name}
+                    </span>
+                  )}
+                  {profile.advisor && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 shrink-0" />
+                      {profile.advisor.assigned_sub_city.city.name} &rarr;{' '}
+                      {profile.advisor.assigned_sub_city.name}
                     </span>
                   )}
                   <span className="inline-flex items-center gap-1.5">
@@ -422,6 +468,41 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
 
                 {assignmentStatus === 'revoked' && (
                   <p className="text-xs text-muted-foreground">Access has been permanently revoked.</p>
+                )}
+
+                {holdsAdvisorWork && assignmentStatus !== 'active' && (
+                  <div className="space-y-2 border-t border-border pt-3">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-full text-xs"
+                      disabled={accessLoading}
+                      onClick={handleReassign}
+                    >
+                      {accessLoading && <Loader2 className="h-3 w-3 animate-spin mr-1.5" />}
+                      Reassign Workload
+                    </Button>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      Hands every live negotiation and open case to a new advisor, chosen the
+                      same way the system assigns them normally. Revoking does this automatically.
+                    </p>
+                    {transfer && (
+                      <p className="text-[11px] leading-relaxed text-foreground">
+                        Moved {transfer.offersReassigned} negotiation
+                        {transfer.offersReassigned === 1 ? '' : 's'} and {transfer.leadsReassigned} case
+                        {transfer.leadsReassigned === 1 ? '' : 's'}.
+                        {transfer.offersOrphaned + transfer.leadsOrphaned > 0 && (
+                          <>
+                            {' '}
+                            <span className="text-amber-600 dark:text-amber-400">
+                              {transfer.offersOrphaned + transfer.leadsOrphaned} left unassigned — no
+                              eligible advisor was available.
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    )}
+                  </div>
                 )}
 
                 {accessError && <p className="text-xs text-destructive">{accessError}</p>}
@@ -593,17 +674,26 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
           </DialogHeader>
           <div className="py-2 space-y-3">
             {/* Block-impact preview (§2.11) */}
-            {(profile.role === 'subcity_admin' || profile.role === 'local_broker') && (
+            {(profile.role === 'subcity_admin' || profile.role === 'local_broker' || profile.role === 'advisor') && (
               <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs">
                 <div className="mb-2 font-medium text-muted-foreground">Block impact</div>
                 {blockImpact ? (
                   <ul className="space-y-1 text-muted-foreground">
-                    <li><span className="font-semibold text-foreground">{blockImpact.activeListings}</span> active listings in scope</li>
-                    <li>
-                      <span className="font-semibold text-foreground">{blockImpact.upcomingShowings}</span> upcoming showings —
-                      {' '}they will still conduct these; new assignments fall back to you
-                    </li>
-                    <li><span className="font-semibold text-foreground">{blockImpact.pendingDeals}</span> deals pending verification (unaffected)</li>
+                    {profile.role === 'advisor' ? (
+                      <li>
+                        <span className="font-semibold text-foreground">{blockImpact.openOffers}</span> live negotiations —
+                        {' '}they keep these; new offers route to another advisor
+                      </li>
+                    ) : (
+                      <>
+                        <li><span className="font-semibold text-foreground">{blockImpact.activeListings}</span> active listings in scope</li>
+                        <li>
+                          <span className="font-semibold text-foreground">{blockImpact.upcomingShowings}</span> upcoming showings —
+                          {' '}they will still conduct these; new assignments fall back to you
+                        </li>
+                        <li><span className="font-semibold text-foreground">{blockImpact.pendingDeals}</span> deals pending verification (unaffected)</li>
+                      </>
+                    )}
                   </ul>
                 ) : (
                   <p className="text-muted-foreground">Calculating impact…</p>

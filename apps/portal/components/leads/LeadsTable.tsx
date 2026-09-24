@@ -15,7 +15,7 @@ import { StatTile } from '@/components/ui/stat-tile';
 import { ColumnDef } from '@tanstack/react-table';
 import {
   Inbox, Sparkles, CheckCircle2, AlertTriangle, Clock, MapPin, User, PhoneCall,
-  Search, X, SearchX, ArrowRight,
+  Search, X, SearchX, ArrowRight, History,
 } from 'lucide-react';
 import { LeadStatusBadge, LEAD_STATUS_LABELS, slaState } from './lead-meta';
 import { formatETB } from '@/lib/utils';
@@ -32,6 +32,12 @@ interface LeadRow {
   escalated_at: string | Date | null;
   created_at: string | Date;
   listing: { title: string; price: string; sub_city: { name: string } };
+  /**
+   * Phase 2 — total cases this customer has across ALL listings, from getLeads'
+   * single grouped count. 0 means the lead isn't linked to an identity (every
+   * pre-Phase-2 lead), 1 means a first-time customer; only >1 is a returning one.
+   */
+  customer_case_count?: number;
 }
 
 // Statuses offered in the toolbar dropdown, in pipeline order.
@@ -154,6 +160,15 @@ export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: Lea
                 {l.allow_direct_call && (
                   <span title="Prospect opted in to a direct call">
                     <PhoneCall className="h-3.5 w-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+                  </span>
+                )}
+                {/* Returning customer (Phase 2): this person already has a case on
+                    another listing. Same conditional icon-badge pattern as the
+                    direct-call flag beside it. Shown only above 1 — a badge that
+                    appears on every row teaches operators to ignore it. */}
+                {(l.customer_case_count ?? 0) > 1 && (
+                  <span title={`Returning customer — ${l.customer_case_count! - 1} other case(s) on file`}>
+                    <History className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
                   </span>
                 )}
               </p>

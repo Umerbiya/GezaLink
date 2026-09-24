@@ -1,4 +1,5 @@
 import type { BrokerListing, ListingFormValues } from '@/types';
+import { toMoneyPayload } from '@/lib/money';
 import { rpc } from './rpc';
 
 /** Split a comma-separated facility-name field into a trimmed, blank-free list. */
@@ -24,7 +25,8 @@ export function upsertBrokerListing(id: string | null, values: ListingFormValues
       title: values.title.trim(),
       property_type: values.property_type,
       purpose: values.purpose,
-      price: Number(values.price),
+      // ETB decimal strings, never JS doubles (audit B1).
+      price: toMoneyPayload(values.price),
       is_negotiable: values.is_negotiable,
       subcity_id: values.subcity_id,
       woreda: values.woreda.trim() || null,
@@ -42,7 +44,7 @@ export function upsertBrokerListing(id: string | null, values: ListingFormValues
       construction_status: values.construction_status,
       lat: values.lat ?? null,
       lng: values.lng ?? null,
-      deal_price: values.deal_price ? Number(values.deal_price) : null,
+      deal_price: toMoneyPayload(values.deal_price),
       deal_expires_at: values.deal_expires_at,
     },
   });

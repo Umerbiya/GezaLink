@@ -1,17 +1,23 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { MapContainer, TileLayer, Marker, Circle, Popup, useMapEvents, useMap } from 'react-leaflet';
-import MarkerClusterGroup from 'react-leaflet-cluster';
-import L from 'leaflet';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import * as maplibregl from 'maplibre-gl';
+import type { GeoJSONSource, Map as MLMap } from 'maplibre-gl';
+import Supercluster from 'supercluster';
 import Link from 'next/link';
 import { Building2, Navigation, Crosshair } from 'lucide-react';
-import 'leaflet/dist/leaflet.css';
+import 'maplibre-gl/dist/maplibre-gl.css';
 
 import type { MapPin } from '@Gezalink/api/public/map';
+import { circlePolygon } from './geo';
+
+// OpenFreeMap vector basemap. `positron` is the muted, low-contrast style — it
+// keeps the brand pins, price info and area circles readable on top.
+const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
 // Brand palette (`#0E7A57` primary, `#12936A` accent for boosted). Kept as hex
-// literals because divIcon HTML is injected raw and can't rely on the consuming
+// literals because marker HTML is injected raw and can't rely on the consuming
 // app's Tailwind token scan.
 const BRAND = '#0E7A57';
 const BRAND_ACCENT = '#12936A';
@@ -19,28 +25,44 @@ const BRAND_ACCENT = '#12936A';
 // the mobile discovery map's ~400 m circle.
 const AREA_RADIUS_M = 400;
 
+// Default view: Addis Ababa centre, zoom 12.
+const CENTER: [number, number] = [38.7469, 9.0227]; // [lng, lat]
+const DEFAULT_ZOOM = 12;
+
+// Strip MapLibre's default popup chrome so `PinPopup`'s own card is the only frame.
+const POPUP_CSS = `
+.listing-map-popup .maplibregl-popup-content{padding:0;background:transparent;box-shadow:none;border-radius:12px}
+.listing-map-popup .maplibregl-popup-tip{border-top-color:#fff}
+.listing-map-cluster{display:flex;align-items:center;justify-content:center;border-radius:9999px;
+  border:2px solid #fff;color:#fff;font:700 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer;
+  box-shadow:0 2px 8px rgba(0,0,0,0.25)}
+`;
+
 // ============================================================================
-// ICONS
+// MARKER ELEMENTS
 // ============================================================================
 
-const createCustomIcon = (color: string) => {
-  return L.divIcon({
-    className: 'custom-leaflet-marker',
-    html: `
-      <div class="flex items-center justify-center w-8 h-8 rounded-full shadow-lg border-2 border-white" style="background-color:${color}">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-      </div>
-    `,
-    iconSize: [32, 32],
-    iconAnchor: [16, 32],
-    popupAnchor: [0, -32],
-  });
-};
+function createPinElement(color: string): HTMLDivElement {
+  const el = document.createElement('div');
+  el.style.cursor = 'pointer';
+  el.innerHTML = `
+    <div class="flex items-center justify-center w-8 h-8 rounded-full shadow-lg border-2 border-white" style="background-color:${color}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+    </div>
+  `;
+  return el;
+}
 
-const ICONS = {
-  default: createCustomIcon(BRAND),
-  boosted: createCustomIcon(BRAND_ACCENT), // Override if boosted
-};
+function createClusterElement(count: number | string): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = 'listing-map-cluster';
+  const size = 32 + Math.min(String(count).length * 6, 18);
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  el.style.backgroundColor = BRAND;
+  el.textContent = String(count);
+  return el;
+}
 
 // Compact, scannable pin price mirroring the mobile map (`30M ETB`, `129.5K ETB/mo`).
 // Abbreviates locally (ui-web has no core-sdk dep) but to the same spec as
@@ -59,78 +81,6 @@ function formatCurrency(val: string, purpose: string, locale: 'en' | 'am' = 'en'
   const amount = isNaN(num) ? '0' : abbreviate(num);
   const suffix = purpose === 'rent' ? '/mo' : '';
   return `${amount} ${symbol}${suffix}`;
-}
-
-// ============================================================================
-// MAP CONTROLLER (Handles Viewport changes)
-// ============================================================================
-
-interface MapEventsProps {
-  onBoundsChange: (bounds: { sw: { lat: number; lng: number }; ne: { lat: number; lng: number } }) => void;
-}
-
-function MapEvents({ onBoundsChange }: MapEventsProps) {
-  const updateBounds = useCallback((map: L.Map) => {
-    const b = map.getBounds();
-    onBoundsChange({
-      sw: { lat: b.getSouthWest().lat, lng: b.getSouthWest().lng },
-      ne: { lat: b.getNorthEast().lat, lng: b.getNorthEast().lng },
-    });
-  }, [onBoundsChange]);
-
-  const map = useMapEvents({
-    moveend: () => updateBounds(map),
-    zoomend: () => updateBounds(map),
-  });
-
-  // Initial trigger only on mount
-  useEffect(() => {
-    updateBounds(map);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return null;
-}
-
-function GeolocationControl() {
-  const map = useMap();
-  const [isLocating, setIsLocating] = useState(false);
-
-  const handleLocate = () => {
-    setIsLocating(true);
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (position: GeolocationPosition) => {
-          map.flyTo([position.coords.latitude, position.coords.longitude], 14, { duration: 1.5 });
-          setIsLocating(false);
-        },
-        () => {
-          // Fallback to Addis Ababa
-          map.flyTo([9.0227, 38.7469], 12, { duration: 1.5 });
-          setIsLocating(false);
-        },
-        { timeout: 5000 }
-      );
-    } else {
-      map.flyTo([9.0227, 38.7469], 12, { duration: 1.5 });
-      setIsLocating(false);
-    }
-  };
-
-  return (
-    <div className="leaflet-top leaflet-right mt-20 mr-2 z-[400] relative">
-      <div className="leaflet-control leaflet-bar border-none shadow-md">
-        <button
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleLocate(); }}
-          className="flex h-8 w-8 items-center justify-center bg-white text-slate-700 hover:bg-slate-50 hover:text-[#0E7A57] focus:outline-none"
-          title="Near me"
-          disabled={isLocating}
-        >
-          <Crosshair size={18} className={isLocating ? 'animate-spin' : ''} />
-        </button>
-      </div>
-    </div>
-  );
 }
 
 // ============================================================================
@@ -200,78 +150,297 @@ function PinPopup({ pin, locale, approximate }: { pin: MapPin; locale: 'en' | 'a
 // MAIN COMPONENT
 // ============================================================================
 
+type Bounds = { sw: { lat: number; lng: number }; ne: { lat: number; lng: number } };
+
 export interface ListingMapProps {
   pins: MapPin[];
-  onBoundsChange: (bounds: { sw: { lat: number; lng: number }; ne: { lat: number; lng: number } }) => void;
+  onBoundsChange: (bounds: Bounds) => void;
   isLoading?: boolean;
   locale?: 'en' | 'am';
 }
 
+type ClusterProps = { pinId: string; isBoosted: boolean };
+type PopupState = { pin: MapPin; approximate: boolean };
+
 export default function ListingMap({ pins, onBoundsChange, isLoading, locale = 'en' }: ListingMapProps) {
-  // Default to Addis Ababa center
-  const center: [number, number] = [9.0227, 38.7469];
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MLMap | null>(null);
+  const popupRef = useRef<maplibregl.Popup | null>(null);
+  const popupNodeRef = useRef<HTMLDivElement | null>(null);
+  const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const clusterRef = useRef<Supercluster<ClusterProps> | null>(null);
+  const pinsRef = useRef<MapPin[]>(pins);
+  const onBoundsChangeRef = useRef(onBoundsChange);
+  const [ready, setReady] = useState(false);
+  const [isLocating, setIsLocating] = useState(false);
+  const [popup, setPopup] = useState<PopupState | null>(null);
 
-  return (
-    <div className="relative h-full w-full z-0">
-      <MapContainer
-        center={center}
-        zoom={12}
-        scrollWheelZoom={true}
-        className="h-full w-full outline-none"
-        zoomControl={true}
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+  useEffect(() => { pinsRef.current = pins; }, [pins]);
+  useEffect(() => { onBoundsChangeRef.current = onBoundsChange; }, [onBoundsChange]);
 
-        <MapEvents onBoundsChange={onBoundsChange} />
-        <GeolocationControl />
+  // Lazy, client-only container that MapLibre's Popup owns and React portals into.
+  if (!popupNodeRef.current && typeof document !== 'undefined') {
+    popupNodeRef.current = document.createElement('div');
+  }
 
-        {/* Exact markers (show_map = true) cluster together. */}
-        <MarkerClusterGroup
-          chunkedLoading
-          maxClusterRadius={40}
-          spiderfyOnMaxZoom={true}
-        >
-          {pins.filter((p) => p.show_map).map((pin) => (
-            <Marker
-              key={pin.id}
-              position={[pin.lat, pin.lng]}
-              icon={pin.is_boosted ? ICONS.boosted : ICONS.default}
-            >
-              <Popup className="listing-map-popup" closeButton={false} offset={[0, -25]}>
-                <PinPopup pin={pin} locale={locale} />
-              </Popup>
-            </Marker>
-          ))}
-        </MarkerClusterGroup>
+  const openPopup = useCallback((pin: MapPin, approximate: boolean, lngLat: [number, number]) => {
+    const map = mapRef.current;
+    if (!map || !popupRef.current || !popupNodeRef.current) return;
+    setPopup({ pin, approximate });
+    popupRef.current.setLngLat(lngLat).setDOMContent(popupNodeRef.current).addTo(map);
+  }, []);
 
-        {/* Anti-leakage listings (show_map = false) render a generalized-area
-            circle around a jittered center — never an exact marker. */}
-        {pins.filter((p) => !p.show_map).map((pin) => (
-          <Circle
-            key={pin.id}
-            center={[pin.lat, pin.lng]}
-            radius={AREA_RADIUS_M}
-            pathOptions={{ color: BRAND, fillColor: BRAND, fillOpacity: 0.15, weight: 2 }}
-          >
-            <Popup className="listing-map-popup" closeButton={false}>
-              <PinPopup pin={pin} locale={locale} approximate />
-            </Popup>
-          </Circle>
-        ))}
-      </MapContainer>
+  const emitBounds = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const b = map.getBounds();
+    onBoundsChangeRef.current({
+      sw: { lat: b.getSouth(), lng: b.getWest() },
+      ne: { lat: b.getNorth(), lng: b.getEast() },
+    });
+  }, []);
 
-      {/* Loading Overlay */}
-      {isLoading && (
+  // Re-cluster the exact (show_map) pins for the current viewport and diff the
+  // DOM markers. Clustering that keeps the custom HTML pins can't use MapLibre's
+  // native GeoJSON clustering, so Supercluster drives it directly.
+  const syncMarkers = useCallback(() => {
+    const map = mapRef.current;
+    const index = clusterRef.current;
+    if (!map || !index) return;
+
+    const b = map.getBounds();
+    const bbox: [number, number, number, number] = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    const zoom = Math.round(map.getZoom());
+    const features = index.getClusters(bbox, zoom);
+    const keep = new Set<string>();
+
+    for (const f of features) {
+      const [lng, lat] = f.geometry.coordinates as [number, number];
+      const props = f.properties;
+
+      if ('cluster' in props && props.cluster) {
+        const key = `cluster-${props.cluster_id}`;
+        keep.add(key);
+        if (!markersRef.current.has(key)) {
+          const el = createClusterElement(props.point_count_abbreviated);
+          el.addEventListener('click', () => {
+            const expansionZoom = Math.min(index.getClusterExpansionZoom(props.cluster_id as number), 20);
+            map.easeTo({ center: [lng, lat], zoom: expansionZoom });
+          });
+          markersRef.current.set(
+            key,
+            new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([lng, lat]).addTo(map),
+          );
+        }
+      } else {
+        const pinId = (props as ClusterProps).pinId;
+        const key = `pin-${pinId}`;
+        keep.add(key);
+        if (!markersRef.current.has(key)) {
+          const el = createPinElement((props as ClusterProps).isBoosted ? BRAND_ACCENT : BRAND);
+          el.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const pin = pinsRef.current.find((p) => p.id === pinId);
+            if (pin) openPopup(pin, false, [lng, lat]);
+          });
+          markersRef.current.set(
+            key,
+            new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map),
+          );
+        }
+      }
+    }
+
+    for (const [key, marker] of markersRef.current) {
+      if (!keep.has(key)) {
+        marker.remove();
+        markersRef.current.delete(key);
+      }
+    }
+  }, [openPopup]);
+
+  // GeoJSON polygon circles for anti-leakage (show_map = false) listings.
+  const syncAreaCircles = useCallback(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+
+    const data: GeoJSON.FeatureCollection = {
+      type: 'FeatureCollection',
+      features: pinsRef.current
+        .filter((p) => !p.show_map)
+        .map((p) => {
+          const poly = circlePolygon(p.lng, p.lat, AREA_RADIUS_M);
+          poly.properties = { pinId: p.id, lng: p.lng, lat: p.lat };
+          return poly;
+        }),
+    };
+
+    const source = map.getSource('area-circles') as GeoJSONSource | undefined;
+    if (source) {
+      source.setData(data);
+      return;
+    }
+
+    map.addSource('area-circles', { type: 'geojson', data });
+    map.addLayer({
+      id: 'area-fill',
+      type: 'fill',
+      source: 'area-circles',
+      paint: { 'fill-color': BRAND, 'fill-opacity': 0.15 },
+    });
+    map.addLayer({
+      id: 'area-line',
+      type: 'line',
+      source: 'area-circles',
+      paint: { 'line-color': BRAND, 'line-width': 2 },
+    });
+    map.on('click', 'area-fill', (e) => {
+      const feat = e.features?.[0];
+      if (!feat) return;
+      const pinId = feat.properties?.pinId as string;
+      const pin = pinsRef.current.find((p) => p.id === pinId);
+      if (pin) openPopup(pin, true, [feat.properties?.lng as number, feat.properties?.lat as number]);
+    });
+    map.on('mouseenter', 'area-fill', () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', 'area-fill', () => { map.getCanvas().style.cursor = ''; });
+  }, [openPopup]);
+
+  const handleLocate = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    setIsLocating(true);
+    const flyToAddis = () => { map.flyTo({ center: CENTER, zoom: DEFAULT_ZOOM, duration: 1500 }); setIsLocating(false); };
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          map.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 14, duration: 1500 });
+          setIsLocating(false);
+        },
+        flyToAddis,
+        { timeout: 5000 },
+      );
+    } else {
+      flyToAddis();
+    }
+  }, []);
+
+  // ---- Map lifecycle (mount once) ----
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: MAP_STYLE,
+      center: CENTER,
+      zoom: DEFAULT_ZOOM,
+      attributionControl: { compact: true },
+    });
+    mapRef.current = map;
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+
+    popupRef.current = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: true,
+      offset: 24,
+      maxWidth: '260px',
+      className: 'listing-map-popup',
+    });
+    popupRef.current.on('close', () => setPopup(null));
+
+    const handleMoveEnd = () => {
+      emitBounds();
+      syncMarkers();
+    };
+
+    map.on('load', () => {
+      clusterRef.current = buildClusterIndex(pinsRef.current);
+      syncAreaCircles();
+      syncMarkers();
+      emitBounds();
+      setReady(true);
+      map.on('moveend', handleMoveEnd);
+    });
+
+    const resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(containerRef.current);
+
+    return () => {
+      resizeObserver.disconnect();
+      markersRef.current.forEach((m) => m.remove());
+      markersRef.current.clear();
+      popupRef.current?.remove();
+      popupRef.current = null;
+      map.remove();
+      mapRef.current = null;
+      clusterRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---- React to new search results ----
+  useEffect(() => {
+    if (!ready) return;
+    clusterRef.current = buildClusterIndex(pins);
+    syncMarkers();
+    syncAreaCircles();
+    // Close a popup whose pin is no longer in the result set.
+    setPopup((cur) => (cur && !pins.some((p) => p.id === cur.pin.id) ? (popupRef.current?.remove(), null) : cur));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pins, ready]);
+
+  const overlay = useMemo(
+    () =>
+      isLoading ? (
         <div className="absolute inset-0 z-[1000] flex items-center justify-center bg-white/40 backdrop-blur-[2px]">
           <div className="rounded-xl bg-white px-4 py-2 shadow-lg flex items-center gap-2">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#0E7A57] border-t-transparent"></div>
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#0E7A57] border-t-transparent" />
             <span className="text-sm font-semibold text-slate-700">Searching...</span>
           </div>
         </div>
-      )}
+      ) : null,
+    [isLoading],
+  );
+
+  return (
+    <div className="relative h-full w-full z-0">
+      <style>{POPUP_CSS}</style>
+      <div ref={containerRef} className="h-full w-full outline-none [&_.maplibregl-map]:h-full" />
+
+      {/* "Near me" — sits below the zoom control. */}
+      <div className="absolute right-2 top-[92px] z-[400]">
+        <button
+          type="button"
+          onClick={handleLocate}
+          className="flex h-8 w-8 items-center justify-center rounded bg-white text-slate-700 shadow-md hover:bg-slate-50 hover:text-[#0E7A57] focus:outline-none disabled:opacity-60"
+          title="Near me"
+          disabled={isLocating}
+        >
+          <Crosshair size={18} className={isLocating ? 'animate-spin' : ''} />
+        </button>
+      </div>
+
+      {overlay}
+
+      {popup && popupNodeRef.current
+        ? createPortal(
+            <PinPopup pin={popup.pin} locale={locale} approximate={popup.approximate} />,
+            popupNodeRef.current,
+          )
+        : null}
     </div>
   );
+}
+
+function buildClusterIndex(pins: MapPin[]): Supercluster<ClusterProps> {
+  const index = new Supercluster<ClusterProps>({ radius: 40, maxZoom: 16 });
+  index.load(
+    pins
+      .filter((p) => p.show_map)
+      .map((p) => ({
+        type: 'Feature' as const,
+        properties: { pinId: p.id, isBoosted: !!p.is_boosted },
+        geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] as [number, number] },
+      })),
+  );
+  return index;
 }

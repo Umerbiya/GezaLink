@@ -1,92 +1,135 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
-import { BadgeCheck, CalendarDays, Handshake, TrendingUp } from 'lucide-react-native';
-import React, { useState } from 'react';
-import { View } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, {
+  runOnJS,
+  useAnimatedReaction,
+  useAnimatedScrollHandler,
+  useDerivedValue,
+  useSharedValue,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/ui/button';
+import { OnboardingPrimaryButton, OnboardingSkipButton } from '@/components/onboarding/OnboardingCTA';
+import { OnboardingPagination } from '@/components/onboarding/OnboardingPagination';
+import { OnboardingSlide } from '@/components/onboarding/OnboardingSlide';
+import { ONBOARDING_SLIDES } from '@/components/onboarding/onboarding-data';
 import { Screen } from '@/components/ui/screen';
-import { Body, Caption, Heading } from '@/components/ui/typography';
-import { cn } from '@/lib/cn';
 import { storageKeys } from '@/config/app-config';
-import { useThemeColors } from '@/providers/theme-provider';
+import { useT } from '@/providers/i18n-provider';
 
-const SLIDES = [
-  {
-    icon: Handshake,
-    title: 'Your Professional Property Partner',
-    body: 'Manage listings, close deals, and grow your real estate business — all in one place.',
-  },
-  {
-    icon: TrendingUp,
-    title: 'From Listing to Commission — Streamlined',
-    body: 'Publish and manage listings, schedule and conduct showings, and track your commissions in real time.',
-  },
-  {
-    icon: BadgeCheck,
-    title: 'For Verified GezaLink Brokers',
-    body: 'This app is for approved GezaLink broker partners. Already a broker? Log in. Not yet? Apply and get verified to join the network.',
-  },
-];
+const SLIDE_COUNT = ONBOARDING_SLIDES.length;
 
+/**
+ * Broker onboarding: PROPERTY → LEAD → DEAL. A horizontal swipeable pager
+ * (not a plain state carousel) with scroll-driven parallax transitions,
+ * animated hero scenes per page, and a fractional pill pagination.
+ */
 export default function Onboarding() {
   const router = useRouter();
-  const colors = useThemeColors();
-  const [index, setIndex] = useState(0);
-  const slide = SLIDES[index];
-  const Icon = slide.icon;
-  const last = index === SLIDES.length - 1;
+  const t = useT();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
 
-  const finish = async () => {
+  const [index, setIndex] = useState(0);
+  const scrollRef = useRef<Animated.ScrollView>(null);
+  const scrollX = useSharedValue(0);
+  const isLast = index === SLIDE_COUNT - 1;
+
+  // Illustration occupies roughly the upper 45-55% of the screen, capped so
+  // it doesn't overwhelm large tablets.
+  const illustrationSize = Math.round(Math.min(width - 64, height * 0.46, 340));
+
+  const scrollHandler = useAnimatedScrollHandler((event) => {
+    scrollX.value = event.contentOffset.x;
+  });
+
+  // Page-unit progress (0, 1, 2, ...) — pagination interpolates against this
+  // rather than raw pixel offsets.
+  const pageProgress = useDerivedValue(() => (width > 0 ? scrollX.value / width : 0));
+
+  useAnimatedReaction(
+    () => (width > 0 ? Math.round(scrollX.value / width) : 0),
+    (current, previous) => {
+      if (current !== previous && current >= 0 && current < SLIDE_COUNT) {
+        runOnJS(setIndex)(current);
+      }
+    },
+    [width],
+  );
+
+  const goToIndex = useCallback(
+    (i: number) => {
+      scrollRef.current?.scrollTo({ x: i * width, y: 0, animated: true });
+    },
+    [width],
+  );
+
+  const finish = useCallback(async () => {
     await AsyncStorage.setItem(storageKeys.onboardingSeen, 'true');
     router.replace('/(auth)/login');
-  };
+  }, [router]);
+
+  const handleNext = useCallback(() => {
+    if (isLast) {
+      void finish();
+    } else {
+      goToIndex(index + 1);
+    }
+  }, [isLast, index, goToIndex, finish]);
 
   return (
-    <Screen className="px-6">
-      <View className="flex-1 items-center justify-center gap-8">
-        <View className="h-24 w-24 items-center justify-center rounded-[28px] bg-brand-tint">
-          <Icon size={44} color={colors.brand.primary} strokeWidth={1.75} />
-        </View>
-        <View className="items-center gap-3">
-          <Caption className="font-semibold uppercase tracking-[2px] text-brand-primary">
-            GezaLink Partner
-          </Caption>
-          <Heading level="h1" className="text-center">
-            {slide.title}
-          </Heading>
-          <Body muted className="text-center text-[15px] leading-6">
-            {slide.body}
-          </Body>
-        </View>
-        {last ? (
-          <View className="mt-2 flex-row items-center gap-2 rounded-pill bg-brand-tint px-4 py-2">
-            <CalendarDays size={14} color={colors.brand.primary} strokeWidth={2} />
-            <Caption className="text-brand-dark">Premium brokers also manage their showing schedule</Caption>
-          </View>
-        ) : null}
+    <Screen edges="top">
+      <View style={styles.skipRow}>
+        {!isLast ? <OnboardingSkipButton label={t('onboarding.skip')} onPress={() => void finish()} /> : <View />}
       </View>
 
-      <View className="gap-5 pb-10">
-        <View className="flex-row justify-center gap-2">
-          {SLIDES.map((_, i) => (
-            <View
-              key={i}
-              className={cn('h-2 rounded-full', i === index ? 'w-6 bg-brand-primary' : 'w-2 bg-card-border')}
-            />
-          ))}
-        </View>
-        <View className="flex-row gap-3">
-          {index > 0 ? (
-            <Button label="Back" variant="secondary" className="flex-1" onPress={() => setIndex((i) => i - 1)} />
-          ) : null}
-          <Button
-            label={last ? 'Get Started' : 'Next'}
-            className="flex-1"
-            onPress={() => (last ? finish() : setIndex((i) => i + 1))}
+      <Animated.ScrollView
+        ref={scrollRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onScroll={scrollHandler}
+        scrollEventThrottle={16}
+        bounces={false}
+      >
+        {ONBOARDING_SLIDES.map((slide, i) => (
+          <OnboardingSlide
+            key={slide.id}
+            slide={slide}
+            index={i}
+            count={SLIDE_COUNT}
+            active={i === index}
+            scrollX={scrollX}
+            pageWidth={width}
+            illustrationSize={illustrationSize}
           />
-        </View>
+        ))}
+      </Animated.ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+        <OnboardingPagination count={SLIDE_COUNT} progress={pageProgress} />
+        <OnboardingPrimaryButton
+          label={isLast ? t('onboarding.getStarted') : t('onboarding.next')}
+          onPress={handleNext}
+        />
       </View>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  skipRow: {
+    minHeight: 44,
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  footer: {
+    paddingHorizontal: 24,
+    paddingTop: 8,
+    gap: 20,
+  },
+});

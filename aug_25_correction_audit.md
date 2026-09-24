@@ -14,19 +14,40 @@ reaches them.
 
 ---
 
+## Fix status (updated 2026-08-25, after Phase 9)
+
+The audit body below is unchanged from the original read-only pass. Status markers and the
+implementation order at the end were appended afterwards.
+
+| Marker | Meaning |
+|---|---|
+| ✅ **FIXED** | Landed and verified. The phase that fixed it is named on the item. |
+| ⚠️ **PARTIAL** | Some of it landed as a side effect of another fix. **Do not close it.** |
+| *(unmarked)* | Open and undecided. |
+
+**Phase 8 (commit `d6e2b4d`) closed all three BLOCKERs** — A1, A2, B3 — and partially touched A10.
+**Phase 9 closed B2, B1, C5 and D7**, and — the part the audit did not anticipate — discovered that
+the live Supabase project was ~15 hand-run SQL files behind, so *Phase 8's fixes were inert*. The
+whole backlog was applied in dependency order and verified. See `PHASE9_HANDOFF.md` for the drift
+inventory, the apply order and the read-backs; `PHASE8_HANDOFF.md` for Phase 8's supersession map.
+
+**All partner-app / marketplace-app SQL in the repo is now applied to the shared project.**
+
+---
+
 ## Quick verdict on the two "did it survive?" questions
 
 | Question | Answer |
 |---|---|
 | Did the **2026-08-15 defer-commission** rewrite survive into the current `close_broker_deal`? | **YES — confirmed.** `partner-app/db/2026-08-17-close-broker-deal-tenant-confirm.sql` writes no `transaction_ledger_entries`, no `payout_requests`, and no `performance_rating` bump. It freezes `total_commission` + `commission_rule_id` only. |
 | Did the **Phase-2 agreement-code** logic survive the later rewrites? | **YES — confirmed.** Code lookup → `voided` / `consumed_on_deal` / `wrong_owner` checks → `no_agreement_for_actor` gate → `consumed_on_deal` update + `code_consumed` event are all present in the 2026-08-17 version. |
-| Did **everything else** survive? | **NO.** `payment_account_id` validation + persistence, present in `2026-07-19-company-payment-accounts.sql`, was silently dropped by the 2026-08-15 rewrite and never restored. See **B2**. |
+| Did **everything else** survive? | **NO.** `payment_account_id` validation + persistence, present in `2026-07-19-company-payment-accounts.sql`, was silently dropped by the 2026-08-15 rewrite and never restored. See **B2** — ✅ **restored in Phase 9.** |
 
 ---
 
 ## A. MISSING
 
-### A1. A ghosted offer cannot be answered from partner-app at all — BLOCKER
+### A1. A ghosted offer cannot be answered from partner-app at all — BLOCKER ✅ FIXED (Phase 8)
 **Files:** `partner-app/src/app/offer/[id].tsx:200`; `partner-app/src/services/offers.ts:76-88`;
 RPC: `marketplace-app/db/2026-08-18-offer-lead-bridge.sql:132`
 
@@ -49,11 +70,18 @@ transaction permanently: the only way out of `ghost` is a call-center agent usin
 `respond_offer_on_behalf`, or the 5-day/3-attempt backstop terminating the offer as
 `expired`. A broker who was simply on-site for two days loses the deal.
 
-**Severity: BLOCKER**
+**Severity: BLOCKER** — ✅ **FIXED in Phase 8.**
+`marketplace-app/db/2026-08-25-respond-offer-widen-ghost.sql` widens `respond_offer`: the awaited
+party for a `ghost` offer is derived from `last_actor_role`, all three status-write `WHERE`s accept
+`ghost`, and resolving clears `ghost_at` — mirrored exactly from the on-behalf copy, whose body is
+re-emitted verbatim in the same file so one parity contract covers both. Counter and decline also
+gained the accept branch's `if not found` guard. `offer/[id].tsx`'s `isMyTurn` now returns for
+`ghost` **when `lastActorRole === 'tenant'`** (same derivation as the server, so the bar never shows
+where the RPC would answer `not_your_turn`), with an inline "This offer went quiet" note.
 
 ---
 
-### A2. Freshly-closed deals are invisible in the Deals tab and the Dashboard — BLOCKER
+### A2. Freshly-closed deals are invisible in the Deals tab and the Dashboard — BLOCKER ✅ FIXED (Phase 8)
 **Files:** `partner-app/db/2026-07-19-broker-deals-all-bucket.sql` (`list_broker_deals`),
 `partner-app/db/2026-07-11-broker-deals-total-commission.sql` (`get_broker_deal`),
 `partner-app/db/2026-07-09-partner-broker-backend.sql:232-249` (`get_broker_dashboard`);
@@ -77,7 +105,14 @@ Confirmed consequences:
 updated. This is the same class of near-miss the audit brief warned about, and it makes the
 entire post-close state unobservable to the broker.
 
-**Severity: BLOCKER**
+**Severity: BLOCKER** — ✅ **FIXED in Phase 8.**
+`partner-app/db/2026-08-25-broker-deals-left-join-payouts.sql` converts all three RPCs to a LEFT
+JOIN driven from `listing_transactions`, with the payee predicates moved **into** the join condition
+(in the `WHERE` they would re-filter the outer join back to an inner one). Pre-payout rows scope on
+`t.executed_by_id = b`. `get_broker_deal` now accepts a payout id **or** a transaction id;
+`deals_pending` counts off `listing_transactions` directly. The bucket expression and `p_bucket`
+filter needed no change — already null-safe. Client renders the existing "Pending Financial
+Verification" copy for the now-nullable commission fields; `close-deal`'s redirect needed no change.
 
 ---
 
@@ -205,7 +240,7 @@ the rival backup queue.
 
 ---
 
-### A10. No backup-queue indicator on offers
+### A10. No backup-queue indicator on offers ⚠️ PARTIAL (Phase 8) — STILL OPEN
 **Files:** `marketplace-app/db/2026-08-21-offer-owner-list-bucket-filter.sql:38-45`
 (`owner_list_offers` SELECT list), `marketplace-app/db/2026-08-09-offer-thread-contact-broker.sql`
 (`get_offer_thread` SELECT list); consumers `partner-app/src/services/offers-map.ts`,
@@ -217,7 +252,17 @@ live "Call tenant" button — while its SLA is suspended and a different tenant 
 reserve. This is precisely the "stale active state" spec item 4 warns about, and it directly
 enables **B3** below.
 
-**Severity: HIGH**
+**Severity: HIGH** — ⚠️ **PARTIALLY addressed in Phase 8, as a side effect of B3. Do not close.**
+
+Landed: `owner_list_offers` and `get_offer_thread` now return `backup_queued_at` (additive, in
+`marketplace-app/db/2026-08-25-fall-through-backup-guard.sql`), it is mapped through
+`offers-map.ts` → `OwnerOffer` / `OfferThread`, and a backup-queued `accepted` offer renders a
+distinct badge plus an explanatory line instead of the plain green "Accepted". That is the minimum
+needed to make B3's server fix legible.
+
+**Still open:** queue position, the 72h reserve ETA / countdown (overlaps **A9**), backup counts per
+listing, any notification to the broker when a backup revives, and the live "Call tenant" button
+that a backup-queued offer still offers on its contact card.
 
 ---
 
@@ -281,7 +326,7 @@ in **A6**.
 
 ## B. UNNECESSARY / WRONG
 
-### B1. ETB money goes through JS floats on every write and every render
+### B1. ETB money goes through JS floats on every write and every render ✅ FIXED (Phase 9)
 **Files:**
 - `partner-app/src/services/deals.ts:31` — `closing_price: Number(values.closing_price)`
 - `partner-app/src/services/deals.ts:22` — `getDealCommissionPreview(…, closingPrice: number, …)`
@@ -304,11 +349,30 @@ figure before display.
 **Why it matters:** violates the locked `Decimal(15,2)` / decimal.js rule on the exact values
 that drive commission.
 
-**Severity: HIGH** (write path), MEDIUM (display path)
+**Severity: HIGH** (write path), MEDIUM (display path) — ✅ **FIXED in Phase 9, both halves.**
+New `partner-app/src/lib/money.ts`: money is a decimal **string** on the wire and an integer number
+of **cents** in arithmetic, converted on the digits (no `parseFloat`, no multiply-by-a-power-of-ten),
+so a `Decimal(15,2)` value round-trips exactly. `services/deals.ts` and `services/listings.ts` send
+`closing_price` / `price` / `deal_price` as strings via `toMoneyPayload`; `getDealCommissionPreview`
+takes a string (PostgREST coerces it to the `numeric` param — the same mechanism `p_counter_amount`
+already used). Form gates and the 50% counter floor are exact integer-cents comparisons.
+`groupThousands` / `formatEtb` are string-first and keep cents; whole-birr amounts render
+identically, so all nine call sites are visually unchanged. `close-deal:202`'s locale-dependent
+`toLocaleString()` is gone. Server half in
+`partner-app/db/2026-08-25-close-broker-deal-payment-account.sql`: `get_deal_commission_preview`
+returns `total_commission` as `::text`, and `close_broker_deal` extracts money in the body behind a
+format check — so a malformed value raises the normal `invalid_input` instead of a raw 22P02, and
+**>2 fraction digits is rejected rather than silently rounded** into the column. Covered by
+`src/lib/__tests__/money.test.ts` (9 tests).
+
+**Deliberately not done:** flipping the money columns of `list_broker_deals` / `get_broker_deal` /
+`get_broker_dashboard` / `list_broker_listings` / `get_broker_listing` to `::text`. They return
+money as JSON numbers, exact at any ETB magnitude, so the display defect is closed by the
+string-safe formatter alone; `format.ts` already accepts strings if a later phase flips them.
 
 ---
 
-### B2. `payment_account_id` is sent by the client and silently discarded by the server — CONFIRMED REGRESSION
+### B2. `payment_account_id` is sent by the client and silently discarded by the server — CONFIRMED REGRESSION ✅ FIXED (Phase 9)
 **Files:** `partner-app/src/services/deals.ts:38` (client sends it),
 `partner-app/src/types/index.ts` (`DealClosureValues.payment_account_id`),
 `partner-app/src/app/close-deal/[leadId].tsx:216-241` (full cascading Bank/Wallet picker UI),
@@ -335,11 +399,22 @@ every mobile close since 2026-08-15, so City Finance reconciles a bank reference
 unknown destination account. The `is_active` / `city_id` / kind validation is gone too — the
 picker is now purely decorative.
 
-**Severity: HIGH**
+**Severity: HIGH** — ✅ **FIXED in Phase 9.**
+`partner-app/db/2026-08-25-close-broker-deal-payment-account.sql` re-emits the 2026-08-17 body in
+full (append-only, per the folder convention) with the three lost pieces grafted back verbatim from
+`2026-07-19-company-payment-accounts.sql` — the `v_pay_account_id` declaration (`:60`), the
+active / city-match / kind-match validation (`:104-113`) and the INSERT column (`:155`) — plus
+`payment_account_id` in the `listing_closeout_committed` audit payload. Everything else is carried
+through unchanged, and the 2026-08-15 commission deferral still holds: no ledger, no payout, no
+rating bump.
+
+**Operational follow-up, not a code defect:** `company_payment_accounts` currently has **0 rows**
+(and `agreement_codes` 0), so the picker renders empty and a close cannot complete until both are
+seeded per city.
 
 ---
 
-### B3. "The arrangement fell through" is offered on backup-queued offers — and destroys a live reserve
+### B3. "The arrangement fell through" is offered on backup-queued offers — and destroys a live reserve ✅ FIXED (Phase 8)
 **Files:** `partner-app/src/app/offer/[id].tsx:288-322` (the link renders for
 `thread.status === 'accepted'`, unconditionally); RPC:
 `marketplace-app/db/2026-08-16-two-tier-reserve.sql:274-360` (`report_fall_through`)
@@ -366,7 +441,17 @@ The root defect is in the shared `report_fall_through` (which should scope its r
 offer that actually holds the reserve), but **partner-app is the surface that reaches it**, and
 it reaches it because it has no backup-queue awareness.
 
-**Severity: BLOCKER**
+**Severity: BLOCKER** — ✅ **FIXED in Phase 8, at the state check (not by hiding the button).**
+`marketplace-app/db/2026-08-25-fall-through-backup-guard.sql` gates the entire tier-aware reopen
+block — both branches, the reserve-field nulling, and the backup-revival loop — on
+`v_single and v_backup_queued is null`. The reserve holder is identified with the linkage the
+codebase already uses: `backup_queued_at is null`, the same predicate `close_broker_deal` uses to
+resolve the winning offer (which is therefore **unaffected** — a backup moving to `fell_through`
+simply drops out of its accepted count). A backup's fall-through still records the offer as
+`fell_through` with its `offer_events` row (audit trail preserved) and touches nothing else; the
+counterparty and advisor copy no longer claim the listing reopened. The UI keeps the link — a backup
+tenant's own arrangement genuinely can collapse — but the confirm dialog now says it closes only that
+offer. The backup badge shipped alongside (see **A10**, partial).
 
 ---
 
@@ -580,7 +665,7 @@ with a `/active_deal/` regex on the message), and any §10 tenant-confirm / vari
 
 ---
 
-### C5. `partner-app/db/` has no README index — the direct cause of the B2 class of regression
+### C5. `partner-app/db/` has no README index — the direct cause of the B2 class of regression ✅ FIXED (Phase 9)
 **Confirmed:** `marketplace-app/db/README.md` exists and is a maintained per-file index
 (root `CLAUDE.md` explicitly says *"update that app's `db/README.md` index"*).
 `partner-app/db/` has **no README at all**, and 25 chronological SQL files in which
@@ -598,7 +683,11 @@ With no index recording what each version added, every rewrite is a manual re-de
 full body from whichever file the author happened to open — which is exactly how
 `payment_account_id` (B2) was lost.
 
-**Severity: MEDIUM**
+**Severity: MEDIUM** — ✅ **FIXED in Phase 9.**
+`partner-app/db/README.md` **(new)**: the append-only rule with B2 told as the cautionary tale; the
+2026-08-25 drift record; a chronological index of all 27 files; a **current-version map** for every
+multiply-replaced function (which resolves **D7**); and the list of RPCs partner-app calls that are
+defined in `marketplace-app/db/` instead.
 
 ---
 
@@ -643,7 +732,7 @@ full body from whichever file the author happened to open — which is exactly h
 | **D4** | `partner-app/src/lib/agreement-draft-store.ts:62-65` | `getLocalDraft(clientDraftId)` — never called; the screen only ever uses `getLocalDraftForListing`. | LOW |
 | **D5** | `partner-app/src/services/offers-map.ts:75,100` + `types/index.ts:364` | `is_high_value` / `isHighValue` is mapped through the whole pipeline and rendered **nowhere** — `grep -rn "isHighValue" partner-app/src` hits only the mapper, the type, and the unit test. The broker is never told a listing is high-value / call-center-managed. Dead data that *should probably be surfaced* rather than deleted. | LOW |
 | **D6** | `partner-app/src/lib/labels.ts:113-120` | `PAYMENT_METHODS` still carries `telebirr` / `chapa`. Correctly documented as history-only (new closes use the 3-option list in `close-deal/[leadId].tsx:25-29`), so this is intentional — noted for completeness, **not** a defect. | INFO |
-| **D7** | `partner-app/db/` — superseded RPC bodies | Orphaned earlier versions still sitting in the log with no index (see C5). Confirmed superseded: `close_broker_deal` ×7 obsolete (07-09, 07-11-full-split, 07-18-seller-fields, 07-19-company-payment-accounts, 08-15-defer-commission, 08-15-agreement-code, 08-16-two-tier — all replaced by 08-17-tenant-confirm); `_mark_agreement_signed` in `2026-08-15-agreement-code-system.sql` (replaced by `2026-08-16-two-tier-reserve-agreement.sql`); `start_broker_showing` / `complete_broker_showing` / `verify_broker_showing_code` in `2026-07-11-showing-execution-parity.sql` (still keyed on the legacy `assigned_broker_id` only — replaced by the `assigned_rep_id` versions in `2026-07-16-partner-scheduler-subcity-admin.sql`). This is the folder's by-design chronological-log convention, so the files should **stay** — but without C5's README, re-running an old file out of order silently reverts live behavior. | MEDIUM (as a process risk) |
+| **D7** ✅ **RESOLVED (Phase 9, via C5)** | `partner-app/db/` — superseded RPC bodies | Orphaned earlier versions still sitting in the log with no index (see C5). Confirmed superseded: `close_broker_deal` ×7 obsolete (07-09, 07-11-full-split, 07-18-seller-fields, 07-19-company-payment-accounts, 08-15-defer-commission, 08-15-agreement-code, 08-16-two-tier — all replaced by 08-17-tenant-confirm); `_mark_agreement_signed` in `2026-08-15-agreement-code-system.sql` (replaced by `2026-08-16-two-tier-reserve-agreement.sql`); `start_broker_showing` / `complete_broker_showing` / `verify_broker_showing_code` in `2026-07-11-showing-execution-parity.sql` (still keyed on the legacy `assigned_broker_id` only — replaced by the `assigned_rep_id` versions in `2026-07-16-partner-scheduler-subcity-admin.sql`). This is the folder's by-design chronological-log convention, so the files should **stay** — but without C5's README, re-running an old file out of order silently reverts live behavior. **Phase 9's `partner-app/db/README.md` carries a current-version map covering exactly these**, so the files stay and re-running one out of order now has a stated consequence. | MEDIUM (as a process risk) — ✅ resolved |
 | **D8** | `partner-app/db/` — internal helpers | `_broker_tier`, `_can_reschedule`, `_mark_agreement_signed`, `_require_broker`, `_require_scheduler`, `_slot_bounds`, `_slot_index` have no client call site. Expected — they're `SECURITY DEFINER` internals. **Not dead code.** Listed only to close out the cross-check. | INFO |
 
 **Cross-check result — no orphans in either direction beyond the above:**
@@ -657,10 +746,135 @@ with the sole exception of D1.
 
 ## Severity roll-up
 
-| Severity | Items |
+| Severity | Items | Status |
+|---|---|---|
+| **BLOCKER** | A1 (ghost offers unanswerable), A2 (pending deals invisible), B3 (fall-through on a backup offer voids the live reserve) | ✅ **all three fixed — Phase 8** |
+| **HIGH** | A3, A4, A6, A9, B4, C1 | open |
+| **HIGH — fixed** | B1 (both halves), B2 | ✅ **Phase 9** |
+| **HIGH (partial)** | A10 | ⚠️ backup flag + badge landed in Phase 8; queue position / ETA / revival notice still open |
+| **MEDIUM** | A5, A7, A8, A11, A12, A13, B5, B6, B7, B8, C2, C3 | open |
+| **MEDIUM — fixed** | C5, D7 | ✅ **Phase 9** |
+| **LOW** | B9, B10, C4, C6, D1–D5 | open |
+| **Operational (not code)** | Seed `company_payment_accounts` + `agreement_codes` — both empty, and a mobile close cannot complete without them | open |
+| **Verified correct — no action** | A14 (`confirm_closing_amount` correctly absent), C7 (ERPNext, SLA windows, rating bump, integrity metrics, threshold exposure, video handling, monitored/unmonitored split) | n/a |
+
+**Remaining open items: 23** (6 HIGH + 1 partial HIGH, 12 MEDIUM, 9 LOW — D6/D8 are INFO, not defects).
+Closed so far: A1, A2, B3 (Phase 8) · B1, B2, C5, D7 (Phase 9).
+
+---
+
+## Implementation order (remaining 27 items)
+
+Ordered by **what is actively causing damage**, not by severity label. Two MEDIUMs are pulled far
+forward (C5, B8) because they sit in the same file as the HIGH they enable; one (B6) is pushed back
+because it needs a policy decision before any code.
+
+**Standing prerequisite — RESOLVED in Phase 9.** Phase 8's SQL was not applied, and neither was
+~15 files' worth of earlier hand-run SQL: live `close_broker_deal` was still the 2026-07-19 body,
+`respond_offer` still auto-declined rivals, and the whole Agreement RPC surface did not exist. The
+entire backlog was applied in dependency order and verified against `pg_get_functiondef()` — see
+`PHASE9_HANDOFF.md` §0. **The live project now matches the repo**, so everything below can be
+validated for real. All `db/` work stays **append-only**: new dated files only, never an in-place
+edit, and update the app's `db/README.md` index (`partner-app/db/README.md` now exists).
+
+---
+
+### ~~Phase 9~~ — Stop writing bad data · **B2, B1, C5, D7** — ✅ **DONE**
+
+Do this first for one reason: every close that happens before it lands writes a row that cannot be
+reconstructed afterwards.
+
+| Item | Why here |
 |---|---|
-| **BLOCKER** | A1 (ghost offers unanswerable), A2 (pending deals invisible), B3 (fall-through on a backup offer voids the live reserve) |
-| **HIGH** | A3, A4, A6, A9, A10, B1 (write path), B2, B4, C1 |
-| **MEDIUM** | A5, A7, A8, A11, A12, A13, B5, B6, B7, B8, C2, C3, C5, D7 |
-| **LOW** | B9, B10, C4, C6, D1–D5 |
-| **Verified correct — no action** | A14 (`confirm_closing_amount` correctly absent), C7 (ERPNext, SLA windows, rating bump, integrity metrics, threshold exposure, video handling, monitored/unmonitored split) |
+| **B2** `payment_account_id` silently discarded (HIGH) | Every mobile close since 2026-08-15 writes NULL. City Finance reconciles a bank reference against an unknown destination account, and the `is_active` / `city_id` / kind validation is gone with it. The picker is currently decorative. |
+| **B1 write path** ETB through JS floats (HIGH) | `Number(values.closing_price)` and `Number(price)` round-trip `Decimal(15,2)` values through doubles on the exact figures that drive commission. Same two files as B2's client half (`services/deals.ts`, `services/listings.ts`) — one pass. |
+| **C5** no `partner-app/db/` README index (MEDIUM) | The *documented cause* of B2: `close_broker_deal` was rebuilt 8× from whichever file the author happened to open. Fixing B2 without the index just resets the clock on the next recurrence. Cheap — a per-file index like `marketplace-app/db/README.md`, recording what each version added and what it supersedes. |
+| **D7** orphaned superseded RPC bodies (MEDIUM, process risk) | Resolved *by* C5's index; the files themselves stay (chronological-log convention). No separate work. |
+
+**Ships:** one new dated `partner-app/db/` file restoring `payment_account_id` declaration →
+validation → INSERT column, plus `partner-app/db/README.md`.
+
+---
+
+### Phase 10 — Give the broker a route to finish the deal · **A3, B8, A4, A5**
+
+Phase 8 made the ghost path answerable and the closed deal visible. This phase fixes the gap in
+between: a deal that came through the offer flow has no route to Agreement or Close at all.
+
+| Item | Why here |
+|---|---|
+| **A3** no path from an accepted offer to Agreement/Close (HIGH) | Phase 6's `_attach_or_create_offer_lead` auto-creates a closeable warm Lead on acceptance (Path B) — it exists in the DB and **no partner-app screen can reach it**. `offers.lead_id` already exists; `get_offer_thread` just needs to return it, then the thread screen gets the CTA. |
+| **B8** Close Deal offered as a peer of Fill Agreement (MEDIUM) | Same two screens, same edit. The server has hard-required an Agreement at `photo_uploaded` since Phase 2; the UI still sends the broker through a 10-field form before failing. Fix the affordance ordering while you are in there. |
+| **A4** no server read of an in-flight Agreement (HIGH) | The mobile Agreement surface is write-only. A reinstall or device switch strands an Agreement at `filled`/`tenant_signed` **together with its Tier-2 reserve** — the broker sees a blank form and mints a second `client_draft_id`. Needs a new `get_agreement` / `list_my_agreements` RPC. |
+| **A5** drafts only sync while the Agreement screen is mounted (MEDIUM) | Same subsystem, near-zero cost: move `syncAllPendingAgreementDrafts()` + the `AppState` listener from `agreement/[listingId].tsx` up to `_layout.tsx`. |
+
+---
+
+### Phase 11 — Listing state machine: display truth **and** the guards behind it · **C1, C2, C3, B4, B5**
+
+Deliberately one phase. C1/C2/C3 are the display half and B4/B5 the guard half of the same concept —
+split them and you relabel a listing you can still delete out from under a signed agreement.
+
+| Item | Why here |
+|---|---|
+| **C1** `under_offer` doesn't exist anywhere in partner-app (HIGH) | Zero hits in `src/`. The broker sees the raw string `under_offer` in the badge, and `editable` excludes `reserved` but **not** `under_offer` — so price and photos stay editable under live accepted offers. |
+| **C2** `reserved` still labelled "Reserved (Offer Accepted)" (MEDIUM) | Describes the retired single-tier design. Post-two-tier it means *the tenant has signed, rivals are suspended, a 72h clock is running*. "Offer Accepted" now describes `under_offer` — so C1 and C2 must be relabelled together or they swap confusions. |
+| **C3** no filter pills for the reserve states (MEDIUM) | An `under_offer` / `reserved` listing drops out of **Active** and is reachable only under **All**, where C1's raw badge greets it. |
+| **B4** a reserved / under-offer listing can be deleted (HIGH) | `delete_broker_listing` guards only for an existing transaction. A listing with a signed Agreement and a live Tier-2 reserve — plus its whole backup queue — can be soft-deleted, and `reserve-expiry` will never reopen it. |
+| **B5** `set_broker_listing_status` walks a reserved listing out of the machine (MEDIUM) | UI-shielded today, but the RPC is `grant execute … to authenticated` and is the classic "rented outside the platform" anti-leakage escape hatch. Close it in the same server pass as B4. |
+
+---
+
+### Phase 12 — Make post-close integrity legible · **A6, A8 → A7, A9 + A10 (remainder)**
+
+Order *within* the phase matters here.
+
+1. **A6** tenant-confirmation hold invisible (HIGH) — do first: it is a column added to the deal RPCs
+   Phase 8 has just rewritten, so it is a small delta on a fresh file. Today the broker cannot tell a
+   slow finance queue from a tenant who never tapped confirm, and has no prompt to go nudge them.
+2. **A8** accepted offer amount never shown at Deal Closure (MEDIUM) — the one number the whole
+   integrity model compares against is the one number the broker cannot see while typing.
+3. **A7** no variance warning before a below-offer price (MEDIUM–HIGH) — **depends on A8**: you cannot
+   warn at 10% under an amount the screen has not fetched.
+4. **A9** zero awareness of the 72h reserve TTL / one-time extension (HIGH) — partner-app *itself* is
+   the trigger (`mark_agreement_tenant_signed`), yet the screen that fires it says nothing about the
+   clock it starts, and nothing anywhere shows the remaining time.
+5. **A10 remainder** — pair with A9: queue position, reserve ETA, backup counts, a broker-side notice
+   when a backup revives, and the live "Call tenant" button still offered on a backup-queued offer.
+   Same countdown data, same screens.
+
+---
+
+### Phase 13 — Reach & ergonomics · **A12, A11, A13**
+
+| Item | Why here |
+|---|---|
+| **A12** in-app offer notification taps go nowhere (MEDIUM) | A **one-line** fix: `notifications.tsx:63` pushes `deep_link` raw while `push-provider.tsx` already normalizes `/offers/` → `/offer/`. Highest value-per-effort in the entire audit — **pull it forward into any earlier phase that touches that file.** |
+| **A11** Offers buried for premium brokers, no offer signal on the Dashboard (MEDIUM) | With a 12h SMS / 48h ghost ladder now governing offers, burying the primary offer surface two taps deep with no action-needed count anywhere is a direct contributor to the ghosting A1 exists to mitigate. |
+| **A13** agreement codes typed blind (MEDIUM) | Needs a new mobile RPC ("which codes are allocated to me and still unconsumed?"). All four failure modes are currently discovered on submit, after a 10-field form. |
+
+---
+
+### Phase 14 — Consistency & cleanup · **B6, B7, B10, C4, C6, B9, D1–D5**
+
+| Item | Note |
+|---|---|
+| **B6** schedule screen hands over the raw tenant phone (MEDIUM) | **Needs a policy decision before any code** — a rep chasing a late tenant plausibly needs the number. The defect is that two surfaces in the same app apply opposite rules to the same phone and only one emits an audit event. Decide the rule, then implement. |
+| **B7** photos watermarked on-device but never marked watermarked (MEDIUM) | Display is fine today (the fallback serves the stamped file), but the DB says every partner-app photo is awaiting watermarking. Also settle the **[INFERRED]** R2-vs-`media-reconcile` question flagged in the item. |
+| ~~**B1 display path**~~ | ✅ Pulled forward into Phase 9 — it sat on the exact lines Phase 9 touched. |
+| **B10, C4, C6** | Copy describing retired auto-decline behavior; `rpc.ts` error dictionary drift (incl. the `/active_deal/` regex workaround at `listing/[id].tsx:105`); stale `partner-app/README.md`. |
+| **B9, D1–D5** | Dead code — the drifting client-side offer state machine, `device-id.ts`, `uploadBase64`, `getLocalDraft`. **D5** (`is_high_value` mapped everywhere, rendered nowhere) should probably be *surfaced* rather than deleted. |
+
+---
+
+### At a glance
+
+| Phase | Items | Theme |
+|---|---|---|
+| ~~8~~ | ~~A1, A2, B3~~ | ✅ **done** — blockers |
+| ~~9~~ | ~~B2, B1, C5, D7~~ | ✅ **done** — data written wrong **right now** (+ applied the whole SQL backlog) |
+| 10 | A3, B8, A4, A5 | the broker can't reach or finish the deal |
+| 11 | C1, C2, C3, B4, B5 | listing state: labels **and** guards |
+| 12 | A6, A8, A7, A9, A10(rest) | post-close integrity visibility |
+| 13 | A12, A11, A13 | reach & ergonomics |
+| 14 | B6, B7, B10, C4, C6, B9, D1–D5 | consistency & cleanup |

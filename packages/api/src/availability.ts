@@ -8,6 +8,8 @@ import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { notifyInApp, dispatchNotification } from './notifications';
 import { createListerVerificationTask } from './lister-verification-core';
+import { validateClosure, type LeadClosureInput } from './lead-closure';
+import { validateCallLog, isReached } from './call-disposition';
 
 /** Showing statuses that are still "live" (not terminal) — a swap must clear these. */
 const LIVE_SHOWING_STATUSES = ['requested', 'dispatched', 'scheduled', 'confirmed', 'in_progress'] as const;
@@ -55,45 +57,82 @@ export async function markAvailabilityConfirmed(leadId: string): Promise<ServerA
 }
 
 /**
- * Scenario C — the agent could NOT reach the lister to confirm availability
- * (Path A Stage 5, §3 Obj 4). Distinct from Unavailable (Scenario A, which is a
- * confirmed negative): here the lister is simply unresponsive, so the chase is
- * tracked as a Lister Verification Task (its own queue/SLA) rather than closing
- * the lead. The lead stays where it is — the showing can resume once the lister
- * is reached and confirms availability.
+ * Log the availability call the agent just placed to the lister (Phase 6, C5.2).
+ *
+ * Before this, the Stage 5 phone number was a bare `tel:` anchor with one button
+ * beside it — "Couldn't reach lister" — which opened a chase task. So the only
+ * dial the system ever knew about was the one that failed badly enough for the
+ * agent to escalate, and a first "no answer" was indistinguishable from never
+ * having tried. This records every dial:
+ *
+ *   • `connected`  — nothing is escalated. The agent spoke to the lister and the
+ *     Available / Not available buttons below are the real outcome; this row is
+ *     just the fact that the conversation happened, with what was said.
+ *   • anything else — opens (or re-uses, per createListerVerificationTask's
+ *     one-open-chase-per-listing rule) the lister-verification chase and counts
+ *     the attempt on it, which is exactly what the old button did on its first
+ *     press and could not do on the second.
+ *
+ * The disposition is written into the audit row's structured `new_value` rather
+ * than buried in prose, so "how many owners never pick up" is a query. No new
+ * table and no new enum — see call-disposition.ts for why.
  */
-export async function markListerUnreachable(leadId: string): Promise<ServerActionResult<{ taskId: string }>> {
+export async function logListerCall(
+  leadId: string,
+  disposition: unknown,
+  note?: string | null,
+): Promise<ServerActionResult<{ taskId: string | null; attempt_count: number | null }>> {
   const actor = await ensureCallCenter();
   if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const call = validateCallLog({ disposition, note });
+  if (!call.ok) return err('VALIDATION_ERROR', call.message);
 
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, listing_id: true } });
   if (!lead) return err('NOT_FOUND', 'Lead not found.');
 
   try {
-    const task = await prisma.$transaction(async (tx) => {
-      const { id } = await createListerVerificationTask(tx, {
-        listingId: lead.listing_id,
-        trigger: 'availability_check',
-        leadId: lead.id,
-      });
+    const result = await prisma.$transaction(async (tx) => {
+      let taskId: string | null = null;
+      let attemptCount: number | null = null;
+
+      if (!isReached(call.disposition)) {
+        const { id } = await createListerVerificationTask(tx, {
+          listingId: lead.listing_id,
+          trigger: 'availability_check',
+          leadId: lead.id,
+        });
+        const updated = await tx.listerVerificationTask.update({
+          where: { id },
+          data: { attempt_count: { increment: 1 } },
+          select: { attempt_count: true },
+        });
+        taskId = id;
+        attemptCount = updated.attempt_count;
+      }
+
       await tx.auditLog.create({
         data: {
           action: 'availability_verified',
           entity_type: 'lead',
           entity_id: leadId,
           actor_id: actor.id,
-          note: 'Lister unreachable during availability check — Lister Verification Task opened (§3 Obj 4)',
+          new_value: { call_disposition: call.disposition, lister_verification_task_id: taskId },
+          note: taskId
+            ? `Availability call to the lister — ${call.description} (chase attempt #${attemptCount})`
+            : `Availability call to the lister — ${call.description}`,
         },
       });
-      return id;
+
+      return { taskId, attempt_count: attemptCount };
     });
 
     revalidatePath(`/admin/call-center/lead/${leadId}`);
-    revalidatePath('/admin/call-center/lister-verification');
-    return ok({ taskId: task });
+    if (result.taskId) revalidatePath('/admin/call-center/lister-verification');
+    return ok(result);
   } catch (e) {
-    console.error('[markListerUnreachable]', e);
-    return err('INTERNAL', 'Failed to open the verification task.');
+    console.error('[logListerCall]', e);
+    return err('INTERNAL', 'Failed to log the call.');
   }
 }
 
@@ -143,7 +182,30 @@ export async function markAvailabilityUnavailable(
       if (listingStatus) {
         await tx.listing.update({ where: { id: lead.listing_id }, data: { status: listingStatus } });
       }
-      await tx.lead.update({ where: { id: leadId }, data: { status: 'archived' } });
+      // Phase 5 — the lead dies here WITH a reason. `property_unavailable` is
+      // system-stamped and not offered in any operator close form: the lead died
+      // with the LISTING, not with the customer's interest, and the specific
+      // UnavailableReason is kept in closure_note because the enum flattens it.
+      await tx.lead.update({
+        where: { id: leadId },
+        data: {
+          status: 'archived',
+          closure_reason: 'property_unavailable',
+          closure_note: `Availability check: ${input.reason.replace(/_/g, ' ')}`,
+          closed_at: new Date(),
+          closed_by_id: actor.id,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'lead_closed',
+          entity_type: 'lead',
+          entity_id: leadId,
+          actor_id: actor.id,
+          new_value: { closure_reason: 'property_unavailable', closure_note: input.reason },
+          note: 'Lead closed — property unavailable at Stage 5',
+        },
+      });
       await tx.auditLog.create({
         data: {
           action: 'availability_verified',
@@ -264,7 +326,19 @@ export async function swapLeadProperty(
 
       await tx.lead.update({
         where: { id: leadId },
-        data: { status: 'qualified', listing_id: newListingId },
+        data: {
+          status: 'qualified',
+          listing_id: newListingId,
+          // Phase 5 — a swap RESURRECTS the case (a lead archived by an
+          // unavailable property or a `not_interested` outcome is re-pointed
+          // here), so the closure is cleared with it. Leaving it would leave a
+          // live lead permanently carrying a reason for a death it survived, and
+          // would double-count in the closed-reason report.
+          closure_reason: null,
+          closure_note: null,
+          closed_at: null,
+          closed_by_id: null,
+        },
       });
       await tx.auditLog.create({
         data: {
@@ -328,6 +402,127 @@ export async function swapLeadProperty(
   revalidatePath(`/admin/call-center/lead/${leadId}`);
   revalidatePath('/admin/schedule');
   revalidatePath('/admin/showings');
+  return ok({ id: leadId });
+}
+
+/**
+ * Close a case with a structured reason (Phase 5 — third-order review §17 Phase 5,
+ * first audit C4).
+ *
+ * WHY THIS EXISTS ALONGSIDE `updateLeadStatus`. That legacy path can only archive a
+ * lead that has NOT entered the managed pipeline — past `qualified`, it refuses by
+ * design (Phase 0a's state-machine guard). So until now a qualified customer who
+ * rang to say "thanks, I found a place" could only be closed by pretending the
+ * PROPERTY was unavailable (which also rewrites the listing's status) or by
+ * leaving the case open forever. Both are worse than a reason column with nowhere
+ * to record a customer-side reason, which is what the phase set out to fix.
+ *
+ * A live showing is handled exactly as `swapLeadProperty` handles it, for the same
+ * reason: an UNVERIFIED showing is a plan and is cancelled with its calendar slot
+ * freed, while a VERIFIED one is a visit already in progress — a fact, finish it
+ * and record its outcome. `converted` is never closable: that case ended in a
+ * deal, and archiving it would corrupt the funnel it is counted in.
+ */
+export async function closeLead(
+  leadId: string,
+  closure: LeadClosureInput,
+): Promise<ServerActionResult<{ id: string }>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const checked = validateClosure(closure);
+  if (!checked.ok) return err('VALIDATION_ERROR', checked.message);
+
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { id: true, status: true },
+  });
+  if (!lead) return err('NOT_FOUND', 'Lead not found.');
+  if (lead.status === 'converted') {
+    return { data: null, error: appError('CONFLICT', 'This case ended in a deal and cannot be closed.') };
+  }
+  if (lead.status === 'archived') {
+    return { data: null, error: appError('CONFLICT', 'This case is already closed.') };
+  }
+
+  const liveShowings = await prisma.showingRequest.findMany({
+    where: { lead_id: leadId, status: { in: [...LIVE_SHOWING_STATUSES] } },
+    select: { id: true, status: true, code_verified_at: true },
+  });
+  if (liveShowings.some((sh) => sh.code_verified_at)) {
+    return {
+      data: null,
+      error: appError('CONFLICT', 'The tenant is already verified at the property — complete that showing and record its outcome instead.'),
+    };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      for (const sh of liveShowings) {
+        await tx.showingRequest.update({ where: { id: sh.id }, data: { status: 'cancelled' } });
+        await tx.calendarSlot.deleteMany({ where: { showing_request_id: sh.id } });
+        await tx.auditLog.create({
+          data: {
+            action: 'status_change',
+            entity_type: 'showing_request',
+            entity_id: sh.id,
+            actor_id: actor.id,
+            old_value: { status: sh.status } as object,
+            new_value: { status: 'cancelled' } as object,
+            note: 'Showing cancelled — the case was closed',
+          },
+        });
+      }
+
+      // Guarded on status so two operators closing the same case at once cannot
+      // both write a reason; the loser sees the CONFLICT below.
+      const flipped = await tx.lead.updateMany({
+        where: { id: leadId, status: lead.status },
+        data: {
+          status: 'archived',
+          closure_reason: checked.reason,
+          closure_note: checked.note,
+          closed_at: new Date(),
+          closed_by_id: actor.id,
+        },
+      });
+      if (flipped.count === 0) throw new Error('RACE_LOST');
+
+      await tx.auditLog.create({
+        data: {
+          action: 'lead_closed',
+          entity_type: 'lead',
+          entity_id: leadId,
+          actor_id: actor.id,
+          old_value: { status: lead.status } as object,
+          new_value: { closure_reason: checked.reason, closure_note: checked.note } as object,
+          note: 'Case closed by the call center',
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'status_change',
+          entity_type: 'lead',
+          entity_id: leadId,
+          actor_id: actor.id,
+          old_value: { status: lead.status } as object,
+          new_value: { status: 'archived' } as object,
+        },
+      });
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === 'RACE_LOST') {
+      return { data: null, error: appError('CONFLICT', 'This case was just updated by someone else.') };
+    }
+    console.error('[closeLead]', e);
+    return err('INTERNAL', 'Failed to close the case.');
+  }
+
+  revalidatePath(`/admin/call-center/lead/${leadId}`);
+  revalidatePath('/admin/call-center');
+  revalidatePath('/admin/leads');
+  revalidatePath(`/admin/leads/${leadId}`);
+  revalidatePath('/admin/schedule');
   return ok({ id: leadId });
 }
 

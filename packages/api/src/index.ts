@@ -15,6 +15,7 @@ export * from './broker-applications';
 export * from './media';
 export * from './verifications';
 export * from './leads';
+export * from './lead-closure'; // Phase 5 — client-safe closure-reason contract
 export * from './showings';
 export * from './transactions';
 export * from './commission';
@@ -22,6 +23,10 @@ export * from './commission-rules';
 export * from './system-config-core';
 export * from './reports';
 export * from './contact-attempts';
+export * from './call-center-hub'; // Phase 6 — one hub read model behind the banner + tab strip
+export * from './call-disposition'; // Phase 6 — client-safe call-outcome contract
+export * from './customer-cases';
+export * from './property-requests';
 export * from './availability';
 export * from './scheduling';
 export * from './finance';
@@ -30,7 +35,6 @@ export * from './session-security';
 export * from './role-assignment';
 export * from './ledger';
 export * from './payouts'; // settlePayout, rejectPayout, approvePayout, getPayouts
-export * from './commission-settings';
 export * from './leases';
 export * from './disputes';
 export * from './listing-reports';

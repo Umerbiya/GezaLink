@@ -12,6 +12,8 @@ import { Screen } from '@/components/ui/screen';
 import { Select } from '@/components/ui/select';
 import { Caption, Heading } from '@/components/ui/typography';
 import { PhotoStrip } from '@/components/upload-field';
+import { formatEtb } from '@/lib/format';
+import { isPositiveMoney, sanitizeMoneyInput } from '@/lib/money';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 import { closeDeal, getDealCommissionPreview, getDealPaymentAccounts } from '@/services/deals';
@@ -79,8 +81,7 @@ export default function CloseDeal() {
   // effective commission rule, debounced while the rep is still typing.
   useEffect(() => {
     if (!leadId) return;
-    const price = Number(form.closing_price);
-    if (!(price > 0)) {
+    if (!isPositiveMoney(form.closing_price)) {
       setCommissionPreview(null);
       setCommissionError(undefined);
       setCommissionLoading(false);
@@ -88,7 +89,7 @@ export default function CloseDeal() {
     }
     setCommissionLoading(true);
     const timer = setTimeout(() => {
-      getDealCommissionPreview(leadId, price, form.contract_type).then((res) => {
+      getDealCommissionPreview(leadId, form.closing_price, form.contract_type).then((res) => {
         setCommissionLoading(false);
         setCommissionPreview(res.data ?? null);
         setCommissionError(res.error ?? undefined);
@@ -105,7 +106,7 @@ export default function CloseDeal() {
   const selectedAccount = availableAccounts.find((a) => a.id === form.payment_account_id) ?? null;
 
   const valid =
-    Number(form.closing_price) > 0 &&
+    isPositiveMoney(form.closing_price) &&
     !!commissionPreview &&
     form.buyer_name.trim().length > 1 &&
     form.buyer_phone.trim().length >= 9 &&
@@ -157,7 +158,7 @@ export default function CloseDeal() {
               icon={<Banknote size={18} color={colors.brand.primary} strokeWidth={2} />}
               title="Deal Terms"
             />
-            <Input label="Closing Price (ETB)" required value={form.closing_price} onChangeText={(v) => set({ closing_price: v.replace(/[^0-9.]/g, '') })} keyboardType="numeric" />
+            <Input label="Closing Price (ETB)" required value={form.closing_price} onChangeText={(v) => set({ closing_price: sanitizeMoneyInput(v) })} keyboardType="numeric" />
             <Select
               label="Contract Type"
               required
@@ -199,7 +200,7 @@ export default function CloseDeal() {
                     Total Commission ({(commissionPreview.total_commission_pct * 100).toFixed(2)}%)
                   </Caption>
                   <Heading level="h3" className="text-brand-dark">
-                    ETB {commissionPreview.total_commission.toLocaleString()}
+                    {formatEtb(commissionPreview.total_commission)}
                   </Heading>
                 </View>
                 <Caption className="font-semibold text-brand-dark">

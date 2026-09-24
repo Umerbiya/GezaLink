@@ -6,6 +6,7 @@ import { SearchBar } from '@/components/marketplace/search-bar';
 import { FilterSheet } from '@/components/marketplace/filter-sheet';
 import { SortMenu } from '@/components/marketplace/sort-menu';
 import { SaveSearchButton } from '@/components/marketplace/save-search-button';
+import { FindMeSearchButton } from '@/components/marketplace/find-me-dialog';
 import { FilterChips } from '@/components/marketplace/filter-chips';
 import { TypeChips } from '@/components/marketplace/type-chips';
 import { DiscountsBanner } from '@/components/marketplace/discounts-banner';
@@ -47,6 +48,7 @@ export default async function ListingsPage({
           </div>
           <div className="flex items-center gap-2">
             <SaveSearchButton />
+            <FindMeSearchButton />
             <SortMenu />
           </div>
         </div>
@@ -65,6 +67,11 @@ export default async function ListingsPage({
           <div className="grid place-items-center rounded-xl border border-dashed border-border py-20 text-center">
             <SearchX className="size-10 text-muted-foreground" />
             <p className="mt-4 text-lg font-medium">{t('noResults')}</p>
+            {/* The one moment the customer has literally just proved they can't
+                find it themselves — Phase 4's whole premise. */}
+            <div className="mt-4">
+              <FindMeSearchButton />
+            </div>
             <Link href="/listings" className="mt-3 text-sm font-medium text-primary hover:underline">
               Clear filters
             </Link>

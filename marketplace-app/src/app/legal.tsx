@@ -1,12 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft } from 'lucide-react-native';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { IconButton } from '@/components/ui/icon-button';
+import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { useTranslation } from '@/providers/locale-provider';
-import { useThemeColors } from '@/theme/use-theme-colors';
 
 function Para({ children }: { children: string }) {
   return <Body muted className="leading-[22px]">{children}</Body>;
@@ -22,7 +20,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function LegalScreen() {
-  const colors = useThemeColors();
   const router = useRouter();
   const { t, locale } = useTranslation();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
@@ -30,14 +27,10 @@ export default function LegalScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <View className="flex-row items-center gap-2 px-4 pb-1 pt-2">
-        <IconButton
-          accessibilityLabel={t('common.goBack')}
-          onPress={() => router.back()}
-          icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
-        />
-        <Heading level="h3">{showTerms ? t('legal.termsTitle') : t('legal.privacyTitle')}</Heading>
-      </View>
+      <ScreenHeader
+        title={showTerms ? t('legal.termsTitle') : t('legal.privacyTitle')}
+        onBack={() => router.back()}
+      />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 20 }}>
         {/* The legal body below is intentionally English-only: precise legal wording

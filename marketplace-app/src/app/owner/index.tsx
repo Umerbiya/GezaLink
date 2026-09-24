@@ -26,7 +26,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { RenewalBanner } from '@/components/renewal-banner';
 import { AnimatedItem } from '@/components/ui/animated-item';
-import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { FilterTabBar } from '@/components/ui/filter-tab-bar';
 import { IconButton } from '@/components/ui/icon-button';
 import { ListScreenHeader } from '@/components/ui/list-screen-header';
@@ -323,20 +323,17 @@ export default function MyListingsScreen() {
           <ActivityIndicator color={colors.brand.primary} />
         </View>
       ) : listings.length === 0 ? (
-        <View className="flex-1 items-center justify-center gap-3 px-10">
-          <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-            <Home size={26} color={colors.brand.primary} strokeWidth={2} />
-          </View>
-          <Body className="text-center font-semibold">{t('owner.emptyTitle')}</Body>
-          <Caption className="text-center leading-[17px]">{t('owner.emptyBody')}</Caption>
-          {error ? <Caption className="text-center text-danger">{error}</Caption> : null}
-          <Button
-            label={t('owner.createFirstListing')}
-            className="mt-1"
-            leftIcon={<Plus size={17} color={colors.white} strokeWidth={2.4} />}
-            onPress={() => router.push('/owner/new')}
-          />
-        </View>
+        <EmptyState
+          icon={Home}
+          title={t('owner.emptyTitle')}
+          description={t('owner.emptyBody')}
+          action={{
+            label: t('owner.createFirstListing'),
+            onPress: () => router.push('/owner/new'),
+            leftIcon: <Plus size={17} color={colors.white} strokeWidth={2.4} />,
+          }}
+          footer={error ? <Caption className="text-center text-danger">{error}</Caption> : null}
+        />
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}

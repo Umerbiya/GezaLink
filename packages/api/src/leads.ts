@@ -5,6 +5,7 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { getCurrentSystemConfig } from './system-config-core';
 import { revalidatePath } from 'next/cache';
+import { validateClosure, type LeadClosureInput } from './lead-closure';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
 
@@ -36,6 +37,12 @@ export async function getLeads(filters?: { status?: string }) {
       } else {
         where.city_id = { in: cityIds };
       }
+    } else if (actor.role === 'advisor') {
+      // Phase 3b — an advisor's scope is the set of cases they OWN, not a
+      // geography. `owning_advisor_id` is stamped at qualification (Path A) or
+      // copied off the accepted offer (Path B); until a lead has an owner it is
+      // an unworked queue item belonging to the call center, not to any advisor.
+      where.owning_advisor_id = actor.id;
     } else if (actor.role !== 'super_admin') {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
@@ -48,25 +55,57 @@ export async function getLeads(filters?: { status?: string }) {
       where,
       include: {
         listing: { select: { title: true, price: true, sub_city: { select: { name: true } } } },
-        assigned_subcity_admin: { select: { subcity_phone_number: true, profile: { select: { full_name: true } } } }
+        assigned_subcity_admin: { select: { subcity_phone_number: true, profile: { select: { full_name: true } } } },
+        // Phase 3b — the case owner, distinct from the showing rep above.
+        owning_advisor: { select: { full_name: true, advisor: { select: { assigned_sub_city: { select: { name: true } } } } } }
       },
       orderBy: { created_at: 'desc' }
     });
 
-    // §3 lead priority (Phase 6). A Path-B (`offer`) lead is warm — a number is
-    // already agreed and both qualification + availability are implied by
-    // acceptance — so it must surface ahead of a cold Path-A (`contact`) lead in
+    // §3 lead priority (Phase 6, extended Phase 4). A Path-B (`offer`) lead is warm
+    // — a number is already agreed and both qualification + availability are implied
+    // by acceptance — so it must surface ahead of a cold Path-A (`contact`) lead in
     // the scheduling queue. Mirrors the advisor-queue bucket-rank pattern
     // (offers.ts): a source rank dominates, recency (the DB order) is the
     // within-rank tiebreak. Not a parallel priority system — the same idea.
-    const SOURCE_RANK: Record<string, number> = { offer: 0, contact: 1 };
+    //
+    // `find_me` (Path C) sits between the two: the customer stated a requirement up
+    // front and an agent hand-picked this listing for them, which is materially
+    // warmer than a cold contact tap — but no price is agreed, so it cannot outrank
+    // an accepted offer.
+    const SOURCE_RANK: Record<string, number> = { offer: 0, find_me: 1, contact: 2 };
+    // Unknown sources sort last, so a future LeadSource value added without touching
+    // this map degrades to "coldest" rather than silently jumping the queue.
     const ranked = [...leads].sort(
-      (a, b) => (SOURCE_RANK[a.source] ?? 1) - (SOURCE_RANK[b.source] ?? 1),
+      (a, b) => (SOURCE_RANK[a.source] ?? 2) - (SOURCE_RANK[b.source] ?? 2),
+    );
+
+    // Returning-customer signal (Phase 2). ONE grouped query for the whole page,
+    // not a count per row: group this page's identities and see which have more
+    // than one lead. Anything >1 means the customer has another case on a
+    // DIFFERENT listing, because same-listing re-contact is deduped onto the
+    // existing lead upstream rather than forking a second one.
+    const identityIds = [...new Set(ranked.map((l) => l.customer_identity_id).filter((v): v is string => !!v))];
+    const caseCounts = identityIds.length
+      ? await prisma.lead.groupBy({
+          by: ['customer_identity_id'],
+          where: { customer_identity_id: { in: identityIds } },
+          _count: { _all: true },
+        })
+      : [];
+    const casesByIdentity = new Map(
+      caseCounts.map((c) => [c.customer_identity_id as string, c._count._all]),
     );
 
     // Serialize Decimal -> string to safely cross the server->client boundary
     const serialized = ranked.map((l) => ({
       ...l,
+      // Total cases for this customer across all listings; 1 (or 0 when unlinked)
+      // means nothing to flag. NULL identity reads as "not linked", never as
+      // "new customer" — every pre-Phase-2 lead is unlinked.
+      customer_case_count: l.customer_identity_id
+        ? casesByIdentity.get(l.customer_identity_id) ?? 1
+        : 0,
       listing: {
         ...l.listing,
         price: l.listing.price.toString(),
@@ -89,7 +128,15 @@ export async function getLeadDetail(leadId: string) {
       where: { id: leadId },
       include: {
         listing: { select: { title: true, price: true, sub_city: { select: { name: true } } } },
-        assigned_subcity_admin: { select: { subcity_phone_number: true, profile: { select: { full_name: true } } } }
+        assigned_subcity_admin: { select: { subcity_phone_number: true, profile: { select: { full_name: true } } } },
+        // Phase 3b — the case owner, distinct from the showing rep above.
+        owning_advisor: { select: { full_name: true, advisor: { select: { assigned_sub_city: { select: { name: true } } } } } },
+        // Phase 2 — which earlier case seeded this lead's qualification, if any.
+        qualification_source_lead: { select: { id: true, listing: { select: { title: true } } } },
+        // Phase 5 — who closed the case, shown beside the recorded reason. A
+        // closed lead whose reason has no author reads as a system stamp, which is
+        // exactly what the pre-Phase-5 rows (no reason at all) must NOT look like.
+        closed_by: { select: { full_name: true } }
       }
     });
 
@@ -109,12 +156,28 @@ export async function getLeadDetail(leadId: string) {
       if (!assignments.some(a => a.city_id === lead.city_id)) {
         return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
       }
+    } else if (actor.role === 'advisor') {
+      // Same rule as getLeads: an advisor reaches exactly the cases they own.
+      if (lead.owning_advisor_id !== actor.id) {
+        return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+      }
     } else if (actor.role !== 'super_admin') {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
+    // This customer's other cases, across listings (Phase 2). Counted rather than
+    // listed: the detail page only needs to know whether to offer the customer-360
+    // link, and the 360 view itself is the place that enumerates them.
+    const customerCaseCount = lead.customer_identity_id
+      ? await prisma.lead.count({ where: { customer_identity_id: lead.customer_identity_id } })
+      : 0;
+
     const serialized = {
       ...lead,
+      customer_case_count: customerCaseCount,
+      // Carried-over qualification is unconfirmed until this lead is qualified in
+      // its own right — that is exactly what this pair of fields encodes.
+      qualification_carried_over: lead.qualification_source_lead_id != null && lead.qualified_at == null,
       listing: {
         ...lead.listing,
         price: lead.listing.price.toString(),
@@ -128,7 +191,19 @@ export async function getLeadDetail(leadId: string) {
   }
 }
 
-export async function updateLeadStatus(leadId: string, newStatus: 'new' | 'unlocked' | 'contacted' | 'converted' | 'archived') {
+/**
+ * Legacy pre-qualification status moves (see the guard below). Archiving through
+ * here now REQUIRES a structured closure reason (Phase 5): `archived` on its own
+ * records that a case died and nothing about why, and this is the one path an
+ * operator can archive a lead from by hand before it enters the managed pipeline.
+ * Past that point the close lives in the call-center workflow (`closeLead`), and
+ * the two paths share `validateClosure` so the rules cannot drift apart.
+ */
+export async function updateLeadStatus(
+  leadId: string,
+  newStatus: 'new' | 'unlocked' | 'contacted' | 'converted' | 'archived',
+  closure?: LeadClosureInput,
+) {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
@@ -137,6 +212,9 @@ export async function updateLeadStatus(leadId: string, newStatus: 'new' | 'unloc
     if (!lead) return { data: null, error: appError('NOT_FOUND', 'Lead not found') };
 
     if (actor.role === 'subcity_admin' && lead.assigned_subcity_admin_id !== actor.id) {
+      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    }
+    if (actor.role === 'advisor' && lead.owning_advisor_id !== actor.id) {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
@@ -150,6 +228,20 @@ export async function updateLeadStatus(leadId: string, newStatus: 'new' | 'unloc
     let updateData: any = { status: newStatus as any };
     if (newStatus === 'unlocked' && lead.status === 'new') {
       updateData.unlocked_at = new Date();
+    }
+
+    // Phase 5 — no unexplained closures. Validated before the transaction opens so
+    // a missing reason costs nothing, and normalized here so the note is either
+    // real text or NULL, never an empty string that reads as "a note was given".
+    let closedReason: string | null = null;
+    if (newStatus === 'archived') {
+      const checked = validateClosure(closure);
+      if (!checked.ok) return { data: null, error: appError('VALIDATION_ERROR', checked.message) };
+      closedReason = checked.reason;
+      updateData.closure_reason = checked.reason as any;
+      updateData.closure_note = checked.note;
+      updateData.closed_at = new Date();
+      updateData.closed_by_id = actor.id;
     }
 
     await prisma.$transaction(async (tx) => {
@@ -176,6 +268,23 @@ export async function updateLeadStatus(leadId: string, newStatus: 'new' | 'unloc
             actor_id: actor.id,
             old_value: { status: lead.status } as any,
             new_value: { status: newStatus } as any,
+          }
+        });
+      }
+
+      // In ADDITION to the status_change row above, not instead of it: "why did
+      // this case die" then answers from one action across all three closing
+      // paths, rather than a join over three different ones.
+      if (closedReason) {
+        await tx.auditLog.create({
+          data: {
+            action: 'lead_closed',
+            entity_type: 'lead',
+            entity_id: leadId,
+            actor_id: actor.id,
+            old_value: { status: lead.status } as any,
+            new_value: { closure_reason: closedReason, closure_note: updateData.closure_note } as any,
+            note: 'Lead closed from the leads desk (pre-qualification)',
           }
         });
       }

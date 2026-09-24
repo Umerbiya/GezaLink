@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { BrandIcon } from '@/components/brand/brand-icon';
 
 export const metadata: Metadata = {
   title: 'Gezalink Portal — Authentication',
@@ -52,24 +53,14 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <div
               className="w-9 h-9 rounded-lg flex items-center justify-center"
               style={{
-                background: 'linear-gradient(135deg, hsl(258 80% 60%), hsl(220 80% 55%))',
-                boxShadow: '0 0 24px hsl(258 80% 60% / 0.4)',
+                background: 'linear-gradient(135deg, #12936a, #0a5a40)',
+                boxShadow: '0 0 24px hsl(158 80% 40% / 0.4)',
               }}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-white">
-                <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                <polyline points="9,22 9,12 15,12 15,22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <BrandIcon variant="dark" className="w-5 h-5" />
             </div>
-            <span
-              className="text-lg font-semibold tracking-tight"
-              style={{
-                background: 'linear-gradient(90deg, #e2e8f0, #a5b4fc)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-              }}
-            >
-              Gezalink
+            <span className="text-lg font-semibold tracking-tight text-slate-100">
+              Geza<span className="text-[#35D39A]">link</span>
             </span>
             <span className="text-xs font-medium text-slate-500 ml-1 mt-0.5">Portal</span>
           </div>

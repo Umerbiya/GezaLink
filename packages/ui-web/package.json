@@ -9,6 +9,7 @@
     "./utils": "./src/utils.ts",
     "./tailwind.config": "./tailwind.config.js",
     "./web/ListingMap": "./src/web/ListingMap.tsx",
+    "./web/geo": "./src/web/geo.ts",
     "./web/search-params": "./src/web/search-params.ts",
     "./web/useSearchFilters": "./src/web/useSearchFilters.ts"
   },
@@ -18,11 +19,10 @@
     "autoprefixer": "^10.4.14",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
-    "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
+    "maplibre-gl": "^6.6.0",
     "postcss": "^8.4.31",
-    "react-leaflet": "^5.0.0",
-    "react-leaflet-cluster": "^4.1.3",
+    "supercluster": "^9.0.0",
     "tailwind-merge": "^2.5.5",
     "tailwindcss": "^4.0.0"
   },
@@ -32,7 +32,8 @@
     "react-dom": "^18.0.0 || ^19.0.0"
   },
   "devDependencies": {
-    "@types/leaflet": "^1.9.21",
+    "@types/geojson": "^7946.0.16",
+    "@types/supercluster": "^7.1.3",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "typescript": "^5.8.0"

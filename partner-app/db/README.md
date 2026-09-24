@@ -1,0 +1,97 @@
+# `db/` — hand-applied SQL history
+
+These files are the SQL that was run **directly against the shared Supabase project** as each
+partner-app phase landed. They are **not** Prisma migrations and are not applied by any
+build/deploy step — they are a chronological record of what was run by hand, kept for
+audit/replay purposes. Schema (tables, columns, enums) is owned by
+`packages/database/prisma/schema.prisma` and its migrations; this folder is almost entirely
+`create or replace function` bodies on top of that schema.
+
+## The one rule: append-only
+
+**Never edit a file here in place.** To change an RPC, re-emit its *complete* body in a new
+dated file and add a row to the index below saying what it supersedes.
+
+This is not bureaucracy — it is the direct fix for a real regression. `close_broker_deal` was
+rebuilt from scratch eight times, each time from whichever earlier file the author happened to
+open. The 2026-08-15 rewrite started from `2026-07-18-close-broker-deal-seller-fields.sql`,
+which predates the payment-account work, and silently dropped `payment_account_id`'s
+declaration, validation and INSERT column. Nobody noticed for ten days because the client kept
+sending the key in a JSONB payload, where an unread key is simply ignored — so every mobile
+close in that window wrote NULL and City Finance reconciled bank references against an unknown
+destination account (`aug_25_correction_audit.md` **B2**). An index recording what each version
+added is what makes the next re-emit a diff instead of a re-derivation.
+
+## Drift: this folder was ~15 files ahead of the live database until 2026-08-25
+
+A read-only sweep on 2026-08-25 found that **all Prisma schema was applied but the hand-run
+function bodies from 2026-08-07 onward were not**. Live `close_broker_deal` was still the
+2026-07-19 body — it created `transaction_ledger_entries`, `payout_requests` and the
+`performance_rating` bump that Phase 1 had deliberately removed — `respond_offer` still
+auto-declined rivals, and `save_agreement_draft`, `_mark_agreement_signed`,
+`register_agreement_photo`, `respond_offer_on_behalf`, `_attach_or_create_offer_lead` and
+`confirm_closing_amount` did not exist at all. The whole backlog (this folder plus
+`marketplace-app/db/` from `2026-08-16-two-tier-reserve.sql` onward) was applied in dependency
+order on 2026-08-25; see `PHASE9_HANDOFF.md` for the order and the verification read-backs.
+
+**Applying a file here is a separate step from committing it.** Verify with
+`pg_get_functiondef()` rather than trusting a silent success.
+
+## Index (chronological)
+
+| File | What it did |
+|---|---|
+| `2026-07-09-partner-broker-backend.sql` | The original partner (broker) RPC surface — all `SECURITY DEFINER`, gated to the caller via `auth.uid()`. Defines `_require_broker`, `_broker_tier`, `get_broker_context`, `get_broker_dashboard`, the listing CRUD, showings, deals and `set_broker_listing_status`. |
+| `2026-07-11-broker-deals-total-commission.sql` | Stage 10: expose `total_commission` on `list_broker_deals` / `get_broker_deal` so the app can show both the deal total and the broker's own share. |
+| `2026-07-11-close-broker-deal-full-split.sql` | Stage 9 correction: the previous `close_broker_deal` treated `company_commission_percentage` as the TOTAL rate and created only a broker payout. Rewritten to the portal's four-way split (broker / subcity / city / company). **Superseded.** |
+| `2026-07-11-showing-execution-parity.sql` | Stage 7: bring `start_broker_showing` / `verify_broker_showing_code` / `complete_broker_showing` to parity with the portal field flow. **Superseded** by the `assigned_rep_id` versions in `2026-07-16-partner-scheduler-subcity-admin.sql` — these are still keyed on the legacy `assigned_broker_id` only. |
+| `2026-07-16-partner-scheduler-subcity-admin.sql` | Opens the Schedule surface to SubCity Admins as well as Premium brokers. Adds `_require_scheduler` / `_can_reschedule` and re-keys every showing RPC to `assigned_rep_id or assigned_broker_id` — the scoping that makes the monitored/unmonitored split unbypassable from the client. |
+| `2026-07-16-showing-geofence-noshow.sql` | Stage 7 hardening: soft geofence on Start Showing (`is_suspicious_location` beyond ~300 m; the showing still starts), and a mandatory reason on `tenant_did_not_attend`. |
+| `2026-07-18-close-broker-deal-seller-fields.sql` | Deal Closure records the seller/owner name + phone. Also the origin of `get_broker_deal`'s body. **Superseded** for `close_broker_deal`; this is the file the 2026-08-15 rewrite was (wrongly) rebuilt from — see B2 above. |
+| `2026-07-18-overdue-showing-notifications.sql` | `notify_overdue_showings()` — when a scheduled slot's end time passes with the showing unstarted, notify the rep, the city admins and the city's call-center agents. Deduped on an 8-hour window (a notification dedup window, **not** an SLA). |
+| `2026-07-18-showing-started-tenant-notify.sql` | Tenant gets an in-app notification (and the 6-digit code) when the rep starts the showing; SMS + push come from the `notify-showing-started` Edge Function. |
+| `2026-07-19-broker-deals-all-bucket.sql` | Adds the `all` bucket to `list_broker_deals` (All / Pending / Active / Paid). **Superseded** by `2026-08-25-broker-deals-left-join-payouts.sql`. |
+| `2026-07-19-broker-delete-listing.sql` | `delete_broker_listing` — soft-delete via `deleted_at`. Guards only against an existing `listing_transactions` row; admin-suspended (`closed`) listings can't be self-removed. *(Audit **B4**: it does not guard `reserved` / `under_offer`.)* |
+| `2026-07-19-broker-profile-photo.sql` | Persist the broker profile photo (falling back to the latest application photo, so existing brokers need no backfill) and let brokers replace it via `update_partner_profile`. |
+| `2026-07-19-company-payment-accounts.sql` | `list_deal_payment_accounts` (active bank/wallet accounts for the lead's listing's city) and `close_broker_deal` gaining `payment_account_id` declaration + validation (active, city match, kind match) + INSERT column. **Superseded** for `close_broker_deal` — and the payment-account half was lost in the process; restored by `2026-08-25-close-broker-deal-payment-account.sql`. |
+| `2026-07-19-deal-commission-preview.sql` | `get_deal_commission_preview` — the rep needs the commission figure *before* asking anyone to transfer. Computed exactly the way `close_broker_deal` computes it, so preview and charge can't diverge. **Superseded** by `2026-08-25-close-broker-deal-payment-account.sql` (return shape only). |
+| `2026-07-19-notification-preferences.sql` | Per-user JSON of notification booleans on the profile. A missing key means "enabled"; the in-app row is always written (source of truth) and these gate only the Expo push courtesy layer. |
+| `2026-07-19-reapply-prefill.sql` | Returns the caller's most recent broker application so a rejected broker's Reapply flow can pre-fill Steps 1–3. |
+| `2026-07-19-showing-reminder.sql` | Idempotency marker on `showing_requests` that the 1-hour-before reminder cron stamps once, so a re-run never double-fires. |
+| `2026-07-19-showing-started-resend-fix.sql` | Fix: re-tapping "Start Showing" on an already `in_progress` showing skipped the tenant notification (the insert lived only in the fresh-start branch), permanently stranding any showing that started before the 07-18 fix. |
+| `2026-07-24-listing-video-upload.sql` | Video on broker listings (R2, direct-to-storage): `broker_request_video_upload` (one-video cap via `video_already_exists`), `broker_delete_listing_video`, and the fixes to the two RPCs that assumed every `listing_media` row was a photo. Video rows are written `sort_order = -1` so they sort first in every existing `ORDER BY sort_order` with no reader changes. |
+| `2026-08-07-broker-listing-parity.sql` | Listing-form parity with marketplace-app's owner self-listing: kitchens, nearby schools/hospitals/markets, and the limited-time price-drop deal (`deal_price` / `deal_expires_at`, ≤30 days). Also scopes `upsert_broker_listing`'s media wipe to `media_type = 'image'` so editing a listing never destroys its video. |
+| `2026-08-07-broker-listing-renew-boost.sql` | `renew_broker_listing` (reset the 30/60-day clock, clear demotion) and the boost purchase RPCs. Brokers manage listings exclusively via partner-app since marketplace-app's `2026-08-06-restrict-broker-owner-listing.sql`, which had left them with no in-app renew/boost path. |
+| `2026-08-15-close-broker-deal-defer-commission.sql` | **Phase 1.** Commission DEFERRED to financial verification: no `transaction_ledger_entries`, no `payout_requests`, no `performance_rating` bump. The rule and `total_commission` are still resolved and FROZEN on the transaction as the immutable basis `verifyDeal` recomputes from. Also links the transaction to the accepted Offer and snapshots `accepted_offer_amount`. **Superseded** — and where `payment_account_id` was lost (B2). |
+| `2026-08-15-agreement-code-system.sql` | **Phase 2.** The whole mobile Agreement surface: `save_agreement_draft` (idempotent on the client-minted `client_draft_id`, never regresses status, emits `drafted` / `filled` / `contact_exchanged`), `_mark_agreement_signed` + `mark_agreement_tenant_signed` / `mark_agreement_owner_signed`, `register_agreement_photo`, and the Agreement-Code gate in `close_broker_deal` (`unknown_code` / `code_voided` / `code_already_consumed` / `wrong_owner` / `no_agreement_for_actor`, then `consumed_on_deal` + a `code_consumed` event). **Superseded** for `close_broker_deal` and `_mark_agreement_signed`; the other four RPCs are current. |
+| `2026-08-16-two-tier-reserve-agreement.sql` | **Phase 3.** Supersedes `_mark_agreement_signed`: the tenant signature now takes the Tier-2 hard `reserved` lock (`FOR UPDATE` on the listing so simultaneous signatures serialize; `reserved_deadline_at` = signature + 72 h; every other live offer flagged `backup_queued_at`, SLA suspended, best-effort excluding the winner's own). A second signature on an already-`reserved` listing inserts a `reservation_conflicts` row instead of overwriting. This replaces the retired lock-at-offer-acceptance. |
+| `2026-08-17-close-broker-deal-tenant-confirm.sql` | **Phase 5, §10.** `tenant_confirmation_status = 'pending'` on the new transaction plus a tenant-facing "confirm the agreed amount" notification. `verifyDeal` holds commission while it is `pending` or `mismatch`. **Superseded.** |
+| `2026-08-25-broker-deals-left-join-payouts.sql` | **Phase 8 / audit A2 (BLOCKER).** Supersedes `list_broker_deals`, `get_broker_deal` and `get_broker_dashboard`'s `deals_pending`. All three INNER JOINed `payout_requests`, which Phase 1 stopped creating at close — so the `pending` bucket (by definition the window before any payout exists) could never return a row and a broker landed on "No deals here." right after closing. Now a LEFT JOIN driven from `listing_transactions`, with the payee predicates moved **into** the join condition (in the `WHERE` they would re-filter the outer join back to an inner one); pre-payout rows scope on `t.executed_by_id = b`. `get_broker_deal` accepts a payout id **or** a transaction id. |
+| `2026-08-25-close-broker-deal-payment-account.sql` | **Phase 9 / audit B2 + B1.** Supersedes `close_broker_deal` (from `2026-08-17-close-broker-deal-tenant-confirm.sql`) and `get_deal_commission_preview` (from `2026-07-19-deal-commission-preview.sql`). Restores `payment_account_id`'s declaration, its active/city/kind validation and its INSERT column, lost in the 2026-08-15 rewrite — see B2 above; also records it in the close audit log. B1: money extraction moved out of the DECLARE block behind a format check so a decimal **string** payload is read cleanly (`invalid_input`, never a raw 22P02) and >2 fraction digits is rejected rather than silently rounded into `Decimal(15,2)`; `get_deal_commission_preview` returns `total_commission` as `::text`. Everything else carried through verbatim — premium gate, Agreement Code gate, backup-excluded offer resolution, frozen commission basis, `tenant_confirmation_status`, notifications, audit log. **The commission deferral still holds: no ledger, no payout, no rating bump.** |
+| `2026-09-24-lead-closure-reason.sql` | **Phase 5** (`doc/crm_domain_architecture_third_order_review_sep23.md` §17). Adds the portal-owned `LeadClosureReason` enum + `leads.closure_reason/closure_note/closed_at/closed_by_id` idempotently (mirrors Prisma migration `20260924160000_lead_closure_reason`, FK carrying `on update cascade` so the mirror cannot drift), and supersedes `complete_broker_showing` from `2026-07-16-showing-geofence-noshow.sql` so a `not_interested` outcome stamps `closure_reason = 'not_interested'` + the rep's note and files a `lead_closed` audit row alongside `showing_completed`. Everything else in that body is carried through verbatim. Before this, the partner app was the one place a case could still be archived with no reason on file. |
+
+## Superseded bodies still present in this folder
+
+The folder is a chronological log, so older versions **stay**. This is the current-version map —
+re-running an old file out of order silently reverts live behaviour.
+
+| Function | Current version | Obsolete copies |
+|---|---|---|
+| `close_broker_deal` | `2026-08-25-close-broker-deal-payment-account.sql` | `2026-07-09`, `2026-07-11-full-split`, `2026-07-18-seller-fields`, `2026-07-19-company-payment-accounts`, `2026-08-15-defer-commission`, `2026-08-15-agreement-code-system`, `2026-08-16-two-tier-reserve-agreement`, `2026-08-17-tenant-confirm` (8 obsolete) |
+| `get_deal_commission_preview` | `2026-08-25-close-broker-deal-payment-account.sql` | `2026-07-19-deal-commission-preview` |
+| `list_broker_deals` / `get_broker_deal` / `get_broker_dashboard` | `2026-08-25-broker-deals-left-join-payouts.sql` | `2026-07-09`, `2026-07-11-broker-deals-total-commission`, `2026-07-18-seller-fields`, `2026-07-19-broker-deals-all-bucket` |
+| `_mark_agreement_signed` | `2026-08-16-two-tier-reserve-agreement.sql` | `2026-08-15-agreement-code-system` |
+| `complete_broker_showing` | `2026-09-24-lead-closure-reason.sql` | `2026-07-09`, `2026-07-11-showing-execution-parity` (legacy `assigned_broker_id` keying), `2026-07-16-partner-scheduler-subcity-admin`, `2026-07-16-showing-geofence-noshow` |
+| `start_broker_showing` / `verify_broker_showing_code` | `2026-07-16-partner-scheduler-subcity-admin.sql` (+ `2026-07-16-showing-geofence-noshow`, `2026-07-19-showing-started-resend-fix`) | `2026-07-09`, `2026-07-11-showing-execution-parity` (legacy `assigned_broker_id` keying) |
+| `upsert_broker_listing` / `list_broker_listings` / `get_broker_listing` | `2026-08-07-broker-listing-parity.sql` (+ `2026-08-07-broker-listing-renew-boost` for the renew/boost fields) | `2026-07-09`, `2026-07-24-listing-video-upload` |
+
+## RPCs partner-app calls that are **not** defined here
+
+Defined in `marketplace-app/db/` or in the Prisma migrations, and changed there:
+`respond_offer`, `respond_offer_on_behalf`, `get_offer_thread`, `owner_list_offers`,
+`report_fall_through`, `get_offer_contact`, `get_boost_options`, `get_my_boost_requests`,
+`register_push_token`.
+
+Internal `SECURITY DEFINER` helpers with no client call site — expected, not dead code:
+`_broker_tier`, `_can_reschedule`, `_mark_agreement_signed`, `_require_broker`,
+`_require_scheduler`, `_slot_bounds`, `_slot_index`.

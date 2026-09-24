@@ -1,5 +1,5 @@
 import { type Href, useFocusEffect, useRouter } from 'expo-router';
-import { ArrowLeft, Bell, BellRing, Trash2 } from 'lucide-react-native';
+import { Bell, BellRing, Trash2 } from 'lucide-react-native';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -16,8 +16,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ErrorView } from '@/components/errors/error-view';
 import { Button } from '@/components/ui/button';
-import { IconButton } from '@/components/ui/icon-button';
-import { Body, Caption, Heading } from '@/components/ui/typography';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ScreenHeader } from '@/components/ui/screen-header';
+import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/date';
 import { isKnownRoute } from '@/lib/deep-link';
@@ -130,21 +131,19 @@ export default function NotificationsScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <View className="flex-row items-center justify-between px-4 pb-1 pt-2">
-        <View className="flex-row items-center gap-2">
-          <IconButton
-            accessibilityLabel={t('common.goBack')}
-            onPress={() => router.back()}
-            icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />}
-          />
-          <Heading level="h3">{t('notifications.title')}</Heading>
-        </View>
-        {unreadCount > 0 ? (
-          <Pressable onPress={markAllRead} hitSlop={8} className="pr-2">
-            <Caption className="font-semibold text-brand-primary">{t('notifications.markAllRead')}</Caption>
-          </Pressable>
-        ) : null}
-      </View>
+      <ScreenHeader
+        title={t('notifications.title')}
+        onBack={() => router.back()}
+        rightActions={
+          unreadCount > 0 ? (
+            <Pressable onPress={markAllRead} hitSlop={8} className="px-1">
+              <Caption className="font-semibold text-brand-primary">
+                {t('notifications.markAllRead')}
+              </Caption>
+            </Pressable>
+          ) : undefined
+        }
+      />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, gap: 12 }}>
         {pushSupported && !pushEnabled ? (
@@ -164,13 +163,12 @@ export default function NotificationsScreen() {
                 <ErrorView kind={errorKind} variant="inline" onRetry={retry} retrying={retrying} />
               </View>
             ) : (
-              <View className="mt-10 items-center gap-2">
-                <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-                  <Bell size={26} color={colors.brand.primary} strokeWidth={2} />
-                </View>
-                <Body className="font-semibold">{t('notifications.caughtUp')}</Body>
-                <Caption className="text-center">{t('notifications.caughtUpHint')}</Caption>
-              </View>
+              <EmptyState
+                variant="inline"
+                icon={Bell}
+                title={t('notifications.caughtUp')}
+                description={t('notifications.caughtUpHint')}
+              />
             )
           ) : (
             notifications.map((n) => {

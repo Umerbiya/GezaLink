@@ -1,8 +1,6 @@
 'use client';
 
 import React, { useMemo, useState, useTransition } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { createShowing, rescheduleShowing, type SchedulingContext } from '@Gezalink/api';
 import { cn } from '@/lib/utils';
 import { SLOT_META } from '@/components/subcity/field-ui';
@@ -10,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { ArrowLeft, AlertTriangle, CheckCircle2, Loader2, Lock, UserRound, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, Lock, UserRound, ShieldAlert } from 'lucide-react';
 
 type Slot = Exclude<SchedulingContext, { escalate: true }>['slots'][number];
 
@@ -23,23 +21,26 @@ const fmtTime = (d: Date) =>
 
 const roleLabel = (r: string) => r.replace(/_/g, ' ');
 
+/**
+ * The rep's calendar. Always rendered INSIDE the Lead workflow's Schedule tab —
+ * the standalone /schedule and /reschedule routes that used to host it (and the
+ * `embedded` flag that told it which of the two it was in) were deleted in Phase
+ * 6, so it no longer carries its own page header or its own way back to a page
+ * that no longer exists.
+ */
 export function SchedulingView({
   leadId,
   context,
   reschedule,
-  embedded,
   onBooked,
 }: {
   leadId: string;
   context: SchedulingContext;
   /** Present in reschedule mode (§7.5.1): move an existing showing, not create one. */
   reschedule?: { showingId: string; currentSlotKey: string | null };
-  /** Rendered inside a parent workflow (e.g. LeadWorkflow's Schedule tab) — skip the own header. */
-  embedded?: boolean;
-  /** Called instead of navigating away once a showing is booked (embedded mode). */
-  onBooked?: () => void;
+  /** Hand control back to the workflow once a showing is booked or moved. */
+  onBooked: () => void;
 }) {
-  const router = useRouter();
   const isReschedule = !!reschedule;
   const [selected, setSelected] = useState<Slot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -106,22 +107,6 @@ export function SchedulingView({
 
   return (
     <div className="space-y-6">
-      {!embedded && (
-        <div className="flex items-center gap-4">
-          <Link href={`/admin/call-center/lead/${leadId}`}>
-            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              {isReschedule ? 'Reschedule the showing' : 'Schedule a showing'}
-            </h1>
-            <p className="text-sm text-muted-foreground">{context.lead.listing_title}</p>
-          </div>
-        </div>
-      )}
-
       {done ? (
         <Card className="max-w-lg border-emerald-500/30 bg-emerald-500/5 shadow-none">
           <CardContent className="space-y-3 p-6 text-center">
@@ -134,7 +119,7 @@ export function SchedulingView({
                 ? 'The old slot was freed and the assigned rep and tenant were notified of the new time. The showing code stays the same.'
                 : 'The assigned rep was notified by push, SMS & in-app. The tenant received the appointment details and a 6-digit showing code by SMS.'}
             </p>
-            <Button onClick={() => (onBooked ? onBooked() : router.push(`/admin/call-center/lead/${leadId}`))}>
+            <Button onClick={onBooked}>
               {isReschedule ? 'Done' : 'View showing'}
             </Button>
           </CardContent>

@@ -4,7 +4,7 @@
     "slug": "gezalink-partner",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/app-icon/ios/icon-master-1024.png",
     "scheme": "gezalinkpartner",
     "userInterfaceStyle": "automatic",
     "runtimeVersion": {
@@ -13,6 +13,11 @@
     "ios": {
       "bundleIdentifier": "com.gezalink.partner",
       "supportsTablet": false,
+      "icon": {
+        "light": "./assets/app-icon/ios/icon-master-1024.png",
+        "dark": "./assets/app-icon/ios/icon-dark-1024.png",
+        "tinted": "./assets/app-icon/ios/icon-tinted-1024.png"
+      },
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "GezaLink Partner records your location when you start a showing to confirm you are on-site."
       }
@@ -20,8 +25,9 @@
     "android": {
       "package": "com.gezalink.partner",
       "adaptiveIcon": {
-        "backgroundColor": "#F0555C",
-        "foregroundImage": "./assets/images/icon.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/app-icon/android/adaptive-foreground.png",
+        "monochromeImage": "./assets/app-icon/android/adaptive-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
@@ -34,7 +40,8 @@
       ]
     },
     "web": {
-      "output": "static"
+      "output": "static",
+      "favicon": "./assets/app-icon/android/icon-master-512.png"
     },
     "plugins": [
       "expo-router",
@@ -42,9 +49,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F0555C",
-          "image": "./assets/splashscreen_logo.png",
-          "imageWidth": 96
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/splash/splash-icon-light.png",
+          "imageWidth": 200,
+          "dark": {
+            "backgroundColor": "#0B1026",
+            "image": "./assets/splash/splash-icon-dark.png"
+          }
         }
       ],
       "expo-image",

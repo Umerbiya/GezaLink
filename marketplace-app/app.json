@@ -83,7 +83,10 @@
           "locationWhenInUsePermission": "Gezalink uses your location to center the map on your property when you set its location."
         }
       ],
-      "expo-video"
+      "expo-video",
+      "expo-localization",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

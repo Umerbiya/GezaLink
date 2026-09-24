@@ -153,6 +153,8 @@ export async function createShowing(leadId: string, slotKey: string): Promise<Se
       id: true, status: true, listing_id: true, authenticated_prospect_id: true,
       prospect_contact: true, prospect_name: true,
       listing: { select: { title: true } },
+      // Phase 3b — named in the tenant's confirmation SMS below.
+      owning_advisor: { select: { full_name: true } },
     },
   });
   if (!lead) return err('NOT_FOUND', 'Lead not found.');
@@ -246,7 +248,11 @@ export async function createShowing(leadId: string, slotKey: string): Promise<Se
       const when = `${prettyDate}, ${slotDef.start}–${slotDef.end}`;
       const listingTitle = lead.listing?.title ?? 'the property';
       const tenantName = lead.prospect_name ?? '';
-      const vars = { listing_title: listingTitle, when, code, tenant_name: tenantName };
+      // advisor_name is read only by showing_scheduled_tenant (Phase 3b); the rep
+      // template ignores it. Empty string, not undefined, so the template's
+      // truthiness check stays the only place the "no advisor" case is handled.
+      const advisorName = lead.owning_advisor?.full_name ?? '';
+      const vars = { listing_title: listingTitle, when, code, tenant_name: tenantName, advisor_name: advisorName };
 
       const rep = await prisma.profile.findUnique({
         where: { id: ownerId },

@@ -22,7 +22,10 @@ interface SavedSearchesContextValue {
   /** Guarded retry for use with `ErrorView` — deduped/debounced, see `useErrorRetry`. */
   retry: () => void;
   retrying: boolean;
-  addSearch: (name: string, filters: SearchFilters, notify: boolean) => Promise<void>;
+  /** Returns the created row so a caller can cite it — e.g. a find-me brief
+   *  recording which saved search it came from. Null when there is no signed-in
+   *  user, which is the same no-op this has always been. */
+  addSearch: (name: string, filters: SearchFilters, notify: boolean) => Promise<SavedSearch | null>;
   removeSearch: (id: string) => void;
   toggleNotify: (id: string) => void;
 }
@@ -95,9 +98,10 @@ export function SavedSearchesProvider({ children }: { children: ReactNode }) {
 
   const addSearch = useCallback(
     async (name: string, filters: SearchFilters, notify: boolean) => {
-      if (!user) return;
+      if (!user) return null;
       const created = await insertServerSavedSearch(user.id, name, filters, notify);
       setSearches((prev) => [created, ...prev]);
+      return created;
     },
     [user],
   );

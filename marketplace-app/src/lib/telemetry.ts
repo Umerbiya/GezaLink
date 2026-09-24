@@ -20,7 +20,10 @@ export type AnalyticsEvent =
   | { name: 'sign_in_started'; method: 'password' | 'google' }
   | { name: 'sign_up_started' }
   | { name: 'password_reset_requested' }
-  | { name: 'favorite_toggled'; added: boolean };
+  | { name: 'favorite_toggled'; added: boolean }
+  // Phase 4 — the customer asked the team to go and FIND a property, as opposed to
+  // `search_saved`, which is the passive notify-me counterpart.
+  | { name: 'find_me_requested' };
 
 const IS_EXPO_GO = Constants.executionEnvironment === 'storeClient';
 const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN;

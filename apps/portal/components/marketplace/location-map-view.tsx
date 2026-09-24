@@ -1,23 +1,26 @@
 'use client';
 
-import 'leaflet/dist/leaflet.css';
-import { MapContainer, TileLayer, Circle, Marker } from 'react-leaflet';
-import L from 'leaflet';
+import { useEffect, useRef } from 'react';
+import * as maplibregl from 'maplibre-gl';
+import { circlePolygon } from '@Gezalink/ui-web/web/geo';
+import 'maplibre-gl/dist/maplibre-gl.css';
 
+// OpenFreeMap `positron` — muted vector base, matches the marketplace map.
+const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const BRAND = '#0E7A57';
+const AREA_RADIUS_M = 400;
 
-// Brand-green pin for exact (show_map = true) locations. Uses inline style because
-// divIcon HTML is injected raw and can't rely on the Tailwind token scan.
-const exactIcon = L.divIcon({
-  className: 'custom-leaflet-marker',
-  html: `
+// Brand-green pin for exact (show_map = true) locations. Injected raw as the
+// marker element so it can't rely on the app's Tailwind token scan.
+function createExactPin(): HTMLDivElement {
+  const el = document.createElement('div');
+  el.innerHTML = `
     <div class="flex items-center justify-center w-8 h-8 rounded-full shadow-lg border-2 border-white" style="background-color:${BRAND}">
       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
     </div>
-  `,
-  iconSize: [32, 32],
-  iconAnchor: [16, 32],
-});
+  `;
+  return el;
+}
 
 /**
  * Listing-location map. When `showMap` is true the API returned the exact pin and
@@ -34,24 +37,40 @@ export default function LocationMapView({
   lng: number;
   showMap?: boolean;
 }) {
-  return (
-    <MapContainer
-      center={[lat, lng]}
-      zoom={14}
-      scrollWheelZoom={false}
-      className="h-full w-full"
-      attributionControl={false}
-    >
-      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-      {showMap ? (
-        <Marker position={[lat, lng]} icon={exactIcon} />
-      ) : (
-        <Circle
-          center={[lat, lng]}
-          radius={400}
-          pathOptions={{ color: BRAND, fillColor: BRAND, fillOpacity: 0.15, weight: 2 }}
-        />
-      )}
-    </MapContainer>
-  );
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: MAP_STYLE,
+      center: [lng, lat],
+      zoom: 14,
+      interactive: false,
+      attributionControl: false,
+    });
+
+    map.on('load', () => {
+      if (showMap) {
+        new maplibregl.Marker({ element: createExactPin(), anchor: 'bottom' })
+          .setLngLat([lng, lat])
+          .addTo(map);
+      } else {
+        map.addSource('area', { type: 'geojson', data: circlePolygon(lng, lat, AREA_RADIUS_M) });
+        map.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': BRAND, 'fill-opacity': 0.15 } });
+        map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': BRAND, 'line-width': 2 } });
+      }
+    });
+
+    const resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(containerRef.current);
+
+    return () => {
+      resizeObserver.disconnect();
+      map.remove();
+    };
+  }, [lat, lng, showMap]);
+
+  return <div ref={containerRef} className="h-full w-full" />;
 }

@@ -19,6 +19,12 @@ enum UserRole {
   subcity_admin
   // Operates the managed-marketplace contact center (Stage 3–6).
   call_center_agent
+  // Owns offer negotiation on managed (high-value) listings — the single named
+  // human representing the buyer through the offer loop. Distinct from
+  // `call_center_agent` (intake/qualification, N-city scope): an advisor is
+  // scoped to exactly ONE SubCity via AdvisorProfile and is provisioned by both
+  // city_admin (city-wide) and subcity_admin (own sub-city only).
+  advisor
   local_broker
   tenant
   direct_owner
@@ -220,9 +226,59 @@ enum LeadStatus {
 //     number is already agreed — so it skips qualification + the availability check
 //     (both implied by acceptance) and outranks a cold `contact` lead in the
 //     showing-scheduling queue.
+//   • find_me — Path C (Phase 4): the customer asked us to go FIND them something
+//     (PropertyRequest), and an agent hand-picked the listing this lead is for.
+//     Warmer than a cold `contact` tap — the requirement was stated up front and a
+//     human matched it — but no price is agreed, so it ranks between the two.
 enum LeadSource {
   contact
   offer
+  find_me
+
+  @@schema("public")
+}
+
+// Why a Lead ended at `archived` (Phase 5 — third-order review §17 Phase 5, first
+// audit C4.1). `archived` on its own says a case is dead without saying why, so a
+// closed pipeline could never be read back: "did we lose them on price, or did we
+// simply never reach them?" are opposite problems with the same status.
+//
+// The first six are CUSTOMER-side reasons an operator picks by hand when they
+// close the case. The last two are SYSTEM-stamped by the pipeline paths that
+// already archive a lead on the operator's behalf, and are deliberately not
+// offered in the close form — an operator reaching for them should be recording
+// the outcome on the step that owns it (availability verification / the showing),
+// which stamps the reason itself:
+//   • property_unavailable — Stage 5 said the property is gone
+//     (markAvailabilityUnavailable). The lead died with the listing, not with the
+//     customer's interest; the UnavailableReason detail is kept in closure_note.
+//   • not_interested — the showing happened and the tenant said no
+//     (completeFieldShowing / complete_broker_showing).
+//
+// `other` is the escape hatch and REQUIRES a note at the action layer, so it can
+// never become a silent bucket that hides a missing enum value.
+enum LeadClosureReason {
+  found_elsewhere // rented/bought something else, on or off platform
+  budget_too_low // could not afford this price band
+  no_longer_looking // search called off entirely
+  requirements_changed // still looking, but for something else
+  could_not_contact // unreachable after repeated attempts
+  customer_cancelled // explicitly withdrew
+  property_unavailable // system-stamped (Stage 5)
+  not_interested // system-stamped (showing outcome)
+  other // free-text note required
+
+  @@schema("public")
+}
+
+// How a CustomerContactPoint was reached (Phase 2). `phone` and `whatsapp` share
+// one normalized key space — the same digits are the same customer — while this
+// column keeps the provenance of which channel the call center actually used.
+// `telegram` is a separate space holding handles only.
+enum CustomerContactChannel {
+  phone
+  whatsapp
+  telegram
 
   @@schema("public")
 }
@@ -248,6 +304,22 @@ enum AuditAction {
   contact_attempt_created
   contact_attempt_converted
   lead_qualified
+  // Phase 2 — the supplied contact signals matched TWO existing CustomerIdentity
+  // rows (e.g. a shared household phone, or a mistyped digit that collides). The
+  // resolver never merges them; it picks the strongest signal and files this row so
+  // a human adjudicates. Its absence is the assertion that no auto-merge happened.
+  customer_identity_merge_review
+  // Phase 4 — a find-me brief left the queue. `matched` records which listing an
+  // agent picked and the lead it produced (or merged onto); `closed` records that
+  // nothing suitable was found, with the agent's reason. Together they are the only
+  // way a PropertyRequest leaves `pending`, since these rows never expire.
+  property_request_matched
+  property_request_closed
+  // Phase 5 — a Lead reached `archived` WITH a structured reason. Emitted by every
+  // closing path (operator close, Stage 5 unavailable, `not_interested` showing)
+  // in addition to, not instead of, that path's own action row, so "why did this
+  // case die" is one query rather than a join across three different actions.
+  lead_closed
   availability_verified
   showing_scheduled
   showing_started
@@ -306,6 +378,18 @@ enum ContactAttemptStatus {
   pending
   converted
   expired
+
+  @@schema("public")
+}
+
+// Find-Me-Property intake lifecycle (Phase 4). Mirrors ContactAttemptStatus minus
+// `expired`: a PropertyRequest is a standing brief, not a 2-hour dialer window, so
+// it leaves `pending` only when a human acts — `matched` (an agent picked a listing
+// and a Lead now carries it) or `closed` (nothing suitable, with a reason).
+enum PropertyRequestStatus {
+  pending
+  matched
+  closed
 
   @@schema("public")
 }
@@ -673,9 +757,9 @@ enum ListerVerificationTaskStatus {
 
 // Terminal disposition of a lister-verification chase.
 enum ListerVerificationOutcome {
-  confirmed_available   // lister reached; property still available → resume/keep active
+  confirmed_available // lister reached; property still available → resume/keep active
   confirmed_unavailable // lister reached; rented/sold/withdrawn → listing closed/flagged
-  unreachable           // lister not reachable after the attempts → flag for re-verification
+  unreachable // lister not reachable after the attempts → flag for re-verification
 
   @@schema("public")
 }
@@ -750,40 +834,48 @@ model Profile {
   city_admin         CityAdminProfile?
   city_finance       CityFinanceProfile?
   subcity_admin      SubCityAdminProfile?
+  advisor            AdvisorProfile?
   local_broker       LocalBrokerProfile?
   owned_listings     Listing[]
-  showing_requests   ShowingRequest[]     @relation("ShowingClient")
-  conducted_showings ShowingRequest[]     @relation("ShowingRep")
+  showing_requests   ShowingRequest[]       @relation("ShowingClient")
+  conducted_showings ShowingRequest[]       @relation("ShowingRep")
   boost_requests     ListingBoostRecord[]
   boost_approvals    ListingBoostRecord[]   @relation("BoostApprovals")
   identity_documents IdentityVerification[]
 
   listing_transactions_executed ListingTransaction[]
   ledger_entries_received       TransactionLedgerEntry[]
-  commission_settings_updated   CommissionSetting[]
-  payout_requests               PayoutRequest[]          @relation("PayeePayouts")
-  resolved_payouts              PayoutRequest[]          @relation("ResolvedPayouts")
+  payout_requests               PayoutRequest[]            @relation("PayeePayouts")
+  resolved_payouts              PayoutRequest[]            @relation("ResolvedPayouts")
   user_favorites                UserFavorite[]
   recently_viewed               RecentlyViewed[]
-  tenant_offers                 Offer[]                  @relation("TenantOffers")
-  advised_offers                Offer[]                  @relation("AdvisorOffers")
-  offer_advisor_actions         OfferAdvisorAction[]     @relation("AdvisorActions")
-  on_behalf_offer_events        OfferEvent[]             @relation("OnBehalfOfferEvents")
+  tenant_offers                 Offer[]                    @relation("TenantOffers")
+  advised_offers                Offer[]                    @relation("AdvisorOffers")
+  advised_leads                 Lead[]                     @relation("AdvisorLeads")
+  offer_advisor_actions         OfferAdvisorAction[]       @relation("AdvisorActions")
+  on_behalf_offer_events        OfferEvent[]               @relation("OnBehalfOfferEvents")
   call_center_on_behalf_actions CallCenterOnBehalfAction[] @relation("CallCenterOnBehalfActions")
-  variance_approvals            ListingTransaction[]     @relation("VarianceApprovals")
+  variance_approvals            ListingTransaction[]       @relation("VarianceApprovals")
 
-  contact_attempts       ContactAttempt[] @relation("ProspectContactAttempts")
-  calendar_slots         CalendarSlot[]   @relation("SlotOwner")
-  blocked_calendar_slots CalendarSlot[]   @relation("SlotBlockedBy")
-  invoices_issued        Invoice[]
+  contact_attempts          ContactAttempt[]  @relation("ProspectContactAttempts")
+  property_requests         PropertyRequest[] @relation("ProspectPropertyRequests")
+  matched_property_requests PropertyRequest[] @relation("MatchedPropertyRequestsBy")
+  closed_property_requests  PropertyRequest[] @relation("ClosedPropertyRequestsBy")
+  // Phase 5 — cases this staff member closed, with a structured reason.
+  closed_leads              Lead[]            @relation("ClosedLeadsBy")
+  // Phase 2 — at most one identity per Profile (the guest→authenticated bridge).
+  customer_identity         CustomerIdentity?
+  calendar_slots            CalendarSlot[]    @relation("SlotOwner")
+  blocked_calendar_slots    CalendarSlot[]    @relation("SlotBlockedBy")
+  invoices_issued           Invoice[]
 
   // Agreement Code system (§9, Phase 2)
-  agreement_code_batches_issued AgreementCodeBatch[] @relation("AgreementCodeBatchIssuer")
-  agreement_codes_allocated     AgreementCode[]      @relation("AllocatedAgreementCodes")
-  agreement_codes_voided        AgreementCode[]      @relation("VoidedAgreementCodes")
-  agreements_filled             Agreement[]          @relation("FilledAgreements")
-  agreements_verified           Agreement[]          @relation("VerifiedAgreements")
-  agreement_events              AgreementEvent[]
+  agreement_code_batches_issued  AgreementCodeBatch[]  @relation("AgreementCodeBatchIssuer")
+  agreement_codes_allocated      AgreementCode[]       @relation("AllocatedAgreementCodes")
+  agreement_codes_voided         AgreementCode[]       @relation("VoidedAgreementCodes")
+  agreements_filled              Agreement[]           @relation("FilledAgreements")
+  agreements_verified            Agreement[]           @relation("VerifiedAgreements")
+  agreement_events               AgreementEvent[]
   resolved_reservation_conflicts ReservationConflict[] @relation("ResolvedReservationConflicts")
 
   @@index([deleted_at])
@@ -916,9 +1008,11 @@ model SubCity {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
   subcity_admins      SubCityAdminProfile[]
+  advisors            AdvisorProfile[]
   local_brokers       LocalBrokerProfile[]
   listings            Listing[]
   broker_applications BrokerApplication[]
+  property_requests   PropertyRequest[]
 
   @@unique([city_id, name])
   @@unique([city_id, slug])
@@ -969,6 +1063,46 @@ model SubCityAdminProfile {
   lease_contracts LeaseContract[]
 
   @@map("subcity_admin_profiles")
+  @@schema("public")
+}
+
+// Offer-negotiation owner on managed (high-value) listings — the per-role profile
+// for UserRole.advisor. Shaped after SubCityAdminProfile (one SubCity per staff
+// member, same block/revoke columns) minus what doesn't apply: no
+// `subcity_phone_number` (advisors aren't a tenant click-to-chat routing target)
+// and no bank fields (advisors never receive commission payouts).
+//
+// NOTE: Offer.assigned_advisor_id deliberately still FKs to `profiles`, NOT here
+// (see Offer.assigned_advisor) — pre-split offers point at call_center_agent
+// profiles that have no row in this table, and those live negotiations must keep
+// resolving. Only the candidate POOL resolve_offer_advisor() draws from becomes
+// role = 'advisor'; the FK target is unchanged.
+model AdvisorProfile {
+  id      String  @id @db.Uuid
+  profile Profile @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_advisor_profile_id")
+
+  // Exactly one sub-city per advisor. resolve_offer_advisor() prefers an advisor
+  // matching the listing's own sub_city_id, then falls back city-wide, then
+  // platform-wide, so a managed offer is never left without an advisor.
+  assigned_sub_city_id String  @db.Uuid
+  assigned_sub_city    SubCity @relation(fields: [assigned_sub_city_id], references: [id])
+
+  is_active Boolean @default(true)
+
+  // Same block/revoke shape as every other BLOCKABLE_ROLES per-role profile —
+  // role-assignment.ts's setAssignment() writes these fields uniformly.
+  assignment_status AssignmentStatus @default(active)
+  // FK to profiles.id (the City Admin / SubCity Admin who blocked or revoked) —
+  // enforced via SQL, matching SubCityAdminProfile.blocked_by_id.
+  blocked_by_id     String?          @db.Uuid
+  blocked_at        DateTime?        @db.Timestamptz(6)
+  block_reason      String?          @db.Text
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([assigned_sub_city_id])
+  @@map("advisor_profiles")
   @@schema("public")
 }
 
@@ -1094,7 +1228,7 @@ model Listing {
   // (no cron flips this). deal_price must stay < price (DB check constraint).
   // Mirrors marketplace-app/db/2026-08-06-listing-deals.sql, which added these
   // columns directly to the shared DB ahead of this migration.
-  deal_price Decimal? @db.Decimal(15, 2)
+  deal_price      Decimal?  @db.Decimal(15, 2)
   // deal_started_at resets only when the price/expiry actually change — an
   // unchanged deal keeps its original clock (see owner_update_listing in the SQL
   // file above for the reference implementation of that rule).
@@ -1134,13 +1268,13 @@ model Listing {
   // ── Two-tier reserve state (§6, Phase 3) — only meaningful while status =
   //    `reserved` (Tier 2). Stamped when a tenant signs their Agreement. ──
   // When the hard lock was taken (first tenant_signed).
-  reserved_at DateTime? @db.Timestamptz(6)
+  reserved_at                DateTime? @db.Timestamptz(6)
   // 72h TTL to `verified`. The reserve-expiry cron auto-reopens the listing to
   // `active` if this passes with no ListingTransaction yet. Cleared on reopen/close.
-  reserved_deadline_at DateTime? @db.Timestamptz(6)
+  reserved_deadline_at       DateTime? @db.Timestamptz(6)
   // One call-center extension is allowed per reservation; this guards against a
   // second. Reset when the listing leaves `reserved`.
-  reservation_extension_used Boolean @default(false)
+  reservation_extension_used Boolean   @default(false)
 
   // §4 terminal ghost exit (Phase 5): stamped when every offer on this listing has
   // ghosted out (unreachable lister after ≥3 call attempts / ≥5 days) — a
@@ -1307,17 +1441,17 @@ model Listing {
 
   lease_contracts LeaseContract[]
 
-  ownership_documents OwnershipVerification[]
-  boost_records       ListingBoostRecord[]
-  legal_documents     LegalDocument[]
-  user_favorites      UserFavorite[]
-  recently_viewed     RecentlyViewed[]
-  offers              Offer[]
-  reports             ListingReport[]
-  agreements          Agreement[]
-  reservation_conflicts ReservationConflict[]
-  on_behalf_actions   CallCenterOnBehalfAction[] @relation("OnBehalfActions")
-  lister_verification_tasks ListerVerificationTask[] @relation("ListerVerificationTasks")
+  ownership_documents       OwnershipVerification[]
+  boost_records             ListingBoostRecord[]
+  legal_documents           LegalDocument[]
+  user_favorites            UserFavorite[]
+  recently_viewed           RecentlyViewed[]
+  offers                    Offer[]
+  reports                   ListingReport[]
+  agreements                Agreement[]
+  reservation_conflicts     ReservationConflict[]
+  on_behalf_actions         CallCenterOnBehalfAction[] @relation("OnBehalfActions")
+  lister_verification_tasks ListerVerificationTask[]   @relation("ListerVerificationTasks")
 
   // ==========================================================================
   // INDEXES
@@ -1477,6 +1611,86 @@ model ListingMedia {
 }
 
 // ============================================================================
+// CUSTOMER IDENTITY (Phase 2 — cross-listing continuity)
+// ============================================================================
+//
+// doc/crm_domain_architecture_third_order_review_sep23.md §17 Phase 2 / §7.
+//
+// WHAT THIS IS FOR, precisely: cross-LISTING continuity only. Same-listing dedup
+// is already solved in three places that must not be touched —
+// convertContactAttemptToLead's dedupIdentity, getContactAttemptDetail's
+// live_offer check, and _attach_or_create_offer_lead's dedup query. What none of
+// them can do is recognise the customer who contacted Listing A last week and
+// Listing B today, or link a guest's pre-signup rows to the Profile they create
+// later.
+//
+// WHAT IT IS NOT: a verified "this is definitely one human" constraint. It is a
+// best-effort MATCHING SIGNAL. Phone numbers are shared (families, a broker's
+// handset, mistyped digits), so the identity is never used to reject or hard-merge
+// anything — resolveCustomerIdentity() refuses to merge when signals point at two
+// existing identities and files an audit row for a human instead.
+model CustomerIdentity {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // The guest→authenticated bridge (§19 Scenario 9). Nullable because a guest has
+  // no Profile yet, and unique because a Profile is one person. When an
+  // authenticated resolution lands on an identity created earlier from that
+  // person's phone, setting this ONE field links every row that already points at
+  // the identity — no per-row backfill.
+  profile_id String?  @unique(map: "uq_customer_identity_profile") @db.Uuid
+  profile    Profile? @relation(fields: [profile_id], references: [id], onDelete: SetNull, map: "fk_customer_identity_profile")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  // @default(now()) as well as @updatedAt: the DB-level default keeps a raw SQL
+  // insert (a backfill script, a psql fix-up) from failing on a NOT NULL column,
+  // and keeps this column's definition identical to what the migration creates.
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  contact_points    CustomerContactPoint[]
+  leads             Lead[]
+  contact_attempts  ContactAttempt[]
+  property_requests PropertyRequest[]
+
+  @@map("customer_identities")
+  @@schema("public")
+}
+
+// One reachable contact detail belonging to an identity. The identity itself holds
+// no phone column: a customer reaches the managed call center by phone, WhatsApp
+// or Telegram (all three are offered by getContactChannels), so the keys are a
+// SET, not a field.
+//
+// KEY SPACES. `phone` and `whatsapp` share one — a WhatsApp number IS a phone
+// number, so the same digits must resolve to the same customer regardless of which
+// channel captured them, while `channel` preserves how they were actually reached.
+// `telegram` holds handles only, its own space; a Telegram account given as a phone
+// number is normalized to `+251…` and stored under a phone-shaped channel instead
+// (see normalizeTelegramIdentifier in @Gezalink/core-sdk).
+model CustomerContactPoint {
+  id                   String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_identity_id String           @db.Uuid
+  customer_identity    CustomerIdentity @relation(fields: [customer_identity_id], references: [id], onDelete: Cascade, map: "fk_contact_point_identity")
+
+  channel CustomerContactChannel
+  /// Normalized key — `+251XXXXXXXXX` for phone/whatsapp, a lowercased handle for
+  /// telegram. NEVER the raw operator input: an unnormalized value forks one
+  /// customer into several identities and silently disables the whole mechanism.
+  value   String
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  // One contact detail resolves to at most one identity. A second identity
+  // claiming the same (channel, value) is exactly the ambiguity that must reach a
+  // human, so the database refuses it rather than letting the resolver guess.
+  @@unique([channel, value], map: "uq_contact_point_channel_value")
+  // Cross-channel lookup: match phone-shaped values without knowing the channel.
+  @@index([value])
+  @@index([customer_identity_id])
+  @@map("customer_contact_points")
+  @@schema("public")
+}
+
+// ============================================================================
 // MARKETPLACE LEADS (Phase 7.1)
 // ============================================================================
 
@@ -1497,12 +1711,33 @@ model Lead {
   // Optional linkage if the prospect is logged in
   authenticated_prospect_id String? @db.Uuid
 
+  // Cross-listing customer identity (Phase 2). Nullable and additive: every
+  // historical lead stays NULL, and NULL means "not linked", never "new customer".
+  // Distinct from authenticated_prospect_id above, which only exists for a
+  // signed-in prospect — this survives the guest→signup boundary.
+  customer_identity_id String?           @db.Uuid
+  customer_identity    CustomerIdentity? @relation(fields: [customer_identity_id], references: [id], onDelete: SetNull, map: "fk_lead_customer_identity")
+
   // Automated Tenancy Resolution stamp - Explicitly routed to SubCity Admin dashboard
   // Nullable: a mobile-submitted lead is auto-assigned a SubCity Admin, but a
   // Call-Center lead (converted from a ContactAttempt at Stage 3) has no assigned
   // rep until scheduling (Stage 6). Assignment is set then.
   assigned_subcity_admin_id String?              @db.Uuid
   assigned_subcity_admin    SubCityAdminProfile? @relation(fields: [assigned_subcity_admin_id], references: [id], onDelete: Restrict, map: "fk_lead_assigned_subcity_admin")
+
+  // Advisor ownership continuity (Phase 3b — advisor-role plan §9 step 5).
+  // "Who owns this customer's case", as distinct from assigned_subcity_admin_id
+  // above, which is "who runs the physical showing" — structurally a different
+  // person (the advisor is remote/phone, the rep is local). Set once and carried:
+  //   • Path A — at qualification (contact-attempts.ts qualifyLead), resolved via
+  //     resolve_offer_advisor() so leads and offers draw from ONE algorithm.
+  //   • Path B — copied from Offer.assigned_advisor_id when the accepted offer
+  //     creates/attaches its lead (_attach_or_create_offer_lead).
+  // FKs to `profiles`, not advisor_profiles, for the same reason
+  // Offer.assigned_advisor_id does: a pre-split call_center_agent can legitimately
+  // sit here on an in-flight case, and re-pointing it would strand that row.
+  owning_advisor_id String?  @db.Uuid
+  owning_advisor    Profile? @relation("AdvisorLeads", fields: [owning_advisor_id], references: [id], onDelete: SetNull, map: "fk_lead_owning_advisor")
 
   status      LeadStatus @default(new)
   unlocked_at DateTime?  @db.Timestamptz(6)
@@ -1532,6 +1767,40 @@ model Lead {
   // FK to profiles.id (the call-center agent) — enforced via SQL.
   qualified_by_id      String?   @db.Uuid
 
+  // Qualification carry-forward provenance (Phase 2). Set when this lead's
+  // qualification fields were SEEDED from the same customer's earlier qualified
+  // lead on a DIFFERENT listing, so the agent confirms rather than re-interviews.
+  //
+  // The predicate `qualification_source_lead_id != null && qualified_at == null`
+  // is the precise meaning "these values are carried over and NOT yet confirmed"
+  // — that is what the call-center UI renders, and why qualified_at/qualified_by_id
+  // are deliberately left null by the carry-forward write. Note budget_confirmed is
+  // never carried either: it is an assertion against a specific listing's price.
+  qualification_source_lead_id String? @db.Uuid
+  qualification_source_lead    Lead?   @relation("QualificationSource", fields: [qualification_source_lead_id], references: [id], onDelete: SetNull, map: "fk_lead_qualification_source")
+  qualification_seeded_leads   Lead[]  @relation("QualificationSource")
+
+  // Closure (Phase 5). Populated only on the transition INTO `archived`, by every
+  // path that performs it — the operator's own close, Stage 5 "property
+  // unavailable", and a `not_interested` showing outcome (portal + partner RPC).
+  // Nullable because every pre-Phase-5 archived lead has no reason on file and is
+  // NOT backfilled: an invented reason reads identically to a recorded one, and
+  // the reports that consume this must be able to tell them apart (a NULL means
+  // "closed before we asked", never "other").
+  //
+  // closure_note carries the free text: required for `other`, and used by the
+  // system paths to keep the detail the enum flattens (which UnavailableReason,
+  // the rep's showing note). The pair is cleared when a swap resurrects the lead
+  // (swapLeadProperty) — a reopened case has no closure, and a stale reason would
+  // outlive the thing it described.
+  closure_reason LeadClosureReason?
+  closure_note   String?            @db.Text
+  closed_at      DateTime?          @db.Timestamptz(6)
+  // Modelled as a real relation (like PropertyRequest.closed_by, unlike
+  // ContactAttempt.converted_by_id's SQL-only FK) so `migrate diff` stays clean.
+  closed_by_id   String?            @db.Uuid
+  closed_by      Profile?           @relation("ClosedLeadsBy", fields: [closed_by_id], references: [id], onDelete: SetNull, map: "fk_lead_closed_by")
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
   // Denormalized geo (P0) — populated by a DB trigger from the listing's sub_city.
@@ -1539,17 +1808,23 @@ model Lead {
   city_id     String? @db.Uuid
   sub_city_id String? @db.Uuid
 
-  showing_requests    ShowingRequest[]
-  contact_attempts    ContactAttempt[]
-  listing_transaction ListingTransaction[]
-  agreements          Agreement[]
+  showing_requests      ShowingRequest[]
+  contact_attempts      ContactAttempt[]
+  listing_transaction   ListingTransaction[]
+  agreements            Agreement[]
   // §3 offer→lead bridge (Phase 6). Offers whose negotiation this lead owns —
   // one for a Path-B lead (the winning offer), zero-or-more for a Path-A lead
   // that later produced an offer. The FK lives on Offer.lead_id.
-  offers              Offer[]              @relation("LeadOffers")
+  offers                Offer[]              @relation("LeadOffers")
+  // Find-me briefs this lead was matched from (Phase 4). Normally zero or one; the
+  // FK lives on PropertyRequest.matched_lead_id.
+  matched_from_requests PropertyRequest[]    @relation("MatchedPropertyRequests")
 
   @@index([listing_id, created_at])
   @@index([assigned_subcity_admin_id])
+  // Mirrors Offer's [assigned_advisor_id, status]: the advisor's own open-case
+  // list, and the continuity lookup ("does this customer already have an owner").
+  @@index([owning_advisor_id, status])
   @@index([prospect_contact]) // Crucial for velocity filter (anti-spam)
   @@index([city_id])
   @@index([sub_city_id])
@@ -1559,6 +1834,14 @@ model Lead {
   // a null prospect id, and "active" spans several statuses a filtered unique
   // index can't cleanly express).
   @@index([listing_id, authenticated_prospect_id])
+  // Phase 2 cross-listing lookups: "this customer's other live cases" (continuity,
+  // carry-forward source, returning-customer counts). Status is in the key because
+  // every one of those readers filters on it.
+  @@index([customer_identity_id, status])
+  // The only reason this column exists is to be aggregated — "how did we lose the
+  // cases we lost, in this period". Partial-index semantics come free from the
+  // leading column: every non-archived lead has a NULL reason.
+  @@index([closure_reason, closed_at])
   @@map("leads")
   @@schema("public")
 }
@@ -1584,6 +1867,12 @@ model ContactAttempt {
   authenticated_prospect_id String?  @db.Uuid
   authenticated_prospect    Profile? @relation("ProspectContactAttempts", fields: [authenticated_prospect_id], references: [id], onDelete: SetNull, map: "fk_contact_attempt_prospect")
 
+  // Cross-listing customer identity (Phase 2). Often NULL on the web path, which
+  // records only a device_id at tap time — the identity is resolved later, when the
+  // agent actually captures a phone/WhatsApp/Telegram while on the call.
+  customer_identity_id String?           @db.Uuid
+  customer_identity    CustomerIdentity? @relation(fields: [customer_identity_id], references: [id], onDelete: SetNull, map: "fk_contact_attempt_customer_identity")
+
   status     ContactAttemptStatus @default(pending)
   // created_at + 2 hours. Swept to `expired` (or hard-deleted) by cron.
   expires_at DateTime             @db.Timestamptz(6)
@@ -1600,7 +1889,135 @@ model ContactAttempt {
   @@index([status, expires_at]) // expiry sweep cron
   @@index([listing_id, created_at])
   @@index([authenticated_prospect_id])
+  @@index([customer_identity_id]) // customer-360 read model (Phase 2)
   @@map("contact_attempts")
+  @@schema("public")
+}
+
+// ============================================================================
+// FIND-ME-PROPERTY REQUESTS (Phase 4 — third-order review §10, §17 Phase 4)
+// ============================================================================
+
+// A customer's standing brief: "I couldn't find it myself — go find it for me."
+// The third managed-marketplace entry channel, alongside ContactAttempt (Path A,
+// "Call GezaLink" on a specific listing) and Offer (Path B).
+//
+// WHY THIS IS ITS OWN TABLE, against §10's "not a new table". A find-me request has
+// NO listing, and both candidate rows the review named require one:
+// ContactAttempt.listing_id and Lead.listing_id are each NOT NULL, and §4 of the
+// same review independently re-confirms that Lead must STAY listing-scoped (Offer,
+// ShowingRequest, ListerVerificationTask and the whole scheduling cascade read
+// Lead.listing_id as a given). Widening ContactAttempt.listing_id instead was
+// rejected for concrete reasons: the call-center queue scopes agents by city
+// THROUGH the listing relation (a listing-less row would be invisible to every
+// scoped agent), its row type renders the listing, its 2-hour TTL sweep is wrong
+// for a brief nobody has rung about, and ~10 requirement columns would sit null on
+// every ordinary attempt row.
+//
+// This is NOT the `PropertyInterest` table §4/§12/§15 reject. That one would have
+// been a stored MIRROR of facts already live on Offer/ShowingRequest, needing a
+// write at every one of their write sites to stay in step. This holds a requirement
+// that exists nowhere else in the system, and stops existing the moment an agent
+// matches it to a listing — at which point the normal Lead pipeline takes over
+// unchanged.
+//
+// NO expires_at, and no expiry cron, deliberately. A ContactAttempt is a 2-hour
+// window around a call already being placed; this is an open brief that ends when
+// an agent matches or closes it. Don't "fix" the omission.
+//
+// Written by public/find-me.ts (portal) and the create_find_me_request RPC
+// (marketplace-app); RLS is on with no policies, same posture as Offer.
+model PropertyRequest {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Best-effort identity, same three-signal shape as ContactAttempt. Unlike that
+  // table a contact detail is REQUIRED at submission (enforced at the action/RPC
+  // layer, not here): a brief nobody can be rung back about is unworkable, whereas
+  // a ContactAttempt needs none because the tenant is dialling us.
+  prospect_name    String?
+  prospect_contact String?
+  device_id        String?
+
+  authenticated_prospect_id String?  @db.Uuid
+  authenticated_prospect    Profile? @relation("ProspectPropertyRequests", fields: [authenticated_prospect_id], references: [id], onDelete: SetNull, map: "fk_property_request_prospect")
+
+  // Cross-listing customer identity (Phase 2). This is how a brief joins the rest
+  // of the customer's history, and how qualification carry-forward can fire when
+  // the brief is matched. NULL means "not linked", never "new customer".
+  customer_identity_id String?           @db.Uuid
+  customer_identity    CustomerIdentity? @relation(fields: [customer_identity_id], references: [id], onDelete: SetNull, map: "fk_property_request_customer_identity")
+
+  // Which saved search this brief was raised from, when it was raised from one.
+  // SetNull, not Cascade: deleting a saved search must not delete the standing
+  // brief the call center is working from it.
+  saved_search_id String?      @db.Uuid
+  saved_search    SavedSearch? @relation(fields: [saved_search_id], references: [id], onDelete: SetNull, map: "fk_property_request_saved_search")
+
+  // ── The requirement, in TYPED COLUMNS (§10's whole point) ──────────────────
+  // Extracted from the client's search filters AT WRITE TIME, never read back out
+  // of SavedSearch.filters at queue time. That JSON is an untyped blob whose shape
+  // differs between the two clients (portal writes q/property_type/min_price/
+  // bedrooms/sub_city_id, mobile writes text/types/priceMin/minBeds/subcity), so a
+  // read-time parse would break silently the next time either shape moves.
+  purpose        ListingPurpose?
+  property_types PropertyType[]
+
+  // Where. sub_city_id is the customer's stated preference and a real FK because it
+  // is user input that must be valid. city_id is a DENORMALIZED copy of that
+  // sub-city's city, mirroring Lead.city_id and kept non-FK for the same reason:
+  // it exists purely so the call-center queue can be city-scoped. It is not
+  // optional plumbing — cityScopeClause() reaches the city through the listing
+  // relation, and this row has no listing.
+  sub_city_id String?  @db.Uuid
+  sub_city    SubCity? @relation(fields: [sub_city_id], references: [id], onDelete: SetNull, map: "fk_property_request_sub_city")
+  city_id     String?  @db.Uuid
+
+  budget_min    Decimal? @db.Decimal(15, 2)
+  budget_max    Decimal? @db.Decimal(15, 2)
+  bedrooms_min  Int?
+  bathrooms_min Int?
+  area_min      Int?
+  area_max      Int?
+
+  // Stated on the find-me form itself, NOT derivable from any search filter — which
+  // is exactly why the form exists rather than a bare "follow up on this search"
+  // flag. These seed the matched Lead's qualification columns directly.
+  move_in_from   DateTime? @db.Date
+  move_in_to     DateTime? @db.Date
+  occupant_count Int?
+  notes          String?   @db.Text
+
+  // ── Lifecycle ──────────────────────────────────────────────────────────────
+  status PropertyRequestStatus @default(pending)
+
+  // Match (the analogue of ContactAttempt's conversion stamp). The Lead created or
+  // merged onto when an agent picked a listing for this brief.
+  matched_lead_id String?   @db.Uuid
+  matched_lead    Lead?     @relation("MatchedPropertyRequests", fields: [matched_lead_id], references: [id], onDelete: SetNull, map: "fk_property_request_lead")
+  matched_at      DateTime? @db.Timestamptz(6)
+  // The call-center agent who matched it. Modelled as a real relation rather than
+  // the SQL-only FK ContactAttempt.converted_by_id uses: that pattern leaves
+  // permanent drift between the migrations and the datamodel, and this phase's
+  // acceptance is `migrate diff` reporting no difference.
+  matched_by_id   String?   @db.Uuid
+  matched_by      Profile?  @relation("MatchedPropertyRequestsBy", fields: [matched_by_id], references: [id], onDelete: SetNull, map: "fk_property_request_matched_by")
+
+  // Closed without a match: nothing suitable exists, or the customer withdrew. A
+  // reason is required at the action layer so a dead brief is explained, not just
+  // silently dropped out of the queue.
+  closed_reason String?   @db.Text
+  closed_at     DateTime? @db.Timestamptz(6)
+  closed_by_id  String?   @db.Uuid
+  closed_by     Profile?  @relation("ClosedPropertyRequestsBy", fields: [closed_by_id], references: [id], onDelete: SetNull, map: "fk_property_request_closed_by")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status, created_at]) // the queue itself
+  @@index([city_id]) // per-agent city scoping
+  @@index([sub_city_id])
+  @@index([customer_identity_id]) // customer-360 read model
+  @@index([authenticated_prospect_id])
+  @@map("property_requests")
   @@schema("public")
 }
 
@@ -1689,12 +2106,12 @@ model Offer {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)
 
-  events          OfferEvent[]
-  advisor_actions OfferAdvisorAction[]
+  events            OfferEvent[]
+  advisor_actions   OfferAdvisorAction[]
   // Audited call-center-on-behalf actions taken on this offer (§11).
   on_behalf_actions CallCenterOnBehalfAction[] @relation("OnBehalfActions")
   // The deal that closed against this offer, if any (one close per offer).
-  transaction     ListingTransaction?
+  transaction       ListingTransaction?
 
   @@index([listing_id, status])
   @@index([tenant_id, status])
@@ -1725,11 +2142,11 @@ model OfferEvent {
   // fields below null). `call_center` rows carry the acting agent + the call
   // record that captured the outcome and verbal consent — so no on-behalf write
   // is ever silent or ambiguous by convention.
-  actor_type        OfferActorType @default(self)
-  on_behalf_agent_id String?       @db.Uuid
-  on_behalf_agent    Profile?      @relation("OnBehalfOfferEvents", fields: [on_behalf_agent_id], references: [id], onDelete: SetNull, map: "fk_offer_event_on_behalf_agent")
-  call_record_id    String?        @db.Uuid
-  call_record       CallCenterOnBehalfAction? @relation(fields: [call_record_id], references: [id], onDelete: SetNull, map: "fk_offer_event_call_record")
+  actor_type         OfferActorType            @default(self)
+  on_behalf_agent_id String?                   @db.Uuid
+  on_behalf_agent    Profile?                  @relation("OnBehalfOfferEvents", fields: [on_behalf_agent_id], references: [id], onDelete: SetNull, map: "fk_offer_event_on_behalf_agent")
+  call_record_id     String?                   @db.Uuid
+  call_record        CallCenterOnBehalfAction? @relation(fields: [call_record_id], references: [id], onDelete: SetNull, map: "fk_offer_event_call_record")
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
@@ -1758,22 +2175,22 @@ model CallCenterOnBehalfAction {
 
   // Offer-response actions carry offer_id; the reservation-extension action
   // carries listing_id instead. Exactly one is set for any given row.
-  offer_id String? @db.Uuid
-  offer    Offer?  @relation("OnBehalfActions", fields: [offer_id], references: [id], onDelete: Cascade, map: "fk_on_behalf_action_offer")
+  offer_id   String?  @db.Uuid
+  offer      Offer?   @relation("OnBehalfActions", fields: [offer_id], references: [id], onDelete: Cascade, map: "fk_on_behalf_action_offer")
   listing_id String?  @db.Uuid
   listing    Listing? @relation("OnBehalfActions", fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_on_behalf_action_listing")
 
-  action_type CallCenterActionType
-  on_behalf_of CallCenterOnBehalfParty
-  counter_amount Decimal? @db.Decimal(15, 2)
+  action_type    CallCenterActionType
+  on_behalf_of   CallCenterOnBehalfParty
+  counter_amount Decimal?                @db.Decimal(15, 2)
 
-  call_outcome CallCenterActionOutcome
+  call_outcome        CallCenterActionOutcome
   // Mandatory: the verbal consent the agent captured on the call. Enforced
   // non-empty at the RPC/action layer (§11 "verbal-consent capture logged
   // against the call record").
-  verbal_consent_note String @db.Text
+  verbal_consent_note String                  @db.Text
   // Optional external call-log/recording reference if the contact center has one.
-  call_reference String?
+  call_reference      String?
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
@@ -2081,17 +2498,17 @@ enum ListingReportStatus {
 // (stored as free text[] so a new client value never breaks submission); `note`
 // carries the tenant's free-text "Other" description.
 model ListingReport {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id  String   @db.Uuid
-  listing     Listing  @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String  @db.Uuid
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade)
 
   // The reporting tenant, or NULL when the report was filed anonymously.
-  reporter_id String?  @db.Uuid
+  reporter_id String? @db.Uuid
 
-  reasons     String[]
-  note        String?  @db.Text
+  reasons String[]
+  note    String?  @db.Text
 
-  status      ListingReportStatus @default(pending)
+  status ListingReportStatus @default(pending)
 
   reviewed_by_id String?   @db.Uuid
   reviewed_at    DateTime? @db.Timestamptz(6)
@@ -2179,15 +2596,15 @@ model ListingTransaction {
   // ==========================================================================
   // FINANCIAL VERIFICATION (Stage 10) — City Finance reviews & verifies.
   // ==========================================================================
-  verification_status DealVerificationStatus @default(pending_financial_verification)
+  verification_status    DealVerificationStatus @default(pending_financial_verification)
   // FK to profiles.id (City Finance user, OR the super_admin who used the
   // manual override — see verified_via). Enforced via SQL.
-  verified_by_id      String?                @db.Uuid
-  verified_at         DateTime?              @db.Timestamptz(6)
+  verified_by_id         String?                @db.Uuid
+  verified_at            DateTime?              @db.Timestamptz(6)
   // Which path produced `verified` (Phase 3, Objective 0). Null until verified.
-  verified_via        VerifiedVia?
+  verified_via           VerifiedVia?
   // Mandatory justification when verified_via = manual_override; null otherwise.
-  manual_override_reason String? @db.Text
+  manual_override_reason String?                @db.Text
 
   // ==========================================================================
   // §10 PREMIUM-BROKER COMMISSION INTEGRITY (Phase 5)
@@ -2214,15 +2631,15 @@ model ListingTransaction {
   city_id     String? @db.Uuid
   sub_city_id String? @db.Uuid
 
-  ledger_entries    TransactionLedgerEntry[]
-  payments          Payment[]
-  showingRequests   ShowingRequest[]
-  payout_requests   PayoutRequest[]
-  invoice           Invoice?
+  ledger_entries     TransactionLedgerEntry[]
+  payments           Payment[]
+  showingRequests    ShowingRequest[]
+  payout_requests    PayoutRequest[]
+  invoice            Invoice?
   ledger_adjustments LedgerAdjustment[]
   // The signed-paper Agreement this deal closed against (§9, Phase 2). Reverse
   // of Agreement.transaction_id, set at code consumption (close time).
-  agreement         Agreement?
+  agreement          Agreement?
 
   @@index([verification_status])
   @@index([city_id])
@@ -2265,8 +2682,8 @@ model AgreementCode {
   // Handed to exactly one named actor (subcity_admin or premium local_broker —
   // enforced at the allocateCode action layer, not a DB constraint, matching
   // how role checks elsewhere in this schema are application-enforced).
-  allocated_to_id String?  @db.Uuid
-  allocated_to    Profile? @relation("AllocatedAgreementCodes", fields: [allocated_to_id], references: [id], onDelete: SetNull, map: "fk_agreement_code_allocatee")
+  allocated_to_id String?   @db.Uuid
+  allocated_to    Profile?  @relation("AllocatedAgreementCodes", fields: [allocated_to_id], references: [id], onDelete: SetNull, map: "fk_agreement_code_allocatee")
   allocated_at    DateTime? @db.Timestamptz(6)
 
   // Set together with status → consumed_on_deal. Restrict: a consumed code's
@@ -2301,7 +2718,7 @@ model Agreement {
   listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_agreement_listing")
 
   showing_request_id String?         @db.Uuid
-  showing_request     ShowingRequest? @relation(fields: [showing_request_id], references: [id], onDelete: SetNull, map: "fk_agreement_showing")
+  showing_request    ShowingRequest? @relation(fields: [showing_request_id], references: [id], onDelete: SetNull, map: "fk_agreement_showing")
 
   lead_id String? @db.Uuid
   lead    Lead?   @relation(fields: [lead_id], references: [id], onDelete: SetNull, map: "fk_agreement_lead")
@@ -2311,10 +2728,10 @@ model Agreement {
   filled_by_id String?  @db.Uuid
   filled_by    Profile? @relation("FilledAgreements", fields: [filled_by_id], references: [id], onDelete: SetNull, map: "fk_agreement_filled_by")
 
-  owner_name  String?
-  owner_phone String?
-  tenant_name String?
-  tenant_phone String?
+  owner_name          String?
+  owner_phone         String?
+  tenant_name         String?
+  tenant_phone        String?
   // The paper-agreed figure. Distinct from Offer.current_amount and
   // ListingTransaction.closing_price — no reconciliation between the three in
   // this phase.
@@ -2322,13 +2739,13 @@ model Agreement {
   lease_period_months Int?
   // Anti-leakage no longer applies past `filled` (Objective 3) — bounded free
   // text is safe here.
-  other_terms String? @db.Text
+  other_terms         String?  @db.Text
 
   tenant_signed_at DateTime? @db.Timestamptz(6)
   owner_signed_at  DateTime? @db.Timestamptz(6)
 
   photo_document_id String?        @unique @db.Uuid
-  photo_document     LegalDocument? @relation(fields: [photo_document_id], references: [id], onDelete: SetNull, map: "fk_agreement_photo_document")
+  photo_document    LegalDocument? @relation(fields: [photo_document_id], references: [id], onDelete: SetNull, map: "fk_agreement_photo_document")
 
   // ── Offline capture (Objective 3) — device-reported, distinct from the
   // server's created_at/updated_at (which reflect sync time, not fill time). ──
@@ -2355,7 +2772,7 @@ model Agreement {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)
 
-  events AgreementEvent[]
+  events                     AgreementEvent[]
   reservation_conflicts_won  ReservationConflict[] @relation("ReservationConflictWinner")
   reservation_conflicts_lost ReservationConflict[] @relation("ReservationConflictLoser")
 
@@ -2547,12 +2964,12 @@ model LedgerAdjustment {
   transaction_id String             @db.Uuid
   transaction    ListingTransaction @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_ledger_adjustment_transaction")
 
-  kind   AdjustmentKind
+  kind         AdjustmentKind
   // Signed ETB amount for an adjustment; null for a reversal (computed on approve).
-  amount Decimal?         @db.Decimal(15, 2)
+  amount       Decimal?         @db.Decimal(15, 2)
   // Target payee for an adjustment (soft FK to profiles.id).
-  recipient_id String?    @db.Uuid
-  reason       String     @db.Text
+  recipient_id String?          @db.Uuid
+  reason       String           @db.Text
   status       AdjustmentStatus @default(pending)
 
   // Soft FKs to profiles.id — enforced via SQL. requester ≠ approver (dual-approval).
@@ -2790,28 +3207,10 @@ model LegalDocument {
   @@schema("public")
 }
 
-// ============================================================================
-// COMMISSION SETTINGS
-// ============================================================================
-
-model CommissionSetting {
-  id                             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_source                 ListingSource @unique
-  broker_share_percentage        Decimal       @db.Decimal(5, 2)
-  subcity_admin_share_percentage Decimal       @db.Decimal(5, 2)
-  city_admin_share_percentage    Decimal       @db.Decimal(5, 2)
-  company_share_percentage       Decimal       @db.Decimal(5, 2)
-
-  updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
-  updated_by_id String   @db.Uuid
-  updated_by    Profile  @relation(fields: [updated_by_id], references: [id], onDelete: Restrict)
-
-  @@map("commission_settings")
-  @@schema("public")
-}
-
-// Versioned, city-scoped commission rule (pr.web-portal §1.4). Supersedes the
-// singleton CommissionSetting model for the managed-marketplace deal-close math.
+// Versioned, city-scoped commission rule (pr.web-portal §1.4). Replaced the
+// legacy singleton CommissionSetting model for managed-marketplace deal-close
+// math (that model has since been deleted — zero downstream callers; see
+// doc/crm_domain_architecture_third_order_review_sep23.md §17 Phase 1).
 //
 // Model: total_commission_pct is a FRACTION of the closing price that is
 // commission (e.g. 0.0500 = 5%); the four split fractions (company/city/subcity/
@@ -2880,13 +3279,13 @@ model CommissionRuleProposal {
   reason String? @db.Text
 
   // pending | approved | rejected
-  status         String    @default("pending")
-  proposed_by_id String    @db.Uuid
-  review_note    String?   @db.Text
-  reviewed_by_id String?   @db.Uuid
-  reviewed_at    DateTime? @db.Timestamptz(6)
+  status            String    @default("pending")
+  proposed_by_id    String    @db.Uuid
+  review_note       String?   @db.Text
+  reviewed_by_id    String?   @db.Uuid
+  reviewed_at       DateTime? @db.Timestamptz(6)
   // The CommissionRule created when this proposal is approved.
-  published_rule_id String? @db.Uuid
+  published_rule_id String?   @db.Uuid
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
@@ -2958,16 +3357,16 @@ model BoostBankAccount {
 // own bank branches and wallet numbers; super_admin manages, City/SubCity
 // Admin and Premium Brokers read their own city's active accounts.
 model CompanyPaymentAccount {
-  id             String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  city_id        String                     @db.Uuid
-  city           City                       @relation(fields: [city_id], references: [id], onDelete: Cascade, map: "fk_company_payment_account_city")
+  id             String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  city_id        String                    @db.Uuid
+  city           City                      @relation(fields: [city_id], references: [id], onDelete: Cascade, map: "fk_company_payment_account_city")
   kind           CompanyPaymentAccountKind
   provider_name  String // bank name ("Commercial Bank of Ethiopia") or wallet name ("Telebirr")
   account_name   String
   account_number String
-  is_active      Boolean                    @default(true)
-  sort_order     Int                        @default(0)
-  created_at     DateTime                   @default(now()) @db.Timestamptz(6)
+  is_active      Boolean                   @default(true)
+  sort_order     Int                       @default(0)
+  created_at     DateTime                  @default(now()) @db.Timestamptz(6)
 
   listing_transactions ListingTransaction[]
 
@@ -3050,6 +3449,10 @@ model SavedSearch {
   filters          Json // serialized SearchFilters
   last_notified_at DateTime? @db.Timestamptz(6)
   created_at       DateTime  @default(now()) @db.Timestamptz(6)
+
+  // Find-me briefs raised from this search (Phase 4). SetNull on the child, so
+  // deleting the search never deletes a brief the call center is working.
+  property_requests PropertyRequest[]
 
   @@index([profile_id])
   @@map("saved_searches")

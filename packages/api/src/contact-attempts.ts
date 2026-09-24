@@ -1,11 +1,16 @@
 'use server';
 
 import crypto from 'node:crypto';
-import { prisma } from '@Gezalink/database';
+import { prisma, type PropertyType } from '@Gezalink/database';
 import { revalidatePath } from 'next/cache';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
+import { resolveOwningAdvisorId } from './advisor-ownership';
+import { resolveCustomerIdentity, resolveCarriedQualification } from './customer-identity';
+import { buildContactKeys, splitKeySpaces, type ContactSignals } from './customer-identity-keys';
+import { assertActiveAssignment } from './session-security';
+import type { LeadClosureReason } from './lead-closure';
 
 /**
  * Call Center — ContactAttempt queue + convert-to-lead (pr.web-portal §4.1–4.2).
@@ -41,14 +46,35 @@ async function callCenterCityIds(profile: { id: string; role: string }): Promise
 }
 
 /**
- * Prisma listing-scope clause for the agent's cities (empty array → matches
- * nothing), optionally narrowed to high-value listings only — shared by the
- * queue, the stat tiles, and the phone-match lookup so they stay in sync.
+ * Operator-chosen narrowing of the queue (Phase 6, C5.3). Sub-city and property
+ * type are the two axes an operator actually distributes work along — "I'm taking
+ * Bole today", "somebody else is handling commercial" — and neither was
+ * expressible before, so an agent serving three cities read one undifferentiated
+ * list. Applied identically to the queue, the stat tiles and the phone-match
+ * lookup, so a tile's number never describes a different set than the table shows.
  */
-function cityScopeClause(cityIds: string[] | null, opts?: { highValueOnly?: boolean }) {
+export interface ContactAttemptFilters {
+  subCityIds?: string[];
+  propertyTypes?: PropertyType[];
+}
+
+/**
+ * Prisma listing-scope clause for the agent's cities (empty array → matches
+ * nothing), optionally narrowed to high-value listings only and to the operator's
+ * chosen sub-cities / property types — shared by the queue, the stat tiles, and
+ * the phone-match lookup so they stay in sync.
+ */
+function cityScopeClause(
+  cityIds: string[] | null,
+  opts?: { highValueOnly?: boolean } & ContactAttemptFilters,
+) {
   const listing: Record<string, unknown> = {};
   if (cityIds !== null) listing.sub_city = { city_id: { in: cityIds } };
   if (opts?.highValueOnly) listing.is_high_value = true;
+  // An empty array is "no filter chosen", not "match nothing" — the UI clears a
+  // filter by sending none, and a clause of `in: []` would silently empty the queue.
+  if (opts?.subCityIds?.length) listing.sub_city_id = { in: opts.subCityIds };
+  if (opts?.propertyTypes?.length) listing.property_type = { in: opts.propertyTypes };
   return Object.keys(listing).length ? { listing } : {};
 }
 
@@ -70,7 +96,7 @@ export interface ContactAttemptRow {
   };
 }
 
-export async function getPendingContactAttempts(filters?: {
+export async function getPendingContactAttempts(filters?: ContactAttemptFilters & {
   cursor?: string;
   sort?: 'newest' | 'expiring';
   pageSize?: number;
@@ -92,7 +118,11 @@ export async function getPendingContactAttempts(filters?: {
     where: {
       status: 'pending',
       expires_at: { gt: new Date() },
-      ...cityScopeClause(cityIds, { highValueOnly: filters?.highValueOnly }),
+      ...cityScopeClause(cityIds, {
+        highValueOnly: filters?.highValueOnly,
+        subCityIds: filters?.subCityIds,
+        propertyTypes: filters?.propertyTypes,
+      }),
     },
     orderBy: [...orderBy],
     take: pageSize,
@@ -136,23 +166,29 @@ export interface ContactAttemptStats {
 }
 
 /** Summary counts for the queue's stat tiles — same city scoping as the queue itself. */
-export async function getContactAttemptStats(): Promise<{ data: ContactAttemptStats | null; error: ReturnType<typeof appError> | null }> {
+export async function getContactAttemptStats(
+  filters?: ContactAttemptFilters,
+): Promise<{ data: ContactAttemptStats | null; error: ReturnType<typeof appError> | null }> {
   const actor = await ensureCallCenter();
   if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Call Center only.') };
 
   const cityIds = await callCenterCityIds(actor);
   const now = new Date();
   const soon = new Date(now.getTime() + 30 * 60 * 1000);
+  // The sub-city / property-type narrowing applies to the tiles too: they are the
+  // queue's filter buttons, so a tile counting a wider set than the table lists
+  // would be the one thing StatTile promises never happens.
+  const scope = cityScopeClause(cityIds, filters);
 
   const [pending, expiringSoon, highValue] = await Promise.all([
     prisma.contactAttempt.count({
-      where: { status: 'pending', expires_at: { gt: now }, ...cityScopeClause(cityIds) },
+      where: { status: 'pending', expires_at: { gt: now }, ...scope },
     }),
     prisma.contactAttempt.count({
-      where: { status: 'pending', expires_at: { gt: now, lte: soon }, ...cityScopeClause(cityIds) },
+      where: { status: 'pending', expires_at: { gt: now, lte: soon }, ...scope },
     }),
     prisma.contactAttempt.count({
-      where: { status: 'pending', expires_at: { gt: now }, ...cityScopeClause(cityIds, { highValueOnly: true }) },
+      where: { status: 'pending', expires_at: { gt: now }, ...cityScopeClause(cityIds, { ...filters, highValueOnly: true }) },
     }),
   ]);
 
@@ -165,6 +201,14 @@ export interface ContactAttemptDetail {
   created_at: Date;
   expires_at: Date;
   tenant_tag: string;
+  /**
+   * Cross-listing customer identity (Phase 2). Null until contact details are
+   * captured — the web "Call GezaLink" tap records only a device id, so a guest
+   * legitimately has none until the agent records a phone/WhatsApp/Telegram.
+   */
+  customer_identity_id: string | null;
+  /** Whether this customer has any case on ANOTHER listing (drives the 360 link). */
+  customer_has_history: boolean;
   converted_lead_id: string | null;
   // §3 dedup (Phase 6): a live offer this tenant already has on this listing.
   // When present, the agent should work the existing offer/lead rather than open
@@ -189,6 +233,7 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
     select: {
       id: true, status: true, created_at: true, expires_at: true,
       prospect_contact: true, device_id: true, authenticated_prospect_id: true, converted_lead_id: true,
+      customer_identity_id: true,
       listing: {
         select: {
           id: true, title: true, description: true, price: true, property_type: true, purpose: true,
@@ -227,12 +272,23 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
       })
     : null;
 
+  // Does this customer have a case on ANOTHER listing? Excluding this listing is
+  // the point — same-listing history is already surfaced by `live_offer` above and
+  // by the dedup that converts onto the existing lead.
+  const customerHasHistory = a.customer_identity_id
+    ? (await prisma.lead.count({
+        where: { customer_identity_id: a.customer_identity_id, listing_id: { not: a.listing.id } },
+      })) > 0
+    : false;
+
   return ok({
     id: a.id,
     status: a.status,
     created_at: a.created_at,
     expires_at: a.expires_at,
     tenant_tag: tenantTag(a.authenticated_prospect_id ?? a.prospect_contact ?? a.device_id),
+    customer_identity_id: a.customer_identity_id,
+    customer_has_history: customerHasHistory,
     converted_lead_id: a.converted_lead_id,
     live_offer: liveOffer
       ? { id: liveOffer.id, status: liveOffer.status, current_amount: liveOffer.current_amount.toString(), lead_id: liveOffer.lead_id }
@@ -255,32 +311,191 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
 }
 
 /**
- * Match a phone number to a PENDING attempt (used while on a call with the tenant,
- * §4.2). Returns the attempt id to highlight, or null.
+ * Match a caller to a PENDING attempt AND capture how they reached us (§4.2,
+ * extended by Phase 2).
+ *
+ * The operator is on a call/chat and types whichever contact details the customer
+ * gives. Two things happen, and the second is the Phase 2 addition:
+ *   1. MATCH — highlight the pending attempt this person created. Widened beyond
+ *      the original phone-only lookup to also match on a resolved customer
+ *      identity, so a customer reaching us on WhatsApp/Telegram is found even
+ *      though the attempt itself recorded only a device id.
+ *   2. CAPTURE — persist those details. Previously the typed phone was used for
+ *      the lookup and then thrown away, which is why a guest web caller had no
+ *      contact record at all: `createContactAttempt` stores only a device_id, so
+ *      without this the guest→authenticated bridge (§19 Scenario 9) had nothing to
+ *      key on and cross-listing continuity could never fire for guests.
+ *
+ * Capture is additive and never destructive: `prospect_contact` is filled only
+ * when null, and the identity only when the attempt has none.
  */
-export async function matchContactAttemptByPhone(phone: string): Promise<ServerActionResult<{ id: string } | null>> {
+export async function matchContactAttempt(
+  signals: ContactSignals,
+): Promise<ServerActionResult<{ id: string; customer_identity_id: string | null } | null>> {
   const actor = await ensureCallCenter();
   if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
-  const trimmed = phone.trim();
-  if (!trimmed) return ok(null);
 
-  const profile = await prisma.profile.findUnique({ where: { phone_number: trimmed }, select: { id: true } });
+  // A blocked agent stays read-only (CLAUDE.md; role-assignment.ts's header).
+  // This writes contact details, so it has to be gated like any other write.
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
+  const keys = buildContactKeys(signals);
+  const { phoneShaped, telegramHandles } = splitKeySpaces(keys);
+  const rawPhone = signals.phone?.trim() || '';
+  if (!keys.length && !rawPhone) return ok(null);
+
+  // Resolve the person first — the identity is itself a match signal, and
+  // resolving is worth doing even if no attempt matches (a lead may be created
+  // for them later and will then link to the same identity).
+  const customerIdentityId = await resolveCustomerIdentity({ ...signals, actorId: actor.id });
+
+  // Profiles store phones normalized by normalizePhone (public/auth.ts), so match
+  // on the normalized value. The raw input is kept as an extra `prospect_contact`
+  // candidate because legacy attempt rows may hold an un-normalized string.
+  const profiles = phoneShaped.length
+    ? await prisma.profile.findMany({ where: { phone_number: { in: phoneShaped } }, select: { id: true } })
+    : [];
 
   // Per-agent city scoping (§9).
   const cityIds = await callCenterCityIds(actor);
+
+  const orClauses = [
+    ...(phoneShaped.length ? [{ prospect_contact: { in: phoneShaped } }] : []),
+    ...(rawPhone && !phoneShaped.includes(rawPhone) ? [{ prospect_contact: rawPhone }] : []),
+    ...(profiles.length ? [{ authenticated_prospect_id: { in: profiles.map((p) => p.id) } }] : []),
+    ...(customerIdentityId ? [{ customer_identity_id: customerIdentityId }] : []),
+  ];
+  if (!orClauses.length) return ok(null);
 
   const match = await prisma.contactAttempt.findFirst({
     where: {
       status: 'pending',
       expires_at: { gt: new Date() },
       ...cityScopeClause(cityIds),
-      OR: [{ prospect_contact: trimmed }, ...(profile ? [{ authenticated_prospect_id: profile.id }] : [])],
+      OR: orClauses,
     },
     orderBy: { created_at: 'desc' },
-    select: { id: true },
+    select: { id: true, customer_identity_id: true, prospect_contact: true },
   });
+  if (!match) return ok(null);
 
-  return ok(match);
+  // Persist what we learned onto the matched attempt. Fill-if-null only: an
+  // already-captured contact or identity is the stronger fact and is never
+  // overwritten by whatever was typed into the match box.
+  const primaryPhone = phoneShaped[0] ?? null;
+  const fillContact = match.prospect_contact == null && primaryPhone != null;
+  const fillIdentity = match.customer_identity_id == null && customerIdentityId != null;
+  if (fillContact || fillIdentity) {
+    try {
+      await prisma.contactAttempt.update({
+        where: { id: match.id },
+        data: {
+          ...(fillContact ? { prospect_contact: primaryPhone } : {}),
+          ...(fillIdentity ? { customer_identity_id: customerIdentityId } : {}),
+        },
+      });
+    } catch (e) {
+      // Capture is an enrichment; failing it must not lose the match the operator
+      // is waiting on mid-call.
+      console.error('[matchContactAttempt] capture failed', e);
+    }
+  }
+
+  return ok({
+    id: match.id,
+    customer_identity_id: match.customer_identity_id ?? customerIdentityId,
+  });
+}
+
+/**
+ * Capture a customer's contact channels while working an attempt or a lead
+ * (Phase 2).
+ *
+ * The explicit counterpart to matchContactAttempt()'s incidental capture: the
+ * operator is already on the case and records the phone / WhatsApp / Telegram the
+ * customer actually uses. This is what gives a guest an identity at all on the web
+ * path, and therefore what makes cross-listing continuity and the
+ * guest→authenticated bridge possible for anyone who is not signed in.
+ *
+ * Fill-if-null for `prospect_contact` and the identity link; the identity's own
+ * contact points accumulate additively (a customer may have several).
+ */
+export async function captureCustomerContact(
+  input: ContactSignals & { attemptId?: string; leadId?: string },
+): Promise<ServerActionResult<{ customer_identity_id: string | null }>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
+  if (!input.attemptId && !input.leadId) {
+    return err('VALIDATION_ERROR', 'An attempt or lead is required.');
+  }
+  const signals: ContactSignals = {
+    phone: input.phone, whatsapp: input.whatsapp, telegram: input.telegram,
+  };
+  const keys = buildContactKeys(signals);
+  if (!keys.length) {
+    return err('VALIDATION_ERROR', 'Enter a valid phone, WhatsApp or Telegram contact.');
+  }
+
+  const cityIds = await callCenterCityIds(actor);
+  const primaryPhone = splitKeySpaces(keys).phoneShaped[0] ?? null;
+
+  try {
+    if (input.attemptId) {
+      // City scoping (§9) — an agent may only work attempts in their own cities.
+      const attempt = await prisma.contactAttempt.findFirst({
+        where: { id: input.attemptId, ...cityScopeClause(cityIds) },
+        select: { id: true, authenticated_prospect_id: true, customer_identity_id: true, prospect_contact: true },
+      });
+      if (!attempt) return err('NOT_FOUND', 'Contact attempt not found.');
+
+      const identityId =
+        attempt.customer_identity_id ??
+        (await resolveCustomerIdentity({
+          ...signals, profileId: attempt.authenticated_prospect_id, actorId: actor.id,
+        }));
+
+      await prisma.contactAttempt.update({
+        where: { id: attempt.id },
+        data: {
+          ...(attempt.prospect_contact == null && primaryPhone ? { prospect_contact: primaryPhone } : {}),
+          ...(attempt.customer_identity_id == null && identityId ? { customer_identity_id: identityId } : {}),
+        },
+      });
+      revalidatePath(`/admin/call-center/${attempt.id}`);
+      return ok({ customer_identity_id: identityId });
+    }
+
+    const lead = await prisma.lead.findFirst({
+      where: { id: input.leadId!, ...cityScopeClause(cityIds) },
+      select: { id: true, authenticated_prospect_id: true, customer_identity_id: true, prospect_contact: true },
+    });
+    if (!lead) return err('NOT_FOUND', 'Lead not found.');
+
+    const identityId =
+      lead.customer_identity_id ??
+      (await resolveCustomerIdentity({
+        ...signals, profileId: lead.authenticated_prospect_id, actorId: actor.id,
+      }));
+
+    await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        // Lead.prospect_contact is NOT NULL, so "unset" is the empty string a
+        // ContactAttempt-converted guest lead is created with.
+        ...(!lead.prospect_contact && primaryPhone ? { prospect_contact: primaryPhone } : {}),
+        ...(lead.customer_identity_id == null && identityId ? { customer_identity_id: identityId } : {}),
+      },
+    });
+    revalidatePath(`/admin/call-center/lead/${lead.id}`);
+    return ok({ customer_identity_id: identityId });
+  } catch (e) {
+    console.error('[captureCustomerContact]', e);
+    return err('INTERNAL', 'Failed to save the contact details.');
+  }
 }
 
 // ── Lead qualification (Stage 4, §4.3) ────────────────────────────────────────
@@ -294,6 +509,28 @@ export interface LeadForQualification {
   occupant_count: number | null;
   budget_confirmed: boolean;
   qualification_notes: string | null;
+  /**
+   * Who owns this customer's case (Phase 3b). Null before qualification stamps it,
+   * and on every pre-Phase-3b lead. Read-only here — the operator doesn't pick the
+   * advisor; qualifyLead resolves one.
+   */
+  owning_advisor_name: string | null;
+  /**
+   * Cross-listing customer identity (Phase 2), for the "returning customer" link
+   * into the customer-360 view. Null on an unlinked lead — which means "not
+   * linked", never "new customer".
+   */
+  customer_identity_id: string | null;
+  /**
+   * True when this lead's qualification fields were SEEDED from the same
+   * customer's earlier qualified lead on a different listing and have not been
+   * confirmed here yet (§8). Exactly `qualification_source_lead_id != null &&
+   * qualified_at == null` — the moment the agent saves, qualified_at is set and
+   * this flips false, because the values are then this interview's own.
+   */
+  qualification_carried_over: boolean;
+  /** The other listing those carried values came from, for the operator's context. */
+  qualification_source_listing: string | null;
   listing: {
     id: string; title: string; price: string; sub_city: string; city: string; is_high_value: boolean;
     // Stage 5 — who the operator calls to confirm availability. `broker` is set for
@@ -305,6 +542,15 @@ export interface LeadForQualification {
   // null when the current listing hasn't been shown yet (e.g. after a re-point).
   showing_status: string | null;
   showing_outcome: string | null;
+  /**
+   * Recorded closure (Phase 5). Set only on an archived lead, and NULL on every
+   * lead archived before Phase 5 — which the UI renders as "no reason on file",
+   * never as `other`. `closed_by_name` is null for the same historical rows.
+   */
+  closure_reason: LeadClosureReason | null;
+  closure_note: string | null;
+  closed_at: Date | null;
+  closed_by_name: string | null;
   // The lead's LIVE showing on the current listing (Stage 7.5 reschedule/swap):
   // present only while a non-terminal showing exists. `code_verified` closes the
   // gate — a verified showing can no longer be rescheduled or swapped.
@@ -322,6 +568,11 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
     select: {
       id: true, status: true, prospect_name: true, prospect_contact: true,
       desired_move_in_date: true, occupant_count: true, budget_confirmed: true, qualification_notes: true,
+      qualified_at: true, customer_identity_id: true,
+      closure_reason: true, closure_note: true, closed_at: true,
+      closed_by: { select: { full_name: true } },
+      qualification_source_lead: { select: { listing: { select: { title: true } } } },
+      owning_advisor: { select: { full_name: true } },
       listing: {
         select: {
           id: true, title: true, price: true, is_high_value: true,
@@ -355,6 +606,14 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
     occupant_count: lead.occupant_count,
     budget_confirmed: lead.budget_confirmed,
     qualification_notes: lead.qualification_notes,
+    owning_advisor_name: lead.owning_advisor?.full_name ?? null,
+    customer_identity_id: lead.customer_identity_id,
+    qualification_carried_over: lead.qualification_source_lead != null && lead.qualified_at == null,
+    qualification_source_listing: lead.qualification_source_lead?.listing.title ?? null,
+    closure_reason: lead.closure_reason,
+    closure_note: lead.closure_note,
+    closed_at: lead.closed_at,
+    closed_by_name: lead.closed_by?.full_name ?? null,
     listing: {
       id: lead.listing.id,
       title: lead.listing.title,
@@ -395,11 +654,51 @@ export async function qualifyLead(leadId: string, input: QualifyLeadInput): Prom
   if (!name) return err('VALIDATION_ERROR', 'Tenant name is required.');
   if (!input.budget_confirmed) return err('VALIDATION_ERROR', 'Please confirm the budget matches the listing price.');
 
-  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, status: true } });
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: {
+      id: true, status: true, listing_id: true, authenticated_prospect_id: true, owning_advisor_id: true,
+      prospect_contact: true, customer_identity_id: true,
+    },
+  });
   if (!lead) return err('NOT_FOUND', 'Lead not found.');
   if (!['new', 'unlocked', 'contacted', 'qualified'].includes(lead.status)) {
     return { data: null, error: appError('CONFLICT', 'This lead can no longer be qualified.') };
   }
+
+  // Advisor ownership, Path A (Phase 3b). Qualification is the first moment the
+  // case is real enough to have an owner — before it, the lead is an unworked
+  // queue item. Resolved OUTSIDE the transaction (it reads other leads and calls
+  // the resolver RPC) and stamped only if the lead is still unowned, so
+  // re-qualifying never reassigns a case that already has an advisor.
+  //
+  // NOTE this is not `actor.id`: the qualifier is a call_center_agent (intake),
+  // which since the role split is a different role from advisor (plan §1).
+  // `qualified_by_id` below stays the historical "who ran the interview" fact.
+  //
+  // The tenant is passed so the resolver's continuity tier (C2.3) can hand back
+  // whoever is already working this customer, rather than load-balancing them onto
+  // a second advisor.
+  const owningAdvisorId =
+    lead.owning_advisor_id ??
+    (await resolveOwningAdvisorId({
+      listingId: lead.listing_id,
+      tenantId: lead.authenticated_prospect_id,
+    }));
+
+  // Customer-identity backstop (Phase 2). Qualification is the point where the
+  // prospect's contact details are definitely known, so a lead that reached here
+  // unlinked — a pre-Phase-2 lead, or one whose phone was captured after
+  // conversion — gets linked now. Same shape as the advisor stamp: resolved
+  // outside the transaction, written only when currently null, so re-qualifying
+  // never re-points an existing identity.
+  const customerIdentityId =
+    lead.customer_identity_id ??
+    (await resolveCustomerIdentity({
+      profileId: lead.authenticated_prospect_id,
+      phone: lead.prospect_contact || null,
+      actorId: actor.id,
+    }));
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -414,6 +713,12 @@ export async function qualifyLead(leadId: string, input: QualifyLeadInput): Prom
           status: 'qualified',
           qualified_at: new Date(),
           qualified_by_id: actor.id,
+          ...(lead.owning_advisor_id == null && owningAdvisorId
+            ? { owning_advisor_id: owningAdvisorId }
+            : {}),
+          ...(lead.customer_identity_id == null && customerIdentityId
+            ? { customer_identity_id: customerIdentityId }
+            : {}),
         },
       });
       await tx.auditLog.create({
@@ -422,6 +727,10 @@ export async function qualifyLead(leadId: string, input: QualifyLeadInput): Prom
           entity_type: 'lead',
           entity_id: leadId,
           actor_id: actor.id,
+          new_value: {
+            owning_advisor_id: lead.owning_advisor_id ?? owningAdvisorId ?? null,
+            customer_identity_id: lead.customer_identity_id ?? customerIdentityId ?? null,
+          },
           note: 'Lead qualified (Stage 4)',
         },
       });
@@ -448,6 +757,7 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
     select: {
       id: true, status: true, expires_at: true, listing_id: true,
       prospect_contact: true, authenticated_prospect_id: true, converted_lead_id: true, converted_by_id: true,
+      customer_identity_id: true,
       listing: { select: { sub_city: { select: { city_id: true } } } },
     },
   });
@@ -488,6 +798,27 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
     ...(attempt.prospect_contact ? [{ prospect_contact: attempt.prospect_contact }] : []),
   ];
 
+  // Cross-listing customer identity (Phase 2). Deliberately SEPARATE from the
+  // same-listing dedup above, which stays exactly as it was: that answers "is this
+  // the same enquiry?", this answers "is this the same person, anywhere?". Resolved
+  // outside the transaction (it reads and may write its own rows) and fails soft to
+  // null — a returning-customer nicety must never block a conversion.
+  const customerIdentityId =
+    attempt.customer_identity_id ??
+    (await resolveCustomerIdentity({
+      profileId: attempt.authenticated_prospect_id,
+      phone: prospectContact || null,
+      actorId: actor.id,
+    }));
+
+  // Qualification carry-forward (§8). Only meaningful for a NEW lead — on the
+  // dedup-merge branch the existing lead already carries its own qualification,
+  // and overwriting it with an older listing's answers would be a regression.
+  const carried = await resolveCarriedQualification({
+    customerIdentityId,
+    excludeListingId: attempt.listing_id,
+  });
+
   try {
     const leadId = await prisma.$transaction(async (tx) => {
       const existing = dedupIdentity.length
@@ -511,9 +842,33 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
           authenticated_prospect_id: attempt.authenticated_prospect_id,
           status: 'new',
           tc_accepted_at: new Date(),
+          customer_identity_id: customerIdentityId,
+          // Seeded qualification, NOT a completed one: status stays `new` and
+          // qualified_at/qualified_by_id stay null, so the agent confirms these
+          // instead of re-collecting them. budget_confirmed is never carried — it
+          // is an assertion against this listing's price (see
+          // resolveCarriedQualification).
+          ...(carried
+            ? {
+                qualification_source_lead_id: carried.source_lead_id,
+                desired_move_in_date: carried.desired_move_in_date,
+                occupant_count: carried.occupant_count,
+                qualification_notes: carried.qualification_notes,
+              }
+            : {}),
         },
         select: { id: true },
       });
+
+      // Dedup-merge branch: fill the identity only if the existing lead has none.
+      // Never displace one — a lead already linked to an identity is the stronger
+      // fact, and re-pointing it would silently move that case's history.
+      if (existing && customerIdentityId) {
+        await tx.lead.updateMany({
+          where: { id: existing.id, customer_identity_id: null },
+          data: { customer_identity_id: customerIdentityId },
+        });
+      }
 
       // Atomic guard: only flip if still pending & unexpired. Losing this race
       // (count 0) throws → any Lead created above is rolled back.
@@ -529,7 +884,14 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
           entity_type: 'contact_attempt',
           entity_id: attemptId,
           actor_id: actor.id,
-          new_value: { converted_lead_id: lead.id, merged: !!existing },
+          new_value: {
+            converted_lead_id: lead.id,
+            merged: !!existing,
+            customer_identity_id: customerIdentityId,
+            // Non-null only on the create branch: proves which prior case seeded
+            // this lead's qualification, for anyone auditing carried values later.
+            qualification_source_lead_id: existing ? null : carried?.source_lead_id ?? null,
+          },
           note: existing
             ? 'Converted contact attempt onto an existing active lead (dedup)'
             : 'Converted contact attempt to lead',

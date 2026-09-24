@@ -25,11 +25,11 @@ import {
   GitBranch,
   Flag,
   Tag,
-  Ghost,
-  ShieldQuestion,
+  UserCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { BrandIcon } from '@/components/brand/brand-icon';
 
 export interface SidebarProps {
   role: string;
@@ -55,14 +55,24 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
     {
       label: 'Overview',
       items: [
-        { name: 'Dashboard', href: '/admin', icon: LayoutDashboard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent'] },
+        { name: 'Dashboard', href: '/admin', icon: LayoutDashboard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'advisor'] },
       ],
     },
     {
       label: 'Organization',
       items: [
         { name: 'Geography', href: '/admin/geography', icon: Map, allowedRoles: ['super_admin'] },
-        { name: 'Administrators', href: '/admin/users/administrative', icon: Shield, allowedRoles: ['super_admin', 'city_admin'] },
+        // One entry, two labels: advisor management lives on the shared staff
+        // screen (advisor-role plan §7.1, folded-in option), and a SubCity Admin
+        // sees nothing there but advisors in their own sub-city — so calling it
+        // "Administrators" for them would name a list they can't see. Super/City
+        // Admins reach the same advisor filter via the Advisors tab on the page.
+        {
+          name: role === 'subcity_admin' ? 'Advisors' : 'Administrators',
+          href: '/admin/users/administrative',
+          icon: role === 'subcity_admin' ? UserCheck : Shield,
+          allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'],
+        },
         { name: 'Tenants', href: '/admin/users/tenants', icon: Users, allowedRoles: ['super_admin', 'city_admin'] },
       ],
     },
@@ -71,15 +81,33 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
       items: [
         // Call Center agents own the pending-attempts queue (§4.1), lead
         // qualification (§4.3) and showing scheduling (§4.5).
+        //
+        // ONE entry, five queues (Phase 6). Call Requests, Property Requests,
+        // Offer Queue, Ghost Queue and Lister Verification used to be four
+        // separate top-level entries here with no counts on any of them; they are
+        // one job and are now tabs inside the hub, which shows all five counts on
+        // every one of them (see CallCenterHub).
         { name: 'Call Center', href: '/admin/call-center', icon: PhoneCall, allowedRoles: ['super_admin', 'call_center_agent'] },
-        { name: 'Offer Queue', href: '/admin/call-center/offers', icon: Tag, allowedRoles: ['super_admin', 'call_center_agent'] },
-        // §4 ghost ladder (Phase 5): offers idle ≥48h routed here for call-center follow-up.
-        { name: 'Ghost Queue', href: '/admin/call-center/ghost', icon: Ghost, allowedRoles: ['super_admin', 'call_center_agent'] },
-        // §3 Obj 4 (Phase 6): chase an unresponsive lister (ghosted-offer or availability-check).
-        { name: 'Lister Verification', href: '/admin/call-center/lister-verification', icon: ShieldQuestion, allowedRoles: ['super_admin', 'call_center_agent'] },
+        // The offer queue keeps a sidebar entry for the three roles that are NOT
+        // call-center staff and therefore cannot open the hub: advisors own this
+        // queue, and City/SubCity Admins read it as oversight of their own
+        // advisors (advisor-role plan §5), so it is labelled for what it is to
+        // them. For an agent or super_admin it is the hub's third tab, not a
+        // second route into the same screen.
+        ...(role === 'advisor' || role === 'city_admin' || role === 'subcity_admin'
+          ? [{
+              name: role === 'advisor' ? 'Offer Queue' : 'Advisor Queue',
+              href: '/admin/call-center/offers',
+              icon: Tag,
+              allowedRoles: ['advisor', 'city_admin', 'subcity_admin'],
+            }]
+          : []),
         { name: 'Brokers', href: '/admin/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Listings', href: '/admin/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
-        { name: 'Leads', href: '/admin/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'] },
+        // An advisor sees only the cases they own here (getLeads scopes on
+        // owning_advisor_id) — without this entry the Case Owner has no route to
+        // the leads they were handed at qualification.
+        { name: 'Leads', href: '/admin/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent', 'advisor'] },
         { name: 'Showings', href: '/admin/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin', 'call_center_agent'] },
         // Field scheduling calendar — SubCity Admins manage their own; City Admins
         // oversee (and can be scheduled on behalf of a blocked SubCity Admin).
@@ -103,16 +131,15 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
     {
       label: 'System',
       items: [
-        { name: 'Commission Settings', href: '/admin/commission', icon: Settings, allowedRoles: ['super_admin'] },
         { name: 'Commission Rules', href: '/admin/commission/rules', icon: GitBranch, allowedRoles: ['super_admin'] },
         { name: 'Commission Overrides', href: '/admin/commission/proposals', icon: Scale, allowedRoles: ['super_admin', 'city_admin'] },
         // pr.web-portal §5.6: City Finance owns the financial-reports catalog.
         { name: 'Reports', href: '/admin/reports', icon: BarChart3, allowedRoles: ['super_admin', 'city_admin', 'city_finance'] },
         // pr.web-portal §1.8: global audit-log explorer is Super Admin only.
         { name: 'Audit Logs', href: '/admin/audit', icon: FileText, allowedRoles: ['super_admin', 'city_admin'] },
-        { name: 'Notifications', href: '/admin/notifications', icon: Bell, allowedRoles: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'] },
+        { name: 'Notifications', href: '/admin/notifications', icon: Bell, allowedRoles: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'advisor', 'subcity_admin'] },
         { name: 'System Config', href: '/admin/system-config', icon: Settings, allowedRoles: ['super_admin'] },
-        { name: 'Settings', href: '/admin/settings', icon: Settings, allowedRoles: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'] },
+        { name: 'Settings', href: '/admin/settings', icon: Settings, allowedRoles: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'advisor', 'subcity_admin'] },
       ],
     },
   ];
@@ -121,14 +148,13 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
     <aside className={cn("w-64 flex-shrink-0 bg-background border-r border-border hidden md:flex flex-col h-full", className)}>
       {/* Logo */}
       <div className="h-16 flex items-center px-6 border-b border-border">
-        <div className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-lg bg-indigo-500 flex items-center justify-center text-white font-bold">
-            K
-          </div>
-          <span className="text-xl font-bold bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">
-            Gezalink
+        <Link href="/admin" className="flex items-center gap-2.5" aria-label="Gezalink">
+          <BrandIcon variant="light" className="h-8 w-8 shrink-0 dark:hidden" />
+          <BrandIcon variant="dark" className="h-8 w-8 shrink-0 hidden dark:block" />
+          <span className="text-xl font-bold tracking-tight text-foreground">
+            Geza<span className="text-[#0e7a57] dark:text-[#12936a]">link</span>
           </span>
-        </div>
+        </Link>
       </div>
 
       {/* Nav sections */}

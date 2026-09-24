@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
+import { validateCallLog } from './call-disposition';
 
 /**
  * §3 Lister Verification Task queue (Phase 6). The call-center surface for the
@@ -23,6 +24,12 @@ const ROLES = ['call_center_agent', 'super_admin'];
 export interface ListerVerificationRow {
   id: string;
   listing: { id: string; title: string; sub_city: string; city: string };
+  /**
+   * The lister to chase (Phase 6, C5.2) — broker for a broker-sourced listing,
+   * else the owner. This queue's whole job is "dial the lister", and until now it
+   * showed no number to dial, so the agent had to leave the screen to find one.
+   */
+  lister: { name: string; phone: string | null };
   trigger: string;
   attempt_count: number;
   sla_due_at: string;
@@ -44,7 +51,14 @@ export async function getListerVerificationQueue(): Promise<ServerActionResult<L
     select: {
       id: true, trigger: true, attempt_count: true, sla_due_at: true,
       offer_id: true, lead_id: true, created_at: true,
-      listing: { select: { id: true, title: true, sub_city: { select: { name: true, city: { select: { name: true } } } } } },
+      listing: {
+        select: {
+          id: true, title: true,
+          sub_city: { select: { name: true, city: { select: { name: true } } } },
+          owner: { select: { full_name: true, phone_number: true } },
+          local_broker: { select: { profile: { select: { full_name: true, phone_number: true } } } },
+        },
+      },
     },
   });
 
@@ -53,6 +67,10 @@ export async function getListerVerificationQueue(): Promise<ServerActionResult<L
     tasks.map((t) => ({
       id: t.id,
       listing: { id: t.listing.id, title: t.listing.title, sub_city: t.listing.sub_city.name, city: t.listing.sub_city.city.name },
+      lister: {
+        name: (t.listing.local_broker?.profile ?? t.listing.owner).full_name,
+        phone: (t.listing.local_broker?.profile ?? t.listing.owner).phone_number,
+      },
       trigger: t.trigger,
       attempt_count: t.attempt_count,
       sla_due_at: t.sla_due_at.toISOString(),
@@ -65,18 +83,24 @@ export async function getListerVerificationQueue(): Promise<ServerActionResult<L
 }
 
 /**
- * Log a non-terminal chase dial (no answer / left a message). Increments the
- * attempt count only — the task stays open. Mirrors logGhostCallAttempt's
- * count-from-one-source approach, but on the task row.
+ * Log a non-terminal chase dial. Increments the attempt count only — the task
+ * stays open. Mirrors logGhostCallAttempt's count-from-one-source approach, but
+ * on the task row, and takes the same four dispositions (Phase 6, C5.2).
  */
 export async function logListerVerificationAttempt(
   taskId: string,
-  note: string,
+  disposition: unknown,
+  note?: string | null,
 ): Promise<ServerActionResult<{ attempt_count: number }>> {
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
   if (!ROLES.includes(actor.role)) return err('FORBIDDEN', 'Call center only.');
-  if (!note?.trim()) return err('VALIDATION_ERROR', 'A call-disposition note is required.');
+
+  // Phase 6 (C5.2): a dial is now logged from the four outcomes rather than from
+  // a mandatory sentence. `no answer` is the whole fact and needed none; demanding
+  // one is what made agents skip logging the attempt at all.
+  const call = validateCallLog({ disposition, note });
+  if (!call.ok) return err('VALIDATION_ERROR', call.message);
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -95,7 +119,8 @@ export async function logListerVerificationAttempt(
           entity_type: 'lister_verification_task',
           entity_id: taskId,
           actor_id: actor.id,
-          note: `Lister chase attempt #${updated.attempt_count}: ${note.trim()}`,
+          new_value: { call_disposition: call.disposition },
+          note: `Lister chase attempt #${updated.attempt_count}: ${call.description}`,
         },
       });
       return { ok: true as const, data: { attempt_count: updated.attempt_count } };

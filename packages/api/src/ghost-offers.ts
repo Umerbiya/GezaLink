@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
+import { validateCallLog, dispositionToActionOutcome } from './call-disposition';
 
 /**
  * §4 ghost resolution (Phase 5). The call-center queue of ghosted offers plus the
@@ -29,6 +30,14 @@ export interface GhostOfferRow {
   ghost_at: string | null;
   call_attempts: number;
   attempts_remaining: number;
+  /**
+   * Who to ring, resolved for the awaited side (Phase 6, C5.2): the broker for a
+   * broker-sourced listing, else the owner; the buyer when the ladder awaits the
+   * tenant. The screen told the agent to "dial the party we're awaiting" without
+   * ever showing a number — this is a staff-only view, the same one that already
+   * prints the lister's number on the availability step.
+   */
+  contact: { name: string; phone: string | null };
 }
 
 export async function getGhostOfferQueue(): Promise<ServerActionResult<GhostOfferRow[]>> {
@@ -42,8 +51,15 @@ export async function getGhostOfferQueue(): Promise<ServerActionResult<GhostOffe
     take: 500,
     select: {
       id: true, current_amount: true, last_actor_role: true, ghost_at: true,
-      tenant: { select: { full_name: true } },
-      listing: { select: { id: true, title: true, sub_city: { select: { name: true, city: { select: { name: true } } } } } },
+      tenant: { select: { full_name: true, phone_number: true } },
+      listing: {
+        select: {
+          id: true, title: true,
+          sub_city: { select: { name: true, city: { select: { name: true } } } },
+          owner: { select: { full_name: true, phone_number: true } },
+          local_broker: { select: { profile: { select: { full_name: true, phone_number: true } } } },
+        },
+      },
       _count: { select: { on_behalf_actions: { where: { action_type: 'ghost_call_attempt' } } } },
     },
   });
@@ -53,6 +69,8 @@ export async function getGhostOfferQueue(): Promise<ServerActionResult<GhostOffe
       // The awaited party is the opposite of the last actor (who is the one waiting).
       const awaiting: 'tenant' | 'owner' = o.last_actor_role === 'tenant' ? 'owner' : 'tenant';
       const attempts = o._count.on_behalf_actions;
+      const lister = o.listing.local_broker?.profile ?? o.listing.owner;
+      const contact = awaiting === 'tenant' ? o.tenant : lister;
       return {
         id: o.id,
         listing: { id: o.listing.id, title: o.listing.title, sub_city: o.listing.sub_city.name, city: o.listing.sub_city.city.name },
@@ -62,6 +80,7 @@ export async function getGhostOfferQueue(): Promise<ServerActionResult<GhostOffe
         ghost_at: o.ghost_at?.toISOString() ?? null,
         call_attempts: attempts,
         attempts_remaining: Math.max(0, GHOST_EXIT_ATTEMPTS - attempts),
+        contact: { name: contact.full_name, phone: contact.phone_number },
       };
     }),
   );
@@ -77,17 +96,21 @@ export async function getGhostOfferQueue(): Promise<ServerActionResult<GhostOffe
  */
 export async function logGhostCallAttempt(
   offerId: string,
-  callOutcome: 'reached_continuing' | 'unreachable_documented',
-  dispositionNote: string,
+  disposition: unknown,
+  dispositionNote?: string | null,
   callReference?: string,
 ): Promise<ServerActionResult<{ attempts: number; expired: boolean }>> {
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
   if (!GHOST_ROLES.includes(actor.role)) return err('FORBIDDEN', 'Call center only.');
-  if (!dispositionNote?.trim()) return err('VALIDATION_ERROR', 'A call-disposition note is required.');
-  if (!['reached_continuing', 'unreachable_documented'].includes(callOutcome)) {
-    return err('VALIDATION_ERROR', 'Invalid call outcome.');
-  }
+
+  // Phase 6 (C5.2): the four dial outcomes replace this action's free-text-only
+  // form. The ladder still counts what it always counted — one row per attempt —
+  // and still stores the coarse reached/unreachable value in `call_outcome`; the
+  // finer disposition rides in the note the same column always held.
+  const call = validateCallLog({ disposition, note: dispositionNote });
+  if (!call.ok) return err('VALIDATION_ERROR', call.message);
+  const callOutcome = dispositionToActionOutcome(call.disposition);
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -105,7 +128,7 @@ export async function logGhostCallAttempt(
           action_type: 'ghost_call_attempt',
           on_behalf_of: 'tenant', // documentation row; the represented party isn't acted on
           call_outcome: callOutcome,
-          verbal_consent_note: dispositionNote.trim(),
+          verbal_consent_note: call.description,
           call_reference: callReference?.trim() || null,
         },
       });

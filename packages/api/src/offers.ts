@@ -4,6 +4,8 @@ import { prisma, Prisma } from '@Gezalink/database';
 import { appError, err } from './errors';
 import { getMyProfile } from './profile';
 import { createClient, getServerSession } from './auth';
+import { assertActiveAssignment } from './session-security';
+import { resolveCustomerIdentity } from './customer-identity';
 
 // Sentinel that matches no row, so an admin with no resolvable assignment sees
 // nothing rather than everything (same pattern as listing-reports.ts).
@@ -237,15 +239,60 @@ function computeOfferPriority(o: Priceable): AdvisorOfferRow['priority'] {
 }
 
 /**
- * The signed-in advisor's live offer queue, priority-ordered. A `call_center_agent`
- * sees the offers assigned to them; `super_admin` sees every assigned managed
- * offer for oversight.
+ * The signed-in advisor's live offer queue, priority-ordered.
+ *
+ * Who sees what (advisor-role plan §5):
+ *   • advisor           — their own assigned offers. The queue's primary owner.
+ *   • call_center_agent — the same self-scoped view, kept ALIVE after the §4
+ *     resolver cutover on purpose (plan open decision 2, "keep access until
+ *     closed"): pre-split offers still point at agent profiles and are not
+ *     reassigned mid-negotiation, so pulling their queue would strand live work
+ *     with no assignee who can see it. The pool for NEW offers is advisors only,
+ *     so this view drains to empty on its own.
+ *   • super_admin       — every advisor-assigned offer, platform-wide.
+ *   • city_admin / subcity_admin — READ-ONLY oversight of the advisors they
+ *     manage (§6.3 gives them block/unblock over exactly that set): offers whose
+ *     assignee has an AdvisorProfile inside their city / sub-city. Legacy
+ *     agent-assigned offers are deliberately absent — an agent is not theirs to
+ *     manage, and call-center oversight has its own surfaces.
  */
+const ADVISOR_QUEUE_ROLES = ['super_admin', 'advisor', 'call_center_agent', 'city_admin', 'subcity_admin'];
+
 export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] | null; error: ReturnType<typeof appError> | null }> {
   const { data: actor } = await getMyProfile();
   if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-  if (!['super_admin', 'call_center_agent'].includes(actor.role)) {
+  if (!ADVISOR_QUEUE_ROLES.includes(actor.role)) {
     return { data: null, error: appError('FORBIDDEN', 'Advisors only.') };
+  }
+
+  // Scope filter, resolved before the query so the three shapes stay one query.
+  // Same NO_MATCH_UUID posture as getListingOffers above: an admin whose own
+  // assignment can't be resolved sees nothing rather than everything.
+  let scope: Prisma.OfferWhereInput;
+  if (actor.role === 'super_admin') {
+    scope = { assigned_advisor_id: { not: null } };
+  } else if (actor.role === 'city_admin') {
+    const cityAdmin = await prisma.cityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_city_id: true },
+    });
+    scope = {
+      assigned_advisor: {
+        advisor: { assigned_sub_city: { city_id: cityAdmin?.assigned_city_id ?? NO_MATCH_UUID } },
+      },
+    };
+  } else if (actor.role === 'subcity_admin') {
+    const subcityAdmin = await prisma.subCityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_sub_city_id: true },
+    });
+    scope = {
+      assigned_advisor: {
+        advisor: { assigned_sub_city_id: subcityAdmin?.assigned_sub_city_id ?? NO_MATCH_UUID },
+      },
+    };
+  } else {
+    scope = { assigned_advisor_id: actor.id };
   }
 
   try {
@@ -256,10 +303,7 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
         // won on another offer paused them, so keep them out of the advisor queue
         // until the reserve breaks and they're revived.
         backup_queued_at: null,
-        // Agents see their own assignments; super_admin sees all assigned offers.
-        ...(actor.role === 'super_admin'
-          ? { assigned_advisor_id: { not: null } }
-          : { assigned_advisor_id: actor.id }),
+        ...scope,
       },
       // Oldest-active first so the cap (if ever hit) keeps the most-breached
       // owner-turn offers rather than dropping them; the definitive priority sort
@@ -364,10 +408,19 @@ const NUDGE_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
 /**
  * Authorize the signed-in actor against a specific managed offer and return the
- * offer context needed to act on it. A `call_center_agent` may act only on the
- * offers assigned to them; `super_admin` on any advisor-assigned offer. Offers
- * with no advisor (below-threshold, owner-direct) have no advisor surface.
+ * offer context needed to act on it. An `advisor` — or a `call_center_agent`
+ * still holding pre-cutover assignments (see getAdvisorOfferQueue above) — may
+ * act only on the offers assigned to them; `super_admin` on any advisor-assigned
+ * offer. Offers with no advisor (below-threshold, owner-direct) have no advisor
+ * surface.
+ *
+ * Deliberately NARROWER than the queue read: `city_admin`/`subcity_admin` get
+ * oversight of their advisors' queues but no write. Nudging an owner or logging
+ * an outreach attempt is the assigned advisor's job, and the action log's
+ * advisor_id would otherwise name someone who never made the call.
  */
+const ADVISOR_ACTION_ROLES = ['super_admin', 'advisor', 'call_center_agent'];
+
 type ResolvedAdvisorOffer = Awaited<ReturnType<typeof loadAdvisorOffer>>;
 async function loadAdvisorOffer(offerId: string) {
   return prisma.offer.findUnique({
@@ -390,7 +443,7 @@ async function resolveAdvisorOffer(
 > {
   const { data: actor } = await getMyProfile();
   if (!actor) return { error: appError('UNAUTHORIZED', 'Unauthorized') };
-  if (!['super_admin', 'call_center_agent'].includes(actor.role)) {
+  if (!ADVISOR_ACTION_ROLES.includes(actor.role)) {
     return { error: appError('FORBIDDEN', 'Advisors only.') };
   }
   if (!z.string().uuid().safeParse(offerId).success) {
@@ -401,7 +454,7 @@ async function resolveAdvisorOffer(
   if (!offer || offer.assigned_advisor_id === null) {
     return { error: appError('NOT_FOUND', 'Offer not found.') };
   }
-  if (actor.role === 'call_center_agent' && offer.assigned_advisor_id !== actor.id) {
+  if (actor.role !== 'super_admin' && offer.assigned_advisor_id !== actor.id) {
     return { error: appError('FORBIDDEN', 'This offer is assigned to another advisor.') };
   }
   return { actor, offer };
@@ -461,6 +514,14 @@ export async function recordAdvisorAction(
   if (type === 'note' && !note) {
     return { data: null, error: appError('VALIDATION_ERROR', 'A note is required.') };
   }
+
+  // A BLOCKED advisor keeps their open cases and their read access (§6.3), but
+  // "excluded from new work" has to mean something: nudging an owner and writing
+  // to the action log are new work. Without this, blocking an advisor only
+  // removed them from the resolver pool and left every existing case fully
+  // writable — the block was invisible to the one surface they use.
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
 
   const resolved = await resolveAdvisorOffer(offerId);
   if (resolved.error) return { data: null, error: resolved.error };
@@ -598,6 +659,27 @@ export async function respondToOfferOnBehalf(
   const { data: { user } } = await getServerSession();
   if (!user) return { data: null, error: appError('UNAUTHORIZED', 'You are not signed in.') };
 
+  // The RPC's own gate is `_require_call_center_agent` — a ROLE check, which says
+  // nothing about assignment status. Acting on a party's behalf is the most
+  // consequential write this surface has, so a blocked agent must not reach it.
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
+  // Cross-listing customer identity (Phase 2) for the offer's TENANT — never the
+  // acting agent, and never the party being represented if that is the owner.
+  // Resolved BEFORE the RPC because an `accept` runs
+  // _attach_or_create_offer_lead, which stamps the identity onto the lead it
+  // creates by lookup-only: if no identity row exists yet the stamp is silently
+  // skipped. Mobile-only tenants never pass through any TypeScript path, so this
+  // is the chokepoint that gives them one. Best-effort — never blocks the response.
+  const offerTenant = await prisma.offer.findUnique({
+    where: { id: offerId },
+    select: { tenant_id: true },
+  });
+  if (offerTenant) {
+    await resolveCustomerIdentity({ profileId: offerTenant.tenant_id, actorId: user.id });
+  }
+
   // Session-bound client → auth.uid() = the agent inside the RPC (the same pattern
   // public respondToOffer uses to reach respond_offer as the acting party).
   const supabase = await createClient();
@@ -670,6 +752,34 @@ export async function submitOfferOnBehalf(
 
   const { data: { user } } = await getServerSession();
   if (!user) return { data: null, error: appError('UNAUTHORIZED', 'You are not signed in.') };
+
+  // Same reasoning as respondToOfferOnBehalf: the RPC gates on role, not on
+  // assignment status, so a blocked agent could otherwise still create offers.
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
+  // Cross-listing customer identity (Phase 2) for the REPRESENTED TENANT — never
+  // the acting agent. Resolved on this side of the RPC on purpose: all
+  // normalization lives in TypeScript, so the SQL that later stamps the lead
+  // (_attach_or_create_offer_lead) and the resolver's identity tier can do a
+  // lookup-only join and never need a second normalizer to drift from this one.
+  // Best-effort — a failure here must not stop the agent creating the offer.
+  const leadForIdentity = await prisma.lead.findUnique({
+    where: { id: p.leadId },
+    select: { authenticated_prospect_id: true, prospect_contact: true, customer_identity_id: true },
+  });
+  if (leadForIdentity && leadForIdentity.customer_identity_id == null) {
+    const identityId = await resolveCustomerIdentity({
+      profileId: leadForIdentity.authenticated_prospect_id,
+      phone: leadForIdentity.prospect_contact || null,
+      actorId: user.id,
+    });
+    if (identityId) {
+      await prisma.lead
+        .updateMany({ where: { id: p.leadId, customer_identity_id: null }, data: { customer_identity_id: identityId } })
+        .catch((e) => console.error('[submitOfferOnBehalf] identity stamp failed', e));
+    }
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('submit_offer_on_behalf', {

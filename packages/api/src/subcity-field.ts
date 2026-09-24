@@ -903,11 +903,43 @@ export async function completeFieldShowing(showingId: string, outcome: string, n
         data: { status: finalStatus, outcome: outcome as never, ...(note ? { tenant_note: note } : {}) },
       });
 
-      // Lead transitions.
+      // Lead transitions. A `not_interested` outcome ARCHIVES the lead, so from
+      // Phase 5 it also stamps why: `not_interested` is system-stamped (the
+      // showing happened and the tenant said no) and is never offered in an
+      // operator close form, which is for customer-side reasons instead. The
+      // rep's own note is kept in closure_note — it is usually the only record of
+      // what the tenant actually objected to.
       if (showing.lead_id) {
         const leadStatus =
           outcome === 'interested' ? 'negotiating' : outcome === 'not_interested' ? 'archived' : undefined;
-        if (leadStatus) await tx.lead.update({ where: { id: showing.lead_id }, data: { status: leadStatus } });
+        if (leadStatus) {
+          await tx.lead.update({
+            where: { id: showing.lead_id },
+            data: {
+              status: leadStatus,
+              ...(leadStatus === 'archived'
+                ? {
+                    closure_reason: 'not_interested' as const,
+                    closure_note: note?.trim() || null,
+                    closed_at: new Date(),
+                    closed_by_id: actor.id,
+                  }
+                : {}),
+            },
+          });
+        }
+        if (leadStatus === 'archived') {
+          await tx.auditLog.create({
+            data: {
+              action: 'lead_closed',
+              entity_type: 'lead',
+              entity_id: showing.lead_id,
+              actor_id: actor.id,
+              new_value: { closure_reason: 'not_interested', closure_note: note?.trim() || null } as object,
+              note: 'Lead closed — tenant not interested after the showing',
+            },
+          });
+        }
       }
 
       // Owner cancellation → free the calendar slot (the visit won't happen) and

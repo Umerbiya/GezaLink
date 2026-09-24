@@ -20,6 +20,12 @@ export async function getDashboardMetrics() {
         const subs = await prisma.subCity.findMany({ where: { city_id: ca.assigned_city_id } });
         subcityIds = subs.map(s => s.id);
       }
+    } else if (actor.role === 'advisor') {
+      // An advisor is bound to exactly one sub-city (advisor-role plan §3.2), so
+      // scope them like a subcity_admin rather than letting the unscoped default
+      // below hand the narrowest staff role platform-wide counts.
+      const ap = await prisma.advisorProfile.findUnique({ where: { id: actor.id } });
+      if (ap) subcityIds = [ap.assigned_sub_city_id];
     }
 
     const listingWhere = subcityIds.length > 0 ? { sub_city_id: { in: subcityIds } } : {};

@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { Facebook, Instagram, Send, ShieldCheck } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { LocaleSwitcher } from '@/components/marketplace/locale-switcher';
+import { BrandIcon } from '@/components/brand/brand-icon';
 
 /**
  * Production footer — brand + social, and Explore / Company / Legal / Brokers
@@ -61,8 +62,10 @@ export async function SiteFooter() {
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-6">
           {/* Brand */}
           <div className="lg:col-span-2">
-            <span className="text-xl font-bold tracking-tight">
-              Geza<span className="text-brand">link</span>
+            <span className="flex items-center gap-2 text-xl font-bold tracking-tight">
+              <BrandIcon variant="light" className="size-7 shrink-0 dark:hidden" />
+              <BrandIcon variant="dark" className="size-7 shrink-0 hidden dark:block" />
+              <span>Geza<span className="text-brand">link</span></span>
             </span>
             <p className="mt-3 max-w-xs text-sm text-muted-foreground">{footer('description')}</p>
             <div className="mt-5 flex gap-2">

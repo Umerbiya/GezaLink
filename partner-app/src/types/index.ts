@@ -236,7 +236,9 @@ export interface PaymentAccountRow {
 
 /** Live commission total for a not-yet-closed deal (get_deal_commission_preview RPC). */
 export interface CommissionPreview {
-  total_commission: number;
+  /** ETB decimal string — the RPC returns it as ::text so no cent is lost (audit B1). */
+  total_commission: string;
+  /** A rate, not money. */
   total_commission_pct: number;
 }
 

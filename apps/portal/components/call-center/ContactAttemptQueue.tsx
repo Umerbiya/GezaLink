@@ -4,9 +4,11 @@ import React, { useState, useEffect, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   getPendingContactAttempts,
-  matchContactAttemptByPhone,
+  getContactAttemptStats,
+  matchContactAttempt,
   type ContactAttemptRow,
   type ContactAttemptStats,
+  type CallCenterSubCity,
 } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
 import { listingMediaUrl } from '@/lib/utils';
@@ -14,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { StatTile } from '@/components/ui/stat-tile';
+import { QueueScopeFilter, EMPTY_SCOPE, isScoped, type QueueScope } from '@/components/call-center/QueueScopeFilter';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -41,18 +44,30 @@ const COUNTDOWN_CLASSES: Record<ReturnType<typeof countdown>['tone'], string> = 
 export function ContactAttemptQueue({
   initialRows,
   initialNextCursor,
-  stats,
+  stats: initialStats,
+  subCities,
 }: {
   initialRows: ContactAttemptRow[];
   initialNextCursor: string | null;
   stats: ContactAttemptStats;
+  subCities: CallCenterSubCity[];
 }) {
   const router = useRouter();
   const [rows, setRows] = useState<ContactAttemptRow[]>(initialRows);
   const [cursor, setCursor] = useState<string | null>(initialNextCursor);
   const [sort, setSort] = useState<'newest' | 'expiring'>('newest');
   const [highValueOnly, setHighValueOnly] = useState(false);
+  // Sub-city / property-type narrowing (Phase 6, C5.3). The tiles re-count under
+  // it too — a tile is the filter button for the slice it shows, so counting a
+  // wider set than the table lists is the one thing StatTile promises never
+  // happens.
+  const [scope, setScope] = useState<QueueScope>(EMPTY_SCOPE);
+  const [stats, setStats] = useState<ContactAttemptStats>(initialStats);
   const [phone, setPhone] = useState('');
+  // WhatsApp / Telegram are first-class reach channels ("Talk to GezaLink" offers
+  // all three), so the operator can identify a customer who never rang.
+  const [whatsapp, setWhatsapp] = useState('');
+  const [telegram, setTelegram] = useState('');
   const [matchedId, setMatchedId] = useState<string | null>(null);
   const [matchMsg, setMatchMsg] = useState<string | null>(null);
   const [, forceTick] = useState(0);
@@ -64,14 +79,32 @@ export function ContactAttemptQueue({
     return () => clearInterval(id);
   }, []);
 
-  const load = (opts: { sort?: 'newest' | 'expiring'; highValueOnly?: boolean; append?: boolean; cursorArg?: string }) =>
+  const load = (opts: {
+    sort?: 'newest' | 'expiring';
+    highValueOnly?: boolean;
+    scope?: QueueScope;
+    append?: boolean;
+    cursorArg?: string;
+  }) =>
     startTransition(async () => {
       const nextSort = opts.sort ?? sort;
       const nextHighValue = opts.highValueOnly ?? highValueOnly;
-      const res = await getPendingContactAttempts({ sort: nextSort, cursor: opts.cursorArg, highValueOnly: nextHighValue });
+      const nextScope = opts.scope ?? scope;
+      const [res, statsRes] = await Promise.all([
+        getPendingContactAttempts({
+          sort: nextSort,
+          cursor: opts.cursorArg,
+          highValueOnly: nextHighValue,
+          subCityIds: nextScope.subCityIds,
+          propertyTypes: nextScope.propertyTypes,
+        }),
+        // Paging doesn't change the counts, so don't re-ask for them.
+        opts.append ? Promise.resolve(null) : getContactAttemptStats({ subCityIds: nextScope.subCityIds, propertyTypes: nextScope.propertyTypes }),
+      ]);
       if (res.error) return;
       setRows((prev) => (opts.append ? [...prev, ...(res.data ?? [])] : res.data ?? []));
       setCursor(res.nextCursor);
+      if (statsRes?.data) setStats(statsRes.data);
     });
 
   const changeSort = (s: 'newest' | 'expiring') => { setSort(s); load({ sort: s }); };
@@ -80,20 +113,30 @@ export function ContactAttemptQueue({
     setHighValueOnly(next);
     load({ highValueOnly: next });
   };
+  const changeScope = (next: QueueScope) => { setScope(next); load({ scope: next }); };
   const clearFilters = () => {
     setSort('newest');
     setHighValueOnly(false);
     load({ sort: 'newest', highValueOnly: false });
   };
+  // The scope filter is deliberately NOT cleared by the tiles: sub-city is who an
+  // agent is covering this shift, not which slice of their own queue they're
+  // looking at, so switching tiles inside it must keep it.
   const hasActiveFilters = sort !== 'newest' || highValueOnly;
+
+  const anySignal = !!(phone.trim() || whatsapp.trim() || telegram.trim());
 
   const doMatch = () => {
     setMatchMsg(null);
     startTransition(async () => {
-      const res = await matchContactAttemptByPhone(phone);
+      // Also CAPTURES these details onto the matched attempt (Phase 2). Previously
+      // the typed phone was used for the lookup and discarded, which is why a guest
+      // web caller had no contact record at all — the web tap stores only a device
+      // id, so nothing could key their identity.
+      const res = await matchContactAttempt({ phone, whatsapp, telegram });
       if (res.error) { setMatchMsg(res.error.message); return; }
-      if (res.data) { setMatchedId(res.data.id); setMatchMsg('Match found and highlighted below.'); }
-      else { setMatchedId(null); setMatchMsg('No pending request matches that number.'); }
+      if (res.data) { setMatchedId(res.data.id); setMatchMsg('Match found, highlighted below — contact details saved.'); }
+      else { setMatchedId(null); setMatchMsg('No pending request matches those details.'); }
     });
   };
 
@@ -139,33 +182,53 @@ export function ContactAttemptQueue({
         />
       </div>
 
-      {/* Match by phone */}
-      <div className="rounded-xl ring-1 ring-foreground/10 bg-card p-4 flex flex-col sm:flex-row gap-3 sm:items-end">
-        <div className="flex-1 space-y-1">
-          <label className="text-xs font-medium text-muted-foreground">Match by phone (while on a call)</label>
-          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="09XXXXXXXX or +251…" className="h-9" />
+      {/* Identify the customer — match AND capture (Phase 2) */}
+      <div className="rounded-xl ring-1 ring-foreground/10 bg-card p-4 space-y-3">
+        <div>
+          <p className="text-sm font-medium text-foreground">Identify the customer (while on a call)</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Whatever they give you is saved to their record, so they&rsquo;re recognised next time —
+            even on a different listing.
+          </p>
         </div>
-        <Button onClick={doMatch} disabled={pending || !phone.trim()} variant="outline">
-          <Search className="h-4 w-4" /> Find
-        </Button>
-        {matchMsg && <span className="text-xs text-muted-foreground self-center">{matchMsg}</span>}
+        <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+          <div className="flex-1 space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">Phone</label>
+            <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="09XXXXXXXX or +251…" className="h-9" />
+          </div>
+          <div className="flex-1 space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">WhatsApp</label>
+            <Input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="09XXXXXXXX" className="h-9" />
+          </div>
+          <div className="flex-1 space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">Telegram</label>
+            <Input value={telegram} onChange={(e) => setTelegram(e.target.value)} placeholder="@handle or phone" className="h-9" />
+          </div>
+          <Button onClick={doMatch} disabled={pending || !anySignal} variant="outline">
+            <Search className="h-4 w-4" /> Find
+          </Button>
+        </div>
+        {matchMsg && <span className="text-xs text-muted-foreground">{matchMsg}</span>}
       </div>
 
       {/* Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-1 rounded-lg border border-border p-1">
-          <button
-            onClick={() => changeSort('newest')}
-            className={`rounded px-3 py-1 text-xs font-medium transition-colors ${sort === 'newest' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-          >
-            Newest
-          </button>
-          <button
-            onClick={() => changeSort('expiring')}
-            className={`rounded px-3 py-1 text-xs font-medium transition-colors ${sort === 'expiring' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-          >
-            About to expire
-          </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1 rounded-lg border border-border p-1">
+            <button
+              onClick={() => changeSort('newest')}
+              className={`rounded px-3 py-1 text-xs font-medium transition-colors ${sort === 'newest' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              Newest
+            </button>
+            <button
+              onClick={() => changeSort('expiring')}
+              className={`rounded px-3 py-1 text-xs font-medium transition-colors ${sort === 'expiring' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              About to expire
+            </button>
+          </div>
+          <QueueScopeFilter subCities={subCities} scope={scope} onChange={changeScope} disabled={pending} />
         </div>
         {hasActiveFilters && (
           <Button variant="ghost" size="sm" onClick={clearFilters} className="text-muted-foreground">
@@ -193,7 +256,11 @@ export function ContactAttemptQueue({
                   <div className="flex flex-col items-center gap-2 py-6">
                     <Inbox className="h-8 w-8 text-muted-foreground/60" />
                     <p className="text-sm font-medium text-foreground">The queue is empty</p>
-                    <p className="text-xs text-muted-foreground">New &ldquo;Call GezaLink&rdquo; requests will appear here.</p>
+                    <p className="text-xs text-muted-foreground">
+                      {isScoped(scope)
+                        ? 'Nothing matches the sub-cities and property types you\u2019re covering.'
+                        : 'New \u201cCall GezaLink\u201d requests will appear here.'}
+                    </p>
                   </div>
                 </TableCell>
               </TableRow>

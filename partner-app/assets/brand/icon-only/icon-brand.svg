@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="GezaLink icon">
+  <defs><linearGradient id="brandGradient" x1="207" y1="36" x2="750" y2="491" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#F04455"/><stop offset="48%" stop-color="#A51D78"/><stop offset="100%" stop-color="#13235F"/></linearGradient></defs>
+  <g transform="translate(-146.360 34.660) scale(0.840)">
+    <path d="M 661 206 L 450 40 L 437 36 L 428 37 L 421 40 L 225 195 L 216 205 L 210 216 L 207 227 L 207 424 L 212 444 L 219 458 L 235 475 L 242 480 L 252 485 L 272 490 L 445 490 L 456 488 L 472 481 L 479 476 L 493 460 L 501 441 L 503 428 L 503 363 L 500 352 L 495 344 L 484 335 L 476 332 L 332 331 L 327 335 L 328 348 L 333 360 L 342 370 L 355 377 L 455 379 L 457 381 L 456 423 L 451 433 L 447 437 L 438 442 L 406 444 L 280 444 L 271 442 L 263 437 L 257 430 L 254 423 L 253 244 L 258 230 L 263 224 L 427 95 L 440 95 L 563 192 L 633 244 L 650 245 L 662 237 L 666 229 L 666 216 Z" fill="url(#brandGradient)"/>
+    <path d="M 555 237 L 553 240 L 553 415 L 558 439 L 571 461 L 581 471 L 596 481 L 605 485 L 622 489 L 747 489 L 750 484 L 747 469 L 738 455 L 727 447 L 713 443 L 627 443 L 616 439 L 606 430 L 600 418 L 600 280 L 598 268 L 591 254 L 579 243 L 565 237 Z" fill="url(#brandGradient)"/>
+    <path d="M 411 263 L 410 285 L 433 286 L 433 264 Z" fill="#0B193B"/><path d="M 411 231 L 411 254 L 433 254 L 433 231 Z" fill="#0B193B"/><path d="M 443 263 L 442 285 L 465 286 L 465 263 Z" fill="#0B193B"/><path d="M 443 231 L 442 253 L 465 254 L 465 231 Z" fill="#0B193B"/>
+  </g>
+</svg>

@@ -5,6 +5,7 @@ import { getServerSession } from '../auth';
 import { getCurrentSystemConfig } from '../system-config-core';
 import { checkRateLimit, getLeadSubmitLimit } from './rate-limit';
 import { logger } from '../logger';
+import { resolveCustomerIdentity } from '../customer-identity';
 import { z } from 'zod';
 import * as Sentry from '@sentry/nextjs';
 
@@ -108,11 +109,22 @@ export async function createContactAttempt(
       const config = await getCurrentSystemConfig();
       const ttlHours = config.contact_attempt_ttl_hours ?? 2;
 
+      // Cross-listing customer identity (Phase 2). Only resolvable for a signed-in
+      // tenant here: this path deliberately records no phone (a tap on "Call
+      // GezaLink" launches the dialer; nothing is typed), so a GUEST legitimately
+      // gets no identity until the agent captures their contact details on the call
+      // via captureCustomerContact / matchContactAttempt. Null is the normal,
+      // expected outcome for a guest, not a failure.
+      const customerIdentityId = user?.id
+        ? await resolveCustomerIdentity({ profileId: user.id })
+        : null;
+
       const attempt = await prisma.contactAttempt.create({
         data: {
           listing_id: listing.id,
           device_id: deviceId || null,
           authenticated_prospect_id: user?.id ?? null,
+          customer_identity_id: customerIdentityId,
           status: 'pending',
           expires_at: new Date(Date.now() + ttlHours * 60 * 60 * 1000),
         },

@@ -1,14 +1,15 @@
 import { useRouter } from 'expo-router';
-import { ChevronLeft, Tag } from 'lucide-react-native';
+import { Tag } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, SectionList, View } from 'react-native';
+import { RefreshControl, SectionList, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ErrorView } from '@/components/errors/error-view';
 import { PropertyCard } from '@/components/property-card';
-import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ScreenHeader } from '@/components/ui/screen-header';
 import { PropertyCardSkeleton } from '@/components/ui/skeleton';
-import { Body, Caption, Heading } from '@/components/ui/typography';
+import { Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
@@ -42,44 +43,30 @@ export default function DiscountsScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      {/* Header */}
-      <View className="flex-row items-center gap-3 px-5 pb-3 pt-2">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common.goBack')}
-          onPress={() => router.back()}
-          className="h-10 w-10 items-center justify-center rounded-full bg-card-bg border border-card-border"
-        >
-          <ChevronLeft size={20} color={colors.ink.DEFAULT} strokeWidth={2} />
-        </Pressable>
-        <View className="flex-1">
-          <Caption className="font-bold uppercase tracking-wider text-[10px] text-brand-primary">
-            {t('discounts.eyebrow')}
-          </Caption>
-          <Heading level="h2">{t('discounts.title')}</Heading>
-        </View>
-      </View>
+      <ScreenHeader
+        title={t('discounts.title')}
+        subtitle={t('discounts.eyebrow')}
+        onBack={() => router.back()}
+      />
 
       {!hydrated ? (
-        <View className="gap-4 px-5 pt-2">
+        <View className="gap-4 px-5 pt-4">
           <PropertyCardSkeleton />
           <PropertyCardSkeleton />
         </View>
       ) : sections.length === 0 ? (
-        <View className="flex-1 items-center justify-center px-10">
-          {errorKind ? (
+        errorKind ? (
+          <View className="flex-1 items-center justify-center px-10">
             <ErrorView kind={errorKind} variant="inline" onRetry={retry} retrying={retrying} />
-          ) : (
-            <View className="items-center gap-3">
-              <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-                <Tag size={26} color={colors.brand.primary} strokeWidth={2} />
-              </View>
-              <Body className="text-center font-semibold">{t('discounts.empty')}</Body>
-              <Caption className="text-center leading-[17px]">{t('discounts.emptyHint')}</Caption>
-              <Button label={t('discounts.browseListings')} className="mt-1" onPress={() => router.push('/')} />
-            </View>
-          )}
-        </View>
+          </View>
+        ) : (
+          <EmptyState
+            icon={Tag}
+            title={t('discounts.empty')}
+            description={t('discounts.emptyHint')}
+            action={{ label: t('discounts.browseListings'), onPress: () => router.push('/') }}
+          />
+        )
       ) : (
         <SectionList
           sections={sections}

@@ -3,13 +3,25 @@
 import React, { useState, useEffect, useTransition } from 'react';
 import Link from 'next/link';
 import { updateLeadStatus, errorMessage } from '@Gezalink/api';
+import {
+  OPERATOR_CLOSURE_REASONS,
+  CLOSURE_REASON_LABELS,
+  CLOSURE_REASON_HINTS,
+  type OperatorClosureReason,
+} from '@Gezalink/api/lead-closure';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import {
   ArrowLeft, ChevronRight, User, Phone, Mail, MapPin, Building2, Clock, AlertTriangle,
   ShieldCheck, PhoneCall, Unlock, CheckCircle2, Archive, MessageSquare, CalendarDays,
-  Users, Wallet, ClipboardList, Loader2, Handshake, FileSignature,
+  Users, Wallet, ClipboardList, Loader2, Handshake, FileSignature, Headset, History,
+  XCircle,
 } from 'lucide-react';
 import { LeadStatusBadge, LEAD_PIPELINE, pipelineIndex, slaState } from './lead-meta';
 import { formatETB, cn } from '@/lib/utils';
@@ -26,13 +38,32 @@ export function LeadDetail({ lead }: { lead: any }) {
     return () => clearInterval(t);
   }, []);
 
-  const run = (key: string, status: 'unlocked' | 'contacted' | 'converted' | 'archived') => {
+  // Phase 5 — archiving is never a bare status flip any more: the server refuses
+  // an `archived` transition without a structured reason, so the button opens this
+  // dialog rather than firing.
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [reason, setReason] = useState<OperatorClosureReason>('found_elsewhere');
+  const [note, setNote] = useState('');
+
+  const run = (key: string, status: 'unlocked' | 'contacted' | 'converted') => {
     setError(null);
     setBusy(key);
     startTransition(async () => {
       const res = await updateLeadStatus(lead.id, status);
       setBusy(null);
       if (res?.error) setError(errorMessage(res.error as any));
+    });
+  };
+
+  const archive = () => {
+    setError(null);
+    setBusy('archive');
+    startTransition(async () => {
+      const res = await updateLeadStatus(lead.id, 'archived', { reason, note });
+      setBusy(null);
+      if (res?.error) { setError(errorMessage(res.error as any)); return; }
+      setArchiveOpen(false);
+      setNote('');
     });
   };
 
@@ -138,7 +169,7 @@ export function LeadDetail({ lead }: { lead: any }) {
                 size="sm"
                 className="text-muted-foreground"
                 disabled={isPending || isArchived || isManagedPipeline}
-                onClick={() => run('archive', 'archived')}
+                onClick={() => { setError(null); setArchiveOpen(true); }}
               >
                 {busy === 'archive' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
                 Archive
@@ -225,6 +256,74 @@ export function LeadDetail({ lead }: { lead: any }) {
             </CardContent>
           </Card>
 
+          {/* Case owner (Phase 3b). The advisor works the customer by phone and
+              stays with them across listings — deliberately NOT the showing rep,
+              who is resolved per-showing from the local broker/admin cascade.
+              Hidden entirely on pre-Phase-3b leads, which have no owner recorded. */}
+          {lead.owning_advisor && (
+            <Card className="shadow-none">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Case Owner</CardTitle>
+                <CardDescription className="text-xs">Advisor accountable for this customer.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-start gap-3">
+                  <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
+                    <Headset className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{lead.owning_advisor.full_name}</p>
+                    {lead.owning_advisor.advisor?.assigned_sub_city?.name && (
+                      <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                        <MapPin className="h-3 w-3" /> {lead.owning_advisor.advisor.assigned_sub_city.name}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+      {/* Cross-listing customer history (Phase 2). Sits beside Case Owner because
+          the two answer adjacent questions — who looks after this person, and what
+          else we know about them. Shown only when this lead is actually linked to
+          an identity that has more than one case: a single-case customer has no
+          history to go and read, and a badge pointing at nothing trains operators
+          to ignore it. A null identity means "not linked" (every pre-Phase-2 lead),
+          never "new customer". */}
+      {lead.customer_identity_id && lead.customer_case_count > 1 && (
+      <Card className="shadow-none">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-medium text-muted-foreground">Customer History</CardTitle>
+          <CardDescription className="text-xs">Returning customer — other cases on file.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href={`/admin/call-center/customers/${lead.customer_identity_id}`}
+            className="flex items-start gap-3 group"
+          >
+            <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+              <History className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground group-hover:underline">
+                {lead.customer_case_count - 1} other {lead.customer_case_count - 1 === 1 ? 'case' : 'cases'}
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                View full history <ChevronRight className="h-3 w-3" />
+              </p>
+            </div>
+          </Link>
+          {lead.qualification_carried_over && (
+            <p className="text-xs text-amber-600 dark:text-amber-400 mt-3 flex items-start gap-1.5">
+              <History className="h-3 w-3 mt-0.5 shrink-0" />
+              Qualification carried over from an earlier case — not yet confirmed here.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+      )}
+
           {/* SLA */}
           <Card className="shadow-none">
             <CardHeader className="pb-3">
@@ -290,6 +389,42 @@ export function LeadDetail({ lead }: { lead: any }) {
 
         {/* Right column */}
         <div className="xl:col-span-2 space-y-6">
+          {/* Why this case closed (Phase 5). Shown for every archived lead,
+              including the pre-Phase-5 ones that carry no reason — saying "no
+              reason on file" out loud is the point: it is what distinguishes a
+              case closed before we started asking from one closed as "Other". */}
+          {isArchived && (
+            <Card className="shadow-none border-destructive/30 bg-destructive/5">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-medium text-foreground flex items-center gap-2">
+                  <XCircle className="h-4 w-4 text-destructive" /> Case closed
+                </CardTitle>
+                {lead.closed_at && (
+                  <CardDescription>
+                    {formatDate(lead.closed_at)}
+                    {lead.closed_by?.full_name ? ` · ${lead.closed_by.full_name}` : ''}
+                  </CardDescription>
+                )}
+              </CardHeader>
+              <CardContent>
+                {lead.closure_reason ? (
+                  <>
+                    <p className="text-sm font-medium text-foreground">
+                      {CLOSURE_REASON_LABELS[lead.closure_reason as keyof typeof CLOSURE_REASON_LABELS]}
+                    </p>
+                    {lead.closure_note && (
+                      <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap">{lead.closure_note}</p>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No reason on file — this case was closed before closure reasons were recorded.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
           {/* Negotiation is manual (by phone) — once terms are agreed, close the
               deal here to generate the legal agreement + commission invoice. */}
           {lead.status === 'negotiating' && (
@@ -374,6 +509,59 @@ export function LeadDetail({ lead }: { lead: any }) {
           )}
         </div>
       </div>
+
+      {/* Close-with-a-reason (Phase 5). `other` requires a note — the server
+          enforces it too; without that rule it becomes the one-click default and
+          the column degrades back into the bare `archived` it replaced. */}
+      <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
+        <DialogContent className="bg-background border-border text-foreground">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Archive className="h-4 w-4" /> Close this case
+            </DialogTitle>
+            <DialogDescription>
+              Archiving ends the case. Record why, so a closed pipeline can still be read back.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-foreground">Reason</label>
+              <Select value={reason} onValueChange={(v) => setReason(v as OperatorClosureReason)}>
+                <SelectTrigger className="bg-card border-border"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {OPERATOR_CLOSURE_REASONS.map((r) => (
+                    <SelectItem key={r} value={r}>{CLOSURE_REASON_LABELS[r]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">{CLOSURE_REASON_HINTS[reason]}</p>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-foreground">
+                Note {reason === 'other' ? <span className="text-destructive">(required)</span> : <span className="text-muted-foreground">(optional)</span>}
+              </label>
+              <Textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                rows={3}
+                placeholder={reason === 'other' ? 'Say what happened.' : 'Anything the next person should know.'}
+              />
+            </div>
+            {error && <p className="text-xs text-destructive">{error}</p>}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setArchiveOpen(false)} disabled={isPending}>Cancel</Button>
+            <Button
+              variant="destructive"
+              onClick={archive}
+              disabled={isPending || (reason === 'other' && !note.trim())}
+            >
+              {busy === 'archive' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
+              Close case
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

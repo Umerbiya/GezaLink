@@ -13,6 +13,7 @@ import { ErrorState, LoadingScreen } from '@/components/ui/states';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatDate, formatEtb, formatTime, groupThousands } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
+import { parseMoneyCents } from '@/lib/money';
 import { useThemeColors } from '@/providers/theme-provider';
 import {
   fetchOfferContact,
@@ -221,8 +222,10 @@ export default function OfferThreadScreen() {
     (thread.status === 'awaiting_owner' || (isGhost && thread.lastActorRole === 'tenant'));
   const isBackup = thread.status === 'accepted' && !!thread.backupQueuedAt;
   const chip = statusChip(thread.status, isMyTurn, thread.backupQueuedAt);
-  const minOffer = Math.round(Number(thread.listingPrice) * MIN_OFFER_FRACTION);
-  const counterValid = Number(counterText) >= minOffer;
+  // Integer cents throughout — the 50% floor is derived from the asking price
+  // without ever putting an ETB figure through a double (audit B1).
+  const minOfferCents = Math.round((parseMoneyCents(thread.listingPrice) ?? 0) * MIN_OFFER_FRACTION);
+  const counterValid = (parseMoneyCents(counterText) ?? -1) >= minOfferCents;
   const counterRounds = thread.events.filter((e) => e.type === 'counter').length;
   const atCounterCap = counterRounds >= COUNTER_CAP;
   const notice = closedNotice(thread.status);
@@ -270,7 +273,7 @@ export default function OfferThreadScreen() {
               <Heading level="h2" className="text-brand-primary">
                 {formatEtb(thread.currentAmount)}
               </Heading>
-              <Caption>Asking {groupThousands(Number(thread.listingPrice))} ETB</Caption>
+              <Caption>Asking {groupThousands(thread.listingPrice)} ETB</Caption>
             </View>
             <Badge label={chip.label} tone={chip.tone} />
           </View>
@@ -419,7 +422,7 @@ export default function OfferThreadScreen() {
                 accessibilityLabel="Counter amount in birr"
                 testID="offer-counter-input"
                 keyboardType="number-pad"
-                value={counterText ? groupThousands(Number(counterText)) : ''}
+                value={counterText ? groupThousands(counterText) : ''}
                 onChangeText={(txt) => setCounterText(txt.replace(/[^0-9]/g, ''))}
                 error={counterText.length > 0 && !counterValid ? 'This amount is too low.' : undefined}
                 hint={`Counter round ${Math.min(counterRounds + 1, COUNTER_CAP)} of ${COUNTER_CAP}`}

@@ -14,39 +14,41 @@ import type { LatLng } from '@/types/listing-management';
 // Addis Ababa (Meskel Square) — default center when nothing is picked yet.
 const DEFAULT_CENTER: LatLng = { lat: 9.0107, lng: 38.7612 };
 
-function buildHtml(center: LatLng, hasPin: boolean, dark: boolean): string {
-  const tiles = dark
-    ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-    : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+function buildHtml(center: LatLng, hasPin: boolean, _dark: boolean): string {
+  // OpenFreeMap has no dark style — `positron` (light) is used in both themes.
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.6.0/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@6.6.0/dist/maplibre-gl.js"></script>
   <style>html,body,#map{height:100%;margin:0;padding:0}</style>
 </head>
 <body>
   <div id="map"></div>
   <script>
-    var map = L.map('map', { zoomControl: false }).setView([${center.lat}, ${center.lng}], 14);
-    L.tileLayer('${tiles}', { maxZoom: 19 }).addTo(map);
+    var map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/positron',
+      center: [${center.lng}, ${center.lat}],
+      zoom: 14
+    });
     var marker = null;
-    function post(latlng){
-      window.ReactNativeWebView.postMessage(JSON.stringify({ lat: latlng.lat, lng: latlng.lng }));
+    function post(lngLat){
+      window.ReactNativeWebView.postMessage(JSON.stringify({ lat: lngLat.lat, lng: lngLat.lng }));
     }
-    function place(latlng){
-      if (marker) { marker.setLatLng(latlng); }
+    function place(lngLat){
+      if (marker) { marker.setLngLat(lngLat); }
       else {
-        marker = L.marker(latlng, { draggable: true }).addTo(map);
-        marker.on('dragend', function(){ post(marker.getLatLng()); });
+        marker = new maplibregl.Marker({ draggable: true }).setLngLat(lngLat).addTo(map);
+        marker.on('dragend', function(){ post(marker.getLngLat()); });
       }
-      post(latlng);
+      post(lngLat);
     }
-    map.on('click', function(e){ place(e.latlng); });
-    if (${hasPin ? 'true' : 'false'}) { place({ lat: ${center.lat}, lng: ${center.lng} }); }
+    map.on('click', function(e){ place(e.lngLat); });
+    if (${hasPin ? 'true' : 'false'}) { place({ lng: ${center.lng}, lat: ${center.lat} }); }
     // Called from RN to recenter (e.g. "use my location").
-    window.recenter = function(lat, lng){ map.setView([lat, lng], 15); place({ lat: lat, lng: lng }); };
+    window.recenter = function(lat, lng){ map.jumpTo({ center: [lng, lat], zoom: 15 }); place({ lng: lng, lat: lat }); };
   </script>
 </body>
 </html>`;

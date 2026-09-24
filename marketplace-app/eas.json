@@ -9,7 +9,13 @@
       "distribution": "internal",
       "channel": "development",
       "pnpm": "9.15.9",
-      "node": "20.19.0"
+      "node": "20.19.0",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://axsprpztosatvolqnyvm.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF4c3BycHp0b3NhdHZvbHFueXZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAwMDYyOTEsImV4cCI6MjA5NTU4MjI5MX0.HsKplw5-fnNZ8TZ9tHry0pLhYd8X4W9wFZdQ0gi4L98",
+        "EXPO_PUBLIC_WEB_BASE_URL": "https://gezalink-portal.oubi539.workers.dev",
+        "EXPO_PUBLIC_MEDIA_CDN_BASE": "https://cdn.dangts.et"
+      }
     },
     "preview": {
       "distribution": "internal",
@@ -21,14 +27,22 @@
       },
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://axsprpztosatvolqnyvm.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF4c3BycHp0b3NhdHZvbHFueXZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAwMDYyOTEsImV4cCI6MjA5NTU4MjI5MX0.HsKplw5-fnNZ8TZ9tHry0pLhYd8X4W9wFZdQ0gi4L98"
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF4c3BycHp0b3NhdHZvbHFueXZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAwMDYyOTEsImV4cCI6MjA5NTU4MjI5MX0.HsKplw5-fnNZ8TZ9tHry0pLhYd8X4W9wFZdQ0gi4L98",
+        "EXPO_PUBLIC_WEB_BASE_URL": "https://gezalink-portal.oubi539.workers.dev",
+        "EXPO_PUBLIC_MEDIA_CDN_BASE": "https://cdn.dangts.et"
       }
     },
     "production": {
       "channel": "production",
       "autoIncrement": true,
       "pnpm": "9.15.9",
-      "node": "20.19.0"
+      "node": "20.19.0",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://axsprpztosatvolqnyvm.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF4c3BycHp0b3NhdHZvbHFueXZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAwMDYyOTEsImV4cCI6MjA5NTU4MjI5MX0.HsKplw5-fnNZ8TZ9tHry0pLhYd8X4W9wFZdQ0gi4L98",
+        "EXPO_PUBLIC_WEB_BASE_URL": "https://gezalink-portal.oubi539.workers.dev",
+        "EXPO_PUBLIC_MEDIA_CDN_BASE": "https://cdn.dangts.et"
+      }
     }
   },
   "submit": {

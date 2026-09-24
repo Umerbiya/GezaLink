@@ -36,6 +36,7 @@ import { Body, Caption } from '@/components/ui/typography';
 import { VideoSlot } from '@/components/video-slot';
 import { cn } from '@/lib/cn';
 import { AMENITIES, CONSTRUCTION_STATUS_OPTIONS, PROPERTY_TYPES } from '@/lib/labels';
+import { parseMoneyCents, sanitizeMoneyInput } from '@/lib/money';
 import { useAuth } from '@/providers/auth-provider';
 import { useTheme, useThemeColors } from '@/providers/theme-provider';
 import { listCities, listPublicSubCities } from '@/services/applications';
@@ -324,19 +325,21 @@ export default function ListingForm() {
   const bathroomsNum = Number(form.bathrooms || 0);
   const kitchensNum = Number(form.kitchens || 0);
 
-  const priceNum = Number(form.price || 0);
-  const dealPriceNum = Number(form.deal_price || 0);
+  // Integer cents, never a float — this is the asking price a deal price is
+  // validated against and the figure the listing is published with (audit B1).
+  const priceCents = parseMoneyCents(form.price) ?? 0;
+  const dealPriceCents = parseMoneyCents(form.deal_price) ?? 0;
   // A deal is only actually submitted once the broker picks a duration (new deal)
   // or the listing already has one running (edit mode, shown as "Active until …").
   // The actual expiry timestamp is computed at submit time — Date.now() must
   // never be read during render.
   const hasDealExpiry = form.deal_duration_days != null || (!!form.deal_expires_at && form.deal_duration_days == null);
   const dealPriceInvalid =
-    dealEnabled && form.deal_price.trim().length > 0 && !(dealPriceNum > 0 && dealPriceNum < priceNum);
-  const dealMissingInput = dealEnabled && !(dealPriceNum > 0 && dealPriceNum < priceNum && hasDealExpiry);
+    dealEnabled && form.deal_price.trim().length > 0 && !(dealPriceCents > 0 && dealPriceCents < priceCents);
+  const dealMissingInput = dealEnabled && !(dealPriceCents > 0 && dealPriceCents < priceCents && hasDealExpiry);
   const dealError = dealPriceInvalid
     ? 'Deal price must be a positive number below the asking price.'
-    : dealEnabled && dealPriceNum > 0 && !hasDealExpiry
+    : dealEnabled && dealPriceCents > 0 && !hasDealExpiry
       ? 'Choose how long the deal should run.'
       : undefined;
 
@@ -350,7 +353,7 @@ export default function ListingForm() {
     form.images.length > 0 &&
     form.title.trim().length >= 5 &&
     !!form.property_type &&
-    priceNum > 0 &&
+    priceCents > 0 &&
     !!form.subcity_id &&
     form.description.trim().length > 0 &&
     !dealMissingInput;
@@ -459,7 +462,7 @@ export default function ListingForm() {
               label="Price (ETB)"
               required
               value={form.price}
-              onChangeText={(v) => set({ price: v.replace(/[^0-9.]/g, '') })}
+              onChangeText={(v) => set({ price: sanitizeMoneyInput(v) })}
               keyboardType="numeric"
               leftIcon={<DollarSign size={16} color={colors.ink.muted} strokeWidth={2} />}
             />
@@ -505,7 +508,7 @@ export default function ListingForm() {
                 <Input
                   label="Deal price (ETB)"
                   value={form.deal_price}
-                  onChangeText={(v) => set({ deal_price: v.replace(/[^0-9.]/g, '') })}
+                  onChangeText={(v) => set({ deal_price: sanitizeMoneyInput(v) })}
                   keyboardType="numeric"
                   leftIcon={<Percent size={16} color={colors.ink.muted} strokeWidth={2} />}
                 />

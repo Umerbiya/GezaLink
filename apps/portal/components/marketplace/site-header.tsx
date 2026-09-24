@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Plus } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
+import { BrandIcon } from '@/components/brand/brand-icon';
 import { LocaleSwitcher } from '@/components/marketplace/locale-switcher';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { HeaderAuthButton } from '@/components/marketplace/header-auth-button';
@@ -53,8 +54,10 @@ export function SiteHeader() {
               { href: '/favorites', label: nav('savedHomes') },
             ]}
           />
-          <Link href="/" className="text-xl font-bold tracking-tight" aria-label={common('homeLink')}>
-            Geza<span className="text-brand">link</span>
+          <Link href="/" className="flex items-center gap-2 text-xl font-bold tracking-tight" aria-label={common('homeLink')}>
+            <BrandIcon variant="light" className="size-7 shrink-0 dark:hidden" />
+            <BrandIcon variant="dark" className="size-7 shrink-0 hidden dark:block" />
+            <span>Geza<span className="text-brand">link</span></span>
           </Link>
         </div>
 

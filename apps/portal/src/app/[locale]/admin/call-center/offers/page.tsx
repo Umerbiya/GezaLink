@@ -1,6 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getMyProfile, getAdvisorOfferQueue, type AdvisorOfferRow, type OfferPriorityBucket } from '@Gezalink/api';
+import {
+  getMyProfile, getAdvisorOfferQueue, getCallCenterWorkstation,
+  type AdvisorOfferRow, type OfferPriorityBucket,
+} from '@Gezalink/api';
+import { CallCenterHub } from '@/components/call-center/CallCenterHub';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { OfferAdvisorActions } from '@/components/call-center/OfferAdvisorActions';
@@ -29,11 +33,29 @@ function waitLabel(hours: number): string {
   return `${Math.round(hours / 24)}d`;
 }
 
+// Advisors work this queue; call-center agents keep it for their pre-cutover
+// assignments; City/SubCity Admins read it as oversight of their own advisors
+// (advisor-role plan §5). Mirrors getAdvisorOfferQueue's own gate — which is the
+// authoritative one; this only avoids rendering an error page.
+const QUEUE_ROLES = ['super_admin', 'call_center_agent', 'advisor', 'city_admin', 'subcity_admin'];
+// Oversight is read-only: only the assigned advisor nudges or logs outreach.
+const OVERSIGHT_ROLES = ['city_admin', 'subcity_admin'];
+
 export default async function AdvisorOfferQueuePage() {
   const { data: actor } = await getMyProfile();
-  if (!actor || !['super_admin', 'call_center_agent'].includes(actor.role)) redirect('/admin');
+  if (!actor || !QUEUE_ROLES.includes(actor.role)) redirect('/admin');
+  const oversightOnly = OVERSIGHT_ROLES.includes(actor.role);
+  // Both oversight roles and super_admin are looking at other people's queues.
+  const showAdvisorColumn = oversightOnly || actor.role === 'super_admin';
 
-  const { data: rows, error } = await getAdvisorOfferQueue();
+  // The hub chrome is for the two call-center roles only: an advisor or an
+  // overseeing admin lands here from their own sidebar entry and cannot open the
+  // other four tabs, so the action returns nothing for them and the strip doesn't
+  // render (Phase 6).
+  const [{ data: rows, error }, hubRes] = await Promise.all([
+    getAdvisorOfferQueue(),
+    getCallCenterWorkstation(),
+  ]);
   if (error) {
     return <div className="p-6 text-destructive">Failed to load the offer queue: {error.message}</div>;
   }
@@ -43,11 +65,15 @@ export default async function AdvisorOfferQueuePage() {
 
   return (
     <div className="max-w-6xl mx-auto py-2 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <CallCenterHub summary={hubRes.data} />
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Offer queue</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {oversightOnly ? 'Advisor queue' : 'Offer queue'}
+        </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Managed offers you advise, in priority order. Breached offers surface first — chase the owner so no
-          buyer is left waiting.
+          {oversightOnly
+            ? 'Live managed offers held by the advisors you manage, in priority order. Read-only — the assigned advisor chases the owner; a stalled advisor is yours to reassign or block.'
+            : 'Managed offers you advise, in priority order. Breached offers surface first — chase the owner so no buyer is left waiting.'}
         </p>
       </div>
 
@@ -82,8 +108,8 @@ export default async function AdvisorOfferQueuePage() {
                     <th className="py-2 pr-3 font-medium">Offer</th>
                     <th className="py-2 pr-3 font-medium">Strength</th>
                     <th className="py-2 pr-3 font-medium">Rounds</th>
-                    {actor.role === 'super_admin' ? <th className="py-2 pr-3 font-medium">Advisor</th> : null}
-                    <th className="py-2 pr-3 font-medium text-right">Action</th>
+                    {showAdvisorColumn ? <th className="py-2 pr-3 font-medium">Advisor</th> : null}
+                    {oversightOnly ? null : <th className="py-2 pr-3 font-medium text-right">Action</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -112,12 +138,14 @@ export default async function AdvisorOfferQueuePage() {
                         {Math.round(r.priority.offer_strength * 100)}%
                       </td>
                       <td className="py-2.5 pr-3 tabular-nums text-muted-foreground">{r.rounds}</td>
-                      {actor.role === 'super_admin' ? (
+                      {showAdvisorColumn ? (
                         <td className="py-2.5 pr-3 text-muted-foreground">{r.advisor_name ?? '—'}</td>
                       ) : null}
-                      <td className="py-2.5 pr-3 text-right">
-                        <OfferAdvisorActions offerId={r.id} status={r.status} />
-                      </td>
+                      {oversightOnly ? null : (
+                        <td className="py-2.5 pr-3 text-right">
+                          <OfferAdvisorActions offerId={r.id} status={r.status} />
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

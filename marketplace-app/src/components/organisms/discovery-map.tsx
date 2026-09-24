@@ -23,7 +23,7 @@ const AREA_RADIUS_M = 400;
 
 export interface DiscoveryMapProps {
   pins: MapPin[];
-  /** Fired (debounced by Leaflet's `moveend`) whenever the viewport settles. */
+  /** Fired on MapLibre's `moveend` whenever the viewport settles. */
   onBoundsChange?: (bounds: MapBounds) => void;
   /** Fired when a price pill is tapped. */
   onSelect?: (id: string) => void;
@@ -37,16 +37,14 @@ const CENTER = { lat: 8.995, lng: 38.78, zoom: 12 };
 const MAP_LIGHT_BG = '#FAFAF8';
 const MAP_DARK_BG = '#0D0F0E';
 
-// Leaflet in a WebView — the only Expo Go-compatible map (react-native-maps needs a dev
+// MapLibre GL in a WebView — the only Expo Go-compatible map (react-native-maps needs a dev
 // build). Markers are Airbnb-style price pills; every settled pan posts the new bounds so
 // the React Native feed can re-query live.
 function buildHtml(pins: MapPin[], dark: boolean): string {
   const data = JSON.stringify(pins);
-  // Dark mode swaps in CartoDB's dark basemap + dark pill styling; light keeps OSM.
+  // OpenFreeMap has no dark style — `positron` (light) is used in both themes; only the
+  // WebView backdrop and pill styling switch with the theme.
   const bg = dark ? MAP_DARK_BG : MAP_LIGHT_BG;
-  const tiles = dark
-    ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-    : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
   // Circle stroke/fill for area-only (leakage-protected) listings.
   const areaColor = dark ? '#12936A' : '#0E7A57';
   const pinCss = dark
@@ -60,8 +58,8 @@ function buildHtml(pins: MapPin[], dark: boolean): string {
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.6.0/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@6.6.0/dist/maplibre-gl.js"></script>
   <style>
     html,body,#map{height:100%;margin:0;padding:0;background:${bg}}
     ${pinCss}
@@ -74,39 +72,65 @@ function buildHtml(pins: MapPin[], dark: boolean): string {
     var RN = window.ReactNativeWebView;
     function post(m){ if (RN) RN.postMessage(JSON.stringify(m)); }
 
-    var map = L.map('map', { zoomControl: false, attributionControl: false })
-      .setView([${CENTER.lat}, ${CENTER.lng}], ${CENTER.zoom});
-    L.tileLayer('${tiles}', { maxZoom: 19 }).addTo(map);
-
-    var group = [];
-    pins.forEach(function (p) {
-      var layer;
-      if (p.showMap) {
-        // Exact location approved — precise price pin.
-        var icon = L.divIcon({ className: '', html: '<div class="pin">' + p.price + '</div>', iconAnchor: [28, 16] });
-        layer = L.marker([p.lat, p.lng], { icon: icon }).addTo(map);
-      } else {
-        // Anti-leakage: generalized ${AREA_RADIUS_M} m area instead of an exact pin.
-        layer = L.circle([p.lat, p.lng], {
-          radius: ${AREA_RADIUS_M},
-          color: '${areaColor}', weight: 1.5, opacity: 0.9,
-          fillColor: '${areaColor}', fillOpacity: 0.15
-        }).addTo(map);
-      }
-      layer.on('click', function () { post({ type: 'select', id: p.id }); });
-      group.push(layer);
+    var map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/positron',
+      center: [${CENTER.lng}, ${CENTER.lat}],
+      zoom: ${CENTER.zoom},
+      attributionControl: false
     });
 
-    if (group.length) {
-      map.fitBounds(L.featureGroup(group).getBounds().pad(0.2));
+    // GeoJSON polygon approximating a circle of ${AREA_RADIUS_M} m — MapLibre has no L.circle.
+    function circlePolygon(lng, lat, radiusM) {
+      var pts = [], latD = (radiusM / 6378137) * (180 / Math.PI);
+      var lngD = latD / Math.cos(lat * Math.PI / 180);
+      for (var i = 0; i <= 64; i++) {
+        var t = (i / 64) * 2 * Math.PI;
+        pts.push([lng + lngD * Math.cos(t), lat + latD * Math.sin(t)]);
+      }
+      return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [pts] } };
     }
 
     function emitBounds() {
       var b = map.getBounds();
       post({ type: 'bounds', north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() });
     }
-    map.on('moveend', emitBounds);
-    map.whenReady(function () { setTimeout(emitBounds, 0); });
+
+    map.on('load', function () {
+      var bounds = new maplibregl.LngLatBounds();
+      var areaFeatures = [];
+
+      pins.forEach(function (p) {
+        bounds.extend([p.lng, p.lat]);
+        if (p.showMap) {
+          // Exact location approved — precise price pill.
+          var el = document.createElement('div');
+          el.className = 'pin';
+          el.textContent = p.price;
+          el.addEventListener('click', function () { post({ type: 'select', id: p.id }); });
+          new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map);
+        } else {
+          // Anti-leakage: generalized ${AREA_RADIUS_M} m area instead of an exact pin.
+          var f = circlePolygon(p.lng, p.lat, ${AREA_RADIUS_M});
+          f.properties = { id: p.id };
+          areaFeatures.push(f);
+        }
+      });
+
+      if (areaFeatures.length) {
+        map.addSource('areas', { type: 'geojson', data: { type: 'FeatureCollection', features: areaFeatures } });
+        map.addLayer({ id: 'areas-fill', type: 'fill', source: 'areas', paint: { 'fill-color': '${areaColor}', 'fill-opacity': 0.15 } });
+        map.addLayer({ id: 'areas-line', type: 'line', source: 'areas', paint: { 'line-color': '${areaColor}', 'line-width': 1.5 } });
+        map.on('click', 'areas-fill', function (e) { post({ type: 'select', id: e.features[0].properties.id }); });
+        map.on('mouseenter', 'areas-fill', function () { map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', 'areas-fill', function () { map.getCanvas().style.cursor = ''; });
+      }
+
+      if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 48, maxZoom: 16, duration: 0 });
+
+      map.on('moveend', emitBounds);
+      setTimeout(emitBounds, 0);
+    });
   </script>
 </body>
 </html>`;
@@ -121,7 +145,7 @@ export function DiscoveryMap({ pins, onBoundsChange, onSelect }: DiscoveryMapPro
   const { colorScheme } = useColorScheme();
   const dark = colorScheme === 'dark';
   // Rebuild the HTML only when the marker set (or theme) changes — panning is internal to
-  // Leaflet and must not reload the WebView (which would reset the viewport).
+  // MapLibre and must not reload the WebView (which would reset the viewport).
   const html = useMemo(() => buildHtml(pins, dark), [pins, dark]);
 
   // Latest callbacks via ref so the stable `onMessage` closure never goes stale.

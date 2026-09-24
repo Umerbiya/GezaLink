@@ -12,6 +12,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { Link } from '@/i18n/navigation';
+import { BrandIcon } from '@/components/brand/brand-icon';
 
 /**
  * Slide-in navigation drawer for small screens. Links close the drawer on tap.
@@ -30,8 +31,10 @@ export function MobileNav({ items }: { items: { href: string; label: string }[] 
       </SheetTrigger>
       <SheetContent side="left" className="w-72 p-0">
         <SheetHeader className="border-b border-border px-5 py-4 text-left">
-          <SheetTitle className="text-lg font-bold tracking-tight">
-            Geza<span className="text-brand">link</span>
+          <SheetTitle className="flex items-center gap-2 text-lg font-bold tracking-tight">
+            <BrandIcon variant="light" className="size-6 shrink-0 dark:hidden" />
+            <BrandIcon variant="dark" className="size-6 shrink-0 hidden dark:block" />
+            <span>Geza<span className="text-brand">link</span></span>
           </SheetTitle>
         </SheetHeader>
         <nav className="flex flex-col p-3">

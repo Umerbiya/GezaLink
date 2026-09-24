@@ -1,4 +1,5 @@
 import type { BrokerDeal, CommissionPreview, DealClosureValues, DealFilterBucket, PaymentAccountRow } from '@/types';
+import { toMoneyPayload } from '@/lib/money';
 import { rpc } from './rpc';
 
 export function listBrokerDeals(bucket: DealFilterBucket) {
@@ -20,8 +21,12 @@ export function getDealPaymentAccounts(leadId: string) {
   return rpc<PaymentAccountRow[]>('list_deal_payment_accounts', { p_lead_id: leadId });
 }
 
-/** Live total commission for the price/contract type entered so far — never editable, always system-computed. */
-export function getDealCommissionPreview(leadId: string, closingPrice: number, contractType: 'rental' | 'sale') {
+/**
+ * Live total commission for the price/contract type entered so far — never editable,
+ * always system-computed. `closingPrice` is an ETB decimal string (no-float rule);
+ * PostgREST coerces it to the RPC's `numeric` parameter.
+ */
+export function getDealCommissionPreview(leadId: string, closingPrice: string, contractType: 'rental' | 'sale') {
   return rpc<CommissionPreview>('get_deal_commission_preview', {
     p_lead_id: leadId,
     p_closing_price: closingPrice,
@@ -29,12 +34,16 @@ export function getDealCommissionPreview(leadId: string, closingPrice: number, c
   });
 }
 
-/** Premium-only deal closure (pr-broker §8.3). */
+/**
+ * Premium-only deal closure (pr-broker §8.3). `closing_price` goes over the wire as an
+ * ETB decimal string, never a JS double — it is the figure the frozen commission basis
+ * and City Finance's variance check are both computed from (audit B1).
+ */
 export function closeDeal(leadId: string, values: DealClosureValues) {
   return rpc<{ transaction_id: string }>('close_broker_deal', {
     p_lead_id: leadId,
     p_payload: {
-      closing_price: Number(values.closing_price),
+      closing_price: toMoneyPayload(values.closing_price),
       contract_type: values.contract_type,
       buyer_name: values.buyer_name.trim(),
       buyer_phone: values.buyer_phone.trim(),

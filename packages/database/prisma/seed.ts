@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import {
   UserRole,
-  ListingSource,
   Prisma,
 } from '@prisma/client';
 import prisma from '../src/client';
@@ -11,70 +10,6 @@ import prisma from '../src/client';
 // and not part of the public API; it has no type declarations for consumers.
 const Decimal = Prisma.Decimal;
 type Decimal = Prisma.Decimal;
-
-// ============================================================================
-// VALIDATION HELPER
-// ============================================================================
-
-function assertSumsTo100(
-  source: ListingSource,
-  broker: Decimal,
-  subcity: Decimal,
-  city: Decimal,
-  company: Decimal
-) {
-  const sum = broker.add(subcity).add(city).add(company);
-  if (!sum.equals(new Decimal('100.00'))) {
-    throw new Error(
-      `Commission split for ${source} sums to ${sum} — must be exactly 100.00. ` +
-      `broker=${broker}, subcity=${subcity}, city=${city}, company=${company}`
-    );
-  }
-}
-
-// ============================================================================
-// SEED DATA DEFINITIONS
-// ============================================================================
-
-// Commission splits — one row per ListingSource.
-// Rule: broker + subcity_admin + city_admin + company = 100.00 (enforced below).
-const COMMISSION_SETTINGS: Array<{
-  listing_source: ListingSource;
-  broker_share_percentage: Decimal;
-  subcity_admin_share_percentage: Decimal;
-  city_admin_share_percentage: Decimal;
-  company_share_percentage: Decimal;
-}> = [
-    {
-      listing_source: ListingSource.owner_self_listed,
-      broker_share_percentage: new Decimal('0.00'),
-      subcity_admin_share_percentage: new Decimal('30.00'),
-      city_admin_share_percentage: new Decimal('30.00'),
-      company_share_percentage: new Decimal('40.00'),
-    },
-    {
-      listing_source: ListingSource.subcity_admin_sourced,
-      broker_share_percentage: new Decimal('0.00'),
-      subcity_admin_share_percentage: new Decimal('60.00'),
-      city_admin_share_percentage: new Decimal('15.00'),
-      company_share_percentage: new Decimal('25.00'),
-    },
-    {
-      listing_source: ListingSource.standard_broker_sourced,
-      broker_share_percentage: new Decimal('40.00'),
-      subcity_admin_share_percentage: new Decimal('25.00'),
-      city_admin_share_percentage: new Decimal('20.00'),
-      company_share_percentage: new Decimal('15.00'),
-    },
-    // ✓ BLOCKER 1 FIXED — this row was missing
-    {
-      listing_source: ListingSource.premium_broker_sourced,
-      broker_share_percentage: new Decimal('55.00'),
-      subcity_admin_share_percentage: new Decimal('20.00'),
-      city_admin_share_percentage: new Decimal('15.00'),
-      company_share_percentage: new Decimal('10.00'),
-    },
-  ];
 
 // ============================================================================
 // SEED
@@ -128,67 +63,7 @@ async function main() {
   console.log(`✓ Super Admin seeded (id=${superAdminId})`);
 
   // --------------------------------------------------------------------------
-  // 3. COMMISSION SETTINGS — validate before upsert, then upsert all 4 rows
-  // --------------------------------------------------------------------------
-  console.log('⚙️  Seeding commission settings...');
-
-  // Validate all splits sum to 100.00 BEFORE touching the database.
-  for (const s of COMMISSION_SETTINGS) {
-    assertSumsTo100(
-      s.listing_source,
-      s.broker_share_percentage,
-      s.subcity_admin_share_percentage,
-      s.city_admin_share_percentage,
-      s.company_share_percentage
-    );
-  }
-
-  for (const s of COMMISSION_SETTINGS) {
-    await prisma.commissionSetting.upsert({
-      where: { listing_source: s.listing_source },
-      // do NOT overwrite on re-run — admin may have adjusted values via portal
-      update: {},
-      create: {
-        listing_source: s.listing_source,
-        broker_share_percentage: s.broker_share_percentage,
-        subcity_admin_share_percentage: s.subcity_admin_share_percentage,
-        city_admin_share_percentage: s.city_admin_share_percentage,
-        company_share_percentage: s.company_share_percentage,
-        updated_by_id: superAdminId,
-      },
-    });
-    console.log(`  ✓ ${s.listing_source}: broker=${s.broker_share_percentage} subcity=${s.subcity_admin_share_percentage} city=${s.city_admin_share_percentage} company=${s.company_share_percentage}`);
-  }
-
-  // Double-check all 4 rows exist in the database
-  const dbSettings = await prisma.commissionSetting.findMany({
-    orderBy: { listing_source: 'asc' },
-  });
-
-  if (dbSettings.length !== 4) {
-    throw new Error(
-      `Expected 4 commission settings rows, found ${dbSettings.length}. ` +
-      `Missing: ${Object.values(ListingSource).filter(
-        (s) => !dbSettings.some((d: typeof dbSettings[number]) => d.listing_source === s)
-      ).join(', ')}`
-    );
-  }
-
-  // Re-validate from DB values (guards against a stale update:{} on the upsert)
-  for (const s of dbSettings) {
-    assertSumsTo100(
-      s.listing_source,
-      new Decimal(s.broker_share_percentage.toString()),
-      new Decimal(s.subcity_admin_share_percentage.toString()),
-      new Decimal(s.city_admin_share_percentage.toString()),
-      new Decimal(s.company_share_percentage.toString())
-    );
-  }
-
-  console.log('✓ All 4 commission settings present and validated (each sums to 100.00)');
-
-  // --------------------------------------------------------------------------
-  // 4. SYSTEM CONFIGURATION — singleton upsert (BLOCKER 2 FIXED)
+  // 3. SYSTEM CONFIGURATION — singleton upsert (BLOCKER 2 FIXED)
   //
   // update:{} means re-running seed will NOT reset values an admin has changed.
   // --------------------------------------------------------------------------
@@ -222,7 +97,7 @@ async function main() {
   console.log(`  company_commission_percentage = ${config.company_commission_percentage}`);
 
   // --------------------------------------------------------------------------
-  // 5. SUMMARY
+  // 4. SUMMARY
   // --------------------------------------------------------------------------
   console.log('');
   console.log('✅ Database Seed Completed Successfully!');

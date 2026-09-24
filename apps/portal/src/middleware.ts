@@ -36,10 +36,16 @@ const PORTAL_ROLES = new Set([
   'city_admin',
   'city_finance',
   'call_center_agent',
+  'advisor',
   'subcity_admin',
 ]);
 
-const ALL_STAFF = ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin'];
+// The baseline every signed-in staff role gets (dashboard, notifications,
+// settings, and any /admin/* route with no more specific rule). `advisor` sits
+// here at the same tier as call_center_agent: their one dedicated surface is
+// /admin/call-center/offers below, and everything else they can reach is gated
+// at the action layer, which denies by role.
+const ALL_STAFF = ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'advisor', 'subcity_admin'];
 
 // Prefixes are matched against the LOCALE-STRIPPED path (e.g. `/admin/users`).
 const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
@@ -53,7 +59,18 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/admin/agreement-codes', allowed: ['super_admin', 'city_admin'] },
   { prefix: '/admin/reservation-conflicts', allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin/system-config',  allowed: ['super_admin'] },
-  { prefix: '/admin/users',          allowed: ['super_admin', 'city_admin'] },
+  // The tenant directory stays admin-only — it must precede the /admin/users rule
+  // below, which now also admits subcity_admin (first match wins).
+  { prefix: '/admin/users/tenants',  allowed: ['super_admin', 'city_admin'] },
+  // SubCity Admins provision and discipline advisors in their own sub-city
+  // (docs/advisor-role-implementation-plan.md §7.2). Advisor management is folded
+  // into the shared staff screen rather than a dedicated route, so the grant has
+  // to cover /admin/users/administrative AND the /admin/users/{profileId} detail
+  // page. It is deliberately NOT a blanket grant: the tenant directory is carved
+  // out above, and every by-id action re-checks the target via
+  // ensureTargetInScope() in packages/api/src/users.ts — a subcity_admin only
+  // ever reads or writes advisors in their own sub-city.
+  { prefix: '/admin/users',          allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin/audit',          allowed: ['super_admin', 'city_admin'] },
   { prefix: '/admin/reports',        allowed: ['super_admin', 'city_admin', 'city_finance'] },
   { prefix: '/admin/notifications',  allowed: ALL_STAFF },
@@ -64,6 +81,22 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/admin/finance/adjustments',     allowed: ['super_admin', 'city_finance'] },
   { prefix: '/admin/finance/reconciliation',  allowed: ['super_admin', 'city_finance'] },
   { prefix: '/admin/finance',        allowed: ['super_admin', 'city_admin', 'city_finance', 'subcity_admin'] },
+  // The advisor offer queue is the one call-center surface that is NOT
+  // call-center intake work: advisors own it, and City/SubCity Admins read it to
+  // oversee the advisors they provision and discipline (advisor-role plan §5).
+  // Must precede the generic /admin/call-center rule — first match wins — so the
+  // rest of that tree (pending attempts, ghost queue, lister verification) stays
+  // agents-only. Write actions inside the page are separately gated to the
+  // assigned advisor in packages/api/src/offers.ts.
+  { prefix: '/admin/call-center/offers', allowed: ['super_admin', 'call_center_agent', 'advisor', 'city_admin', 'subcity_admin'] },
+  // The customer-360 view (Phase 2) — one customer's cases ACROSS listings. Like
+  // the offer queue above it must precede the generic /admin/call-center rule so
+  // the rest of that tree stays agents-only, and it admits `advisor` because the
+  // advisor owns the customer relationship this view is about. City/SubCity admins
+  // are deliberately excluded: the screen carries customer contact details and
+  // their oversight need is already served by /admin/leads. Row-level city scoping
+  // for agents is enforced in getCustomerCaseSummary, not here.
+  { prefix: '/admin/call-center/customers', allowed: ['super_admin', 'call_center_agent', 'advisor'] },
   { prefix: '/admin/call-center',    allowed: ['super_admin', 'call_center_agent'] },
   { prefix: '/admin/schedule',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin',                allowed: ALL_STAFF },

@@ -8,6 +8,8 @@ import {
   resolveGhostOffPlatform,
   type GhostOfferRow,
 } from '@Gezalink/api';
+import type { CallDisposition } from '@Gezalink/api/call-disposition';
+import { CallOutcomeBar } from '@/components/call-center/CallOutcomeBar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Ghost, PhoneOff } from 'lucide-react';
 
-type Mode = 'attempt' | 'on_behalf' | 'off_platform' | null;
+type Mode = 'on_behalf' | 'off_platform' | null;
 
 function fmt(iso: string | null) {
   return iso ? new Date(iso).toLocaleString() : '—';
@@ -32,13 +34,14 @@ function GhostRow({ r, onDone }: { r: GhostOfferRow; onDone: () => void }) {
   const reset = () => { setMode(null); setNote(''); setConsent(''); setCounter(''); setError(undefined); };
   const fail = (m: string) => setError(m);
 
-  const doAttempt = (outcome: 'reached_continuing' | 'unreachable_documented') => {
-    if (!note.trim()) return fail('A call-disposition note is required.');
-    start(async () => {
-      const res = await logGhostCallAttempt(r.id, outcome, note.trim());
-      if (res.error) return fail(res.error.message);
-      onDone();
-    });
+  // Phase 6 (C5.2): the dial and its outcome are logged from the bar below, which
+  // also shows the number to ring — this screen told the agent to "dial the party
+  // we're awaiting" and then showed no way to reach them.
+  const doAttempt = async (disposition: CallDisposition, callNote: string) => {
+    const res = await logGhostCallAttempt(r.id, disposition, callNote);
+    if (res.error) return { error: res.error.message };
+    onDone();
+    return { error: null };
   };
 
   const doOnBehalf = (action: 'accept' | 'decline' | 'counter') => {
@@ -83,22 +86,19 @@ function GhostRow({ r, onDone }: { r: GhostOfferRow; onDone: () => void }) {
           <span>Attempts: {r.call_attempts} ({r.attempts_remaining} left)</span>
         </div>
 
+        <CallOutcomeBar
+          name={r.contact.name}
+          phone={r.contact.phone}
+          label={`Awaiting the ${r.awaiting}`}
+          notePlaceholder="What they said — e.g. will respond in the app today"
+          onLog={doAttempt}
+          disabled={pending}
+        />
+
         {mode === null ? (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => { reset(); setMode('attempt'); }}>Log call attempt</Button>
             <Button size="sm" variant="outline" disabled={pending} onClick={() => { reset(); setMode('on_behalf'); }}>Resolve on behalf</Button>
             <Button size="sm" variant="outline" disabled={pending} onClick={() => { reset(); setMode('off_platform'); }}>Off-platform close</Button>
-          </div>
-        ) : null}
-
-        {mode === 'attempt' ? (
-          <div className="space-y-2">
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Call disposition (required) — e.g. no answer, left voicemail, advised to update app" className="bg-background" />
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={pending} onClick={() => doAttempt('unreachable_documented')}>Log — unreachable</Button>
-              <Button size="sm" variant="outline" disabled={pending} onClick={() => doAttempt('reached_continuing')}>Log — reached, continuing</Button>
-              <Button size="sm" variant="ghost" disabled={pending} onClick={reset}>Cancel</Button>
-            </div>
           </div>
         ) : null}
 

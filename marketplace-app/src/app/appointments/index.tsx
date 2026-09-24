@@ -6,9 +6,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppointmentCard } from '@/components/appointment-card';
 import { ErrorView } from '@/components/errors/error-view';
+import { EmptyState } from '@/components/ui/empty-state';
 import { FilterTabBar } from '@/components/ui/filter-tab-bar';
 import { ListScreenHeader } from '@/components/ui/list-screen-header';
-import { Body, Caption } from '@/components/ui/typography';
 import type { AppointmentFilter } from '@/lib/appointment-status';
 import { useAppointments } from '@/providers/appointments-provider';
 import { useTranslation } from '@/providers/locale-provider';
@@ -90,13 +90,12 @@ export default function AppointmentsScreen() {
           errorKind && hydrated ? (
             <ErrorView kind={errorKind} variant="inline" onRetry={retry} retrying={retrying} />
           ) : (
-            <View className="items-center gap-3 rounded-card border border-card-border bg-card-bg py-16">
-              <View className="h-12 w-12 items-center justify-center rounded-full bg-brand-tint">
-                <Calendar size={22} color={colors.brand.primary} strokeWidth={2} />
-              </View>
-              <Body className="font-semibold">{!hydrated ? t('appointments.loading') : t(copy.title)}</Body>
-              <Caption className="px-8 text-center">{t(copy.hint)}</Caption>
-            </View>
+            <EmptyState
+              variant="inline"
+              icon={Calendar}
+              title={!hydrated ? t('appointments.loading') : t(copy.title)}
+              description={t(copy.hint)}
+            />
           )
         }
       />

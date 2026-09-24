@@ -103,3 +103,32 @@ Dev DB still needs `db push` to match prod.
 Also required outside SQL:
 - Register the new cron `GET /api/cron/showing-reminder` in the external scheduler (every 15 min, `x-cron-secret: $CRON_SECRET`) — the repo's crons are triggered externally, not via `vercel.json`.
 - Push only delivers from a dev/prod build (not Expo Go), and the tier/block/reminder banners need real devices with registered tokens to observe end-to-end.
+
+
+
+
+
+partner-app/assets/brand/favicon.png
+partner-app/assets/brand/logo-full/logo-full-light.svg
+partner-app/assets/brand/logo-full/logo-full-dark.svg
+partner-app/assets/brand/logo-full/logo-full-brand.svg
+partner-app/assets/brand/logo-full
+partner-app/assets/brand/icon-only/icon-light.svg
+partner-app/assets/brand/icon-only/icon-dark.svg
+partner-app/assets/brand/icon-only/icon-brand.svg
+partner-app/assets/brand/icon-only
+partner-app/assets/brand
+partner-app/assets/app-icon/ios/icon-tinted-1024.png
+partner-app/assets/app-icon/ios/icon-master-1024.png
+partner-app/assets/app-icon/ios/icon-dark-1024.png
+partner-app/assets/app-icon/ios
+partner-app/assets/app-icon/android/icon-master-512.png
+partner-app/assets/app-icon/android/adaptive-monochrome.svg
+partner-app/assets/app-icon/android/adaptive-monochrome.png
+partner-app/assets/app-icon/android/adaptive-foreground.svg
+partner-app/assets/app-icon/android/adaptive-foreground.png
+partner-app/assets/app-icon/android/adaptive-background-light.xml
+partner-app/assets/app-icon/android/adaptive-background-dark.xml
+partner-app/assets/app-icon/android
+partner-app/assets/app-icon
+partner-app/assets

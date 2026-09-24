@@ -90,8 +90,10 @@ function CreateUserModal({
     actorRole === 'super_admin'
       ? ['super_admin', 'city_admin', 'subcity_admin']
       : actorRole === 'city_admin'
-        ? ['subcity_admin', 'city_finance', 'call_center_agent']
-        : ['subcity_admin'];
+        ? ['subcity_admin', 'city_finance', 'call_center_agent', 'advisor']
+        : actorRole === 'subcity_admin'
+          ? ['advisor']
+          : ['subcity_admin'];
   const creatableRoles = staffRoles;
 
   // Every account in the "tenants" group is a tenant — owning/listing is a
@@ -120,8 +122,8 @@ function CreateUserModal({
       setError('All fields are required.');
       return;
     }
-    if (form.role === 'subcity_admin' && !form.sub_city_id) {
-      setError('Sub-city assignment is required for SubCity Admin.');
+    if (['subcity_admin', 'advisor'].includes(form.role ?? '') && !form.sub_city_id) {
+      setError(`Sub-city assignment is required for ${ROLE_LABELS[form.role!]}.`);
       return;
     }
     const requiresCity = ['city_admin', 'city_finance', 'call_center_agent'].includes(form.role ?? '');
@@ -243,7 +245,7 @@ function CreateUserModal({
                 </div>
               )}
 
-              {form.role === 'subcity_admin' && (
+              {['subcity_admin', 'advisor'].includes(form.role ?? '') && (
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-muted-foreground">Assign sub-city</label>
                   <Select
@@ -431,7 +433,7 @@ function EditUserModal({
 const GROUP_META: Record<'administrative' | 'tenants', { title: string; description: string }> = {
   administrative: {
     title: 'Administrative users',
-    description: 'Staff accounts — city/subcity admins, finance, and call center.',
+    description: 'Staff accounts — city/subcity admins, finance, intake agents, and advisors.',
   },
   tenants: {
     title: 'Tenants',
@@ -586,7 +588,9 @@ export function UserManager({
               ? user.city_admin.assigned_city.name
               : user.city_finance
                 ? user.city_finance.assigned_city.name
-                : null;
+                : user.advisor
+                  ? `${user.advisor.assigned_sub_city.city.name} / ${user.advisor.assigned_sub_city.name}`
+                  : null;
           return <span className="text-sm text-muted-foreground">{label ?? '—'}</span>;
         },
       },
@@ -669,7 +673,12 @@ export function UserManager({
     [busyId, router]
   );
 
-  const meta = GROUP_META[group];
+  // A SubCity Admin only ever sees advisors here (buildScopedWhere), so the
+  // generic "administrative users" framing would describe a list they can't see.
+  const meta =
+    group === 'administrative' && actorRole === 'subcity_admin'
+      ? { title: 'Advisors', description: 'Advisor accounts assigned to your sub-city.' }
+      : GROUP_META[group];
 
   return (
     <div className="space-y-6">

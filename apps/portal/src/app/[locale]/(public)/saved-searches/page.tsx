@@ -6,6 +6,7 @@ import { useSavedSearchesStore } from '@/stores/saved-searches';
 import { useAuthStore } from '@/stores/auth';
 import { filtersToQuery } from '@/lib/search-params';
 import { Link } from '@/i18n/navigation';
+import { FindMeDialog } from '@/components/marketplace/find-me-dialog';
 
 export default function SavedSearchesPage() {
   const t = useTranslations('savedSearches');
@@ -58,6 +59,9 @@ export default function SavedSearchesPage() {
                     {t('savedOn', { date: new Date(s.createdAt).toLocaleDateString() })}
                   </p>
                 </Link>
+                {/* Per-search: the brief is already written, so this turns the
+                    passive "tell me if one appears" into "go and look for it". */}
+                <FindMeDialog filters={s.filters} savedSearchId={s.id} />
                 <button
                   type="button"
                   aria-label={t('deleteLabel')}

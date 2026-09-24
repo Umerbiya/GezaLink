@@ -2,6 +2,7 @@ import '../global.css';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, useRouter, useSegments } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -13,8 +14,10 @@ import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { I18nProvider } from '@/providers/i18n-provider';
 import { PushProvider } from '@/providers/push-provider';
 import { ThemeProvider, useTheme } from '@/providers/theme-provider';
-import { LoadingScreen } from '@/components/ui/states';
+import { AnimatedSplash } from '@/components/branding/animated-splash';
 import { MenuProvider } from '@/components/nav/menu-provider';
+
+void SplashScreen.preventAutoHideAsync();
 
 /** Route groups an approved broker is allowed to be inside. */
 const APPROVED_GROUPS = new Set([
@@ -28,6 +31,7 @@ const APPROVED_GROUPS = new Set([
   'showing',
   'notifications',
   'notification-preferences',
+  'profile',
   'edit-profile',
   'change-password',
 ]);
@@ -41,6 +45,13 @@ function NavigationGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void AsyncStorage.getItem(storageKeys.onboardingSeen).then((v) => setOnboardingSeen(v === 'true'));
   }, []);
+
+  const ready = !initializing && onboardingSeen !== null;
+  useEffect(() => {
+    // Fast path: if state resolves before the JS splash ever mounts, hide the
+    // native splash here. Otherwise AnimatedSplash hides it on first layout.
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
 
   useEffect(() => {
     if (initializing || onboardingSeen === null) return;
@@ -83,7 +94,7 @@ function NavigationGate({ children }: { children: React.ReactNode }) {
     if (!inApply && group !== 'application-status') router.replace('/application-status');
   }, [initializing, session, broker, loadingContext, mustChangePassword, onboardingSeen, segments, router]);
 
-  if (initializing || onboardingSeen === null) return <LoadingScreen />;
+  if (!ready) return <AnimatedSplash />;
   return <>{children}</>;
 }
 

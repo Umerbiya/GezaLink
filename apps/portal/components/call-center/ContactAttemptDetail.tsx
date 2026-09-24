@@ -3,13 +3,14 @@
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { convertContactAttemptToLead, type ContactAttemptDetail as Detail } from '@Gezalink/api';
+import { convertContactAttemptToLead, captureCustomerContact, type ContactAttemptDetail as Detail } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
 import { listingMediaUrl } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, UserPlus, Loader2, Tag, ArrowRight } from 'lucide-react';
+import { ArrowLeft, UserPlus, Loader2, Tag, ArrowRight, Users, Save, History } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
 
@@ -21,6 +22,28 @@ const OFFER_STATUS_LABELS: Record<string, string> = {
 };
 
 export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
+  // Contact capture (Phase 2). The web tap records only a device id, so for a guest
+  // this form is the ONLY place their contact details enter the system — and
+  // therefore the only thing that lets us recognise them on a future listing.
+  const [phone, setPhone] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [telegram, setTelegram] = useState('');
+  const [identityId, setIdentityId] = useState<string | null>(attempt.customer_identity_id);
+  const [captureMsg, setCaptureMsg] = useState<string | null>(null);
+  const [capturing, startCapture] = useTransition();
+
+  const saveContact = () => {
+    setCaptureMsg(null);
+    startCapture(async () => {
+      const res = await captureCustomerContact({ attemptId: attempt.id, phone, whatsapp, telegram });
+      if (res.error) { setCaptureMsg(res.error.message); return; }
+      setIdentityId(res.data?.customer_identity_id ?? null);
+      setCaptureMsg('Saved to the customer record.');
+      router.refresh();
+    });
+  };
+  const anySignal = !!(phone.trim() || whatsapp.trim() || telegram.trim());
+
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -117,6 +140,46 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
               </CardContent>
             </Card>
           )}
+
+          {/* Identify the customer — deliberately ABOVE "Convert to Lead", because
+              conversion is the moment qualification carry-forward runs: it looks up
+              this customer's earlier qualified case on another listing and seeds the
+              new lead from it. Capture first and a returning customer is recognised;
+              convert first and a guest with no phone on record resolves to no
+              identity, so there is nothing to carry. */}
+          <Card className="bg-card border-border shadow-none">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                <Users className="h-4 w-4" /> Identify the customer
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                Record how they reached you. Saved to their customer record so they&rsquo;re recognised
+                on future listings.
+              </p>
+              <div className="space-y-2">
+                <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone — 09XXXXXXXX" className="h-9" />
+                <Input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="WhatsApp (optional)" className="h-9" />
+                <Input value={telegram} onChange={(e) => setTelegram(e.target.value)} placeholder="Telegram — @handle (optional)" className="h-9" />
+              </div>
+              <Button onClick={saveContact} disabled={capturing || !anySignal} variant="outline" className="w-full">
+                {capturing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save contact details
+              </Button>
+              {captureMsg && <p className="text-xs text-muted-foreground">{captureMsg}</p>}
+
+              {/* Cross-listing history. Only offered when there IS other history —
+                  a link to an empty page would train operators to ignore it. */}
+              {identityId && attempt.customer_has_history && (
+                <Link
+                  href={`/admin/call-center/customers/${identityId}`}
+                  className="inline-flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <History className="h-3.5 w-3.5" /> Returning customer — view full history
+                </Link>
+              )}
+            </CardContent>
+          </Card>
 
           <Card className="bg-card border-border shadow-none">
             <CardHeader className="pb-3"><CardTitle className="text-sm font-medium text-muted-foreground">Convert to Lead</CardTitle></CardHeader>

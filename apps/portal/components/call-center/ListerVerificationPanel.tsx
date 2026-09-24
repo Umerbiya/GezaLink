@@ -7,13 +7,15 @@ import {
   resolveListerVerificationTask,
   type ListerVerificationRow,
 } from '@Gezalink/api';
+import type { CallDisposition } from '@Gezalink/api/call-disposition';
+import { CallOutcomeBar } from '@/components/call-center/CallOutcomeBar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { PhoneOff, ShieldQuestion } from 'lucide-react';
 
-type Mode = 'attempt' | 'resolve' | null;
+type Mode = 'resolve' | null;
 
 function fmt(iso: string) {
   return new Date(iso).toLocaleString();
@@ -33,13 +35,14 @@ function TaskRow({ r, onDone }: { r: ListerVerificationRow; onDone: () => void }
   const reset = () => { setMode(null); setNote(''); setError(undefined); };
   const fail = (m: string) => setError(m);
 
-  const doAttempt = () => {
-    if (!note.trim()) return fail('A call-disposition note is required.');
-    start(async () => {
-      const res = await logListerVerificationAttempt(r.id, note.trim());
-      if (res.error) return fail(res.error.message);
-      onDone();
-    });
+  // Phase 6 (C5.2): the chase is logged from the dial bar, which also finally
+  // shows the lister's number — this queue's entire job is "ring the lister", and
+  // it used to display no way to do that.
+  const doAttempt = async (disposition: CallDisposition, callNote: string) => {
+    const res = await logListerVerificationAttempt(r.id, disposition, callNote);
+    if (res.error) return { error: res.error.message };
+    onDone();
+    return { error: null };
   };
 
   const doResolve = (outcome: 'confirmed_available' | 'confirmed_unavailable' | 'unreachable') => {
@@ -70,20 +73,18 @@ function TaskRow({ r, onDone }: { r: ListerVerificationRow; onDone: () => void }
           <span>SLA due {fmt(r.sla_due_at)}</span>
         </div>
 
+        <CallOutcomeBar
+          name={r.lister.name}
+          phone={r.lister.phone}
+          label="Lister"
+          notePlaceholder="What the lister said"
+          onLog={doAttempt}
+          disabled={pending}
+        />
+
         {mode === null ? (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => { reset(); setMode('attempt'); }}>Log call attempt</Button>
             <Button size="sm" variant="outline" disabled={pending} onClick={() => { reset(); setMode('resolve'); }}>Resolve</Button>
-          </div>
-        ) : null}
-
-        {mode === 'attempt' ? (
-          <div className="space-y-2">
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Call disposition (required) — e.g. no answer, left voicemail" className="bg-background" />
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={pending} onClick={doAttempt}>Log attempt</Button>
-              <Button size="sm" variant="ghost" disabled={pending} onClick={reset}>Cancel</Button>
-            </div>
           </div>
         ) : null}
 

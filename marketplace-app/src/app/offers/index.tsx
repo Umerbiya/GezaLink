@@ -1,12 +1,13 @@
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { ArrowLeft, CircleAlert, Headset, Home, RotateCw, Tag } from 'lucide-react-native';
+import { CircleAlert, Headset, Home, RotateCw, Tag } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { IconButton } from '@/components/ui/icon-button';
-import { Body, Caption, Heading } from '@/components/ui/typography';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ScreenHeader } from '@/components/ui/screen-header';
+import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/date';
 import { formatAmount } from '@/lib/format';
@@ -140,56 +141,32 @@ export default function MyOffersScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <View className="flex-row items-center gap-2 border-b border-card-border bg-card-bg px-4 pb-3 pt-2">
-        <IconButton
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
-          className="bg-neutral-bg"
-          icon={<ArrowLeft size={20} color={colors.ink.DEFAULT} strokeWidth={2} />}
-        />
-        <Heading level="h2">My offers</Heading>
-      </View>
+      <ScreenHeader title="My offers" onBack={() => router.back()} />
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={colors.brand.primary} />
         </View>
       ) : error && offers.length === 0 ? (
-        <View className="flex-1 items-center justify-center gap-3 px-10">
-          <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-            <CircleAlert size={26} color={colors.brand.primary} strokeWidth={2} />
-          </View>
-          <Heading level="h3" className="text-center">
-            Couldn&apos;t load your offers
-          </Heading>
-          <Caption className="text-center text-ink-muted">
-            Something went wrong reaching Gezalink. Check your connection and try again.
-          </Caption>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
+        <EmptyState
+          icon={CircleAlert}
+          title="Couldn't load your offers"
+          description="Something went wrong reaching Gezalink. Check your connection and try again."
+          action={{
+            label: 'Try again',
+            onPress: () => {
               setLoading(true);
               void load('initial');
-            }}
-            className="mt-1 flex-row items-center gap-2 rounded-pill bg-brand-primary px-5 py-2.5"
-            style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-          >
-            <RotateCw size={16} color={colors.white} strokeWidth={2.5} />
-            <Body className="font-semibold text-white">Try again</Body>
-          </Pressable>
-        </View>
+            },
+            leftIcon: <RotateCw size={17} color={colors.white} strokeWidth={2.4} />,
+          }}
+        />
       ) : offers.length === 0 ? (
-        <View className="flex-1 items-center justify-center gap-3 px-10">
-          <View className="h-16 w-16 items-center justify-center rounded-full bg-brand-tint">
-            <Tag size={26} color={colors.brand.primary} strokeWidth={2} />
-          </View>
-          <Heading level="h3" className="text-center">
-            No offers yet
-          </Heading>
-          <Caption className="text-center text-ink-muted">
-            Offers you send to owners show up here so you can track and negotiate them.
-          </Caption>
-        </View>
+        <EmptyState
+          icon={Tag}
+          title="No offers yet"
+          description="Offers you send to owners show up here so you can track and negotiate them."
+        />
       ) : (
         <FlatList
           data={offers}

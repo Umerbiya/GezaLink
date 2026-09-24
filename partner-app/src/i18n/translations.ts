@@ -101,6 +101,26 @@ const en = {
   'tabs.offersA11y': 'Offers tab',
   'tabs.account': 'Account',
   'tabs.accountA11y': 'Account tab',
+
+  // Onboarding (broker onboarding — Property → Lead → Deal)
+  'onboarding.page1.title': 'Put Your Properties to Work',
+  'onboarding.page1.description':
+    'Showcase your properties, keep availability updated, and reach customers through GezaLink.',
+  'onboarding.page2.title': 'Turn Interest Into Action',
+  'onboarding.page2.description': 'Receive property leads, respond quickly, and keep every opportunity moving.',
+  'onboarding.page3.title': 'Grow Your Property Business',
+  'onboarding.page3.description': 'Manage your opportunities, close more deals, and build your business with GezaLink.',
+  'onboarding.skip': 'Skip',
+  'onboarding.next': 'Next',
+  'onboarding.getStarted': 'Get Started',
+  'onboarding.pageA11y': 'Page {current} of {total}: {title}',
+  'onboarding.badge.forRent': 'For Rent',
+  'onboarding.badge.available': 'Available',
+  'onboarding.badge.newLead': 'New Lead',
+  'onboarding.badge.inProgress': 'In Progress',
+  'onboarding.badge.viewing': 'Viewing',
+  'onboarding.badge.dealClosed': 'Deal Closed',
+  'onboarding.badge.growth': 'Growth',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -187,6 +207,25 @@ const am: Partial<Record<TranslationKey, string>> = {
   'tabs.schedule': 'መርሃ ግብር',
   'tabs.offers': 'ቅናሾች',
   'tabs.account': 'መለያ',
+
+  // Onboarding (broker onboarding — Property → Lead → Deal)
+  'onboarding.page1.title': 'ንብረቶችዎን ወደ ዕድል ይቀይሩ',
+  'onboarding.page1.description': 'ንብረቶችዎን ያሳዩ፣ አቅርቦታቸውን ያዘምኑ እና በGezaLink በኩል ደንበኞችን ያግኙ።',
+  'onboarding.page2.title': 'ፍላጎትን ወደ ተግባር ይቀይሩ',
+  'onboarding.page2.description': 'የንብረት ፍላጎቶችን ይቀበሉ፣ በፍጥነት ምላሽ ይስጡ እና እያንዳንዱን ዕድል ወደፊት ያራምዱ።',
+  'onboarding.page3.title': 'የንብረት ንግድዎን ያሳድጉ',
+  'onboarding.page3.description': 'ዕድሎችዎን ያስተዳድሩ፣ ተጨማሪ ሽያጮችን ይዝጉ እና ከGezaLink ጋር ንግድዎን ያሳድጉ።',
+  'onboarding.skip': 'ዝለል',
+  'onboarding.next': 'ቀጣይ',
+  'onboarding.getStarted': 'ጀምር',
+  'onboarding.pageA11y': 'ገጽ {current} ከ{total}፡ {title}',
+  'onboarding.badge.forRent': 'ለኪራይ',
+  'onboarding.badge.available': 'ይገኛል',
+  'onboarding.badge.newLead': 'አዲስ ጥያቄ',
+  'onboarding.badge.inProgress': 'በሂደት ላይ',
+  'onboarding.badge.viewing': 'ጉብኝት',
+  'onboarding.badge.dealClosed': 'ስምምነት ተዘግቷል',
+  'onboarding.badge.growth': 'እድገት',
 };
 
 export const translations: Record<Locale, Partial<Record<TranslationKey, string>>> = {

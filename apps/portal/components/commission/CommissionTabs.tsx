@@ -3,12 +3,12 @@
 import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { SlidersHorizontal, GitBranch, Scale } from 'lucide-react';
+import { GitBranch, Scale } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface CommissionTabsProps {
-  /** Actor role — Settings & Versioned Rules are Super Admin only; Overrides is
-   * also available to City Admins (who propose, Super Admin approves). */
+  /** Actor role — Versioned Rules is Super Admin only; Overrides is also
+   * available to City Admins (who propose, Super Admin approves). */
   role: string;
 }
 
@@ -17,12 +17,6 @@ function CommissionTabsInner({ role }: CommissionTabsProps) {
   const isSuperAdmin = role === 'super_admin';
 
   const tabs = [
-    isSuperAdmin && {
-      name: 'Settings',
-      href: '/admin/commission',
-      icon: SlidersHorizontal,
-      isActive: pathname === '/admin/commission',
-    },
     isSuperAdmin && {
       name: 'Versioned Rules',
       href: '/admin/commission/rules',

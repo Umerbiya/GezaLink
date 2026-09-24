@@ -67,7 +67,12 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
     body: (v) =>
       `Gezalink: Your showing for "${v.listing_title}" is confirmed for ${v.when}. ` +
       `Your showing code is ${v.code} — give it to the Gezalink agent at the property. ` +
-      `Do not share it before the visit.`,
+      `Do not share it before the visit.` +
+      // Advisor continuity (Phase 3b): the person who visits is a local rep, NOT
+      // the advisor who has been working the case by phone — naming the advisor
+      // here is what keeps the customer's point of contact continuous across the
+      // handoff. Omitted entirely when the lead has no owning advisor.
+      (v.advisor_name ? ` Your advisor ${v.advisor_name} is looking after your search.` : ''),
   },
   showing_rescheduled_rep: {
     title: 'Showing Rescheduled',
