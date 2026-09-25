@@ -28,6 +28,7 @@
  * assignment.ts.
  */
 import { prisma } from '@Gezalink/database';
+import { getMyProfile } from './profile';
 
 export interface CandidateAdvisor {
   id: string;
@@ -114,4 +115,37 @@ export async function resolveOwningAdvisorId(input: {
     console.error('[resolveOwningAdvisorId] resolve_offer_advisor failed', e);
     return null;
   }
+}
+
+/**
+ * Shared case-access guard for the advisor case workspace (Phase 2 — plan
+ * §2.3 step 1, §4 Phase 2). Every write on a case used to gate on
+ * ensureCallCenter() alone — role membership, no ownership check — which is
+ * exactly why an advisor handed a case at qualification could not work it
+ * (plan §0). This is now the one place that decides "can this actor touch
+ * THIS lead", so every call site in availability.ts and
+ * getLeadForQualification (contact-attempts.ts) routes through it instead of
+ * duplicating the check.
+ *
+ * Admits, in order:
+ *   • super_admin — unrestricted;
+ *   • call_center_agent — unrestricted, the exact ensureCallCenter() rule
+ *     every call site already had. There is no per-lead city predicate to
+ *     preserve here: that scoping lives on the QUEUE reads (getLeads,
+ *     contact-attempts.ts's queue), never on a single lead's own actions, so
+ *     "unchanged" means "still just the role check";
+ *   • the lead's own owning_advisor_id — the new branch this phase adds.
+ *
+ * Returns null (no access) rather than throwing; every call site turns that
+ * into its own UNAUTHORIZED/NOT_FOUND, matching the existing per-action style.
+ */
+export async function ensureCaseAccess(leadId: string): Promise<{ id: string; role: string } | null> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return null;
+  if (actor.role === 'super_admin' || actor.role === 'call_center_agent') return actor;
+  if (actor.role !== 'advisor') return null;
+
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { owning_advisor_id: true } });
+  if (!lead || lead.owning_advisor_id !== actor.id) return null;
+  return actor;
 }

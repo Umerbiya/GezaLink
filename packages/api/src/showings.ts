@@ -7,6 +7,7 @@ import { getCurrentSystemConfig } from './system-config-core';
 import { dispatchNotification, notifyInApp } from './notifications';
 import { revalidatePath } from 'next/cache';
 import { randomInt } from 'node:crypto';
+import { assertActiveAssignment } from './session-security';
 
 /** Mint a 6-digit numeric OTP for the showing handshake (§4.3), zero-padded. */
 function _generateShowingCode(): string {
@@ -29,7 +30,17 @@ export type ShowingListItem = Omit<
 };
 
 /** Roles permitted to view the showings oversight screen (pr.web-portal §4.5–§4.9). */
-const SHOWINGS_ROLES = ['subcity_admin', 'city_admin', 'super_admin', 'call_center_agent'] as const;
+const SHOWINGS_ROLES = ['subcity_admin', 'city_admin', 'super_admin', 'call_center_agent', 'advisor'] as const;
+
+/**
+ * Roles permitted to WRITE a showing (dispatch, confirm, OTP-verify, complete,
+ * cancel, flag bypass) — deliberately narrower than SHOWINGS_ROLES.
+ * docs/advisor/sep_25_implementationplan.md Phase 5, §2.7: an advisor who is
+ * not physically present must never key the OTP or mark a showing complete —
+ * "the spec gets this right... hold that line in the gate, not just the UI".
+ * Same set SHOWINGS_ROLES held before advisor was added to it.
+ */
+const SHOWING_WRITE_ROLES = ['subcity_admin', 'city_admin', 'super_admin', 'call_center_agent'] as const;
 
 /** Cities a call_center_agent is assigned to (mirrors contact-attempts.ts). Empty = sees nothing. */
 async function callCenterCityIds(profileId: string): Promise<string[]> {
@@ -80,6 +91,10 @@ export async function getShowings(filters?: { status?: string; subcityAdminId?: 
       if (filters?.subcityAdminId) {
         where.assigned_subcity_admin_id = filters.subcityAdminId;
       }
+    } else if (actor.role === 'advisor') {
+      // Read-only oversight of showings on the advisor's own cases (plan §2.7)
+      // — never their own territory the way a rep's is; scoped through the lead.
+      where.lead = { owning_advisor_id: actor.id };
     }
 
     if (filters?.status && filters.status !== '__all__') {
@@ -153,6 +168,11 @@ export async function getShowingDetail(showingId: string): Promise<{ data: Showi
     } else if (actor.role === 'call_center_agent') {
       const cityIds = await callCenterCityIds(actor.id);
       if (!showing.city_id || !cityIds.includes(showing.city_id)) return { data: null, error: appError('NOT_FOUND', 'Showing not found.') };
+    } else if (actor.role === 'advisor') {
+      const lead = showing.lead_id
+        ? await prisma.lead.findUnique({ where: { id: showing.lead_id }, select: { owning_advisor_id: true } })
+        : null;
+      if (!lead || lead.owning_advisor_id !== actor.id) return { data: null, error: appError('NOT_FOUND', 'Showing not found.') };
     }
 
     const serialized: ShowingDetailItem = {
@@ -174,6 +194,12 @@ export async function dispatchShowing(showingId: string) {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
+      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
+    }
+
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
 
     const showing = await prisma.showingRequest.findUnique({
       where: { id: showingId },
@@ -275,6 +301,12 @@ export async function confirmShowing(showingId: string, party: 'owner' = 'owner'
     if (party !== 'owner') {
       return { data: null, error: appError('VALIDATION_ERROR', 'Client confirmation requires the showing verification code') };
     }
+    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
+      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
+    }
+
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
 
     const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
     if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
@@ -327,6 +359,12 @@ export async function verifyShowingCode(showingId: string, code: string) {
     if (!/^\d{6}$/.test(entered)) {
       return { data: null, error: appError('VALIDATION_ERROR', 'Enter the 6-digit code from the client') };
     }
+    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
+      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
+    }
+
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
 
     const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
     if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
@@ -382,6 +420,12 @@ export async function completeShowing(showingId: string) {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
+      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
+    }
+
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
 
     const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
     if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
@@ -495,6 +539,12 @@ export async function cancelShowing(showingId: string, note?: string) {
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
+      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
+    }
+
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
 
     const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
     if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
@@ -533,6 +583,12 @@ export async function flagBypass(showingId: string, note: string) {
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
 
     if (!note?.trim()) return { data: null, error: appError('VALIDATION_ERROR', 'Bypass note is required') };
+    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
+      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
+    }
+
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
 
     const showing = await prisma.showingRequest.findUnique({
       where: { id: showingId },
@@ -641,6 +697,9 @@ export async function scheduleShowing(showingId: string, scheduledAt: string) {
       return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
     }
 
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
+
     const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
     if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
 
@@ -686,6 +745,9 @@ export async function assignShowingToAdmin(showingId: string, subcityAdminId: st
     if (!['super_admin', 'city_admin'].includes(actor.role)) {
       return { data: null, error: appError('FORBIDDEN', 'Only city_admin or super_admin can reassign showings') };
     }
+
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
 
     const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
     if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };

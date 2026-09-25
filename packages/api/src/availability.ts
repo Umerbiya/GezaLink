@@ -10,6 +10,8 @@ import { notifyInApp, dispatchNotification } from './notifications';
 import { createListerVerificationTask } from './lister-verification-core';
 import { validateClosure, type LeadClosureInput } from './lead-closure';
 import { validateCallLog, isReached } from './call-disposition';
+import { assertActiveAssignment } from './session-security';
+import { ensureCaseAccess } from './advisor-ownership';
 
 /** Showing statuses that are still "live" (not terminal) — a swap must clear these. */
 const LIVE_SHOWING_STATUSES = ['requested', 'dispatched', 'scheduled', 'confirmed', 'in_progress'] as const;
@@ -30,14 +32,21 @@ function prettyWhen(d: Date | null): string {
 
 async function ensureCallCenter() {
   const { data: profile } = await getMyProfile();
-  if (!profile || !['super_admin', 'call_center_agent'].includes(profile.role)) return null;
+  // 'advisor' admitted here only for getSimilarListings below — a generic
+  // recommendation search, not scoped to any one lead, so there is no
+  // ownership check to apply. Every lead-taking action in this file gates
+  // through ensureCaseAccess(leadId) instead (Phase 2 — plan §2.3 step 1).
+  if (!profile || !['super_admin', 'call_center_agent', 'advisor'].includes(profile.role)) return null;
   return profile;
 }
 
 /** Scenario B — owner/broker confirmed the property is available. Unlocks Stage 6. */
 export async function markAvailabilityConfirmed(leadId: string): Promise<ServerActionResult<{ id: string }>> {
-  const actor = await ensureCallCenter();
+  const actor = await ensureCaseAccess(leadId);
   if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
 
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true } });
   if (!lead) return err('NOT_FOUND', 'Lead not found.');
@@ -82,8 +91,11 @@ export async function logListerCall(
   disposition: unknown,
   note?: string | null,
 ): Promise<ServerActionResult<{ taskId: string | null; attempt_count: number | null }>> {
-  const actor = await ensureCallCenter();
+  const actor = await ensureCaseAccess(leadId);
   if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
 
   const call = validateCallLog({ disposition, note });
   if (!call.ok) return err('VALIDATION_ERROR', call.message);
@@ -155,8 +167,11 @@ export async function markAvailabilityUnavailable(
   leadId: string,
   input: { reason: UnavailableReason; new_price?: string; return_date?: string; listing_status?: ListingStatus },
 ): Promise<ServerActionResult<{ id: string }>> {
-  const actor = await ensureCallCenter();
+  const actor = await ensureCaseAccess(leadId);
   if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
 
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true, listing_id: true } });
   if (!lead) return err('NOT_FOUND', 'Lead not found.');
@@ -263,8 +278,11 @@ export async function swapLeadProperty(
   leadId: string,
   newListingId: string,
 ): Promise<ServerActionResult<{ id: string }>> {
-  const actor = await ensureCallCenter();
+  const actor = await ensureCaseAccess(leadId);
   if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
 
   const lead = await prisma.lead.findUnique({
     where: { id: leadId },
@@ -429,8 +447,11 @@ export async function closeLead(
   leadId: string,
   closure: LeadClosureInput,
 ): Promise<ServerActionResult<{ id: string }>> {
-  const actor = await ensureCallCenter();
+  const actor = await ensureCaseAccess(leadId);
   if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
 
   const checked = validateClosure(closure);
   if (!checked.ok) return err('VALIDATION_ERROR', checked.message);

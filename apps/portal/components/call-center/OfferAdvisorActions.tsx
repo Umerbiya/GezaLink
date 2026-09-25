@@ -50,7 +50,7 @@ export function OfferAdvisorActions({ offerId, status }: { offerId: string; stat
   const [loading, startLoad] = useTransition();
   const [saving, startSave] = useTransition();
 
-  const active = status === 'awaiting_owner' || status === 'awaiting_tenant';
+  const active = status === 'awaiting_owner' || status === 'awaiting_tenant' || status === 'ghost';
   const ownersTurn = status === 'awaiting_owner';
 
   const load = () =>

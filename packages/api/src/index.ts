@@ -52,6 +52,10 @@ export * from './listing-reports';
 export * from './documents';
 export * from './audit';
 export * from './dashboard';
+export * from './advisor-dashboard'; // Phase 1 (advisor) — dashboard cards, today's schedule, priority queue
+export * from './advisor-availability'; // Phase 3 (advisor) — availability queue, union of qualified cases + lister-verification tasks
+export * from './advisor-deals'; // Phase 5 (advisor) — read-only Deal view, scoped through transaction.lead.owning_advisor_id
+export * from './advisor-reports'; // Phase 6 (advisor) — self-scoped performance report, no financial/commission figures
 export * from './notifications';
 export * from './ratelimit';
 export * from './payments';

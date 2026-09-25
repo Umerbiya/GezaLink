@@ -29,7 +29,15 @@ export async function getDashboardMetrics() {
     }
 
     const listingWhere = subcityIds.length > 0 ? { sub_city_id: { in: subcityIds } } : {};
-    const leadWhere = subcityIds.length > 0 ? { assigned_subcity_admin_id: actor.id } : {};
+    // An advisor is never a sub-city admin, so `assigned_subcity_admin_id` never
+    // matches them — scope an advisor's leads by the case-ownership column instead
+    // (advisor-role plan §0.1).
+    const leadWhere =
+      actor.role === 'advisor'
+        ? { owning_advisor_id: actor.id }
+        : subcityIds.length > 0
+          ? { assigned_subcity_admin_id: actor.id }
+          : {};
     const cityWhereForPayouts = actor.role === 'city_admin' ? { transaction: { listing: { sub_city_id: { in: subcityIds } } } } : {};
 
     const [

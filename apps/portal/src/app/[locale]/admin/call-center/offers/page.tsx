@@ -12,13 +12,15 @@ import { OfferAdvisorActions } from '@/components/call-center/OfferAdvisorAction
 export const metadata = { title: 'Offer Queue | Gezalink Portal' };
 
 const BUCKET_LABEL: Record<OfferPriorityBucket, string> = {
+  ghost: 'Ghosted',
   breached: 'Breached',
   overdue: 'Overdue',
   fresh: 'Fresh',
-  buyer_turn: 'Buyer’s turn',
+  buyer_turn: 'Negotiating',
 };
 
 const BUCKET_VARIANT: Record<OfferPriorityBucket, 'destructive' | 'default' | 'secondary' | 'outline'> = {
+  ghost: 'destructive',
   breached: 'destructive',
   overdue: 'default',
   fresh: 'secondary',
@@ -41,27 +43,43 @@ const QUEUE_ROLES = ['super_admin', 'call_center_agent', 'advisor', 'city_admin'
 // Oversight is read-only: only the assigned advisor nudges or logs outreach.
 const OVERSIGHT_ROLES = ['city_admin', 'subcity_admin'];
 
-export default async function AdvisorOfferQueuePage() {
+// Detail route (Phase 4) lives under /admin/advisor — the role list mirrors
+// that prefix's ROUTE_RULES entry exactly. call_center_agent has no route to
+// land the detail page on, so their rows stay plain text.
+const DETAIL_ROLES = ['super_admin', 'advisor', 'city_admin', 'subcity_admin'];
+
+export default async function AdvisorOfferQueuePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { data: actor } = await getMyProfile();
   if (!actor || !QUEUE_ROLES.includes(actor.role)) redirect('/admin');
   const oversightOnly = OVERSIGHT_ROLES.includes(actor.role);
   // Both oversight roles and super_admin are looking at other people's queues.
   const showAdvisorColumn = oversightOnly || actor.role === 'super_admin';
+  const canOpenDetail = DETAIL_ROLES.includes(actor.role);
 
   // The hub chrome is for the two call-center roles only: an advisor or an
   // overseeing admin lands here from their own sidebar entry and cannot open the
   // other four tabs, so the action returns nothing for them and the strip doesn't
   // render (Phase 6).
-  const [{ data: rows, error }, hubRes] = await Promise.all([
+  const [{ data: rows, error }, hubRes, { tab }] = await Promise.all([
     getAdvisorOfferQueue(),
     getCallCenterWorkstation(),
+    searchParams,
   ]);
   if (error) {
     return <div className="p-6 text-destructive">Failed to load the offer queue: {error.message}</div>;
   }
 
-  const queue = rows ?? [];
-  const count = (b: OfferPriorityBucket) => queue.filter((r) => r.priority.bucket === b).length;
+  const allRows = rows ?? [];
+  const count = (b: OfferPriorityBucket) => allRows.filter((r) => r.priority.bucket === b).length;
+  // "Negotiating" (§14 of the plan) is a filter on this same queue, not a
+  // separate route: awaiting_tenant is the owner-countered state the spec
+  // called Negotiations.
+  const negotiatingOnly = tab === 'negotiating';
+  const queue = negotiatingOnly ? allRows.filter((r) => r.priority.bucket === 'buyer_turn') : allRows;
 
   return (
     <div className="max-w-6xl mx-auto py-2 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -78,8 +96,8 @@ export default async function AdvisorOfferQueuePage() {
       </div>
 
       {/* SLA summary tiles */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {(['breached', 'overdue', 'fresh', 'buyer_turn'] as OfferPriorityBucket[]).map((b) => (
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        {(['ghost', 'breached', 'overdue', 'fresh', 'buyer_turn'] as OfferPriorityBucket[]).map((b) => (
           <Card key={b}>
             <CardContent className="py-4">
               <div className="text-2xl font-semibold">{count(b)}</div>
@@ -89,9 +107,29 @@ export default async function AdvisorOfferQueuePage() {
         ))}
       </div>
 
+      {/* All / Negotiating tab (§14 — a filter on this queue, not a route) */}
+      <div className="flex gap-1 border-b">
+        <Link
+          href="?"
+          className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+            negotiatingOnly ? 'border-transparent text-muted-foreground hover:text-foreground' : 'border-primary text-foreground'
+          }`}
+        >
+          All ({allRows.length})
+        </Link>
+        <Link
+          href="?tab=negotiating"
+          className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+            negotiatingOnly ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Negotiating ({count('buyer_turn')})
+        </Link>
+      </div>
+
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{queue.length} open offer{queue.length === 1 ? '' : 's'}</CardTitle>
+          <CardTitle className="text-base">{queue.length} {negotiatingOnly ? 'negotiating' : 'open'} offer{queue.length === 1 ? '' : 's'}</CardTitle>
         </CardHeader>
         <CardContent>
           {queue.length === 0 ? (
@@ -119,9 +157,17 @@ export default async function AdvisorOfferQueuePage() {
                         <Badge variant={BUCKET_VARIANT[r.priority.bucket]}>{BUCKET_LABEL[r.priority.bucket]}</Badge>
                       </td>
                       <td className="py-2.5 pr-3 tabular-nums text-muted-foreground">
-                        {r.status === 'awaiting_owner' ? waitLabel(r.priority.hours_waiting) : '—'}
+                        {r.status === 'awaiting_owner' || r.status === 'ghost' ? waitLabel(r.priority.hours_waiting) : '—'}
                       </td>
-                      <td className="py-2.5 pr-3">{r.tenant_name}</td>
+                      <td className="py-2.5 pr-3">
+                        {canOpenDetail ? (
+                          <Link href={`/admin/advisor/offers/${r.id}`} className="text-primary hover:underline">
+                            {r.tenant_name}
+                          </Link>
+                        ) : (
+                          r.tenant_name
+                        )}
+                      </td>
                       <td className="py-2.5 pr-3">
                         <Link
                           href={`/admin/listings/${r.listing.id}`}

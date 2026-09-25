@@ -402,6 +402,12 @@ enum AuditAction {
   // intake window, not a callback the agent themselves scheduled.
   callback_missed
   callback_rescheduled
+  // Phase 2 (advisor) — docs/advisor/sep_25_implementationplan.md §2.3's
+  // "amend, don't re-qualify" decision. qualifyLead() (intake's own
+  // qualification/re-qualification) always overwrites qualified_by_id/
+  // qualified_at; the case owner's later edits must NOT, so they get their
+  // own action (amendLeadQualification) and their own audit trail here.
+  lead_qualification_amended
 
   @@schema("public")
 }

@@ -11,6 +11,7 @@ import { validateCallLog, describeCall } from './call-disposition';
 import {
   validateCallbackReason,
   CALLBACK_REASON_LABELS,
+  deriveFollowUpCategory,
   type CallbackReason,
 } from './callback-reason';
 
@@ -35,8 +36,15 @@ import {
  * work any agent may pick up.
  */
 
-/** Mirrors HUB_ROLES in call-center-hub.ts. */
-const ROLES = ['super_admin', 'call_center_agent'];
+/**
+ * Mirrors HUB_ROLES in call-center-hub.ts, plus 'advisor' (Phase 2 —
+ * docs/advisor/sep_25_implementationplan.md §2.3 step 2). Every read/write
+ * below already scopes a non-super_admin actor to their OWN callbacks
+ * (assigned_to_id) — "assigned, not pooled" — so admitting advisor needs no
+ * further ownership check anywhere in this file except scheduleCallback's
+ * `leadId` context, which is city-scoped rather than actor-scoped (see there).
+ */
+const ROLES = ['super_admin', 'call_center_agent', 'advisor'];
 
 async function ensureCallCenter() {
   const { data: actor } = await getMyProfile();
@@ -107,8 +115,17 @@ export async function scheduleCallback(
       (await resolveCustomerIdentity({ profileId: a.authenticated_prospect_id, phone: a.prospect_contact, actorId: actor.id }));
     contactAttemptId = a.id;
   } else if (input.leadId) {
+    // An advisor has no CallCenterAssignment rows (callCenterCityIds would
+    // return `[]` and match nothing) — they are scoped by case OWNERSHIP
+    // instead of geography, the same rule ensureCaseAccess applies everywhere
+    // else in the case workspace (Phase 2 — plan §2.3 step 2).
     const l = await prisma.lead.findFirst({
-      where: { id: input.leadId, ...(cityIds !== null ? { listing: { sub_city: { city_id: { in: cityIds } } } } : {}) },
+      where: {
+        id: input.leadId,
+        ...(actor.role === 'advisor'
+          ? { owning_advisor_id: actor.id }
+          : cityIds !== null ? { listing: { sub_city: { city_id: { in: cityIds } } } } : {}),
+      },
       select: { id: true, customer_identity_id: true, authenticated_prospect_id: true, prospect_contact: true },
     });
     if (!l) return err('NOT_FOUND', 'Lead not found.');
@@ -193,6 +210,8 @@ export interface CallbackRow {
   phone: string | null;
   reason: CallbackReason;
   reason_label: string;
+  /** Phase 3 (advisor) — (reason, context FK, lead.status) folded into one label. */
+  category: string;
   notes: string | null;
   due_at: Date;
   status: CallbackStatus;
@@ -214,21 +233,32 @@ const DUE_NOW_MINUTES = 30;
 const OPEN_ROW_CAP = 300;
 const COMPLETED_ROW_CAP = 100;
 
-function contextOf(row: {
-  lead_id: string | null;
-  listing_id: string | null;
-  contact_attempt_id: string | null;
-  property_request_id: string | null;
-  lead: { listing: { title: string } } | null;
-  listing: { title: string } | null;
-  contact_attempt: { listing: { title: string } } | null;
-  property_request: { id: string } | null;
-}): CallbackRow['context'] {
+function contextOf(
+  row: {
+    lead_id: string | null;
+    listing_id: string | null;
+    contact_attempt_id: string | null;
+    property_request_id: string | null;
+    lead: { listing: { title: string } } | null;
+    listing: { title: string } | null;
+    contact_attempt: { listing: { title: string } } | null;
+    property_request: { id: string } | null;
+  },
+  /**
+   * The call-center cockpit at /admin/call-center/lead/[leadId] redirects an
+   * advisor away (it is call_center_agent/super_admin only) — an advisor's own
+   * case workspace lives at /admin/advisor/cases/[leadId] instead (Phase 2).
+   * Without this branch, an advisor's own Follow-ups queue would link every
+   * lead-context callback at a page they immediately bounce off of.
+   */
+  viewerRole: string,
+): CallbackRow['context'] {
   if (row.contact_attempt_id) {
     return { kind: 'attempt', label: row.contact_attempt?.listing.title ?? 'Call request', href: `/admin/call-center/${row.contact_attempt_id}` };
   }
   if (row.lead_id) {
-    return { kind: 'lead', label: row.lead?.listing.title ?? 'Lead', href: `/admin/call-center/lead/${row.lead_id}` };
+    const leadHref = viewerRole === 'advisor' ? `/admin/advisor/cases/${row.lead_id}` : `/admin/call-center/lead/${row.lead_id}`;
+    return { kind: 'lead', label: row.lead?.listing.title ?? 'Lead', href: leadHref };
   }
   if (row.property_request_id) {
     return { kind: 'request', label: 'Find-me brief', href: `/admin/call-center/requests/${row.property_request_id}` };
@@ -260,7 +290,7 @@ export async function getCallbackQueue(): Promise<ServerActionResult<CallbackQue
               contact_points: { select: { channel: true, value: true }, take: 1, orderBy: { created_at: 'asc' } },
             },
           },
-          lead: { select: { listing: { select: { title: true } } } },
+          lead: { select: { listing: { select: { title: true } }, status: true } },
           listing: { select: { title: true } },
           contact_attempt: { select: { listing: { select: { title: true } } } },
           property_request: { select: { id: true } },
@@ -280,7 +310,7 @@ export async function getCallbackQueue(): Promise<ServerActionResult<CallbackQue
               contact_points: { select: { channel: true, value: true }, take: 1, orderBy: { created_at: 'asc' } },
             },
           },
-          lead: { select: { listing: { select: { title: true } } } },
+          lead: { select: { listing: { select: { title: true } }, status: true } },
           listing: { select: { title: true } },
           contact_attempt: { select: { listing: { select: { title: true } } } },
           property_request: { select: { id: true } },
@@ -288,19 +318,23 @@ export async function getCallbackQueue(): Promise<ServerActionResult<CallbackQue
       }),
     ]);
 
-    const toRow = (r: (typeof openRows)[number]): CallbackRow => ({
-      id: r.id,
-      customer: r.customer_identity.profile?.full_name ?? r.customer_identity.contact_points[0]?.value ?? 'Guest customer',
-      phone: r.customer_identity.profile?.phone_number ?? r.customer_identity.contact_points[0]?.value ?? null,
-      reason: r.reason,
-      reason_label: CALLBACK_REASON_LABELS[r.reason],
-      notes: r.notes,
-      due_at: r.due_at,
-      status: r.status,
-      assigned_to: r.assigned_to?.full_name ?? null,
-      context: contextOf(r),
-      created_at: r.created_at,
-    });
+    const toRow = (r: (typeof openRows)[number]): CallbackRow => {
+      const context = contextOf(r, actor.role);
+      return {
+        id: r.id,
+        customer: r.customer_identity.profile?.full_name ?? r.customer_identity.contact_points[0]?.value ?? 'Guest customer',
+        phone: r.customer_identity.profile?.phone_number ?? r.customer_identity.contact_points[0]?.value ?? null,
+        reason: r.reason,
+        reason_label: CALLBACK_REASON_LABELS[r.reason],
+        category: deriveFollowUpCategory(r.reason, context.kind, r.lead?.status ?? null),
+        notes: r.notes,
+        due_at: r.due_at,
+        status: r.status,
+        assigned_to: r.assigned_to?.full_name ?? null,
+        context,
+        created_at: r.created_at,
+      };
+    };
 
     const now = new Date();
     const dueNowBy = new Date(now.getTime() + DUE_NOW_MINUTES * 60_000);

@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
-import { resolveOwningAdvisorId, listCandidateAdvisors, type CandidateAdvisor } from './advisor-ownership';
+import { resolveOwningAdvisorId, listCandidateAdvisors, ensureCaseAccess, type CandidateAdvisor } from './advisor-ownership';
 import { resolveCustomerIdentity, resolveCarriedQualification } from './customer-identity';
 import { buildContactKeys, splitKeySpaces, type ContactSignals } from './customer-identity-keys';
 import { assertActiveAssignment } from './session-security';
@@ -568,7 +568,10 @@ export interface LeadForQualification {
 }
 
 export async function getLeadForQualification(leadId: string): Promise<ServerActionResult<LeadForQualification>> {
-  const actor = await ensureCallCenter();
+  // Phase 2 (advisor) — plan §2.3 step 1: the case owner reads their own case
+  // through the same shared guard every mutating action in availability.ts
+  // now uses, instead of the bare role check this used to be.
+  const actor = await ensureCaseAccess(leadId);
   if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
 
   const lead = await prisma.lead.findUnique({
@@ -754,6 +757,113 @@ export async function qualifyLead(leadId: string, input: QualifyLeadInput): Prom
   } catch (e) {
     console.error('[qualifyLead]', e);
     return err('INTERNAL', 'Failed to qualify the lead.');
+  }
+}
+
+export interface AmendLeadQualificationInput {
+  prospect_name?: string;
+  desired_move_in_date?: string | null;
+  occupant_count?: number | null;
+  budget_confirmed?: boolean;
+  qualification_notes?: string | null;
+}
+
+/**
+ * The case owner's own edit to an already-qualified case (Phase 2 — plan
+ * §2.3's "Update qualification" decision).
+ *
+ * Deliberately NOT qualifyLead(): that action always re-stamps
+ * qualified_by_id/qualified_at to the caller, which is correct for intake
+ * (the qualifier IS who ran the interview) but wrong here — the advisor
+ * amending budget/move-in/notes later did not run the original interview,
+ * and silently rewriting that provenance would erase who actually did.
+ * qualified_by_id/qualified_at are therefore never touched by this action;
+ * every field that changes is written into its own AuditLog row instead.
+ *
+ * Only the case's own owning_advisor may amend it — a super_admin may too,
+ * for support/oversight, but a call_center_agent has qualifyLead() for this
+ * and should keep using it rather than acquiring a second path with weaker
+ * provenance rules.
+ */
+export async function amendLeadQualification(
+  leadId: string,
+  input: AmendLeadQualificationInput,
+): Promise<ServerActionResult<{ id: string }>> {
+  const { data: actor } = await getMyProfile();
+  if (!actor || !['advisor', 'super_admin'].includes(actor.role)) {
+    return err('UNAUTHORIZED', 'Advisor only.');
+  }
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: {
+      id: true, status: true, owning_advisor_id: true,
+      prospect_name: true, desired_move_in_date: true, occupant_count: true,
+      budget_confirmed: true, qualification_notes: true,
+    },
+  });
+  if (!lead) return err('NOT_FOUND', 'Lead not found.');
+  if (actor.role === 'advisor' && lead.owning_advisor_id !== actor.id) {
+    return err('NOT_FOUND', 'Lead not found.');
+  }
+  if (!['qualified', 'availability_confirmed', 'showing_scheduled', 'negotiating'].includes(lead.status)) {
+    return { data: null, error: appError('CONFLICT', 'This case has not been qualified yet.') };
+  }
+
+  const data: Record<string, unknown> = {};
+  const before: Record<string, unknown> = {};
+  const after: Record<string, unknown> = {};
+
+  const stage = (field: string, nextValue: unknown, prevValue: unknown) => {
+    data[field] = nextValue;
+    before[field] = prevValue;
+    after[field] = nextValue;
+  };
+
+  if (input.prospect_name !== undefined) {
+    const name = input.prospect_name.trim();
+    if (!name) return err('VALIDATION_ERROR', 'Tenant name is required.');
+    if (name !== lead.prospect_name) stage('prospect_name', name, lead.prospect_name);
+  }
+  if (input.desired_move_in_date !== undefined) {
+    const d = input.desired_move_in_date ? new Date(input.desired_move_in_date) : null;
+    stage('desired_move_in_date', d, lead.desired_move_in_date);
+  }
+  if (input.occupant_count !== undefined) {
+    stage('occupant_count', input.occupant_count, lead.occupant_count);
+  }
+  if (input.budget_confirmed !== undefined) {
+    stage('budget_confirmed', input.budget_confirmed, lead.budget_confirmed);
+  }
+  if (input.qualification_notes !== undefined) {
+    stage('qualification_notes', input.qualification_notes?.trim() || null, lead.qualification_notes);
+  }
+
+  if (Object.keys(data).length === 0) return ok({ id: leadId });
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.lead.update({ where: { id: leadId }, data });
+      await tx.auditLog.create({
+        data: {
+          action: 'lead_qualification_amended',
+          entity_type: 'lead',
+          entity_id: leadId,
+          actor_id: actor.id,
+          old_value: before as object,
+          new_value: after as object,
+          note: 'Qualification amended by the case owner',
+        },
+      });
+    });
+    revalidatePath(`/admin/advisor/cases/${leadId}`);
+    revalidatePath(`/admin/call-center/lead/${leadId}`);
+    return ok({ id: leadId });
+  } catch (e) {
+    console.error('[amendLeadQualification]', e);
+    return err('INTERNAL', 'Failed to save the amendment.');
   }
 }
 

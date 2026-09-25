@@ -1,25 +1,58 @@
 'use server';
 
-import { prisma } from '@Gezalink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { revalidatePath } from 'next/cache';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { validateCallLog } from './call-disposition';
+import { assertActiveAssignment } from './session-security';
 
 /**
  * §3 Lister Verification Task queue (Phase 6). The call-center surface for the
  * distinct job of chasing an unresponsive LISTER — separate from the Lead queue
  * (tenant interest) and the ghost OFFER queue (which drives an offer's state).
  * Fed by the ghost_ladder trigger (offer-expiry cron, when a ghost awaits the
- * owner) and the availability_check trigger (availability.ts). Platform-wide and
- * role-gated (not advisor-scoped), matching the ghost queue.
+ * owner) and the availability_check trigger (availability.ts). Platform-wide for
+ * call_center_agent/super_admin, matching the ghost queue; an advisor sees only
+ * the slice touching their own cases (Phase 3 — see ROLES below).
  *
  * Creation lives in lister-verification-core.ts so a cron and a server action can
  * both spawn tasks; this file is the read + resolve surface.
  */
 
-const ROLES = ['call_center_agent', 'super_admin'];
+// Phase 3 (advisor) — docs/advisor/sep_25_implementationplan.md §2.5, §4 Phase
+// 3: "admit advisor to lister-verification.ts, scoped to their own cases."
+// Scoping itself lives in getListerVerificationQueue / ensureTaskOwnership
+// below, not here — this list just widens who may reach the file at all.
+const ROLES = ['call_center_agent', 'super_admin', 'advisor'];
+
+/**
+ * Ownership gate for a single task (Phase 3). ListerVerificationTask.lead_id /
+ * offer_id are raw scalar columns with no Prisma relation (see the model's own
+ * schema comment) — an advisor's own leads are resolved separately and matched
+ * against them, rather than nesting a `lead: {...}` filter Prisma can't build.
+ * Matches on the task's own lead_id first (the availability_check trigger sets
+ * it directly onto the Path-A lead); falls back to listing_id so a
+ * ghost_ladder task — which never carries a lead_id — still counts as "mine"
+ * when it is chasing a listing this advisor has a case on. Always true for
+ * call_center_agent/super_admin, preserving today's unrestricted rule.
+ */
+async function ensureTaskOwnership(
+  actor: { id: string; role: string },
+  task: { lead_id: string | null; listing_id: string },
+): Promise<boolean> {
+  if (actor.role !== 'advisor') return true;
+  if (task.lead_id) {
+    const lead = await prisma.lead.findUnique({ where: { id: task.lead_id }, select: { owning_advisor_id: true } });
+    if (lead?.owning_advisor_id === actor.id) return true;
+  }
+  const ownedByListing = await prisma.lead.findFirst({
+    where: { listing_id: task.listing_id, owning_advisor_id: actor.id },
+    select: { id: true },
+  });
+  return !!ownedByListing;
+}
 
 export interface ListerVerificationRow {
   id: string;
@@ -44,8 +77,27 @@ export async function getListerVerificationQueue(): Promise<ServerActionResult<L
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
   if (!ROLES.includes(actor.role)) return err('FORBIDDEN', 'Call center only.');
 
+  // Phase 3 (advisor) — platform-wide for call_center_agent/super_admin,
+  // unchanged; an advisor sees only chases touching a listing or lead they
+  // own (plan §2.5's redesigned availability queue, source 2).
+  let where: Prisma.ListerVerificationTaskWhereInput = { status: 'open' };
+  if (actor.role === 'advisor') {
+    const myLeads = await prisma.lead.findMany({
+      where: { owning_advisor_id: actor.id },
+      select: { id: true, listing_id: true },
+    });
+    if (myLeads.length === 0) return ok([]);
+    where = {
+      status: 'open',
+      OR: [
+        { lead_id: { in: myLeads.map((l) => l.id) } },
+        { listing_id: { in: [...new Set(myLeads.map((l) => l.listing_id))] } },
+      ],
+    };
+  }
+
   const tasks = await prisma.listerVerificationTask.findMany({
-    where: { status: 'open' },
+    where,
     orderBy: { sla_due_at: 'asc' }, // closest to (or past) the chase deadline first
     take: 500,
     select: {
@@ -96,6 +148,9 @@ export async function logListerVerificationAttempt(
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
   if (!ROLES.includes(actor.role)) return err('FORBIDDEN', 'Call center only.');
 
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
   // Phase 6 (C5.2): a dial is now logged from the four outcomes rather than from
   // a mandatory sentence. `no answer` is the whole fact and needed none; demanding
   // one is what made agents skip logging the attempt at all.
@@ -104,9 +159,12 @@ export async function logListerVerificationAttempt(
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      const task = await tx.listerVerificationTask.findUnique({ where: { id: taskId }, select: { status: true } });
+      const task = await tx.listerVerificationTask.findUnique({ where: { id: taskId }, select: { status: true, lead_id: true, listing_id: true } });
       if (!task) return { ok: false as const, error: appError('NOT_FOUND', 'Task not found.') };
       if (task.status !== 'open') return { ok: false as const, error: appError('CONFLICT', 'This task is already resolved.') };
+      // Phase 3 (advisor) — a chase outside the actor's own cases reads as NOT_FOUND, matching
+      // ensureCaseAccess's own convention elsewhere in the case workspace.
+      if (!(await ensureTaskOwnership(actor, task))) return { ok: false as const, error: appError('NOT_FOUND', 'Task not found.') };
 
       const updated = await tx.listerVerificationTask.update({
         where: { id: taskId },
@@ -128,6 +186,7 @@ export async function logListerVerificationAttempt(
 
     if (!result.ok) return { data: null, error: result.error };
     revalidatePath('/admin/call-center/lister-verification');
+    revalidatePath('/admin/advisor/availability');
     return ok(result.data);
   } catch (e) {
     console.error('[logListerVerificationAttempt]', e);
@@ -157,11 +216,15 @@ export async function resolveListerVerificationTask(
   }
   if (!note?.trim()) return err('VALIDATION_ERROR', 'A resolution note is required.');
 
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
   try {
     const result = await prisma.$transaction(async (tx) => {
-      const task = await tx.listerVerificationTask.findUnique({ where: { id: taskId }, select: { status: true, listing_id: true } });
+      const task = await tx.listerVerificationTask.findUnique({ where: { id: taskId }, select: { status: true, listing_id: true, lead_id: true } });
       if (!task) return { ok: false as const, error: appError('NOT_FOUND', 'Task not found.') };
       if (task.status !== 'open') return { ok: false as const, error: appError('CONFLICT', 'This task is already resolved.') };
+      if (!(await ensureTaskOwnership(actor, task))) return { ok: false as const, error: appError('NOT_FOUND', 'Task not found.') };
 
       await tx.listerVerificationTask.update({
         where: { id: taskId },
@@ -190,6 +253,7 @@ export async function resolveListerVerificationTask(
 
     if (!result.ok) return { data: null, error: result.error };
     revalidatePath('/admin/call-center/lister-verification');
+    revalidatePath('/admin/advisor/availability');
     return ok(result.data);
   } catch (e) {
     console.error('[resolveListerVerificationTask]', e);

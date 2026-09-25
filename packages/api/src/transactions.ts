@@ -20,6 +20,7 @@ import { notifyInApp, dispatchNotification } from './notifications';
 import { getCurrentSystemConfig } from './system-config-core';
 import { validateAndConsumeAgreementCode, type AgreementCodeRejectReason } from './agreements';
 import { AGREEMENT_CODE_REJECT_MESSAGES } from './agreements-core';
+import { assertActiveAssignment } from './session-security';
 import Decimal from 'decimal.js';
 
 /** Thrown inside the close $transaction to abort + roll back on a bad Agreement Code. */
@@ -103,6 +104,9 @@ export async function closeListingDeal(input: {
     if (!['subcity_admin', 'city_admin', 'local_broker', 'super_admin'].includes(actor.role)) {
       return err('FORBIDDEN', 'You are not permitted to close deals');
     }
+
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
 
     // ── Validate closing price ───────────────────────────────────────────────
     const closingPriceDec = new Decimal(input.closingPrice);

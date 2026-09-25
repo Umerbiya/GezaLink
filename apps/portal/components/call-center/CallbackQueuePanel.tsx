@@ -111,7 +111,7 @@ function CallbackCard({ row, onDone }: { row: CallbackRow; onDone: () => void })
         </div>
 
         <div className="text-xs text-muted-foreground grid grid-cols-2 gap-1">
-          <span>{row.reason_label}</span>
+          <span title={row.reason_label}>{row.category}</span>
           <span className="text-right">{fmtDue(row.due_at)}</span>
           {row.context.href ? (
             <Link href={row.context.href} className="col-span-2 inline-flex items-center gap-1 text-primary hover:underline">

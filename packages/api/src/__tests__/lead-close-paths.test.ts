@@ -13,6 +13,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 //   • swapLeadProperty CLEARS the closure, because a swapped lead is alive again.
 
 const getMyProfile = vi.fn();
+const assertActiveAssignmentMock = vi.fn();
 const leadFindUnique = vi.fn();
 const leadUpdate = vi.fn();
 const leadUpdateMany = vi.fn();
@@ -38,6 +39,9 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
 vi.mock('@supabase/ssr', () => ({ createServerClient: vi.fn() }));
 vi.mock('../profile', () => ({ getMyProfile: (...a: unknown[]) => getMyProfile(...a) }));
+vi.mock('../session-security', () => ({
+  assertActiveAssignment: (...a: unknown[]) => assertActiveAssignmentMock(...a),
+}));
 vi.mock('../notifications', () => ({ notifyInApp: vi.fn(), dispatchNotification: vi.fn() }));
 vi.mock('../lister-verification-core', () => ({ createListerVerificationTask: vi.fn() }));
 vi.mock('@Gezalink/database', () => ({
@@ -58,6 +62,7 @@ const OTHER_LISTING_ID = '00000000-0000-0000-0000-0000000000b2';
 beforeEach(() => {
   vi.clearAllMocks();
   getMyProfile.mockResolvedValue({ data: { id: 'agent-1', role: 'call_center_agent' } });
+  assertActiveAssignmentMock.mockResolvedValue({ data: true, error: null });
   leadFindUnique.mockResolvedValue({
     id: LEAD_ID, status: 'showing_scheduled', listing_id: LISTING_ID,
     prospect_name: 'Sara', prospect_contact: '+251911234567', listing: { title: 'Bole 2BR' },

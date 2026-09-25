@@ -192,15 +192,33 @@ export interface CallCenterSubCity {
  */
 export async function getCallCenterSubCities(): Promise<{ data: CallCenterSubCity[] | null; error: ReturnType<typeof appError> | null }> {
   const { data: actor } = await getMyProfile();
-  if (!actor || !HUB_ROLES.includes(actor.role)) return { data: null, error: appError('UNAUTHORIZED', 'Call Center only.') };
+  // 'advisor' admitted here (not via HUB_ROLES, which gates the hub chrome
+  // itself and stays call-center-only) so the case workspace's "find me
+  // something else" bridge (FindMeBridgePanel) has sub-cities to offer
+  // (Phase 2 — plan §2.3's reuse of LeadQualification).
+  if (!actor || ![...HUB_ROLES, 'advisor'].includes(actor.role)) {
+    return { data: null, error: appError('UNAUTHORIZED', 'Call Center only.') };
+  }
 
-  const cityIds =
-    actor.role === 'super_admin'
-      ? null
-      : (await prisma.callCenterAssignment.findMany({
-          where: { profile_id: actor.id },
-          select: { city_id: true },
-        })).map((r) => r.city_id);
+  // An advisor has no CallCenterAssignment rows (that table is call-center
+  // geography, not theirs) — scope by their own AdvisorProfile city instead,
+  // so the picker isn't emptied by a `city_id IN ()` match-nothing filter.
+  let cityIds: string[] | null;
+  if (actor.role === 'super_admin') {
+    cityIds = null;
+  } else if (actor.role === 'advisor') {
+    const advisor = await prisma.advisorProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_sub_city: { select: { city_id: true } } },
+    });
+    cityIds = advisor ? [advisor.assigned_sub_city.city_id] : [];
+  } else {
+    const assignments = await prisma.callCenterAssignment.findMany({
+      where: { profile_id: actor.id },
+      select: { city_id: true },
+    });
+    cityIds = assignments.map((r) => r.city_id);
+  }
 
   const rows = await prisma.subCity.findMany({
     where: { is_active: true, ...(cityIds === null ? {} : { city_id: { in: cityIds } }) },

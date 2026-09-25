@@ -166,13 +166,14 @@ export async function getListingOffers(listingId: string, cursor?: string): Prom
 // hit the oldest-active offers win — the ones deepest past their SLA.
 const ADVISOR_QUEUE_CAP = 500;
 
-export type OfferPriorityBucket = 'breached' | 'overdue' | 'fresh' | 'buyer_turn';
+export type OfferPriorityBucket = 'ghost' | 'breached' | 'overdue' | 'fresh' | 'buyer_turn';
 
 const BUCKET_RANK: Record<OfferPriorityBucket, number> = {
-  breached: 0,
-  overdue: 1,
-  fresh: 2,
-  buyer_turn: 3,
+  ghost: 0,
+  breached: 1,
+  overdue: 2,
+  fresh: 3,
+  buyer_turn: 4,
 };
 
 export interface AdvisorOfferRow {
@@ -205,6 +206,8 @@ interface Priceable {
   current_amount: { toString(): string };
   listing_price: number;
   rounds: number;
+  /** Set only once the SLA cron has flipped the offer to `ghost`. */
+  ghost_at: Date | null;
 }
 
 /** How well the buyer fits (sooner move-in + longer lease → better). 0..1. */
@@ -217,14 +220,20 @@ function buyerFit(o: Priceable): number {
 
 function computeOfferPriority(o: Priceable): AdvisorOfferRow['priority'] {
   const hoursWaiting =
-    o.status === 'awaiting_owner' ? Math.max(0, (Date.now() - o.updated_at.getTime()) / 3_600_000) : 0;
+    o.status === 'ghost' && o.ghost_at
+      ? Math.max(0, (Date.now() - o.ghost_at.getTime()) / 3_600_000)
+      : o.status === 'awaiting_owner'
+        ? Math.max(0, (Date.now() - o.updated_at.getTime()) / 3_600_000)
+        : 0;
   const asking = o.listing_price;
   const current = Number(o.current_amount.toString()) || 0;
   const offerStrength = asking > 0 ? Math.min(current / asking, 1) : 0;
 
-  // Layer A — SLA bucket.
+  // Layer A — SLA bucket. A ghosted offer already breached its SLA by
+  // definition (that's what flipped its status), so it outranks everything.
   let bucket: OfferPriorityBucket;
-  if (o.status === 'awaiting_tenant') bucket = 'buyer_turn';
+  if (o.status === 'ghost') bucket = 'ghost';
+  else if (o.status === 'awaiting_tenant') bucket = 'buyer_turn';
   else if (hoursWaiting >= OFFER_BREACH_HOURS) bucket = 'breached';
   else if (hoursWaiting >= OFFER_WARNING_HOURS) bucket = 'overdue';
   else bucket = 'fresh';
@@ -299,7 +308,13 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
   try {
     const offers = await prisma.offer.findMany({
       where: {
-        status: { in: ['awaiting_owner', 'awaiting_tenant'] },
+        // `ghost` (Phase 4, §4 Phase 4) included on purpose: an advisor must be
+        // able to open and work a ghosted offer of theirs from this same queue
+        // — the plan's own instruction is to reuse this queue, not build a
+        // second one. The formal ghost call-attempt ladder stays on the
+        // call-center-only ghost queue (ghost-offers.ts); this only surfaces
+        // the offer so the advisor can reach its detail page.
+        status: { in: ['awaiting_owner', 'awaiting_tenant', 'ghost'] },
         // Backup-queued offers (§6 Phase 3) have their SLA suspended — a reserve
         // won on another offer paused them, so keep them out of the advisor queue
         // until the reserve breaks and they're revived.
@@ -320,6 +335,7 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
         lease_duration_months: true,
         created_at: true,
         updated_at: true,
+        ghost_at: true,
         tenant: { select: { full_name: true } },
         assigned_advisor: { select: { full_name: true } },
         listing: {
@@ -343,6 +359,7 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
         current_amount: o.current_amount,
         listing_price: Number(o.listing.price.toString()) || 0,
         rounds: o._count.events,
+        ghost_at: o.ghost_at,
       });
       return {
         id: o.id,
@@ -528,9 +545,14 @@ export async function recordAdvisorAction(
   if (resolved.error) return { data: null, error: resolved.error };
   const { actor, offer } = resolved;
 
-  // Advisor actions only make sense while a negotiation is live — a terminal
-  // offer (accepted/declined/expired/…) is nobody's turn to chase.
-  if (offer.status !== 'awaiting_owner' && offer.status !== 'awaiting_tenant') {
+  // Advisor actions only make sense while there's still a chase to run: an
+  // awaiting_* turn, or a ghosted one — logging outreach on a ghosted offer is
+  // exactly the informal chase this action exists for (Phase 4, §4 Phase 4),
+  // distinct from the ghost queue's own formal call-attempt ladder
+  // (logGhostCallAttempt in ghost-offers.ts). Any other status is truly
+  // terminal (accepted/declined/expired/…) — nobody's turn to chase.
+  const OUTREACH_STATUSES = ['awaiting_owner', 'awaiting_tenant', 'ghost'];
+  if (!OUTREACH_STATUSES.includes(offer.status)) {
     return { data: null, error: appError('CONFLICT', 'This offer is no longer active.') };
   }
 
@@ -592,6 +614,233 @@ export async function recordAdvisorAction(
       },
       error: null,
     };
+  } catch (e) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Advisor offer detail (docs/advisor/sep_25_implementationplan.md §2.10, §4
+// Phase 4) — the per-offer route the portal never had. One managed offer's
+// full picture: terms, the tenant↔owner negotiation thread (OfferEvent), the
+// staff advisor-action log (OfferAdvisorAction), and — when the offer has
+// ghosted — the lister-verification chase riding alongside it. READ-ONLY:
+// every write (recordAdvisorAction above, respondToOfferOnBehalf, the ghost
+// queue's own resolution actions) stays exactly where it already lives.
+//
+// Reachable at /admin/advisor/offers/[offerId] — the role list mirrors that
+// route prefix's ROUTE_RULES entry exactly (super_admin, advisor, city_admin,
+// subcity_admin). call_center_agent is deliberately absent: their legacy
+// pre-cutover assignments stay on the queue view (getAdvisorOfferQueue, which
+// they keep per the plan's open decision 3) — there is no /admin/advisor route
+// for them to land this detail page on.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const ADVISOR_OFFER_DETAIL_ROLES = ['super_admin', 'advisor', 'city_admin', 'subcity_admin'];
+
+export interface AdvisorOfferEventView {
+  id: string;
+  actor_role: 'tenant' | 'owner';
+  type: string;
+  amount: string | null;
+  actor_type: 'self' | 'call_center';
+  on_behalf_agent_name: string | null;
+  created_at: string;
+}
+
+export interface AdvisorOfferListerTask {
+  id: string;
+  trigger: string;
+  attempt_count: number;
+  sla_due_at: string;
+  overdue: boolean;
+}
+
+export interface AdvisorOfferDetailView {
+  id: string;
+  status: string;
+  tenant_name: string;
+  advisor_name: string | null;
+  listing: { id: string; title: string; price: string; sub_city: string; city: string };
+  occupant_count: number;
+  move_in_date: string;
+  move_in_end_date: string | null;
+  lease_duration_months: number | null;
+  occupant_type: string | null;
+  has_pets: boolean;
+  initial_amount: string;
+  current_amount: string;
+  last_actor_role: 'tenant' | 'owner';
+  backup_queued_at: string | null;
+  ghost_at: string | null;
+  created_at: string;
+  updated_at: string;
+  events: AdvisorOfferEventView[];
+  advisor_actions: OfferAdvisorActionView[];
+  lister_task: AdvisorOfferListerTask | null;
+}
+
+export async function getAdvisorOfferDetail(
+  offerId: string
+): Promise<{ data: AdvisorOfferDetailView | null; error: ReturnType<typeof appError> | null }> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+  if (!ADVISOR_OFFER_DETAIL_ROLES.includes(actor.role)) {
+    return { data: null, error: appError('FORBIDDEN', 'Advisors only.') };
+  }
+  if (!z.string().uuid().safeParse(offerId).success) {
+    return { data: null, error: appError('NOT_FOUND', 'Offer not found.') };
+  }
+
+  // Same scope shape as getAdvisorOfferQueue above: super_admin sees every
+  // advisor-assigned offer; city/subcity admins are bound to the advisors in
+  // their own city/sub-city (read-only oversight); an advisor sees only their
+  // own. NO_MATCH_UUID keeps an admin whose own assignment can't be resolved
+  // seeing nothing rather than everything, same posture as the rest of this file.
+  let scope: Prisma.OfferWhereInput;
+  if (actor.role === 'super_admin') {
+    scope = { assigned_advisor_id: { not: null } };
+  } else if (actor.role === 'city_admin') {
+    const cityAdmin = await prisma.cityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_city_id: true },
+    });
+    scope = {
+      assigned_advisor: {
+        advisor: { assigned_sub_city: { city_id: cityAdmin?.assigned_city_id ?? NO_MATCH_UUID } },
+      },
+    };
+  } else if (actor.role === 'subcity_admin') {
+    const subcityAdmin = await prisma.subCityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_sub_city_id: true },
+    });
+    scope = {
+      assigned_advisor: {
+        advisor: { assigned_sub_city_id: subcityAdmin?.assigned_sub_city_id ?? NO_MATCH_UUID },
+      },
+    };
+  } else {
+    scope = { assigned_advisor_id: actor.id };
+  }
+
+  try {
+    const offer = await prisma.offer.findFirst({
+      where: { id: offerId, ...scope },
+      select: {
+        id: true,
+        status: true,
+        occupant_count: true,
+        move_in_date: true,
+        move_in_end_date: true,
+        lease_duration_months: true,
+        occupant_type: true,
+        has_pets: true,
+        initial_amount: true,
+        current_amount: true,
+        last_actor_role: true,
+        backup_queued_at: true,
+        ghost_at: true,
+        created_at: true,
+        updated_at: true,
+        tenant: { select: { full_name: true } },
+        assigned_advisor: { select: { full_name: true } },
+        listing: {
+          select: {
+            id: true,
+            title: true,
+            price: true,
+            sub_city: { select: { name: true, city: { select: { name: true } } } },
+          },
+        },
+        events: {
+          orderBy: { created_at: 'asc' },
+          select: {
+            id: true,
+            actor_role: true,
+            type: true,
+            amount: true,
+            actor_type: true,
+            created_at: true,
+            on_behalf_agent: { select: { full_name: true } },
+          },
+        },
+        advisor_actions: {
+          orderBy: { created_at: 'desc' },
+          select: {
+            id: true,
+            type: true,
+            note: true,
+            created_at: true,
+            advisor: { select: { full_name: true } },
+          },
+        },
+      },
+    });
+    if (!offer) return { data: null, error: appError('NOT_FOUND', 'Offer not found.') };
+
+    // The offer is already scoped to this viewer above, so a chase task tied to
+    // its offer_id is transitively theirs to see — no separate ownership check
+    // needed here (unlike lister-verification.ts's lead/listing-based match,
+    // which exists for tasks with no offer_id at all).
+    const listerTask = await prisma.listerVerificationTask.findFirst({
+      where: { offer_id: offer.id, status: 'open' },
+      select: { id: true, trigger: true, attempt_count: true, sla_due_at: true },
+    });
+
+    const data: AdvisorOfferDetailView = {
+      id: offer.id,
+      status: offer.status,
+      tenant_name: offer.tenant.full_name,
+      advisor_name: offer.assigned_advisor?.full_name ?? null,
+      listing: {
+        id: offer.listing.id,
+        title: offer.listing.title,
+        price: offer.listing.price.toString(),
+        sub_city: offer.listing.sub_city.name,
+        city: offer.listing.sub_city.city.name,
+      },
+      occupant_count: offer.occupant_count,
+      move_in_date: offer.move_in_date.toISOString(),
+      move_in_end_date: offer.move_in_end_date ? offer.move_in_end_date.toISOString() : null,
+      lease_duration_months: offer.lease_duration_months,
+      occupant_type: offer.occupant_type,
+      has_pets: offer.has_pets,
+      initial_amount: offer.initial_amount.toString(),
+      current_amount: offer.current_amount.toString(),
+      last_actor_role: offer.last_actor_role,
+      backup_queued_at: offer.backup_queued_at ? offer.backup_queued_at.toISOString() : null,
+      ghost_at: offer.ghost_at ? offer.ghost_at.toISOString() : null,
+      created_at: offer.created_at.toISOString(),
+      updated_at: offer.updated_at.toISOString(),
+      events: offer.events.map((e) => ({
+        id: e.id,
+        actor_role: e.actor_role,
+        type: e.type,
+        amount: e.amount?.toString() ?? null,
+        actor_type: e.actor_type,
+        on_behalf_agent_name: e.on_behalf_agent?.full_name ?? null,
+        created_at: e.created_at.toISOString(),
+      })),
+      advisor_actions: offer.advisor_actions.map((a) => ({
+        id: a.id,
+        type: a.type as OfferAdvisorActionType,
+        advisor_name: a.advisor?.full_name ?? null,
+        note: a.note,
+        created_at: a.created_at.toISOString(),
+      })),
+      lister_task: listerTask
+        ? {
+            id: listerTask.id,
+            trigger: listerTask.trigger,
+            attempt_count: listerTask.attempt_count,
+            sla_due_at: listerTask.sla_due_at.toISOString(),
+            overdue: listerTask.sla_due_at.getTime() < Date.now(),
+          }
+        : null,
+    };
+    return { data, error: null };
   } catch (e) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

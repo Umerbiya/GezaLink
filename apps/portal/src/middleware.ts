@@ -119,6 +119,14 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   { prefix: '/admin/call-center/settings', allowed: ['super_admin'] },
   { prefix: '/admin/call-center',    allowed: ['super_admin', 'call_center_agent'] },
   { prefix: '/admin/schedule',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
+  // The advisor workspace (docs/advisor/sep_25_implementationplan.md §1). Mounted
+  // under /admin rather than a top-level /advisor tree so the existing admin
+  // shell, blocked-user banner, and RBAC pass all keep working for one more
+  // role. City/SubCity Admins are admitted READ-ONLY — they provision and
+  // discipline the advisors in their own scope, mirroring the oversight posture
+  // ADVISOR_QUEUE_ROLES already gives them in getAdvisorOfferQueue — never a
+  // write; every write action inside this tree keeps its own narrower gate.
+  { prefix: '/admin/advisor',        allowed: ['super_admin', 'advisor', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin',                allowed: ALL_STAFF },
 ];
 

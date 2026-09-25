@@ -30,6 +30,8 @@ import {
   Gauge,
   History,
   ClipboardList,
+  CalendarCheck,
+  Handshake,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -59,7 +61,34 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
     {
       label: 'Overview',
       items: [
-        { name: 'Dashboard', href: '/admin', icon: LayoutDashboard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'advisor'] },
+        // `advisor` is deliberately absent here — they land on their own
+        // dashboard below (docs/advisor/sep_25_implementationplan.md Phase 1,
+        // §3 corrected sidebar), not the generic admin one.
+        { name: 'Dashboard', href: '/admin', icon: LayoutDashboard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent'] },
+      ],
+    },
+    {
+      // Advisor's own dashboard (Phase 1). Kept as its own top section, first,
+      // matching the plan's §3 corrected sidebar — `advisor`-only for now;
+      // `city_admin`/`subcity_admin` reach the route read-only (middleware
+      // ROUTE_RULES) but get no nav entry until an oversight view exists to
+      // link them to.
+      label: 'Advisor',
+      items: [
+        { name: 'Dashboard', href: '/admin/advisor', icon: LayoutDashboard, allowedRoles: ['advisor'] },
+        // The case workspace (Phase 2) — where an advisor actually qualifies,
+        // verifies availability, schedules and closes a case. Distinct from
+        // the generic Leads entry below, which stays read-only oversight.
+        { name: 'My Cases', href: '/admin/advisor/cases', icon: FileText, allowedRoles: ['advisor'] },
+        // Availability + Follow-ups (Phase 3) — the two queues the dashboard's
+        // "Availability Pending" and "Follow-ups Due" cards click through to.
+        { name: 'Availability', href: '/admin/advisor/availability', icon: CalendarCheck, allowedRoles: ['advisor'] },
+        { name: 'Follow-ups', href: '/admin/advisor/follow-ups', icon: PhoneCall, allowedRoles: ['advisor'] },
+        // Phase 6 (advisor) — self-scoped scorecard (plan §2.18). Advisor-only nav
+        // entry, same posture as Dashboard above: city_admin/subcity_admin reach
+        // the route read-only (ROUTE_RULES) but have no personal case load to
+        // score, so they get no link here.
+        { name: 'My Performance', href: '/admin/advisor/reports', icon: BarChart3, allowedRoles: ['advisor'] },
       ],
     },
     {
@@ -137,15 +166,28 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
           : []),
         { name: 'Brokers', href: '/admin/brokers', icon: Shield, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         { name: 'Listings', href: '/admin/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
-        // An advisor sees only the cases they own here (getLeads scopes on
-        // owning_advisor_id) — without this entry the Case Owner has no route to
-        // the leads they were handed at qualification.
-        { name: 'Leads', href: '/admin/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent', 'advisor'] },
-        { name: 'Showings', href: '/admin/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin', 'call_center_agent'] },
+        // Read-only oversight (plan §0) — an advisor's OWN worklist is My
+        // Cases above, which is where every write action actually lives.
+        { name: 'Leads', href: '/admin/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'] },
+        // Phase 5 (advisor) — read-only oversight of showings on the advisor's
+        // own cases (plan §2.7). OTP/geofence/complete stay rep-only in the gate.
+        { name: 'Showings', href: '/admin/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin', 'call_center_agent', 'advisor'] },
         // Field scheduling calendar — SubCity Admins manage their own; City Admins
         // oversee (and can be scheduled on behalf of a blocked SubCity Admin).
         { name: 'Schedule', href: '/admin/schedule', icon: CalendarDays, allowedRoles: ['subcity_admin', 'city_admin'] },
         { name: 'Transactions', href: '/admin/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance'] },
+        // Phase 5 (advisor) — read-only Deal view scoped through
+        // transaction.lead.owning_advisor_id (plan §2.15). Same "one entry, two
+        // audiences" shape as Offer Queue / Advisor Queue above: super_admin
+        // already has Transactions for this, so no separate entry for them.
+        ...(role === 'advisor' || role === 'city_admin' || role === 'subcity_admin'
+          ? [{
+              name: role === 'advisor' ? 'Deals' : "Advisors' Deals",
+              href: '/admin/advisor/deals',
+              icon: Handshake,
+              allowedRoles: ['advisor', 'city_admin', 'subcity_admin'],
+            }]
+          : []),
         // pr.web-portal §2.8: City Admin has oversight-only access to commissions;
         // §5.5, §5.6, §5.7: Verifications / Adjustments / Reconciliation are
         // City-Finance-only actions.

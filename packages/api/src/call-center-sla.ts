@@ -117,9 +117,12 @@ export function requestSlaState(createdAt: Date, now: Date = new Date()): SlaSta
  * `status`/`updated_at` a second time.
  */
 export function offerSlaStateFromBucket(
-  bucket: 'breached' | 'overdue' | 'fresh' | 'buyer_turn',
+  bucket: 'ghost' | 'breached' | 'overdue' | 'fresh' | 'buyer_turn',
 ): SlaState {
-  if (bucket === 'breached') return 'breached';
+  // A ghosted offer is, by definition, already past the breach threshold —
+  // that's what flips its status (Phase 4 — getAdvisorOfferQueue now includes
+  // ghost offers so an advisor can reach their detail page from this queue).
+  if (bucket === 'ghost' || bucket === 'breached') return 'breached';
   if (bucket === 'overdue') return 'warning';
   return 'normal';
 }

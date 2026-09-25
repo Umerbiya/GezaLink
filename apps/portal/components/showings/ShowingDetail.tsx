@@ -14,7 +14,7 @@ import { ShowingStatusBadge } from '@/components/showings/showing-meta';
 
 const CLOSED_STATUSES = ['completed', 'cancelled'];
 
-export function ShowingDetail({ showing }: { showing: ShowingDetailItem }) {
+export function ShowingDetail({ showing, canWrite = true }: { showing: ShowingDetailItem; canWrite?: boolean }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -70,33 +70,35 @@ export function ShowingDetail({ showing }: { showing: ShowingDetailItem }) {
 
               <p className="text-sm text-muted-foreground bg-muted/40 border border-border/60 rounded px-3 py-2">
                 Scheduling and execution (Start Showing, code verification, completion) happen in the
-                availability calendar and the field app. This screen is read-only oversight — only
-                exception handling is available here.
+                availability calendar and the field app. This screen is read-only oversight
+                {canWrite ? ' — only exception handling is available here.' : '.'}
               </p>
 
               {error && <p className="text-sm text-destructive">{error}</p>}
 
-              <div className="flex flex-col gap-3 pt-2">
-                <p className="text-sm font-medium text-destructive">Exception Handling</p>
-                <div className="flex gap-3">
-                  <Button
-                    onClick={() => setCancelOpen(true)}
-                    disabled={isPending || CLOSED_STATUSES.includes(showing.status)}
-                    variant="outline"
-                    className="text-muted-foreground"
-                  >
-                    <XCircle className="h-4 w-4" /> Cancel Showing
-                  </Button>
-                  <Button
-                    onClick={() => setBypassOpen(true)}
-                    disabled={isPending || CLOSED_STATUSES.includes(showing.status) || showing.is_suspicious_bypass}
-                    variant="outline"
-                    className="border-destructive/30 text-destructive hover:bg-destructive/10"
-                  >
-                    <ShieldAlert className="h-4 w-4" /> Flag Suspicious Bypass
-                  </Button>
+              {canWrite && (
+                <div className="flex flex-col gap-3 pt-2">
+                  <p className="text-sm font-medium text-destructive">Exception Handling</p>
+                  <div className="flex gap-3">
+                    <Button
+                      onClick={() => setCancelOpen(true)}
+                      disabled={isPending || CLOSED_STATUSES.includes(showing.status)}
+                      variant="outline"
+                      className="text-muted-foreground"
+                    >
+                      <XCircle className="h-4 w-4" /> Cancel Showing
+                    </Button>
+                    <Button
+                      onClick={() => setBypassOpen(true)}
+                      disabled={isPending || CLOSED_STATUSES.includes(showing.status) || showing.is_suspicious_bypass}
+                      variant="outline"
+                      className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                    >
+                      <ShieldAlert className="h-4 w-4" /> Flag Suspicious Bypass
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              )}
 
             </CardContent>
           </Card>

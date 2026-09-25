@@ -165,10 +165,11 @@ function isStaleShowing(showing: Showing): boolean {
   );
 }
 
-function ShowingCard({ showing, isSelected, onSelect }: {
+function ShowingCard({ showing, isSelected, onSelect, canWrite }: {
   showing: Showing;
   isSelected: boolean;
   onSelect: () => void;
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -261,17 +262,20 @@ function ShowingCard({ showing, isSelected, onSelect }: {
             <Link href="/admin/schedule" className="text-primary hover:underline">Open the calendar</Link>.
           </p>
 
-          {/* Quick actions */}
+          {/* Quick actions — advisor is read-only oversight (plan §2.7): they
+              never attended, so cancel/bypass exception handling isn't theirs. */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={isPending || ['completed', 'cancelled', 'bypassed'].includes(showing.status)}
-              onClick={() => setCancelOpen(true)}
-              className="text-muted-foreground"
-            >
-              <XCircle className="h-3.5 w-3.5" />Cancel
-            </Button>
+            {canWrite && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isPending || ['completed', 'cancelled', 'bypassed'].includes(showing.status)}
+                onClick={() => setCancelOpen(true)}
+                className="text-muted-foreground"
+              >
+                <XCircle className="h-3.5 w-3.5" />Cancel
+              </Button>
+            )}
             <Link href={`/admin/showings/${showing.id}`} className="ml-auto">
               <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground">
                 Full Detail <ArrowRight className="h-3.5 w-3.5" />
@@ -332,6 +336,9 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
 
   const isCityAdmin = actorRole === 'city_admin' || actorRole === 'super_admin';
   const isSubcityAdmin = actorRole === 'subcity_admin';
+  // Advisor is read-only oversight scoped to their own cases (plan §2.7) —
+  // never a rep, so no dispatch/OTP/complete/cancel/bypass action is theirs.
+  const canWrite = actorRole !== 'advisor';
 
   // Navigate with URL params
   const pushParam = (key: string, val: string | null) => {
@@ -374,7 +381,9 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Showing Requests</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {isSubcityAdmin
+            {actorRole === 'advisor'
+              ? 'Showings on your own cases — read-only.'
+              : isSubcityAdmin
               ? 'Your assigned showings and subcity schedule.'
               : 'Manage appointments, assign subcity admins, and track the pipeline.'}
           </p>
@@ -506,6 +515,7 @@ export function ShowingsManager({ showings, actorRole, subcityAdmins, selectedAd
                   showing={showing}
                   isSelected={selectedId === showing.id}
                   onSelect={() => setSelectedId(prev => prev === showing.id ? null : showing.id)}
+                  canWrite={canWrite}
                 />
               ))}
             </div>

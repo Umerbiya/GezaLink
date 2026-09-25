@@ -43,6 +43,41 @@ export function isCallbackReason(v: unknown): v is CallbackReason {
   return typeof v === 'string' && v in CALLBACK_REASON_LABELS;
 }
 
+/**
+ * Display category for the Callbacks queue and the advisor Follow-ups screen
+ * (Phase 3 — docs/advisor/sep_25_implementationplan.md §2.11, §4 Phase 3: "derive
+ * display categories from (reason, context FK, lead.status) rather than new enum
+ * values"). §2.11 rejected eight new CallbackReason values — six of the spec's
+ * follow-up categories are `internal_follow_up` with a different context FK
+ * (which interaction the callback grows out of) and lead stage, not a distinct
+ * reason, so this reads a label off those three things instead of a stored column.
+ *
+ * Listing-context `internal_follow_up` covers both the spec's "Confirm
+ * availability" and "Lister follow-up" — they collapse onto the exact same
+ * predicate (a bare listing, no lead to read a stage off), so they render as one
+ * category on purpose rather than guessing which one a given row means.
+ */
+export function deriveFollowUpCategory(
+  reason: CallbackReason,
+  contextKind: 'attempt' | 'lead' | 'request' | 'listing',
+  leadStatus?: string | null,
+): string {
+  if (reason !== 'internal_follow_up') return CALLBACK_REASON_LABELS[reason];
+  if (contextKind === 'listing') return 'Availability / lister follow-up';
+  if (contextKind !== 'lead') return CALLBACK_REASON_LABELS[reason];
+  switch (leadStatus) {
+    case 'qualified':
+    case 'availability_confirmed':
+      return 'Confirm showing';
+    case 'showing_scheduled':
+      return 'Showing follow-up';
+    case 'negotiating':
+      return 'Offer / negotiation follow-up';
+    default:
+      return 'Case follow-up';
+  }
+}
+
 export interface CallbackScheduleInput {
   reason: unknown;
   note?: string | null;

@@ -1,4 +1,5 @@
 import React from 'react';
+import { redirect } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getMyProfile, getDashboardMetrics, getCityAdminDashboard } from '@Gezalink/api';
 import { CityAdminSection } from '@/components/dashboard/CityAdminSection';
@@ -6,6 +7,11 @@ import { Building2, Users, FileText, CreditCard, ShieldAlert, BadgeAlert, Histor
 
 export default async function DashboardOverview() {
   const { data: profile } = await getMyProfile();
+
+  // The advisor's dashboard is a dedicated surface, not this generic staff
+  // grid (docs/advisor/sep_25_implementationplan.md Phase 1, §3).
+  if (profile?.role === 'advisor') redirect('/admin/advisor');
+
   const { data: metrics } = await getDashboardMetrics();
 
   const isSuper = profile?.role === 'super_admin';

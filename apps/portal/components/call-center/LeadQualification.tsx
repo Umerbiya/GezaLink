@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { qualifyLead, updateCustomerPreferences, type LeadForQualification, type CallCenterSubCity } from '@Gezalink/api';
+import { qualifyLead, amendLeadQualification, updateCustomerPreferences, type LeadForQualification, type CallCenterSubCity } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,13 +17,27 @@ export function LeadQualification({
   lead,
   subCities,
   onQualified,
+  viewerRole,
 }: {
   lead: LeadForQualification;
   subCities?: CallCenterSubCity[];
   onQualified?: () => void;
+  /**
+   * Phase 2 (advisor) — plan §2.3's "amend, don't re-qualify" decision. The
+   * case owner saves through amendLeadQualification (never touches
+   * qualified_by_id/qualified_at); every other viewer keeps using qualifyLead
+   * exactly as before. Undefined behaves as the pre-Phase-2 call-center caller.
+   */
+  viewerRole?: string;
 }) {
   const router = useRouter();
-  const isQualified = lead.status === 'qualified';
+  const isAdvisor = viewerRole === 'advisor';
+  // "Has this case been through Stage 4 at all" — not "is it EXACTLY
+  // `qualified` right now". A case an advisor is working is always past that
+  // stage (owning_advisor_id is only stamped at qualification), so anchoring
+  // on the exact status here used to hide the qualified state the moment the
+  // case advanced to availability_confirmed and beyond.
+  const isQualified = !['new', 'unlocked', 'contacted'].includes(lead.status);
   const [name, setName] = useState(lead.prospect_name);
   const [moveIn, setMoveIn] = useState(lead.desired_move_in_date ? new Date(lead.desired_move_in_date).toISOString().slice(0, 10) : '');
   const [occupants, setOccupants] = useState(lead.occupant_count != null ? String(lead.occupant_count) : '');
@@ -55,13 +69,14 @@ export function LeadQualification({
   const save = () => {
     setError(null);
     startTransition(async () => {
-      const res = await qualifyLead(lead.id, {
+      const payload = {
         prospect_name: name,
         desired_move_in_date: moveIn || null,
         occupant_count: occupants ? Number(occupants) : null,
         budget_confirmed: budgetOk,
         qualification_notes: notes || null,
-      });
+      };
+      const res = isAdvisor ? await amendLeadQualification(lead.id, payload) : await qualifyLead(lead.id, payload);
       if (res.error) { setError(res.error.message); return; }
       setDone(true);
       router.refresh();
@@ -72,7 +87,7 @@ export function LeadQualification({
   return (
     <Card className="bg-card border-border shadow-none max-w-2xl">
       <CardHeader className="pb-3 flex items-center justify-between">
-        <CardTitle className="text-base">Qualification (Stage 4)</CardTitle>
+        <CardTitle className="text-base">{isAdvisor ? 'Qualification' : 'Qualification (Stage 4)'}</CardTitle>
         {done && (
           <Badge variant="outline" className="font-medium bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400">
             <CheckCircle2 className="h-3 w-3" /> Qualified
@@ -132,7 +147,7 @@ export function LeadQualification({
             operator can tell the customer who will be looking after them. Appears
             after the first save; blank until then. Reassign (Phase 3, §2.8) is the
             explicit, reasoned exception to that automatic resolution. */}
-        {lead.owning_advisor_name && (
+        {lead.owning_advisor_name && !isAdvisor && (
           <p className="text-sm text-muted-foreground flex items-center gap-2">
             Case owner: <span className="font-medium text-foreground">{lead.owning_advisor_name}</span>
             <AdvisorReassignPanel leadId={lead.id} currentAdvisorName={lead.owning_advisor_name} />
@@ -195,9 +210,13 @@ export function LeadQualification({
         <div className="flex items-center gap-3">
           <Button onClick={save} disabled={pending}>
             {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-            {isQualified ? 'Update qualification' : 'Qualify lead'}
+            {isAdvisor ? 'Save changes' : isQualified ? 'Update qualification' : 'Qualify lead'}
           </Button>
-          {done && <span className="text-sm text-emerald-600 dark:text-emerald-400">Saved — availability verification unlocked.</span>}
+          {done && (
+            <span className="text-sm text-emerald-600 dark:text-emerald-400">
+              {isAdvisor ? 'Saved.' : 'Saved — availability verification unlocked.'}
+            </span>
+          )}
         </div>
 
         {/* "This isn't it — find me something else" (Phase 3, §2.4) — the Lead

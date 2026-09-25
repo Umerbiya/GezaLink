@@ -32,12 +32,16 @@ export function LeadWorkflow({
   lead,
   customerSummary,
   subCities,
+  viewerRole,
 }: {
   lead: LeadForQualification;
   /** Phase 3 — the customer's other cases, for the left-column history panel. Null when unlinked. */
   customerSummary?: CustomerCaseSummary | null;
   /** Phase 3 — feeds the "find me something else" sub-city picker. */
   subCities?: CallCenterSubCity[];
+  /** Phase 2 (advisor) — passed through to LeadQualification so the case owner
+   *  amends rather than re-qualifies (plan §2.3). Undefined for the call-center cockpit. */
+  viewerRole?: string;
 }) {
   const idx = pipelineIndex(lead.status);
   const qualified = idx >= 2;
@@ -73,7 +77,9 @@ export function LeadWorkflow({
         </TabButton>
       </div>
 
-      {tab === 'qualify' && <LeadQualification lead={lead} subCities={subCities ?? []} onQualified={() => setTab('availability')} />}
+      {tab === 'qualify' && (
+        <LeadQualification lead={lead} subCities={subCities ?? []} onQualified={() => setTab('availability')} viewerRole={viewerRole} />
+      )}
       {tab === 'availability' && <AvailabilityStep lead={lead} onScheduleClick={() => setTab('schedule')} />}
       {/* Booking AND rescheduling both live here (Phase 6) — the standalone
           /schedule and /reschedule routes were deleted, so this tab is the single
@@ -104,7 +110,10 @@ export function LeadWorkflow({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-4">
-        <BackButton href="/admin/call-center" label="Back to queue" />
+        <BackButton
+          href={viewerRole === 'advisor' ? '/admin/advisor/cases' : '/admin/call-center'}
+          label={viewerRole === 'advisor' ? 'Back to my cases' : 'Back to queue'}
+        />
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Lead workflow</h1>
           <p className="truncate text-sm text-muted-foreground">
