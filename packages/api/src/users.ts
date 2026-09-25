@@ -638,7 +638,7 @@ export async function createUser(input: CreateUserInput) {
 // Update role
 // ---------------------------------------------------------------------------
 
-export async function updateUserRole(profileId: string, newRole: PortalRole) {
+export async function updateUserRole(profileId: string, newRole: PortalRole, subCityId?: string) {
   try {
     const actor = await ensureCanManageUsers();
     const scopeError = await ensureTargetInScope(actor, profileId);
@@ -650,19 +650,29 @@ export async function updateUserRole(profileId: string, newRole: PortalRole) {
     }
 
     // An advisor is only functional with an AdvisorProfile row behind it (the
-    // sub-city the resolver and the block/revoke path both read). This action
-    // never creates sub-profiles, so re-roling someone into `advisor` here would
-    // produce an advisor with no sub-city that setAssignment can't even block.
+    // sub-city the resolver and the block/revoke path both read). If one already
+    // exists (this user was previously an advisor) reuse it as-is; otherwise
+    // provision a fresh one from `subCityId`, scoped exactly like createUser does.
+    let advisorSubCityId: string | undefined;
     if (newRole === 'advisor') {
       const advisorProfile = await (prisma as any).advisorProfile.findUnique({ where: { id: profileId } });
       if (!advisorProfile) {
-        return {
-          data: null,
-          error: appError(
-            'VALIDATION_ERROR',
-            'Advisors must be provisioned with a sub-city — create the advisor account instead of re-roling this user.',
-          ),
-        };
+        if (!subCityId) {
+          return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city assignment is required for advisor.') };
+        }
+        if (actor.role === 'subcity_admin') {
+          const adminProfile = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+          if (!adminProfile || subCityId !== adminProfile.assigned_sub_city_id) {
+            return { data: null, error: appError('FORBIDDEN', 'You can only assign advisors to your own sub-city.') };
+          }
+        } else if (actor.role === 'city_admin') {
+          const adminProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+          const targetSubCity = await prisma.subCity.findUnique({ where: { id: subCityId } });
+          if (!adminProfile || !targetSubCity || targetSubCity.city_id !== adminProfile.assigned_city_id) {
+            return { data: null, error: appError('FORBIDDEN', 'You can only assign advisors within your assigned city.') };
+          }
+        }
+        advisorSubCityId = subCityId;
       }
     }
 
@@ -679,6 +689,13 @@ export async function updateUserRole(profileId: string, newRole: PortalRole) {
           ...(newRole === 'direct_owner' && { is_owner: true }),
         },
       });
+      if (advisorSubCityId) {
+        await (tx as any).advisorProfile.upsert({
+          where: { id: profileId },
+          create: { id: profileId, assigned_sub_city_id: advisorSubCityId },
+          update: { assigned_sub_city_id: advisorSubCityId },
+        });
+      }
       await tx.auditLog.create({
         data: {
           action: 'admin_override',

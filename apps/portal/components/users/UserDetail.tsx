@@ -166,15 +166,18 @@ interface UserDetailProps {
     created_at: Date;
   }>;
   actorRole: PortalRole;
+  /** Sub-cities the actor may assign an advisor to — required to re-role someone into `advisor`. */
+  subCities?: Array<{ id: string; name: string; city: { name: string } }>;
 }
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
+export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: UserDetailProps) {
   const router = useRouter();
   const [selectedRole, setSelectedRole] = useState<PortalRole>(profile.role as PortalRole);
+  const [advisorSubCityId, setAdvisorSubCityId] = useState<string>('');
   const [roleLoading, startRoleTransition] = useTransition();
   const [statusLoading, startStatusTransition] = useTransition();
   const [roleError, setRoleError] = useState<string | null>(null);
@@ -200,9 +203,13 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
 
   const handleRoleUpdate = () => {
     if (selectedRole === profile.role) return;
+    if (selectedRole === 'advisor' && !advisorSubCityId) {
+      setRoleError('Select a sub-city to assign this advisor to.');
+      return;
+    }
     setRoleError(null);
     startRoleTransition(async () => {
-      const res = await updateUserRole(profile.id, selectedRole);
+      const res = await updateUserRole(profile.id, selectedRole, advisorSubCityId || undefined);
       if (res.error) {
         setRoleError(errorMessage(res.error));
         setSelectedRole(profile.role as PortalRole);
@@ -552,7 +559,11 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                   <label className="text-xs font-medium text-muted-foreground">Current Role</label>
                   <Select
                     value={selectedRole}
-                    onValueChange={(v: string | null) => v && setSelectedRole(v as PortalRole)}
+                    onValueChange={(v: string | null) => {
+                      if (!v) return;
+                      setSelectedRole(v as PortalRole);
+                      if (v !== 'advisor') setAdvisorSubCityId('');
+                    }}
                   >
                     <SelectTrigger className="w-full">
                       <SelectValue />
@@ -566,6 +577,26 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
                     </SelectContent>
                   </Select>
                 </div>
+                {selectedRole === 'advisor' && selectedRole !== profile.role && (
+                  <div className="flex-1 space-y-1.5">
+                    <label className="text-xs font-medium text-muted-foreground">Assign sub-city</label>
+                    <Select
+                      value={advisorSubCityId}
+                      onValueChange={(v: string | null) => v && setAdvisorSubCityId(v)}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select sub-city..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {subCities.map((sc) => (
+                          <SelectItem key={sc.id} value={sc.id}>
+                            {sc.city.name} → {sc.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <Button
                   onClick={handleRoleUpdate}
                   disabled={roleLoading || selectedRole === profile.role}
