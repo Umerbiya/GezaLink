@@ -409,13 +409,15 @@ export async function swapLeadProperty(
  * Close a case with a structured reason (Phase 5 — third-order review §17 Phase 5,
  * first audit C4).
  *
- * WHY THIS EXISTS ALONGSIDE `updateLeadStatus`. That legacy path can only archive a
- * lead that has NOT entered the managed pipeline — past `qualified`, it refuses by
- * design (Phase 0a's state-machine guard). So until now a qualified customer who
- * rang to say "thanks, I found a place" could only be closed by pretending the
- * PROPERTY was unavailable (which also rewrites the listing's status) or by
- * leaving the case open forever. Both are worse than a reason column with nowhere
- * to record a customer-side reason, which is what the phase set out to fix.
+ * WHY THIS EXISTS. The now-removed `updateLeadStatus` (leads.ts, retired Phase
+ * 8.2) could only archive a lead that had NOT entered the managed pipeline —
+ * past `qualified`, it refused by design (Phase 0a's state-machine guard). So
+ * until this existed, a qualified customer who rang to say "thanks, I found a
+ * place" could only be closed by pretending the PROPERTY was unavailable
+ * (which also rewrites the listing's status) or by leaving the case open
+ * forever. Both are worse than a reason column with nowhere to record a
+ * customer-side reason, which is what the phase set out to fix. This is now
+ * the ONLY way to close a lead — see leads.ts for why the legacy path is gone.
  *
  * A live showing is handled exactly as `swapLeadProperty` handles it, for the same
  * reason: an UNVERIFIED showing is a plan and is cancelled with its calendar slot

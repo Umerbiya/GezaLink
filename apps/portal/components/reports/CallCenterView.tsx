@@ -55,14 +55,23 @@ export function CallCenterView({
     document.body.removeChild(link);
   };
 
-  const { totals } = report;
+  const { totals, findMe, callbacks, leads, closureReasons, advisorHandoffs, slaSnapshot, selfScoped } = report;
   const convRate = totals.received > 0 ? Math.round((totals.converted / totals.received) * 1000) / 10 : 0;
+  const findMeMatchRate = findMe.received > 0 ? Math.round((findMe.matched / findMe.received) * 1000) / 10 : 0;
+  const qualificationRate = leads.total > 0 ? Math.round((leads.qualified / leads.total) * 1000) / 10 : 0;
+  const unreachableRate = totals.received > 0 ? Math.round((totals.unreachable / totals.received) * 1000) / 10 : 0;
+  const cbResolved = callbacks.completed + callbacks.missed + callbacks.cancelled;
+  const callbackCompletionRate = cbResolved > 0 ? Math.round((callbacks.completed / cbResolved) * 1000) / 10 : 0;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Call center performance</h1>
-        <p className="text-sm text-muted-foreground mt-1">Contact attempts received, converted and expired, with per-agent throughput.</p>
+        <p className="text-sm text-muted-foreground mt-1">
+          {selfScoped
+            ? 'Your own numbers — team comparisons are visible to City Admin and above.'
+            : 'Every intake channel, qualification and SLA performance, with per-agent throughput.'}
+        </p>
       </div>
 
       <Card className="bg-card border-border shadow-none">
@@ -103,6 +112,7 @@ export function CallCenterView({
           { label: 'Received', value: totals.received.toLocaleString() },
           { label: 'Converted', value: `${totals.converted.toLocaleString()} (${convRate}%)` },
           { label: 'Expired', value: totals.expired.toLocaleString() },
+          { label: 'Unreachable', value: totals.unreachable.toLocaleString() },
           { label: 'Avg time-to-convert', value: fmtMinutes(report.avgTimeToConvertMinutes) },
         ].map((c) => (
           <Card key={c.label} className="bg-card border-border shadow-none">
@@ -112,6 +122,97 @@ export function CallCenterView({
         ))}
       </div>
 
+      {/* Phase 7 — every intake channel, not just ContactAttempt (§5 Phase 7 item 1). */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {[
+          { label: 'Find-Me match rate', value: `${findMe.matched.toLocaleString()}/${findMe.received.toLocaleString()} (${findMeMatchRate}%)` },
+          { label: 'Qualification rate', value: `${leads.qualified.toLocaleString()}/${leads.total.toLocaleString()} (${qualificationRate}%)` },
+          { label: 'Unreachable rate', value: `${unreachableRate}%` },
+          { label: 'Callback completion', value: `${callbacks.completed.toLocaleString()}/${cbResolved.toLocaleString()} (${callbackCompletionRate}%)` },
+        ].map((c) => (
+          <Card key={c.label} className="bg-card border-border shadow-none">
+            <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{c.label}</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-bold text-foreground">{c.value}</div></CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Phase 7 — one vocabulary (call-center-sla.ts) across every queue's
+          current backlog, not a range figure. */}
+      <Card className="bg-card border-border shadow-none">
+        <CardHeader className="pb-2"><CardTitle className="text-base">SLA performance (current backlog)</CardTitle></CardHeader>
+        <CardContent className="p-0 overflow-x-auto">
+          <Table>
+            <TableHeader className="border-border">
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead className="text-muted-foreground pl-6">Queue</TableHead>
+                <TableHead className="text-muted-foreground">Normal</TableHead>
+                <TableHead className="text-muted-foreground">Warning</TableHead>
+                <TableHead className="text-muted-foreground">Breached</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {slaSnapshot.map((s) => (
+                <TableRow key={s.kind} className="border-border hover:bg-muted/40">
+                  <TableCell className="pl-6 font-medium text-foreground">{SLA_KIND_LABEL[s.kind]}</TableCell>
+                  <TableCell className="text-sm">{s.normal}</TableCell>
+                  <TableCell className="text-sm">{s.warning}</TableCell>
+                  <TableCell className={`text-sm ${s.breached > 0 ? 'text-red-500 font-medium' : ''}`}>{s.breached}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Phase 7 — the "why did we lose them" mix LeadClosureReason was
+            written for and no report read until now (§5 Phase 7 item 2). */}
+        <Card className="bg-card border-border shadow-none">
+          <CardHeader className="pb-2"><CardTitle className="text-base">Closure reasons</CardTitle></CardHeader>
+          <CardContent className="p-0 overflow-x-auto">
+            <Table>
+              <TableBody>
+                {closureReasons.length === 0 ? (
+                  <TableRow className="border-border">
+                    <TableCell className="text-center py-8 text-muted-foreground">No closed leads in range.</TableCell>
+                  </TableRow>
+                ) : (
+                  closureReasons.map((r) => (
+                    <TableRow key={r.reason} className="border-border hover:bg-muted/40">
+                      <TableCell className="pl-6 font-medium text-foreground">{r.reason.replace(/_/g, ' ')}</TableCell>
+                      <TableCell className="text-sm text-right pr-6">{r.count}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card border-border shadow-none">
+          <CardHeader className="pb-2"><CardTitle className="text-base">Advisor handoffs</CardTitle></CardHeader>
+          <CardContent className="p-0 overflow-x-auto">
+            <Table>
+              <TableBody>
+                {advisorHandoffs.length === 0 ? (
+                  <TableRow className="border-border">
+                    <TableCell className="text-center py-8 text-muted-foreground">No handoffs in range.</TableCell>
+                  </TableRow>
+                ) : (
+                  advisorHandoffs.map((a) => (
+                    <TableRow key={a.advisorId} className="border-border hover:bg-muted/40">
+                      <TableCell className="pl-6 font-medium text-foreground">{a.advisorName}</TableCell>
+                      <TableCell className="text-sm text-right pr-6">{a.count}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      </div>
+
       <div className="flex justify-end">
         <Button variant="outline" size="sm" onClick={exportCsv} disabled={report.perAgent.length === 0}>
           <Download className="h-4 w-4 mr-2" /> Export CSV
@@ -119,6 +220,7 @@ export function CallCenterView({
       </div>
 
       <Card className="bg-card border-border shadow-none">
+        <CardHeader className="pb-2"><CardTitle className="text-base">{selfScoped ? 'Your throughput' : 'Per-agent throughput'}</CardTitle></CardHeader>
         <CardContent className="p-0 overflow-x-auto">
           <Table>
             <TableHeader className="border-border">
@@ -149,3 +251,11 @@ export function CallCenterView({
     </div>
   );
 }
+
+const SLA_KIND_LABEL: Record<string, string> = {
+  attempts: 'Call Requests',
+  findMe: 'Property Requests',
+  offers: 'Offer Queue',
+  listerChase: 'Lister Verification',
+  callbacks: 'Callbacks',
+};

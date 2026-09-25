@@ -36,8 +36,13 @@ function relative(d: Date | string): string {
   return new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+const LANGUAGE_LABELS: Record<string, string> = { en: 'English', am: 'Amharic' };
+
 export function CustomerCaseView({ summary }: { summary: CustomerCaseSummary }) {
-  const { profile, contact_points, leads, offers, contact_attempts, property_requests, scope_limited } = summary;
+  const {
+    profile, contact_points, leads, offers, contact_attempts, property_requests, scope_limited,
+    preferred_channel, preferred_language,
+  } = summary;
   const liveLeads = leads.filter((l) => !CLOSED_LEAD.includes(l.status));
   // Distinct listings is the number that actually matters here — it is the
   // cross-listing reach this whole phase exists to make visible.
@@ -55,7 +60,7 @@ export function CustomerCaseView({ summary }: { summary: CustomerCaseSummary }) 
           <div className="h-11 w-11 rounded-lg bg-muted flex items-center justify-center text-primary shrink-0">
             <Users className="h-5 w-5" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold tracking-tight text-foreground truncate">
               {profile?.full_name ?? 'Guest customer'}
             </h1>
@@ -64,6 +69,14 @@ export function CustomerCaseView({ summary }: { summary: CustomerCaseSummary }) 
               {liveLeads.length} live {liveLeads.length === 1 ? 'case' : 'cases'} · {leads.length} total
             </p>
           </div>
+          {/* Phase 6 — every call, callback and on-behalf action on this
+              customer, not just the cases above. */}
+          <Link
+            href={`/admin/call-center/interactions?customer=${summary.identity_id}&customerLabel=${encodeURIComponent(profile?.full_name ?? 'Guest customer')}`}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:bg-muted"
+          >
+            <History className="h-3.5 w-3.5" /> Interaction history
+          </Link>
         </div>
       </div>
 
@@ -101,7 +114,14 @@ export function CustomerCaseView({ summary }: { summary: CustomerCaseSummary }) 
             How this customer has reached us. Matching is best-effort — confirm identity on the call.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
+          {(preferred_channel || preferred_language) && (
+            <p className="text-xs text-muted-foreground">
+              {preferred_channel && <>Prefers <span className="font-medium text-foreground capitalize">{preferred_channel}</span></>}
+              {preferred_channel && preferred_language && ' · '}
+              {preferred_language && <>Speaks <span className="font-medium text-foreground">{LANGUAGE_LABELS[preferred_language] ?? preferred_language}</span></>}
+            </p>
+          )}
           {contact_points.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               None captured yet. Record a phone, WhatsApp or Telegram on the attempt or lead.

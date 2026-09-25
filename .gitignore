@@ -64,3 +64,7 @@ next-env.d.ts
 # pnpm
 
 .dev.vars
+# Kilo worktrees — a full pre-migration copy of the repo (~19 MB). Untracked but
+# previously un-ignored, so `grep -rn` read it as live source and produced a false
+# "live caller" result during the Sep-23 dead-code audit.
+.kilo/

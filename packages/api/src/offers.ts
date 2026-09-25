@@ -6,6 +6,7 @@ import { getMyProfile } from './profile';
 import { createClient, getServerSession } from './auth';
 import { assertActiveAssignment } from './session-security';
 import { resolveCustomerIdentity } from './customer-identity';
+import { OFFER_WARNING_HOURS, OFFER_BREACH_HOURS } from './call-center-sla';
 
 // Sentinel that matches no row, so an admin with no resolvable assignment sees
 // nothing rather than everything (same pattern as listing-reports.ts).
@@ -149,12 +150,12 @@ export async function getListingOffers(listingId: string, cursor?: string): Prom
 // response-rate / trust guarantee.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Repointed to the §4 ladder thresholds (Phase 5): `overdue` at the 12h auto-SMS
-// mark, `breached` at the 48h ghost mark. An offer that crosses 48h is flipped to
+// The §4 ladder thresholds: `overdue` at the 12h auto-SMS mark, `breached` at
+// the 48h ghost mark — imported above from call-center-sla.ts (Phase 5)
+// rather than redeclared here. An offer that crosses 48h is flipped to
 // `ghost` by the SLA cron and leaves this (awaiting-only) queue for the ghost
-// queue, so `breached` here only ever covers the gap before the next hourly sweep.
-const SLA_OVERDUE_HOURS = 12;
-const SLA_BREACHED_HOURS = 48;
+// queue, so `breached` here only ever covers the gap before the next hourly
+// sweep.
 
 // This is a live work queue of high-value ACTIVE negotiations, not a historical
 // archive — it's naturally bounded, and it can't be keyset-paginated because the
@@ -224,12 +225,12 @@ function computeOfferPriority(o: Priceable): AdvisorOfferRow['priority'] {
   // Layer A — SLA bucket.
   let bucket: OfferPriorityBucket;
   if (o.status === 'awaiting_tenant') bucket = 'buyer_turn';
-  else if (hoursWaiting >= SLA_BREACHED_HOURS) bucket = 'breached';
-  else if (hoursWaiting >= SLA_OVERDUE_HOURS) bucket = 'overdue';
+  else if (hoursWaiting >= OFFER_BREACH_HOURS) bucket = 'breached';
+  else if (hoursWaiting >= OFFER_WARNING_HOURS) bucket = 'overdue';
   else bucket = 'fresh';
 
   // Layer B — weighted conversion score.
-  const ageFactor = Math.min(Math.log10(1 + hoursWaiting) / Math.log10(1 + SLA_BREACHED_HOURS), 1);
+  const ageFactor = Math.min(Math.log10(1 + hoursWaiting) / Math.log10(1 + OFFER_BREACH_HOURS), 1);
   const listingStakes = asking > 0 ? Math.min(Math.log10(asking) / 8, 1) : 0; // ~log magnitude of price
   const momentum = Math.min(o.rounds / 6, 1);
   const score =

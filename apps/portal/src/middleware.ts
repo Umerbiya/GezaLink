@@ -72,6 +72,11 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   // ever reads or writes advisors in their own sub-city.
   { prefix: '/admin/users',          allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin/audit',          allowed: ['super_admin', 'city_admin'] },
+  // Phase 7 (call center) — agents get their OWN self-scoped numbers
+  // (getCallCenterReport), never the team comparison. Must precede the
+  // generic /admin/reports rule below — first match wins. Self-scoping
+  // itself is enforced in getCallCenterReport, not here.
+  { prefix: '/admin/reports/call-center', allowed: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent'] },
   { prefix: '/admin/reports',        allowed: ['super_admin', 'city_admin', 'city_finance'] },
   { prefix: '/admin/notifications',  allowed: ALL_STAFF },
   { prefix: '/admin/disputes',       allowed: ['super_admin', 'city_admin'] },
@@ -89,14 +94,29 @@ const ROUTE_RULES: Array<{ prefix: string; allowed: string[] }> = [
   // agents-only. Write actions inside the page are separately gated to the
   // assigned advisor in packages/api/src/offers.ts.
   { prefix: '/admin/call-center/offers', allowed: ['super_admin', 'call_center_agent', 'advisor', 'city_admin', 'subcity_admin'] },
-  // The customer-360 view (Phase 2) — one customer's cases ACROSS listings. Like
-  // the offer queue above it must precede the generic /admin/call-center rule so
-  // the rest of that tree stays agents-only, and it admits `advisor` because the
-  // advisor owns the customer relationship this view is about. City/SubCity admins
-  // are deliberately excluded: the screen carries customer contact details and
-  // their oversight need is already served by /admin/leads. Row-level city scoping
-  // for agents is enforced in getCustomerCaseSummary, not here.
+  // The customer directory + 360 view — one customer's cases ACROSS listings, and
+  // (Phase 1 of docs/callcenter/sep_25_implementationplan.md §3.1) the lookup that
+  // finds them in the first place. Like the offer queue above it must precede the
+  // generic /admin/call-center rule so the rest of that tree stays agents-only,
+  // and it admits `advisor` because the advisor owns the customer relationship
+  // these screens are about. City/SubCity admins are deliberately excluded: they
+  // carry customer contact details and their oversight need is already served by
+  // /admin/leads. Row-level city scoping for agents is enforced in
+  // getCustomerCaseSummary and searchCustomers, not here — and taking a find-me
+  // brief from the directory is separately gated to call-center roles inside
+  // createFindMeBrief, so an advisor reads it but files nothing.
   { prefix: '/admin/call-center/customers', allowed: ['super_admin', 'call_center_agent', 'advisor'] },
+  // Interaction history (Phase 6 of docs/callcenter/sep_25_implementationplan.md
+  // §5 Phase 6). Same admission as /customers and for the same reason — an
+  // advisor reads their own case history here too — so it must precede the
+  // generic /admin/call-center rule below. /admin/call-center/tasks is
+  // deliberately NOT listed here: it is agent-and-super_admin only, which is
+  // exactly what the generic rule already grants (§8.2 0.6 of the plan).
+  { prefix: '/admin/call-center/interactions', allowed: ['super_admin', 'call_center_agent', 'advisor'] },
+  // Phase 7 (call center) — team-level working hours, super_admin only
+  // (§8.2 0.6: "an agent editing the team's SLA-adjacent settings is not the
+  // intent"). Must precede the generic /admin/call-center rule below.
+  { prefix: '/admin/call-center/settings', allowed: ['super_admin'] },
   { prefix: '/admin/call-center',    allowed: ['super_admin', 'call_center_agent'] },
   { prefix: '/admin/schedule',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin',                allowed: ALL_STAFF },

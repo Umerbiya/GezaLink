@@ -531,6 +531,13 @@ export async function createUser(input: CreateUserInput) {
         return { data: null, error: appError('INTERNAL', `Invite failed: ${error?.message ?? 'unknown error'}`) };
       }
       authUserId = data.user.id;
+      // An admin vouching for this account is sufficient proof of the email —
+      // don't additionally require the invited user to "verify" it. They still
+      // set their own password via the invite link; this only removes the
+      // separate confirmation gate.
+      await supabase.auth.admin.updateUserById(authUserId, { email_confirm: true }).catch((confirmErr) => {
+        console.error('[createUser] Failed to pre-confirm invited email', confirmErr);
+      });
     }
 
     // "Direct Owner" is a capability layered on top of `tenant`, not a distinct role —
@@ -828,6 +835,71 @@ export async function updateUserProfile(profileId: string, data: { full_name: st
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);
     return { data: updated, error: null };
+  } catch (e: any) {
+    console.error('[Error]', e);
+    return err('INTERNAL', 'An unexpected error occurred');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Update email / password (admin override — service role)
+// ---------------------------------------------------------------------------
+
+export async function updateUserCredentials(
+  profileId: string,
+  data: { email?: string; password?: string }
+) {
+  try {
+    const actor = await ensureCanManageUsers();
+    const scopeError = await ensureTargetInScope(actor, profileId);
+    if (scopeError) return { data: null, error: scopeError };
+
+    const email = data.email?.trim();
+    const password = data.password;
+
+    if (!email && !password) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Provide an email or password to update.') };
+    }
+    if (password && password.length < 8) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Password must be at least 8 characters.') };
+    }
+
+    const supabase = createServiceClient();
+
+    if (email) {
+      const { data: existingAuthList } = await supabase.auth.admin.listUsers();
+      const matchedUser = existingAuthList?.users?.find(
+        (u) => u.id !== profileId && u.email?.toLowerCase() === email.toLowerCase()
+      );
+      if (matchedUser) {
+        return { data: null, error: appError('CONFLICT', 'A user with this email address is already in use.') };
+      }
+    }
+
+    const { error } = await supabase.auth.admin.updateUserById(profileId, {
+      // Admin-set email changes don't need re-verification either — same
+      // rationale as the invite path in createUser above.
+      ...(email && { email, email_confirm: true }),
+      ...(password && { password }),
+    });
+    if (error) {
+      console.error('[updateUserCredentials] Supabase auth.admin.updateUserById failed', error);
+      return { data: null, error: appError('INTERNAL', `Failed to update credentials: ${error.message}`) };
+    }
+
+    await prisma.auditLog.create({
+      data: {
+        action: 'admin_override',
+        entity_type: 'profile',
+        entity_id: profileId,
+        actor_id: actor.id,
+        note: `Admin updated ${[email && 'email', password && 'password'].filter(Boolean).join(' & ')}`,
+      },
+    });
+
+    revalidatePath('/admin/users');
+    revalidatePath(`/admin/users/${profileId}`);
+    return { data: true, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

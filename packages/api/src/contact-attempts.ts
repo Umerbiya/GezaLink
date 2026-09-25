@@ -1,16 +1,17 @@
 'use server';
 
 import crypto from 'node:crypto';
-import { prisma, type PropertyType } from '@Gezalink/database';
+import { prisma, type PropertyType, type CustomerContactChannel } from '@Gezalink/database';
 import { revalidatePath } from 'next/cache';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
-import { resolveOwningAdvisorId } from './advisor-ownership';
+import { resolveOwningAdvisorId, listCandidateAdvisors, type CandidateAdvisor } from './advisor-ownership';
 import { resolveCustomerIdentity, resolveCarriedQualification } from './customer-identity';
 import { buildContactKeys, splitKeySpaces, type ContactSignals } from './customer-identity-keys';
 import { assertActiveAssignment } from './session-security';
 import type { LeadClosureReason } from './lead-closure';
+import { attemptExpiryWarningCutoff } from './call-center-sla';
 
 /**
  * Call Center — ContactAttempt queue + convert-to-lead (pr.web-portal §4.1–4.2).
@@ -174,7 +175,7 @@ export async function getContactAttemptStats(
 
   const cityIds = await callCenterCityIds(actor);
   const now = new Date();
-  const soon = new Date(now.getTime() + 30 * 60 * 1000);
+  const soon = attemptExpiryWarningCutoff(now);
   // The sub-city / property-type narrowing applies to the tiles too: they are the
   // queue's filter buttons, so a tile counting a wider set than the table lists
   // would be the one thing StatTile promises never happens.
@@ -218,7 +219,7 @@ export interface ContactAttemptDetail {
   listing: {
     id: string; title: string; description: string | null; price: string;
     property_type: string; purpose: string; listing_source: string; is_high_value: boolean;
-    sub_city: string; city: string;
+    sub_city: string; city: string; sub_city_id: string;
     broker: string | null;
     media: Array<{ storage_url: string; watermarked_url: string | null }>;
   };
@@ -237,7 +238,7 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
       listing: {
         select: {
           id: true, title: true, description: true, price: true, property_type: true, purpose: true,
-          listing_source: true, is_high_value: true,
+          listing_source: true, is_high_value: true, sub_city_id: true,
           sub_city: { select: { name: true, city: { select: { id: true, name: true } } } },
           // §4.8 — expose the assigned broker NAME only, never a phone number.
           local_broker: { select: { profile: { select: { full_name: true } } } },
@@ -304,6 +305,7 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
       is_high_value: a.listing.is_high_value,
       sub_city: a.listing.sub_city.name,
       city: a.listing.sub_city.city.name,
+      sub_city_id: a.listing.sub_city_id,
       broker: a.listing.local_broker?.profile.full_name ?? null,
       media: a.listing.media,
     },
@@ -515,6 +517,8 @@ export interface LeadForQualification {
    * advisor; qualifyLead resolves one.
    */
   owning_advisor_name: string | null;
+  /** Raw id behind owning_advisor_name — null on an unowned lead. Drives the reassign picker (Phase 3). */
+  owning_advisor_id: string | null;
   /**
    * Cross-listing customer identity (Phase 2), for the "returning customer" link
    * into the customer-360 view. Null on an unlinked lead — which means "not
@@ -533,6 +537,10 @@ export interface LeadForQualification {
   qualification_source_listing: string | null;
   listing: {
     id: string; title: string; price: string; sub_city: string; city: string; is_high_value: boolean;
+    // Raw ids/enums, distinct from the display strings above — needed to seed a
+    // find-me brief's requirement columns (Phase 3, §2.4) without re-deriving
+    // them from the display strings.
+    property_type: string; purpose: string; sub_city_id: string;
     // Stage 5 — who the operator calls to confirm availability. `broker` is set for
     // every broker-sourced listing; `owner` is the fallback for owner_self_listed.
     owner: { full_name: string; phone_number: string | null };
@@ -572,10 +580,12 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
       closure_reason: true, closure_note: true, closed_at: true,
       closed_by: { select: { full_name: true } },
       qualification_source_lead: { select: { listing: { select: { title: true } } } },
+      owning_advisor_id: true,
       owning_advisor: { select: { full_name: true } },
       listing: {
         select: {
           id: true, title: true, price: true, is_high_value: true,
+          property_type: true, purpose: true, sub_city_id: true,
           sub_city: { select: { name: true, city: { select: { name: true } } } },
           owner: { select: { full_name: true, phone_number: true } },
           local_broker: { select: { tier: true, profile: { select: { full_name: true, phone_number: true } } } },
@@ -607,6 +617,7 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
     budget_confirmed: lead.budget_confirmed,
     qualification_notes: lead.qualification_notes,
     owning_advisor_name: lead.owning_advisor?.full_name ?? null,
+    owning_advisor_id: lead.owning_advisor_id,
     customer_identity_id: lead.customer_identity_id,
     qualification_carried_over: lead.qualification_source_lead != null && lead.qualified_at == null,
     qualification_source_listing: lead.qualification_source_lead?.listing.title ?? null,
@@ -621,6 +632,9 @@ export async function getLeadForQualification(leadId: string): Promise<ServerAct
       sub_city: lead.listing.sub_city.name,
       city: lead.listing.sub_city.city.name,
       is_high_value: lead.listing.is_high_value,
+      property_type: lead.listing.property_type,
+      purpose: lead.listing.purpose,
+      sub_city_id: lead.listing.sub_city_id,
       owner: lead.listing.owner,
       broker: lead.listing.local_broker
         ? { full_name: lead.listing.local_broker.profile.full_name, phone_number: lead.listing.local_broker.profile.phone_number, tier: lead.listing.local_broker.tier }
@@ -771,6 +785,9 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
   if (attempt.status === 'converted') {
     return { data: null, error: appError('CONFLICT', 'This request was already converted.') };
   }
+  if (attempt.status === 'unreachable') {
+    return { data: null, error: appError('CONFLICT', 'This request was marked unreachable. If the customer calls again, a new request will be created.') };
+  }
   if (attempt.status === 'expired' || attempt.expires_at <= new Date()) {
     return { data: null, error: appError('CONFLICT', 'This request has expired. Recommend the tenant call again.') };
   }
@@ -909,5 +926,287 @@ export async function convertContactAttemptToLead(attemptId: string): Promise<Se
     }
     console.error('[convertContactAttemptToLead]', e);
     return err('INTERNAL', 'Failed to convert the contact attempt.');
+  }
+}
+
+// ============================================================================
+// MARK UNREACHABLE (Phase 2 — docs/callcenter/sep_25_implementationplan.md
+// §2.8 / scope item 3)
+// ============================================================================
+
+/**
+ * WHY THIS EXISTS. `ContactAttemptStatus` used to be `pending | converted |
+ * expired` only, so an agent who dialled a pending attempt three times and got
+ * nowhere had no way to record that — the row just sat `pending` until the
+ * 2-hour cron silently swept it to `expired`. "We tried and gave up" and
+ * "nobody ever tried" were the same row to every stat tile and report. This is
+ * an explicit human judgment call, so — unlike the cron's sweep — it requires a
+ * note.
+ */
+export interface MarkContactAttemptUnreachableInput {
+  attemptId: string;
+  note: string;
+}
+
+export async function markContactAttemptUnreachable(
+  input: MarkContactAttemptUnreachableInput,
+): Promise<ServerActionResult<{ id: string }>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+  // A blocked agent stays read-only (CLAUDE.md; role-assignment.ts's header).
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
+  const note = input.note?.trim();
+  if (!note) {
+    return err('VALIDATION_ERROR', 'Say why — a few words is enough (e.g. "3 rings, no answer, tried twice more").');
+  }
+
+  const attempt = await prisma.contactAttempt.findUnique({
+    where: { id: input.attemptId },
+    select: { id: true, status: true, listing: { select: { sub_city: { select: { city_id: true } } } } },
+  });
+  if (!attempt) return err('NOT_FOUND', 'Contact attempt not found.');
+
+  // Per-agent city scoping (§9), same as every other attempt action.
+  const cityIds = await callCenterCityIds(actor);
+  if (cityIds !== null && !cityIds.includes(attempt.listing.sub_city.city_id)) {
+    return err('NOT_FOUND', 'Contact attempt not found.');
+  }
+  if (attempt.status !== 'pending') {
+    return err(
+      'CONFLICT',
+      attempt.status === 'unreachable' ? 'Already marked unreachable.' : 'This request is no longer pending.',
+    );
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Atomic guard, same shape as convertContactAttemptToLead's: only flip a
+      // still-pending row, so a race with the expiry cron or a conversion loses
+      // cleanly rather than overwriting whichever won.
+      const flipped = await tx.contactAttempt.updateMany({
+        where: { id: input.attemptId, status: 'pending' },
+        data: { status: 'unreachable' },
+      });
+      if (flipped.count === 0) throw new Error('RACE_LOST');
+
+      // contact_attempts has no note column for this transition — the audit row
+      // is the only place "why" lives, the same posture property_request_created
+      // takes for agent-taken find-me briefs.
+      await tx.auditLog.create({
+        data: {
+          action: 'contact_attempt_marked_unreachable',
+          entity_type: 'contact_attempt',
+          entity_id: input.attemptId,
+          actor_id: actor.id,
+          new_value: { status: 'unreachable' },
+          note,
+        },
+      });
+    });
+
+    revalidatePath('/admin/call-center');
+    return ok({ id: input.attemptId });
+  } catch (e) {
+    if (e instanceof Error && e.message === 'RACE_LOST') {
+      return err('CONFLICT', 'This request just changed status — refresh and try again.');
+    }
+    console.error('[markContactAttemptUnreachable]', e);
+    return err('INTERNAL', 'Failed to mark unreachable.');
+  }
+}
+
+// ============================================================================
+// CUSTOMER PREFERENCES (Phase 3 — docs/callcenter/sep_25_implementationplan.md
+// §2.5 / §5 Phase 3 scope item 2)
+// ============================================================================
+
+/**
+ * WHY THIS EXISTS. Preferred contact channel and preferred language are stable
+ * facts about the PERSON, not about one enquiry — putting them on Lead would
+ * mean re-asking on every listing. They live on CustomerIdentity, captured once
+ * in the intake workspace and read everywhere the customer's case is worked.
+ *
+ * Scoped the same way captureCustomerContact() is: the caller passes the
+ * attemptId/leadId they are already working (never a bare identity id), so the
+ * existing per-agent city scope on that row is what authorizes the write —
+ * there is no separate city on a CustomerIdentity to scope against directly.
+ */
+export interface UpdateCustomerPreferencesInput {
+  attemptId?: string;
+  leadId?: string;
+  preferredChannel?: CustomerContactChannel | null;
+  preferredLanguage?: 'en' | 'am' | null;
+}
+
+export async function updateCustomerPreferences(
+  input: UpdateCustomerPreferencesInput,
+): Promise<ServerActionResult<{ customer_identity_id: string }>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
+  if (!input.attemptId && !input.leadId) {
+    return err('VALIDATION_ERROR', 'An attempt or lead is required.');
+  }
+  if (input.preferredLanguage != null && !['en', 'am'].includes(input.preferredLanguage)) {
+    return err('VALIDATION_ERROR', 'Unsupported language.');
+  }
+
+  const cityIds = await callCenterCityIds(actor);
+  let identityId: string | null;
+
+  if (input.attemptId) {
+    const attempt = await prisma.contactAttempt.findFirst({
+      where: { id: input.attemptId, ...cityScopeClause(cityIds) },
+      select: { customer_identity_id: true },
+    });
+    if (!attempt) return err('NOT_FOUND', 'Contact attempt not found.');
+    identityId = attempt.customer_identity_id;
+  } else {
+    const lead = await prisma.lead.findFirst({
+      where: { id: input.leadId!, ...cityScopeClause(cityIds) },
+      select: { customer_identity_id: true },
+    });
+    if (!lead) return err('NOT_FOUND', 'Lead not found.');
+    identityId = lead.customer_identity_id;
+  }
+
+  if (!identityId) {
+    return err('VALIDATION_ERROR', 'Record the customer’s contact details before saving preferences.');
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.customerIdentity.update({
+        where: { id: identityId! },
+        data: {
+          ...(input.preferredChannel !== undefined ? { preferred_channel: input.preferredChannel } : {}),
+          ...(input.preferredLanguage !== undefined ? { preferred_language: input.preferredLanguage } : {}),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'customer_preferences_updated',
+          entity_type: 'customer_identity',
+          entity_id: identityId!,
+          actor_id: actor.id,
+          new_value: {
+            preferred_channel: input.preferredChannel ?? null,
+            preferred_language: input.preferredLanguage ?? null,
+          },
+        },
+      });
+    });
+    return ok({ customer_identity_id: identityId });
+  } catch (e) {
+    console.error('[updateCustomerPreferences]', e);
+    return err('INTERNAL', 'Failed to save preferences.');
+  }
+}
+
+// ============================================================================
+// ADVISOR REASSIGNMENT OVERRIDE (Phase 3 — docs/callcenter/
+// sep_25_implementationplan.md §2.8 / §5 Phase 3 scope item 4)
+// ============================================================================
+
+/**
+ * Candidate advisors for a lead's own listing — the resolver's city tier and
+ * up, same-sub-city ones first. Feeds the reassign picker; the resolver
+ * (resolve_offer_advisor) stays the only thing that runs automatically.
+ */
+export async function getCandidateAdvisorsForLead(leadId: string): Promise<ServerActionResult<CandidateAdvisor[]>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { listing_id: true, listing: { select: { sub_city: { select: { city_id: true } } } } },
+  });
+  if (!lead) return err('NOT_FOUND', 'Lead not found.');
+
+  const cityIds = await callCenterCityIds(actor);
+  if (cityIds !== null && !cityIds.includes(lead.listing.sub_city.city_id)) {
+    return err('NOT_FOUND', 'Lead not found.');
+  }
+
+  return ok(await listCandidateAdvisors({ listingId: lead.listing_id }));
+}
+
+export interface ReassignLeadAdvisorInput {
+  leadId: string;
+  advisorId: string;
+  /** Required — this is the exception path, and the reason is the audit trail. */
+  reason: string;
+}
+
+/**
+ * Hand a case to a specific advisor by name, overriding the resolver.
+ * `resolve_offer_advisor` stays the default at qualification; this is the
+ * explicit exception a supervisor call or a customer's standing relationship
+ * sometimes requires — gated by a mandatory reason rather than free reassignment,
+ * so it can't silently defeat the resolver's load-balancing.
+ */
+export async function reassignLeadAdvisor(
+  input: ReassignLeadAdvisorInput,
+): Promise<ServerActionResult<{ id: string }>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
+  const reason = input.reason?.trim();
+  if (!reason) {
+    return err('VALIDATION_ERROR', 'Say why this case is moving to a different advisor.');
+  }
+
+  const lead = await prisma.lead.findUnique({
+    where: { id: input.leadId },
+    select: {
+      id: true, status: true, owning_advisor_id: true,
+      listing: { select: { sub_city: { select: { city_id: true } } } },
+    },
+  });
+  if (!lead) return err('NOT_FOUND', 'Lead not found.');
+  if (['converted', 'archived'].includes(lead.status)) {
+    return { data: null, error: appError('CONFLICT', 'This case is already closed.') };
+  }
+
+  const cityIds = await callCenterCityIds(actor);
+  if (cityIds !== null && !cityIds.includes(lead.listing.sub_city.city_id)) {
+    return err('NOT_FOUND', 'Lead not found.');
+  }
+
+  const advisor = await prisma.advisorProfile.findFirst({
+    where: { id: input.advisorId, is_active: true, assignment_status: 'active' },
+    select: { id: true },
+  });
+  if (!advisor) return err('VALIDATION_ERROR', 'That advisor is not available.');
+  if (lead.owning_advisor_id === advisor.id) {
+    return { data: null, error: appError('CONFLICT', 'This case is already owned by that advisor.') };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.lead.update({ where: { id: input.leadId }, data: { owning_advisor_id: advisor.id } });
+      await tx.auditLog.create({
+        data: {
+          action: 'lead_advisor_reassigned',
+          entity_type: 'lead',
+          entity_id: input.leadId,
+          actor_id: actor.id,
+          old_value: { owning_advisor_id: lead.owning_advisor_id },
+          new_value: { owning_advisor_id: advisor.id },
+          note: reason,
+        },
+      });
+    });
+    revalidatePath(`/admin/call-center/lead/${input.leadId}`);
+    return ok({ id: input.leadId });
+  } catch (e) {
+    console.error('[reassignLeadAdvisor]', e);
+    return err('INTERNAL', 'Failed to reassign the advisor.');
   }
 }

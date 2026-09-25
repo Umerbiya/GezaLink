@@ -26,6 +26,10 @@ import {
   Flag,
   Tag,
   UserCheck,
+  UserSearch,
+  Gauge,
+  History,
+  ClipboardList,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -88,6 +92,35 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         // one job and are now tabs inside the hub, which shows all five counts on
         // every one of them (see CallCenterHub).
         { name: 'Call Center', href: '/admin/call-center', icon: PhoneCall, allowedRoles: ['super_admin', 'call_center_agent'] },
+        // Phase 5 (call center) — the SLA matrix + My Active Intake + Recent
+        // Activity dashboard. A separate entry, not a hub tab (CallCenterHub's
+        // own NON_QUEUE_SECTIONS comment): it carries no count and is not one
+        // of the five/six intake queues.
+        { name: 'CC Dashboard', href: '/admin/call-center/overview', icon: Gauge, allowedRoles: ['super_admin', 'call_center_agent'] },
+        // Customer lookup (Phase 1 of docs/callcenter/sep_25_implementationplan.md
+        // §3.1). A SECOND entry rather than a sixth hub tab, for two reasons: it is
+        // not a queue and has no count to carry, and `advisor` can reach it but
+        // cannot open the hub at all — without this they have no route to the
+        // customer whose case they own. Agents get it here AND as the lookup box in
+        // the hub chrome, which is the one they use mid-call.
+        { name: 'Customers', href: '/admin/call-center/customers', icon: UserSearch, allowedRoles: ['super_admin', 'call_center_agent', 'advisor'] },
+        // Interaction history (Phase 6 of docs/callcenter/sep_25_implementationplan.md
+        // §5 Phase 6). Same three roles as Customers, same reason: an advisor
+        // reads their own case history here too but cannot open the hub chrome
+        // this link normally rides alongside.
+        { name: 'Interactions', href: '/admin/call-center/interactions', icon: History, allowedRoles: ['super_admin', 'call_center_agent', 'advisor'] },
+        // My Tasks (Phase 6). Agent-and-super_admin only — an advisor worklist
+        // belongs on the advisor surface, not inside call-center hub chrome
+        // they cannot render (mirrors HUB_ROLES in call-center-hub.ts).
+        { name: 'My Tasks', href: '/admin/call-center/tasks', icon: ClipboardList, allowedRoles: ['super_admin', 'call_center_agent'] },
+        // Phase 7 — agents get their OWN self-scoped report (§8.2 0.6), linked
+        // directly since the /admin/reports catalog page stays admin-only and
+        // would otherwise leave them with no route to it at all. super_admin
+        // and city_admin already reach the same page via the System > Reports
+        // catalog below, so this entry is agent-only.
+        { name: 'My Performance', href: '/admin/reports/call-center', icon: BarChart3, allowedRoles: ['call_center_agent'] },
+        // Phase 7 — team-level shift hours, super_admin only (§8.2 0.6).
+        { name: 'CC Settings', href: '/admin/call-center/settings', icon: Settings, allowedRoles: ['super_admin'] },
         // The offer queue keeps a sidebar entry for the three roles that are NOT
         // call-center staff and therefore cannot open the hub: advisors own this
         // queue, and City/SubCity Admins read it as oversight of their own

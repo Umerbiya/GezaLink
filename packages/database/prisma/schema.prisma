@@ -283,6 +283,18 @@ enum CustomerContactChannel {
   @@schema("public")
 }
 
+// Customer-level language preference (Phase 3 — docs/callcenter/
+// sep_25_implementationplan.md §2.5, §5 Phase 3 scope item 2). Mirrors the
+// portal's next-intl locales exactly (`en`/`am`) rather than inventing a third
+// vocabulary — this value is read by call-center staff deciding which language
+// to open a call in, nothing else.
+enum PreferredLanguage {
+  en
+  am
+
+  @@schema("public")
+}
+
 enum AuditAction {
   status_change
   payout_edit
@@ -315,6 +327,19 @@ enum AuditAction {
   // way a PropertyRequest leaves `pending`, since these rows never expire.
   property_request_matched
   property_request_closed
+  // Phase 1 (call center) — a brief filed by an AGENT from the customer-lookup
+  // screen, for a caller we had no record of. property_requests has no
+  // created_by column (briefs are overwhelmingly customer-submitted, so the
+  // column would sit NULL on nearly every row), which makes this audit row the
+  // only record of who took it — and it sits alongside the matched/closed rows
+  // above, so "how did this brief come and go" is one query.
+  property_request_created
+  // Phase 2 (call center) — an agent gave up on a pending ContactAttempt after
+  // dialling it, with a required note. contact_attempts has no note column for
+  // this (the enum value alone is the state), so the audit row is the only place
+  // "why" lives — the same posture property_request_created above takes for
+  // find-me briefs.
+  contact_attempt_marked_unreachable
   // Phase 5 — a Lead reached `archived` WITH a structured reason. Emitted by every
   // closing path (operator close, Stage 5 unavailable, `not_interested` showing)
   // in addition to, not instead of, that path's own action row, so "why did this
@@ -347,6 +372,36 @@ enum AuditAction {
   // §10 premium-broker commission integrity (Phase 5)
   tenant_confirmation_recorded // tenant answered the closing-amount confirmation (confirmed | mismatch)
   variance_exception_approved // supervisor (city_admin+) cleared a variance / confirmation integrity hold
+  // Phase 3 (call center) — docs/callcenter/sep_25_implementationplan.md §5.
+  // preferred_channel / preferred_language have no history table of their own
+  // (they are a fact about the person, overwritten in place like every other
+  // CustomerIdentity column), so this audit row is the only record of who set
+  // them and when.
+  customer_preferences_updated
+  // "This isn't it — find me something else" (§2.4, §5 Phase 3 scope item 1): an
+  // EXISTING interaction (a ContactAttempt or Lead) is converted into a find-me
+  // brief. Distinct from `property_request_created` (Phase 1's no-match brief,
+  // which has no originating row at all) because the two answer different
+  // questions — "we found nobody" vs. "we found someone, but not this" — and a
+  // report unioning them without a way to tell them apart would answer neither.
+  property_request_created_from_interaction
+  // A Lead's owning_advisor_id was changed by hand, overriding the automatic
+  // resolver (resolve_offer_advisor). The resolver stays the default at
+  // qualification; this is the explicit, reasoned exception — `note` carries the
+  // required reason, since owning_advisor_id has no reason column of its own.
+  lead_advisor_reassigned
+  // Phase 4 (call center) — Callback lifecycle. `callbacks` carries its own
+  // status/notes/due_at, so these are not the only record of the fact (unlike
+  // contact_attempt_marked_unreachable, which had no column of its own) — they
+  // exist for the same cross-entity queryable log property_request_matched/
+  // property_request_closed already get for their model's transitions.
+  callback_scheduled
+  callback_completed
+  // Terminal — the agent gave up on reaching the customer for this callback.
+  // Distinct from ContactAttemptStatus.unreachable, which describes a Path-A
+  // intake window, not a callback the agent themselves scheduled.
+  callback_missed
+  callback_rescheduled
 
   @@schema("public")
 }
@@ -373,11 +428,17 @@ enum CompanyPaymentAccountKind {
 }
 
 // Lifecycle of a "Call GezaLink" tap on a high-value listing (Stage 2–3).
-// pending → converted (call center → Lead) | expired (no call within 2h).
+// pending → converted (call center → Lead) | expired (no call within 2h) |
+// unreachable (Phase 2 of docs/callcenter/sep_25_implementationplan.md §2.8 —
+// an agent rang, got nothing, and gave up on this window). `unreachable` is a
+// HUMAN judgment call, distinct from `expired`'s silent cron sweep: without it,
+// "we tried three times and abandoned this" and "nobody ever tried" were the
+// same row to every report and stat tile.
 enum ContactAttemptStatus {
   pending
   converted
   expired
+  unreachable
 
   @@schema("public")
 }
@@ -390,6 +451,36 @@ enum PropertyRequestStatus {
   pending
   matched
   closed
+
+  @@schema("public")
+}
+
+// Why an agent is following up again (docs/callcenter/sep_25_implementationplan.md
+// §5 Phase 4, §2.6). A closed, client-safe enum — same posture as
+// ContactAttemptStatus/CallDisposition/LeadClosureReason: the scheduling form's
+// options and the server's validation come from one list, so a config table
+// (which §2.6 explicitly rejects for callback reasons) can never drift from it.
+enum CallbackReason {
+  customer_requested // the customer asked to be called back at a specific later time
+  missed_call // we tried to reach them just now and they didn't pick up
+  needs_time_to_decide // customer asked for time before committing
+  awaiting_document // waiting on ID / payment / paperwork before the case can move
+  internal_follow_up // agent-initiated check-in — a qualified lead, a ghosted offer, etc.
+  other // free-text note required
+
+  @@schema("public")
+}
+
+// Callback lifecycle (Phase 4). `scheduled` is the only open state; the other
+// three are terminal and mutually exclusive dispositions of the SAME call —
+// `missed` (still needs one, unlike a completed one) is deliberately distinct
+// from ContactAttemptStatus.unreachable, which describes a Path-A intake window,
+// not a follow-up call an agent themselves scheduled.
+enum CallbackStatus {
+  scheduled
+  completed
+  missed
+  cancelled
 
   @@schema("public")
 }
@@ -877,6 +968,10 @@ model Profile {
   agreements_verified            Agreement[]           @relation("VerifiedAgreements")
   agreement_events               AgreementEvent[]
   resolved_reservation_conflicts ReservationConflict[] @relation("ResolvedReservationConflicts")
+
+  // Phase 4 (callbacks) — the agent a callback is assigned to vs. whoever scheduled it.
+  callbacks_assigned Callback[] @relation("CallbackAssignee")
+  callbacks_created  Callback[] @relation("CallbackCreatedBy")
 
   @@index([deleted_at])
   @@map("profiles")
@@ -1452,6 +1547,9 @@ model Listing {
   reservation_conflicts     ReservationConflict[]
   on_behalf_actions         CallCenterOnBehalfAction[] @relation("OnBehalfActions")
   lister_verification_tasks ListerVerificationTask[]   @relation("ListerVerificationTasks")
+  // Phase 4 — callbacks scheduled from a ghost/lister-chase row, which has no
+  // per-row route of its own to hang the callback off.
+  callbacks                 Callback[]
 
   // ==========================================================================
   // INDEXES
@@ -1646,10 +1744,19 @@ model CustomerIdentity {
   // and keeps this column's definition identical to what the migration creates.
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
+  // Stable facts about the PERSON, not about one enquiry (Phase 3 — §2.5 of the
+  // Sep-25 plan). Putting these on Lead would mean re-asking on every listing;
+  // captured once here in the intake workspace, read everywhere the customer's
+  // case is worked (qualification, the 360, a future callback/settings surface).
+  // Both nullable: most identities are created before anyone has asked.
+  preferred_channel  CustomerContactChannel?
+  preferred_language PreferredLanguage?
+
   contact_points    CustomerContactPoint[]
   leads             Lead[]
   contact_attempts  ContactAttempt[]
   property_requests PropertyRequest[]
+  callbacks         Callback[]
 
   @@map("customer_identities")
   @@schema("public")
@@ -1665,7 +1772,7 @@ model CustomerIdentity {
 // channel captured them, while `channel` preserves how they were actually reached.
 // `telegram` holds handles only, its own space; a Telegram account given as a phone
 // number is normalized to `+251…` and stored under a phone-shaped channel instead
-// (see normalizeTelegramIdentifier in @Gezalink/core-sdk).
+// (see normalizeTelegramIdentifier in packages/api/src/customer-identity-keys.ts).
 model CustomerContactPoint {
   id                   String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   customer_identity_id String           @db.Uuid
@@ -1819,6 +1926,8 @@ model Lead {
   // Find-me briefs this lead was matched from (Phase 4). Normally zero or one; the
   // FK lives on PropertyRequest.matched_lead_id.
   matched_from_requests PropertyRequest[]    @relation("MatchedPropertyRequests")
+  // Phase 4 — callbacks scheduled from the lead workflow cockpit.
+  callbacks             Callback[]
 
   @@index([listing_id, created_at])
   @@index([assigned_subcity_admin_id])
@@ -1885,6 +1994,9 @@ model ContactAttempt {
   converted_by_id   String?   @db.Uuid
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  // Phase 4 — callbacks scheduled from the attempt-detail intake screen.
+  callbacks Callback[]
 
   @@index([status, expires_at]) // expiry sweep cron
   @@index([listing_id, created_at])
@@ -2011,6 +2123,9 @@ model PropertyRequest {
   closed_by     Profile?  @relation("ClosedPropertyRequestsBy", fields: [closed_by_id], references: [id], onDelete: SetNull, map: "fk_property_request_closed_by")
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  // Phase 4 — callbacks scheduled from the find-me brief detail screen.
+  callbacks Callback[]
 
   @@index([status, created_at]) // the queue itself
   @@index([city_id]) // per-agent city scoping
@@ -2276,6 +2391,75 @@ model OfferAdvisorAction {
   @@index([offer_id, created_at])
   @@index([advisor_id, created_at])
   @@map("offer_advisor_actions")
+  @@schema("public")
+}
+
+// ============================================================================
+// CALL CENTER CALLBACKS (docs/callcenter/sep_25_implementationplan.md §5 Phase 4)
+// ============================================================================
+//
+// "Schedule a callback" is one of the two most common outcomes of an intake call
+// (§3.2) and, before this, had nowhere to be recorded. A Callback is a standing
+// promise to ring one customer back, grown out of exactly one existing
+// interaction — never a bare reminder untethered from any case, and never a
+// second place a customer's contact detail can drift (that still lives on
+// CustomerContactPoint via customer_identity_id).
+//
+// EXACTLY ONE CONTEXT, mirroring CallCenterOnBehalfAction's own
+// offer_id/listing_id pattern: lead_id (following up on a leads workflow),
+// listing_id (a ghost/lister chase — no per-row route of its own to hang this
+// off), contact_attempt_id (Path A intake) or property_request_id (a find-me
+// brief). Enforced at the action layer, not the database — the same posture
+// CallCenterOnBehalfAction's own comment describes for its pair.
+//
+// ASSIGNED, NOT POOLED — unlike ContactAttempt/PropertyRequest, which any
+// in-scope agent may pick up. A callback is a promise ONE agent made, so
+// assigned_to_id (defaulting to whoever scheduled it) is who "My Tasks" /
+// Due-now is scoped by, not the customer's city. onDelete: SetNull on both
+// staff FKs mirrors CallCenterOnBehalfAction.agent_id — a departing agent never
+// erases the record, just its "assigned to me" visibility (a super_admin still
+// sees it, unassigned).
+model Callback {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  customer_identity_id String           @db.Uuid
+  customer_identity    CustomerIdentity @relation(fields: [customer_identity_id], references: [id], onDelete: Cascade, map: "fk_callback_customer_identity")
+
+  // Exactly one of the four below is set — see the model comment.
+  lead_id String? @db.Uuid
+  lead    Lead?   @relation(fields: [lead_id], references: [id], onDelete: SetNull, map: "fk_callback_lead")
+
+  listing_id String?  @db.Uuid
+  listing    Listing? @relation(fields: [listing_id], references: [id], onDelete: SetNull, map: "fk_callback_listing")
+
+  contact_attempt_id String?          @db.Uuid
+  contact_attempt    ContactAttempt?  @relation(fields: [contact_attempt_id], references: [id], onDelete: SetNull, map: "fk_callback_contact_attempt")
+
+  property_request_id String?          @db.Uuid
+  property_request     PropertyRequest? @relation(fields: [property_request_id], references: [id], onDelete: SetNull, map: "fk_callback_property_request")
+
+  reason CallbackReason
+  due_at DateTime       @db.Timestamptz(6)
+  notes  String?        @db.Text
+
+  status       CallbackStatus @default(scheduled)
+  completed_at DateTime?      @db.Timestamptz(6)
+
+  assigned_to_id String?  @db.Uuid
+  assigned_to    Profile? @relation("CallbackAssignee", fields: [assigned_to_id], references: [id], onDelete: SetNull, map: "fk_callback_assigned_to")
+
+  created_by_id String?  @db.Uuid
+  created_by    Profile? @relation("CallbackCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull, map: "fk_callback_created_by")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  // The Due-now/Overdue/Today/Upcoming queue, scoped to one agent's open work.
+  @@index([assigned_to_id, status, due_at])
+  // The hub's callbacksDue / callbacksOverdue counts — platform-wide for super_admin.
+  @@index([status, due_at])
+  @@index([customer_identity_id])
+  @@map("callbacks")
   @@schema("public")
 }
 
@@ -3431,6 +3615,15 @@ model SystemConfiguration {
 
   /// Hours a pending ContactAttempt stays alive before the sweep cron expires it.
   contact_attempt_ttl_hours Int @default(2)
+
+  /// Call center team-level working hours (Phase 7 — docs/callcenter/
+  /// sep_25_implementationplan.md §5 Phase 7 item 4 / §8.2 0.6). Shape:
+  /// { timezone: string, start: "HH:MM", end: "HH:MM", days: number[] (0=Sun..6=Sat) }.
+  /// Display-only today — nothing reads this to gate intake or SLA math, so
+  /// null ("unset") has no behavioural effect; it exists for the settings
+  /// screen agents actually asked for. Deliberately NOT per-user (unlike
+  /// Profile.notification_prefs) — this is the team's shift, not one agent's.
+  call_center_working_hours Json?
 
   // Who created this version (Super Admin / City Admin). Soft FK to profiles.id.
   created_by_id String?  @db.Uuid

@@ -16,6 +16,7 @@ export * from './media';
 export * from './verifications';
 export * from './leads';
 export * from './lead-closure'; // Phase 5 — client-safe closure-reason contract
+export * from './callback-reason'; // Phase 4 (call center) — client-safe callback-reason contract
 export * from './showings';
 export * from './transactions';
 export * from './commission';
@@ -23,7 +24,17 @@ export * from './commission-rules';
 export * from './system-config-core';
 export * from './reports';
 export * from './contact-attempts';
+// Type-only — re-exported from index.ts, not from contact-attempts.ts itself:
+// that file carries 'use server', and Next's server-action export scanner
+// mis-reads a type-only re-export sitting inside a 'use server' file as a
+// value export, breaking the build. index.ts has no directive, so this is safe.
+export type { CandidateAdvisor } from './advisor-ownership';
 export * from './call-center-hub'; // Phase 6 — one hub read model behind the banner + tab strip
+export * from './call-center-inbox'; // Phase 2 (call center) — the unified "All" tab's read model
+export * from './call-center-sla'; // Phase 5 (call center) — client-safe, one SLA vocabulary
+export * from './call-center-dashboard'; // Phase 5 (call center) — SLA matrix, my-intake, recent-activity reads
+export * from './call-center-interactions'; // Phase 6 (call center) — filterable interaction history, one union read
+export * from './call-center-tasks'; // Phase 6 (call center) — "My Tasks", seven existing predicates
 export * from './call-disposition'; // Phase 6 — client-safe call-outcome contract
 export * from './customer-cases';
 export * from './property-requests';
@@ -49,5 +60,6 @@ export * from './agreements';
 export * from './reservations';
 export * from './ghost-offers';
 export * from './lister-verification';
+export * from './callbacks'; // Phase 4 (call center) — schedule/complete/reschedule/mark-unreachable + queue read
 export * from './broker-integrity';
 export * from './errors';

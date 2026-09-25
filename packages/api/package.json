@@ -22,6 +22,7 @@
     "./find-me-requirement": "./src/find-me-requirement.ts",
     "./lead-closure": "./src/lead-closure.ts",
     "./call-disposition": "./src/call-disposition.ts",
+    "./callback-reason": "./src/callback-reason.ts",
     "./public/offers": "./src/public/offers.ts",
     "./public/offers-core": "./src/public/offers-core.ts",
     "./public/owner-auth": "./src/public/owner-auth.ts",

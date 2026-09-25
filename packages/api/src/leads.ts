@@ -1,11 +1,10 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma } from '@Gezalink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { getCurrentSystemConfig } from './system-config-core';
 import { revalidatePath } from 'next/cache';
-import { validateClosure, type LeadClosureInput } from './lead-closure';
 import { revalidatePublicCache } from './cache-revalidation';
 import { PUBLIC_CACHE_TAGS } from './cache-tags';
 
@@ -191,113 +190,16 @@ export async function getLeadDetail(leadId: string) {
   }
 }
 
-/**
- * Legacy pre-qualification status moves (see the guard below). Archiving through
- * here now REQUIRES a structured closure reason (Phase 5): `archived` on its own
- * records that a case died and nothing about why, and this is the one path an
- * operator can archive a lead from by hand before it enters the managed pipeline.
- * Past that point the close lives in the call-center workflow (`closeLead`), and
- * the two paths share `validateClosure` so the rules cannot drift apart.
- */
-export async function updateLeadStatus(
-  leadId: string,
-  newStatus: 'new' | 'unlocked' | 'contacted' | 'converted' | 'archived',
-  closure?: LeadClosureInput,
-) {
-  try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-
-    const lead = await prisma.lead.findUnique({ where: { id: leadId } });
-    if (!lead) return { data: null, error: appError('NOT_FOUND', 'Lead not found') };
-
-    if (actor.role === 'subcity_admin' && lead.assigned_subcity_admin_id !== actor.id) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    }
-    if (actor.role === 'advisor' && lead.owning_advisor_id !== actor.id) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    }
-
-    // This legacy path has no managed-pipeline transition logic (no qualify/
-    // schedule/negotiate handling) — once a lead has moved into the managed
-    // pipeline via qualifyLead+, only that pipeline may write its status.
-    if (!['new', 'unlocked', 'contacted'].includes(lead.status)) {
-      return { data: null, error: appError('CONFLICT', 'This lead has moved past the legacy pipeline and can no longer be updated here.') };
-    }
-
-    let updateData: any = { status: newStatus as any };
-    if (newStatus === 'unlocked' && lead.status === 'new') {
-      updateData.unlocked_at = new Date();
-    }
-
-    // Phase 5 — no unexplained closures. Validated before the transaction opens so
-    // a missing reason costs nothing, and normalized here so the note is either
-    // real text or NULL, never an empty string that reads as "a note was given".
-    let closedReason: string | null = null;
-    if (newStatus === 'archived') {
-      const checked = validateClosure(closure);
-      if (!checked.ok) return { data: null, error: appError('VALIDATION_ERROR', checked.message) };
-      closedReason = checked.reason;
-      updateData.closure_reason = checked.reason as any;
-      updateData.closure_note = checked.note;
-      updateData.closed_at = new Date();
-      updateData.closed_by_id = actor.id;
-    }
-
-    await prisma.$transaction(async (tx) => {
-      await tx.lead.update({
-        where: { id: leadId },
-        data: updateData
-      });
-
-      if (newStatus === 'unlocked' && lead.status === 'new') {
-        await tx.auditLog.create({
-          data: {
-            action: 'lead_premium_unlocked',
-            entity_type: 'lead',
-            entity_id: leadId,
-            actor_id: actor.id,
-          }
-        });
-      } else {
-        await tx.auditLog.create({
-          data: {
-            action: 'status_change',
-            entity_type: 'lead',
-            entity_id: leadId,
-            actor_id: actor.id,
-            old_value: { status: lead.status } as any,
-            new_value: { status: newStatus } as any,
-          }
-        });
-      }
-
-      // In ADDITION to the status_change row above, not instead of it: "why did
-      // this case die" then answers from one action across all three closing
-      // paths, rather than a join over three different ones.
-      if (closedReason) {
-        await tx.auditLog.create({
-          data: {
-            action: 'lead_closed',
-            entity_type: 'lead',
-            entity_id: leadId,
-            actor_id: actor.id,
-            old_value: { status: lead.status } as any,
-            new_value: { closure_reason: closedReason, closure_note: updateData.closure_note } as any,
-            note: 'Lead closed from the leads desk (pre-qualification)',
-          }
-        });
-      }
-    });
-
-    revalidatePath('/admin/leads');
-    revalidatePath(`/admin/leads/${leadId}`);
-    return { data: { success: true }, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
+// Phase 8.2 — the legacy pre-qualification status-move action (updateLeadStatus:
+// Unlock/Contacted/Convert/Archive from the leads desk) was removed here. Its
+// caller, LeadDetail.tsx, is now read-only oversight; every write this action
+// used to make (unlock, contact, convert, archive-with-reason) is superseded by
+// the call-center workflow cockpit (qualifyLead moves new/unlocked/contacted
+// straight to qualified in one step, and closeLead in availability.ts covers
+// archiving with a reason at any pipeline stage via the same validateClosure()
+// rules). Re-verified before deletion: LeadDetail.tsx was its only caller
+// (third-order review §13's REMOVE verdict, deferred until the cockpit could do
+// everything this path could).
 
 export async function getSystemConfig() {
   try {
@@ -317,6 +219,25 @@ export async function getSystemConfig() {
   }
 }
 
+export interface CallCenterWorkingHours {
+  timezone: string;
+  start: string; // "HH:MM"
+  end: string; // "HH:MM"
+  days: number[]; // 0=Sun..6=Sat
+}
+
+function isValidWorkingHours(v: unknown): v is CallCenterWorkingHours {
+  if (!v || typeof v !== 'object') return false;
+  const w = v as Record<string, unknown>;
+  const hhmm = /^([01]\d|2[0-3]):([0-5]\d)$/;
+  return (
+    typeof w.timezone === 'string' && w.timezone.trim() !== '' &&
+    typeof w.start === 'string' && hhmm.test(w.start) &&
+    typeof w.end === 'string' && hhmm.test(w.end) &&
+    Array.isArray(w.days) && w.days.length > 0 && w.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+  );
+}
+
 export async function updateSystemConfig(input: {
   anti_leakage_threshold_etb?: string;
   company_commission_percentage?: string;
@@ -324,6 +245,8 @@ export async function updateSystemConfig(input: {
   call_center_phone?: string | null;
   company_whatsapp?: string | null;
   company_telegram?: string | null;
+  /** Phase 7 (call center) — super_admin only, see canEditFinancials below. */
+  call_center_working_hours?: CallCenterWorkingHours | null;
 }) {
   try {
     const { data: actor } = await getMyProfile();
@@ -342,6 +265,7 @@ export async function updateSystemConfig(input: {
       call_center_phone?: string | null;
       company_whatsapp?: string | null;
       company_telegram?: string | null;
+      call_center_working_hours?: Prisma.InputJsonValue | typeof Prisma.JsonNull;
     } = {};
 
     if (input.call_center_phone !== undefined) {
@@ -374,6 +298,18 @@ export async function updateSystemConfig(input: {
         }
         data.boost_cap_per_subcity = input.boost_cap_per_subcity;
       }
+      // Team-level shift hours (Phase 7, call center settings) — super_admin
+      // only, same tier as the other global knobs above.
+      if (input.call_center_working_hours !== undefined) {
+        if (input.call_center_working_hours === null) {
+          data.call_center_working_hours = Prisma.JsonNull;
+        } else {
+          if (!isValidWorkingHours(input.call_center_working_hours)) {
+            return { data: null, error: appError('VALIDATION_ERROR', 'Enter valid working hours (timezone, HH:MM start/end, and at least one day).') };
+          }
+          data.call_center_working_hours = input.call_center_working_hours as unknown as Prisma.InputJsonValue;
+        }
+      }
     }
 
     // Append-only (§1.3): copy the current version's values and apply the
@@ -391,6 +327,7 @@ export async function updateSystemConfig(input: {
           company_whatsapp: current.company_whatsapp,
           company_telegram: current.company_telegram,
           contact_attempt_ttl_hours: current.contact_attempt_ttl_hours,
+          call_center_working_hours: (current.call_center_working_hours ?? Prisma.JsonNull) as Prisma.InputJsonValue,
           ...data,
           created_by_id: actor.id,
         },
@@ -424,6 +361,7 @@ export async function updateSystemConfig(input: {
     });
 
     revalidatePath('/admin/system-config');
+    revalidatePath('/admin/call-center/settings');
     // §5.7 — anti-leakage threshold is read by public-web (getSystemConfig).
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.config]);
 

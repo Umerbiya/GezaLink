@@ -26,7 +26,7 @@ export default async function PropertyRequestsPage() {
 
   return (
     <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 py-2 space-y-6">
-      <CallCenterHub summary={hubRes.data} />
+      <CallCenterHub summary={hubRes.data} role={actor.role} />
       <PropertyRequestQueue
         initialRows={res.data ?? []}
         initialNextCursor={res.nextCursor}

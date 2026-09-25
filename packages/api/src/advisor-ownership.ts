@@ -29,6 +29,68 @@
  */
 import { prisma } from '@Gezalink/database';
 
+export interface CandidateAdvisor {
+  id: string;
+  full_name: string;
+  sub_city_name: string;
+  /** True when this advisor's own sub-city matches the listing's — the resolver's own top tier. */
+  is_same_sub_city: boolean;
+}
+
+/**
+ * Active advisors an operator may hand a case to by name (Phase 3 — §2.8 /
+ * §5 Phase 3 scope item 4: "Assign Advisor as a free agent action conflicts
+ * with the resolver... Correct shape: resolver by default, override with a
+ * mandatory reason").
+ *
+ * Deliberately NOT the resolver's own decision — this lists every advisor
+ * serving the listing's CITY (the resolver's city tier and up), same-sub-city
+ * ones sorted first, and lets a human pick. The resolver itself stays the
+ * only thing that runs automatically; this is the exception path, gated by
+ * reassignLeadAdvisor()'s mandatory reason.
+ */
+export async function listCandidateAdvisors(input: { listingId: string }): Promise<CandidateAdvisor[]> {
+  try {
+    const listing = await prisma.listing.findUnique({
+      where: { id: input.listingId },
+      select: { sub_city_id: true, sub_city: { select: { city_id: true } } },
+    });
+    if (!listing) return [];
+
+    const rows = await prisma.advisorProfile.findMany({
+      where: {
+        is_active: true,
+        assignment_status: 'active',
+        assigned_sub_city: { city_id: listing.sub_city.city_id },
+      },
+      select: {
+        id: true,
+        assigned_sub_city_id: true,
+        assigned_sub_city: { select: { name: true } },
+        profile: { select: { full_name: true } },
+      },
+    });
+
+    return rows
+      .map((r) => ({
+        id: r.id,
+        full_name: r.profile.full_name,
+        sub_city_name: r.assigned_sub_city.name,
+        is_same_sub_city: r.assigned_sub_city_id === listing.sub_city_id,
+      }))
+      .sort((a, b) =>
+        a.is_same_sub_city !== b.is_same_sub_city
+          ? Number(b.is_same_sub_city) - Number(a.is_same_sub_city)
+          : a.full_name.localeCompare(b.full_name),
+      );
+  } catch (e) {
+    // A picker with no options is a worse failure than a missing one — this
+    // backs a manual override, never a gate, so fail to an empty list.
+    console.error('[listCandidateAdvisors] failed', e);
+    return [];
+  }
+}
+
 export async function resolveOwningAdvisorId(input: {
   listingId: string;
   /**

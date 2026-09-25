@@ -1,36 +1,31 @@
 'use client';
 
-import React, { useState, useEffect, useTransition } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { updateLeadStatus, errorMessage } from '@Gezalink/api';
 import {
-  OPERATOR_CLOSURE_REASONS,
   CLOSURE_REASON_LABELS,
-  CLOSURE_REASON_HINTS,
-  type OperatorClosureReason,
 } from '@Gezalink/api/lead-closure';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
-import { Textarea } from '@/components/ui/textarea';
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import {
-  ArrowLeft, ChevronRight, User, Phone, Mail, MapPin, Building2, Clock, AlertTriangle,
-  ShieldCheck, PhoneCall, Unlock, CheckCircle2, Archive, MessageSquare, CalendarDays,
-  Users, Wallet, ClipboardList, Loader2, Handshake, FileSignature, Headset, History,
+  ArrowLeft, ArrowRight, ChevronRight, User, Phone, Mail, MapPin, Building2, Clock, AlertTriangle,
+  ShieldCheck, PhoneCall, CheckCircle2, MessageSquare, CalendarDays,
+  Users, Wallet, ClipboardList, Handshake, FileSignature, Headset, History,
   XCircle,
 } from 'lucide-react';
 import { LeadStatusBadge, LEAD_PIPELINE, pipelineIndex, slaState } from './lead-meta';
 import { formatETB, cn } from '@/lib/utils';
 import { formatDate } from '@/components/users/user-meta';
 
-export function LeadDetail({ lead }: { lead: any }) {
-  const [isPending, startTransition] = useTransition();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+// Phase 8.2 — this page is read-only oversight. Every write action (qualify,
+// schedule, negotiate, close) lives in the call-center workflow cockpit at
+// /admin/call-center/lead/[leadId]; the legacy Unlock/Contacted/Convert/Archive
+// buttons and updateLeadStatus() were retired once that cockpit could do
+// everything they could (third-order review §13's REMOVE verdict).
+const COCKPIT_ROLES = ['super_admin', 'call_center_agent'];
+
+export function LeadDetail({ lead, role }: { lead: any; role?: string }) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -38,46 +33,12 @@ export function LeadDetail({ lead }: { lead: any }) {
     return () => clearInterval(t);
   }, []);
 
-  // Phase 5 — archiving is never a bare status flip any more: the server refuses
-  // an `archived` transition without a structured reason, so the button opens this
-  // dialog rather than firing.
-  const [archiveOpen, setArchiveOpen] = useState(false);
-  const [reason, setReason] = useState<OperatorClosureReason>('found_elsewhere');
-  const [note, setNote] = useState('');
-
-  const run = (key: string, status: 'unlocked' | 'contacted' | 'converted') => {
-    setError(null);
-    setBusy(key);
-    startTransition(async () => {
-      const res = await updateLeadStatus(lead.id, status);
-      setBusy(null);
-      if (res?.error) setError(errorMessage(res.error as any));
-    });
-  };
-
-  const archive = () => {
-    setError(null);
-    setBusy('archive');
-    startTransition(async () => {
-      const res = await updateLeadStatus(lead.id, 'archived', { reason, note });
-      setBusy(null);
-      if (res?.error) { setError(errorMessage(res.error as any)); return; }
-      setArchiveOpen(false);
-      setNote('');
-    });
-  };
-
   const sla = slaState(lead, now);
   const isNew = lead.status === 'new';
   const isArchived = lead.status === 'archived';
-  const isConverted = lead.status === 'converted';
   const activeIdx = pipelineIndex(lead.status);
   const contactRevealed = !isNew;
-  // Once a lead enters the managed pipeline (qualified+), only that pipeline's
-  // own actions (qualify/schedule/negotiate) may change its status — these
-  // legacy buttons must not fire past that point (mirrors the server-side
-  // guard in updateLeadStatus).
-  const isManagedPipeline = activeIdx >= pipelineIndex('qualified');
+  const canOpenCockpit = role != null && COCKPIT_ROLES.includes(role);
 
   return (
     <div className="space-y-6">
@@ -133,50 +94,22 @@ export function LeadDetail({ lead }: { lead: any }) {
               </div>
             </div>
 
-            {/* Primary actions */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Button
-                size="sm"
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                disabled={isPending || !isNew}
-                onClick={() => run('unlock', 'unlocked')}
-              >
-                {busy === 'unlock' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Unlock className="h-3.5 w-3.5" />}
-                Unlock
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="text-amber-600 hover:text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 border-amber-500/20"
-                disabled={isPending || isConverted || isArchived || isManagedPipeline}
-                onClick={() => run('contact', 'contacted')}
-              >
-                {busy === 'contact' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PhoneCall className="h-3.5 w-3.5" />}
-                Contacted
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="text-cyan-600 hover:text-cyan-600 hover:bg-cyan-500/10 dark:text-cyan-400 border-cyan-500/20"
-                disabled={isPending || isConverted || isArchived || isManagedPipeline}
-                onClick={() => run('convert', 'converted')}
-              >
-                {busy === 'convert' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                Convert
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="text-muted-foreground"
-                disabled={isPending || isArchived || isManagedPipeline}
-                onClick={() => { setError(null); setArchiveOpen(true); }}
-              >
-                {busy === 'archive' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
-                Archive
-              </Button>
-            </div>
+            {/* This page is read-only oversight (Phase 8.2) — the only action is
+                a link into the call-center workflow cockpit, which is where
+                qualify/schedule/negotiate/close actually happen. Other roles
+                (city_admin, subcity_admin, advisor, city_finance) get no
+                action here; they read the case, not run it. */}
+            {canOpenCockpit && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Link href={`/admin/call-center/lead/${lead.id}`}>
+                  <Button size="sm">
+                    Open in workflow cockpit
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+              </div>
+            )}
           </div>
-          {error && <p className="text-xs text-destructive mt-3">{error}</p>}
 
           {/* Pipeline stepper */}
           {!isArchived && (
@@ -509,59 +442,6 @@ export function LeadDetail({ lead }: { lead: any }) {
           )}
         </div>
       </div>
-
-      {/* Close-with-a-reason (Phase 5). `other` requires a note — the server
-          enforces it too; without that rule it becomes the one-click default and
-          the column degrades back into the bare `archived` it replaced. */}
-      <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
-        <DialogContent className="bg-background border-border text-foreground">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <Archive className="h-4 w-4" /> Close this case
-            </DialogTitle>
-            <DialogDescription>
-              Archiving ends the case. Record why, so a closed pipeline can still be read back.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Reason</label>
-              <Select value={reason} onValueChange={(v) => setReason(v as OperatorClosureReason)}>
-                <SelectTrigger className="bg-card border-border"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {OPERATOR_CLOSURE_REASONS.map((r) => (
-                    <SelectItem key={r} value={r}>{CLOSURE_REASON_LABELS[r]}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">{CLOSURE_REASON_HINTS[reason]}</p>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">
-                Note {reason === 'other' ? <span className="text-destructive">(required)</span> : <span className="text-muted-foreground">(optional)</span>}
-              </label>
-              <Textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                rows={3}
-                placeholder={reason === 'other' ? 'Say what happened.' : 'Anything the next person should know.'}
-              />
-            </div>
-            {error && <p className="text-xs text-destructive">{error}</p>}
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setArchiveOpen(false)} disabled={isPending}>Cancel</Button>
-            <Button
-              variant="destructive"
-              onClick={archive}
-              disabled={isPending || (reason === 'other' && !note.trim())}
-            >
-              {busy === 'archive' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
-              Close case
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

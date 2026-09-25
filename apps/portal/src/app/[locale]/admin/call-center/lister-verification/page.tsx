@@ -19,7 +19,7 @@ export default async function ListerVerificationPage() {
 
   return (
     <div className="max-w-5xl mx-auto py-2 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <CallCenterHub summary={hubRes.data} />
+      <CallCenterHub summary={hubRes.data} role={actor.role} />
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Lister verification</h1>
         <p className="text-sm text-muted-foreground mt-1">

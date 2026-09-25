@@ -4,6 +4,7 @@ import { prisma, type OfferStatus } from '@Gezalink/database';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
+import { attemptExpiryWarningCutoff, requestAgingCutoff, offerBreachCutoff } from './call-center-sla';
 
 /**
  * Call Center HUB read model (Phase 6 — third-order review §17 Phase 6; first
@@ -36,13 +37,6 @@ import { getMyProfile } from './profile';
  *  offer queue directly and never see this banner — see the offers page. */
 const HUB_ROLES = ['super_admin', 'call_center_agent'];
 
-/** Mirrors offers.ts's own SLA bucketing: an owner turn idle ≥48h is `breached`. */
-const OFFER_BREACH_HOURS = 48;
-/** Mirrors contact-attempts.ts's stat tile: the 30-minute expiry warning. */
-const ATTEMPT_EXPIRY_WARNING_MINUTES = 30;
-/** Mirrors property-requests.ts's AGING_HOURS: a brief waiting a day is starving. */
-const REQUEST_AGING_HOURS = 24;
-
 export interface CallCenterQueueCounts {
   /** Pending, unexpired "Call GezaLink" attempts. */
   attempts: number;
@@ -54,6 +48,8 @@ export interface CallCenterQueueCounts {
   ghost: number;
   /** Open lister-verification chases — platform-wide. */
   listerVerification: number;
+  /** This actor's own open callbacks (ASSIGNED, not pooled — see callbacks.ts). */
+  callbacks: number;
 }
 
 export interface CallCenterWorkstation {
@@ -64,7 +60,20 @@ export interface CallCenterWorkstation {
    * it is the agent's own shift tally, not the team's.
    */
   handledToday: number;
-  handled: { conversions: number; requests: number; calls: number };
+  handled: {
+    conversions: number;
+    requests: number;
+    calls: number;
+    /** Phase 5 — attempts this actor gave up on today (§2.8's real value for
+     *  ContactAttemptStatus.unreachable), kept out of handledToday: giving up
+     *  on a customer is not a conversion to tally as if it were. */
+    unreachable: number;
+    /** Phase 5 — this actor's OWN assigned callbacks completed today. No
+     *  `completed_by_id` column exists on Callback, so this is scoped by
+     *  `assigned_to_id` the same way the `callbacks` count above is — it can
+     *  undercount a super_admin completing someone else's callback. */
+    callbacksCompleted: number;
+  };
   /** Everything above that is waiting on somebody picking up a phone. */
   waitingOnCall: number;
   sla: {
@@ -73,6 +82,8 @@ export interface CallCenterWorkstation {
     requestsAging: number;
     offersBreached: number;
     chasesOverdue: number;
+    /** Assigned-to-this-actor callbacks past their due_at (platform-wide for super_admin). */
+    callbacksOverdue: number;
   };
 }
 
@@ -100,13 +111,17 @@ export async function getCallCenterWorkstation(): Promise<ServerActionResult<Cal
       : { assigned_advisor_id: actor.id };
 
   const now = new Date();
-  const expiringBy = new Date(now.getTime() + ATTEMPT_EXPIRY_WARNING_MINUTES * 60 * 1000);
-  const agingBefore = new Date(now.getTime() - REQUEST_AGING_HOURS * 60 * 60 * 1000);
-  const breachedBefore = new Date(now.getTime() - OFFER_BREACH_HOURS * 60 * 60 * 1000);
+  const expiringBy = attemptExpiryWarningCutoff(now);
+  const agingBefore = requestAgingCutoff(now);
+  const breachedBefore = offerBreachCutoff(now);
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
 
   const liveOffers = { status: { in: ['awaiting_owner', 'awaiting_tenant'] as OfferStatus[] }, backup_queued_at: null, ...offerScope };
+  // Assigned, not pooled (§5 Phase 4) — a callback is a promise ONE agent made,
+  // so it is scoped by assigned_to_id like offers, never by city like
+  // attempts/requests.
+  const callbackScope = actor.role === 'super_admin' ? {} : { assigned_to_id: actor.id };
 
   try {
     const [
@@ -115,7 +130,9 @@ export async function getCallCenterWorkstation(): Promise<ServerActionResult<Cal
       offers, offersBreached,
       ghost,
       chases, chasesOverdue,
+      callbacks, callbacksOverdue,
       conversions, requestsMatched, requestsClosed, calls,
+      unreachable, callbacksCompleted,
     ] = await Promise.all([
       prisma.contactAttempt.count({ where: { status: 'pending', expires_at: { gt: now }, ...attemptScope } }),
       prisma.contactAttempt.count({ where: { status: 'pending', expires_at: { gt: now, lte: expiringBy }, ...attemptScope } }),
@@ -126,24 +143,33 @@ export async function getCallCenterWorkstation(): Promise<ServerActionResult<Cal
       prisma.offer.count({ where: { status: 'ghost' } }),
       prisma.listerVerificationTask.count({ where: { status: 'open' } }),
       prisma.listerVerificationTask.count({ where: { status: 'open', sla_due_at: { lt: now } } }),
+      prisma.callback.count({ where: { status: 'scheduled', ...callbackScope } }),
+      prisma.callback.count({ where: { status: 'scheduled', due_at: { lt: now }, ...callbackScope } }),
       prisma.contactAttempt.count({ where: { converted_by_id: actor.id, converted_at: { gte: startOfToday } } }),
       prisma.propertyRequest.count({ where: { matched_by_id: actor.id, matched_at: { gte: startOfToday } } }),
       prisma.propertyRequest.count({ where: { closed_by_id: actor.id, closed_at: { gte: startOfToday } } }),
       prisma.callCenterOnBehalfAction.count({ where: { agent_id: actor.id, created_at: { gte: startOfToday } } }),
+      prisma.auditLog.count({
+        where: { action: 'contact_attempt_marked_unreachable', actor_id: actor.id, created_at: { gte: startOfToday } },
+      }),
+      prisma.callback.count({
+        where: { assigned_to_id: actor.id, status: 'completed', completed_at: { gte: startOfToday } },
+      }),
     ]);
 
     const handledRequests = requestsMatched + requestsClosed;
     return ok({
-      counts: { attempts, requests, offers, ghost, listerVerification: chases },
+      counts: { attempts, requests, offers, ghost, listerVerification: chases, callbacks },
       handledToday: conversions + handledRequests + calls,
-      handled: { conversions, requests: handledRequests, calls },
-      waitingOnCall: attempts + requests + ghost + chases,
+      handled: { conversions, requests: handledRequests, calls, unreachable, callbacksCompleted },
+      waitingOnCall: attempts + requests + ghost + chases + callbacks,
       sla: {
-        total: attemptsExpiring + requestsAging + offersBreached + chasesOverdue,
+        total: attemptsExpiring + requestsAging + offersBreached + chasesOverdue + callbacksOverdue,
         attemptsExpiring,
         requestsAging,
         offersBreached,
         chasesOverdue,
+        callbacksOverdue,
       },
     });
   } catch (e) {

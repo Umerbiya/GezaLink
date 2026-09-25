@@ -8,9 +8,15 @@ import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { assertActiveAssignment } from './session-security';
 import { resolveOwningAdvisorId } from './advisor-ownership';
-import { resolveCarriedQualification } from './customer-identity';
-import { describeRequirement, type PropertyRequirement } from './find-me-requirement';
+import { resolveCarriedQualification, resolveCustomerIdentity } from './customer-identity';
+import { buildContactKeys } from './customer-identity-keys';
+import {
+  describeRequirement, requirementFromSearchFilters, requirementIsEmpty,
+  type PropertyRequirement,
+} from './find-me-requirement';
 import { buildWhere, type SearchFilters } from './public/search';
+import { closeLead } from './availability';
+import { requestAgingCutoff } from './call-center-sla';
 
 /**
  * Call Center — Find-Me-Property request queue and match-to-lead (Phase 4,
@@ -136,11 +142,10 @@ export interface PropertyRequestRow {
  */
 export type PropertyRequestView = 'open' | 'aging' | 'matched_today';
 
-/** 24h is the aging threshold: with no expiry, "waiting too long" is the only starvation signal. */
-const AGING_HOURS = 24;
-
 function viewClause(view: PropertyRequestView): Prisma.PropertyRequestWhereInput {
-  const dayAgo = new Date(Date.now() - AGING_HOURS * 60 * 60 * 1000);
+  // With no expiry, "waiting too long" is the only starvation signal — the
+  // threshold itself now lives in call-center-sla.ts (Phase 5).
+  const dayAgo = requestAgingCutoff();
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   switch (view) {
@@ -646,5 +651,516 @@ export async function closePropertyRequest(
     }
     console.error('[closePropertyRequest]', e);
     return err('INTERNAL', 'Failed to close the request.');
+  }
+}
+
+// ============================================================================
+// AGENT-TAKEN BRIEF (Phase 1 — docs/callcenter/sep_25_implementationplan.md §5,
+// Phase 1 scope item 4: "handle the no-match outcome deliberately")
+// ============================================================================
+
+/**
+ * WHY THIS EXISTS. Customer lookup without this is a dead end: an agent types the
+ * number of the person on the line, finds nobody, and the screen has nothing to
+ * offer them. The customer ringing in cold who wants something we haven't listed
+ * IS a find-me brief — the channel already exists, it simply had no operator-side
+ * entry point, only the two customer-side ones (the portal form and the mobile
+ * `create_find_me_request` RPC).
+ *
+ * DISTINCT FROM PHASE 3's "this isn't it, find me something else", which converts
+ * an EXISTING interaction (a contact attempt or a lead) into a brief, seeded from
+ * the listing they rang about and closing the originating row. This one has no
+ * originating row at all — that is exactly what "no match" means — so the two
+ * cannot be the same action.
+ *
+ * WHY NOT REUSE submitFindMeRequest. That action is the public write path: it
+ * rate-limits by IP, applies a per-device velocity guard, reads the CUSTOMER's
+ * session, and silently overwrites an existing open brief. Every one of those is
+ * wrong for a staff action taken mid-call, and bolting an `asAgent` flag onto it
+ * would give one function two authorization models — the structural hazard the
+ * audits call out. What IS shared is everything that could drift: the identity
+ * resolver, the contact-key normalizer, and requirementFromSearchFilters, which
+ * maps onto the typed columns here exactly as it does there.
+ */
+
+export interface CreateFindMeBriefInput {
+  name?: string | null;
+  /** At least one of phone / whatsapp / telegram is required. */
+  phone?: string | null;
+  whatsapp?: string | null;
+  telegram?: string | null;
+  purpose?: string | null;
+  propertyTypes?: string[];
+  subCityId?: string | null;
+  budgetMin?: number | null;
+  budgetMax?: number | null;
+  bedroomsMin?: number | null;
+  /** ISO date strings, as the date inputs produce them. */
+  moveInFrom?: string | null;
+  moveInTo?: string | null;
+  occupantCount?: number | null;
+  notes?: string | null;
+}
+
+export interface CreateFindMeBriefResult {
+  requestId: string;
+  identityId: string | null;
+  /**
+   * True when this customer already had an open brief and we returned THAT one
+   * rather than creating a second. The public path silently overwrites in this
+   * case; an agent must not, because the row they would flatten is the customer's
+   * own submission and the agent is the one person who can reconcile the two by
+   * asking.
+   */
+  existing: boolean;
+}
+
+function parseBriefDate(v: string | null | undefined): Date | null {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function positiveInt(v: number | null | undefined, max: number): number | null {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return null;
+  return Math.min(Math.floor(v), max);
+}
+
+/**
+ * Take a find-me brief over the phone, for a customer we have no record of.
+ *
+ * Call-center roles only. An `advisor` can reach the customer directory (they own
+ * the customer relationship) but never this: find-me is intake, and intake is the
+ * agent's job — the same split that keeps advisors out of every other queue on
+ * this hub.
+ */
+export async function createFindMeBrief(
+  input: CreateFindMeBriefInput,
+): Promise<ServerActionResult<CreateFindMeBriefResult>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
+  // Validated through the SAME key builder the identity resolver writes with, so
+  // "accepted here" and "resolvable into an identity" cannot drift apart.
+  const contactKeys = buildContactKeys({
+    phone: input.phone, whatsapp: input.whatsapp, telegram: input.telegram,
+  });
+  if (!contactKeys.length) {
+    return err('VALIDATION_ERROR', 'Record a phone, WhatsApp or Telegram contact — a brief nobody can be rung back about is unworkable.');
+  }
+
+  // One mapper, shared with the public form, so the typed columns are filled the
+  // same way from both entry points.
+  const requirement = requirementFromSearchFilters({
+    purpose: input.purpose ?? undefined,
+    property_type: input.propertyTypes,
+    sub_city_id: input.subCityId ?? undefined,
+    min_price: input.budgetMin ?? undefined,
+    max_price: input.budgetMax ?? undefined,
+    bedrooms: input.bedroomsMin ?? undefined,
+  });
+
+  const notes = input.notes?.trim() || null;
+  const moveInFrom = parseBriefDate(input.moveInFrom);
+  const moveInTo = parseBriefDate(input.moveInTo);
+  const occupantCount = positiveInt(input.occupantCount, 50);
+
+  if (requirementIsEmpty(requirement) && !notes && !moveInFrom && !moveInTo && occupantCount == null) {
+    return err('VALIDATION_ERROR', 'Record what they are looking for — a location, a budget, a type, or their own words.');
+  }
+
+  const cityIds = await callCenterCityIds(actor);
+
+  // Where. Looked up both to validate the id and to denormalize city_id, which is
+  // the ONLY thing the queue can scope agents by — this row has no listing to
+  // reach a city through.
+  let subCityId: string | null = null;
+  let cityId: string | null = null;
+  if (requirement.sub_city_id) {
+    const sc = await prisma.subCity.findUnique({
+      where: { id: requirement.sub_city_id },
+      select: { id: true, city_id: true },
+    });
+    if (!sc) return err('VALIDATION_ERROR', 'That sub-city no longer exists.');
+    // An agent may only put work into a city they serve — the same rule
+    // matchPropertyRequestToLead applies to the listing it matches onto. Without
+    // it an agent could file a brief that vanishes from their own queue the
+    // instant it is written.
+    if (cityIds !== null && !cityIds.includes(sc.city_id)) {
+      return err('VALIDATION_ERROR', 'You do not cover that sub-city.');
+    }
+    subCityId = sc.id;
+    cityId = sc.city_id;
+  }
+
+  try {
+    // Fails soft to null, like every other caller: a returning-customer nicety
+    // must never be what stops an agent recording the brief. `actorId` is the
+    // AGENT — it is stamped on the merge-review audit row, never treated as the
+    // customer's own profile.
+    const identityId = await resolveCustomerIdentity({
+      phone: input.phone, whatsapp: input.whatsapp, telegram: input.telegram,
+      actorId: actor.id,
+    });
+
+    // One customer, one open brief. Unlike the public path this does NOT overwrite
+    // it — the agent is handed the existing brief to reconcile on the call.
+    if (identityId) {
+      const open = await prisma.propertyRequest.findFirst({
+        where: { customer_identity_id: identityId, status: 'pending' },
+        orderBy: { created_at: 'desc' },
+        select: { id: true },
+      });
+      if (open) return ok({ requestId: open.id, identityId, existing: true });
+    }
+
+    // If the resolved identity already belongs to an account, the brief belongs to
+    // that account too — the customer has simply rung in rather than filling the
+    // form. Read from the identity rather than trusted from the operator: an agent
+    // types a phone number, never a profile id.
+    const authenticatedProspectId = identityId
+      ? (
+          await prisma.customerIdentity.findUnique({
+            where: { id: identityId },
+            select: { profile_id: true },
+          })
+        )?.profile_id ?? null
+      : null;
+
+    const created = await prisma.$transaction(async (tx) => {
+      const row = await tx.propertyRequest.create({
+        data: {
+          prospect_name: input.name?.trim() || null,
+          // The normalized phone-shaped key, not the raw typing — so this column
+          // matches profiles.phone_number and the identity's contact points byte
+          // for byte.
+          prospect_contact:
+            contactKeys.find((k) => k.channel !== 'telegram')?.value ?? contactKeys[0].value,
+          authenticated_prospect_id: authenticatedProspectId,
+          customer_identity_id: identityId,
+          purpose: requirement.purpose,
+          property_types: requirement.property_types as PropertyType[],
+          sub_city_id: subCityId,
+          city_id: cityId,
+          budget_min: requirement.budget_min,
+          budget_max: requirement.budget_max,
+          bedrooms_min: requirement.bedrooms_min,
+          bathrooms_min: requirement.bathrooms_min,
+          area_min: requirement.area_min,
+          area_max: requirement.area_max,
+          move_in_from: moveInFrom,
+          move_in_to: moveInTo,
+          occupant_count: occupantCount,
+          notes,
+        },
+        select: { id: true },
+      });
+
+      // PropertyRequest has no created_by column — briefs are overwhelmingly
+      // customer-submitted, and adding one for the operator-taken minority would
+      // sit NULL on every other row. The audit log already answers "who filed
+      // this", is append-only, and is where the other two ways a brief changes
+      // hands (matched / closed) are recorded, so attribution stays in one place.
+      await tx.auditLog.create({
+        data: {
+          action: 'property_request_created',
+          entity_type: 'property_request',
+          entity_id: row.id,
+          actor_id: actor.id,
+          new_value: { customer_identity_id: identityId, city_id: cityId, sub_city_id: subCityId },
+          note: 'Find-me brief taken by a call-center agent from a customer lookup',
+        },
+      });
+
+      return row;
+    });
+
+    revalidatePath('/admin/call-center');
+    revalidatePath('/admin/call-center/requests');
+    return ok({ requestId: created.id, identityId, existing: false });
+  } catch (e) {
+    console.error('[createFindMeBrief]', e);
+    return err('INTERNAL', 'Failed to record the brief.');
+  }
+}
+
+// ============================================================================
+// LEAD ⇄ FIND-ME BRIDGE (Phase 3 — docs/callcenter/sep_25_implementationplan.md
+// §2.4, §5 Phase 3 scope item 1: "This isn't it — find me something else.")
+// ============================================================================
+
+export interface ConvertInteractionToFindMeInput {
+  /** Exactly one of these — the interaction being converted. */
+  attemptId?: string;
+  leadId?: string;
+  /**
+   * Requirement fields as the agent edited them from the seeded starting point
+   * (type/sub-city/price band derived from the listing). An omitted field falls
+   * back to that seed, never to empty — a cleared sub-city sends `null`
+   * explicitly ("no preference"), which is different from not sending the key.
+   */
+  purpose?: string | null;
+  propertyTypes?: string[];
+  subCityId?: string | null;
+  budgetMin?: number | null;
+  budgetMax?: number | null;
+  bedroomsMin?: number | null;
+  notes?: string | null;
+}
+
+export interface ConvertInteractionToFindMeResult {
+  requestId: string;
+}
+
+/**
+ * §2.4's correction, made into a feature. A contact-attempt/lead's requirement
+ * fields belong to the LISTING the customer rang about — writing intent/type/
+ * location/budget onto the Lead a second time creates a copy of facts the
+ * Listing row already owns, and drifts. When what the customer wants diverges
+ * from that listing, the right move is not to overwrite the Lead's fields —
+ * it is "this isn't it, find me something else", which is exactly a
+ * PropertyRequest: the third intake channel, seeded from this interaction
+ * instead of typed from scratch.
+ *
+ * ONE interaction becomes ONE brief, but the two source kinds are handled
+ * differently because their state machines differ:
+ *   - A LEAD is CLOSED (closure_reason = requirements_changed) by reusing
+ *     closeLead() verbatim — including its live-showing guard — rather than
+ *     re-implementing it. Closing happens FIRST, before the brief is created,
+ *     so a closeLead() failure (a verified showing already in progress) never
+ *     leaves an orphan brief behind.
+ *   - A CONTACT ATTEMPT has no closure state to move to: ContactAttemptStatus
+ *     is a closed vocabulary by design (§2.6) and this phase's schema budget
+ *     has no room for a fourth value. It is LINKED instead — left exactly as
+ *     it was (pending, still workable, still due to expire on its own clock)
+ *     with an audit row correlating it to the new brief.
+ */
+export async function convertInteractionToFindMeBrief(
+  input: ConvertInteractionToFindMeInput,
+): Promise<ServerActionResult<ConvertInteractionToFindMeResult>> {
+  const actor = await ensureCallCenter();
+  if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+
+  const sourceCount = Number(!!input.attemptId) + Number(!!input.leadId);
+  if (sourceCount !== 1) {
+    return err('VALIDATION_ERROR', 'Exactly one source interaction is required.');
+  }
+
+  const cityIds = await callCenterCityIds(actor);
+
+  interface Source {
+    prospectName: string | null;
+    prospectContact: string;
+    authenticatedProspectId: string | null;
+    customerIdentityId: string | null;
+    moveInFrom: Date | null;
+    occupantCount: number | null;
+    listing: {
+      title: string; price: Prisma.Decimal; property_type: PropertyType; purpose: string;
+      sub_city_id: string; sub_city_name: string;
+    };
+  }
+
+  let source: Source;
+
+  if (input.attemptId) {
+    const a = await prisma.contactAttempt.findFirst({
+      where: {
+        id: input.attemptId,
+        ...(cityIds !== null ? { listing: { sub_city: { city_id: { in: cityIds } } } } : {}),
+      },
+      select: {
+        id: true, status: true, prospect_contact: true, authenticated_prospect_id: true, customer_identity_id: true,
+        listing: {
+          select: {
+            title: true, price: true, property_type: true, purpose: true, sub_city_id: true,
+            sub_city: { select: { name: true } },
+          },
+        },
+      },
+    });
+    if (!a) return err('NOT_FOUND', 'Contact attempt not found.');
+    if (a.status !== 'pending') {
+      return { data: null, error: appError('CONFLICT', 'This request is no longer pending.') };
+    }
+    source = {
+      prospectName: null,
+      prospectContact: a.prospect_contact ?? '',
+      authenticatedProspectId: a.authenticated_prospect_id,
+      customerIdentityId: a.customer_identity_id,
+      moveInFrom: null,
+      occupantCount: null,
+      listing: {
+        title: a.listing.title, price: a.listing.price, property_type: a.listing.property_type,
+        purpose: a.listing.purpose, sub_city_id: a.listing.sub_city_id, sub_city_name: a.listing.sub_city.name,
+      },
+    };
+  } else {
+    const l = await prisma.lead.findFirst({
+      where: {
+        id: input.leadId!,
+        ...(cityIds !== null ? { listing: { sub_city: { city_id: { in: cityIds } } } } : {}),
+      },
+      select: {
+        id: true, status: true, prospect_name: true, prospect_contact: true,
+        authenticated_prospect_id: true, customer_identity_id: true,
+        desired_move_in_date: true, occupant_count: true,
+        listing: {
+          select: {
+            title: true, price: true, property_type: true, purpose: true, sub_city_id: true,
+            sub_city: { select: { name: true } },
+          },
+        },
+      },
+    });
+    if (!l) return err('NOT_FOUND', 'Lead not found.');
+    if (l.status === 'converted' || l.status === 'archived') {
+      return { data: null, error: appError('CONFLICT', 'This case is already closed.') };
+    }
+    source = {
+      prospectName: l.prospect_name,
+      prospectContact: l.prospect_contact,
+      authenticatedProspectId: l.authenticated_prospect_id,
+      customerIdentityId: l.customer_identity_id,
+      moveInFrom: l.desired_move_in_date,
+      occupantCount: l.occupant_count,
+      listing: {
+        title: l.listing.title, price: l.listing.price, property_type: l.listing.property_type,
+        purpose: l.listing.purpose, sub_city_id: l.listing.sub_city_id, sub_city_name: l.listing.sub_city.name,
+      },
+    };
+  }
+
+  // Same rule createFindMeBrief enforces — a brief nobody can be rung back
+  // about is unworkable — just backed by contact already captured on this
+  // interaction rather than freshly typed.
+  if (!source.prospectContact.trim() && !source.authenticatedProspectId) {
+    return err(
+      'VALIDATION_ERROR',
+      'Record how to reach this customer before converting — a brief nobody can be rung back about is unworkable.',
+    );
+  }
+
+  // Fallback identity resolution, same backstop qualifyLead/convertContactAttemptToLead
+  // use: a returning-customer nicety, never a gate.
+  const customerIdentityId =
+    source.customerIdentityId ??
+    (await resolveCustomerIdentity({
+      profileId: source.authenticatedProspectId,
+      phone: source.prospectContact || null,
+      actorId: actor.id,
+    }));
+
+  const requirement = requirementFromSearchFilters({
+    purpose: (input.purpose ?? source.listing.purpose) as 'sale' | 'rent',
+    property_type: input.propertyTypes?.length ? input.propertyTypes : [source.listing.property_type],
+    sub_city_id: input.subCityId === undefined ? source.listing.sub_city_id : (input.subCityId ?? undefined),
+    min_price: input.budgetMin ?? undefined,
+    max_price: input.budgetMax ?? undefined,
+    bedrooms: input.bedroomsMin ?? undefined,
+  });
+
+  const subCityId: string | null = requirement.sub_city_id;
+  let cityId: string | null = null;
+  if (subCityId) {
+    const sc = await prisma.subCity.findUnique({ where: { id: subCityId }, select: { id: true, city_id: true } });
+    if (!sc) return err('VALIDATION_ERROR', 'That sub-city no longer exists.');
+    if (cityIds !== null && !cityIds.includes(sc.city_id)) {
+      return err('VALIDATION_ERROR', 'You do not cover that sub-city.');
+    }
+    cityId = sc.city_id;
+  }
+
+  const notes = input.notes?.trim() || null;
+
+  // Close the ORIGINATING LEAD FIRST — before anything is created — so a
+  // closeLead() failure (a verified showing already in progress) never leaves
+  // an orphan brief behind.
+  if (input.leadId) {
+    const closeResult = await closeLead(input.leadId, {
+      reason: 'requirements_changed',
+      note: `Wanted something different from "${source.listing.title}" — a new find-me brief was filed.`,
+    });
+    if (closeResult.error) return { data: null, error: closeResult.error };
+  }
+
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      const row = await tx.propertyRequest.create({
+        data: {
+          prospect_name: source.prospectName,
+          prospect_contact: source.prospectContact || null,
+          authenticated_prospect_id: source.authenticatedProspectId,
+          customer_identity_id: customerIdentityId,
+          purpose: requirement.purpose,
+          property_types: requirement.property_types as PropertyType[],
+          sub_city_id: subCityId,
+          city_id: cityId,
+          budget_min: requirement.budget_min,
+          budget_max: requirement.budget_max,
+          bedrooms_min: requirement.bedrooms_min,
+          bathrooms_min: requirement.bathrooms_min,
+          area_min: requirement.area_min,
+          area_max: requirement.area_max,
+          move_in_from: source.moveInFrom,
+          occupant_count: source.occupantCount,
+          notes,
+        },
+        select: { id: true },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: 'property_request_created_from_interaction',
+          entity_type: 'property_request',
+          entity_id: row.id,
+          actor_id: actor.id,
+          new_value: {
+            customer_identity_id: customerIdentityId,
+            city_id: cityId,
+            sub_city_id: subCityId,
+            source: input.attemptId ? { contact_attempt_id: input.attemptId } : { lead_id: input.leadId },
+          },
+          note: input.attemptId
+            ? 'Requirements changed — brief filed from an open contact attempt'
+            : 'Requirements changed — case closed and a new find-me brief filed',
+        },
+      });
+
+      return row;
+    });
+
+    // The attempt has no closure state of its own (see the function header) —
+    // link it to the brief via the audit trail instead, best-effort so a
+    // failure here never loses the brief just created.
+    if (input.attemptId) {
+      try {
+        await prisma.auditLog.create({
+          data: {
+            action: 'property_request_created_from_interaction',
+            entity_type: 'contact_attempt',
+            entity_id: input.attemptId,
+            actor_id: actor.id,
+            new_value: { property_request_id: created.id },
+            note: 'Requirements changed — linked to a new find-me brief; this attempt was left as-is',
+          },
+        });
+      } catch (e) {
+        console.error('[convertInteractionToFindMeBrief] attempt link audit failed', e);
+      }
+    }
+
+    revalidatePath('/admin/call-center');
+    revalidatePath('/admin/call-center/requests');
+    if (input.attemptId) revalidatePath(`/admin/call-center/${input.attemptId}`);
+    if (input.leadId) revalidatePath(`/admin/call-center/lead/${input.leadId}`);
+    return ok({ requestId: created.id });
+  } catch (e) {
+    console.error('[convertInteractionToFindMeBrief]', e);
+    return err('INTERNAL', 'Failed to convert to a find-me brief.');
   }
 }

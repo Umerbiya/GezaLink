@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { BackButton } from '@/components/ui/back-button';
+import { ScheduleCallbackPanel } from '@/components/call-center/ScheduleCallbackPanel';
 import {
   Search, MapPin, CalendarDays, Users, StickyNote, History, Star,
   CheckCircle2, XCircle, Bookmark, Building2,
@@ -176,6 +177,12 @@ export function PropertyRequestDetail({ request }: { request: Detail }) {
               </p>
               <p className="whitespace-pre-wrap text-sm text-muted-foreground">{request.notes}</p>
             </div>
+          )}
+
+          {/* Phase 4 — while this brief is still open to work; once matched or
+              closed the case has moved to a lead or ended. */}
+          {!handled && (
+            <ScheduleCallbackPanel context={{ kind: 'property_request', propertyRequestId: request.id }} />
           )}
 
           {!handled && (

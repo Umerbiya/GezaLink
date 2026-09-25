@@ -65,7 +65,7 @@ export default async function AdvisorOfferQueuePage() {
 
   return (
     <div className="max-w-6xl mx-auto py-2 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <CallCenterHub summary={hubRes.data} />
+      <CallCenterHub summary={hubRes.data} role={actor.role} />
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">
           {oversightOnly ? 'Advisor queue' : 'Offer queue'}
@@ -114,7 +114,7 @@ export default async function AdvisorOfferQueuePage() {
                 </thead>
                 <tbody>
                   {queue.map((r: AdvisorOfferRow) => (
-                    <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40 transition-colors">
+                    <tr id={`offer-row-${r.id}`} key={r.id} className="border-b last:border-0 hover:bg-muted/40 transition-colors scroll-mt-24 target:bg-primary/5">
                       <td className="py-2.5 pr-3">
                         <Badge variant={BUCKET_VARIANT[r.priority.bucket]}>{BUCKET_LABEL[r.priority.bucket]}</Badge>
                       </td>

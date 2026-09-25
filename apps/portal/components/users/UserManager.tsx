@@ -7,6 +7,8 @@ import {
   deactivateUser,
   reactivateUser,
   updateUserProfile,
+  updateUserCredentials,
+  getUserDetail,
   deleteUserProfile,
   errorMessage,
   type UserListItem,
@@ -356,17 +358,37 @@ function EditUserModal({
   onClose: (refreshed?: boolean) => void;
 }) {
   const [form, setForm] = useState({ full_name: user?.full_name ?? '', phone_number: user?.phone_number ?? '' });
+  const [email, setEmail] = useState('');
+  const [originalEmail, setOriginalEmail] = useState('');
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
   const [loading, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user) setForm({ full_name: user.full_name, phone_number: user.phone_number });
+    if (!user) return;
+    setForm({ full_name: user.full_name, phone_number: user.phone_number });
+    setNewPassword('');
     setError(null);
+    setEmail('');
+    setOriginalEmail('');
+    setEmailLoading(true);
+    getUserDetail(user.id).then((res) => {
+      if (res.data) {
+        setEmail(res.data.profile.email ?? '');
+        setOriginalEmail(res.data.profile.email ?? '');
+      }
+      setEmailLoading(false);
+    });
   }, [user]);
 
   const handleSubmit = () => {
     if (!form.full_name || !form.phone_number) {
       setError('Name and phone are required.');
+      return;
+    }
+    if (newPassword && newPassword.length < 8) {
+      setError('Password must be at least 8 characters.');
       return;
     }
     if (!user) return;
@@ -376,9 +398,22 @@ function EditUserModal({
       const res = await updateUserProfile(user.id, form);
       if (res.error) {
         setError(errorMessage(res.error));
-      } else {
-        onClose(true);
+        return;
       }
+
+      const emailChanged = email.trim() && email.trim() !== originalEmail;
+      if (emailChanged || newPassword) {
+        const credRes = await updateUserCredentials(user.id, {
+          email: emailChanged ? email.trim() : undefined,
+          password: newPassword || undefined,
+        });
+        if (credRes.error) {
+          setError(errorMessage(credRes.error));
+          return;
+        }
+      }
+
+      onClose(true);
     });
   };
 
@@ -387,7 +422,7 @@ function EditUserModal({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Edit profile</DialogTitle>
-          <DialogDescription>Update this user&apos;s name and phone number.</DialogDescription>
+          <DialogDescription>Update this user&apos;s name, phone, email, or password.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-1">
           <div className="space-y-1.5">
@@ -406,13 +441,32 @@ function EditUserModal({
               placeholder="+251912345678"
             />
           </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">Email address</label>
+            <Input
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              type="email"
+              placeholder={emailLoading ? 'Loading…' : 'user@example.com'}
+              disabled={emailLoading}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">New password</label>
+            <Input
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              type="password"
+              placeholder="Leave blank to keep current password"
+            />
+          </div>
           {error && <p className="text-sm text-destructive rounded-md bg-destructive/10 px-3 py-2">{error}</p>}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onClose()} disabled={loading}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={loading}>
+          <Button onClick={handleSubmit} disabled={loading || emailLoading}>
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             Save changes
           </Button>

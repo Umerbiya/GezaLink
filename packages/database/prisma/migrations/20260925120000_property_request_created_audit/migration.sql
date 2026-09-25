@@ -1,0 +1,22 @@
+-- Agent-taken find-me briefs (Phase 1 of docs/callcenter/sep_25_implementationplan.md,
+-- scope item 4: "handle the no-match outcome deliberately").
+--
+-- Customer lookup landed in this phase, and its no-match outcome is a caller we
+-- have no record of who wants something we have not listed — which is exactly a
+-- find-me brief. The channel already existed; it had no operator-side entry
+-- point, only the two customer-side ones (the portal form and the mobile
+-- create_find_me_request RPC). createFindMeBrief() in
+-- packages/api/src/property-requests.ts is that entry point.
+--
+-- WHY AN AUDIT ACTION AND NOT A created_by_id COLUMN. property_requests already
+-- carries matched_by_id and closed_by_id because those acts are always staff
+-- acts. Creation is not: briefs are overwhelmingly customer-submitted, so a
+-- created_by_id would sit NULL on nearly every row and mean two different things
+-- when it did (a guest submission vs. an unattributed one). The audit log is
+-- append-only, already records the other two ways a brief changes hands, and
+-- gives "who filed this" a single home.
+--
+-- ADDITIVE ONLY. One enum value. Nothing below uses it — Postgres forbids USING
+-- an enum value in the same transaction that adds it, the same rule the
+-- LeadSource.find_me addition in 20260924120000_property_request observes.
+ALTER TYPE "public"."AuditAction" ADD VALUE IF NOT EXISTS 'property_request_created';

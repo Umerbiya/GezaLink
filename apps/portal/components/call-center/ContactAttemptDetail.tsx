@@ -3,14 +3,22 @@
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { convertContactAttemptToLead, captureCustomerContact, type ContactAttemptDetail as Detail } from '@Gezalink/api';
+import {
+  convertContactAttemptToLead, captureCustomerContact, markContactAttemptUnreachable,
+  updateCustomerPreferences,
+  type ContactAttemptDetail as Detail, type CustomerCaseSummary, type CallCenterSubCity,
+} from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
 import { listingMediaUrl } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, UserPlus, Loader2, Tag, ArrowRight, Users, Save, History } from 'lucide-react';
+import { CustomerHistoryPanel } from '@/components/call-center/CustomerHistoryPanel';
+import { FindMeBridgePanel } from '@/components/call-center/FindMeBridgePanel';
+import { ScheduleCallbackPanel } from '@/components/call-center/ScheduleCallbackPanel';
+import { ArrowLeft, UserPlus, Loader2, Tag, ArrowRight, Users, Save, History, PhoneOff } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
 
@@ -21,7 +29,17 @@ const OFFER_STATUS_LABELS: Record<string, string> = {
   ghost: 'Ghosted (owner idle)',
 };
 
-export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
+export function ContactAttemptDetail({
+  attempt,
+  customerSummary,
+  subCities,
+}: {
+  attempt: Detail;
+  /** Phase 3 — the customer's other cases, for the sidebar history panel. Null when unlinked. */
+  customerSummary?: CustomerCaseSummary | null;
+  /** Phase 3 — feeds the "find me something else" sub-city picker. */
+  subCities?: CallCenterSubCity[];
+}) {
   // Contact capture (Phase 2). The web tap records only a device id, so for a guest
   // this form is the ONLY place their contact details enter the system — and
   // therefore the only thing that lets us recognise them on a future listing.
@@ -44,6 +62,25 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
   };
   const anySignal = !!(phone.trim() || whatsapp.trim() || telegram.trim());
 
+  // Customer preferences (Phase 3, §2.5) — stable facts about the person,
+  // captured here and read everywhere the case is worked afterwards.
+  const [preferredChannel, setPreferredChannel] = useState('');
+  const [preferredLanguage, setPreferredLanguage] = useState('');
+  const [prefsMsg, setPrefsMsg] = useState<string | null>(null);
+  const [prefsPending, startPrefs] = useTransition();
+
+  const savePreferences = () => {
+    setPrefsMsg(null);
+    startPrefs(async () => {
+      const res = await updateCustomerPreferences({
+        attemptId: attempt.id,
+        preferredChannel: preferredChannel ? (preferredChannel as 'phone' | 'whatsapp' | 'telegram') : null,
+        preferredLanguage: preferredLanguage ? (preferredLanguage as 'en' | 'am') : null,
+      });
+      setPrefsMsg(res.error ? res.error.message : 'Saved.');
+    });
+  };
+
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -56,6 +93,23 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
       if (res.error) { setError(res.error.message); return; }
       // Straight to qualification (Stage 4).
       router.push(`/admin/call-center/lead/${res.data!.leadId}`);
+    });
+  };
+
+  // Mark unreachable (Phase 2). A human judgment call, so — unlike the 2-hour
+  // expiry cron's silent sweep — it requires a note.
+  const [unreachableOpen, setUnreachableOpen] = useState(false);
+  const [unreachableNote, setUnreachableNote] = useState('');
+  const [unreachableError, setUnreachableError] = useState<string | null>(null);
+  const [unreachablePending, startUnreachable] = useTransition();
+  const alreadyUnreachable = attempt.status === 'unreachable';
+
+  const markUnreachable = () => {
+    setUnreachableError(null);
+    startUnreachable(async () => {
+      const res = await markContactAttemptUnreachable({ attemptId: attempt.id, note: unreachableNote });
+      if (res.error) { setUnreachableError(res.error.message); return; }
+      router.refresh();
     });
   };
 
@@ -109,6 +163,10 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
         </div>
 
         <div className="space-y-4">
+          {/* Phase 3 (§5 scope item 3) — the customer's other cases, ALREADY
+              built for the 360 page, now also rendered inline. */}
+          {customerSummary && <CustomerHistoryPanel summary={customerSummary} />}
+
           {/* §3 dedup (Phase 6): this caller already has a live offer on this
               listing. Work the existing offer/lead — it already carries a price,
               and once accepted it forks its own lead — rather than re-qualifying. */}
@@ -168,6 +226,41 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
               </Button>
               {captureMsg && <p className="text-xs text-muted-foreground">{captureMsg}</p>}
 
+              {/* Customer preferences (Phase 3, §2.5) — stable facts about the
+                  person, not this one enquiry. Only offered once an identity
+                  exists to attach them to. */}
+              {identityId && (
+                <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-2.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={preferredChannel}
+                      onChange={(e) => setPreferredChannel(e.target.value)}
+                      className="h-9 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                    >
+                      <option value="">Prefers — not recorded</option>
+                      <option value="phone">Prefers phone</option>
+                      <option value="whatsapp">Prefers WhatsApp</option>
+                      <option value="telegram">Prefers Telegram</option>
+                    </select>
+                    <select
+                      value={preferredLanguage}
+                      onChange={(e) => setPreferredLanguage(e.target.value)}
+                      className="h-9 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                    >
+                      <option value="">Speaks — not recorded</option>
+                      <option value="en">Speaks English</option>
+                      <option value="am">Speaks Amharic</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={savePreferences} disabled={prefsPending}>
+                      {prefsPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} Save preferences
+                    </Button>
+                    {prefsMsg && <span className="text-xs text-muted-foreground">{prefsMsg}</span>}
+                  </div>
+                </div>
+              )}
+
               {/* Cross-listing history. Only offered when there IS other history —
                   a link to an empty page would train operators to ignore it. */}
               {identityId && attempt.customer_has_history && (
@@ -207,6 +300,83 @@ export function ContactAttemptDetail({ attempt }: { attempt: Detail }) {
               )}
             </CardContent>
           </Card>
+
+          {/* Phase 4 — offered while the window is still open. Once converted or
+              given up on, the callback belongs on the lead cockpit or a fresh
+              interaction instead. */}
+          {attempt.status === 'pending' && (
+            <ScheduleCallbackPanel context={{ kind: 'contact_attempt', contactAttemptId: attempt.id }} />
+          )}
+
+          {/* "This isn't it — find me something else" (Phase 3, §2.4). Only
+              offered while the attempt is still open to work — once converted
+              or given up on, the lead-workflow or a new call is the right
+              surface. */}
+          {attempt.status === 'pending' && (
+            <FindMeBridgePanel
+              attemptId={attempt.id}
+              hasContact={!!identityId}
+              listing={{
+                property_type: l.property_type,
+                purpose: l.purpose,
+                sub_city_id: l.sub_city_id,
+                sub_city_name: l.sub_city,
+                city_name: l.city,
+                price: l.price,
+              }}
+              subCities={subCities ?? []}
+            />
+          )}
+
+          {alreadyUnreachable ? (
+            <Card className="bg-card border-border shadow-none">
+              <CardContent className="pt-6">
+                <Badge variant="outline" className="font-medium bg-muted text-muted-foreground border-border">
+                  <PhoneOff className="h-3.5 w-3.5" /> Marked unreachable
+                </Badge>
+              </CardContent>
+            </Card>
+          ) : !alreadyConverted && attempt.status === 'pending' && (
+            <Card className="bg-card border-border shadow-none">
+              <CardHeader className="pb-3"><CardTitle className="text-sm font-medium text-muted-foreground">Give up on this window</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {unreachableOpen ? (
+                  <>
+                    <Textarea
+                      value={unreachableNote}
+                      onChange={(e) => setUnreachableNote(e.target.value)}
+                      placeholder="What happened — e.g. '3 rings, no answer, tried twice more'"
+                      className="bg-background"
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        disabled={unreachablePending || !unreachableNote.trim()}
+                        onClick={markUnreachable}
+                        className="flex-1"
+                      >
+                        {unreachablePending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PhoneOff className="h-4 w-4" />}
+                        Confirm unreachable
+                      </Button>
+                      <Button variant="ghost" disabled={unreachablePending} onClick={() => { setUnreachableOpen(false); setUnreachableNote(''); setUnreachableError(null); }}>
+                        Cancel
+                      </Button>
+                    </div>
+                    {unreachableError && <p className="text-sm text-destructive">{unreachableError}</p>}
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs text-muted-foreground">
+                      Rang and got nowhere? Mark it unreachable rather than letting the window quietly expire.
+                    </p>
+                    <Button variant="outline" onClick={() => setUnreachableOpen(true)} className="w-full">
+                      <PhoneOff className="h-4 w-4" /> Mark unreachable
+                    </Button>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
     </div>

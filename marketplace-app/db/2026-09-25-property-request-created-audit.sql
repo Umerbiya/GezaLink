@@ -1,0 +1,29 @@
+-- Gezalink: agent-taken find-me briefs — audit action only (call-center Phase 1).
+--
+-- Phase 1 of docs/callcenter/sep_25_implementationplan.md, scope item 4.
+-- Mirrors Prisma migration 20260925120000_property_request_created_audit.
+-- APPLY to the shared Supabase project any time after
+-- 2026-09-24-find-me-property.sql (which created the AuditAction values this
+-- sits beside). Order relative to other pending files does not matter — this
+-- touches one enum and nothing else.
+--
+-- WHAT THIS IS FOR. Customer lookup shipped in Phase 1, and the no-match outcome
+-- of a lookup is a caller we have no record of who wants something we have not
+-- listed — which is a find-me brief. The channel already existed but had only
+-- CUSTOMER-side entry points (the portal form, and create_find_me_request() in
+-- 2026-09-24-find-me-property.sql). createFindMeBrief() in
+-- packages/api/src/property-requests.ts is the operator-side one, and this is the
+-- audit action it writes.
+--
+-- WHY MIRRORED AT ALL, given mobile never writes it. Parity, the same call
+-- 2026-09-24-find-me-property.sql made for 'property_request_matched' /
+-- 'property_request_closed': this db/ tree is the record of the live type's
+-- shape, and a value present in Prisma but absent here would make the next
+-- reader of either tree believe they disagree. No table, function, policy or RPC
+-- changes — mobile's create_find_me_request() is untouched and still writes no
+-- audit row at all.
+--
+-- ADDITIVE, idempotent, no backfill: historical briefs have no creator to record
+-- and stay unattributed, which is honest — nothing ever captured it.
+
+alter type public."AuditAction" add value if not exists 'property_request_created';

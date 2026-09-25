@@ -23,6 +23,8 @@ const queryRaw = vi.fn();
 const getMyProfileMock = vi.fn();
 const assertActiveAssignmentMock = vi.fn();
 const resolveCarriedQualificationMock = vi.fn();
+const resolveCustomerIdentityMock = vi.fn();
+const closeLeadMock = vi.fn();
 
 const tx = {
   lead: {
@@ -53,8 +55,15 @@ vi.mock('../session-security', () => ({
 }));
 vi.mock('../customer-identity', () => ({
   resolveCarriedQualification: (...a: unknown[]) => resolveCarriedQualificationMock(...a),
+  resolveCustomerIdentity: (...a: unknown[]) => resolveCustomerIdentityMock(...a),
 }));
 vi.mock('../public/search', () => ({ buildWhere: () => ({}) }));
+// property-requests.ts imports closeLead from here (Phase 3's Lead ⇄ find-me
+// bridge). Mocked, not left to resolve for real, so this suite never pulls in
+// availability.ts's own dependency chain (notifications.ts -> observability.ts
+// -> 'server-only', unavailable under vitest — see lead-close-paths.test.ts
+// for the same reasoning against the same transitive import).
+vi.mock('../availability', () => ({ closeLead: (...a: unknown[]) => closeLeadMock(...a) }));
 
 const { matchPropertyRequestToLead, closePropertyRequest } = await import('../property-requests');
 

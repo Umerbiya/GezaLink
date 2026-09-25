@@ -1,0 +1,28 @@
+-- Gezalink: "mark unreachable" — enum values only (call-center Phase 2).
+--
+-- Phase 2 of docs/callcenter/sep_25_implementationplan.md, scope item 3.
+-- Mirrors Prisma migration 20260925130000_contact_attempt_unreachable.
+-- APPLY to the shared Supabase project any time — both values are additive and
+-- nothing in this tree or the portal uses either in the same transaction that
+-- adds it (Postgres forbids that for ALTER TYPE ... ADD VALUE).
+--
+-- WHAT THIS IS FOR. An agent who dials a pending "Call GezaLink" attempt and
+-- gets nowhere had no way to say so — the row sat `pending` until the 2-hour
+-- cron swept it to `expired`, so "we tried three times and gave up" and "nobody
+-- ever tried" were the same row to every report. markContactAttemptUnreachable()
+-- in packages/api/src/contact-attempts.ts is the operator action; this is the
+-- status value it writes plus the audit action it records the required note
+-- under (contact_attempts has no note column of its own for this transition —
+-- same posture property_request_created took in the prior file).
+--
+-- WHY MIRRORED AT ALL, given mobile never writes either value. Parity, the same
+-- call every prior enum-widening file in this tree has made: this db/ tree is
+-- the record of the live type's shape, and a value present in Prisma but absent
+-- here would make the next reader of either tree believe they disagree.
+-- expire_contact_attempts() (2026-07-09-contact-attempts.sql) already filters
+-- `where status = 'pending'`, so an `unreachable` row is never swept by it —
+-- verified, not changed.
+--
+-- ADDITIVE, idempotent, no backfill, no table/function/policy/RPC change.
+alter type public."ContactAttemptStatus" add value if not exists 'unreachable';
+alter type public."AuditAction" add value if not exists 'contact_attempt_marked_unreachable';

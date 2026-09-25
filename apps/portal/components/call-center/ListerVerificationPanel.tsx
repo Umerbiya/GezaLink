@@ -55,7 +55,7 @@ function TaskRow({ r, onDone }: { r: ListerVerificationRow; onDone: () => void }
   };
 
   return (
-    <Card className="bg-card border-border shadow-none">
+    <Card id={`lister-row-${r.id}`} className="bg-card border-border shadow-none scroll-mt-24 target:ring-2 target:ring-primary/40">
       <CardContent className="p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <Link href={`/admin/listings/${r.listing.id}`} className="text-sm font-medium hover:underline truncate">
