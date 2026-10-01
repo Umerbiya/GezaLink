@@ -1,0 +1,67 @@
+ALTER TABLE public.advisor_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agreement_code_batches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agreement_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agreement_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agreements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.boost_bank_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.boost_packages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.broker_applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.calendar_slots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.call_center_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.call_center_on_behalf_actions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.city_admin_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.city_finance_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.commission_rule_proposals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.commission_rules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.contact_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.customer_contact_points ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.customer_identities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.device_push_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.disputes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.identity_verifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.in_app_notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.invoices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lead_submission_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.leads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lease_contracts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ledger_adjustments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.listing_boost_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.listing_media ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.listing_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.listing_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.listings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.local_broker_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notification_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.offer_advisor_actions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.offer_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.offers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ownership_verifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payout_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.property_metadata ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.property_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.recently_viewed ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.reservation_conflicts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.saved_searches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.showing_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sub_cities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.subcity_admin_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.system_configuration ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transaction_ledger_entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_favorites ENABLE ROW LEVEL SECURITY;
+CREATE POLICY in_app_notifications_recipient_select ON public.in_app_notifications AS PERMISSIVE FOR SELECT TO authenticated USING ((recipient_id = auth.uid()));
+CREATE POLICY offer_events_participant_select ON public.offer_events AS PERMISSIVE FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
+   FROM (offers o
+     JOIN listings l ON ((l.id = o.listing_id)))
+  WHERE ((o.id = offer_events.offer_id) AND ((o.tenant_id = auth.uid()) OR (auth.uid() = COALESCE(l.local_broker_id, l.owner_id)))))));
+CREATE POLICY offers_participant_select ON public.offers AS PERMISSIVE FOR SELECT TO authenticated USING (((tenant_id = auth.uid()) OR (auth.uid() = ( SELECT COALESCE(l.local_broker_id, l.owner_id) AS "coalesce"
+   FROM listings l
+  WHERE (l.id = offers.listing_id)))));
+CREATE POLICY "own recently viewed" ON public.recently_viewed AS PERMISSIVE FOR ALL TO authenticated USING ((profile_id = auth.uid())) WITH CHECK ((profile_id = auth.uid()));
+CREATE POLICY "own saved searches" ON public.saved_searches AS PERMISSIVE FOR ALL TO authenticated USING ((profile_id = auth.uid())) WITH CHECK ((profile_id = auth.uid()));
+CREATE POLICY "own favorites" ON public.user_favorites AS PERMISSIVE FOR ALL TO authenticated USING ((profile_id = auth.uid())) WITH CHECK ((profile_id = auth.uid()));

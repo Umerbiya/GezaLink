@@ -1,0 +1,4 @@
+extracted_at_utc = 2026-09-28T07:39:48Z
+server_version   = PostgreSQL 17.6 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+current_database = postgres
+extracted_by     = umer

@@ -1,0 +1,11 @@
+# Stand-in for Supabase's pg_net.
+#
+# Version string tracks what the live database reports (`pg_net 0.20.3`) so
+# that `select extversion from pg_extension` matches between the replica and
+# live, and the Phase 0 extension comparison does not report a false diff.
+#
+# See pg_net--0.20.3.sql for why this is a shim and not the real extension.
+default_version = '0.20.3'
+comment = 'Async HTTP shim — records requests to an outbox instead of sending them'
+relocatable = false
+superuser = false

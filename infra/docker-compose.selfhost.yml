@@ -1,0 +1,68 @@
+# Phase 1 — the self-hosted database.
+#
+# This is the shape the VPS runs, and it is deliberately NOT the dev replica:
+#
+#   docker-compose.dev.yml      a faithful copy of the LIVE database, Supabase
+#                               extensions and all, so Phases 1-3 can be built
+#                               against something that behaves like production
+#                               does today. Custom image; pg_cron + a pg_net shim.
+#
+#   docker-compose.selfhost.yml (this file) the TARGET. Stock postgres:17 with
+#                               no extensions beyond plpgsql. If the schema
+#                               restores and the RPCs pass here, the migration
+#                               has no hidden Supabase dependency left.
+#
+# Running both at once is the point — verify-phase1.sh compares them.
+#
+#   docker compose -f infra/docker-compose.selfhost.yml up -d
+#   infra/scripts/provision-selfhost-db.sh
+#   infra/scripts/verify-phase1.sh
+#   docker compose -f infra/docker-compose.selfhost.yml down -v   # reset
+#
+# Connection strings:
+#   superuser  postgres://postgres:devpassword@localhost:55433/gezalink
+#   app        postgres://gezalink_app:devpassword@localhost:55433/gezalink
+#
+# Two things intentionally absent, both of which the dev replica has:
+#
+#  1. No custom image. pg_cron is not installed, because Phase 9 folds the ONE
+#     live cron job into the Node scheduler (findings §4.1 — and that job has
+#     been POSTing to a dead Vercel URL for some time anyway). pg_net is not
+#     installed either, real or shimmed: Phase 1 replaces it with job_outbox.
+#     A stock image is the assertion that neither is needed.
+#
+#  2. No init/ mount. Roles are created by provision-selfhost-db.sh instead, so
+#     the identical script provisions a VPS Postgres that never saw
+#     docker-entrypoint-initdb.d.
+
+name: gezalink-selfhost
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: gezalink-selfhost-postgres
+    environment:
+      # `postgres` rather than an app-specific name: on the VPS the bootstrap
+      # superuser is postgres, and provisioning should exercise the same shape.
+      # The application connects as gezalink_app, which is NOT a superuser and
+      # NOT an object owner — see postgres/selfhost/00-roles.sql.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: gezalink
+      # Match the live database's encoding/collation so index ordering and
+      # comparisons behave identically to what the dump came from.
+      POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
+    ports:
+      - "55433:5432"
+    volumes:
+      - selfhostdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gezalink"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  selfhostdata:

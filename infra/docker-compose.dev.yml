@@ -1,0 +1,91 @@
+# Phase 0.4 — local development replica.
+#
+# A stand-in for the self-hosted VPS database so Phases 1-3 can be built and
+# tested without touching the live Supabase project.
+#
+#   docker compose -f infra/docker-compose.dev.yml up -d
+#   docker compose -f infra/docker-compose.dev.yml down -v   # reset
+#
+# Connection string for this stack:
+#   postgres://gezalink:devpassword@localhost:55432/gezalink
+#
+# Three deliberate deviations from the plan as originally written — see
+# docs/api/phase-0-findings.md for the evidence behind each:
+#
+#  1. postgres:17, not 16. The live database is PostgreSQL 17.6. Building the
+#     replica on 16 would mean the migration is also a major-version downgrade,
+#     which pg_dump/pg_restore does not support and which would change
+#     collation and planner behaviour under us.
+#
+#  2. A custom image (postgres/Dockerfile) rather than the stock one. pg_cron
+#     is not optional: migration 20260613000002_listing_lifecycle_triggers runs
+#     `CREATE EXTENSION pg_cron`, so on a stock image `prisma migrate deploy`
+#     dies at migration 7 of 54 with `0A000: extension "pg_cron" is not
+#     available`. The plan's `shared_preload_libraries=pg_cron` on a stock
+#     image is worse than useless — it stops Postgres from booting at all.
+#
+#  3. Host port 55432, not 5432. Leaves a locally-installed Postgres and the
+#     Supabase CLI stack (which binds 5432) alone.
+
+name: gezalink-dev
+
+services:
+  postgres:
+    build:
+      context: ./postgres
+      dockerfile: Dockerfile
+    image: gezalink/postgres:17
+    container_name: gezalink-dev-postgres
+    # pg_cron must be preloaded and pointed at a single database. Both are set
+    # here rather than in the image so the image stays reusable by the
+    # throwaway database the drift check spins up.
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_cron
+      - -c
+      - cron.database_name=gezalink
+    environment:
+      POSTGRES_USER: gezalink
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: gezalink
+      # Match the live database's collation so index ordering and comparisons
+      # behave identically. Supabase initdb's with en_US.UTF-8.
+      POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
+    ports:
+      - "55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Roles + the `auth` compatibility shim land here in Phase 1. Scripts run
+      # once, in filename order, only on an empty data directory.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # start_period covers initdb + the init/ scripts, during which pg_isready
+      # briefly succeeds against a bootstrap server that does not yet have the
+      # gezalink database. Without it, `docker compose up --wait` can return
+      # before the init scripts have run.
+      test: ["CMD-SHELL", "pg_isready -U gezalink -d gezalink"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: gezalink-dev-redis
+    ports:
+      - "56379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:

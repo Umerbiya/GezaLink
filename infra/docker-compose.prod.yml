@@ -1,0 +1,170 @@
+# Phase 10 — the VPS production stack (docs/api/migration-to-rest-api.md §13).
+#
+#   docker compose -f infra/docker-compose.prod.yml up -d
+#
+# Prerequisites (see infra/README.md's "Phase 10" section for the full
+# runbook):
+#   - infra/secrets/pg_password and infra/secrets/gezalink_app_password exist,
+#     0600, NOT committed (infra/secrets/README.md).
+#   - infra/env/{api,portal,scheduler,backup}.env exist, copied from their
+#     .env.example templates and filled in, NOT committed.
+#   - infra/scripts/init-tls.sh has run once, so nginx has certificates to
+#     load on boot (a brand-new VPS has none, and nginx refuses to start
+#     against a missing cert file — see that script's header).
+#   - The `postgres` volume has been provisioned: bring `postgres` up alone
+#     first, then run infra/scripts/provision-selfhost-db.sh against it with
+#     SELFHOST_SUPERUSER_URL/SELFHOST_APP_PASSWORD pointed at THIS stack (same
+#     script Phase 1 uses against docker-compose.selfhost.yml — see that
+#     file's header for why this is a stock postgres:17, not a custom image).
+#
+# `postgres` is deliberately not in the `ports:` list anywhere below — §13.2:
+# "Postgres is not port-published. Only Compose-internal traffic reaches it;
+# admin access goes over SSH tunnel."
+
+name: gezalink-prod
+
+services:
+  # One-shot: a fresh named volume is root-owned, but the postgres image's
+  # server process runs as uid 999 (confirmed: `docker exec ... id postgres`)
+  # — found by actually starting the stack, not by reading the compose file.
+  # `archive_command` (postgresql.conf) failed every single WAL rotation with
+  # "Permission denied" until this ran first. `condition:
+  # service_completed_successfully` makes `postgres` wait for this to exit 0
+  # rather than just start.
+  walarchive-init:
+    image: alpine:3.20
+    command: ["chown", "999:999", "/walarchive"]
+    volumes: [walarchive:/walarchive]
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gezalink
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+      POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - walarchive:/walarchive
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gezalink"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    secrets: [pg_password]
+    depends_on:
+      walarchive-init:
+        condition: service_completed_successfully
+
+  pgbouncer:
+    build: ./pgbouncer
+    restart: unless-stopped
+    environment:
+      GEZALINK_APP_PASSWORD_FILE: /run/secrets/gezalink_app_password
+    depends_on:
+      postgres: { condition: service_healthy }
+    secrets: [gezalink_app_password]
+    # Found by actually standing the stack up: with no healthcheck here,
+    # `api`'s `depends_on: service_started` only waits for this container's
+    # process to launch, not for pgbouncer to finish entrypoint.sh (read the
+    # secret, hash the userlist, exec pgbouncer) and actually bind 6543. Real
+    # VPS hardware is slower than this dev host, so the race api lost here
+    # every single time would be rarer, not absent — and because
+    # packages/database/src/client.ts's pool is `max: 1` with no retry on a
+    # failed first connection, losing it once wedges every request for the
+    # rest of that process's life, not just the first one. `nc -z`, not a
+    # real query: nothing in this image can run one (no psql — see the
+    # Dockerfile's own header), and "is something listening on 6543" is
+    # exactly the condition api's first connection attempt needs to be true.
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 6543"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes: [redisdata:/data]
+
+  api:
+    build: { context: ../, dockerfile: apps/api/Dockerfile }
+    restart: unless-stopped
+    env_file: [./env/api.env]
+    depends_on:
+      pgbouncer: { condition: service_healthy }
+      redis: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  portal:
+    build: { context: ../, dockerfile: apps/portal/Dockerfile }
+    restart: unless-stopped
+    env_file: [./env/portal.env]
+    depends_on:
+      api: { condition: service_started }
+      # Not reached THROUGH api — the portal has its own Prisma singleton
+      # (packages/database/src/client.ts) connecting to pgBouncer directly,
+      # with the exact same max:1-pool-poisoned-by-one-failed-first-connect
+      # vulnerability api has. Depending only on `api` being started gave
+      # this no protection against that race at all.
+      pgbouncer: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  scheduler:
+    build: { context: ../, dockerfile: apps/scheduler/Dockerfile }
+    restart: unless-stopped
+    env_file: [./env/scheduler.env]
+    depends_on:
+      api: { condition: service_started }
+
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - certbot-conf:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+    depends_on: [portal, api]
+
+  certbot:
+    image: certbot/certbot
+    volumes: [certbot-conf:/etc/letsencrypt, certbot-www:/var/www/certbot]
+    entrypoint: >
+      sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'
+
+  backup:
+    build: ./backup
+    restart: unless-stopped
+    env_file: [./env/backup.env]
+    volumes: [walarchive:/walarchive:ro]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  redisdata:
+  walarchive:
+  certbot-conf:
+  certbot-www:
+
+secrets:
+  pg_password:
+    file: ./secrets/pg_password
+  gezalink_app_password:
+    file: ./secrets/gezalink_app_password

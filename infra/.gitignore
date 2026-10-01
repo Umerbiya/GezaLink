@@ -1,0 +1,23 @@
+# Belt and braces around identity material.
+#
+# export-auth-users.sh already refuses to write anywhere under the repository,
+# but a hand-run `\copy ... TO 'auth-users.csv'` from inside this directory
+# would not go through that script. Password hashes and PII must never be
+# committed: a bcrypt hash in git history is unrecallable, and these hashes
+# stay valid after the migration because Better Auth reuses them.
+auth-users.csv
+auth-identities.csv
+auth-users*.sql
+*-auth-export*/
+
+# Data dumps. Only the SCHEMA dump (postgres/extracted/live-schema.sql) is
+# tracked; anything carrying rows is not.
+*.dump
+*.tar.gz
+postgres/extracted/*-data.sql
+postgres/backup/
+
+# Local overrides
+docker-compose.override.yml
+.env
+.env.*
