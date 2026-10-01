@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "composite": false,
+    // "DOM" for the same reason packages/auth includes it: the workspace packages
+    // this service imports use web `fetch`/`RequestInit`/`Headers`, and
+    // @types/node's undici typings are a strict subset (no `cache`, no
+    // `next` — @Gezalink/api/cache-revalidation passes both).
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    // The service runs under tsx/Node, not a bundler, but the workspace packages
+    // it imports (@Gezalink/api, @Gezalink/auth) are raw TypeScript resolved
+    // through package.json "exports" — which only "bundler" resolution reads.
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src/**/*.ts", "scripts/**/*.ts"],
+  "exclude": ["node_modules"]
+}

@@ -1,0 +1,87 @@
+/**
+ * `GET /v1/events` — migration plan §8 (Phase 5, Realtime → SSE).
+ *
+ * Six Supabase Realtime subscriptions collapse into one endpoint because all
+ * six are the same shape: "something changed, refetch" — none of them needs
+ * the changed row's payload, so the event body is always `{}` and the topic
+ * name is the whole signal. Three of the six are the portal's; this phase's
+ * exit criteria are all portal-side (§8: bell badge, leads table,
+ * verifications, reconnect, no cross-user leak). The other three are mobile
+ * subscriptions that stay on Supabase Realtime until Phase 8 moves the mobile
+ * apps' transport — wiring them to this endpoint now would be dead code
+ * against a database connection they don't yet use.
+ *
+ * `authorizeTopics` runs before the connection is accepted, from the query
+ * string alone — see `../../realtime/authorize.ts` for why that check exists
+ * at all and what it must refuse.
+ */
+
+import type { FastifyInstance } from 'fastify';
+
+import { UNAUTHENTICATED_ERROR } from '../../errors.ts';
+import { authorizeTopics } from '../../realtime/authorize.ts';
+import { realtimeBus } from '../../realtime/bus.ts';
+
+/** Nginx buffers SSE by default; without this header, events arrive in batches. */
+const SSE_HEADERS = {
+  'Content-Type': 'text/event-stream',
+  'Cache-Control': 'no-cache, no-transform',
+  Connection: 'keep-alive',
+  'X-Accel-Buffering': 'no',
+} as const;
+
+/** Comfortably under the 60s `proxy_read_timeout` the Nginx config uses. */
+const HEARTBEAT_MS = 25_000;
+
+export async function registerEventsRoute(app: FastifyInstance): Promise<void> {
+  app.get('/events', async (req, reply) => {
+    if (!req.identity) {
+      return reply.code(UNAUTHENTICATED_ERROR.status).send(UNAUTHENTICATED_ERROR.body);
+    }
+
+    const rawTopics = String((req.query as Record<string, unknown> | undefined)?.topics ?? '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    const topics = await authorizeTopics(req.identity, rawTopics);
+    if (topics.length === 0) {
+      return reply.code(403).send({ data: null, error: 'forbidden', message: 'forbidden' });
+    }
+
+    try {
+      await realtimeBus.ready();
+    } catch (error) {
+      req.log.error({ err: error }, 'realtime bus unavailable');
+      return reply
+        .code(503)
+        .send({ data: null, error: 'realtime_unavailable', message: 'realtime_unavailable' });
+    }
+
+    // Fastify would otherwise try to send its own reply once this handler
+    // returns; `hijack()` tells it the raw `res` is now ours for the life of
+    // the connection.
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, SSE_HEADERS);
+    res.write(': connected\n\n');
+
+    const unsubscribes = topics.map((topic) =>
+      realtimeBus.subscribe(topic, () => {
+        res.write(`event: ${topic}\ndata: {}\n\n`);
+      }),
+    );
+
+    const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      clearInterval(heartbeat);
+      for (const unsubscribe of unsubscribes) unsubscribe();
+    };
+    req.raw.on('close', cleanup);
+    res.on('error', cleanup);
+  });
+}

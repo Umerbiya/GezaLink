@@ -1,0 +1,37 @@
+{
+  "name": "@Gezalink/api-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "tsx watch --conditions=react-server src/index.ts",
+    "start": "tsx --conditions=react-server src/index.ts",
+    "generate:signatures": "tsx scripts/generate-signatures.ts",
+    "generate:client": "tsx scripts/generate-client.ts",
+    "generate:openapi": "tsx scripts/generate-openapi.ts",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "clean": "rm -rf node_modules .turbo"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.1.0",
+    "@fastify/helmet": "^12.0.1",
+    "@fastify/rate-limit": "^10.2.2",
+    "@Gezalink/api": "workspace:*",
+    "@Gezalink/auth": "workspace:*",
+    "@Gezalink/database": "workspace:*",
+    "fastify": "^5.2.1",
+    "ioredis": "^5.4.2",
+    "pg": "^8.21.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/pg": "^8.20.0",
+    "tsx": "^4.22.3",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.4"
+  }
+}
