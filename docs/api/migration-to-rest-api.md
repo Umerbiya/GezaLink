@@ -1,6 +1,6 @@
 # Migration: Supabase → Custom REST API + self-hosted PostgreSQL on a VPS
 
-**Status:** Phases 0–6 done (0–3 on 2026-09-28, 4–6 on 2026-09-29); Phase 9 done and gate closed (2026-09-30, out of order — it has no dependency on Phase 7/8, see [`phase-9-findings.md`](./phase-9-findings.md)); Phase 10 infrastructure scaffolding done and locally verified (2026-09-30/10-01, also out of order — see [`phase-10-findings.md`](./phase-10-findings.md); not yet run against a real VPS); Phase 11 cutover **tooling** built and gated 2026-10-01 (`infra/scripts/{rehearse,cutover-runbook,rollback}-cutover.sh`, `verify-phase11.sh` — see [`phase-11-findings.md`](./phase-11-findings.md)); the rehearsal, the real T-0 run and a real rollback drill still need a real VPS/DNS/Supabase project and have NOT happened; Phase 7 next
+**Status:** Phases 0–6 done (0–3 on 2026-09-28, 4–6 on 2026-09-29); Phase 7 done 2026-10-01 — all five deliverables verified in the working tree, one exit criterion (`next start` memory stable under sustained load) deferred to Phase 11's rehearsal (see [`phase-7-findings.md`](./phase-7-findings.md)); Phase 9 done and gate closed (2026-09-30, out of order — it has no dependency on Phase 7/8, see [`phase-9-findings.md`](./phase-9-findings.md)); Phase 10 infrastructure scaffolding done and locally verified (2026-09-30/10-01, also out of order — see [`phase-10-findings.md`](./phase-10-findings.md); not yet run against a real VPS); Phase 11 cutover **tooling** built and gated 2026-10-01 (`infra/scripts/{rehearse,cutover-runbook,rollback}-cutover.sh`, `verify-phase11.sh` — see [`phase-11-findings.md`](./phase-11-findings.md)); the rehearsal, the real T-0 run and a real rollback drill still need a real VPS/DNS/Supabase project and have NOT happened; Phase 8's service-layer swap for both mobile apps done 2026-10-01, one real defect found and fixed (a forged, unsigned session cookie in `partner-app`'s legacy-session migration — see [`phase-8-findings.md`](./phase-8-findings.md) §1), and that fix's server-side mechanism is now verified live end to end 2026-10-01 (same doc, §4 update); the remaining runtime exit criteria (a manual device pass, the device-side half of the session migration) still need a live `apps/api` + an actual device/simulator and have NOT happened
 **Dependency pins added by Phase 2:** `better-auth@1.7.6` (exact), `bcryptjs@^3`
 **Added by Phase 3:** `fastify@^5.2`, `@fastify/{cors,helmet,rate-limit}`, `ioredis@^5.4` — and `@upstash/ratelimit` + `@upstash/redis` **removed** from `packages/api` (§3.6)
 **Author:** Umer Biya
@@ -67,8 +67,8 @@ A third correction, from Phase 1: **"keeping their owner" means the owner needs 
 | 4 | Storage: finish R2, replace Supabase Storage + `presign-video-upload` — ✅ **done** | 5 | yes |
 | 5 | Realtime → SSE (6 subscriptions) — ✅ **done** | 3 | yes |
 | 6 | Edge Functions → API routes (6 functions, not 5 — ✅ **done**) | 4 | yes |
-| 7 | Portal off Cloudflare Workers → Node standalone container | 4 | yes |
-| 8 | Mobile clients: swap the repo layer to REST (2 apps) | 10 | yes |
+| 7 | Portal off Cloudflare Workers → Node standalone container — ✅ **done** | 4 | yes |
+| 8 | Mobile clients: swap the repo layer to REST (2 apps) — ✅ **service layer done** | 10 | yes |
 | 9 | Scheduler: `pg_cron` + Cloudflare Cron Triggers → one scheduler | 2 | yes |
 | 10 | VPS infra: Compose, Nginx, TLS, backups, monitoring | 5 | yes |
 | 11 | Cutover rehearsal + production cutover | 4 | — |
@@ -1652,7 +1652,14 @@ of `supabase/`, including `.temp/` and the CLI link, is Phase 8/cutover work.
 
 ---
 
-## 10. Phase 7 — Portal off Cloudflare Workers (4 days)
+## 10. Phase 7 — Portal off Cloudflare Workers (4 days) — ✅ **DONE (2026-10-01)**
+
+> **Findings: [`phase-7-findings.md`](./phase-7-findings.md).** All five
+> deliverables below are done and verified in the working tree; the Dockerfile
+> actually built differs from the snippet below (fixed during Phase 10's
+> implementation — see that doc's §7–§8). **Gate status:** closed except for
+> one exit criterion — `next start` memory under sustained load has never
+> been tested — deferred to Phase 11's rehearsal rather than blocking it.
 
 Workers cannot reach VPS Postgres without Hyperdrive; keeping them means keeping a Cloudflare dependency on the database path. Move to a Node standalone container.
 
@@ -1720,7 +1727,32 @@ CMD ["node", "apps/portal/server.js"]
 
 ---
 
-## 11. Phase 8 — Mobile clients (10 days)
+## 11. Phase 8 — Mobile clients (10 days) — ✅ **Service layer done (2026-10-01)**
+
+> **Findings: [`phase-8-findings.md`](./phase-8-findings.md).**
+>
+> **The headline:** `partner-app`'s legacy-session migration (§8.2/§8.3) forged
+> a `Set-Cookie` string for `@better-auth/expo`'s cookie jar instead of sending
+> the migrated token as a `Authorization: Bearer` header. Better Auth signs its
+> session cookie with an HMAC keyed on `BETTER_AUTH_SECRET`
+> (`setSignedCookie`/`getSignedCookie`), which the client does not and must not
+> have — so the forged cookie failed verification silently and resolved to "no
+> session", the exact silent-sign-out this feature exists to prevent.
+> `marketplace-app` already had the correct answer (a bearer token tracked in
+> `expo-secure-store`, sent on every `authClient` request, which Better Auth's
+> `bearer()` plugin signs into a cookie server-side); `partner-app` now uses the
+> same mechanism. Fixed in `partner-app/src/lib/{auth-client,api,session-migration}.ts`
+> and `src/providers/auth-provider.tsx`.
+>
+> **Gate status: service-layer criteria met, runtime criteria open.** Both apps
+> type-check, lint and pass their test suites with zero `@supabase/supabase-js`
+> imports remaining; `apps/api`'s Phase 8 routes
+> (`/v1/config/min-version`, `/v1/auth/migrate-session`) are covered by
+> `apps/api/src/__tests__/phase8-routes.test.ts`. **Not yet done:** a full
+> manual device pass (signup/login/browse/favorite/offer/showing/upload/
+> notifications) and confirming an existing install keeps its session across
+> the update — both need a live `apps/api` and a device/simulator, which this
+> review did not have. Do both before the forced-update release ships.
 
 The repo/service layer is the seam. **Do not touch screens.**
 
@@ -1750,7 +1782,7 @@ The repo/service layer is the seam. **Do not touch screens.**
 
 Both apps ship as a **forced-update** release (min-version gate against `GET /v1/config/min-version`). Sequence: API live and serving both Supabase-era and new clients → submit to stores → wait for review → 30-day grace with Supabase read-only → delete the project.
 
-**Exit:** both apps pass `npx tsc --noEmit`, `npx eslint .`, and their test suites (`npm test`); no `@supabase/supabase-js` import remains; a full manual pass of signup, login, browse, favorite, offer, showing, upload, notifications on each app; existing installs keep their session across the update.
+**Exit:** both apps pass `npx tsc --noEmit`, `npx eslint .`, and their test suites (`npm test`) — ✅ done 2026-10-01; no `@supabase/supabase-js` import remains — ✅ done; a full manual pass of signup, login, browse, favorite, offer, showing, upload, notifications on each app — ⬜ not done, needs a live `apps/api` + device/simulator; existing installs keep their session across the update — 🟡 server-side mechanism verified live end to end 2026-10-01; device-side half still ⬜ not done, needs a device with a real pre-migration session (see [`phase-8-findings.md`](./phase-8-findings.md) §4).
 
 ---
 

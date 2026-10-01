@@ -7,10 +7,13 @@ ship (§1). **Gate status: service-layer criteria met** — `tsc`, `eslint` and
 each app's test suite are clean, no `@supabase/supabase-js` import remains in
 either app, and `apps/api`'s own Phase 8 surface (`/v1/config/min-version`,
 `/v1/auth/migrate-session`) is covered by `apps/api/src/__tests__/phase8-routes.test.ts`
-(11 tests, passing). The plan's other two exit criteria — a full manual pass of
-signup/login/browse/favorite/offer/showing/upload/notifications on each app,
-and confirming an existing install keeps its session across the update — need a
-running backend and a device/simulator and have **not** been done; see §4.
+(11 tests, passing). The plan's other two exit criteria: the session-migration
+fix's **server-side half is now verified live** against a real `apps/api` +
+Postgres (§4 update, 2026-10-01) — a migrated session round-trips through
+`get-session` and authorizes a real RPC. Its **device-side half, and the full
+manual UI pass** (signup/login/browse/favorite/offer/showing/upload/
+notifications on each app's real screens), still need an actual device or
+simulator, unavailable in every environment this has been run in so far; see §4.
 **Run:** 2026-10-01, branch `portal-audit-fixes`.
 **Companion to:** [`migration-to-rest-api.md`](./migration-to-rest-api.md) §11.
 
@@ -178,3 +181,55 @@ pointed at it, and — for the second one — a device/simulator with a real
 pre-migration Supabase session already stored, which is an old-build artifact,
 not something a fresh test build can synthesize. Do this before the
 forced-update release ships.
+
+**Update 2026-10-01 — the second bullet's server-side half is now verified
+live; the device-side half still isn't, and still can't be here.**
+
+A later session had a real `apps/api` and the provisioned self-hosted Postgres
+(`infra/docker-compose.selfhost.yml`, already running) available, so the part of
+§1's fix that a unit test cannot reach — does a *real* Better Auth instance
+actually recognize the migrated session, not just does the route return
+`200` — was run end to end against both, live:
+
+```
+apps/api on :4411, DATABASE_URL -> gezalink_app@localhost:55433 (selfhost Postgres)
+
+1. POST /v1/auth/sign-up/email          -> 200, creates a real ba_user row
+2. POST /v1/auth/sign-in/email           -> 200, `set-auth-token` header present
+3. GET  /v1/favorites  (Bearer <token from step 2>)       -> 200 {"data":[],"error":null}
+4. Crafted a legacy-shaped HS256 JWT (sub=<the user's id>, signed with
+   SUPABASE_JWT_SECRET) -- the exact shape a pre-Phase-8 Supabase session's
+   access token has.
+5. POST /v1/auth/migrate-session {supabase_access_token: <that JWT>}
+      -> 200 {"data":{"token":"lCg8t2..."},"error":null}
+6. GET  /v1/favorites  (Bearer <token from step 5>)       -> 200 {"data":[],"error":null}
+7. GET  /v1/auth/get-session (Bearer <token from step 5>) -> 200, full session +
+      user object, `userId` matching the ba_user from step 1
+8. Negative control: Bearer "not-a-real-token"            -> 401, not silently accepted
+```
+
+Step 6/7 is the thing §1 flagged as unverified: a session minted by
+`migrate-session` (not a normal sign-in) is presented the same way
+`partner-app`'s fixed `auth-client.ts` presents it — `Authorization: Bearer
+<token>` via `fetchOptions.auth`, exactly as `marketplace-app` already did — and
+Better Auth's own `bearer()` plugin signs it into a valid session cookie
+server-side and accepts it, on a real Postgres-backed session, not a mock. Cross-
+checked against `partner-app/src/lib/auth-client.ts` in the working tree: the
+`BEARER_TOKEN_KEY` SecureStore read/write, the `fetchOptions.auth` wiring, and
+`session-migration.ts`'s bare `setStoredToken(token)` (no cookie construction)
+are exactly the mechanism steps 5–7 just exercised. This closes the "does the
+server-side half of the fix actually work against a live instance" question
+that was open above.
+
+**What this still does NOT verify, and nothing short of a device can:** the
+actual `expo-secure-store` write/read on a real iOS/Android runtime, the app
+boot sequence calling `session-migration.ts` before any other authenticated
+request fires, and the full manual UI pass (signup/login/browse/favorite/
+offer/showing/upload/notifications) on each app's real screens. The sandbox
+this was run in has no device, simulator, or Expo runtime available, and
+background processes do not survive between tool-call turns here (`apps/api`
+itself was killed by session teardown minutes after this test ran) — so even
+re-running this exact check is non-trivial in this environment, let alone
+standing up an actual mobile build. Do the manual device pass in §8.4 before
+the forced-update release ships; this update narrows what that pass still
+needs to cover, it doesn't replace it.
