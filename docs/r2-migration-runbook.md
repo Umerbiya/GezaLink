@@ -3,10 +3,25 @@
 Living checklist for moving listing media from Supabase Storage to Cloudflare R2.
 Update as phases complete.
 
+> **Superseded in part by Phase 4 of the REST-API migration (2026-09-29).** This
+> runbook's own phases 0–4 are done; its phase 5 ("remove Supabase writes") and most
+> of phase 6 were completed by `docs/api/migration-to-rest-api.md` §7. Read
+> [`docs/api/phase-4-findings.md`](./api/phase-4-findings.md) for what changed —
+> most importantly that **documents now live in a second, private bucket**, which
+> this runbook provisioned (`gezalink-docs`) and nothing had yet used. The
+> per-phase notes below are kept as the historical record of how the media side got
+> here; where they disagree with the findings, the findings are current.
+
 Related files:
+- `packages/api/src/storage.ts` — the public/private bucket router (`bucketForKey`)
+- `packages/api/src/storage/r2.ts` — the two-bucket S3 client
 - `packages/api/src/media-url.ts` — shared URL resolver (bare key → CDN or Supabase)
 - `packages/api/src/__tests__/media-url.test.ts` — resolver tests
-- `apps/public-web/next.config.ts` — auto-adds CDN host to remotePatterns + CSP
+- `packages/api/src/__tests__/storage-routing.test.ts` — which prefixes are public
+- `scripts/reconcile-media-to-r2.ts` — bucket-driven reconcile (replaces `bulk-copy-media-to-r2.ts`)
+- `apps/portal/next.config.ts` — auto-adds CDN host to remotePatterns + CSP
+  (`apps/public-web/next.config.ts` in earlier revisions of this file no longer
+  exists — that app was merged into the portal)
 - `marketplace-app/db/2026-07-18-normalize-listing-media-keys.sql` — one-time backfill
 
 ## Environment variables
@@ -16,11 +31,21 @@ Same env var name across the four apps (with the framework's prefix):
 | App              | Var                             |
 |------------------|---------------------------------|
 | apps/portal      | `NEXT_PUBLIC_MEDIA_CDN_BASE`    |
-| apps/public-web  | `NEXT_PUBLIC_MEDIA_CDN_BASE`    |
+| apps/api         | (server-side only — reads `R2_*`) |
 | marketplace-app  | `EXPO_PUBLIC_MEDIA_CDN_BASE`    |
 | partner-app      | `EXPO_PUBLIC_MEDIA_CDN_BASE`    |
 
-Leave unset in an environment to keep reading from Supabase Storage.
+(`apps/public-web` was merged into `apps/portal`; it is no longer a separate app.)
+
+Leave unset in an environment to keep *reading* from Supabase Storage. **Writes no
+longer have that fallback** — since Phase 4, `R2_ENDPOINT`/`R2_MEDIA_BUCKET`/
+`R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY` are required and an upload with them
+missing throws rather than silently writing to Supabase.
+
+**`R2_DOCS_BUCKET` is separate and is not optional for documents.** The media bucket
+is attached to a public CDN domain, so ownership proofs, identity documents, signed
+agreements and deal paperwork must not go in it. Unset ⇒ document writes fail closed.
+See `docs/api/phase-4-findings.md` §1.
 
 ## Phase 0 — code + data normalization (DONE)
 
@@ -176,18 +201,57 @@ before dual-write was enabled.
 - [ ] EAS build profiles for marketplace-app / partner-app: add `EXPO_PUBLIC_MEDIA_CDN_BASE` to the relevant `eas.json` build profile (or OTA-push via `expo publish`/EAS Update if using a channel that doesn't require a full rebuild).
 - [ ] Monitor error rate / 404s on `/_next/image` and mobile image-load failures for ~48h after each environment flip before calling Phase 4 done.
 
-## Phase 5 — remove Supabase writes — TODO
+## Phase 5 — remove Supabase writes — DONE (2026-09-29)
 
-- Delete the dual-write branch.
-- Rewrite `packages/api/src/cron/media-reconcile.ts` against R2 (S3 `ListObjectsV2` + `DeleteObjects`).
-- Update `scripts/setup-storage-bucket.ts` (or replace with `wrangler r2 bucket create`).
+Completed as part of `docs/api/migration-to-rest-api.md` §7. See
+[`phase-4-findings.md`](./api/phase-4-findings.md).
+
+- [x] Dual-write branch deleted — `putDualWrite` and `deleteR2Mirror` are gone. Every
+      server-side write goes to R2 through `putStorageObject()`, every delete through
+      `deleteStorageObjects()`. The gate greps for the old helpers and fails if either
+      is called again.
+- [x] `packages/api/src/cron/media-reconcile.ts` rewritten against R2 (`ListObjectsV2`
+      + `DeleteObjects`), across **both** buckets. Three corrections came with it, and
+      the first is the one this runbook predicted:
+      - **video posters are protected.** This file's own "Video poster thumbnails"
+        note warned that an R2-side reconcile "must treat `listings/**.jpg` whose base
+        name matches a `videos/**` object as referenced, or it will delete posters."
+        Poster keys are now derived from the video rows and skipped, counted as
+        `postersProtected`;
+      - videos are in scope for the broken-reference pass (they were excluded while
+        this swept Supabase, which would have meant a broken video row was never
+        reported);
+      - the orphan sweep defers a day rather than racing a write inside the grace
+        window, and reports the deferral instead of looking like "no orphans".
+- [x] `mirrorSupabaseObjectToR2` + `cron/mirror-to-r2.ts` **retained on purpose** —
+      the catch-up sweep for `marketplace-app`/`partner-app` installs that have not
+      taken the Phase 8 forced update and still upload to Supabase through the client
+      SDK. Retire in Phase 6 below.
+- [ ] `scripts/setup-storage-bucket.ts` still creates the Supabase bucket. Harmless
+      (it is idempotent and nothing writes there now) but dead; remove it with the
+      teardown.
 
 ## Phase 6 — Supabase teardown (30–60 days later) — TODO
 
-- Migrate `gezalink-docs` contents. Rewrite signed-URL callers to use R2 SigV4.
-- Set Supabase `media` bucket to read-only for the deprecation window.
-- Remove Supabase host from `next.config.ts` `remotePatterns` and CSP `img-src`.
-- Delete the Supabase bucket.
+- [x] ~~Migrate `gezalink-docs` contents~~ — there was nothing to migrate. The Phase 0
+      inventory shows the live bucket held 35 objects under `listings/`, `seed/` and
+      `avatars/` only — **not one document**. Two of the buckets the code named
+      (`ownership-docs`, `verifications`) never existed, so those upload flows had
+      never worked. Findings §3.
+- [x] Signed-URL callers rewritten to R2 SigV4 (`presignStorageGet`, which returns
+      `null` for a public key so a CDN object is never needlessly signed).
+- [ ] **Create the `gezalink-docs` bucket.** The only step blocking a fully closed
+      Phase 4 gate: the current R2 token is scoped to `gezalink-media`, so this needs
+      the Cloudflare dashboard. Private, **no custom domain**, no `r2.dev` endpoint;
+      then set `R2_DOCS_BUCKET`. Until then document writes fail closed — nothing is
+      exposed. Findings §5.
+- [ ] Set the Supabase `media` bucket to read-only for the deprecation window.
+- [ ] Remove the Supabase host from `next.config.ts` `remotePatterns` + CSP `img-src`
+      — **together with** `media-url.ts`'s Supabase branch and
+      `storage/mirror.ts`/`cron/mirror-to-r2.ts`. Those are one decision: removing the
+      host while the resolver can still produce a Supabase URL leaves a fallback that
+      `/_next/image` refuses. Findings §4.
+- [ ] Delete the Supabase bucket.
 
 ## Rollback
 
