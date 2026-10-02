@@ -1,7 +1,0 @@
-src/app/api/webhooks/chapa/route.ts(46,24): error TS2339: Property 'status' does not exist on type '{ id: string; listing_id: string; closing_price: Decimal; closed_at: Date; executed_by_id: string; }'.
-src/app/api/webhooks/chapa/route.ts(55,13): error TS2353: Object literal may only specify known properties, and 'status' does not exist in type '(Without<ListingTransactionUpdateInput, ListingTransactionUncheckedUpdateInput> & ListingTransactionUncheckedUpdateInput) | (Without<...> & ListingTransactionUpdateInput)'.
-src/app/api/webhooks/chapa/route.ts(74,13): error TS2322: Type '"fee_credit"' is not assignable to type 'LedgerEntryType'.
-src/app/api/webhooks/chapa/route.ts(75,32): error TS2339: Property 'amount' does not exist on type '{ id: string; listing_id: string; closing_price: Decimal; closed_at: Date; executed_by_id: string; }'.
-src/app/api/webhooks/chapa/route.ts(84,13): error TS2322: Type '"payment_settled_via_webhook"' is not assignable to type 'AuditAction'.
-src/components/checkout/payment-form.tsx(32,11): error TS18046: 'response' is of type 'unknown'.
-src/components/checkout/payment-form.tsx(33,32): error TS18046: 'response' is of type 'unknown'.

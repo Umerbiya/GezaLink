@@ -1,1 +1,0 @@
-src/app/api/leads/route.ts(61,64): error TS2339: Property 'ip' does not exist on type 'NextRequest'.
