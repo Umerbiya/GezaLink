@@ -1,126 +1,121 @@
-import { Redis } from '@upstash/redis';
-import { Ratelimit } from '@upstash/ratelimit';
-import { headers } from 'next/headers';
+/**
+ * The eight named rate limits on the marketplace's sensitive paths — migration
+ * plan §3.6's second half.
+ *
+ * Was `@upstash/redis` + `@upstash/ratelimit`; now the self-hosted Redis in
+ * `../redis.ts`. **The exported surface is unchanged** — eight `getXLimit()`
+ * factories and `checkRateLimit(limit, identifier?)` — because five call sites
+ * (`public/auth.ts`, `owner-media.ts`, `search.ts`, `find-me.ts`,
+ * `contact-attempt.ts`) destructure exactly that, and a limiter swap should not be
+ * visible to any of them.
+ *
+ * Every window is transcribed from the Upstash call it replaces, so no limit
+ * changes value:
+ *
+ *     getOtpRequestLimit       slidingWindow(3,  '10 m')
+ *     getOtpVerifyLimit        slidingWindow(5,  '10 m')
+ *     getFileUploadLimit       slidingWindow(10, '1 h')
+ *     getSearchApiLimit        slidingWindow(60, '1 m')
+ *     getAccountCreateLimit    slidingWindow(2,  '1 h')
+ *     getPasswordSignInLimit   slidingWindow(10, '10 m')
+ *     getPasswordResetLimit    slidingWindow(3,  '15 m')
+ *     getLeadSubmitLimit       slidingWindow(5,  '1 h')
+ *
+ * Two things changed shape rather than behaviour:
+ *
+ * - **A `Limit` is now a plain descriptor**, not a live Upstash client. There is
+ *   nothing to construct and nothing to memoise, so the eight `let _x: Ratelimit |
+ *   null` singletons are gone. `getXLimit()` still returns `null` when Redis is
+ *   unconfigured, because `checkRateLimit(null)` returning early is how every call
+ *   site already expresses "bypass in dev".
+ *
+ * - **`next/headers` is imported lazily.** It was a top-level import, which made
+ *   this module unloadable outside a Next request scope — and therefore
+ *   unloadable from the Fastify service (Phase 3) and the scheduler (Phase 9),
+ *   both of which import modules that import this one. The IP fallback is only
+ *   reached when a caller passes no identifier, so the import can happen there.
+ *   Same reasoning as `sms.ts` in phase-2-findings §3.1.
+ *
+ * Failure policy is `../redis.ts`'s: fail **open**. Unchanged from the Upstash
+ * implementation, which caught and returned.
+ */
 
-let _redis: Redis | null = null;
-let _redisInitialized = false;
+import { slidingWindowAllow } from '../redis';
 
-function getRedis() {
-  if (!_redisInitialized) {
-    _redisInitialized = true;
-    try {
-      _redis = Redis.fromEnv();
-    } catch (e) {
-      console.warn('Upstash Redis not configured, rate limiting will be bypassed locally.');
-    }
-  }
-  return _redis;
-}
+/**
+ * A window, not a client. `null` means "Redis is not configured, bypass" — the
+ * same signal the Upstash version used.
+ */
+export type Limit = { key: string; limit: number; windowMs: number };
 
-const getIp = async () => {
-  const h = await headers();
-  return h.get('x-forwarded-for') ?? '127.0.0.1';
-};
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
-let _otpRequestLimit: Ratelimit | null = null;
-export function getOtpRequestLimit() {
-  const r = getRedis();
-  if (!r) return null;
-  if (!_otpRequestLimit) {
-    _otpRequestLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(3, '10 m'), analytics: true });
-  }
-  return _otpRequestLimit;
-}
+/**
+ * `REDIS_URL` absent → every factory returns `null` → `checkRateLimit` bypasses.
+ * Checked per call rather than memoised so a test (or a container that gets its
+ * env late) is not stuck with the answer from the first call.
+ */
+const configured = (): boolean => Boolean(process.env.REDIS_URL);
 
-let _otpVerifyLimit: Ratelimit | null = null;
-export function getOtpVerifyLimit() {
-  const r = getRedis();
-  if (!r) return null;
-  if (!_otpVerifyLimit) {
-    _otpVerifyLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(5, '10 m'), analytics: true });
-  }
-  return _otpVerifyLimit;
-}
+const limit = (key: string, count: number, windowMs: number): Limit | null =>
+  configured() ? { key, limit: count, windowMs } : null;
 
-let _fileUploadLimit: Ratelimit | null = null;
-export function getFileUploadLimit() {
-  const r = getRedis();
-  if (!r) return null;
-  if (!_fileUploadLimit) {
-    _fileUploadLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(10, '1 h'), analytics: true });
-  }
-  return _fileUploadLimit;
-}
+export const getOtpRequestLimit = (): Limit | null => limit('otp-request', 3, 10 * MINUTE);
+export const getOtpVerifyLimit = (): Limit | null => limit('otp-verify', 5, 10 * MINUTE);
+export const getFileUploadLimit = (): Limit | null => limit('file-upload', 10, HOUR);
+export const getSearchApiLimit = (): Limit | null => limit('search-api', 60, MINUTE);
+export const getAccountCreateLimit = (): Limit | null => limit('account-create', 2, HOUR);
+export const getPasswordSignInLimit = (): Limit | null => limit('password-signin', 10, 10 * MINUTE);
+export const getPasswordResetLimit = (): Limit | null => limit('password-reset', 3, 15 * MINUTE);
 
-let _searchApiLimit: Ratelimit | null = null;
-export function getSearchApiLimit() {
-  const r = getRedis();
-  if (!r) return null;
-  if (!_searchApiLimit) {
-    _searchApiLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(60, '1 m'), analytics: true });
-  }
-  return _searchApiLimit;
-}
+/**
+ * Max 5 lead submissions per IP per hour.
+ *
+ * Independent of the per-phone velocity check in `createContactAttempt` (which is
+ * DB-level). Together they enforce both IP-level and phone-level abuse prevention
+ * (§6.2).
+ */
+export const getLeadSubmitLimit = (): Limit | null => limit('lead-submit', 5, HOUR);
 
-let _accountCreateLimit: Ratelimit | null = null;
-export function getAccountCreateLimit() {
-  const r = getRedis();
-  if (!r) return null;
-  if (!_accountCreateLimit) {
-    _accountCreateLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(2, '1 h'), analytics: true });
-  }
-  return _accountCreateLimit;
-}
-
-// Password sign-in: 10 attempts per identifier/IP per 10 minutes.
-let _passwordSignInLimit: Ratelimit | null = null;
-export function getPasswordSignInLimit() {
-  const r = getRedis();
-  if (!r) return null;
-  if (!_passwordSignInLimit) {
-    _passwordSignInLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(10, '10 m'), analytics: true });
-  }
-  return _passwordSignInLimit;
-}
-
-// Password-reset requests: 3 per identifier/IP per 15 minutes.
-let _passwordResetLimit: Ratelimit | null = null;
-export function getPasswordResetLimit() {
-  const r = getRedis();
-  if (!r) return null;
-  if (!_passwordResetLimit) {
-    _passwordResetLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(3, '15 m'), analytics: true });
-  }
-  return _passwordResetLimit;
-}
-
-// Max 5 lead submissions per IP per hour.
-// Independent of the per-phone velocity check in createContactAttempt (which is DB-level).
-// Together they enforce both IP-level and phone-level abuse prevention (§6.2).
-let _leadSubmitLimit: Ratelimit | null = null;
-export function getLeadSubmitLimit() {
-  const r = getRedis();
-  if (!r) return null;
-  if (!_leadSubmitLimit) {
-    _leadSubmitLimit = new Ratelimit({ redis: r, limiter: Ratelimit.slidingWindow(5, '1 h'), analytics: true });
-  }
-  return _leadSubmitLimit;
-}
-
-export async function checkRateLimit(limit: Ratelimit | null, identifier: string | undefined = undefined) {
-  if (!limit) return; // bypass if not configured
-  
-  const id = identifier ?? await getIp();
-  let success = true;
+/**
+ * The caller's IP, for limits that are not keyed by user.
+ *
+ * `next/headers` is imported here rather than at module scope so this module can
+ * be loaded outside a Next request (see the header). Outside one, there is no
+ * request to attribute, so the limit degrades to a shared bucket — which is why
+ * every non-Next caller should pass an explicit identifier.
+ */
+async function getIp(): Promise<string> {
   try {
-    const result = await limit.limit(id);
-    success = result.success;
-  } catch (error) {
-    console.warn('Rate limit check failed (infrastructure error), bypassing rate limiting:', error);
-    return; // fail open
+    const { headers } = await import('next/headers');
+    const h = await headers();
+    return h.get('x-forwarded-for') ?? '127.0.0.1';
+  } catch {
+    return 'unknown';
   }
+}
 
-  if (!success) {
+/**
+ * Enforce one named limit.
+ *
+ * @throws Error with `name === 'RateLimitError'` when exceeded — the five call
+ * sites match on that name, so it is part of the contract.
+ */
+export async function checkRateLimit(
+  limitSpec: Limit | null,
+  identifier: string | undefined = undefined,
+): Promise<void> {
+  if (!limitSpec) return; // bypass if not configured
+
+  const id = identifier ?? (await getIp());
+  const allowed = await slidingWindowAllow(
+    `ratelimit:${limitSpec.key}:${id}`,
+    limitSpec.limit,
+    limitSpec.windowMs,
+  );
+
+  if (!allowed) {
     const error = new Error('Too many requests. Please try again later.');
     error.name = 'RateLimitError';
     throw error;

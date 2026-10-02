@@ -1,11 +1,11 @@
 'use server';
 import { err, appError } from './errors';
 
-import { createClient } from '@supabase/supabase-js';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
+import { putStorageObject } from './storage';
 
 export async function getListingDocuments(listingId: string) {
   try {
@@ -161,14 +161,12 @@ export async function uploadDealDocument(formData: FormData) {
     }
 
     const key = `deals/documents/${crypto.randomUUID()}.${kind.ext}`;
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    );
-    const { error: uploadError } = await supabase.storage
-      .from('media')
-      .upload(key, buffer, { contentType: kind.contentType, upsert: false });
-    if (uploadError) {
+    // Private bucket (the `deals/` prefix is not on the public allow-list). A
+    // failure throws out of putStorageObject rather than returning a flag, so the
+    // caller cannot end up with a LegalDocument row pointing at nothing.
+    try {
+      await putStorageObject(key, buffer, kind.contentType);
+    } catch (uploadError) {
       console.error('[uploadDealDocument]', uploadError);
       return { data: null, error: appError('INTERNAL', 'Failed to store the document') };
     }

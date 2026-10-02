@@ -1,5 +1,7 @@
 'use server';
 
+import { revokeAllSessions, syncSessionClaims } from '@Gezalink/auth/admin';
+import { clearRevoked, markRevoked } from '@Gezalink/auth/revocation';
 import { prisma, AssignmentStatus, type UserRole } from '@Gezalink/database';
 import { revalidatePath } from 'next/cache';
 
@@ -194,6 +196,44 @@ async function setAssignment(
       });
       return p;
     });
+
+    /**
+     * Make the change visible to the portal middleware.
+     *
+     * Two mechanisms, for two different requirements (migration plan §2.6):
+     *
+     * - `revoked` goes onto a Redis deny-list the middleware checks on every
+     *   `/admin/*` request, so it takes effect on the NEXT request rather than
+     *   whenever the 5-minute session-cache window happens to expire. Revocation
+     *   is a security block; "eventually" is not an acceptable semantic for it.
+     *   The sessions are deleted too, so the user is signed out rather than
+     *   merely refused.
+     * - `blocked` and `active` are re-stamped onto the user's live sessions, which
+     *   starts the staleness window now instead of at their next sign-in. `blocked`
+     *   users are *meant* to keep read access, so signing them out would be wrong.
+     *
+     * Deliberately after the transaction, and deliberately not allowed to fail
+     * it: the database is the source of truth and `assertActiveAssignment()` will
+     * enforce this on every write regardless. But a failure here means revocation
+     * is slower than promised, so it is logged loudly rather than swallowed
+     * silently.
+     */
+    try {
+      if (status === AssignmentStatus.revoked) {
+        await markRevoked(profileId);
+        await revokeAllSessions(profileId);
+      } else {
+        await clearRevoked(profileId);
+        await syncSessionClaims(profileId);
+      }
+    } catch (propagationError) {
+      console.error(
+        `[setAssignment] status is ${status} in the database for ${profileId}, but propagating it ` +
+          'to the session/deny-list failed. The action-layer gate still enforces it; the ' +
+          'middleware may lag by up to one session-cache window.',
+        propagationError,
+      );
+    }
 
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);

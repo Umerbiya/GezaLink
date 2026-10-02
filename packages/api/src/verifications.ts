@@ -4,17 +4,9 @@ import { err, appError } from './errors';
 import { prisma } from '@Gezalink/database';
 import { ensureListingActor } from './listings';
 import { getMyProfile } from './profile';
-import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
-import { storageObjectExists } from './storage';
-
-const getAdminSupabase = () => {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-};
+import { putStorageObject, storageObjectExists } from './storage';
 
 export async function getIdentityVerifications(profileId: string) {
   try {
@@ -91,12 +83,13 @@ export async function uploadOwnershipDocument(listingId: string, formData: FormD
     const ext = file.name.split('.').pop() || 'pdf';
     const path = `verifications/ownership/${listingId}/${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
 
-    const supabase = getAdminSupabase();
-    const { error: uploadError } = await supabase.storage
-      .from('media') // or a secure bucket like 'verifications' if it exists. Assuming 'media' for now with secure path
-      .upload(path, buffer, { contentType: file.type });
-
-    if (uploadError) throw new Error('Upload failed: ' + uploadError.message);
+    // The private bucket, resolved from the `verifications/` prefix by
+    // bucketForKey(). The old comment here ("or a secure bucket like
+    // 'verifications' if it exists") was the whole problem: this is an ownership
+    // document, and it was going into the bucket that is now served by a public
+    // CDN domain. putStorageObject() throws rather than falling back, so a
+    // misconfiguration cannot publish it.
+    await putStorageObject(path, buffer, file.type || 'application/octet-stream');
 
     // Save to DB
     const verification = await prisma.ownershipVerification.create({
@@ -283,12 +276,9 @@ export async function uploadIdentityDocument(profileId: string, formData: FormDa
     const ext = file.name.split('.').pop() || 'pdf';
     const path = `verifications/identity/${profileId}/${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
 
-    const supabase = getAdminSupabase();
-    const { error: uploadError } = await supabase.storage
-      .from('media') // Same bucket or configure a new secure bucket
-      .upload(path, buffer, { contentType: file.type });
-
-    if (uploadError) throw new Error('Upload failed: ' + uploadError.message);
+    // Private bucket — an identity document. See the note on the ownership
+    // upload above.
+    await putStorageObject(path, buffer, file.type || 'application/octet-stream');
 
     const verification = await prisma.identityVerification.create({
       data: {

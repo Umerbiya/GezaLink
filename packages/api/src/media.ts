@@ -1,21 +1,12 @@
 'use server';
 import { err, appError } from './errors';
 
-import { createClient } from '@supabase/supabase-js';
 import { prisma } from '@Gezalink/database';
 import { ensureListingActor } from './listings';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
-import { deleteR2Mirror } from './storage/mirror';
+import { deleteStorageObjects, normaliseLegacyMediaRef } from './storage';
 import { isR2Enabled, putR2Object, presignR2Put, getR2ObjectSize, removeR2Objects } from './storage/r2';
-
-// Service role client for bypassing RLS to generate signed upload URLs
-const getAdminSupabase = () => {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-};
 
 export async function getListingMedia(listingId: string) {
   try {
@@ -185,28 +176,16 @@ export async function deleteMedia(listingId: string, mediaId: string) {
     const media = await prisma.listingMedia.findUnique({ where: { id: mediaId } });
     if (!media || media.listing_id !== listingId) throw new Error('Media not found');
 
-    const supabase = getAdminSupabase();
+    // R2 is the store now, not a mirror, so this is the delete — not a delete
+    // followed by a best-effort mirror-delete. `normaliseLegacyMediaRef` handles
+    // the rows whose `watermarked_url` still holds a full Supabase URL (and
+    // yields '' for the 97 absolute Unsplash seed URLs, which own no object).
     const toRemove = new Set<string>();
     if (media.storage_url) toRemove.add(media.storage_url);
-    if (media.watermarked_url) {
-      // Legacy rows may still hold a full Supabase URL here; extract the key.
-      if (media.watermarked_url.startsWith('http')) {
-        try {
-          const urlObj = new URL(media.watermarked_url);
-          const pathParts = urlObj.pathname.split('/storage/v1/object/public/media/');
-          if (pathParts.length === 2) toRemove.add(pathParts[1]);
-        } catch {
-          // ignore unparseable URLs
-        }
-      } else {
-        toRemove.add(media.watermarked_url);
-      }
-    }
+    if (media.watermarked_url) toRemove.add(normaliseLegacyMediaRef(media.watermarked_url));
+    toRemove.delete('');
 
-    const keys = Array.from(toRemove);
-    await supabase.storage.from('media').remove(keys);
-    // Mirror the delete to R2 (best-effort; no-op if R2 not configured).
-    await deleteR2Mirror(keys);
+    await deleteStorageObjects(Array.from(toRemove));
 
     await prisma.listingMedia.delete({
       where: { id: mediaId }

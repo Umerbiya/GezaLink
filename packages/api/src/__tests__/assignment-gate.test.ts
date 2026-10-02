@@ -8,7 +8,6 @@ const getServerSession = vi.fn();
 const profileFindUnique = vi.fn();
 
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
-vi.mock('@supabase/ssr', () => ({ createServerClient: vi.fn() }));
 vi.mock('../auth', () => ({ getServerSession: (...a: unknown[]) => getServerSession(...a) }));
 vi.mock('@Gezalink/database', () => ({
   AssignmentStatus: { active: 'active', blocked: 'blocked', revoked: 'revoked' },

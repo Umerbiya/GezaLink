@@ -17,7 +17,12 @@ import { revalidatePath } from 'next/cache';
 
 import { appError, err, ok } from './errors';
 import type { ServerActionResult } from './errors';
-import { createClient, getServerSession } from './auth';
+import { headers } from 'next/headers';
+
+import { setUserPassword } from '@Gezalink/auth/admin';
+
+import { getServerSession } from './auth';
+import { auth } from './auth-server';
 import { getMyProfile } from './profile';
 import { requireRecentReauth, clearReauth } from './session-security';
 
@@ -201,10 +206,22 @@ export async function changeMyPassword(
       return err('VALIDATION_ERROR', 'Password must be at least 8 characters.');
     }
 
-    const supabase = await createClient();
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) {
-      return err('VALIDATION_ERROR', error.message || 'Could not update password.');
+    // Neither `changePassword` nor `setPassword` fits. `changePassword` wants the
+    // current password, and the sudo gate above holds a signed proof that it was
+    // checked in the last 5 minutes rather than the password itself — asking for it
+    // again would mean typing it twice for one change. `setPassword` would throw
+    // PASSWORD_ALREADY_SET, which is the normal case here. The gate is what
+    // authorizes this, and it is checked first.
+    //
+    // The caller's session survives; every other session is dropped, so changing
+    // your password signs out your other devices.
+    try {
+      const current = await auth.api.getSession({ headers: await headers() });
+      if (!current?.user?.id) return err('UNAUTHORIZED', 'You are not signed in.');
+      await setUserPassword(current.user.id, newPassword, { keepSessionToken: current.session?.token });
+    } catch (updateError: any) {
+      const message = updateError?.body?.message ?? updateError?.message;
+      return err('VALIDATION_ERROR', message || 'Could not update password.');
     }
 
     // Close the sudo window so the elevated session isn't left open after use.

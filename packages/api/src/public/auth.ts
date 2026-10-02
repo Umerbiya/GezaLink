@@ -1,7 +1,11 @@
 'use server';
 
 import { prisma } from '@Gezalink/database';
-import { getServerSession, createClient } from '../auth';
+import { findAuthUserByEmail, findAuthUserByPhone, setUserPassword } from '@Gezalink/auth/admin';
+import { headers } from 'next/headers';
+
+import { auth } from '../auth-server';
+import { getServerSession } from '../auth';
 import {
   checkRateLimit,
   getOtpRequestLimit,
@@ -79,19 +83,16 @@ export async function requestOtpAction(phone: string): Promise<Result> {
   try {
     await checkRateLimit(getOtpRequestLimit());
 
-    const supabase = await createClient();
-    const { error } = await supabase.auth.signInWithOtp({
-      phone,
-    });
-
-    if (error) {
-      console.error('Auth error:', error);
-      return fail(authErrorCode(error.message)); // Never leaks which field was wrong
-    }
+    // Create-if-absent, matching Supabase's default `shouldCreateUser: true`:
+    // this is the phone signup/login entry point, so a first-time number must be
+    // able to receive a code. The no-create paths gate on existence explicitly —
+    // see `startPasswordReset` below.
+    await auth.api.sendPhoneNumberOTP({ body: { phoneNumber: phone } });
     return { success: true };
   } catch (err: any) {
     console.error('OTP request error:', err);
-    return fail('rate_limited');
+    // Never leaks which field was wrong.
+    return fail(authErrorCode(err?.message ?? err?.body?.message));
   }
 }
 
@@ -99,19 +100,14 @@ export async function verifyOtpAction(phone: string, token: string): Promise<Res
   try {
     await checkRateLimit(getOtpVerifyLimit(), phone);
 
-    const supabase = await createClient();
-    const { data, error } = await supabase.auth.verifyOtp({
-      phone,
-      token,
-      type: 'sms',
+    // Establishes the session (Better Auth sets the cookie through next/headers).
+    const result = await auth.api.verifyPhoneNumber({
+      body: { phoneNumber: phone, code: token },
+      headers: await headers(),
     });
+    if (!result?.user) return fail('invalid_code');
 
-    if (error || !data.user) {
-      console.error('Auth verification error:', error);
-      return fail('invalid_code');
-    }
-
-    return { success: true, user: data.user };
+    return { success: true, user: result.user };
   } catch (err: any) {
     console.error('OTP verify error:', err);
     return fail('rate_limited');
@@ -122,8 +118,13 @@ export async function verifyOtpAction(phone: string, token: string): Promise<Res
 
 /**
  * Sign in with an email/phone identifier + password (no OTP). Detects whether
- * the identifier is an email or a phone number and calls the matching Supabase
- * password grant. Errors are always generic (anti-enumeration).
+ * the identifier is an email or a phone number and calls the matching password
+ * grant. Errors are always generic (anti-enumeration).
+ *
+ * Phase 2: the phone branch is why this cannot simply be `auth.api.signInEmail`.
+ * Better Auth's phone sign-in is `signInPhoneNumber`, and phone-only accounts
+ * carry a synthetic email they must never be addressed by, so the identifier is
+ * resolved to a user first and then signed in through the matching endpoint.
  */
 export async function signInWithPassword(
   identifier: string,
@@ -141,17 +142,24 @@ export async function signInWithPassword(
   }
 
   try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.auth.signInWithPassword(
-      id.kind === 'email' ? { email: id.email, password } : { phone: id.phone, password },
-    );
-    if (error || !data.user) {
-      return fail(authErrorCode(error?.message));
-    }
-    return { success: true, user: data.user };
+    const requestHeaders = await headers();
+    const result =
+      id.kind === 'email'
+        ? await auth.api.signInEmail({ body: { email: id.email, password }, headers: requestHeaders })
+        : await auth.api.signInPhoneNumber({
+            body: { phoneNumber: id.phone, password },
+            headers: requestHeaders,
+          });
+    if (!result?.user) return fail('invalid_credentials');
+    return { success: true, user: result.user };
   } catch (err: any) {
-    console.error('Password sign-in error:', err);
-    return fail('generic');
+    // Better Auth throws an APIError rather than returning `{ error }`.
+    // `authErrorCode` was extended in Phase 2 to classify its wording — notably
+    // "Invalid email or password", which contains the substring "password" and
+    // would otherwise be reported to the user as "your password is too weak".
+    const message = err?.body?.message ?? err?.message;
+    console.error('Password sign-in error:', message ?? err);
+    return fail(authErrorCode(message));
   }
 }
 
@@ -168,8 +176,11 @@ export async function startPhoneRegistration(phone: string): Promise<Result> {
 }
 
 /**
- * Start email registration: sends an email OTP (Supabase magic-link/OTP grant),
- * creating the auth user if needed.
+ * Start email registration: sends an email OTP, creating the auth user if needed.
+ *
+ * Create-if-absent is correct HERE and nowhere else in this file — this is the
+ * registration entry point. `verifyEmailRegistrationOtp` is what actually creates
+ * the account (the `emailOTP` plugin creates on verify, not on send).
  */
 export async function startEmailRegistration(email: string): Promise<Result> {
   const normalized = email.trim().toLowerCase();
@@ -182,16 +193,12 @@ export async function startEmailRegistration(email: string): Promise<Result> {
   }
 
   try {
-    const supabase = await createClient();
-    const { error } = await supabase.auth.signInWithOtp({ email: normalized });
-    if (error) {
-      console.error('Email OTP error:', error);
-      return fail(authErrorCode(error.message));
-    }
+    await auth.api.sendVerificationOTP({ body: { email: normalized, type: 'sign-in' } });
     return { success: true };
   } catch (err: any) {
-    console.error('startEmailRegistration error:', err);
-    return fail('rate_limited');
+    const message = err?.body?.message ?? err?.message;
+    console.error('Email OTP error:', message ?? err);
+    return fail(authErrorCode(message));
   }
 }
 
@@ -208,19 +215,15 @@ export async function verifyEmailRegistrationOtp(
   }
 
   try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.auth.verifyOtp({
-      email: normalized,
-      token,
-      type: 'email',
+    const result = await auth.api.signInEmailOTP({
+      body: { email: normalized, otp: token },
+      headers: await headers(),
     });
-    if (error || !data.user) {
-      return fail('invalid_code');
-    }
-    return { success: true, user: data.user };
+    if (!result?.user) return fail('invalid_code');
+    return { success: true, user: result.user };
   } catch (err: any) {
-    console.error('verifyEmailRegistrationOtp error:', err);
-    return fail('generic');
+    console.error('verifyEmailRegistrationOtp error:', err?.body?.message ?? err);
+    return fail('invalid_code');
   }
 }
 
@@ -254,9 +257,13 @@ export async function completeRegistration(
   const email = session.data.user.email?.toLowerCase() ?? null;
 
   try {
-    const supabase = await createClient();
-    const { error: updErr } = await supabase.auth.updateUser({ password: input.password });
-    if (updErr) return fail(authErrorCode(updErr.message));
+    // The OTP that got us here is the proof of identity. Neither of Better Auth's
+    // two endpoints fits: `changePassword` demands a current password this user has
+    // never had, and `setPassword` throws PASSWORD_ALREADY_SET if one somehow
+    // exists (a re-run of a partially-completed registration). `setUserPassword`
+    // handles both, and keeps THIS session alive while dropping any others.
+    const current = await auth.api.getSession({ headers: await headers() });
+    await setUserPassword(userId, input.password, { keepSessionToken: current?.session?.token });
 
     const existing = await prisma.profile.findUnique({ where: { id: userId } });
     if (existing) return { success: true };
@@ -298,20 +305,55 @@ export async function startPasswordReset(
   }
 
   try {
-    const supabase = await createClient();
     if (channel === 'phone') {
       const phone = normalizePhone(identifier);
       if (!phone) return fail('invalid_phone');
-      await supabase.auth.signInWithOtp({ phone, options: { shouldCreateUser: false } });
+      // >> This existence check IS `shouldCreateUser: false`. <<
+      //
+      // Supabase expressed "send an OTP, but do not create an account if there
+      // isn't one" as an option on the call. Better Auth has no per-call
+      // equivalent — its `emailOTP`/`phoneNumber` plugins take a single
+      // `disableSignUp` flag, and it must stay false because registration
+      // legitimately creates accounts through the same plugins
+      // (`startEmailRegistration` above). So the guard moves here, to the call
+      // site that needs it, and the plan's §2.7 warning is what it is guarding
+      // against: without it, "I forgot my password" silently becomes "create me
+      // an account", and a stranger's typo'd phone number becomes a real user.
+      if (await findAuthUserByPhone(phone)) {
+        await auth.api.sendPhoneNumberOTP({ body: { phoneNumber: phone } });
+      }
     } else {
       const email = identifier.trim().toLowerCase();
       if (!isValidEmail(email)) return fail('invalid_email');
-      await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+      const user = await findAuthUserByEmail(email);
+      if (user) {
+        /**
+         * `type: 'sign-in'`, NOT `'forget-password'` — and this is not a slip.
+         *
+         * The `emailOTP` plugin namespaces each code by its type: an OTP sent with
+         * `type: 'forget-password'` is stored under
+         * `toOTPIdentifier('forget-password', email)`, while `signInEmailOTP` — which
+         * `verifyResetOtp()` below uses to verify the code AND establish the session
+         * the subsequent `setNewPassword()` needs — only ever reads
+         * `toOTPIdentifier('sign-in', email)`. Sending under the other key would
+         * mean every emailed reset code came back "incorrect or expired".
+         *
+         * `'sign-in'` is also the honest description of what this flow does: the
+         * code signs the user in, and being signed in is what authorizes setting a
+         * new password. Better Auth's purpose-built
+         * `/email-otp/request-password-reset` + `/email-otp/reset-password` pair
+         * verifies and sets the password in ONE call, which does not fit this UI's
+         * three steps (send → verify → choose a password on a separate screen).
+         */
+        await auth.api.sendVerificationOTP({ body: { email: user.rawEmail, type: 'sign-in' } });
+      }
     }
-    // Generic success regardless of whether the account exists.
+    // Generic success regardless of whether the account exists — including when
+    // we deliberately sent nothing above. That silence is the anti-enumeration
+    // property: the response must look identical either way.
     return { success: true };
   } catch (err: any) {
-    console.error('startPasswordReset error:', err);
+    console.error('startPasswordReset error:', err?.body?.message ?? err);
     return { success: true }; // never reveal existence
   }
 }
@@ -329,27 +371,33 @@ export async function verifyResetOtp(
   }
 
   try {
-    const supabase = await createClient();
-    const { data, error } =
-      channel === 'phone'
-        ? await supabase.auth.verifyOtp({
-            phone: normalizePhone(identifier) ?? identifier,
-            token,
-            type: 'sms',
-          })
-        : await supabase.auth.verifyOtp({
-            email: identifier.trim().toLowerCase(),
-            token,
-            type: 'email',
-          });
-
-    if (error || !data.user) {
-      return fail(authErrorCode(error?.message));
+    const requestHeaders = await headers();
+    if (channel === 'phone') {
+      const phone = normalizePhone(identifier) ?? identifier;
+      const result = await auth.api.verifyPhoneNumber({
+        body: { phoneNumber: phone, code: token },
+        headers: requestHeaders,
+      });
+      if (!result?.user) return fail('invalid_code');
+      return { success: true, user: result.user };
     }
-    return { success: true, user: data.user };
+
+    // Same no-create guard as `startPasswordReset`: `signInEmailOTP` would
+    // create the account, and a reset flow must never be able to.
+    const email = identifier.trim().toLowerCase();
+    const existing = await findAuthUserByEmail(email);
+    if (!existing) return fail('invalid_code');
+
+    const result = await auth.api.signInEmailOTP({
+      body: { email: existing.rawEmail, otp: token },
+      headers: requestHeaders,
+    });
+    if (!result?.user) return fail('invalid_code');
+    return { success: true, user: result.user };
   } catch (err: any) {
-    console.error('verifyResetOtp error:', err);
-    return fail('generic');
+    const message = err?.body?.message ?? err?.message;
+    console.error('verifyResetOtp error:', message ?? err);
+    return fail(authErrorCode(message));
   }
 }
 
@@ -362,12 +410,22 @@ export async function setNewPassword(password: string): Promise<Result> {
   if (pwError) return fail(pwError);
 
   try {
-    const supabase = await createClient();
-    const { error } = await supabase.auth.updateUser({ password });
-    if (error) return fail(authErrorCode(error.message));
+    // A forgot-password reset. The caller proved identity with an OTP, not with
+    // their old password — which they have by definition forgotten — so
+    // `changePassword` cannot be used; and `setPassword` would throw
+    // PASSWORD_ALREADY_SET, which is the normal case here. See
+    // `setUserPassword`'s header.
+    //
+    // Their current session survives (they just verified a code and expect to land
+    // signed in); every OTHER session is dropped, which is what makes this a real
+    // recovery action if the account was compromised.
+    const current = await auth.api.getSession({ headers: await headers() });
+    if (!current?.user?.id) return fail('unauthorized');
+    await setUserPassword(current.user.id, password, { keepSessionToken: current.session?.token });
     return { success: true };
   } catch (err: any) {
-    console.error('setNewPassword error:', err);
-    return fail('generic');
+    const message = err?.body?.message ?? err?.message;
+    console.error('setNewPassword error:', message ?? err);
+    return fail(authErrorCode(message));
   }
 }

@@ -1,7 +1,7 @@
 'use server';
 
 import crypto from 'crypto';
-import { createClient } from '@supabase/supabase-js';
+import { putStorageObject } from './storage';
 import { prisma, Prisma } from '@Gezalink/database';
 import { revalidatePath } from 'next/cache';
 
@@ -19,9 +19,6 @@ import { getMyProfile } from './profile';
  * broker can ever be ALLOCATED a code, so only premium closes actually reach
  * `verified` — see agreement-codes.ts).
  */
-
-const getAdminSupabase = () =>
-  createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
 type ActorProfile = NonNullable<Awaited<ReturnType<typeof getMyProfile>>['data']>;
 type ActorGate = { error: ReturnType<typeof appError> } | { actor: ActorProfile };
@@ -322,9 +319,14 @@ export async function uploadAgreementPhoto(agreementId: string, formData: FormDa
   const ext = file.name.split('.').pop() || 'jpg';
   const path = `agreements/${agreementId}/${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
 
-  const supabase = getAdminSupabase();
-  const { error: uploadError } = await supabase.storage.from('media').upload(path, buffer, { contentType: file.type });
-  if (uploadError) return err('INTERNAL', 'Upload failed: ' + uploadError.message);
+  // Private bucket — a photographed, signed legal agreement. The `agreements/`
+  // prefix is not on the public allow-list, so this is presign-only on read.
+  try {
+    await putStorageObject(path, buffer, file.type || 'application/octet-stream');
+  } catch (uploadError) {
+    console.error('[registerAgreementPhoto]', uploadError);
+    return err('INTERNAL', 'Upload failed');
+  }
 
   try {
     await prisma.$transaction(async (tx) => {

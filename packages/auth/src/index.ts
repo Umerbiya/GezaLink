@@ -1,0 +1,435 @@
+/**
+ * Better Auth — the identity layer that replaces Supabase Auth (GoTrue).
+ *
+ * Migration plan §2.2. Three deviations from the plan's snippet, each for a
+ * reason worth stating:
+ *
+ * 1. **This is a factory, not the instance.** The plan puts the instance in
+ *    `apps/api/src/auth/index.ts`, which is Phase 3's deliverable and does not
+ *    exist yet — and even once it does, §2 requires the *portal* to reach
+ *    identity in-process rather than over HTTP. One instance therefore has to be
+ *    importable from both surfaces. It is constructed in
+ *    `packages/api/src/auth-server.ts`, which both the portal and (from Phase 3)
+ *    Fastify already import, and this package stays free of any dependency on
+ *    `@Gezalink/api` — the transports are injected instead, which is what keeps
+ *    the two packages acyclic.
+ *
+ * 2. **`phoneNumber` is not an `additionalFields` entry.** The plan declares
+ *    `user.additionalFields.phoneNumber`; the `phoneNumber` plugin already owns
+ *    `phoneNumber` *and* `phoneNumberVerified` on the user model, so declaring
+ *    it again collides.
+ *
+ * 3. **`generateId: 'uuid'`** rather than a custom `crypto.randomUUID` function.
+ *    Same effect, but it is the adapter's own documented uuid mode, so the
+ *    Prisma column type and the generator cannot drift apart. This is the single
+ *    most load-bearing line in the file: `Profile.id` *is* the old
+ *    `auth.users.id`, 59 models hang off it, `auth.uid()` casts to `uuid`, and
+ *    `auth.users` is a view whose `u.id::uuid` cast throws inside a
+ *    SECURITY DEFINER function the moment an id is a cuid
+ *    (`infra/postgres/selfhost/90-phase2-auth-users-view.sql`).
+ *
+ * Read `session.additionalFields` + `databaseHooks.session.create.before`
+ * together with `./session-cookie.ts`: they are the two halves of what lets the
+ * portal middleware authorize `/admin/*` without a network round trip.
+ */
+
+import { betterAuth } from 'better-auth';
+import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { bearer, emailOTP, jwt, phoneNumber } from 'better-auth/plugins';
+import { prisma } from '@Gezalink/database';
+
+import { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
+import { recordSignIn } from './admin';
+import { hashCurrent, verifyLegacyOrCurrent } from './legacy-password';
+import { phoneTempEmail, profileDefaultsFor } from './identity';
+
+/**
+ * The outbound channels Better Auth needs. Injected rather than imported so
+ * this package never depends on `@Gezalink/api` (which depends on it).
+ */
+export type AuthTransports = {
+  /** `@Gezalink/api/sms` → `sendAuthOtpSms` (audited). Throws on provider failure. */
+  sendSms: (phone: string, text: string) => Promise<unknown>;
+  /** `@Gezalink/api/email` → `sendAuthOtpEmail`. */
+  sendOtpEmail: (email: string, code: string, purpose: 'sign-in' | 'verify' | 'reset') => Promise<void>;
+  /** `@Gezalink/api/email` → `sendPasswordResetEmail`. */
+  sendPasswordResetEmail: (email: string, url: string) => Promise<void>;
+  /** `@Gezalink/api/email` → `sendVerifyEmailLink`. */
+  sendVerifyEmailLink: (email: string, url: string) => Promise<void>;
+};
+
+function requireSecret(): string {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (secret && secret.length >= 32) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      '[auth] BETTER_AUTH_SECRET must be set to at least 32 random characters. It signs ' +
+        'session cookies and the cookie cache the portal middleware authorizes /admin/* from; ' +
+        'a guessable value is a full authentication bypass.',
+    );
+  }
+  // Dev only, and deliberately stable across restarts so a local session survives
+  // `pnpm dev` reloads. Never reachable in production — the throw above owns that.
+  console.warn('[auth] BETTER_AUTH_SECRET is unset or too short; using the development fallback.');
+  return 'gezalink-development-secret-do-not-use-in-production';
+}
+
+function trustedOrigins(): string[] {
+  const origins = [
+    process.env.PORTAL_ORIGIN,
+    process.env.NEXT_PUBLIC_PORTAL_ORIGIN,
+    process.env.API_ORIGIN,
+    // The Expo apps' deep-link schemes — Google OAuth (marketplace-app) and
+    // @better-auth/expo's session handoff both return to one of these
+    // (plan §2.2, Phase 8). Each app's own `app.json` "scheme" field is the
+    // source of truth — they are not the same string.
+    'gezalink://',
+    'gezalinkpartner://',
+  ].filter((o): o is string => Boolean(o));
+  if (process.env.NODE_ENV !== 'production') {
+    origins.push('http://localhost:3000', 'http://localhost:4000');
+  }
+  return [...new Set(origins)];
+}
+
+export function createGezalinkAuth(transports: AuthTransports) {
+  return betterAuth({
+    appName: 'Gezalink',
+    secret: requireSecret(),
+    baseURL: process.env.BETTER_AUTH_URL ?? process.env.PORTAL_ORIGIN ?? 'http://localhost:3000',
+    // Matches the portal's existing `/api/auth/*` tree, so the Better Auth
+    // handler mounts where the Supabase routes already lived.
+    basePath: '/api/auth',
+    trustedOrigins: trustedOrigins(),
+
+    database: prismaAdapter(prisma, { provider: 'postgresql' }),
+
+    advanced: {
+      // See the header note — this is the line that keeps `auth.uid()` working.
+      database: { generateId: 'uuid' },
+      cookiePrefix: COOKIE_PREFIX,
+      useSecureCookies: process.env.NODE_ENV === 'production',
+      defaultCookieAttributes: {
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/',
+      },
+      /**
+       * Phase 5 (`docs/api/migration-to-rest-api.md` §8): `apps/api`'s
+       * `GET /v1/events` is read directly from the portal's browser JS, on a
+       * different origin (`api.gezalink.com` vs. `gezalink.com` in production —
+       * see the target architecture diagram in §2). A cookie with no `Domain`
+       * attribute is host-only, so without this the session cookie the portal
+       * issues is simply never sent to the API origin, and every authenticated
+       * request the browser makes there — not just SSE — 401s despite a valid
+       * session. `AUTH_COOKIE_DOMAIN` is deliberately opt-in rather than derived
+       * from `PORTAL_ORIGIN`: on localhost, `portal:3000` and `api:4000` are
+       * already same-site (both bare "localhost"), and setting a `Domain`
+       * attribute on a `localhost` cookie is rejected outright by some browsers.
+       */
+      crossSubDomainCookies: process.env.AUTH_COOKIE_DOMAIN
+        ? { enabled: true, domain: process.env.AUTH_COOKIE_DOMAIN }
+        : { enabled: false },
+    },
+
+    // Model names are prefixed so Better Auth's five tables can never collide
+    // with the 59 domain models in `schema.prisma`. Mirrored there exactly.
+    user: {
+      modelName: 'ba_user',
+      additionalFields: {
+        /**
+         * Supabase's `last_sign_in_at`, which Better Auth does not track. Three
+         * call sites need it: the orphan-reuse checks in `users.ts` (×2) and
+         * `brokers.ts` distinguish "an auth row nobody has ever signed into"
+         * — unambiguously a leftover from a failed admin-creation attempt, safe
+         * to reuse — from a live account that merely shares an email address,
+         * which must never be reused because doing so hijacks it.
+         *
+         * `input: false`: maintained only by `recordSignIn()` from the
+         * session-create hook, never by a client.
+         */
+        lastSignInAt: { type: 'date', required: false, input: false },
+      },
+    },
+    account: { modelName: 'ba_account' },
+    verification: { modelName: 'ba_verification' },
+    session: {
+      modelName: 'ba_session',
+      expiresIn: 60 * 60 * 24 * 7,
+      updateAge: 60 * 60 * 24,
+      /**
+       * The portal middleware's zero-network path. With the cache enabled,
+       * Better Auth writes a signed copy of `{ session, user }` into a second
+       * cookie; `./session-cookie.ts` verifies that signature with the shared
+       * secret and reads `portalRole` / `assignmentStatus` straight out of it.
+       * `maxAge` is therefore exactly the plan's "5-minute token TTL bounds
+       * staleness" — a demotion takes at most this long to be seen, and
+       * revocation does not wait for it at all (see `./revocation.ts`).
+       *
+       * `strategy: 'compact'` is base64url + HMAC-SHA256: verifiable from the
+       * secret alone, so middleware needs no JWKS fetch.
+       */
+      cookieCache: { enabled: true, maxAge: SESSION_CACHE_MAX_AGE_SECONDS, strategy: 'compact' },
+      /**
+       * Replaces the middleware's per-request service-role REST lookup of
+       * `profiles.role` / `assignment_status`. Populated once per session by the
+       * `session.create.before` hook below, then carried in the cookie cache.
+       *
+       * `input: false` is not cosmetic: without it these are client-writable on
+       * session creation, which would let a caller name their own role.
+       */
+      additionalFields: {
+        portalRole: { type: 'string', required: false, input: false },
+        assignmentStatus: { type: 'string', required: false, input: false },
+      },
+    },
+
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+      /**
+       * Supabase stored bcrypt ($2a, cost 10) for 22 of 23 users. `verify`
+       * accepts either format and upgrades bcrypt→scrypt on first success, so
+       * **no existing user is forced to reset their password**. See
+       * `./legacy-password.ts`.
+       */
+      password: { hash: hashCurrent, verify: verifyLegacyOrCurrent },
+      /**
+       * A brand-new signup gets a session immediately (that is the marketplace
+       * flow). The *portal* never reaches this path: its factor 1 verifies the
+       * credential without minting a session at all — see
+       * `verifyCredential()` in `./admin.ts`.
+       */
+      autoSignIn: true,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      /**
+       * A completed reset signs every other session out. Supabase did this, and
+       * it is the property that makes "reset the password" an actual recovery
+       * action for a compromised account rather than a cosmetic one.
+       */
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }) => {
+        if (!user.email) return;
+        await transports.sendPasswordResetEmail(user.email, url);
+      },
+    },
+
+    emailVerification: {
+      sendOnSignUp: false,
+      autoSignInAfterVerification: true,
+      sendVerificationEmail: async ({ user, url }) => {
+        if (!user.email) return;
+        await transports.sendVerifyEmailLink(user.email, url);
+      },
+    },
+
+    socialProviders: {
+      google: {
+        clientId: process.env.GOOGLE_CLIENT_ID ?? '',
+        clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
+        /**
+         * The whole point of the Google leg at cutover: one of the 23 users has
+         * a `google` identity in `auth.identities`, and the import writes it as
+         * a `ba_account { providerId: 'google', accountId: <provider uid> }`
+         * row. Linking by verified email as well means a Google sign-in resolves
+         * to the *existing* profile rather than minting a duplicate — which
+         * would orphan everything hanging off their uuid.
+         */
+        disableSignUp: false,
+      },
+    },
+
+    plugins: [
+      /**
+       * Phone OTP through the Ethiopian gateways. This is the replacement for
+       * `supabase/functions/send-sms-hook` in its entirety.
+       *
+       * `signUpOnVerification` needs a synthetic email because `ba_user.email`
+       * is NOT NULL + UNIQUE while Supabase allowed phone-only users (2 of the
+       * 23 have no email at all). `phoneTempEmail()` is shared with the import
+       * script precisely so the address it synthesises for an existing phone-only
+       * user is byte-identical to the one a new signup would get.
+       */
+      phoneNumber({
+        otpLength: 6,
+        expiresIn: 5 * 60,
+        allowedAttempts: 3,
+        sendOTP: async ({ phoneNumber: phone, code }) => {
+          await transports.sendSms(phone, `Your Gezalink code is ${code}`);
+        },
+        sendPasswordResetOTP: async ({ phoneNumber: phone, code }) => {
+          await transports.sendSms(phone, `Your Gezalink password reset code is ${code}`);
+        },
+        signUpOnVerification: {
+          getTempEmail: phoneTempEmail,
+          // The profile hook below replaces this with a real name; using the
+          // phone number keeps `ba_user.name` non-empty in the meantime.
+          getTempName: (phone) => phone,
+        },
+      }),
+
+      /**
+       * Two jobs, one plugin: the staff portal's second factor
+       * (`/api/auth/verify-2fa`) and the marketplace's email-OTP sign-in and
+       * registration.
+       *
+       * `disableSignUp` stays **false** because registration legitimately needs
+       * to create an account here. The paths that must NOT create one — the
+       * portal's 2FA step, and password reset, which Supabase expressed as
+       * `shouldCreateUser: false` — are gated *at the call site* by
+       * `findAuthUserByEmail()`/`findAuthUserByPhone()` before any OTP is sent.
+       * That guard is the thing preserving the plan's warning in §2.7: a login
+       * form that silently signs people up is the failure mode.
+       */
+      emailOTP({
+        otpLength: 6,
+        expiresIn: 10 * 60,
+        allowedAttempts: 3,
+        disableSignUp: false,
+        // Codes are stored hashed, so a database read cannot replay a live OTP.
+        storeOTP: 'hashed',
+        sendVerificationOTP: async ({ email, otp, type }) => {
+          await transports.sendOtpEmail(
+            email,
+            otp,
+            type === 'forget-password' ? 'reset' : type === 'email-verification' ? 'verify' : 'sign-in',
+          );
+        },
+      }),
+
+      /** Mobile: `Authorization: Bearer <token>` instead of a cookie jar. */
+      bearer(),
+
+      /**
+       * The signed JWT whose claims become `request.jwt.claims` in Postgres,
+       * which is what `auth.uid()` reads and therefore what keeps all 107
+       * SECURITY DEFINER functions, 6 RLS policies and 49 mobile RPCs working
+       * unchanged (plan §0, "the auth compatibility shim").
+       *
+       * `role: 'authenticated'` is not decoration. `auth.role()` reads exactly
+       * this claim, and Phase 3's request context pairs it with
+       * `SET LOCAL ROLE authenticated` — claims without the matching database
+       * role give you a correct `auth.uid()` and a `current_user` that cannot
+       * read the table (phase-1-findings §1).
+       */
+      jwt({
+        // Prefixed like the other four, so all of Better Auth's tables are
+        // recognisable as its own and none can collide with the 59 domain models.
+        schema: { jwks: { modelName: 'ba_jwks' } },
+        jwt: {
+          issuer: process.env.BETTER_AUTH_URL ?? 'https://gezalink.com',
+          audience: 'gezalink',
+          expirationTime: '15m',
+          definePayload: ({ user }) => ({
+            sub: user.id,
+            role: 'authenticated',
+            email: user.email,
+            phone: (user as { phoneNumber?: string | null }).phoneNumber ?? null,
+          }),
+        },
+      }),
+    ],
+
+    databaseHooks: {
+      user: {
+        create: {
+          /**
+           * Replaces the `on_auth_user_created` trigger, which Phase 1 dropped
+           * because it cannot exist on a view (plan §1.2, §2.4).
+           *
+           * `handle_new_user()` is kept in the database, orphaned, for function
+           * parity — so this hook must reproduce its defaults rather than invent
+           * its own. `profileDefaultsFor()` is that reproduction, held in one
+           * place so the two cannot drift.
+           *
+           * Failure policy matches the trigger's exactly: `handle_new_user()`
+           * ended in `exception when others then raise warning ... return new`,
+           * i.e. it never aborted a signup over profile creation. A throw here
+           * *would* abort the signup, so it is caught. The self-healing paths in
+           * `become_owner()` are still the backstop the plan describes.
+           */
+          after: async (user) => {
+            try {
+              const u = user as {
+                id: string;
+                email?: string | null;
+                name?: string | null;
+                phoneNumber?: string | null;
+              };
+              await prisma.profile.upsert({
+                where: { id: u.id },
+                update: {},
+                create: profileDefaultsFor(u),
+              });
+            } catch (error) {
+              console.error(`[auth] profile creation failed for ${(user as { id: string }).id}`, error);
+            }
+          },
+        },
+      },
+      session: {
+        create: {
+          /**
+           * Stamp the portal role and assignment status onto the session row so
+           * the cookie cache carries them and the middleware needs no lookup.
+           *
+           * A user with no profile row yet (the instant between user creation
+           * and the hook above, or a marketplace user who never completed
+           * registration) gets nulls, and the middleware treats a missing role
+           * as "not staff" — fail-closed, same as the current code's
+           * `!access.role → redirect to login`.
+           */
+          before: async (session) => {
+            const profile = await prisma.profile
+              .findUnique({
+                where: { id: session.userId },
+                select: { role: true, assignment_status: true },
+              })
+              .catch(() => null);
+            return {
+              data: {
+                ...session,
+                portalRole: profile?.role ?? null,
+                assignmentStatus: profile?.assignment_status ?? null,
+              },
+            };
+          },
+          /**
+           * Maintains `ba_user.lastSignInAt`, which is what replaces Supabase's
+           * `last_sign_in_at`. Three call sites depend on it: the orphan-reuse
+           * checks in `users.ts` and `brokers.ts` treat "an auth row that has
+           * never been signed into" as unambiguously a leftover from a failed
+           * admin-creation attempt, and reuse it. Without this field that check
+           * would have to reuse *any* matching row, which could hijack a live
+           * account that happens to share the email address.
+           */
+          after: async (session) => {
+            await recordSignIn(session.userId);
+          },
+        },
+      },
+    },
+
+    rateLimit: {
+      // `enforceRatelimit` (packages/api/src/ratelimit.ts, self-hosted Redis since
+      // plan §3.6) owns application rate limiting; this is the in-memory backstop
+      // on the auth endpoints themselves.
+      enabled: true,
+      window: 60,
+      max: 30,
+      customRules: {
+        '/sign-in/email': { window: 60, max: 10 },
+        '/phone-number/send-otp': { window: 60, max: 3 },
+        '/email-otp/send-verification-otp': { window: 60, max: 3 },
+        '/forget-password': { window: 60, max: 3 },
+      },
+    },
+  });
+}
+
+export type GezalinkAuth = ReturnType<typeof createGezalinkAuth>;
+
+export { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
+export { phoneTempEmail, isSyntheticPhoneEmail, profileDefaultsFor } from './identity';
+export { hashCurrent, verifyLegacyOrCurrent, isBcryptHash } from './legacy-password';

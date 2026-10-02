@@ -19,12 +19,12 @@
  * So the migration links nothing, every historical row stays NULL, and this exists
  * to be run deliberately, reviewed first, by a human.
  *
- * WHY RAW SQL AND NOT PRISMA. `@Gezalink/database` builds on
- * `@prisma/client/edge`, whose WASM query compiler does not load under plain Node
- * (only inside the Next/Workers runtime), so a standalone script cannot use the
- * singleton at all. `pg` is already a dependency of @Gezalink/database and is what
- * the Prisma adapter itself drives, so this talks to the same database the same
- * way, one layer lower.
+ * WHY RAW SQL AND NOT PRISMA. `@Gezalink/database`'s singleton is a pgBouncer-pooled,
+ * long-lived client meant for a running server, not a one-shot CLI — this script
+ * wants its own direct connection instead (same reasoning as
+ * `scripts/migrate-auth-users.ts`). `pg` is already a dependency of
+ * `@Gezalink/database` and is what the Prisma adapter itself drives, so this talks
+ * to the same database the same way, one layer lower.
  *
  * THE GUARDS, each closing a specific way a phone-keyed merge goes wrong:
  *   1. Unparseable phones are skipped, never stored raw — a raw key forks one

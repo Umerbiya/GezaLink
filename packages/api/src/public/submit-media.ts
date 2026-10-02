@@ -1,11 +1,10 @@
 'use server';
 
-import { getSupabaseAdmin } from '../supabase-admin';
+import { putStorageObject } from '../storage';
 import { isAllowedImageMimeType } from '../sanitize';
 
 export type Result<T = void> = { data?: T; error?: string };
 
-const BUCKET_NAME = 'media';
 const MAX_BYTES = 5 * 1024 * 1024; // 5MB
 
 const EXT_BY_MIME: Record<string, string> = {
@@ -20,15 +19,25 @@ const EXT_BY_MIME: Record<string, string> = {
  * Uploads a single file for the public "List Your Property" (/submit) flow.
  *
  * This flow runs before a listing (or even a profile) exists and may be used by
- * unauthenticated guests, so it uploads server-side via the service-role client
- * rather than issuing a client signed-upload URL. It returns the Supabase
- * Storage object *path* (not a public URL) — the same convention used by
- * `owner-media.ts`, so the watermark pipeline and image CDN can process it.
+ * unauthenticated guests, so it uploads server-side with our own credentials
+ * rather than issuing a client signed-upload URL. It returns the object *key*
+ * (not a URL) — the same convention used by `owner-media.ts`, so the watermark
+ * pipeline and image CDN can process it.
  *
- * `kind`:
- *  - 'photo'    → public listing image (image mime types only)
- *  - 'document' → ownership proof (image mime types or PDF), stored under a
- *                 non-public path so it is never surfaced in the gallery.
+ * `kind` decides **which bucket** the file lands in, and that is now a real
+ * boundary rather than a naming convention:
+ *
+ *  - 'photo'    → `submissions/photos/` — on the public allow-list, served by the
+ *                 CDN, because these become the listing's gallery images.
+ *  - 'document' → `submissions/documents/` — the ownership proof. NOT on the
+ *                 allow-list, so it goes to the private bucket and is only
+ *                 readable through an expiring presigned URL.
+ *
+ * Before Phase 4 both went to the one Supabase `media` bucket and the comment
+ * below claimed the document path was "non-public". It was not: the same bucket is
+ * now fronted by a CDN custom domain whose cache rules explicitly cover
+ * `/submissions/*`. Anyone with the key could have read an ownership proof. The
+ * prefix split in `../storage.ts` is what makes the old comment true.
  */
 export async function uploadPublicSubmissionFile(formData: FormData): Promise<Result<{ path: string }>> {
   const file = formData.get('file');
@@ -51,15 +60,7 @@ export async function uploadPublicSubmissionFile(formData: FormData): Promise<Re
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
-    const { error } = await getSupabaseAdmin().storage
-      .from(BUCKET_NAME)
-      .upload(path, buffer, { contentType: mime });
-
-    if (error) {
-      console.error('Public submission upload error:', error);
-      return { error: 'STORAGE_ERROR' };
-    }
-
+    await putStorageObject(path, buffer, mime);
     return { data: { path } };
   } catch (err) {
     console.error('Public submission upload failed:', err);

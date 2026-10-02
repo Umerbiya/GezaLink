@@ -7,7 +7,6 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "dev:portal": "turbo run dev --filter=@Gezalink/portal",
-    "dev:public-web": "turbo run dev --filter=@Gezalink/public-web",
     "lint": "turbo run lint",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
@@ -17,7 +16,13 @@
     "db:seed": "pnpm --filter @Gezalink/database db:seed",
     "db:studio": "pnpm --filter @Gezalink/database db:studio",
     "setup:storage": "cd apps/portal && set -a && . ./.env && set +a && npx tsx ../../scripts/setup-storage-bucket.ts",
-    "clean": "turbo run clean && rm -rf node_modules .turbo"
+    "migrate:auth-users": "npx tsx scripts/migrate-auth-users.ts",
+    "clean": "turbo run clean && rm -rf node_modules .turbo",
+    "dev:api": "turbo run dev --filter=@Gezalink/api-server",
+    "start:api": "turbo run start --filter=@Gezalink/api-server",
+    "dev:scheduler": "turbo run dev --filter=@Gezalink/scheduler",
+    "start:scheduler": "turbo run start --filter=@Gezalink/scheduler",
+    "generate:api": "pnpm --filter @Gezalink/api-server generate:signatures && pnpm --filter @Gezalink/api-server generate:client && pnpm --filter @Gezalink/api-server generate:openapi"
   },
   "engines": {
     "node": ">=20.19.0",
@@ -25,10 +30,13 @@
   },
   "devDependencies": {
     "@types/node": "20",
+    "tsx": "^4.22.3",
     "turbo": "^2.5.0",
     "typescript": "^5.8.0"
   },
   "dependencies": {
-    "@tailwindcss/oxide-linux-x64-gnu": "4.3.0"
+    "@tailwindcss/oxide-linux-x64-gnu": "4.3.0",
+    "@Gezalink/auth": "workspace:*",
+    "@Gezalink/database": "workspace:*"
   }
 }

@@ -20,7 +20,6 @@ const subCityAdminFindUnique = vi.fn();
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
-vi.mock('@supabase/ssr', () => ({ createServerClient: vi.fn() }));
 vi.mock('../profile', () => ({ getMyProfile: (...a: unknown[]) => getMyProfile(...a) }));
 vi.mock('../session-security', () => ({ requireRecentReauth: vi.fn() }));
 vi.mock('../advisor-ownership', () => ({

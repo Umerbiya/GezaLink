@@ -4,15 +4,11 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { appError, err } from './errors';
-import { createServerClient } from '@supabase/ssr';
 
-function createServiceClient() {
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { cookies: { getAll: () => [], setAll: () => {} } }
-  );
-}
+// A `createServiceClient()` helper used to sit here. It was never called by
+// anything in this file — grep confirms zero call sites — so Phase 2 deletes it
+// rather than porting it. It was the only reason this module imported
+// `@supabase/ssr`.
 
 async function ensureCanReviewApplications() {
   const { data: profile, error } = await getMyProfile();

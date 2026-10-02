@@ -57,7 +57,17 @@ export * from './advisor-availability'; // Phase 3 (advisor) — availability qu
 export * from './advisor-deals'; // Phase 5 (advisor) — read-only Deal view, scoped through transaction.lead.owning_advisor_id
 export * from './advisor-reports'; // Phase 6 (advisor) — self-scoped performance report, no financial/commission figures
 export * from './notifications';
-export * from './ratelimit';
+// NOT re-exported here (Phase 10 finding, phase-10-findings.md §7.3's sibling
+// bug): `./ratelimit` imports `./redis`, which dynamically `import()`s
+// `ioredis` — and `ioredis`'s own bundled JS does plain top-level
+// `require('net')`/`require('tls')`/`require('dns')`/`require('fs')`. The
+// dynamic import doesn't stop Turbopack from needing to resolve it for
+// EVERY bundle target reachable from this barrel, including the client one —
+// and as soon as any 'use client' component imports anything from here
+// (dozens do), that resolution is attempted for the browser and fails
+// outright on the first of those four Node builtins. `enforceRatelimit`'s
+// only callers are server-only route handlers anyway; import it from
+// `@Gezalink/api/ratelimit` directly instead.
 export * from './payments';
 export * from './agreement-codes';
 export * from './agreements';

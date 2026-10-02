@@ -3,11 +3,19 @@
   "tasks": {
     "db:generate": {
       "cache": false,
-      "inputs": ["prisma/schema.prisma"]
+      "inputs": [
+        "prisma/schema.prisma"
+      ]
     },
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        ".next/**",
+        "!.next/cache/**"
+      ],
       "env": [
         "DATABASE_URL",
         "DIRECT_URL",
@@ -15,9 +23,21 @@
         "NEXT_PUBLIC_SUPABASE_ANON_KEY",
         "SUPABASE_SERVICE_ROLE_KEY",
         "CRON_SECRET",
-        "UPSTASH_REDIS_REST_URL",
-        "UPSTASH_REDIS_REST_TOKEN",
-        "NODE_ENV"
+        "NODE_ENV",
+        "REDIS_URL",
+        "BETTER_AUTH_SECRET",
+        "BETTER_AUTH_URL",
+        "PORTAL_ORIGIN",
+        "GOOGLE_CLIENT_ID",
+        "GOOGLE_CLIENT_SECRET",
+        "EMAIL_PROVIDER",
+        "EMAIL_FROM",
+        "R2_ENDPOINT",
+        "R2_MEDIA_BUCKET",
+        "R2_ACCESS_KEY_ID",
+        "R2_SECRET_ACCESS_KEY",
+        "R2_DOCS_BUCKET",
+        "NEXT_PUBLIC_MEDIA_CDN_BASE"
       ]
     },
     "dev": {
@@ -25,16 +45,59 @@
       "persistent": true
     },
     "lint": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ]
     },
     "type-check": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ],
+      "env": [
+        "BETTER_AUTH_SECRET",
+        "CRON_SECRET",
+        "DATABASE_URL",
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "NODE_ENV",
+        "R2_ACCESS_KEY_ID",
+        "R2_DOCS_ACCESS_KEY_ID",
+        "R2_DOCS_BUCKET",
+        "R2_DOCS_SECRET_ACCESS_KEY",
+        "R2_ENDPOINT",
+        "R2_MEDIA_BUCKET",
+        "R2_SECRET_ACCESS_KEY",
+        "REDIS_URL",
+        "SUPABASE_SERVICE_ROLE_KEY"
+      ]
     },
     "clean": {
       "cache": false
+    },
+    "start": {
+      "cache": false,
+      "persistent": true
+    },
+    "generate:signatures": {
+      "cache": false,
+      "inputs": [
+        "../../infra/postgres/extracted/**"
+      ]
+    },
+    "generate:client": {
+      "cache": false
+    },
+    "generate:openapi": {
+      "cache": false
+    },
+    "type-check:rn": {
+      "dependsOn": [
+        "^build"
+      ]
     }
   }
 }

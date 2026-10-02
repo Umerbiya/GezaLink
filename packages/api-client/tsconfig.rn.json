@@ -1,0 +1,37 @@
+{
+  // React Native's compiler options, transcribed from `expo/tsconfig.base` (which
+  // both marketplace-app and partner-app extend) rather than extended from it: this
+  // package is a pnpm workspace member and the Expo apps are not, so `expo` is not
+  // resolvable from here.
+  //
+  // This is what §3.7's "packages/api-client builds and type-checks under React
+  // Native's TS config" means in practice. The differences from the workspace
+  // default that actually matter:
+  //
+  //   - "module": "preserve" + "customConditions": ["react-native"] — the mobile
+  //     resolution mode. A stray `require()` or a Node-conditional export fails here
+  //     and passes in the workspace config.
+  //   - no "types" — so @types/node is NOT in scope. Anything reaching for
+  //     `process`, `Buffer` or `node:*` fails, which is the point: this package
+  //     must run on Hermes.
+  //   - "lib": ["DOM", "ESNext"] — `fetch`, `AbortController` and `setTimeout` are
+  //     available; nothing Node-only is.
+  "compilerOptions": {
+    "allowJs": true,
+    "esModuleInterop": true,
+    "jsx": "react-jsx",
+    "lib": ["DOM", "ESNext"],
+    "module": "preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "customConditions": ["react-native"],
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "target": "ESNext",
+    "strict": true,
+    "types": []
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules"]
+}

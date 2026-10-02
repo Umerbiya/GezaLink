@@ -29,8 +29,14 @@ export type ShowingListItem = Omit<
   listing: SerializedListing<Prisma.ShowingRequestGetPayload<{ include: typeof SHOWING_LIST_INCLUDE }>['listing']>;
 };
 
-/** Roles permitted to view the showings oversight screen (pr.web-portal §4.5–§4.9). */
-const SHOWINGS_ROLES = ['subcity_admin', 'city_admin', 'super_admin', 'call_center_agent', 'advisor'] as const;
+/**
+ * Roles permitted to view the showings oversight screen. Showing management
+ * (dispatch/OTP/complete/cancel/bypass) is not call-center's job — confirmed
+ * out of scope by product; call_center_agent still books a showing during
+ * lead qualification, but through the separate scheduling.ts mechanism, not
+ * this screen.
+ */
+const SHOWINGS_ROLES = ['subcity_admin', 'city_admin', 'super_admin', 'advisor'] as const;
 
 /**
  * Roles permitted to WRITE a showing (dispatch, confirm, OTP-verify, complete,
@@ -38,15 +44,8 @@ const SHOWINGS_ROLES = ['subcity_admin', 'city_admin', 'super_admin', 'call_cent
  * docs/advisor/sep_25_implementationplan.md Phase 5, §2.7: an advisor who is
  * not physically present must never key the OTP or mark a showing complete —
  * "the spec gets this right... hold that line in the gate, not just the UI".
- * Same set SHOWINGS_ROLES held before advisor was added to it.
  */
-const SHOWING_WRITE_ROLES = ['subcity_admin', 'city_admin', 'super_admin', 'call_center_agent'] as const;
-
-/** Cities a call_center_agent is assigned to (mirrors contact-attempts.ts). Empty = sees nothing. */
-async function callCenterCityIds(profileId: string): Promise<string[]> {
-  const rows = await prisma.callCenterAssignment.findMany({ where: { profile_id: profileId }, select: { city_id: true } });
-  return rows.map((r) => r.city_id);
-}
+const SHOWING_WRITE_ROLES = ['subcity_admin', 'city_admin', 'super_admin'] as const;
 
 export async function getShowings(filters?: { status?: string; subcityAdminId?: string }): Promise<{ data: ShowingListItem[] | null; error: ReturnType<typeof appError> | null }> {
   try {
@@ -81,11 +80,6 @@ export async function getShowings(filters?: { status?: string; subcityAdminId?: 
       if (filters?.subcityAdminId) {
         where.assigned_subcity_admin_id = filters.subcityAdminId;
       }
-    } else if (actor.role === 'call_center_agent') {
-      // Same per-agent city scoping as the ContactAttempt queue (§9) — an agent
-      // with no assignments sees nothing rather than everything.
-      const cityIds = await callCenterCityIds(actor.id);
-      where.city_id = { in: cityIds };
     } else if (actor.role === 'super_admin') {
       // Super admins see everything, optional subcityAdminId filter
       if (filters?.subcityAdminId) {
@@ -165,9 +159,6 @@ export async function getShowingDetail(showingId: string): Promise<{ data: Showi
     } else if (actor.role === 'city_admin') {
       const actorProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
       if (showing.city_id !== actorProfile?.assigned_city_id) return { data: null, error: appError('NOT_FOUND', 'Showing not found.') };
-    } else if (actor.role === 'call_center_agent') {
-      const cityIds = await callCenterCityIds(actor.id);
-      if (!showing.city_id || !cityIds.includes(showing.city_id)) return { data: null, error: appError('NOT_FOUND', 'Showing not found.') };
     } else if (actor.role === 'advisor') {
       const lead = showing.lead_id
         ? await prisma.lead.findUnique({ where: { id: showing.lead_id }, select: { owning_advisor_id: true } })

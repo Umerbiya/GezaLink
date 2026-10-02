@@ -1,9 +1,18 @@
 'use server';
 import { err, appError } from './errors';
 
-import { createServerClient } from '@supabase/ssr';
+import {
+  createAuthUser,
+  deleteAuthUser,
+  findAuthUserByEmail,
+  getAuthUserById,
+  inviteAuthUser,
+  revokeAllSessions,
+} from '@Gezalink/auth/admin';
+import { markRevoked } from '@Gezalink/auth/revocation';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
+import { portalOrigin, sendInviteEmail } from './email';
 import { notifyInApp } from './notifications';
 import { revalidatePath } from 'next/cache';
 import { BrokerTier } from '@Gezalink/database';
@@ -17,15 +26,16 @@ const TIER_LABEL: Record<string, string> = {
 };
 
 // ---------------------------------------------------------------------------
-// Service-role Supabase client
+// Identity operations
 // ---------------------------------------------------------------------------
-function createServiceClient() {
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { cookies: { getAll: () => [], setAll: () => { } } }
-  );
-}
+// Phase 2 (docs/api/migration-to-rest-api.md §2.7): the service-role Supabase
+// client that used to live here is gone. All five `auth.admin.*` calls in this
+// file now go through `@Gezalink/auth/admin`, which reaches the same database
+// through Prisma. Read that module's header for the two places where the
+// replacement is better than what it replaces rather than equivalent — most
+// relevant here, `findAuthUserByEmail()` replaces a `listUsers()` call whose
+// 50-user first page the duplicate-email check below was silently searching.
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Scoping helpers
@@ -224,12 +234,12 @@ export async function getBrokerDetail(brokerId: string) {
       }),
     ]);
 
-    // Email lives in Supabase Auth, not public.profiles.
+    // Email lives on the auth user, not public.profiles.
     let email: string | null = null;
     try {
-      const supabase = createServiceClient();
-      const { data: authUser } = await supabase.auth.admin.getUserById(brokerId);
-      email = authUser?.user?.email ?? null;
+      // `.email` is null for a phone-only account's synthetic address, which is
+      // what we want here: this value is rendered in the admin UI.
+      email = (await getAuthUserById(brokerId))?.email ?? null;
     } catch {
       // Non-fatal — just leave email null
     }
@@ -296,7 +306,6 @@ export async function createBroker(input: CreateBrokerInput) {
     const existing = await prisma.profile.findUnique({ where: { phone_number: input.phone_number } });
     if (existing) return { data: null, error: appError('CONFLICT', 'A user with this phone number already exists.') };
 
-    const supabase = createServiceClient();
     let authUserId: string;
     let isOrphan = false;
 
@@ -304,40 +313,53 @@ export async function createBroker(input: CreateBrokerInput) {
     // attempt). Reuse it ONLY if nobody has ever signed into it — matching by email alone
     // isn't safe, since a real tenant/owner/admin account could legitimately share that
     // email; overwriting their profile via upsert below would hijack their account.
-    const { data: existingAuthList } = await supabase.auth.admin.listUsers();
-    const matchedUser = existingAuthList?.users?.find(
-      (u) => u.email?.toLowerCase() === input.email.toLowerCase()
-    );
-    if (matchedUser && matchedUser.last_sign_in_at) {
+    //
+    // `lastSignInAt` is the replacement for Supabase's `last_sign_in_at`; it is a
+    // real column on ba_user maintained by the session-create hook, precisely so
+    // this check keeps working. And this is an indexed single-row lookup rather
+    // than a scan of `listUsers()`'s first page, so it no longer stops being
+    // correct once the project passes 50 auth users.
+    const matchedUser = await findAuthUserByEmail(input.email);
+    if (matchedUser?.lastSignInAt) {
       return { data: null, error: appError('CONFLICT', 'A user with this email address is already registered and active.') };
     }
-    const orphanedUser = matchedUser && !matchedUser.last_sign_in_at ? matchedUser : undefined;
+    const orphanedUser = matchedUser && !matchedUser.lastSignInAt ? matchedUser : undefined;
 
     if (orphanedUser) {
       authUserId = orphanedUser.id;
       isOrphan = true;
       console.warn('[createBroker] Found orphaned auth user for email, reusing:', authUserId);
     } else if (input.temp_password) {
-      const { data, error } = await supabase.auth.admin.createUser({
-        email: input.email,
-        password: input.temp_password,
-        email_confirm: true,
-        user_metadata: { full_name: input.full_name },
-      });
-      if (error || !data.user) {
-        console.error('[createBroker] Supabase auth.admin.createUser failed', error);
-        return { data: null, error: appError('INTERNAL', `Auth creation failed: ${error?.message ?? 'unknown error'}`) };
+      try {
+        const created = await createAuthUser({
+          email: input.email,
+          password: input.temp_password,
+          name: input.full_name,
+          // Mirrors the old `email_confirm: true` — an admin vouching for the
+          // address is the verification.
+          emailVerified: true,
+        });
+        authUserId = created.id;
+      } catch (authError: any) {
+        console.error('[createBroker] createAuthUser failed', authError);
+        return { data: null, error: appError('INTERNAL', `Auth creation failed: ${authError?.message ?? 'unknown error'}`) };
       }
-      authUserId = data.user.id;
     } else {
-      const { data, error } = await supabase.auth.admin.inviteUserByEmail(input.email, {
-        data: { full_name: input.full_name },
-      });
-      if (error || !data.user) {
-        console.error('[createBroker] Supabase auth.admin.inviteUserByEmail failed', error);
-        return { data: null, error: appError('INTERNAL', `Invite failed: ${error?.message ?? 'unknown error'}`) };
+      try {
+        // Replaces `auth.admin.inviteUserByEmail`: creates the user with NO
+        // credential and emails a one-time password-reset link, so an invite that
+        // is never accepted leaves an account that cannot be signed into.
+        const { user, url } = await inviteAuthUser({
+          email: input.email,
+          name: input.full_name,
+          origin: portalOrigin(),
+        });
+        authUserId = user.id;
+        await sendInviteEmail(input.email, url, { fullName: input.full_name, invitedByRole: actor.role });
+      } catch (inviteError: any) {
+        console.error('[createBroker] invite failed', inviteError);
+        return { data: null, error: appError('INTERNAL', `Invite failed: ${inviteError?.message ?? 'unknown error'}`) };
       }
-      authUserId = data.user.id;
     }
 
     // Create profile + broker sub-profile in one transaction. If this fails, delete the
@@ -389,9 +411,8 @@ export async function createBroker(input: CreateBrokerInput) {
     } catch (txError: any) {
       if (!isOrphan) {
         console.error('[createBroker] Prisma transaction failed, cleaning up auth user', authUserId);
-        await supabase.auth.admin.deleteUser(authUserId).catch((cleanupErr) => {
-          console.error('[createBroker] Failed to cleanup orphaned auth user', cleanupErr);
-        });
+        // deleteAuthUser logs and swallows, matching the .catch() this replaces.
+        await deleteAuthUser(authUserId);
       }
       console.error('[createBroker] Transaction error:', txError);
       return { data: null, error: appError('INTERNAL', `Failed to create broker profile: ${txError?.message ?? 'unknown error'}`) };
@@ -576,6 +597,21 @@ export async function deleteBroker(brokerId: string) {
           },
         });
       });
+
+      // Same propagation as role-assignment.ts's setAssignment: a broker archived
+      // as `revoked` must lose portal access on their next request, not whenever
+      // their session cache happens to expire. Logged, never fatal — the archive
+      // itself has already committed.
+      try {
+        await markRevoked(brokerId);
+        await revokeAllSessions(brokerId);
+      } catch (propagationError) {
+        console.error(
+          `[deleteBroker] broker ${brokerId} is revoked in the database but propagating it to ` +
+            'the deny-list failed; middleware may lag by up to one session-cache window.',
+          propagationError,
+        );
+      }
 
       revalidatePath('/admin/brokers');
       return { data: { soft: true }, error: null };

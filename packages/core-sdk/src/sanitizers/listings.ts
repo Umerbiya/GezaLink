@@ -19,10 +19,11 @@ export function sanitizeListingPayload(listing: any, session: AuthSession): any 
   const price = sanitized.price ? Number(sanitized.price) : 0;
 
   // 2. CLIENT ACCESS RULES
-  // `direct_owner` is retired — owning/listing is a capability on top of `tenant`,
-  // not a distinct role. Kept in the OR for defence against any residual stale
-  // sessions/records still carrying the old role value.
-  if (session.role === 'tenant' || session.role === 'direct_owner') {
+  // `direct_owner` is retired — owning/listing is a capability on top of
+  // `tenant`, not a distinct role. The Postgres enum no longer has the value
+  // (Phase 12 §15.3), and zero rows ever used it, so there's nothing residual
+  // to defend against any more.
+  if (session.role === 'tenant') {
     const isOwner = sanitized.owner_id === session.userId;
     // Strip exact coordinates unless they are the owner
     if (!isOwner) {

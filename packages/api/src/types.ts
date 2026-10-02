@@ -6,10 +6,18 @@
  * be regenerated in the current Node 18 environment (Next.js 16 requires Node ≥20).
  * Once the environment is upgraded to Node 20+ and `prisma generate` is run,
  * these can be replaced with: import { UserRole } from '@Gezalink/database'
+ *
+ * `direct_owner` was dropped from the Postgres enum itself in Phase 12 §15.3
+ * (docs/api/migration-to-rest-api.md) — zero live rows ever used it, every
+ * write site already normalized it to `tenant` + `is_owner`. Removed here too
+ * so this union stays assignable to the real `UserRole`. The admin "create
+ * user" role picker still offers "Property Owner" as a convenience that
+ * resolves to `tenant` + `is_owner: true` before anything is written
+ * (`users.ts`'s `effectiveRole`/`effectiveIsOwner`) — that picker's input type
+ * is `AdminRolePickerValue` below, not this one.
  */
 export type PortalRole =
   | 'tenant'
-  | 'direct_owner'
   | 'local_broker'
   | 'subcity_admin'
   | 'city_finance'
@@ -20,7 +28,6 @@ export type PortalRole =
 
 export const PORTAL_ROLES: PortalRole[] = [
   'tenant',
-  'direct_owner',
   'local_broker',
   'subcity_admin',
   'city_finance',
@@ -29,6 +36,14 @@ export const PORTAL_ROLES: PortalRole[] = [
   'city_admin',
   'super_admin',
 ];
+
+/**
+ * What the admin "create/change role" picker may submit — `PortalRole` plus
+ * the retired `direct_owner` convenience value, which never reaches the
+ * database (see `PortalRole`'s header). Kept separate so every value that
+ * actually gets persisted stays typed as the strict `PortalRole`.
+ */
+export type AdminRolePickerValue = PortalRole | 'direct_owner';
 
 export const ADMIN_ROLES: PortalRole[] = [
   'subcity_admin',

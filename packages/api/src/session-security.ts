@@ -1,7 +1,7 @@
 'use server';
 
 import crypto from 'node:crypto';
-import { createServerClient } from '@supabase/ssr';
+import { verifyCredential } from '@Gezalink/auth/admin';
 import { cookies } from 'next/headers';
 import { prisma, AssignmentStatus } from '@Gezalink/database';
 
@@ -30,9 +30,28 @@ import type { ServerActionResult } from './errors';
 const SUDO_COOKIE = 'portal_sudo';
 const SUDO_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 
+/**
+ * The HMAC key for the sudo cookie.
+ *
+ * Phase 2: this used to be `SUPABASE_SERVICE_ROLE_KEY`, which disappears with
+ * Supabase — so the secret had to move anyway. It now reads
+ * `BETTER_AUTH_SECRET`, which is the right home for it: the same 32+ byte secret
+ * already signs the session cookie and the cookie cache the middleware
+ * authorizes `/admin/*` from, so the sudo cookie is no longer trusting a key
+ * whose job was API authentication.
+ *
+ * `SUPABASE_SERVICE_ROLE_KEY` is still accepted as a fallback, and that is a
+ * deliberate, temporary compatibility shim rather than an oversight: without it,
+ * deploying Phase 2 would invalidate every outstanding sudo cookie the moment the
+ * env var changed, and a city_finance user mid-payout would get "your
+ * confirmation has expired" instead of completing the action. Remove it in Phase
+ * 12 with the rest of the Supabase residue.
+ */
 function sudoSecret(): string {
-  const s = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!s) throw new Error('[session-security] SUPABASE_SERVICE_ROLE_KEY is required to sign sudo cookies.');
+  const s = process.env.BETTER_AUTH_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!s) {
+    throw new Error('[session-security] BETTER_AUTH_SECRET is required to sign sudo cookies.');
+  }
   return s;
 }
 
@@ -50,27 +69,31 @@ function safeEqual(a: string, b: string): boolean {
 /**
  * Re-verify the signed-in user's password and open a 5-minute sudo window.
  *
- * Uses a throwaway Supabase client whose cookie adapter is a no-op, so the
- * password check never rewrites the caller's real session cookies (a successful
- * signInWithPassword would otherwise rotate the active session).
+ * Phase 2: the old implementation verified the password *by signing in* against a
+ * throwaway Supabase client whose cookie adapter discarded the result — the only
+ * way to check a credential without rotating the caller's live session. Every
+ * re-auth therefore minted a server-side session that was never used and never
+ * cleaned up, on the most security-sensitive path in the portal.
+ *
+ * `verifyCredential()` checks the stored hash directly: no session created, no
+ * cookies to discard, and the caller's real session is untouched by
+ * construction rather than by suppression. The bcrypt→scrypt upgrade still runs,
+ * so a finance user whose only recent action is a payout re-auth also gets
+ * migrated off the Supabase hash.
  */
 export async function reauthenticate(password: string): Promise<ServerActionResult<{ expiresAt: number }>> {
   if (!password) return { data: null, error: appError('VALIDATION_ERROR', 'Password is required.') };
 
   const { data: { user }, error: sessErr } = await getServerSession();
-  if (sessErr || !user?.email) {
+  if (sessErr || !user) {
     return { data: null, error: appError('UNAUTHORIZED', 'You are not signed in.') };
   }
 
-  // No-op cookie adapter: verify credentials without mutating the live session.
-  const verifier = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll: () => [], setAll: () => {} } },
-  );
-
-  const { error } = await verifier.auth.signInWithPassword({ email: user.email, password });
-  if (error) {
+  // Verified by user id, not by email. The old code required `user.email` and
+  // bailed without one, which would lock a phone-only staff account out of every
+  // financial action; the credential belongs to the user, not to the address.
+  const ok = await verifyCredential(user.id, password);
+  if (!ok) {
     return { data: null, error: appError('UNAUTHORIZED', 'Incorrect password. Please try again.') };
   }
 

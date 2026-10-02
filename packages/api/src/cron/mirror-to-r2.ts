@@ -1,25 +1,38 @@
-import 'server-only';
 import { prisma } from '@Gezalink/database';
 import { logger } from '../logger';
 import { isR2Enabled } from '../storage/r2';
 import { mirrorSupabaseObjectToR2 } from '../storage/mirror';
 
 // ============================================================================
-// MIRROR-TO-R2 CRON (Phase 2 dual-write tail)
+// MIRROR-TO-R2 CRON — the catch-up sweep for mobile builds already in the field
 // ============================================================================
 //
 // Schedule: every 5 minutes.
 //
-// Server-controlled write paths (portal admin upload, public-web guest submit)
-// mirror to R2 inline via `putDualWrite` / `mirrorSupabaseObjectToR2`. But
-// mobile clients (marketplace-app owner uploads, partner-app broker uploads)
-// upload straight to Supabase Storage via the client SDK and attach through
-// SQL RPCs — no Node code sees the write. This cron sweeps those in.
+// Phase 4 made R2 the store: every server-side write goes there directly, and
+// current mobile builds upload direct to R2 via the presign flow. So for anything
+// running today's code this job finds nothing, and that is the expected steady
+// state — `mirrored: 0` is success, not a silent failure.
 //
-// Strategy: for every ListingMedia row created in the last CATCHUP_WINDOW,
-// call mirrorSupabaseObjectToR2 (idempotent — HEADs R2 first, skips if present).
+// It survives for the one case nothing else covers: a `marketplace-app` or
+// `partner-app` install that has **not taken the Phase 8 forced update yet**
+// still uploads to Supabase Storage through the client SDK and attaches the row
+// through a SQL RPC. No Node code sees that write, so without this sweep the
+// photo would be stored in Supabase, referenced by a row, and served by nothing.
+// The plan's assumption #2 (mobile release lag, 30-day read-only window) is why
+// that case has to be handled at all.
+//
+// Strategy: for every ListingMedia row created in the last CATCHUP_WINDOW, call
+// mirrorSupabaseObjectToR2 (idempotent — HEADs R2 first, skips if present).
+//
+// Retire this together with `storage/mirror.ts` in Phase 12, once the forced
+// update has landed and the window has closed.
 //
 // No-op when R2 config is absent. Failures per row are counted, never fatal.
+//
+// NOTE: this job and /api/cron/contact-attempt-expiry both used advisory lock
+// 2009 and both fire on the same 5-minute trigger, so one silently skipped every
+// run. Fixed in Phase 3 — this one now holds 2007. See phase-3-findings §4.
 // ============================================================================
 
 const CATCHUP_WINDOW_HOURS = 24;

@@ -1,9 +1,9 @@
 'use server';
 
+import { createAuthUser } from '@Gezalink/auth/admin';
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
-import { getSupabaseAdmin } from '../supabase-admin';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -55,16 +55,32 @@ async function resolveOwnerFromPhone(phone: string): Promise<string> {
     return existing.id;
   }
 
-  // Create a stub owner profile via service-role admin API
-  const { data: authData, error: authError } = await getSupabaseAdmin().auth.admin.createUser({
-    phone,
-    phone_confirm: true,
-  });
-  if (authError || !authData.user) throw new Error('Failed to create stub owner auth user');
+  // Create a stub owner auth user + profile.
+  //
+  // Phase 2: `auth.admin.createUser({ phone, phone_confirm })` → `createAuthUser`.
+  // This is the one path in the codebase that creates a user with **no email at
+  // all**, which is exactly why `ba_user.email` being NOT NULL + UNIQUE needed
+  // solving rather than working around: `createAuthUser` synthesises the address
+  // through `phoneTempEmail()`, the same function `phoneNumber.signUpOnVerification`
+  // uses, so when this owner later signs in with their phone they land on THIS
+  // account rather than a duplicate. (The two live phone-only users from Supabase
+  // are imported under the same synthesised address, for the same reason.)
+  let authUser;
+  try {
+    authUser = await createAuthUser({
+      phone,
+      name: 'Property Owner',
+      // Mirrors `phone_confirm: true` — the broker has the owner on the phone.
+      phoneVerified: true,
+    });
+  } catch (authError) {
+    console.error('[ensureOwnerProfile] createAuthUser failed', authError);
+    throw new Error('Failed to create stub owner auth user');
+  }
 
   const newProfile = await prisma.profile.create({
     data: {
-      id: authData.user.id,
+      id: authUser.id,
       full_name: 'Property Owner',
       phone_number: phone,
       role: 'tenant',

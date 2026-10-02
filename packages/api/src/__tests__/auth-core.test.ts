@@ -122,3 +122,41 @@ describe('passwordErrorCode', () => {
     expect(validatePassword('short')).toBe(AUTH_ERROR_MESSAGES.weak_password);
   });
 });
+
+/**
+ * Phase 2 (docs/api/migration-to-rest-api.md §2.7) swapped the auth provider, so
+ * `authErrorCode` now has to classify Better Auth's wording as well as Supabase's.
+ * The strings below are BASE_ERROR_CODES values read out of the installed
+ * `@better-auth/core`, not paraphrases.
+ *
+ * The first case is the one that mattered: "Invalid email or password" contains
+ * the substring "password", so under the pre-Phase-2 ordering it fell through to
+ * the `weak_password` catch-all and every failed portal sign-in would have told
+ * the user their password was too weak.
+ */
+describe('authErrorCode — Better Auth wording', () => {
+  it('classifies a bad credential as invalid_credentials, not weak_password', () => {
+    expect(authErrorCode('Invalid email or password')).toBe('invalid_credentials');
+    expect(authErrorCode('Invalid password')).toBe('invalid_credentials');
+  });
+
+  it('treats a missing credential row as invalid_credentials (no existence oracle)', () => {
+    expect(authErrorCode('Credential account not found')).toBe('invalid_credentials');
+  });
+
+  it('still classifies a genuinely weak password as weak_password', () => {
+    expect(authErrorCode('Password too short')).toBe('weak_password');
+    expect(authErrorCode('Password too long')).toBe('weak_password');
+  });
+
+  it('keeps the Supabase wording working (both providers coexist until cutover)', () => {
+    expect(authErrorCode('Invalid login credentials')).toBe('invalid_credentials');
+  });
+
+  it('maps the remaining Better Auth cases as before', () => {
+    expect(authErrorCode('User already exists.')).toBe('account_exists');
+    expect(authErrorCode('Token expired')).toBe('invalid_code');
+    expect(authErrorCode('Invalid token')).toBe('invalid_code');
+    expect(authErrorCode('User not found')).toBe('maybe_sent');
+  });
+});

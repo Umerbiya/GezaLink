@@ -1,24 +1,30 @@
 'use server';
 import { err, appError } from './errors';
 
-import { createServerClient } from '@supabase/ssr';
+import {
+  createAuthUser,
+  deleteAuthUser,
+  findAuthUserByEmail,
+  getAuthUserById,
+  inviteAuthUser,
+  syncSessionClaims,
+  updateAuthUser,
+} from '@Gezalink/auth/admin';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
+import { portalOrigin, sendInviteEmail } from './email';
 import { revalidatePath } from 'next/cache';
-import type { PortalRole } from './types';
+import type { AdminRolePickerValue, PortalRole } from './types';
 
 // ---------------------------------------------------------------------------
-// Service-role Supabase client (server-only, never exposed to client)
+// Identity operations
 // ---------------------------------------------------------------------------
-function createServiceClient() {
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: { getAll: () => [], setAll: () => { } },
-    }
-  );
-}
+// Phase 2 (docs/api/migration-to-rest-api.md §2.7): the service-role Supabase
+// client is gone; the nine `auth.admin.*` calls in this file go through
+// `@Gezalink/auth/admin` instead. Note the plan's §2.7 table lists only
+// `brokers.ts` for this work — this file has more of it, and `public/broker.ts`
+// and `session-security.ts` have the rest.
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Scoping helpers
@@ -32,7 +38,7 @@ function createServiceClient() {
 // Advisors (docs/advisor-role-implementation-plan.md §6.1) are sub-city-scoped and
 // provisioned by BOTH the City Admin (anywhere in their city) and the SubCity Admin
 // (own sub-city only) — the first role a subcity_admin is permitted to create.
-const CREATABLE_ROLES: Record<string, PortalRole[]> = {
+const CREATABLE_ROLES: Record<string, AdminRolePickerValue[]> = {
   super_admin: ['super_admin', 'city_admin', 'subcity_admin', 'direct_owner', 'tenant'],
   city_admin: ['subcity_admin', 'city_finance', 'call_center_agent', 'advisor', 'direct_owner', 'tenant'],
   subcity_admin: ['advisor'],
@@ -388,12 +394,12 @@ export async function getUserDetail(profileId: string) {
 
     if (!profile) return { data: null, error: appError('NOT_FOUND', 'Profile not found') };
 
-    // Fetch email from Supabase Auth (stored there, not in public.profiles)
+    // Email lives on the auth user, not public.profiles.
     let email: string | null = null;
     try {
-      const supabase = createServiceClient();
-      const { data: authUser } = await supabase.auth.admin.getUserById(profileId);
-      email = authUser?.user?.email ?? null;
+      // Null for a phone-only account's synthetic address — this value is
+      // rendered in the admin UI and must never show `<msisdn>@phone.…invalid`.
+      email = (await getAuthUserById(profileId))?.email ?? null;
     } catch {
       // Non-fatal — just leave email null
     }
@@ -413,7 +419,7 @@ export interface CreateUserInput {
   full_name: string;
   phone_number: string;
   email: string;
-  role: PortalRole;
+  role: AdminRolePickerValue;
   /** Required when role = subcity_admin or advisor */
   sub_city_id?: string;
   /** Required when role = city_admin */
@@ -485,25 +491,25 @@ export async function createUser(input: CreateUserInput) {
       return { data: null, error: appError('CONFLICT', 'A user with this phone number already exists.') };
     }
 
-    const supabase = createServiceClient();
-
     // Check if an orphaned auth user already exists for this email (from a previous failed
-    // attempt). Reuse it ONLY if nobody has ever signed into it (last_sign_in_at is null) —
+    // attempt). Reuse it ONLY if nobody has ever signed into it (lastSignInAt is null) —
     // matching by email alone isn't safe, since a real tenant/broker/owner account could
     // legitimately share that email; overwriting their profile via upsert below would hijack
     // their account and role. An untouched auth row with no sign-in is unambiguously a leftover
     // from a prior failed admin-creation attempt, never a live account.
+    //
+    // `lastSignInAt` exists on ba_user specifically so this check survives the
+    // migration; it is maintained by the session-create hook. And the lookup is a
+    // single indexed row rather than `listUsers()`'s paginated first page, so it
+    // keeps working past 50 auth users — which the old code did not.
     let authUserId: string;
     let isOrphan = false;
 
-    const { data: existingAuthList } = await supabase.auth.admin.listUsers();
-    const matchedUser = existingAuthList?.users?.find(
-      (u) => u.email?.toLowerCase() === input.email.toLowerCase()
-    );
-    if (matchedUser && matchedUser.last_sign_in_at) {
+    const matchedUser = await findAuthUserByEmail(input.email);
+    if (matchedUser?.lastSignInAt) {
       return { data: null, error: appError('CONFLICT', 'A user with this email address is already registered and active.') };
     }
-    const orphanedUser = matchedUser && !matchedUser.last_sign_in_at ? matchedUser : undefined;
+    const orphanedUser = matchedUser && !matchedUser.lastSignInAt ? matchedUser : undefined;
 
     if (orphanedUser) {
       // Reuse the orphaned auth user instead of failing with "already registered"
@@ -511,33 +517,37 @@ export async function createUser(input: CreateUserInput) {
       isOrphan = true;
       console.warn('[createUser] Found orphaned auth user for email, reusing:', authUserId);
     } else if (input.temp_password) {
-      const { data, error } = await supabase.auth.admin.createUser({
-        email: input.email,
-        password: input.temp_password,
-        email_confirm: true,
-        user_metadata: { full_name: input.full_name },
-      });
-      if (error || !data.user) {
-        console.error('[createUser] Supabase auth.admin.createUser failed', error);
-        return { data: null, error: appError('INTERNAL', `Auth creation failed: ${error?.message ?? 'unknown error'}`) };
+      try {
+        const created = await createAuthUser({
+          email: input.email,
+          password: input.temp_password,
+          name: input.full_name,
+          // Mirrors `email_confirm: true`.
+          emailVerified: true,
+        });
+        authUserId = created.id;
+      } catch (authError: any) {
+        console.error('[createUser] createAuthUser failed', authError);
+        return { data: null, error: appError('INTERNAL', `Auth creation failed: ${authError?.message ?? 'unknown error'}`) };
       }
-      authUserId = data.user.id;
     } else {
-      const { data, error } = await supabase.auth.admin.inviteUserByEmail(input.email, {
-        data: { full_name: input.full_name },
-      });
-      if (error || !data.user) {
-        console.error('[createUser] Supabase auth.admin.inviteUserByEmail failed', error);
-        return { data: null, error: appError('INTERNAL', `Invite failed: ${error?.message ?? 'unknown error'}`) };
+      try {
+        // An admin vouching for this account is sufficient proof of the email —
+        // don't additionally require the invited user to "verify" it. They still
+        // set their own password via the invite link; this only removes the
+        // separate confirmation gate. `inviteAuthUser` sets emailVerified itself,
+        // so the separate pre-confirm call the old code needed is gone.
+        const { user, url } = await inviteAuthUser({
+          email: input.email,
+          name: input.full_name,
+          origin: portalOrigin(),
+        });
+        authUserId = user.id;
+        await sendInviteEmail(input.email, url, { fullName: input.full_name, invitedByRole: actor.role });
+      } catch (inviteError: any) {
+        console.error('[createUser] invite failed', inviteError);
+        return { data: null, error: appError('INTERNAL', `Invite failed: ${inviteError?.message ?? 'unknown error'}`) };
       }
-      authUserId = data.user.id;
-      // An admin vouching for this account is sufficient proof of the email —
-      // don't additionally require the invited user to "verify" it. They still
-      // set their own password via the invite link; this only removes the
-      // separate confirmation gate.
-      await supabase.auth.admin.updateUserById(authUserId, { email_confirm: true }).catch((confirmErr) => {
-        console.error('[createUser] Failed to pre-confirm invited email', confirmErr);
-      });
     }
 
     // "Direct Owner" is a capability layered on top of `tenant`, not a distinct role —
@@ -625,9 +635,8 @@ export async function createUser(input: CreateUserInput) {
       // so the admin can retry with the same email without getting "already registered".
       if (!isOrphan) {
         console.error('[createUser] Prisma transaction failed, cleaning up auth user', authUserId);
-        await supabase.auth.admin.deleteUser(authUserId).catch((cleanupErr) => {
-          console.error('[createUser] Failed to cleanup orphaned auth user', cleanupErr);
-        });
+        // deleteAuthUser logs and swallows, matching the .catch() this replaces.
+        await deleteAuthUser(authUserId);
       }
       console.error('[createUser] Transaction error:', txError);
       return { data: null, error: appError('INTERNAL', `Failed to create user profile: ${txError?.message ?? 'unknown error'}`) };
@@ -645,7 +654,7 @@ export async function createUser(input: CreateUserInput) {
 // Update role
 // ---------------------------------------------------------------------------
 
-export async function updateUserRole(profileId: string, newRole: PortalRole, subCityId?: string) {
+export async function updateUserRole(profileId: string, newRole: AdminRolePickerValue, subCityId?: string) {
   try {
     const actor = await ensureCanManageUsers();
     const scopeError = await ensureTargetInScope(actor, profileId);
@@ -716,6 +725,24 @@ export async function updateUserRole(profileId: string, newRole: PortalRole, sub
       });
       return result;
     });
+
+    /**
+     * Re-stamp the new role onto the user's live sessions.
+     *
+     * The portal middleware authorizes `/admin/*` from `portalRole` carried in a
+     * signed session cookie (migration plan §2.6), which is written once when the
+     * session is created. Without this call a role change would not be visible to
+     * the middleware until the user's *next sign-in* — up to seven days — so a
+     * demoted city_admin would keep reaching city_admin routes. With it, the
+     * exposure is bounded by the 5-minute cookie-cache window instead.
+     *
+     * Not a security boundary on its own: every action in the affected routes
+     * re-checks the role server-side. This closes the window on the *routing* gate.
+     * A revocation does not rely on this at all — see role-assignment.ts.
+     */
+    await syncSessionClaims(profileId).catch((syncError) =>
+      console.error(`[updateUserRole] failed to re-stamp session claims for ${profileId}`, syncError),
+    );
 
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);
@@ -864,27 +891,23 @@ export async function updateUserCredentials(
       return { data: null, error: appError('VALIDATION_ERROR', 'Password must be at least 8 characters.') };
     }
 
-    const supabase = createServiceClient();
-
     if (email) {
-      const { data: existingAuthList } = await supabase.auth.admin.listUsers();
-      const matchedUser = existingAuthList?.users?.find(
-        (u) => u.id !== profileId && u.email?.toLowerCase() === email.toLowerCase()
-      );
-      if (matchedUser) {
+      const matchedUser = await findAuthUserByEmail(email);
+      if (matchedUser && matchedUser.id !== profileId) {
         return { data: null, error: appError('CONFLICT', 'A user with this email address is already in use.') };
       }
     }
 
-    const { error } = await supabase.auth.admin.updateUserById(profileId, {
-      // Admin-set email changes don't need re-verification either — same
-      // rationale as the invite path in createUser above.
-      ...(email && { email, email_confirm: true }),
-      ...(password && { password }),
-    });
-    if (error) {
-      console.error('[updateUserCredentials] Supabase auth.admin.updateUserById failed', error);
-      return { data: null, error: appError('INTERNAL', `Failed to update credentials: ${error.message}`) };
+    try {
+      await updateAuthUser(profileId, {
+        // Admin-set email changes don't need re-verification either — same
+        // rationale as the invite path in createUser above.
+        ...(email ? { email, emailVerified: true } : {}),
+        ...(password ? { password } : {}),
+      });
+    } catch (updateError: any) {
+      console.error('[updateUserCredentials] updateAuthUser failed', updateError);
+      return { data: null, error: appError('INTERNAL', `Failed to update credentials: ${updateError?.message ?? 'unknown error'}`) };
     }
 
     await prisma.auditLog.create({
@@ -979,11 +1002,10 @@ export async function deleteUserProfile(profileId: string) {
     });
 
     if (!hasRelatedRecords) {
-      // Also delete auth user if it was hard deleted
-      const supabase = createServiceClient();
-      await supabase.auth.admin.deleteUser(profileId).catch((err) => {
-        console.error('[deleteUserProfile] Failed to delete auth user:', err);
-      });
+      // Also delete auth user if it was hard deleted. deleteAuthUser logs and
+      // swallows, matching the .catch() this replaces — a failed auth cleanup must
+      // not roll back a completed profile deletion.
+      await deleteAuthUser(profileId);
     }
 
     revalidatePath('/admin/users');

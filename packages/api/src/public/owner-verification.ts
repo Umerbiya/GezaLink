@@ -3,12 +3,26 @@
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
-import { getSupabaseAdmin } from '../supabase-admin';
+import { getStorageObject, presignStoragePut } from '../storage';
 import crypto from 'crypto';
 
 export type Result<T = void> = { data?: T; error?: string };
 
-const BUCKET_NAME = 'ownership-docs';
+/**
+ * These are ownership proofs — the private bucket, always.
+ *
+ * The bucket this file used to name, `'ownership-docs'`, **does not exist**. The
+ * Phase 0 inventory lists exactly one Supabase bucket (`media`), so every
+ * `createSignedUploadUrl()` here returned "Bucket not found" and this whole flow
+ * has never worked in production. That is why re-pointing it needs no migration:
+ * there is nothing stored under it.
+ *
+ * The key now carries a `verifications/ownership/` prefix so
+ * `bucketForKey()` routes it to the private bucket. The bare `${listingId}/…`
+ * key it used before would have matched no public prefix and so still routed
+ * privately — but only by accident, and it would have collided with nothing
+ * readable. Being explicit is the point.
+ */
 
 export async function generateOwnershipUploadUrl(listingId: string, mimeType: string): Promise<Result<{ signedUrl: string, storagePath: string }>> {
   const { data: { user }, error: sessionError } = await getServerSession();
@@ -24,24 +38,11 @@ export async function generateOwnershipUploadUrl(listingId: string, mimeType: st
 
   const ext = mimeType.split('/')[1] || 'bin';
   const uuid = crypto.randomUUID();
-  const storagePath = `${listingId}/${uuid}.${ext}`;
+  const storagePath = `verifications/ownership/${listingId}/${uuid}.${ext}`;
 
   try {
-    const { data, error } = await getSupabaseAdmin().storage
-      .from(BUCKET_NAME)
-      .createSignedUploadUrl(storagePath); // Signed upload URLs default to 60s in Supabase unless options are provided, or we can just rely on the default short lived token.
-
-    if (error || !data) {
-      console.error('Supabase signed URL error:', error);
-      return { error: 'STORAGE_ERROR' };
-    }
-
-    return {
-      data: {
-        signedUrl: data.signedUrl,
-        storagePath,
-      },
-    };
+    const signedUrl = await presignStoragePut(storagePath, mimeType);
+    return { data: { signedUrl, storagePath } };
   } catch (err) {
     console.error('Generate signed URL error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
@@ -57,18 +58,16 @@ export async function submitOwnershipDocument(listingId: string, storagePath: st
   if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
 
   try {
-    // 1. Download file from storage to compute hash server-side
-    const { data: fileData, error: downloadError } = await getSupabaseAdmin().storage
-      .from(BUCKET_NAME)
-      .download(storagePath);
-
-    if (downloadError || !fileData) {
+    // 1. Read the object back to hash it server-side. The client uploaded it
+    //    directly via the presigned PUT, so the bytes have never been through
+    //    this process — hashing what the client *said* it sent would make the
+    //    duplicate check trivially forgeable.
+    const object = await getStorageObject(storagePath);
+    if (!object) {
       return { error: 'FILE_NOT_FOUND' };
     }
 
-    // Compute SHA-256 hash
-    const buffer = Buffer.from(await fileData.arrayBuffer());
-    const fileHash = crypto.createHash('sha256').update(buffer).digest('hex');
+    const fileHash = crypto.createHash('sha256').update(object.body).digest('hex');
 
     // 2. Duplicate Check
     const duplicate = await prisma.ownershipVerification.findFirst({

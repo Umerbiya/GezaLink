@@ -2,7 +2,7 @@
 
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
-import { getSupabaseAdmin } from '../supabase-admin';
+import { presignStoragePut } from '../storage';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -67,24 +67,20 @@ export async function generateIdentityUploadUrl(input: {
 
   const ext = input.fileName.split('.').pop() || 'tmp';
   const uuid = crypto.randomUUID();
+  // `identity-docs/` is not on the public allow-list, so this routes to the
+  // private bucket. The key is scoped to the caller's own id, minted here — a
+  // presigned PUT authorises exactly one key, so this is also what stops one user
+  // uploading into another's folder.
+  //
+  // The bucket this used to name, `'verifications'`, **does not exist** — the
+  // Phase 0 inventory lists only `media`. So this flow has been returning
+  // "Bucket not found" for as long as it has existed, and re-pointing it needs no
+  // migration.
   const storagePath = `identity-docs/${user.id}/${uuid}.${ext}`;
 
   try {
-    const { data, error } = await getSupabaseAdmin().storage
-      .from('verifications')
-      .createSignedUploadUrl(storagePath);
-
-    if (error || !data) {
-      console.error('Supabase signed URL error:', error);
-      return { error: 'STORAGE_ERROR' };
-    }
-
-    return {
-      data: {
-        signedUrl: data.signedUrl,
-        storagePath,
-      },
-    };
+    const signedUrl = await presignStoragePut(storagePath, input.contentType);
+    return { data: { signedUrl, storagePath } };
   } catch (err) {
     console.error('Generate signed URL error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };

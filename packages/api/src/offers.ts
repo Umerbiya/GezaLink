@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { prisma, Prisma } from '@Gezalink/database';
 import { appError, err } from './errors';
 import { getMyProfile } from './profile';
-import { createClient, getServerSession } from './auth';
+import { getServerSession } from './auth';
+import { callRpc } from './rpc';
 import { assertActiveAssignment } from './session-security';
 import { resolveCustomerIdentity } from './customer-identity';
 import { OFFER_WARNING_HOURS, OFFER_BREACH_HOURS } from './call-center-sla';
@@ -930,18 +931,24 @@ export async function respondToOfferOnBehalf(
     await resolveCustomerIdentity({ profileId: offerTenant.tenant_id, actorId: user.id });
   }
 
-  // Session-bound client → auth.uid() = the agent inside the RPC (the same pattern
-  // public respondToOffer uses to reach respond_offer as the acting party).
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc('respond_offer_on_behalf', {
-    p_offer_id: offerId,
-    p_on_behalf_of: onBehalfOf,
-    p_action: action,
-    p_counter_amount: counterAmount ?? null,
-    p_call_outcome: callOutcome,
-    p_verbal_consent: verbalConsent,
-    p_call_reference: callReference || null,
-  });
+  // auth.uid() inside the RPC must be the AGENT, not the tenant they are acting
+  // for — the function records who took the action. That is exactly what the
+  // session-bound Supabase client provided and what `callRpc` now provides (it
+  // sets `request.jwt.claims.sub` from the caller's own session); see
+  // packages/api/src/rpc.ts.
+  //
+  // Positional, in the function's declared order:
+  // respond_offer_on_behalf(p_offer_id, p_on_behalf_of, p_action,
+  //   p_counter_amount, p_call_outcome, p_verbal_consent, p_call_reference)
+  const { data, error } = await callRpc<{ status: string }>('respond_offer_on_behalf', [
+    { value: offerId, cast: 'uuid' },
+    onBehalfOf,
+    action,
+    { value: counterAmount ?? null, cast: 'numeric' },
+    callOutcome,
+    verbalConsent,
+    callReference || null,
+  ]);
   if (error) {
     const code = error.message ?? '';
     return { data: null, error: appError('CONFLICT', ON_BEHALF_ERROR_MESSAGES[code] ?? 'Could not complete the on-behalf action.') };
@@ -1031,19 +1038,21 @@ export async function submitOfferOnBehalf(
     }
   }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc('submit_offer_on_behalf', {
-    p_lead_id: p.leadId,
-    p_amount: p.amount,
-    p_occupant_count: p.occupantCount,
-    p_move_in_date: p.moveInDate,
-    p_verbal_consent: p.verbalConsent,
-    p_lease_duration_months: p.leaseDurationMonths ?? null,
-    p_occupant_type: p.occupantType || null,
-    p_has_pets: p.hasPets ?? false,
-    p_move_in_end: p.moveInEnd || null,
-    p_call_reference: p.callReference || null,
-  });
+  // submit_offer_on_behalf(p_lead_id, p_amount, p_occupant_count, p_move_in_date,
+  //   p_verbal_consent, p_lease_duration_months, p_occupant_type, p_has_pets,
+  //   p_move_in_end, p_call_reference)
+  const { data, error } = await callRpc<{ offer_id: string }>('submit_offer_on_behalf', [
+    { value: p.leadId, cast: 'uuid' },
+    { value: p.amount, cast: 'numeric' },
+    p.occupantCount,
+    { value: p.moveInDate, cast: 'date' },
+    p.verbalConsent,
+    p.leaseDurationMonths ?? null,
+    p.occupantType || null,
+    p.hasPets ?? false,
+    { value: p.moveInEnd || null, cast: 'date' },
+    p.callReference || null,
+  ]);
   if (error) {
     const code = error.message ?? '';
     return { data: null, error: appError('CONFLICT', SUBMIT_ON_BEHALF_ERROR_MESSAGES[code] ?? 'Could not create the offer on the tenant’s behalf.') };

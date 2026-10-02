@@ -111,6 +111,27 @@ export function validatePassword(pw: string): string | null {
 export function authErrorCode(raw: string | null | undefined): AuthErrorCode {
   const m = (raw ?? '').toLowerCase();
   if (!m) return 'generic';
+
+  // Better Auth's credential failures, added in Phase 2 — and the ORDER matters.
+  // Its message for a bad password is "Invalid email or password"
+  // (BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD); "Invalid password" is
+  // INVALID_PASSWORD. Both contain the substring "password", so without this
+  // clause sitting above the `m.includes('password')` catch-all below, every
+  // failed sign-in would be reported to the user as "your password is too weak"
+  // instead of "wrong credentials". Supabase's wording ("Invalid login
+  // credentials") happened not to collide, which is why the old order worked.
+  if (
+    m.includes('invalid email or password') ||
+    m.includes('invalid password') ||
+    m.includes('invalid_email_or_password') ||
+    m.includes('invalid_password') ||
+    // No credential row at all — an OAuth-only or invited-never-activated
+    // account. Must read as "wrong credentials", never as "no such account":
+    // the login form is not an account-existence oracle.
+    m.includes('credential account not found')
+  ) {
+    return 'invalid_credentials';
+  }
   if (m.includes('invalid login credentials') || m.includes('invalid_credentials')) {
     return 'invalid_credentials';
   }
@@ -123,12 +144,13 @@ export function authErrorCode(raw: string | null | undefined): AuthErrorCode {
   if (m.includes('rate') || m.includes('too many') || m.includes('over_request_rate')) {
     return 'rate_limited';
   }
+  // "Password too short" / "Password too long" land here, which is right.
   if (m.includes('weak') || m.includes('password')) return 'weak_password';
   if (m.includes('not found') || m.includes('no user')) return 'maybe_sent';
   return 'generic';
 }
 
-/** Map raw Supabase auth error text to safe, generic, user-facing English copy. */
+/** Map a raw auth-provider error string to safe, generic, user-facing English copy. */
 export function friendlyAuthError(raw: string | null | undefined): string {
   return AUTH_ERROR_MESSAGES[authErrorCode(raw)];
 }

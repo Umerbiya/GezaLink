@@ -1,7 +1,10 @@
 'use server';
 
 import { z } from 'zod';
-import { createClient, getServerSession } from '../auth';
+import { getServerSession } from '../auth';
+import { callRpc } from '../rpc';
+import { callPortedRpc, isRpcPorted } from '../rpc-ported';
+import { notifyOfferParties } from '../notify-offer';
 import { resolveMediaUrl } from '../media-url';
 import { logger } from '../logger';
 import {
@@ -34,9 +37,10 @@ import * as Sentry from '@sentry/nextjs';
  * (min-offer 0.5×, single-unit auto-decline, turn enforcement, counter cap,
  * terminal-state guards) without re-implementing that logic in Prisma.
  *
- * After each mutating RPC we best-effort invoke the `notify-offer` edge function
- * for the counterparty's push; the in-app notification row is already written by
- * the RPC, so push failing never blocks the action (mobile `offers-repo.ts`).
+ * After each mutating RPC we best-effort call `notifyOfferParties` for the
+ * counterparty's push; the in-app notification row is already written by the
+ * RPC, so push failing never blocks the action (mobile `offers-repo.ts` still
+ * invokes the Supabase Edge Function directly until Phase 8 moves its transport).
  *
  * Pure/client-safe helpers and shared types live in `offers-core.ts` — a
  * `'use server'` module may only export async functions.
@@ -47,13 +51,17 @@ function rpcError(error: { message?: string } | null): OfferResult<never> {
   return { error: friendlyOfferError(code), code };
 }
 
-/** Best-effort counterparty push (in-app row already committed by the RPC). */
-async function notifyOffer(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  offerId: string,
-): Promise<void> {
+/**
+ * Best-effort counterparty push (in-app row already committed by the RPC).
+ *
+ * Phase 6: this used to invoke a Supabase Edge Function server-to-server
+ * (`getSupabaseAdmin().functions.invoke('notify-offer', …)`, kept working
+ * unchanged since Phase 2). `notifyOfferParties` is the same logic ported to
+ * Prisma — no HTTP hop, no Supabase dependency for this call site.
+ */
+async function notifyOffer(offerId: string): Promise<void> {
   try {
-    await supabase.functions.invoke('notify-offer', { body: { offer_id: offerId } });
+    await notifyOfferParties(offerId);
   } catch {
     /* push is best-effort — the in-app notification still lands */
   }
@@ -70,21 +78,24 @@ export async function submitOffer(input: OfferInput): Promise<OfferResult<{ offe
     const { data: { user } } = await getServerSession();
     if (!user) return { error: OFFER_ERROR_MESSAGES.unauthenticated, code: 'unauthenticated' };
 
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc('submit_offer', {
-      p_listing_id: parsed.data.listingId,
-      p_amount: parsed.data.amount,
-      p_occupant_count: parsed.data.occupantCount,
-      p_move_in_date: parsed.data.moveInDate,
-      p_move_in_end: parsed.data.moveInEndDate ?? null,
-      p_lease_duration_months: parsed.data.leaseDurationMonths ?? null,
-      p_occupant_type: parsed.data.occupantType ?? null,
-      p_has_pets: parsed.data.hasPets ?? false,
-    });
+    // Positional, in the function's declared parameter order — which is NOT the
+    // order the old named-args object used. `submit_offer(p_listing_id, p_amount,
+    // p_occupant_count, p_move_in_date, p_lease_duration_months, p_occupant_type,
+    // p_has_pets, p_move_in_end)`: note `p_move_in_end` is LAST, not fifth.
+    const { data, error } = await callRpc<string>('submit_offer', [
+      { value: parsed.data.listingId, cast: 'uuid' },
+      { value: parsed.data.amount, cast: 'numeric' },
+      parsed.data.occupantCount,
+      { value: parsed.data.moveInDate, cast: 'date' },
+      parsed.data.leaseDurationMonths ?? null,
+      parsed.data.occupantType ?? null,
+      parsed.data.hasPets ?? false,
+      { value: parsed.data.moveInEndDate ?? null, cast: 'date' },
+    ]);
     if (error) return rpcError(error);
 
     const offerId = data as string;
-    void notifyOffer(supabase, offerId);
+    void notifyOffer(offerId);
     logger.info({ action: 'submitOffer', success: true });
     return { data: { offerId } };
   });
@@ -107,15 +118,14 @@ export async function respondToOffer(
   const { data: { user } } = await getServerSession();
   if (!user) return { error: OFFER_ERROR_MESSAGES.unauthenticated, code: 'unauthenticated' };
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc('respond_offer', {
-    p_offer_id: offerId,
-    p_action: action,
-    p_counter_amount: counterAmount ?? null,
-  });
+  const { data, error } = await callRpc<{ status: OfferStatus }>('respond_offer', [
+    { value: offerId, cast: 'uuid' },
+    action,
+    { value: counterAmount ?? null, cast: 'numeric' },
+  ]);
   if (error) return rpcError(error);
 
-  void notifyOffer(supabase, offerId);
+  void notifyOffer(offerId);
   return { data: { status: (data as { status: OfferStatus }).status } };
 }
 
@@ -127,11 +137,10 @@ export async function withdrawOffer(offerId: string): Promise<OfferResult<true>>
   const { data: { user } } = await getServerSession();
   if (!user) return { error: OFFER_ERROR_MESSAGES.unauthenticated, code: 'unauthenticated' };
 
-  const supabase = await createClient();
-  const { error } = await supabase.rpc('withdraw_offer', { p_offer_id: offerId });
+  const { error } = await callRpc<null>('withdraw_offer', [{ value: offerId, cast: 'uuid' }]);
   if (error) return rpcError(error);
 
-  void notifyOffer(supabase, offerId);
+  void notifyOffer(offerId);
   return { data: true };
 }
 
@@ -146,11 +155,10 @@ export async function reportFallThrough(offerId: string): Promise<OfferResult<tr
   const { data: { user } } = await getServerSession();
   if (!user) return { error: OFFER_ERROR_MESSAGES.unauthenticated, code: 'unauthenticated' };
 
-  const supabase = await createClient();
-  const { error } = await supabase.rpc('report_fall_through', { p_offer_id: offerId });
+  const { error } = await callRpc<unknown>('report_fall_through', [{ value: offerId, cast: 'uuid' }]);
   if (error) return rpcError(error);
 
-  void notifyOffer(supabase, offerId);
+  void notifyOffer(offerId);
   return { data: true };
 }
 
@@ -180,12 +188,11 @@ export async function getMyOffers(cursor?: OffersCursor | null): Promise<OfferRe
   const { data: { user } } = await getServerSession();
   if (!user) return { error: OFFER_ERROR_MESSAGES.unauthenticated, code: 'unauthenticated' };
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc('get_my_offers', {
-    p_limit: OFFERS_PAGE_SIZE,
-    p_cursor_updated_at: cursor?.updatedAt ?? null,
-    p_cursor_id: cursor?.id ?? null,
-  });
+  const { data, error } = await callRpc<MyOfferRow[]>('get_my_offers', [
+    OFFERS_PAGE_SIZE,
+    { value: cursor?.updatedAt ?? null, cast: 'timestamptz' },
+    { value: cursor?.id ?? null, cast: 'uuid' },
+  ]);
   if (error) return rpcError(error);
 
   const items: MyOffer[] = ((data as MyOfferRow[]) ?? []).map((r) => ({
@@ -249,8 +256,9 @@ export async function getOfferThread(offerId: string): Promise<OfferResult<Offer
   const { data: { user } } = await getServerSession();
   if (!user) return { error: OFFER_ERROR_MESSAGES.unauthenticated, code: 'unauthenticated' };
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc('get_offer_thread', { p_offer_id: offerId });
+  const { data, error } = await callRpc<OfferThreadRow | null>('get_offer_thread', [
+    { value: offerId, cast: 'uuid' },
+  ]);
   if (error) return rpcError(error);
   if (!data) return { error: OFFER_ERROR_MESSAGES.offer_not_found, code: 'offer_not_found' };
 
@@ -296,8 +304,7 @@ export async function getOfferContact(offerId: string): Promise<OfferResult<Offe
   const { data: { user } } = await getServerSession();
   if (!user) return { error: OFFER_ERROR_MESSAGES.unauthenticated, code: 'unauthenticated' };
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc('get_offer_contact', { p_offer_id: offerId });
+  const { data, error } = await callRpc('get_offer_contact', [{ value: offerId, cast: 'uuid' }]);
   if (error) return rpcError(error);
 
   const r = data as
@@ -323,9 +330,18 @@ export async function getActiveOfferCounts(listingIds: string[]): Promise<Record
   if (valid.length === 0) return {};
 
   try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc('get_public_offer_counts', { p_listing_ids: valid });
-    if (error) throw error;
+    // Set-returning (`RETURNS TABLE(listing_id, offer_count)`) and legitimately
+    // callable by a guest — this is the "N people negotiating" badge on public
+    // listing cards, so it must work with no session. Both are opted into
+    // explicitly rather than inferred; see `callRpc`'s options.
+    const { data, error } = isRpcPorted('get_public_offer_counts')
+      ? await callPortedRpc('get_public_offer_counts', { p_listing_ids: valid })
+      : await callRpc<OfferCountRow[]>(
+          'get_public_offer_counts',
+          [{ value: valid, cast: 'uuid[]' }],
+          { allowAnonymous: true, returnsSet: true },
+        );
+    if (error) throw new Error(error.message);
     const out: Record<string, number> = {};
     for (const row of (data as OfferCountRow[]) ?? []) out[row.listing_id] = row.offer_count;
     return out;

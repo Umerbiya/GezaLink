@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Declaration emit is off for this package, and not as a workaround for a
+    // warning. Better Auth's `betterAuth()` and `createAuthClient()` return types
+    // are very large inferred structures that reference `zod`'s internals and
+    // Better Auth's own `dist/` paths, so TS cannot *name* them in a .d.ts
+    // (TS2742/TS7056). Annotating them by hand would mean freezing a copy of
+    // Better Auth's internal types in our source — which would then silently rot
+    // against the pinned version.
+    //
+    // Nothing needs the declarations: like every other package here this one ships
+    // raw TypeScript and is compiled by the consumer (`transpilePackages` in the
+    // portal, tsx/tsc elsewhere), so type information always comes from the source.
+    "declaration": false,
+    "declarationMap": false,
+    "composite": false,
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "ba-cli.config.ts"]
+}
