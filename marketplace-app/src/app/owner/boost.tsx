@@ -13,7 +13,7 @@ import { useBrokerOwnerGuard } from '@/hooks/use-broker-owner-guard';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
 import { useTranslation } from '@/providers/locale-provider';
-import { fetchBoostOptions, friendlyBoostError, requestBoost } from '@/services/supabase/boost-repo';
+import { fetchBoostOptions, friendlyBoostError, requestBoost } from '@/services/api/boost-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { BoostBank, BoostPackage } from '@/types/listing-management';
 

@@ -23,7 +23,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
-import { getFirstName, getFullName, getPhone } from '@/lib/user';
+import { getEmail, getFirstName, getFullName, getPhone } from '@/lib/user';
 import { useAppointments } from '@/providers/appointments-provider';
 import { useAuth } from '@/providers/auth-provider';
 import { useListings } from '@/providers/listings-provider';
@@ -32,7 +32,7 @@ import { useNotifications } from '@/providers/notifications-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useTheme } from '@/providers/theme-provider';
 import { buildDiscountSections } from '@/services/listings';
-import { getMyAvatarUrl, resolveAvatarUrl } from '@/services/supabase/media-upload';
+import { getMyAvatarUrl, resolveAvatarUrl } from '@/services/api/media-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import { useTabBarHeight } from '@/components/navigation/use-tab-bar-height';
@@ -194,7 +194,7 @@ export default function AccountScreen() {
   ];
 
   const firstName = getFirstName(user);
-  const contactLine = getFullName(user) || user?.email || getPhone(user) || '';
+  const contactLine = getFullName(user) || getEmail(user) || getPhone(user) || '';
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">

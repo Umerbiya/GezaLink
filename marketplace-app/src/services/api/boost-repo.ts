@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
 import type { BoostBank, BoostPackage, BoostRequest } from '@/types/listing-management';
 
 /**
@@ -31,9 +31,9 @@ interface BoostOptionsRow {
 
 /** Boost packages + bank accounts for the purchase screen. */
 export async function fetchBoostOptions(): Promise<{ packages: BoostPackage[]; banks: BoostBank[] }> {
-  const { data, error } = await supabase.rpc('get_boost_options');
+  const { data, error } = await apiClient.call<BoostOptionsRow>('get_boost_options');
   if (error) throw error;
-  const r = (data as BoostOptionsRow) ?? { packages: [], banks: [] };
+  const r = data ?? { packages: [], banks: [] };
   return {
     packages: r.packages.map((p) => ({
       id: p.id,
@@ -57,7 +57,7 @@ export async function requestBoost(
   bankAccountId: string,
   bankReference: string,
 ): Promise<string> {
-  const { data, error } = await supabase.rpc('request_boost', {
+  const { data, error } = await apiClient.call<string>('request_boost', {
     p_listing_id: listingId,
     p_package_id: packageId,
     p_bank_account_id: bankAccountId,
@@ -83,9 +83,9 @@ interface BoostRequestRow {
 
 /** The caller's boost requests, newest first. */
 export async function fetchMyBoostRequests(): Promise<BoostRequest[]> {
-  const { data, error } = await supabase.rpc('get_my_boost_requests');
+  const { data, error } = await apiClient.call<BoostRequestRow[]>('get_my_boost_requests');
   if (error) throw error;
-  const rows = (data as BoostRequestRow[]) ?? [];
+  const rows = data ?? [];
   return rows.map((r) => ({
     id: r.id,
     status: r.status as BoostRequest['status'],

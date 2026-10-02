@@ -1,19 +1,19 @@
 import { File, UploadType } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import * as VideoThumbnails from 'expo-video-thumbnails';
-import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
 import { containerToContentType, validateVideoFile } from '@/lib/video-validation';
-import { resolveMediaUrl } from '@/services/supabase/listings-repo';
+import { resolveMediaUrl } from '@/lib/media-url';
 
 /**
  * Owner (direct-owner) listing video upload — the marketplace-app twin of
  * partner-app's broker service. Video goes direct-to-R2 (never through our
- * server) via a one-time presigned PUT; Supabase Postgres holds only the
- * metadata row. Authorization + the one-video-per-listing rule live in the
- * owner_request_video_upload RPC; the SigV4 presign + post-upload size check
- * live in the SHARED presign-video-upload Edge Function.
+ * server) via a one-time presigned PUT; Postgres holds only the metadata row.
+ * Authorization + the one-video-per-listing rule live in the
+ * `owner_request_video_upload` RPC; the SigV4 presign + post-upload size check
+ * live in `apps/api/src/routes/v1/media.ts`'s `/media/video/*` routes (the REST
+ * replacement for the shared `presign-video-upload` Edge Function).
  */
 
 /** Opens the system picker restricted to videos. Returns null if cancelled or permission denied. */
@@ -53,7 +53,7 @@ export interface VideoUploadHandle {
 /** Best-effort cleanup so a failed attempt doesn't permanently occupy the one-video slot. */
 async function releaseFailedSlot(mediaId: string): Promise<void> {
   try {
-    await supabase.rpc('owner_delete_listing_video', { p_media_id: mediaId });
+    await apiClient.call('owner_delete_listing_video', { p_media_id: mediaId });
   } catch {
     // Ignored — worst case the owner sees "video already exists" and can delete
     // it manually from the listing form.
@@ -87,7 +87,10 @@ export async function uploadListingVideo(
   }
   const contentType = containerToContentType(validation.container);
 
-  const { data: reqData, error: reqError } = await supabase.rpc('owner_request_video_upload', {
+  const { data: reqData, error: reqError } = await apiClient.call<{
+    media_id: string;
+    object_key: string;
+  }>('owner_request_video_upload', {
     p_listing_id: listingId,
     p_content_type: contentType,
     p_size_bytes: sizeBytes,
@@ -97,25 +100,25 @@ export async function uploadListingVideo(
       reqError?.message === 'video_already_exists' ? 'video_already_exists' : 'server';
     return { error: { kind, message: requestErrorMessage(kind) } };
   }
-  const { media_id: mediaId, object_key: objectKey } = reqData as {
-    media_id: string;
-    object_key: string;
-  };
+  const { media_id: mediaId, object_key: objectKey } = reqData;
+  void objectKey; // minted server-side; kept for parity with the RPC's return shape.
 
   let uploadUrl: string;
   {
-    const { data, error } = await supabase.functions.invoke('presign-video-upload', {
-      body: { action: 'presign', media_id: mediaId },
-    });
+    const { data, error } = await apiClient.request<{ upload_url: string; content_type: string }>(
+      'POST',
+      '/media/video/presign',
+      { media_id: mediaId },
+    );
     if (error) {
       await releaseFailedSlot(mediaId);
-      return { error: await invokeError(error) };
+      return { error: invokeError(error.message) };
     }
     if (!data?.upload_url) {
       await releaseFailedSlot(mediaId);
       return { error: { kind: 'server', message: "Couldn't start the upload. Try again." } };
     }
-    uploadUrl = data.upload_url as string;
+    uploadUrl = data.upload_url;
   }
 
   try {
@@ -137,26 +140,18 @@ export async function uploadListingVideo(
   }
 
   {
-    const { data, error } = await supabase.functions.invoke('presign-video-upload', {
-      body: { action: 'confirm', media_id: mediaId },
+    const { data, error } = await apiClient.request<{ status: string }>('POST', '/media/video/confirm', {
+      media_id: mediaId,
     });
     if (error) {
       await releaseFailedSlot(mediaId);
-      // A non-2xx confirm carries its code in the error body (e.g. the 422
-      // size-cap rejection), not in `data` — which is null on any error.
-      if (error instanceof FunctionsHttpError && (await functionErrorCode(error)) === 'file_too_large') {
+      // A non-2xx confirm carries its code in `error.message` (e.g. the 422
+      // size-cap rejection's `file_too_large`) — the api-client normalizes both
+      // transport failures and server error bodies into this same field.
+      if (error.message === 'file_too_large') {
         return { error: { kind: 'file_too_large', message: validationMessage('file_too_large') } };
       }
-      const kind: VideoUploadErrorKind = error instanceof FunctionsFetchError ? 'network' : 'server';
-      return {
-        error: {
-          kind,
-          message:
-            kind === 'network'
-              ? "Couldn't reach the upload service. Check your connection and try again."
-              : "Couldn't confirm the upload. Try again.",
-        },
-      };
+      return { error: invokeError(error.message) };
     }
     if (data?.status !== 'ready') {
       await releaseFailedSlot(mediaId);
@@ -174,11 +169,7 @@ export async function uploadListingVideo(
 /**
  * Generates a poster on-device from the picked video (the uploader already has
  * the file locally, so this costs no download) and PUTs it straight to R2 via a
- * presigned URL — the *same* direct-to-R2 path the video itself uses. This is
- * deliberately NOT the Supabase-upload + `mirror-listing-media` route the photo
- * path uses: a poster has no `listing_media` row, so the mirror-to-r2 cron can
- * never heal it, and a single failed mirror would strand the poster off-CDN
- * forever. Presigning to R2 removes that whole failure class. Entirely
+ * presigned URL — the *same* direct-to-R2 path the video itself uses. Entirely
  * best-effort — a missing poster just falls back to the idle frame.
  */
 async function uploadVideoPoster(mediaId: string, fileUri: string): Promise<void> {
@@ -188,15 +179,16 @@ async function uploadVideoPoster(mediaId: string, fileUri: string): Promise<void
   try {
     const { uri } = await VideoThumbnails.getThumbnailAsync(fileUri, { time: 1000, quality: 0.7 });
 
-    const { data, error } = await supabase.functions.invoke('presign-video-upload', {
-      body: { action: 'presign_poster', media_id: mediaId },
-    });
-    const uploadUrl = (data as { upload_url?: string } | null)?.upload_url;
-    if (error || !uploadUrl) return;
+    const { data, error } = await apiClient.request<{ upload_url: string; poster_key: string }>(
+      'POST',
+      '/media/video/poster/presign',
+      { media_id: mediaId },
+    );
+    if (error || !data?.upload_url) return;
 
     // Same binary upload mechanism as the video PUT — proven against R2. The
     // Content-Type must match what the URL was signed with (image/jpeg).
-    const task = new File(uri).createUploadTask(uploadUrl, {
+    const task = new File(uri).createUploadTask(data.upload_url, {
       httpMethod: 'PUT',
       uploadType: UploadType.BINARY_CONTENT,
       headers: { 'Content-Type': 'image/jpeg' },
@@ -215,14 +207,15 @@ export function posterUrlFor(videoUrl: string | null | undefined): string | null
 
 /** The caller's single (non-failed) video for a listing, or null. */
 export async function getListingVideo(listingId: string): Promise<ListingVideo | null> {
-  const { data, error } = await supabase.rpc('owner_get_listing_video', { p_listing_id: listingId });
+  const { data, error } = await apiClient.call<ListingVideo | null>('owner_get_listing_video', {
+    p_listing_id: listingId,
+  });
   if (error || !data) return null;
-  const row = data as ListingVideo;
-  return { id: row.id, storage_url: row.storage_url, status: row.status };
+  return { id: data.id, storage_url: data.storage_url, status: data.status };
 }
 
 export async function deleteListingVideo(mediaId: string): Promise<void> {
-  const { error } = await supabase.rpc('owner_delete_listing_video', { p_media_id: mediaId });
+  const { error } = await apiClient.call('owner_delete_listing_video', { p_media_id: mediaId });
   if (error) throw new Error(error.message);
 }
 
@@ -232,28 +225,17 @@ export async function deleteListingVideo(mediaId: string): Promise<void> {
  * like the tenant-facing gallery does for `Property.video`.
  */
 export function videoUrl(key: string | null | undefined): string | null {
-  if (!key) return null;
   return resolveMediaUrl(key);
 }
 
-/** Reads the `{ error }` code out of a non-2xx Edge Function response body. */
-async function functionErrorCode(error: FunctionsHttpError): Promise<string | null> {
-  try {
-    const body = (await error.context.json()) as { error?: unknown };
-    return typeof body?.error === 'string' ? body.error : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Maps a failed `functions.invoke` into a user-facing error. Distinguishes a
- * transport failure (the service was never reached — retryable on the user's
- * side) from the function responding with an error status (reached, but failed
- * server-side — not the user's connection).
+ * Maps a failed presign/confirm call into a user-facing error. `network_error`
+ * is the api-client's own code for a transport-level failure (never reached the
+ * server) — distinct from the server responding with an error status, which is
+ * everything else here.
  */
-async function invokeError(error: unknown): Promise<VideoUploadError> {
-  if (error instanceof FunctionsFetchError) {
+function invokeError(code: string): VideoUploadError {
+  if (code === 'network_error') {
     return {
       kind: 'network',
       message: "Couldn't reach the upload service. Check your connection and try again.",

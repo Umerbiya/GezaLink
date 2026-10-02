@@ -10,6 +10,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { storageKeys } from '@/config/app-config';
+import { isUpdateRequired } from '@/lib/version';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { I18nProvider } from '@/providers/i18n-provider';
 import { PushProvider } from '@/providers/push-provider';
@@ -41,12 +42,14 @@ function NavigationGate({ children }: { children: React.ReactNode }) {
   const segments = useSegments();
   const router = useRouter();
   const [onboardingSeen, setOnboardingSeen] = useState<boolean | null>(null);
+  const [updateRequired, setUpdateRequired] = useState<boolean | null>(null);
 
   useEffect(() => {
     void AsyncStorage.getItem(storageKeys.onboardingSeen).then((v) => setOnboardingSeen(v === 'true'));
+    void isUpdateRequired().then(setUpdateRequired);
   }, []);
 
-  const ready = !initializing && onboardingSeen !== null;
+  const ready = !initializing && onboardingSeen !== null && updateRequired !== null;
   useEffect(() => {
     // Fast path: if state resolves before the JS splash ever mounts, hide the
     // native splash here. Otherwise AnimatedSplash hides it on first layout.
@@ -54,11 +57,19 @@ function NavigationGate({ children }: { children: React.ReactNode }) {
   }, [ready]);
 
   useEffect(() => {
-    if (initializing || onboardingSeen === null) return;
+    if (initializing || onboardingSeen === null || updateRequired === null) return;
     const group = segments[0];
     const inAuth = group === '(auth)';
     const inApply = group === 'apply';
     const inOnboarding = group === 'onboarding';
+
+    // Below the minimum version — block everything else, regardless of
+    // sign-in state. `update-required` is intentionally outside `Stack`'s
+    // normal auth/apply/onboarding groups: it's reachable no matter what.
+    if (updateRequired) {
+      if (group !== 'update-required') router.replace('/update-required');
+      return;
+    }
 
     // Signed out ------------------------------------------------------------
     if (!session) {
@@ -92,7 +103,17 @@ function NavigationGate({ children }: { children: React.ReactNode }) {
 
     // Signed in but not an approved broker → application status (allow reapply).
     if (!inApply && group !== 'application-status') router.replace('/application-status');
-  }, [initializing, session, broker, loadingContext, mustChangePassword, onboardingSeen, segments, router]);
+  }, [
+    initializing,
+    session,
+    broker,
+    loadingContext,
+    mustChangePassword,
+    onboardingSeen,
+    updateRequired,
+    segments,
+    router,
+  ]);
 
   if (!ready) return <AnimatedSplash />;
   return <>{children}</>;

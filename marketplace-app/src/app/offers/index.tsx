@@ -11,7 +11,7 @@ import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/date';
 import { formatAmount } from '@/lib/format';
-import { fetchMyOffers, type OffersCursor } from '@/services/supabase/offers-repo';
+import { fetchMyOffers, type OffersCursor } from '@/services/api/offers-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { MyOffer, OfferStatus } from '@/types/offer';
 

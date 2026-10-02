@@ -1,6 +1,6 @@
+import { apiClient } from '@/lib/api';
 import { appConfig } from '@/config/app-config';
 import { getDeviceId } from '@/lib/device-id';
-import { supabase } from '@/lib/supabase';
 
 /** Result of recording a "Call GezaLink" contact attempt. */
 export interface ContactAttemptResult {
@@ -37,7 +37,7 @@ const ERROR_MESSAGES: Record<string, string> = {
  * dial the fallback number so a network hiccup never blocks the call.
  */
 export async function createContactAttempt(listingId: string): Promise<ContactAttemptResult> {
-  const { data, error } = await supabase.rpc('create_contact_attempt', {
+  const { data, error } = await apiClient.call<CreateContactAttemptRpcResult>('create_contact_attempt', {
     p_listing_id: listingId,
     p_device_id: await getDeviceId(),
   });
@@ -50,7 +50,7 @@ export async function createContactAttempt(listingId: string): Promise<ContactAt
     };
   }
 
-  const result = data as CreateContactAttemptRpcResult | null;
+  const result = data;
   return {
     ok: true,
     contactAttemptId: result?.contact_attempt_id,

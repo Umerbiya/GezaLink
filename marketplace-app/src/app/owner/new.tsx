@@ -42,9 +42,9 @@ import { useBrokerOwnerGuard } from '@/hooks/use-broker-owner-guard';
 import { cn } from '@/lib/cn';
 import { formatFloor } from '@/lib/format';
 import { isDiscountActive } from '@/services/listings';
-import { fetchSubCities } from '@/services/supabase/geography-repo';
-import { uploadListingPhoto, type LocalPhoto } from '@/services/supabase/media-upload';
-import { getListingVideo, type ListingVideo } from '@/services/supabase/video-upload';
+import { fetchSubCities } from '@/services/api/geography-repo';
+import { uploadListingPhoto, type LocalPhoto } from '@/services/api/media-upload';
+import { getListingVideo, type ListingVideo } from '@/services/api/video-upload';
 import {
   becomeOwner,
   clearDiscount,
@@ -53,7 +53,7 @@ import {
   friendlyListingError,
   submitListingForReview,
   updateListing,
-} from '@/services/supabase/owner-listings-repo';
+} from '@/services/api/owner-listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import {
   CONSTRUCTION_STATUS_OPTIONS,

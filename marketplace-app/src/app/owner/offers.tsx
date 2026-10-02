@@ -10,7 +10,7 @@ import { useBrokerOwnerGuard } from '@/hooks/use-broker-owner-guard';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime, formatShortDate } from '@/lib/date';
 import { formatAmount } from '@/lib/format';
-import { fetchOwnerOffers, type OffersCursor } from '@/services/supabase/offers-repo';
+import { fetchOwnerOffers, type OffersCursor } from '@/services/api/offers-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { OfferStatus, OwnerOffer } from '@/types/offer';
 

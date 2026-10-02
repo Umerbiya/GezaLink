@@ -7,7 +7,7 @@ import {
   friendlyListingError,
   renewListing,
   submitListingForReview,
-} from '@/services/supabase/owner-listings-repo';
+} from '@/services/api/owner-listings-repo';
 
 interface ListingRef {
   id: string;

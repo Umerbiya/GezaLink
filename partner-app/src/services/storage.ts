@@ -2,43 +2,82 @@ import { decode } from 'base64-arraybuffer';
 import { File, Paths, UploadType } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 
-import { supabase } from '@/lib/supabase';
-
-const BUCKET = 'media';
+import { apiClient } from '@/lib/api';
+import { resolveMediaUrl } from '@/lib/media-url';
 
 /**
  * Presigns and PUTs a WebP image DIRECTLY to Cloudflare R2 — no Supabase
  * Storage involvement (the same path videos use). The object key is minted
- * server-side by the presign action, never chosen by the client.
+ * server-side by the presign route, never chosen by the client.
  *
  * @param base64  Raw base64 string (no data-URI prefix) of the WebP image.
- * @param presignAction  Which `presign-video-upload` action to invoke.
+ * @param presignPath  Which `/v1/media/*` presign route to call.
  * @returns       The R2 object key.
  */
 async function uploadWebpToR2(
   base64: string,
-  presignAction: 'presign_photo' | 'presign_avatar',
+  presignPath: '/media/photo/presign' | '/media/avatar/presign',
 ): Promise<string> {
-  const { data, error } = await supabase.functions.invoke('presign-video-upload', {
-    body: { action: presignAction, content_type: 'image/webp' },
-  });
-  const uploadUrl = (data as { upload_url?: string } | null)?.upload_url;
-  const objectKey = (data as { object_key?: string } | null)?.object_key;
-  if (error || !uploadUrl || !objectKey) {
+  const { data, error } = await apiClient.request<{ upload_url: string; object_key: string }>(
+    'POST',
+    presignPath,
+    { content_type: 'image/webp' },
+  );
+  if (error || !data?.upload_url || !data?.object_key) {
     throw new Error('Could not start the image upload. Please try again.');
   }
+  await putBase64ToR2(base64, data.upload_url, 'image/webp');
+  return data.object_key;
+}
 
-  // Write the compressed WEBP to a temp file, then PUT it via the reliable
-  // expo-file-system upload task (RN fetch with binary bodies is unreliable on
-  // Hermes). The temp file is cleaned up regardless of outcome.
-  const tmp = new File(Paths.cache, `up-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`);
+/**
+ * Presigns and PUTs a document image straight to R2's private `docs` bucket
+ * via `/v1/documents/presign` — the Phase 8 replacement for the old
+ * `supabase.storage.from('media').upload(...)` fallback branch this app used
+ * for anything that wasn't a listing photo or an avatar (signed-agreement
+ * photos, broker-application documents, deal-closure documents).
+ *
+ * The server only knows two purposes: `agreement_photo` (requires
+ * `agreementId`, and re-checks the caller is that agreement's `filled_by_id`)
+ * and `broker_application` (any authenticated caller, into their own
+ * `submissions/documents/{uid}` folder). Everything else this app uploads
+ * that isn't an agreement photo — broker-application docs, deal-closure
+ * documents — goes through `broker_application` as the closest available
+ * "any other private document" purpose; there is no third purpose on the
+ * server for a folder like `deals/documents` to map to more precisely.
+ */
+async function uploadDocumentToR2(
+  base64: string,
+  purpose: 'agreement_photo' | 'broker_application',
+  opts?: { agreementId?: string; contentType?: string },
+): Promise<string> {
+  const contentType = opts?.contentType ?? 'image/webp';
+  const { data, error } = await apiClient.request<{ upload_url: string; object_key: string }>(
+    'POST',
+    '/documents/presign',
+    { purpose, agreement_id: opts?.agreementId ?? null, content_type: contentType },
+  );
+  if (error || !data?.upload_url || !data?.object_key) {
+    throw new Error('Could not start the upload. Please try again.');
+  }
+  await putBase64ToR2(base64, data.upload_url, contentType);
+  return data.object_key;
+}
+
+/**
+ * Writes base64 bytes to a temp file, then PUTs it via the reliable
+ * expo-file-system upload task (RN fetch with binary bodies is unreliable on
+ * Hermes). The temp file is cleaned up regardless of outcome.
+ */
+async function putBase64ToR2(base64: string, uploadUrl: string, contentType: string): Promise<void> {
+  const tmp = new File(Paths.cache, `up-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   tmp.create();
   tmp.write(new Uint8Array(decode(base64)));
   try {
     const task = tmp.createUploadTask(uploadUrl, {
       httpMethod: 'PUT',
       uploadType: UploadType.BINARY_CONTENT,
-      headers: { 'Content-Type': 'image/webp' },
+      headers: { 'Content-Type': contentType },
     });
     const result = await task.uploadAsync();
     if (!result || result.status < 200 || result.status >= 300) {
@@ -51,57 +90,45 @@ async function uploadWebpToR2(
       // best-effort temp cleanup
     }
   }
-  return objectKey;
 }
 
 /**
  * Uploads a WebP-converted image. Listing photos (`folder === 'listings'`)
- * and the broker's own avatar (`folder === 'broker-avatars'`) go direct-to-R2;
- * every other folder (broker application docs) stays on Supabase Storage —
- * those are out of scope for the R2 photo migration.
+ * and the broker's own avatar (`folder === 'broker-avatars'`) go direct-to-R2
+ * public bucket; every other folder (broker application docs, deal-closure
+ * documents) goes to the private docs bucket via `uploadDocumentToR2`.
  *
  * @param base64  Raw base64 string (no data-URI prefix) of the WebP image.
  * @param folder  Storage folder, e.g. "listings".
  * @returns       The object key.
  */
-export async function uploadProcessedImage(
-  base64: string,
-  folder: string,
-): Promise<string> {
+export async function uploadProcessedImage(base64: string, folder: string): Promise<string> {
   if (folder === 'listings') {
-    return uploadWebpToR2(base64, 'presign_photo');
+    return uploadWebpToR2(base64, '/media/photo/presign');
   }
   if (folder === 'broker-avatars') {
-    return uploadWebpToR2(base64, 'presign_avatar');
+    return uploadWebpToR2(base64, '/media/avatar/presign');
   }
-
-  const key = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
-  const { error } = await supabase.storage.from(BUCKET).upload(key, decode(base64), {
-    contentType: 'image/webp',
-    upsert: false,
-  });
-  if (error) throw new Error(error.message);
-  return key;
+  return uploadDocumentToR2(base64, 'broker_application');
 }
 
-/** base64 → object key (fallback path used when arrayBuffer is unavailable). */
-export async function uploadBase64(base64: string, key: string, contentType: string): Promise<string> {
-  const { error } = await supabase.storage.from(BUCKET).upload(key, decode(base64), {
-    contentType,
-    upsert: false,
-  });
-  if (error) throw new Error(error.message);
-  return key;
+/**
+ * Uploads a signed-agreement photo for a specific agreement. Separate from
+ * `uploadProcessedImage` because the server key is minted from the real
+ * `agreementId` (and authorized against it), not from a generic folder path.
+ */
+export async function uploadAgreementPhotoToR2(agreementId: string, base64Webp: string): Promise<string> {
+  return uploadDocumentToR2(base64Webp, 'agreement_photo', { agreementId });
+}
+
+/** base64 → object key. Kept for API parity; currently unused in this app. */
+export async function uploadBase64(base64: string, _key: string, contentType: string): Promise<string> {
+  return uploadDocumentToR2(base64, 'broker_application', { contentType });
 }
 
 /** Resolve a stored object key to a public display URL. */
 export function publicUrl(key: string | null | undefined): string | null {
-  if (!key) return null;
-  if (key.startsWith('http')) return key;
-  const base = process.env.EXPO_PUBLIC_MEDIA_CDN_BASE;
-  if (base) return `${base.replace(/\/$/, '')}/${key}`;
-  const { data } = supabase.storage.from(BUCKET).getPublicUrl(key);
-  return data.publicUrl;
+  return resolveMediaUrl(key);
 }
 
 export async function pickImage(): Promise<ImagePicker.ImagePickerAsset | null> {

@@ -21,7 +21,7 @@ import {
   reportFallThrough,
   respondToOffer,
   withdrawOffer,
-} from '@/services/supabase/offers-repo';
+} from '@/services/api/offers-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { OccupantType, OfferContact, OfferEvent, OfferStatus, OfferThread } from '@/types/offer';
 
@@ -120,6 +120,7 @@ export default function OfferThreadScreen() {
   }, [id]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 

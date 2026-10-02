@@ -88,8 +88,10 @@ export default function AgreementScreen() {
   }, [listingId]);
 
   useEffect(() => {
-    void loadResumed();
-    void syncAllPendingAgreementDrafts();
+    void (async () => {
+      await loadResumed();
+      await syncAllPendingAgreementDrafts();
+    })();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void syncAllPendingAgreementDrafts();
     });
@@ -202,7 +204,7 @@ export default function AgreementScreen() {
           <Card className="flex-row items-center gap-2 bg-brand-tint">
             <Home size={18} color={colors.brand.primary} strokeWidth={2} />
             <Caption className="flex-1 text-brand-dark">
-              Fill this on-site — it saves to your device instantly, even offline, and syncs when you're back online.
+              Fill this on-site — it saves to your device instantly, even offline, and syncs when you&apos;re back online.
             </Caption>
           </Card>
 

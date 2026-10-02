@@ -1,5 +1,5 @@
-import { supabase } from '@/lib/supabase';
-import { resolveMediaUrl } from '@/services/supabase/listings-repo';
+import { apiClient } from '@/lib/api';
+import { resolveMediaUrl } from '@/lib/media-url';
 import type {
   CreateListingInput,
   EditableListing,
@@ -41,14 +41,21 @@ export function friendlyListingError(err: unknown): string {
 
 /** Grant the signed-in tenant owner capability (idempotent); returns their role. */
 export async function becomeOwner(): Promise<string> {
-  const { data, error } = await supabase.rpc('become_owner');
+  const { data, error } = await apiClient.call<string>('become_owner');
   if (error) throw error;
   return data as string;
 }
 
+/** Trim + drop blanks from a facility-name array; `null` when nothing remains. */
+function cleanNameList(names: string[] | undefined): string[] | null {
+  if (!names) return null;
+  const cleaned = names.map((s) => s.trim()).filter(Boolean);
+  return cleaned.length ? cleaned : null;
+}
+
 /** Create a draft listing + its metadata; returns the new listing id. */
 export async function createListing(input: CreateListingInput): Promise<string> {
-  const { data, error } = await supabase.rpc('owner_create_listing', {
+  const { data, error } = await apiClient.call<string>('owner_create_listing', {
     p_title: input.title.trim(),
     p_description: input.description?.trim() || null,
     p_price: input.price,
@@ -82,22 +89,15 @@ export async function createListing(input: CreateListingInput): Promise<string> 
   return data as string;
 }
 
-/** Trim + drop blanks from a facility-name array; `null` when nothing remains. */
-function cleanNameList(names: string[] | undefined): string[] | null {
-  if (!names) return null;
-  const cleaned = names.map((s) => s.trim()).filter(Boolean);
-  return cleaned.length ? cleaned : null;
-}
-
 /** Move a draft listing into review. */
 export async function submitListingForReview(id: string): Promise<void> {
-  const { error } = await supabase.rpc('owner_submit_listing', { p_id: id });
+  const { error } = await apiClient.call('owner_submit_listing', { p_id: id });
   if (error) throw error;
 }
 
 /** Reset the 30/60-day renewal clock on an active listing; clears demotion. */
 export async function renewListing(id: string): Promise<void> {
-  const { error } = await supabase.rpc('owner_renew_listing', { p_id: id });
+  const { error } = await apiClient.call('owner_renew_listing', { p_id: id });
   if (error) throw error;
 }
 
@@ -109,7 +109,7 @@ export async function updateListing(
   id: string,
   input: CreateListingInput,
 ): Promise<ListingStatus> {
-  const { data, error } = await supabase.rpc('owner_update_listing', {
+  const { data, error } = await apiClient.call<ListingStatus>('owner_update_listing', {
     p_id: id,
     p_title: input.title.trim(),
     p_description: input.description?.trim() || null,
@@ -146,7 +146,7 @@ export async function updateListing(
 
 /** End an active/scheduled discount immediately, without resubmitting the whole form. */
 export async function clearDiscount(id: string): Promise<void> {
-  const { error } = await supabase.rpc('owner_clear_deal', { p_id: id });
+  const { error } = await apiClient.call('owner_clear_deal', { p_id: id });
   if (error) throw error;
 }
 
@@ -185,9 +185,9 @@ interface EditableListingRow {
 
 /** Fetch one of the caller's listings with all fields, for the edit form. */
 export async function fetchListingForEdit(id: string): Promise<EditableListing | null> {
-  const { data, error } = await supabase.rpc('owner_get_listing', { p_id: id });
+  const { data, error } = await apiClient.call<EditableListingRow | null>('owner_get_listing', { p_id: id });
   if (error) throw error;
-  const r = data as EditableListingRow | null;
+  const r = data;
   if (!r) return null;
   return {
     id: r.id,
@@ -225,7 +225,7 @@ export async function fetchListingForEdit(id: string): Promise<EditableListing |
 
 /** Soft-delete one of the caller's listings. */
 export async function deleteListing(id: string): Promise<void> {
-  const { error } = await supabase.rpc('owner_delete_listing', { p_id: id });
+  const { error } = await apiClient.call('owner_delete_listing', { p_id: id });
   if (error) throw error;
 }
 
@@ -238,13 +238,13 @@ interface ListingMediaRow {
 
 /** Fetch the saved photos for one of the caller's listings (cover first). */
 export async function listListingMedia(listingId: string): Promise<ListingMediaItem[]> {
-  const { data, error } = await supabase.rpc('owner_list_listing_media', {
+  const { data, error } = await apiClient.call<ListingMediaRow[]>('owner_list_listing_media', {
     p_listing_id: listingId,
   });
   if (error) throw error;
-  return ((data as ListingMediaRow[]) ?? []).map((r) => ({
+  return (data ?? []).map((r) => ({
     id: r.id,
-    url: resolveMediaUrl(r.storage_url),
+    url: resolveMediaUrl(r.storage_url) ?? '',
     isPrimary: r.is_primary,
     sortOrder: r.sort_order ?? 0,
   }));
@@ -252,19 +252,19 @@ export async function listListingMedia(listingId: string): Promise<ListingMediaI
 
 /** Delete one saved photo; the server promotes a new cover if needed. */
 export async function deleteListingMedia(mediaId: string): Promise<void> {
-  const { error } = await supabase.rpc('owner_delete_listing_media', { p_media_id: mediaId });
+  const { error } = await apiClient.call('owner_delete_listing_media', { p_media_id: mediaId });
   if (error) throw error;
 }
 
 /** Make one saved photo the listing cover. */
 export async function setPrimaryListingMedia(mediaId: string): Promise<void> {
-  const { error } = await supabase.rpc('owner_set_primary_media', { p_media_id: mediaId });
+  const { error } = await apiClient.call('owner_set_primary_media', { p_media_id: mediaId });
   if (error) throw error;
 }
 
 /** Persist a new gallery order from the full ordered list of media ids. */
 export async function reorderListingMedia(listingId: string, orderedIds: string[]): Promise<void> {
-  const { error } = await supabase.rpc('owner_set_media_order', {
+  const { error } = await apiClient.call('owner_set_media_order', {
     p_listing_id: listingId,
     p_ids: orderedIds,
   });
@@ -292,9 +292,9 @@ interface MyListingRow {
 
 /** Fetch the caller's own listings, newest first. */
 export async function fetchMyListings(): Promise<MyListing[]> {
-  const { data, error } = await supabase.rpc('get_my_listings');
+  const { data, error } = await apiClient.call<MyListingRow[]>('get_my_listings');
   if (error) throw error;
-  const rows = (data as MyListingRow[]) ?? [];
+  const rows = data ?? [];
   return rows.map((r) => ({
     id: r.id,
     title: r.title,
@@ -311,6 +311,6 @@ export async function fetchMyListings(): Promise<MyListing[]> {
     discountPrice: r.deal_price != null ? Number(r.deal_price) : undefined,
     discountExpiresAt: r.deal_expires_at ?? undefined,
     subcityName: r.subcity_name,
-    coverUrl: r.cover_url ? resolveMediaUrl(r.cover_url) : undefined,
+    coverUrl: r.cover_url ? (resolveMediaUrl(r.cover_url) ?? undefined) : undefined,
   }));
 }

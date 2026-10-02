@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
 
 /**
  * A signed-in tenant's appointment (a showing_request) as returned by the
@@ -36,9 +36,9 @@ interface ServerAppointmentRow {
 }
 
 export async function fetchServerAppointments(): Promise<ServerAppointment[]> {
-  const { data, error } = await supabase.rpc('get_my_appointments');
+  const { data, error } = await apiClient.call<ServerAppointmentRow[]>('get_my_appointments');
   if (error) throw error;
-  const rows = (data as ServerAppointmentRow[]) ?? [];
+  const rows = data ?? [];
   return rows.map((r) => ({
     serverId: r.server_id,
     status: r.status,

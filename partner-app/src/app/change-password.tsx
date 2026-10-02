@@ -8,7 +8,7 @@ import { Header } from '@/components/ui/header';
 import { Input } from '@/components/ui/input';
 import { Screen } from '@/components/ui/screen';
 import { Body, Caption, Heading } from '@/components/ui/typography';
-import { supabase } from '@/lib/supabase';
+import { authClient } from '@/lib/auth-client';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 
@@ -16,20 +16,27 @@ export default function ChangePassword() {
   const colors = useThemeColors();
   const router = useRouter();
   const { broker, mustChangePassword, clearMustChangePassword } = useAuth();
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [saved, setSaved] = useState(false);
 
-  const valid = password.length >= 6 && password === confirm;
+  // Better Auth's `changePassword` always requires the current password —
+  // unlike Supabase's `updateUser`, which could set a new one from a live
+  // session alone. That's a real API-contract difference, not a style choice,
+  // so this field is new here (everything else about this screen is an
+  // unchanged backend-call swap).
+  const valid = currentPassword.length > 0 && password.length >= 8 && password === confirm;
 
   const submit = async () => {
     setError(undefined);
     setLoading(true);
-    const { error: e } = await supabase.auth.updateUser({
-      password,
-      data: { must_change_password: false },
+    const { error: e } = await authClient.changePassword({
+      currentPassword,
+      newPassword: password,
+      revokeOtherSessions: true,
     });
     if (e) {
       setLoading(false);
@@ -42,6 +49,7 @@ export default function ChangePassword() {
       return;
     }
     setLoading(false);
+    setCurrentPassword('');
     setPassword('');
     setConfirm('');
     setSaved(true);
@@ -65,6 +73,19 @@ export default function ChangePassword() {
           ) : null}
 
           <View className="gap-4">
+            <Input
+              label={mustChangePassword ? 'Temporary Password' : 'Current Password'}
+              required
+              value={currentPassword}
+              onChangeText={(v) => {
+                setCurrentPassword(v);
+                setSaved(false);
+              }}
+              secureTextEntry
+              autoCapitalize="none"
+              textContentType="password"
+              autoComplete="current-password"
+            />
             <Input
               label="New Password"
               required
@@ -91,7 +112,7 @@ export default function ChangePassword() {
               textContentType="newPassword"
               autoComplete="password-new"
               error={confirm.length > 0 && confirm !== password ? 'Passwords do not match.' : undefined}
-              hint={confirm.length === 0 && password.length > 0 && password.length < 6 ? 'Use at least 6 characters.' : undefined}
+              hint={confirm.length === 0 && password.length > 0 && password.length < 8 ? 'Use at least 8 characters.' : undefined}
             />
             {error ? <Caption className="text-danger">{error}</Caption> : null}
             {saved ? <Caption className="text-brand-primary">Password updated successfully.</Caption> : null}

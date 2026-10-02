@@ -1,10 +1,14 @@
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
+import { resolveMediaUrl } from '@/lib/media-url';
 import type { ConstructionStatus, Property, PropertyStatus, PropertyType } from '@/types/property';
 
 /**
- * Reads listings from the public read-only views `mobile_listings` /
- * `mobile_listing_media` (postgres-owned, filtered to public+active rows) and
- * maps them to the app's `Property` shape. See db/2026-07-02-listings-*.sql.
+ * Reads listings via the direct-read routes `GET /v1/listings`,
+ * `GET /v1/listings/media?ids=` and `GET /v1/listings/:id`
+ * (`apps/api/src/routes/v1/direct-reads.ts`), which query the same public
+ * read-only views `mobile_listings` / `mobile_listing_media` the app read
+ * directly from Supabase before Phase 8 (postgres-owned, filtered to
+ * public+active rows). See db/2026-07-02-listings-*.sql.
  */
 
 interface ListingRow {
@@ -101,20 +105,6 @@ interface MediaRow {
 const FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=70';
 
-// Cloudflare R2 / CDN base (project.md §5.6). Absolute URLs pass through; bare
-// object keys are prefixed with the CDN base when configured, else resolved via
-// Supabase Storage's public URL (partner-app broker uploads write bare keys —
-// owner uploads write full URLs, so both formats coexist in listing_media).
-const MEDIA_CDN_BASE = process.env.EXPO_PUBLIC_MEDIA_CDN_BASE;
-const MEDIA_BUCKET = 'media';
-
-export function resolveMediaUrl(url: string): string {
-  if (/^https?:\/\//i.test(url)) return url;
-  const key = url.replace(/^\/+/, '');
-  if (MEDIA_CDN_BASE) return `${MEDIA_CDN_BASE.replace(/\/+$/, '')}/${key}`;
-  return supabase.storage.from(MEDIA_BUCKET).getPublicUrl(key).data.publicUrl;
-}
-
 const TYPE_MAP: Record<string, PropertyType> = {
   house: 'House',
   apartment: 'Apartment',
@@ -148,7 +138,9 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
     if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
     return (a.sort_order ?? 0) - (b.sort_order ?? 0);
   });
-  const images = rows.filter((m) => m.media_type !== 'video').map((m) => resolveMediaUrl(m.storage_url));
+  const images = rows
+    .filter((m) => m.media_type !== 'video')
+    .map((m) => resolveMediaUrl(m.storage_url) ?? FALLBACK_IMAGE);
   const video = rows.find((m) => m.media_type === 'video');
   const cover = images[0] ?? FALLBACK_IMAGE;
 
@@ -166,7 +158,7 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
     city: r.city_name,
     coverImage: cover,
     images: images.length ? images : [cover],
-    video: video ? resolveMediaUrl(video.storage_url) : undefined,
+    video: video ? (resolveMediaUrl(video.storage_url) ?? undefined) : undefined,
     description: r.description ?? undefined,
     amenities: amenitiesOf(r),
     verified: r.ownership_verification_status === 'verified',
@@ -199,28 +191,18 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
 }
 
 export async function fetchSupabaseListings(): Promise<Property[]> {
-  const listingsRes = await supabase
-    .from('mobile_listings')
-    .select('*')
-    .order('is_demoted', { ascending: true }) // demoted listings sorted last (§5.3)
-    .order('is_boosted', { ascending: false })
-    .order('created_at', { ascending: false });
-
+  const listingsRes = await apiClient.request<ListingRow[]>('GET', '/listings');
   if (listingsRes.error) throw listingsRes.error;
 
-  const rows = (listingsRes.data as ListingRow[]) ?? [];
+  const rows = listingsRes.data ?? [];
   if (rows.length === 0) return [];
 
-  // Scope the media fetch to exactly the listings we're showing. Fetching every
-  // media row globally hits PostgREST's 1000-row cap, which can silently drop a
-  // listing's photos and force the fallback image (§5.6).
+  // Scope the media fetch to exactly the listings we're showing — batched by
+  // `?ids=`, mirroring the pre-Phase-8 comment: fetching every media row
+  // globally risks hitting a row cap and silently dropping a listing's photos.
   const ids = rows.map((r) => r.id);
-  const mediaRes = await supabase
-    .from('mobile_listing_media')
-    .select('listing_id,storage_url,is_primary,sort_order,media_type')
-    .in('listing_id', ids);
-
-  const media = (mediaRes.data as MediaRow[]) ?? [];
+  const mediaRes = await apiClient.request<MediaRow[]>('GET', `/listings/media?ids=${ids.join(',')}`);
+  const media = mediaRes.data ?? [];
 
   const mediaByListing = new Map<string, MediaRow[]>();
   for (const m of media) {
@@ -237,20 +219,22 @@ export async function fetchSupabaseListings(): Promise<Property[]> {
  * `null` if it isn't publicly visible. Used by the detail screen as a fallback
  * when the listing isn't in the in-memory feed (e.g. opened straight from
  * "My Listings" after publishing).
+ *
+ * `GET /v1/listings/:id` returns `{ listing, media }` in one round trip (the
+ * route's own comment: "kept as one round trip because the app made two in
+ * parallel and this is strictly better") — one call instead of the previous
+ * `Promise.all` of two.
  */
 export async function fetchSupabaseListingById(id: string): Promise<Property | null> {
-  const [listingRes, mediaRes] = await Promise.all([
-    supabase.from('mobile_listings').select('*').eq('id', id).maybeSingle(),
-    supabase
-      .from('mobile_listing_media')
-      .select('listing_id,storage_url,is_primary,sort_order,media_type')
-      .eq('listing_id', id),
-  ]);
+  const { data, error } = await apiClient.request<{ listing: ListingRow; media: MediaRow[] }>(
+    'GET',
+    `/listings/${id}`,
+  );
+  if (error) {
+    if (error.message === 'not_found') return null;
+    throw error;
+  }
+  if (!data) return null;
 
-  if (listingRes.error) throw listingRes.error;
-  const row = listingRes.data as ListingRow | null;
-  if (!row) return null;
-
-  const media = (mediaRes.data as MediaRow[]) ?? [];
-  return toProperty(row, new Map([[id, media]]));
+  return toProperty(data.listing, new Map([[id, data.media ?? []]]));
 }

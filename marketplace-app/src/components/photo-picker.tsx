@@ -8,7 +8,7 @@ import {
   pickFromLibrary,
   takePhoto,
   type LocalPhoto,
-} from '@/services/supabase/media-upload';
+} from '@/services/api/media-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 function AddTile({

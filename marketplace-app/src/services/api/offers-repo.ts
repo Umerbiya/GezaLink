@@ -1,5 +1,5 @@
-import { supabase } from '@/lib/supabase';
-import { resolveMediaUrl } from '@/services/supabase/listings-repo';
+import { apiClient } from '@/lib/api';
+import { resolveMediaUrl } from '@/lib/media-url';
 import type {
   MyOffer,
   OfferContact,
@@ -11,12 +11,12 @@ import type {
 } from '@/types/offer';
 
 /**
- * Tenant offers / negotiation write- and read-path. The mobile app talks to
- * Supabase directly, so everything goes through the SECURITY DEFINER RPCs in
- * db/2026-08-01-offers.sql (scoped to auth.uid()). After every mutating RPC we
- * fire the `notify-offer` edge function so the counterparty gets an Expo push;
- * the in-app notification row is already written by the RPC, so push is
- * best-effort and never blocks the action.
+ * Tenant offers / negotiation write- and read-path via the SECURITY DEFINER
+ * RPCs in db/2026-08-01-offers.sql (scoped to auth.uid()), now called through
+ * `apiClient` instead of `supabase.rpc`. After every mutating RPC we hit
+ * `POST /v1/offers/:id/notify` (`apps/api/src/routes/v1/offers.ts`) so the
+ * counterparty gets an Expo push; the in-app notification row is already
+ * written by the RPC, so this is best-effort and never blocks the action.
  */
 
 /** RPC RAISE messages → friendly copy. Unknown messages fall through. */
@@ -46,7 +46,7 @@ export function friendlyOfferError(err: unknown): string {
 /** Best-effort push to the counterparty (in-app row already committed by the RPC). */
 async function notifyOffer(offerId: string): Promise<void> {
   try {
-    await supabase.functions.invoke('notify-offer', { body: { offer_id: offerId } });
+    await apiClient.request('POST', `/offers/${offerId}/notify`);
   } catch {
     /* push is best-effort — the in-app notification still lands */
   }
@@ -56,7 +56,7 @@ async function notifyOffer(offerId: string): Promise<void> {
 
 /** Tenant submits a new offer; returns the new offer id. */
 export async function submitOffer(input: OfferInput): Promise<string> {
-  const { data, error } = await supabase.rpc('submit_offer', {
+  const { data, error } = await apiClient.call<string>('submit_offer', {
     p_listing_id: input.listingId,
     p_amount: input.amount,
     p_occupant_count: input.occupantCount,
@@ -76,10 +76,10 @@ export async function submitOffer(input: OfferInput): Promise<string> {
 export async function respondToOffer(
   offerId: string,
   action: 'accept' | 'decline' | 'counter',
-  /** ETB counter amount as a decimal string (no-float rule); PostgREST coerces it to numeric. */
+  /** ETB counter amount as a decimal string (no-float rule); the server coerces it to numeric. */
   counterAmount?: string,
 ): Promise<OfferStatus> {
-  const { data, error } = await supabase.rpc('respond_offer', {
+  const { data, error } = await apiClient.call<{ status: OfferStatus }>('respond_offer', {
     p_offer_id: offerId,
     p_action: action,
     p_counter_amount: counterAmount ?? null,
@@ -91,7 +91,7 @@ export async function respondToOffer(
 
 /** Tenant withdraws a still-pending offer. */
 export async function withdrawOffer(offerId: string): Promise<void> {
-  const { error } = await supabase.rpc('withdraw_offer', { p_offer_id: offerId });
+  const { error } = await apiClient.call('withdraw_offer', { p_offer_id: offerId });
   if (error) throw error;
   void notifyOffer(offerId);
 }
@@ -102,7 +102,7 @@ export async function withdrawOffer(offerId: string): Promise<void> {
  * listing reopens for new offers. Either party may report it.
  */
 export async function reportFallThrough(offerId: string): Promise<void> {
-  const { error } = await supabase.rpc('report_fall_through', { p_offer_id: offerId });
+  const { error } = await apiClient.call('report_fall_through', { p_offer_id: offerId });
   if (error) throw error;
   void notifyOffer(offerId);
 }
@@ -149,13 +149,13 @@ interface MyOfferRow {
 }
 
 export async function fetchMyOffers(cursor?: OffersCursor | null): Promise<OffersPage<MyOffer>> {
-  const { data, error } = await supabase.rpc('get_my_offers', {
+  const { data, error } = await apiClient.call<MyOfferRow[]>('get_my_offers', {
     p_limit: OFFERS_PAGE_SIZE,
     p_cursor_updated_at: cursor?.updatedAt ?? null,
     p_cursor_id: cursor?.id ?? null,
   });
   if (error) throw error;
-  const items = ((data as MyOfferRow[]) ?? []).map((r) => ({
+  const items = (data ?? []).map((r) => ({
     id: r.id,
     listingId: r.listing_id,
     currentAmount: r.current_amount,
@@ -168,7 +168,7 @@ export async function fetchMyOffers(cursor?: OffersCursor | null): Promise<Offer
     listingTitle: r.listing_title,
     listingPrice: r.listing_price,
     advisorName: r.advisor_name,
-    coverUrl: r.cover_url ? resolveMediaUrl(r.cover_url) : undefined,
+    coverUrl: r.cover_url ? (resolveMediaUrl(r.cover_url) ?? undefined) : undefined,
   }));
   return { items, nextCursor: nextCursor(items) };
 }
@@ -189,13 +189,13 @@ interface OwnerOfferRow {
 }
 
 export async function fetchOwnerOffers(cursor?: OffersCursor | null): Promise<OffersPage<OwnerOffer>> {
-  const { data, error } = await supabase.rpc('owner_list_offers', {
+  const { data, error } = await apiClient.call<OwnerOfferRow[]>('owner_list_offers', {
     p_limit: OFFERS_PAGE_SIZE,
     p_cursor_updated_at: cursor?.updatedAt ?? null,
     p_cursor_id: cursor?.id ?? null,
   });
   if (error) throw error;
-  const items = ((data as OwnerOfferRow[]) ?? []).map((r) => ({
+  const items = (data ?? []).map((r) => ({
     id: r.id,
     listingId: r.listing_id,
     currentAmount: r.current_amount,
@@ -245,7 +245,7 @@ interface OfferThreadRow {
 }
 
 export async function fetchOfferThread(offerId: string): Promise<OfferThread> {
-  const { data, error } = await supabase.rpc('get_offer_thread', { p_offer_id: offerId });
+  const { data, error } = await apiClient.call<OfferThreadRow>('get_offer_thread', { p_offer_id: offerId });
   if (error) throw error;
   const r = data as OfferThreadRow;
   return {
@@ -281,7 +281,9 @@ export async function fetchOfferThread(offerId: string): Promise<OfferThread> {
 
 /** Post-acceptance contact routing (direct phone vs. managed call center). */
 export async function fetchOfferContact(offerId: string): Promise<OfferContact> {
-  const { data, error } = await supabase.rpc('get_offer_contact', { p_offer_id: offerId });
+  const { data, error } = await apiClient.call<
+    { mode: 'call_center'; advisor_name: string | null } | { mode: 'direct'; name: string; phone: string }
+  >('get_offer_contact', { p_offer_id: offerId });
   if (error) throw error;
   const r = data as
     | { mode: 'call_center'; advisor_name: string | null }

@@ -11,7 +11,7 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatShortDate, toISODate } from '@/lib/date';
 import { cn } from '@/lib/cn';
 import { formatAmount, groupThousands } from '@/lib/format';
-import { friendlyOfferError, submitOffer } from '@/services/supabase/offers-repo';
+import { friendlyOfferError, submitOffer } from '@/services/api/offers-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { OccupantType } from '@/types/offer';
 

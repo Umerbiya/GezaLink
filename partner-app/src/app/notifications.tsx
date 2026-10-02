@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { BellOff, CheckCheck } from 'lucide-react-native';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 
 import { Card } from '@/components/ui/card';
@@ -10,7 +10,6 @@ import { EmptyState, LoadingScreen } from '@/components/ui/states';
 import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
-import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from '@/services/notifications';
@@ -37,23 +36,17 @@ export default function Notifications() {
     }, [load]),
   );
 
-  // Live delivery: refresh when a new notification for this broker lands, so the
-  // list updates without waiting for a re-focus (and even in Expo Go, where there
-  // is no push).
-  useEffect(() => {
-    if (!uid) return;
-    const channel = supabase
-      .channel(`notifs:${uid}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'in_app_notifications', filter: `recipient_id=eq.${uid}` },
-        () => void load(),
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [uid, load]);
+  // Realtime → focus-triggered poll (Phase 8: no more `postgres_changes`
+  // subscription). Refetches on focus (above) plus a floor poll every 20s
+  // while this screen has focus, so a new notification still shows up
+  // without the broker having to leave and return.
+  useFocusEffect(
+    useCallback(() => {
+      if (!uid) return;
+      const interval = setInterval(() => void load(), 20_000);
+      return () => clearInterval(interval);
+    }, [uid, load]),
+  );
 
   const open = async (n: AppNotification) => {
     if (!n.is_read) {

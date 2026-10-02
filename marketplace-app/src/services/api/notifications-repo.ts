@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
 
 export interface AppNotification {
   id: string;
@@ -19,9 +19,9 @@ interface NotificationRow {
 }
 
 export async function fetchNotifications(): Promise<AppNotification[]> {
-  const { data, error } = await supabase.rpc('get_my_notifications');
+  const { data, error } = await apiClient.call<NotificationRow[]>('get_my_notifications');
   if (error) throw error;
-  return ((data as NotificationRow[]) ?? []).map((r) => ({
+  return (data ?? []).map((r) => ({
     id: r.id,
     title: r.title,
     body: r.body,
@@ -32,17 +32,17 @@ export async function fetchNotifications(): Promise<AppNotification[]> {
 }
 
 export async function registerPushToken(token: string, platform: string): Promise<void> {
-  const { error } = await supabase.rpc('register_push_token', { p_token: token, p_platform: platform });
+  const { error } = await apiClient.call('register_push_token', { p_token: token, p_platform: platform });
   if (error) throw error;
 }
 
 export async function markNotificationRead(id: string): Promise<void> {
-  const { error } = await supabase.rpc('mark_notification_read', { p_id: id });
+  const { error } = await apiClient.call('mark_notification_read', { p_id: id });
   if (error) throw error;
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
-  const { error } = await supabase.rpc('mark_all_notifications_read');
+  const { error } = await apiClient.call('mark_all_notifications_read');
   if (error) throw error;
 }
 
@@ -50,6 +50,6 @@ export async function deleteNotification(id: string): Promise<void> {
   // `in_app_notifications` has RLS enabled with no policies (every mutation goes
   // through a SECURITY DEFINER RPC, see db/2026-07-02-c7-notifications.sql) — a
   // direct table delete is always rejected with 403.
-  const { error } = await supabase.rpc('delete_notification', { p_id: id });
+  const { error } = await apiClient.call('delete_notification', { p_id: id });
   if (error) throw error;
 }

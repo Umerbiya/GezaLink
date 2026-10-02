@@ -16,7 +16,8 @@ const MIN_LENGTH = 8;
 
 /**
  * Set a new password. Reached after a recovery SMS OTP has been verified — at
- * which point Supabase has already minted a session, so this screen lives in the
+ * which point `verifyPhoneOtp` has already minted a session (via a short-lived
+ * temp password, see `auth-service.ts`), so this screen lives in the
  * authenticated stack (not the `(auth)` group). `recoveryPending` is what routed
  * the user here; we clear it once the password is set (or the user continues).
  */

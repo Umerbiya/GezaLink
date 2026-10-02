@@ -14,7 +14,6 @@ import {
 import { AppState, Platform } from 'react-native';
 
 import { useErrorRetry } from '@/hooks/use-error-retry';
-import { supabase } from '@/lib/supabase';
 import { isKnownRoute } from '@/lib/deep-link';
 import { classifyError, type AppErrorKind } from '@/lib/errors';
 import { captureError } from '@/lib/telemetry';
@@ -27,7 +26,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   registerPushToken,
-} from '@/services/supabase/notifications-repo';
+} from '@/services/api/notifications-repo';
 
 interface NotificationsContextValue {
   notifications: AppNotification[];
@@ -210,22 +209,25 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     refreshRef.current = refresh;
   }, [refresh]);
 
-  // Live delivery: a new in_app_notifications row for this user pings the center to
-  // refresh (badge + list) immediately — works even in Expo Go, where there is no
-  // push to trigger a background refresh. The row itself is authoritative; we just
-  // refetch through the RPC so read-state/formatting stay consistent.
+  // Live delivery (Phase 8): Postgres `postgres_changes` realtime is gone along
+  // with direct Supabase access, so a new `in_app_notifications` row no longer
+  // pings the center itself. Replaced with a focus-triggered refetch — every
+  // foreground transition re-pulls the list through the RPC (works even in
+  // Expo Go, where there is no push to trigger a background refresh either) —
+  // plus a floor poll interval so a notification that arrives while the app is
+  // already in the foreground still shows up within a bounded time, matching
+  // the migration plan's "something changed, refetch the RPC" pattern for every
+  // realtime site this phase removes.
+  const POLL_INTERVAL_MS = 45_000;
   useEffect(() => {
     if (!user) return;
-    const channel = supabase
-      .channel(`notifs:${user.id}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'in_app_notifications', filter: `recipient_id=eq.${user.id}` },
-        () => refreshRef.current(),
-      )
-      .subscribe();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshRef.current();
+    });
+    const interval = setInterval(() => refreshRef.current(), POLL_INTERVAL_MS);
     return () => {
-      void supabase.removeChannel(channel);
+      sub.remove();
+      clearInterval(interval);
     };
   }, [user]);
 

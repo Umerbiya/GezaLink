@@ -11,7 +11,7 @@ import {
   listListingMedia,
   reorderListingMedia,
   setPrimaryListingMedia,
-} from '@/services/supabase/owner-listings-repo';
+} from '@/services/api/owner-listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { ListingMediaItem } from '@/types/listing-management';
 

@@ -39,7 +39,7 @@ import { useOwnerListingActions } from '@/hooks/use-owner-listing-actions';
 import type { MessageKey } from '@/i18n/messages';
 import { useTranslation } from '@/providers/locale-provider';
 import { discountPercent, isDiscountActive } from '@/services/listings';
-import { fetchMyListings, friendlyListingError } from '@/services/supabase/owner-listings-repo';
+import { fetchMyListings, friendlyListingError } from '@/services/api/owner-listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import type { ListingStatus, MyListing } from '@/types/listing-management';

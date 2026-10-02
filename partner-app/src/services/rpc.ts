@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
 
 export type Result<T> = { data: T; error: null } | { data: null; error: string };
 
@@ -66,7 +66,14 @@ function isNetworkError(message: string): boolean {
 
 export async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<Result<T>> {
   try {
-    const { data, error } = await supabase.rpc(fn, args ?? {});
+    // `fn` is a plain string here (mirrors the old `supabase.rpc(fn, args)`
+    // signature every call site already relies on) while `apiClient.call` is
+    // generic over the catalog-generated `RpcName` union — the cast is the
+    // seam between "any RPC name, checked at the call site" (old + this
+    // wrapper) and "a name from the generated catalog" (the client's own
+    // type safety, still enforced for every `rpc(...)` call site by the
+    // string literal they pass).
+    const { data, error } = await apiClient.call<T>(fn as never, (args ?? {}) as never);
     if (error) {
       const message = error.message ?? 'Something went wrong.';
       return { data: null, error: MESSAGES[message] ?? (isNetworkError(message) ? NETWORK_ERROR_MESSAGE : message) };

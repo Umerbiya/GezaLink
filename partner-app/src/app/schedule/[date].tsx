@@ -98,11 +98,10 @@ export default function DailyDetail() {
     // If this is today and there is at least one overdue unstarted showing,
     // fan-out notifications to city admins and call center (deduped server-side).
     if (isToday) {
-      const now = new Date();
       const hasOverdue = data.some((s) => {
         if (s.slot_type !== 'showing_scheduled') return false;
         if (s.showing_status === 'completed' || s.showing_status === 'cancelled' || s.showing_status === 'in_progress') return false;
-        const [h, m] = (s.end_at?.slice(11, 16) ?? '').split(':').map(Number);
+        const [h] = (s.end_at?.slice(11, 16) ?? '').split(':').map(Number);
         if (isNaN(h)) return false;
         const end = new Date(s.end_at);
         return Date.now() >= end.getTime();

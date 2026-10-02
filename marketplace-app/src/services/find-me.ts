@@ -1,5 +1,5 @@
+import { apiClient } from '@/lib/api';
 import { getDeviceId } from '@/lib/device-id';
-import { supabase } from '@/lib/supabase';
 import type { SearchFilters } from '@/types/search';
 
 /**
@@ -70,7 +70,7 @@ export async function submitFindMeRequest(
     [areaMin, areaMax] = [areaMax, areaMin];
   }
 
-  const { data, error } = await supabase.rpc('create_find_me_request', {
+  const { data, error } = await apiClient.call<CreateFindMeRpcResult>('create_find_me_request', {
     p_contact: input.contact,
     p_name: input.name ?? null,
     p_purpose: filters.purpose ?? null,
@@ -99,6 +99,6 @@ export async function submitFindMeRequest(
     return { ok: false, error: ERROR_MESSAGES[error.message] ?? 'Could not send your request. Please try again.' };
   }
 
-  const result = data as CreateFindMeRpcResult | null;
+  const result = data;
   return { ok: true, propertyRequestId: result?.property_request_id, merged: result?.merged };
 }

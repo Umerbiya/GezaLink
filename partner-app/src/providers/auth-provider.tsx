@@ -1,8 +1,9 @@
-import type { Session } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
+import { authClient, clearBearerToken, type AuthSession } from '@/lib/auth-client';
 import { toE164 } from '@/lib/phone';
+import { migrateLegacySupabaseSessionIfNeeded } from '@/lib/session-migration';
 import type { BrokerContext } from '@/types';
 
 interface SignInResult {
@@ -12,7 +13,7 @@ interface SignInResult {
 
 interface AuthContextValue {
   initializing: boolean;
-  session: Session | null;
+  session: AuthSession | null;
   broker: BrokerContext | null;
   /** True until the broker context has been fetched for the current session. */
   loadingContext: boolean;
@@ -28,26 +29,61 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [initializing, setInitializing] = useState(true);
-  const [session, setSession] = useState<Session | null>(null);
+  const [migrationChecked, setMigrationChecked] = useState(false);
+  const { data: session, isPending, refetch: refetchSession } = authClient.useSession();
   const [broker, setBroker] = useState<BrokerContext | null>(null);
   const [loadingContext, setLoadingContext] = useState(false);
 
-  const mustChangePassword = Boolean(
-    session?.user?.user_metadata?.must_change_password ??
-      session?.user?.app_metadata?.must_change_password,
-  );
+  /**
+   * KNOWN GAP (flag for review — see the Phase 8 report):
+   *
+   * This used to read `session.user.user_metadata.must_change_password`, a
+   * value Supabase Auth let an admin stamp onto a newly-created broker/SubCity
+   * Admin account at creation time (the "temp password, please change it"
+   * flow). Better Auth has no equivalent today: `packages/auth/src/index.ts`'s
+   * `user.additionalFields` declares only `lastSignInAt`, and a repo-wide
+   * search turns up zero references to `must_change_password` outside this
+   * app. There is no field to read it from and no `updateUser` call that
+   * could persist clearing it (Better Auth silently drops unknown
+   * `additionalFields`).
+   *
+   * Rather than invent a fake signal (e.g. misreading an unrelated field),
+   * this is hard-coded `false` — the forced "Set Your Password" screen this
+   * used to drive is effectively disabled until a server-side fix lands
+   * (declare the field, and have wherever the portal creates a temp-password
+   * account set it). `change-password.tsx` is still reachable manually from
+   * Account settings and works standalone.
+   */
+  const mustChangePassword = false;
 
-  const fetchContext = useCallback(async (activeSession: Session | null) => {
-    if (!activeSession) {
+  // Best-effort, one-time: an install upgrading from the pre-Phase-8 build may
+  // still hold a live Supabase session — exchange it for a Better Auth one
+  // before treating "no session" as a real sign-out. Never blocks startup;
+  // `initializing` stays true for at most this one check.
+  useEffect(() => {
+    let active = true;
+    void migrateLegacySupabaseSessionIfNeeded()
+      .then(() => {
+        if (active) return refetchSession();
+      })
+      .finally(() => {
+        if (active) setMigrationChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const fetchContext = useCallback(async (hasSession: boolean) => {
+    if (!hasSession) {
       setBroker(null);
       return;
     }
     setLoadingContext(true);
     try {
-      const { data, error } = await supabase.rpc('get_broker_context');
-      if (error) throw error;
-      setBroker((data as BrokerContext) ?? null);
+      const { data, error } = await apiClient.call<BrokerContext>('get_broker_context');
+      setBroker(error ? null : (data ?? null));
     } catch {
       setBroker(null);
     } finally {
@@ -56,24 +92,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    let active = true;
+    if (isPending) return;
     void (async () => {
-      const { data } = await supabase.auth.getSession();
-      if (!active) return;
-      setSession(data.session);
-      await fetchContext(data.session);
-      if (active) setInitializing(false);
+      await fetchContext(!!session);
     })();
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
-      void fetchContext(s);
-    });
-    return () => {
-      active = false;
-      sub.subscription.unsubscribe();
-    };
-  }, [fetchContext]);
+  }, [session, isPending, fetchContext]);
 
   const signIn = useCallback(async (identifier: string, password: string): Promise<SignInResult> => {
     // Brokers sign in with an Ethiopian phone (OTP-provisioned auth); SubCity
@@ -81,51 +104,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // presence of an '@'.
     const trimmed = identifier.trim();
     const isEmail = trimmed.includes('@');
-    const { error } = await supabase.auth.signInWithPassword(
-      isEmail ? { email: trimmed.toLowerCase(), password } : { phone: toE164(trimmed), password },
-    );
+    const { error } = isEmail
+      ? await authClient.signIn.email({ email: trimmed.toLowerCase(), password })
+      : await authClient.signIn.phoneNumber({ phoneNumber: toE164(trimmed), password });
     if (error) {
-      const msg = /invalid login credentials/i.test(error.message)
-        ? `Incorrect ${isEmail ? 'email' : 'phone'} or password.`
-        : error.message;
-      return { ok: false, error: msg };
+      return {
+        ok: false,
+        error: error.message || `Incorrect ${isEmail ? 'email' : 'phone'} or password.`,
+      };
     }
     return { ok: true };
   }, []);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+    await authClient.signOut();
+    await clearBearerToken();
     setBroker(null);
   }, []);
 
   const clearMustChangePassword = useCallback(async () => {
-    await supabase.auth.updateUser({ data: { must_change_password: false } });
-    const { data } = await supabase.auth.getSession();
-    setSession(data.session);
+    // No-op — see the `mustChangePassword` note above. Kept so call sites
+    // (and the forced-password screen, if it's re-enabled later) need no
+    // further change once the server-side field exists.
   }, []);
 
-  const updateProfile = useCallback(async (fields: { full_name?: string; avatar_url?: string }) => {
-    if (fields.full_name !== undefined || fields.avatar_url !== undefined) {
-      const { error } = await supabase.rpc('update_partner_profile', {
-        p_full_name: fields.full_name ?? null,
-        p_avatar_url: fields.avatar_url ?? null,
-      });
-      if (error) return { error: error.message };
-    }
-    await fetchContext(session);
-    return { ok: true };
-  }, [session, fetchContext]);
+  const updateProfile = useCallback(
+    async (fields: { full_name?: string; avatar_url?: string }) => {
+      if (fields.full_name !== undefined || fields.avatar_url !== undefined) {
+        const { error } = await apiClient.call('update_partner_profile', {
+          p_full_name: fields.full_name ?? null,
+          p_avatar_url: fields.avatar_url ?? null,
+        });
+        if (error) return { error: error.message };
+      }
+      await fetchContext(!!session);
+      return { ok: true };
+    },
+    [session, fetchContext],
+  );
+
+  const initializing = isPending || !migrationChecked;
 
   const value = useMemo<AuthContextValue>(
     () => ({
       initializing,
-      session,
+      session: session ?? null,
       broker,
       loadingContext,
       mustChangePassword,
       signIn,
       signOut,
-      refreshContext: () => fetchContext(session),
+      refreshContext: () => fetchContext(!!session),
       clearMustChangePassword,
       updateProfile,
     }),

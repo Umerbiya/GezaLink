@@ -10,7 +10,7 @@ import {
   fetchServerSavedSearches,
   insertServerSavedSearch,
   updateServerSavedSearchNotify,
-} from '@/services/supabase/saved-searches-repo';
+} from '@/services/api/saved-searches-repo';
 import type { SavedSearch, SearchFilters } from '@/types/search';
 
 interface SavedSearchesContextValue {

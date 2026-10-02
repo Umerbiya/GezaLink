@@ -1,6 +1,6 @@
 import { rpc } from './rpc';
-import { uploadProcessedImage } from './storage';
-import { supabase } from '@/lib/supabase';
+import { uploadAgreementPhotoToR2 } from './storage';
+import { authClient } from '@/lib/auth-client';
 import {
   listPendingDrafts,
   markDraftSynced,
@@ -80,13 +80,17 @@ export function markOwnerSigned(agreementId: string, occurredAt: string) {
  * state-transition actions, e.g. startShowing).
  */
 export async function uploadAgreementPhoto(agreementId: string, base64Webp: string) {
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
-  if (!uid) return { data: null, error: 'You are not signed in.' } as const;
+  // A cache-backed session read (not `supabase.auth.getUser()`'s unconditional
+  // network round trip) — used only to fail fast with a friendly message if
+  // signed out; the upload key itself is minted server-side from
+  // `agreementId` by `/v1/documents/presign` (which re-checks the caller is
+  // that agreement's `filled_by_id`), not from the uid.
+  const { data: session } = await authClient.getSession();
+  if (!session?.user?.id) return { data: null, error: 'You are not signed in.' } as const;
 
   let key: string;
   try {
-    key = await uploadProcessedImage(base64Webp, `agreements/${uid}`);
+    key = await uploadAgreementPhotoToR2(agreementId, base64Webp);
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Upload failed.';
     return { data: null, error: message } as const;

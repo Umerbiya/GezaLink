@@ -52,13 +52,13 @@ import { ErrorView } from '@/components/errors/error-view';
 import { classifyError, type AppErrorKind } from '@/lib/errors';
 import { captureError } from '@/lib/telemetry';
 import { useNetwork } from '@/providers/network-provider';
-import { fetchSubCities } from '@/services/supabase/geography-repo';
+import { fetchSubCities } from '@/services/api/geography-repo';
 import {
   fetchListingForEdit,
   fetchMyListings,
   listListingMedia,
-} from '@/services/supabase/owner-listings-repo';
-import { getListingVideo, videoUrl } from '@/services/supabase/video-upload';
+} from '@/services/api/owner-listings-repo';
+import { getListingVideo, videoUrl } from '@/services/api/video-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import {

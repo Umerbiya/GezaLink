@@ -10,7 +10,7 @@ import {
   uploadListingVideo,
   videoUrl,
   type ListingVideo,
-} from '@/services/supabase/video-upload';
+} from '@/services/api/video-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 /**

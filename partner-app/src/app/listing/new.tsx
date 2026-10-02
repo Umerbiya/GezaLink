@@ -314,7 +314,7 @@ export default function ListingForm() {
   useEffect(() => {
     if (!editing || !form.subcity_id || selectedCityId) return;
     const match = allSubcities.find((s) => s.id === form.subcity_id);
-    if (match) setSelectedCityId(match.city_id);
+    if (match) queueMicrotask(() => setSelectedCityId(match.city_id));
   }, [allSubcities, editing, form.subcity_id, selectedCityId]);
 
   const location: LatLng | null =

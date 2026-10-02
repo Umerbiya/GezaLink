@@ -17,8 +17,8 @@ import { classifyError, type AppErrorKind } from '@/lib/errors';
 import { captureError } from '@/lib/telemetry';
 import { useAuth } from '@/providers/auth-provider';
 import { useNetwork, useOnReconnect } from '@/providers/network-provider';
-import { fetchServerAppointments, type ServerAppointment } from '@/services/supabase/appointments-repo';
-import { serverCancelShowing } from '@/services/supabase/showings-repo';
+import { fetchServerAppointments, type ServerAppointment } from '@/services/api/appointments-repo';
+import { serverCancelShowing } from '@/services/api/showings-repo';
 import type { Appointment, AppointmentRawStatus, AppointmentStatus } from '@/types/appointment';
 
 interface AppointmentsContextValue {

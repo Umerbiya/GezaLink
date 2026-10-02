@@ -1,11 +1,14 @@
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
 import type { PropertyType } from '@/types/property';
 import type { ListingPurpose, SavedSearch, SearchFilters } from '@/types/search';
 
 /**
- * Supabase-backed saved searches (table `saved_searches`, RLS scoped to auth.uid()).
- * The `notify` flag is folded into the `filters` jsonb since the table has no
- * dedicated column (project.md §4.6 / §4.7).
+ * Saved searches via `GET|POST|PATCH|DELETE /v1/saved-searches[/:id]`
+ * (`apps/api/src/routes/v1/direct-reads.ts`). The `notify` flag is folded into
+ * the `filters` jsonb since the table has no dedicated column (project.md
+ * §4.6 / §4.7) — the server passes `filters` through unvalidated for exactly
+ * this reason, so the shape below (`{ ...filters, notify }`) is unchanged from
+ * the Supabase implementation.
  */
 
 interface SavedSearchRow {
@@ -54,25 +57,23 @@ function rowToSavedSearch(row: SavedSearchRow): SavedSearch {
 }
 
 export async function fetchServerSavedSearches(): Promise<SavedSearch[]> {
-  const { data, error } = await supabase
-    .from('saved_searches')
-    .select('*')
-    .order('created_at', { ascending: false });
+  const { data, error } = await apiClient.request<SavedSearchRow[]>('GET', '/saved-searches');
   if (error) throw error;
-  return ((data as SavedSearchRow[]) ?? []).map(rowToSavedSearch);
+  return (data ?? []).map(rowToSavedSearch);
 }
 
+/** `profileId` is kept as a parameter (unchanged signature) but unused — the
+ * server derives the owner from the session on `POST /saved-searches`. */
 export async function insertServerSavedSearch(
-  profileId: string,
+  _profileId: string,
   name: string,
   filters: SearchFilters,
   notify: boolean,
 ): Promise<SavedSearch> {
-  const { data, error } = await supabase
-    .from('saved_searches')
-    .insert({ profile_id: profileId, name, filters: { ...filters, notify } })
-    .select()
-    .single();
+  const { data, error } = await apiClient.request<SavedSearchRow>('POST', '/saved-searches', {
+    name,
+    filters: { ...filters, notify },
+  });
   if (error) throw error;
   return rowToSavedSearch(data as SavedSearchRow);
 }
@@ -82,14 +83,13 @@ export async function updateServerSavedSearchNotify(
   filters: SearchFilters,
   notify: boolean,
 ): Promise<void> {
-  const { error } = await supabase
-    .from('saved_searches')
-    .update({ filters: { ...filters, notify } })
-    .eq('id', id);
+  const { error } = await apiClient.request('PATCH', `/saved-searches/${id}`, {
+    filters: { ...filters, notify },
+  });
   if (error) throw error;
 }
 
 export async function deleteServerSavedSearch(id: string): Promise<void> {
-  const { error } = await supabase.from('saved_searches').delete().eq('id', id);
+  const { error } = await apiClient.request('DELETE', `/saved-searches/${id}`);
   if (error) throw error;
 }

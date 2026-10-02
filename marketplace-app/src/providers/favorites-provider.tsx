@@ -18,7 +18,7 @@ import {
   addServerFavorite,
   fetchServerFavorites,
   removeServerFavorite,
-} from '@/services/supabase/favorites-repo';
+} from '@/services/api/favorites-repo';
 
 interface FavoritesContextValue {
   favorites: string[];

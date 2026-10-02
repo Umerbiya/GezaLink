@@ -10,7 +10,7 @@ import { Screen } from '@/components/ui/screen';
 import { Select, type SelectOption } from '@/components/ui/select';
 import { Body, Caption } from '@/components/ui/typography';
 import { isValidEthiopianPhone, toE164 } from '@/lib/phone';
-import { supabase } from '@/lib/supabase';
+import { authClient } from '@/lib/auth-client';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 import { getMyLastApplication, listPublicSubCities } from '@/services/applications';
@@ -67,16 +67,23 @@ export default function ApplyPersonal() {
   const sendOtp = async () => {
     setError(undefined);
     setBusy(true);
-    const { error: e } = await supabase.auth.signInWithOtp({ phone: toE164(form.phone), options: { shouldCreateUser: true } });
+    const { error: e } = await authClient.phoneNumber.sendOtp({ phoneNumber: toE164(form.phone) });
     setBusy(false);
     if (e) return setError(e.message);
     setOtpSent(true);
   };
 
+  // `signUpOnVerification` (configured server-side in `packages/auth/src/index.ts`)
+  // means this single call both verifies the code AND creates + signs in a new
+  // account when the phone has no existing user — the same "OTP that also signs
+  // you up" behavior `signInWithOtp({ shouldCreateUser: true })` gave before.
   const verifyOtp = async () => {
     setError(undefined);
     setBusy(true);
-    const { error: e } = await supabase.auth.verifyOtp({ phone: toE164(form.phone), token: code.trim(), type: 'sms' });
+    const { error: e } = await authClient.phoneNumber.verify({
+      phoneNumber: toE164(form.phone),
+      code: code.trim(),
+    });
     setBusy(false);
     if (e) return setError('Incorrect or expired code.');
     update({ phone_verified: true });

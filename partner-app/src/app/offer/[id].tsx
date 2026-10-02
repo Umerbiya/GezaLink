@@ -12,7 +12,6 @@ import { StickyFormFooter } from '@/components/ui/sticky-form-footer';
 import { ErrorState, LoadingScreen } from '@/components/ui/states';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatDate, formatEtb, formatTime, groupThousands } from '@/lib/format';
-import { supabase } from '@/lib/supabase';
 import { parseMoneyCents } from '@/lib/money';
 import { useThemeColors } from '@/providers/theme-provider';
 import {
@@ -147,34 +146,15 @@ export default function OfferThreadScreen() {
     }, [load]),
   );
 
-  // Live updates: subscribe to this offer's row + its event inserts and refetch the
-  // thread through the RPC on any change (signal-then-refetch — the SECURITY DEFINER
-  // get_offer_thread stays the source of truth; realtime is only a "something changed"
-  // ping). Best-effort: if the socket never connects, useFocusEffect still refreshes.
+  // Realtime → focus-triggered poll (Phase 8: no more `postgres_changes`
+  // subscription on `offer_events`/`offers`). `get_offer_thread` stays the
+  // source of truth; useFocusEffect above already refetches on focus, and
+  // this adds a floor poll every 15s while the thread is open so a tenant's
+  // response shows up without the broker leaving and returning to the screen.
   useEffect(() => {
     if (typeof id !== 'string') return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const bump = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => void load(), 400);
-    };
-    const channel = supabase
-      .channel(`offer:${id}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'offer_events', filter: `offer_id=eq.${id}` },
-        bump,
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'offers', filter: `id=eq.${id}` },
-        bump,
-      )
-      .subscribe();
-    return () => {
-      if (timer) clearTimeout(timer);
-      void supabase.removeChannel(channel);
-    };
+    const interval = setInterval(() => void load(), 15_000);
+    return () => clearInterval(interval);
   }, [id, load]);
 
   // Contact routing unlocks once accepted.

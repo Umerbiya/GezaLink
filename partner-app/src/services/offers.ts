@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
 import type { OfferContact, OfferFilterBucket, OfferStatus, OfferThread, OwnerOffer } from '@/types';
 import {
   mapOfferThreadRow,
@@ -38,7 +38,7 @@ export interface OffersPage {
 /** Best-effort push to the tenant (the in-app notification row is committed by the RPC). */
 async function notifyOffer(offerId: string): Promise<void> {
   try {
-    await supabase.functions.invoke('notify-offer', { body: { offer_id: offerId } });
+    await apiClient.request('POST', `/offers/${offerId}/notify`);
   } catch {
     /* push is best-effort — the in-app notification still lands */
   }

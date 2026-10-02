@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Screen } from '@/components/ui/screen';
 import { Body, Caption } from '@/components/ui/typography';
 import { isValidEthiopianPhone, toE164 } from '@/lib/phone';
-import { supabase } from '@/lib/supabase';
+import { authClient } from '@/lib/auth-client';
 
 type Step = 'phone' | 'code' | 'password';
 
@@ -24,31 +24,35 @@ export default function ForgotPassword() {
   const sendCode = async () => {
     setError(undefined);
     setLoading(true);
-    const { error: e } = await supabase.auth.signInWithOtp({ phone: toE164(phone), options: { shouldCreateUser: false } });
+    const { error: e } = await authClient.phoneNumber.requestPasswordReset({ phoneNumber: toE164(phone) });
     setLoading(false);
     if (e) return setError(e.message);
     setStep('code');
   };
 
-  const verifyCode = async () => {
+  // The phone-number plugin has no separate "verify this code" endpoint for
+  // the password-reset flow (`/phone-number/verify` is for the sign-in/signup
+  // path only) — the OTP is checked together with the new password in one
+  // call (`resetPasswordPhoneNumber`). To keep the existing 3-screen flow
+  // (phone → code → password) rather than collapsing it to 2, the code is
+  // only held locally here; a wrong code surfaces as an error on the next
+  // (password) screen instead of this one.
+  const verifyCode = () => {
     setError(undefined);
-    setLoading(true);
-    const { error: e } = await supabase.auth.verifyOtp({ phone: toE164(phone), token: code.trim(), type: 'sms' });
-    setLoading(false);
-    if (e) return setError('Incorrect or expired code.');
     setStep('password');
   };
 
   const setNewPassword = async () => {
     setError(undefined);
     setLoading(true);
-    const { error: e } = await supabase.auth.updateUser({
-      password,
-      data: { must_change_password: false },
+    const { error: e } = await authClient.phoneNumber.resetPassword({
+      phoneNumber: toE164(phone),
+      otp: code.trim(),
+      newPassword: password,
     });
     setLoading(false);
-    if (e) return setError(e.message);
-    router.replace('/(tabs)');
+    if (e) return setError(e.message || 'Incorrect or expired code.');
+    router.replace('/(auth)/login');
   };
 
   return (
@@ -72,10 +76,10 @@ export default function ForgotPassword() {
             </>
           ) : (
             <>
-              <Body muted>Choose a new password (minimum 6 characters).</Body>
+              <Body muted>Choose a new password (minimum 8 characters).</Body>
               <Input label="New Password" required value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
               {error ? <Caption className="text-danger">{error}</Caption> : null}
-              <Button label="Set Password" size="lg" loading={loading} disabled={password.length < 6} onPress={setNewPassword} />
+              <Button label="Set Password" size="lg" loading={loading} disabled={password.length < 8} onPress={setNewPassword} />
             </>
           )}
         </ScrollView>

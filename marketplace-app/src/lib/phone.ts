@@ -10,7 +10,7 @@ export function isValidEthiopianPhone(input: string): boolean {
   return ETHIOPIAN_MOBILE.test(digits);
 }
 
-/** Normalizes any accepted local form to E.164 (+2519XXXXXXXX) for Supabase Auth. */
+/** Normalizes any accepted local form to E.164 (+2519XXXXXXXX) for Better Auth's `phoneNumber` plugin. */
 export function toE164Ethiopia(input: string): string {
   const digits = input.replace(/[\s-]/g, '');
   if (digits.startsWith('+251')) return digits;

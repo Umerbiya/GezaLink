@@ -11,6 +11,7 @@ import { AnimatedSplash } from '@/components/branding/animated-splash';
 import { ErrorView } from '@/components/errors/error-view';
 import { NetworkBanner } from '@/components/network-banner';
 import { useErrorRetry } from '@/hooks/use-error-retry';
+import { UpdateGate } from '@/app/update-required';
 import { AppointmentsProvider } from '@/providers/appointments-provider';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { FavoritesProvider } from '@/providers/favorites-provider';
@@ -35,8 +36,8 @@ export const unstable_settings = {
 
 void SplashScreen.preventAutoHideAsync();
 
-// Keep the native splash up until (a) the persisted Supabase session is restored
-// and (b) the onboarding flag has been read — so the app never flashes a
+// Keep the native splash up until (a) the persisted Better Auth session is
+// restored and (b) the onboarding flag has been read — so the app never flashes a
 // signed-out state or the home screen before onboarding is decided (B4 / §2.6.7).
 /** App-wide gate for the maintenance kill switch — see `maintenance-provider.tsx`.
  * Renders below `SessionGate` (splash already hidden) so it fully replaces the
@@ -44,7 +45,7 @@ void SplashScreen.preventAutoHideAsync();
 function MaintenanceGate({ children }: { children: ReactNode }) {
   const { isMaintenanceMode, clearMaintenance } = useMaintenance();
   const { retry, retrying } = useErrorRetry(clearMaintenance);
-  if (!isMaintenanceMode) return <>{children}</>;
+  if (!isMaintenanceMode) return <UpdateGate>{children}</UpdateGate>;
   return <ErrorView kind="maintenance" variant="full" onRetry={retry} retrying={retrying} />;
 }
 
@@ -74,9 +75,10 @@ function RootStack() {
   const showAuth = hasSeenOnboarding && !isAuthenticated;
   const showApp = hasSeenOnboarding && isAuthenticated;
 
-  // After a recovery OTP is verified, Supabase mints a session — which swaps us
-  // into the app group. Redirect that (authenticated) user to set a new password
-  // instead of dropping them on the home tab. Cleared by the reset screen.
+  // After a recovery OTP is verified, `verifyPhoneOtp` mints a session (see
+  // `auth-service.ts`) — which swaps us into the app group. Redirect that
+  // (authenticated) user to set a new password instead of dropping them on the
+  // home tab. Cleared by the reset screen.
   useEffect(() => {
     if (showApp && recoveryPending) router.replace('/reset-password');
   }, [showApp, recoveryPending, router]);

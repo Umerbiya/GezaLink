@@ -82,12 +82,14 @@ export default function CloseDeal() {
   useEffect(() => {
     if (!leadId) return;
     if (!isPositiveMoney(form.closing_price)) {
-      setCommissionPreview(null);
-      setCommissionError(undefined);
-      setCommissionLoading(false);
+      queueMicrotask(() => {
+        setCommissionPreview(null);
+        setCommissionError(undefined);
+        setCommissionLoading(false);
+      });
       return;
     }
-    setCommissionLoading(true);
+    queueMicrotask(() => setCommissionLoading(true));
     const timer = setTimeout(() => {
       getDealCommissionPreview(leadId, form.closing_price, form.contract_type).then((res) => {
         setCommissionLoading(false);

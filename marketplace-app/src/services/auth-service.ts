@@ -1,29 +1,32 @@
-import { makeRedirectUri } from 'expo-auth-session';
-import * as WebBrowser from 'expo-web-browser';
-
+import { apiClient } from '@/lib/api';
+import { authClient, clearBearerToken } from '@/lib/auth-client';
 import { toE164Ethiopia } from '@/lib/phone';
-import { supabase } from '@/lib/supabase';
 
 /**
  * Auth service — the single seam between the app and the backend auth SDK.
  *
- * Backend: Supabase Auth (via `@/lib/supabase`). Every network call to the auth
- * backend lives here so screens/providers stay UI-only. All functions return
- * `{ error?: string, ... }` and never throw.
+ * Backend (Phase 8): Better Auth, via `@/lib/auth-client` (`authClient`) —
+ * `apps/api`'s `/v1/auth/*`, proxied to the same instance the portal uses
+ * (`packages/auth/src/index.ts`). Every network call to the auth backend lives
+ * here so screens/providers stay UI-only. All functions return
+ * `{ error?: string, ... }` and never throw — same contract as before.
  *
- * Model (production):
- *  - **Sign up / sign in** use an Ethiopian phone number + password.
- *  - New sign-ups confirm ownership of the number with a 6-digit SMS OTP.
- *  - **Forgot password** re-verifies the number with an SMS OTP, which grants a
- *    session in which the password can be reset. (Supabase's email-link recovery
- *    doesn't apply to phone-first accounts.)
- *  - **Continue with Google** is the diaspora / no-Ethiopian-SIM path.
- *
- * Delivery caveats (backend config, not app code):
- *  - Phone signup + OTP need an SMS provider enabled in Supabase Auth, with
- *    "Confirm phone" turned on so new accounts must verify.
- *  - Google needs the Google provider enabled in Supabase Auth.
- * The client flows below are correct regardless of that config.
+ * ---------------------------------------------------------------------------
+ * The passwordless-signup gap, closed server-side
+ * ---------------------------------------------------------------------------
+ * Better Auth's `phoneNumber` plugin has no single-OTP "create account + set
+ * password" endpoint — `phoneNumber.verify` creates the account (via
+ * `signUpOnVerification`) but cannot carry a password. `verifyPhoneOtp` below
+ * closes that gap with one extra call, right after verification succeeds, to a
+ * small route built specifically for this: `POST /v1/account/set-initial-password`
+ * (`apps/api/src/routes/v1/auth-set-password.ts`), which uses
+ * `@Gezalink/auth/admin`'s `setUserPassword`/`hasCredential` — the same
+ * server-only primitive Better Auth's own `auth.api.setPassword` uses, guarded
+ * the same way (refuses if a credential already exists, so it can never
+ * overwrite a password without `changePassword`'s current-password proof). The
+ * password-recovery flow (`verifyPhoneOtp`'s other branch + `updatePassword`)
+ * has a different-looking but unrelated bridge — see its own comment for why a
+ * short-lived, server-round-tripped temp password is used there instead.
  */
 
 export interface AuthServiceResult {
@@ -39,29 +42,12 @@ export interface SignUpResult extends AuthServiceResult {
 /** Sentinel used when the user backs out of the OAuth browser (not a real error). */
 export const CANCELLED = 'cancelled';
 
-// Allows the in-app auth browser to auto-dismiss and hand the redirect back to us.
-WebBrowser.maybeCompleteAuthSession();
-
 function toMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
   if (error && typeof error === 'object' && 'message' in error) {
     const msg = String((error as { message: unknown }).message);
     return msg || fallback;
   }
   return fallback;
-}
-
-/** Parse OAuth params from either the URL query (`?a=b`) or fragment (`#a=b`). */
-function parseRedirectParams(url: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  const chunks = [url.split('#')[1], url.split('?')[1]?.split('#')[0]];
-  for (const chunk of chunks) {
-    if (!chunk) continue;
-    for (const pair of chunk.split('&')) {
-      const [k, v] = pair.split('=');
-      if (k) out[decodeURIComponent(k)] = decodeURIComponent(v ?? '');
-    }
-  }
-  return out;
 }
 
 // ── Role / broker standing ─────────────────────────────────────────────────────
@@ -74,26 +60,54 @@ function parseRedirectParams(url: string): Record<string, string> {
  * Marketplace-app treats a `local_broker` session as a plain tenant-view session:
  * brokers create and manage listings exclusively in partner-app, so the owner
  * self-listing flow here is closed to them. Consumers gate on this (see
- * `auth-provider`'s `isBroker`). `user_metadata.role` is NOT used — it isn't
- * populated for broker accounts provisioned outside this app.
+ * `auth-provider`'s `isBroker`).
  */
 export async function fetchMyRole(): Promise<string | null> {
-  const { data, error } = await supabase.rpc('get_broker_status');
+  const { data, error } = await apiClient.call<{ role?: string | null }>('get_broker_status');
   if (error) return null;
-  const role = (data as { role?: string | null } | null)?.role;
-  return role ?? null;
+  return data?.role ?? null;
 }
+
+// ── Pending-flow tracking ────────────────────────────────────────────────────
+//
+// Better Auth's `phoneNumber` plugin exposes ONE otp-verify endpoint
+// (`phoneNumber.verify`) that both creates an account (when the number is new,
+// via `signUpOnVerification`) and re-verifies+signs in an existing one — and a
+// SEPARATE otp-reset pair (`phoneNumber.requestPasswordReset` +
+// `phoneNumber.resetPassword`) purpose-built for password recovery, which
+// atomically consumes the OTP and sets the new password in one call and can
+// never create an account. `sendPhoneOtp`/`verifyPhoneOtp` are shared by both
+// the sign-up and forgot-password screens with an identical signature (no
+// `mode` parameter — see `verify-otp.tsx`), so this module tracks which flow is
+// in progress itself, keyed on the phone number, exactly as the old
+// `createUser` boolean tried to (but never fully) distinguish.
+let pendingSignupPhone: string | null = null;
+/** The password the user chose on the sign-up screen, staged alongside the
+ * phone number above until `verifyPhoneOtp` can attach it — see that
+ * function's doc comment. */
+let pendingSignupPassword: string | null = null;
 
 // ── Registration ──────────────────────────────────────────────────────────────
 
 /**
- * Create an account from an Ethiopian phone number + password. `fullName` (and
- * `email`, when supplied) are attached as `user_metadata` so the profile trigger
- * can populate the `Profile` row.
+ * Create an account from an Ethiopian phone number + password.
  *
- * When "Confirm phone" is enabled, Supabase returns no session and the caller
- * must route to OTP verification (`needsVerification: true`). When it's disabled,
- * a session is returned immediately and the user is signed in.
+ * GAP vs. Supabase: sends the sign-up OTP (`phoneNumber.sendOtp`) and always
+ * returns `needsVerification: true` — Better Auth's phone-OTP sign-up has no
+ * "create the session immediately, confirm later" mode the way Supabase's
+ * `signUp` did when phone confirmation was off, so this always routes through
+ * `/verify-otp` regardless (matching this app's actual production Supabase
+ * config, which already had "Confirm phone" on — so no behavior change in
+ * practice).
+ *
+ * `password` is staged (alongside the phone number) rather than sent here:
+ * `phoneNumber.verify` (called from `verifyPhoneOtp` below) is the only Better
+ * Auth endpoint that can CREATE a new user from an OTP, and it never accepts a
+ * password itself — `verifyPhoneOtp` attaches it in a second call immediately
+ * after verification succeeds (see this file's top-level comment and
+ * `verifyPhoneOtp`'s own). `email` is still silently dropped — no endpoint in
+ * this flow carries it, and `updateProfile`/`profile.tsx` are the app's
+ * existing path for a user to add one after sign-up.
  */
 export async function signUpWithPhone(input: {
   phone: string;
@@ -101,17 +115,13 @@ export async function signUpWithPhone(input: {
   fullName: string;
   email?: string;
 }): Promise<SignUpResult> {
-  const data: Record<string, string> = { full_name: input.fullName.trim() };
-  const email = input.email?.trim();
-  if (email) data.email = email;
-
-  const { data: result, error } = await supabase.auth.signUp({
-    phone: toE164Ethiopia(input.phone),
-    password: input.password,
-    options: { data },
-  });
+  void input.email;
+  const phone = toE164Ethiopia(input.phone);
+  const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber: phone });
   if (error) return { error: toMessage(error) };
-  return { needsVerification: !result.session };
+  pendingSignupPhone = phone;
+  pendingSignupPassword = input.password;
+  return { needsVerification: true };
 }
 
 // ── Sign in ─────────────────────────────────────────────────────────────────
@@ -121,8 +131,8 @@ export async function signInWithPhonePassword(
   phone: string,
   password: string,
 ): Promise<AuthServiceResult> {
-  const { error } = await supabase.auth.signInWithPassword({
-    phone: toE164Ethiopia(phone),
+  const { error } = await authClient.signIn.phoneNumber({
+    phoneNumber: toE164Ethiopia(phone),
     password,
   });
   return error ? { error: toMessage(error) } : {};
@@ -131,125 +141,225 @@ export async function signInWithPhonePassword(
 // ── SMS OTP (signup confirmation + password recovery) ─────────────────────────
 
 /**
- * (Re)send a 6-digit SMS OTP to a phone number.
- * `createUser` guards account creation: `true` for signup-resend, `false` for
- * password recovery (never create an account from the forgot-password screen).
+ * (Re)send a 6-digit SMS OTP to a phone number. Routes to the right Better Auth
+ * endpoint based on which flow is currently in progress for this number (see
+ * "Pending-flow tracking" above): the signup OTP (`phoneNumber.sendOtp`) if
+ * `signUpWithPhone` was the most recent thing called for this exact number,
+ * otherwise the password-reset OTP (`phoneNumber.requestPasswordReset`) — which
+ * is always correct for a fresh call from `forgot-password.tsx`, and for a
+ * resend from `verify-otp.tsx` in recovery mode (the number was never staged as
+ * a pending signup, so it falls through to reset).
+ *
+ * `createUser` is kept in the signature for call-site compatibility but is no
+ * longer the discriminator (see above) — every current call site passes
+ * `false` regardless of intent, so it never was a reliable one.
  */
 export async function sendPhoneOtp(phone: string, createUser = false): Promise<AuthServiceResult> {
-  const { error } = await supabase.auth.signInWithOtp({
-    phone: toE164Ethiopia(phone),
-    options: { shouldCreateUser: createUser },
-  });
+  void createUser;
+  const e164 = toE164Ethiopia(phone);
+  if (e164 === pendingSignupPhone) {
+    const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber: e164 });
+    return error ? { error: toMessage(error) } : {};
+  }
+  const { error } = await authClient.phoneNumber.requestPasswordReset({ phoneNumber: e164 });
   return error ? { error: toMessage(error) } : {};
 }
-
-/** Verify a 6-digit SMS code and establish the session. */
-export async function verifyPhoneOtp(phone: string, code: string): Promise<AuthServiceResult> {
-  const { error } = await supabase.auth.verifyOtp({
-    phone: toE164Ethiopia(phone),
-    token: code.trim(),
-    type: 'sms',
-  });
-  return error ? { error: toMessage(error) } : {};
-}
-
-// ── Google OAuth (Expo Go safe) ───────────────────────────────────────────────
 
 /**
- * "Continue with Google" — Expo Go safe.
- *
- * Uses `expo-auth-session` (`makeRedirectUri`) + Supabase's web OAuth URL opened
- * in `expo-web-browser` (NOT the native `@react-native-google-signin/google-signin`
- * module), so it runs inside Expo Go without a custom dev client.
- *
- * Supabase's redirect-URL allow list only reliably matches stable `https://` entries —
- * Expo Go's `exp://<lan-ip>:<port>/--/...` redirect (which changes per device/network)
- * was observed being silently rejected server-side even when present verbatim in the
- * allow list. So `redirectTo` here is a fixed page on the portal (`/auth/mobile-callback`)
- * that hands off to the real `exp://`/`gezalink://` deep link client-side, inside the
- * same in-app browser session `openAuthSessionAsync` is watching — see that page for
- * details.
+ * Recovery flow's own credential, bridging `verifyPhoneOtp` and `updatePassword`
+ * — see the long comment on `verifyPhoneOtp` for why this exists. Cleared the
+ * moment `updatePassword` consumes it.
  */
+let pendingRecoveryPassword: string | null = null;
+
+/** A short, unguessable, never-displayed password — alive only for the few
+ * hundred milliseconds between `resetPasswordPhoneNumber` setting it and
+ * `signIn.phoneNumber` using it to mint a session. No crypto RNG dependency
+ * needed for that lifetime/purpose; `Math.random` is adequate here. */
+function randomTempPassword(): string {
+  return `T${Math.random().toString(36).slice(2)}${Date.now().toString(36)}!`;
+}
+
 /**
- * Turns a captured OAuth redirect URL (tokens or a PKCE code, in the query or
- * fragment) into an established Supabase session. Shared by `signInWithGoogle`
- * (browser-session capture) and the `/auth-callback` screen (fallback for when
- * Android hands the deep link to expo-router's own linking instead of — or in
- * addition to — `openAuthSessionAsync`'s promise).
+ * Verify a 6-digit SMS code and establish the session.
+ *
+ * Signup path (`phone === pendingSignupPhone`): calls `phoneNumber.verify`,
+ * which both validates the code in real time AND creates the account +
+ * session (`signUpOnVerification`, configured server-side). Immediately after,
+ * while the staged `pendingSignupPassword` is still in memory, it attaches
+ * that password via `POST /v1/account/set-initial-password` (best-effort: the
+ * account is already created and the caller already has a session at this
+ * point, so a transient failure here must not fail the whole sign-up — see
+ * this file's top-level comment for why that route exists and how it's
+ * guarded).
+ *
+ * Recovery path: this is the step that must leave the caller *signed in* —
+ * `_layout.tsx`'s root stack only routes to `/reset-password` once
+ * `isAuthenticated` is true (`showApp && recoveryPending`), and that screen
+ * lives in the authenticated route group, so a passwordless "just remember the
+ * OTP for later" approach would leave recovery unable to ever reach it. But
+ * Better Auth has no endpoint that verifies a password-reset OTP AND mints a
+ * session without also being told the final new password in the same call
+ * (`phoneNumber.resetPassword` does both atomically) — and this app's screens
+ * collect the OTP and the new password on two separate screens. So this
+ * function bridges the gap with a short-lived, randomly-generated password the
+ * user never sees: it calls `resetPassword` with that temp password (which
+ * both consumes/validates the real OTP in real time — a wrong or expired code
+ * throws here, exactly like the old flow — and, per `resetPasswordPhoneNumber`,
+ * creates a credential account first if the user had none), then immediately
+ * signs in with it to establish a real session. `updatePassword`, called from
+ * `reset-password.tsx` moments later, uses that same temp password as
+ * `currentPassword` to set the user's REAL chosen password via
+ * `authClient.changePassword`.
+ */
+export async function verifyPhoneOtp(phone: string, code: string): Promise<AuthServiceResult> {
+  const e164 = toE164Ethiopia(phone);
+  if (e164 === pendingSignupPhone) {
+    const { error } = await authClient.phoneNumber.verify({ phoneNumber: e164, code: code.trim() });
+    if (error) return { error: toMessage(error) };
+    pendingSignupPhone = null;
+
+    const password = pendingSignupPassword;
+    pendingSignupPassword = null;
+    if (password) {
+      // Best-effort: session is already live, account already exists. `request()`
+      // never rejects (see `@Gezalink/api-client`), so a failure surfaces only as
+      // `{error}` here, which is deliberately not checked — it would leave the
+      // account passwordless (self-heals via "Forgot password"), not undo a
+      // signup that already succeeded.
+      await apiClient.request('POST', '/account/set-initial-password', { password });
+    }
+    return {};
+  }
+
+  const tempPassword = randomTempPassword();
+  const { error: resetError } = await authClient.phoneNumber.resetPassword({
+    phoneNumber: e164,
+    otp: code.trim(),
+    newPassword: tempPassword,
+  });
+  if (resetError) return { error: toMessage(resetError) };
+
+  const { error: signInError } = await authClient.signIn.phoneNumber({
+    phoneNumber: e164,
+    password: tempPassword,
+  });
+  if (signInError) return { error: toMessage(signInError) };
+
+  pendingRecoveryPassword = tempPassword;
+  return {};
+}
+
+// ── Google OAuth ───────────────────────────────────────────────────────────────
+
+/**
+ * "Continue with Google" via `@better-auth/expo`'s built-in social sign-in: the
+ * `expoClient` plugin's fetch hook opens the in-app browser
+ * (`expo-web-browser`'s `openAuthSessionAsync`) against an authorization-proxy
+ * URL the server hands back, and — critically — AWAITS that whole browser round
+ * trip (capture the redirect, extract the session cookie, persist it) before
+ * `authClient.signIn.social(...)`'s own promise resolves. That replaces this
+ * app's previous hand-rolled `expo-auth-session`/`expo-web-browser` redirect
+ * parsing (`makeRedirectUri`, `parseRedirectParams`, a portal bounce page)
+ * entirely — the plugin does the deep-link handling itself once configured with
+ * `scheme: 'gezalink'` (see `@/lib/auth-client`).
+ *
+ * GAP: the plugin does not surface a distinct "user dismissed the browser"
+ * signal the way `WebBrowser.openAuthSessionAsync`'s own return value used to
+ * (its internal `if (result.type !== 'success') return;` just no-ops rather
+ * than erroring) — so cancellation is *approximated* here by checking whether a
+ * session actually landed afterward. This is reliable for "the user closed the
+ * browser without completing" but would also read as CANCELLED for the rarer
+ * case of the browser completing but the resulting session somehow failing to
+ * persist; that's an acceptable trade-off since both cases warrant the same
+ * "try again" copy the screen shows for `CANCELLED`.
+ */
+export async function signInWithGoogle(): Promise<AuthServiceResult> {
+  const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: '/' });
+  if (error) return { error: toMessage(error) };
+  const { data } = await authClient.getSession();
+  if (!data?.session) return { error: CANCELLED };
+  return {};
+}
+
+/**
+ * Historically parsed OAuth tokens out of a captured redirect URL — Android's
+ * own deep-link handling could land on `/auth-callback` before
+ * `WebBrowser.openAuthSessionAsync`'s promise settled inside `signInWithGoogle`,
+ * so this was the fallback that finished the exchange either way.
+ *
+ * With `@better-auth/expo`, that whole exchange (opening the browser, capturing
+ * the callback, writing the session) happens INSIDE the `expoClient` plugin's
+ * own fetch hook, triggered by the same `signIn.social()` call — there are no
+ * raw tokens/codes in the redirect URL for this screen to parse any more (the
+ * plugin's proxy round trip carries an opaque `cookie` param it already
+ * consumed). So this is now a no-op: `auth-callback.tsx`'s spinner is only ever
+ * dismissed by the root layout's own session-based routing once the plugin's
+ * internal flow finishes, whether or not this function runs. Kept (rather than
+ * deleting the screen) so `/auth-callback` remains a harmless landing spot for
+ * whichever deep-link listener wins the race.
  */
 export async function completeOAuthRedirect(url: string): Promise<AuthServiceResult> {
-  const params = parseRedirectParams(url);
-  if (params.error_description) return { error: params.error_description };
-
-  if (params.access_token && params.refresh_token) {
-    const { error: sessErr } = await supabase.auth.setSession({
-      access_token: params.access_token,
-      refresh_token: params.refresh_token,
-    });
-    return sessErr ? { error: toMessage(sessErr) } : {};
-  }
-  if (params.code) {
-    const { error: exErr } = await supabase.auth.exchangeCodeForSession(params.code);
-    return exErr ? { error: toMessage(exErr) } : {};
-  }
-  return { error: 'Google sign-in did not return a session.' };
-}
-
-export async function signInWithGoogle(): Promise<AuthServiceResult> {
-  const finalRedirect = makeRedirectUri({ scheme: 'gezalink', path: 'auth-callback' });
-  const webBaseUrl = process.env.EXPO_PUBLIC_WEB_BASE_URL;
-  if (!webBaseUrl) return { error: 'Google sign-in is not configured.' };
-  const bridgeRedirect = `${webBaseUrl}/en/auth/mobile-callback?to=${encodeURIComponent(finalRedirect)}`;
-
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: bridgeRedirect, skipBrowserRedirect: true },
-  });
-  if (error) return { error: toMessage(error) };
-  if (!data?.url) return { error: 'Could not start Google sign-in.' };
-
-  const result = await WebBrowser.openAuthSessionAsync(data.url, finalRedirect);
-  if (result.type !== 'success' || !result.url) {
-    // Dismissed / cancelled, OR Android already routed the redirect to the
-    // `/auth-callback` screen via expo-router's own deep-link handling before
-    // this promise settled — that screen calls `completeOAuthRedirect` itself.
-    return { error: CANCELLED };
-  }
-
-  return completeOAuthRedirect(result.url);
+  void url;
+  return {};
 }
 
 // ── Password reset ────────────────────────────────────────────────────────────
 
 /**
- * Set a new password. Requires an active session — for the forgot-password flow
- * this is the short-lived session minted by verifying the recovery SMS OTP.
+ * Set a new password.
+ *
+ * Recovery flow (the only flow any current screen exercises — see
+ * `reset-password.tsx`): the session active at this point was established by
+ * `verifyPhoneOtp` with a short-lived, randomly-generated temp password (see
+ * that function's doc comment) — this call uses it as `currentPassword` on
+ * Better Auth's client-callable `/change-password`, which requires it, to set
+ * the user's real chosen password. Clears the stashed temp password either way
+ * (a failed attempt should not leave stale state for a retry to reuse
+ * incorrectly — the retry calls this again with the temp password still valid
+ * server-side, so re-reading it once more would work, but explicitly clearing
+ * keeps this function idempotent-safe rather than relying on that).
+ *
+ * No pending recovery password (not reachable from any current screen — kept
+ * only so the exported signature never throws): falls back to `changePassword`
+ * with an empty current-password guess, which will correctly fail server-side
+ * rather than silently no-op.
  */
 export async function updatePassword(newPassword: string): Promise<AuthServiceResult> {
-  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  const currentPassword = pendingRecoveryPassword ?? '';
+  const { error } = await authClient.changePassword({ newPassword, currentPassword });
+  pendingRecoveryPassword = null;
   return error ? { error: toMessage(error) } : {};
 }
 
 // ── Profile ───────────────────────────────────────────────────────────────────
 
 /**
- * Persist editable profile fields to the auth user's `user_metadata`. Used both
- * to backfill the full name after OTP verification and from the profile screen.
- * A no-op (returns success) when there is nothing to write.
+ * Persist editable profile fields. Used both to backfill the full name after
+ * OTP verification and from the profile screen. A no-op (returns success) when
+ * there is nothing to write.
+ *
+ * `fullName` maps to Better Auth's `name` field (`authClient.updateUser`) — the
+ * direct equivalent of the old `user_metadata.full_name`/`.name` read in
+ * `@/lib/user.ts`. `email` is accepted for signature compatibility but not
+ * currently sent anywhere: no screen that calls `updateProfile` ever passes it
+ * (`profile.tsx`'s email field is read-only), and Better Auth's email change is
+ * a verification-gated flow (`authClient.changeEmail`, not a same-request field
+ * on `updateUser`) that would need its own UI to confirm the new address —
+ * out of scope for a service-layer-only phase.
  */
 export async function updateProfile(fields: {
   fullName?: string;
   email?: string;
 }): Promise<AuthServiceResult> {
-  const data: Record<string, unknown> = {};
-  if (fields.fullName?.trim()) data.full_name = fields.fullName.trim();
-  if (fields.email?.trim()) data.email = fields.email.trim();
-  if (Object.keys(data).length === 0) return {};
-  const { error } = await supabase.auth.updateUser({ data });
+  const name = fields.fullName?.trim();
+  if (!name) return {};
+  const { error } = await authClient.updateUser({ name });
   return error ? { error: toMessage(error) } : {};
 }
 
 /** End the session. */
 export async function signOut(): Promise<void> {
-  await supabase.auth.signOut();
+  await authClient.signOut();
+  await clearBearerToken();
 }

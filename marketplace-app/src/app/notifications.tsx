@@ -24,7 +24,7 @@ import { formatRelativeTime } from '@/lib/date';
 import { isKnownRoute } from '@/lib/deep-link';
 import { useNotifications } from '@/providers/notifications-provider';
 import { useTranslation } from '@/providers/locale-provider';
-import type { AppNotification } from '@/services/supabase/notifications-repo';
+import type { AppNotification } from '@/services/api/notifications-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 const UNDO_SECONDS = 5;

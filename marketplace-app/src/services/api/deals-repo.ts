@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
 
 /**
  * Live negotiation-activity signal for tenant-facing "Deals"/listing-detail screens.
@@ -14,10 +14,10 @@ interface OfferCountRow {
 
 export async function fetchActiveOfferCounts(listingIds: string[]): Promise<Map<string, number>> {
   if (listingIds.length === 0) return new Map();
-  const { data, error } = await supabase.rpc('get_public_offer_counts', {
+  const { data, error } = await apiClient.call<OfferCountRow[]>('get_public_offer_counts', {
     p_listing_ids: listingIds,
   });
   if (error) throw error;
-  const rows = (data as OfferCountRow[]) ?? [];
+  const rows = data ?? [];
   return new Map(rows.map((r) => [r.listing_id, r.offer_count]));
 }

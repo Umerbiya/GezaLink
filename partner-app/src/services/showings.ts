@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
 import type { ShowingOutcome } from '@/types';
 import { rpc } from './rpc';
 
@@ -47,9 +47,7 @@ export async function startShowing(showingId: string) {
   // On success: trigger SMS resend + Expo push to the tenant.
   // Best-effort — we never fail the start flow because of a notification error.
   if (!result.error) {
-    supabase.functions
-      .invoke('notify-showing-started', { body: { showing_id: showingId } })
-      .catch(() => {});
+    apiClient.request('POST', `/showings/${showingId}/notify-started`).catch(() => {});
   }
 
   return result;

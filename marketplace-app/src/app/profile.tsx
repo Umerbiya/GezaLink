@@ -10,7 +10,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
-import { getFirstName, getFullName, getPhone } from '@/lib/user';
+import { getEmail, getFirstName, getFullName, getPhone } from '@/lib/user';
 import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import {
@@ -18,7 +18,7 @@ import {
   pickAvatarPhoto,
   resolveAvatarUrl,
   uploadAvatarPhoto,
-} from '@/services/supabase/media-upload';
+} from '@/services/api/media-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 /** Tenant profile editor — updates the full name stored on the auth user. */
@@ -36,7 +36,7 @@ export default function ProfileScreen() {
   const [avatarUploading, setAvatarUploading] = useState(false);
 
   const phone = getPhone(user);
-  const email = user?.email ?? '';
+  const email = getEmail(user);
   const initial = getFirstName(user).charAt(0).toUpperCase();
 
   const nameValid = name.trim().length >= 2;

@@ -83,7 +83,7 @@ export function MapPicker({ visible, initial, dark = false, onClose, onPick }: M
     }
   };
 
-  const useMyLocation = async () => {
+  const locateMyPosition = async () => {
     setLocating(true);
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
@@ -115,7 +115,7 @@ export function MapPicker({ visible, initial, dark = false, onClose, onPick }: M
           </View>
           <Pressable
             accessibilityRole="button"
-            onPress={() => void useMyLocation()}
+            onPress={() => void locateMyPosition()}
             hitSlop={8}
             className="flex-row items-center gap-1.5 rounded-pill bg-brand-tint px-3 py-2"
           >

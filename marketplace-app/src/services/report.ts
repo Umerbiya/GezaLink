@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api';
 
 /**
  * Files a tenant report against a listing via the `report_listing` RPC
@@ -12,7 +12,7 @@ export async function reportListing(
   note?: string,
 ): Promise<void> {
   const trimmed = note?.trim() || null;
-  const { error } = await supabase.rpc('report_listing', {
+  const { error } = await apiClient.call('report_listing', {
     p_listing_id: listingId,
     p_reasons: reasons,
     p_note: trimmed,

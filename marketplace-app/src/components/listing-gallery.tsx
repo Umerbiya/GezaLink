@@ -24,7 +24,7 @@ import { runOnJS } from 'react-native-reanimated';
 import { MediaLightbox } from '@/components/media-lightbox';
 import { IconButton } from '@/components/ui/icon-button';
 import { cn } from '@/lib/cn';
-import { posterUrlFor } from '@/services/supabase/video-upload';
+import { posterUrlFor } from '@/services/api/video-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { MediaItem } from '@/types/media';
 

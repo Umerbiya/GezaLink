@@ -8,7 +8,7 @@ import { useMaintenance } from '@/providers/maintenance-provider';
 import { useNetwork, useOnReconnect } from '@/providers/network-provider';
 import { featuredFrom, filterListings, findListing, type ListingQuery } from '@/services/listings';
 import { loadCachedListings, saveCachedListings } from '@/services/listings-cache';
-import { fetchSupabaseListings } from '@/services/supabase/listings-repo';
+import { fetchSupabaseListings } from '@/services/api/listings-repo';
 import type { Property } from '@/types/property';
 
 interface ListingsContextValue {
