@@ -1,36 +1,29 @@
-import { PrismaClient } from '@prisma/client/edge';
+import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { getCloudflareContext } from '@opennextjs/cloudflare';
 
-// On Cloudflare Workers, raw TCP to the Supabase pooler is unreliable (cold TCP
-// handshakes routinely exceed the connect timeout), so DB access instead goes
-// through the Hyperdrive binding declared in wrangler.jsonc. Hyperdrive is itself
-// a transaction-mode pooler, so it's wired to DIRECT_URL (port 5432) rather than
-// the app-level pgBouncer pooler used everywhere else — stacking two transaction
-// poolers causes SET-state and prepared-statement conflicts.
-// Outside Workers (local dev, Prisma CLI, seed scripts) this falls back to
-// DATABASE_URL, which must remain the pgBouncer pooler per ensurePoolerUrl() below.
-const resolveConnectionString = (): { url: string | undefined; isHyperdrive: boolean } => {
-  try {
-    const env = getCloudflareContext().env as { HYPERDRIVE?: { connectionString?: string } };
-    if (env.HYPERDRIVE?.connectionString) return { url: env.HYPERDRIVE.connectionString, isHyperdrive: true };
-  } catch {
-    // Not running inside a Cloudflare Workers request (local dev, migrations, seed scripts).
-  }
-  return { url: process.env.DATABASE_URL, isHyperdrive: false };
-};
-
-// Enforce that non-Hyperdrive DB traffic flows through the pgBouncer transaction-mode
-// pooler (port 6543). connection_limit=1 is mandatory in serverless environments to
-// prevent pool exhaustion. Hyperdrive-proxied traffic is exempt — Hyperdrive does its
-// own pooling against the direct connection and uses a different URL shape.
+// Enforce that DB traffic flows through the transaction-mode pgBouncer pooler on
+// port 6543. connection_limit=1 is mandatory in serverless-shaped deployments to
+// prevent pool exhaustion.
+//
+// The rule outlives Supabase (see docs/api/migration-to-rest-api.md §1.7). "6543 =
+// the pooler, 5432 = direct" started as Supabase's convention and the self-hosted
+// VPS keeps it deliberately, so that a connection string carried over from the old
+// stack cannot silently change which side of the pooler it lands on. What must NOT
+// be dropped after the migration is `?pgbouncer=true`: Prisma uses named prepared
+// statements, and under transaction-mode pooling a second statement can arrive on a
+// different backend that has never seen the prepare. That surfaces as intermittent
+// `prepared statement "s0" does not exist` under load, not at startup — so the
+// guard is here rather than in a runbook.
 const ensurePoolerUrl = (url: string) => {
   if (process.env.NODE_ENV === 'production') {
     if (!url.includes('pgbouncer=true') || !url.includes(':6543')) {
       throw new Error(
-        '[Prisma] FATAL: DATABASE_URL must use the Supabase pgBouncer pooler ' +
-        '(port 6543 with ?pgbouncer=true). Direct connections will exhaust the pool.'
+        '[Prisma] FATAL: DATABASE_URL must point at the pgBouncer transaction pooler ' +
+        '(port 6543, with ?pgbouncer=true&connection_limit=1). Port 5432 is the direct ' +
+        'connection and is reserved for migrations (DIRECT_URL); using it here exhausts ' +
+        'the backend connection limit, and omitting pgbouncer=true breaks Prisma prepared ' +
+        'statements intermittently under load.'
       );
     }
     if (!url.includes('connection_limit=1')) {
@@ -43,7 +36,7 @@ const ensurePoolerUrl = (url: string) => {
   }
 };
 
-const buildClient = ({ url: connectionString, isHyperdrive }: ReturnType<typeof resolveConnectionString>) => {
+const buildClient = (connectionString: string | undefined) => {
   if (!connectionString) {
     const noop = () => Promise.resolve(undefined);
     const arrayOp = () => Promise.resolve([]);
@@ -55,46 +48,116 @@ const buildClient = ({ url: connectionString, isHyperdrive }: ReturnType<typeof 
         return noop;
       }
     });
+    // `$transaction` has two call signatures and this proxy only ever handled the
+    // array form. Handed the *callback* form — which is what the RPC bridge uses,
+    // because `SET LOCAL` has to share a transaction with the statement it scopes
+    // — it threw `fns.map is not a function`: a TypeError from inside a Proxy,
+    // with no mention of DATABASE_URL anywhere in the stack. Both forms are
+    // handled now, and the callback form is given a `tx` whose raw-SQL methods
+    // answer like the rest of this proxy rather than being undefined.
+    const txProxy = new Proxy({}, {
+      get: (_t, prop: string) => {
+        if (prop === '$queryRaw' || prop === '$queryRawUnsafe') return arrayOp;
+        if (prop === '$executeRaw' || prop === '$executeRawUnsafe') return countOp;
+        return modelProxy;
+      }
+    });
     return new Proxy({}, {
       get: (_t, prop: string) => {
-        if (prop === '$queryRaw' || prop === '$executeRaw') return arrayOp;
-        if (prop === '$transaction') return (fns: any[]) => Promise.all(fns.map((f: any) => typeof f === 'function' ? f() : Promise.resolve(f)));
+        if (prop === '$queryRaw' || prop === '$queryRawUnsafe') return arrayOp;
+        if (prop === '$executeRaw' || prop === '$executeRawUnsafe') return countOp;
+        if (prop === '$transaction') {
+          return (arg: any) =>
+            typeof arg === 'function'
+              ? Promise.resolve(arg(txProxy))
+              : Promise.all((arg as any[]).map((f: any) => (typeof f === 'function' ? f() : Promise.resolve(f))));
+        }
+        if (prop === '$disconnect' || prop === '$connect') return noop;
         return modelProxy;
       }
     }) as unknown as PrismaClient;
   }
-  if (!isHyperdrive) ensurePoolerUrl(connectionString);
+  ensurePoolerUrl(connectionString);
 
-  // In serverless production, many function instances each run this process, so
-  // every instance must hold at most one pooled connection and release it
-  // immediately (pgBouncer transaction mode) to avoid exhausting the pool.
+  // `max: 1` in production was written for the serverless-shaped deployment
+  // this codebase no longer has — many short-lived function instances, each
+  // needing at most one pooled connection apiece. Phase 7
+  // (migration-to-rest-api.md §10) already moved both `apps/api` and
+  // `apps/portal` to long-running Node containers, and Phase 10's own
+  // runtime verification (phase-10-findings.md §11) is what actually caught
+  // that the old value was never updated to match: with `max: 1`, every
+  // concurrent request beyond the first one in flight queues for the single
+  // connection and only gets it back if whatever is holding it releases in
+  // time — in practice, under apps/scheduler's `*/5` tick firing three cron
+  // dispatches at once, the 2nd and 3rd always lost that race and hung for
+  // the full `connectionTimeoutMillis` before failing, every single time,
+  // confirmed by the exact same symptom this comment already describes for
+  // dev ("a one-connection pool... cannot service the concurrent queries...
+  // Prisma throws 'timeout exceeded when trying to connect'") — the dev
+  // case this comment was written for, now also true in production.
   //
-  // Locally there is a single long-running process. A one-connection pool that
-  // is torn down on every release cannot service the concurrent queries a page
-  // fires (e.g. the homepage's parallel Promise.all + unstable_cache calls),
-  // so connection acquisition exceeds connectionTimeoutMillis and Prisma throws
-  // "timeout exceeded when trying to connect". Give dev a normal pool instead.
-  //
-  // On the Hyperdrive/Workers path this client is created PER REQUEST (see
-  // resolveClient below), so its pool only needs to cover a single request's
-  // concurrent queries — a small max is sufficient, and Hyperdrive pools the
-  // actual origin connections for us.
+  // Both processes are long-running containers now, so both get the same
+  // pool size. pgBouncer's `default_pool_size = 25` (infra/pgbouncer/
+  // pgbouncer.ini) is the real ceiling this has to fit under, shared across
+  // every client that connects to it — 10 here leaves headroom for `api`
+  // and `portal` to both run at once with room to spare, not just for one
+  // of them alone.
   const isProduction = process.env.NODE_ENV === 'production';
+
+  // ---------------------------------------------------------------------------
+  // The session role, set as a connection STARTUP parameter
+  // ---------------------------------------------------------------------------
+  // `gezalink_app` is `NOINHERIT` and has **zero** direct grants — measured:
+  //
+  //   has_schema_privilege('gezalink_app','public','USAGE')  → false
+  //   information_schema.role_table_grants where grantee=…    → 0 rows
+  //
+  // It is a *member* of anon/authenticated/service_role but inherits nothing, so a
+  // fresh connection cannot read a single table until something switches role.
+  // Phase 1 made it that way deliberately (phase-1-findings §1): claims without a
+  // matching role must fail closed rather than half-work.
+  //
+  // The consequence was never followed through, and Phase 3 is where it surfaces.
+  // The RPC bridge switches role per transaction, so every mobile route works. But
+  // ordinary Prisma model access — `prisma.profile.findUnique(...)`, every portal
+  // Server Action, every cron runner, the `job_outbox` drain — switches nothing and
+  // fails with `42501 permission denied for schema public`. The Phase 3 gate caught
+  // it on `POST /internal/jobs/drain` returning 500.
+  //
+  // So the session starts as `service_role`, which is the same posture the portal
+  // had under Supabase: its Prisma path used the service-role key and RLS did not
+  // apply to it. This is parity, not an escalation — and the mobile REST surface
+  // never runs here, because `withUser()` switches to `authenticated`/`anon` for
+  // every RPC and every direct read.
+  //
+  // A **startup parameter**, not a `connect`-event `SET ROLE`, exactly as
+  // phase-2-findings §2.9 prescribes after `scripts/migrate-auth-users.ts` hit this:
+  // nothing can race a query ahead of it. And `SET LOCAL ROLE` inside a transaction
+  // reverts to *this* role at commit, which is what keeps `withUser` correct —
+  // verified: current_user is `service_role`, `authenticated` inside the
+  // transaction, `service_role` again after it.
+  //
+  // pgBouncer includes `options` in the connection-pool key, so a single constant
+  // value is required — do not make this conditional per request or each variant
+  // gets its own pool.
+  const sessionRole = process.env.DATABASE_SESSION_ROLE ?? 'service_role';
+  if (!/^[a-z_][a-z0-9_]*$/.test(sessionRole)) {
+    throw new Error(`[Prisma] DATABASE_SESSION_ROLE is not a valid role name: ${sessionRole}`);
+  }
 
   const pool = new Pool({
     connectionString,
+    options: `-c role=${sessionRole}`,
     min: 0,
-    max: isHyperdrive ? 5 : isProduction ? 1 : 15,
-    idleTimeoutMillis: isHyperdrive ? 30_000 : isProduction ? 0 : 30_000, // prod pgbouncer: release immediately
+    max: isProduction ? 10 : 15,
+    // 0 means "never auto-close an idle connection" (not "release
+    // immediately" — pg's own meaning for this option, the opposite of what
+    // the old comment here said). Intentional for a long-running container:
+    // with `max` now small enough to fit pgBouncer's pool alongside the
+    // other process using it, there's no reason to tear a connection down
+    // just because it's briefly idle between requests.
+    idleTimeoutMillis: isProduction ? 0 : 30_000,
     connectionTimeoutMillis: isProduction ? 10_000 : 30_000,
-    // query_timeout bounds query execution client-side so a request can never hang
-    // indefinitely and get force-cancelled by the Workers runtime ("your code hung
-    // and would never generate a response" -> HTTP 500). It is a pure client-side
-    // timer, so — unlike statement_timeout — it sends nothing to the server and is
-    // safe through Hyperdrive's transaction pooler (which does not preserve SET
-    // state). A timed-out client is destroyed and evicted from the pool, so the
-    // next request gets a fresh connection.
-    ...(isHyperdrive ? { query_timeout: 20_000 } : {}),
     allowExitOnIdle: true,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10_000,
@@ -116,54 +179,10 @@ declare const globalThis: {
   prismaGlobal?: ReturnType<typeof buildClient>;
 } & typeof global;
 
-// Per-request clients for the Hyperdrive/Workers path. On Cloudflare Workers a network
-// socket opened in one request handler CANNOT be reused by another ("Cannot perform I/O
-// on behalf of a different request" — https://developers.cloudflare.com/hyperdrive/observability/troubleshooting/).
-// A module-level singleton pool therefore hangs when a later request reuses a connection
-// the previous request opened, which the runtime eventually kills as a "hung" request
-// (intermittent HTTP 500s). Cloudflare's prescribed fix is to create a fresh DB client
-// per request; Hyperdrive already pools origin connections, so this adds no connect
-// latency. We key one client per request off the request's ExecutionContext so all
-// queries within a single request share one client, while different requests get their
-// own. Non-Hyperdrive paths (local dev, Prisma CLI, seed) keep a shared singleton — those
-// run in a single long-lived process where reuse is both safe and desirable.
-const requestClients = new WeakMap<object, ReturnType<typeof buildClient>>();
-
-const resolveClient = (): ReturnType<typeof buildClient> => {
-  const resolved = resolveConnectionString();
-  if (resolved.isHyperdrive) {
-    let requestKey: object | undefined;
-    try {
-      const ctx = getCloudflareContext().ctx as unknown;
-      if (ctx && typeof ctx === 'object') requestKey = ctx as object;
-    } catch {
-      // No request context available.
-    }
-    if (requestKey) {
-      const cached = requestClients.get(requestKey);
-      if (cached) return cached;
-      const client = buildClient(resolved);
-      requestClients.set(requestKey, client);
-      return client;
-    }
-    // Hyperdrive resolved but no usable per-request key (should not happen inside a
-    // Workers request). Fall back to a shared client — no worse than the historical
-    // behavior, and avoids creating a client on every property access.
-    return (globalThis.prismaGlobal ??= buildClient(resolved));
-  }
-  // Non-Hyperdrive: a single shared client is correct for a long-running process.
-  return (globalThis.prismaGlobal ??= buildClient(resolved));
-};
-
-// Preserve the historical `import prisma from '@Gezalink/database/client'` default-export
-// singleton API: this Proxy transparently routes every access to the correct client for
-// the current execution context (per-request on Workers, shared elsewhere).
-const prisma = new Proxy({} as ReturnType<typeof buildClient>, {
-  get: (_target, prop) => {
-    const client = resolveClient() as object;
-    const value = Reflect.get(client, prop);
-    return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(client) : value;
-  },
-}) as ReturnType<typeof buildClient>;
+// A shared singleton is correct here: both the portal (Node standalone
+// container, Phase 7) and apps/api are long-running Node processes, so one
+// pool per process is what we want. Cached on globalThis so dev's module
+// hot-reload doesn't leak a new Pool on every edit.
+const prisma = (globalThis.prismaGlobal ??= buildClient(process.env.DATABASE_URL));
 
 export default prisma;

@@ -27,7 +27,6 @@ enum UserRole {
   advisor
   local_broker
   tenant
-  direct_owner
 
   @@schema("public")
 }
@@ -3708,5 +3707,183 @@ model RecentlyViewed {
   @@index([profile_id, viewed_at])
   @@index([listing_id])
   @@map("recently_viewed")
+  @@schema("public")
+}
+
+// ============================================================================
+// IDENTITY — Better Auth (migration plan §2.2)
+//
+// The five tables that replace Supabase Auth (GoTrue). Vendored here, and into
+// a hand-written migration, rather than left to Better Auth's CLI `push`: the
+// plan's §2.2 flag says so, and Phase 1's finding makes it non-negotiable —
+// ownership and RLS on these tables are load-bearing, and a CLI that only knows
+// about columns cannot set either.
+//
+// The field set is not invented. It was generated from the configured Better
+// Auth instance (`@better-auth/cli generate` against `createGezalinkAuth`) and
+// transcribed, so the library and this schema cannot disagree about a column.
+// Three edits were applied on top of the generated output, each deliberate:
+//
+//   1. `@db.Timestamptz(6)` on every timestamp, matching all 59 other models.
+//      The generator emits bare `DateTime` (timestamp without time zone); a
+//      session `expiresAt` that does not carry a zone is a bug waiting for a
+//      server in a different one.
+//   2. `@@schema("public")`, required by this schema's multi-schema setup.
+//   3. `@@map` names spelled `ba_*`, so Better Auth's tables can never be
+//      confused with — or collide with — the 59 domain models.
+//
+// `Ba_user.id` is `@db.Uuid` and that is the single most load-bearing detail in
+// the block. `Profile.id` IS the old `auth.users.id`; 59 models hang off it;
+// `auth.uid()` casts the JWT `sub` claim to `uuid`; and `auth.users` becomes a
+// VIEW whose `u.id::uuid` cast runs inside SECURITY DEFINER functions the mobile
+// apps depend on. Better Auth is configured with `generateId: 'uuid'` to match.
+// If an id here is ever a cuid, that cast throws at query time, on a hot path.
+//
+// There is deliberately NO relation between Ba_user and Profile. The two share a
+// primary key by value, not by foreign key — exactly as `auth.users` and
+// `profiles` did on Supabase (Phase 0 confirmed: zero FKs to auth.users). That
+// absence is what let identity be re-pointed at Better Auth without touching a
+// single one of the 59 models.
+// ============================================================================
+
+model Ba_user {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  name String
+  // NOT NULL + UNIQUE, while Supabase allowed a NULL email — two of the 23 live
+  // users are phone-only. Both the import script and the phone-signup path
+  // therefore synthesise an address via `phoneTempEmail()` in
+  // packages/auth/src/identity.ts, and must synthesise the SAME one.
+  email         String
+  emailVerified Boolean @default(false)
+  image         String?
+
+  // Owned by the `phoneNumber` plugin, not by us — which is why the plan's
+  // §2.2 snippet declaring `additionalFields.phoneNumber` would have collided.
+  phoneNumber         String?
+  phoneNumberVerified Boolean?
+
+  // Replaces Supabase's `last_sign_in_at`. Maintained by `recordSignIn()` from
+  // the session-create hook; read by the orphan-reuse checks in users.ts and
+  // brokers.ts, which must be able to tell "never signed in" (a leftover from a
+  // failed admin creation, safe to reuse) from a live account.
+  lastSignInAt DateTime? @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  sessions Ba_session[]
+  accounts Ba_account[]
+
+  @@unique([email])
+  @@unique([phoneNumber])
+  @@map("ba_user")
+  @@schema("public")
+}
+
+model Ba_session {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  token     String
+  expiresAt DateTime @db.Timestamptz(6)
+  ipAddress String?
+  userAgent String?
+
+  userId String  @db.Uuid
+  user   Ba_user @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // The portal middleware's zero-network authorization data. Stamped once per
+  // session by `databaseHooks.session.create.before` from `profiles`, carried in
+  // the signed cookie cache, and re-synced by `syncSessionClaims()` when a role
+  // changes. NOT the source of truth — `profiles` is; these are a 5-minute-stale
+  // copy, which is why revocation uses the Redis deny-list instead of waiting
+  // for them (packages/auth/src/revocation.ts).
+  portalRole       String?
+  assignmentStatus String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("ba_session")
+  @@schema("public")
+}
+
+model Ba_account {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // `providerId: 'credential'` holds the password; 'google' holds the OAuth
+  // link. The one-time import writes both kinds — the bcrypt hash verbatim for
+  // the 22 users who have one, and an account row per `auth.identities` row with
+  // provider='google' so a Google sign-in resolves to the EXISTING profile
+  // rather than minting a duplicate.
+  providerId String
+  accountId  String
+
+  userId String  @db.Uuid
+  user   Ba_user @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(6)
+  scope                 String?
+  // Supabase bcrypt on import, Better Auth scrypt after the first successful
+  // sign-in. `verifyLegacyOrCurrent()` accepts either and upgrades in place, so
+  // no existing user is forced to reset their password.
+  password              String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([userId])
+  @@index([userId, providerId])
+  @@map("ba_account")
+  @@schema("public")
+}
+
+model Ba_verification {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Namespaced by Better Auth: `reset-password:<token>`, `email-otp:<email>`,
+  // `phone-number:<phone>`. The admin invite flow writes a `reset-password:`
+  // row directly (packages/auth/src/admin.ts `inviteAuthUser`) so that
+  // following an invite link is an ordinary password reset handled by library
+  // code, not a second hand-rolled token scheme.
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([identifier])
+  @@map("ba_verification")
+  @@schema("public")
+}
+
+// Signing keys for the `jwt` plugin. The JWT it mints is what becomes
+// `request.jwt.claims` in Postgres, which `auth.uid()` reads — i.e. this table
+// is what keeps all 107 SECURITY DEFINER functions, 6 RLS policies and 49 mobile
+// RPCs working unchanged after Supabase is gone (plan §0, the `auth` shim).
+//
+// `privateKey` is stored encrypted with BETTER_AUTH_SECRET. It is the highest-
+// value row in the database: whoever can read it and decrypt it can mint a token
+// for any `sub`, and therefore read every table as any user. RLS is enabled with
+// no policy and no grant to anon/authenticated — see the migration.
+model Ba_jwks {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  publicKey  String
+  privateKey String
+  alg        String?
+  crv        String?
+
+  createdAt DateTime  @db.Timestamptz(6)
+  expiresAt DateTime? @db.Timestamptz(6)
+
+  @@map("ba_jwks")
   @@schema("public")
 }

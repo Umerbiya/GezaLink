@@ -100,7 +100,12 @@ services:
       pgbouncer: { condition: service_healthy }
       redis: { condition: service_started }
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
+      # 127.0.0.1, not localhost: Alpine resolves localhost to ::1 first, and
+      # the Node server only binds the IPv4 0.0.0.0:4000 (no IPv6 socket) —
+      # found by actually standing this up: wget tried ::1, got "connection
+      # refused", and never fell back to IPv4, so the container reported
+      # unhealthy while curling 127.0.0.1 from inside it worked the whole time.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -119,7 +124,9 @@ services:
       # this no protection against that race at all.
       pgbouncer: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      # 127.0.0.1, not localhost — same IPv6-first/IPv4-only mismatch as the
+      # api service above.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 15s
       timeout: 5s
       retries: 5

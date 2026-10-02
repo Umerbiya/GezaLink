@@ -24,6 +24,12 @@ set -eu
 password="$(cat "$GEZALINK_APP_PASSWORD_FILE")"
 
 printf '"gezalink_app" "%s"\n' "$password" > /etc/pgbouncer/userlist.txt
+chown pgbouncer:pgbouncer /etc/pgbouncer/userlist.txt
 chmod 600 /etc/pgbouncer/userlist.txt
 
-exec pgbouncer /etc/pgbouncer/pgbouncer.ini
+# This script itself runs as root (Dockerfile has no USER line) so it can
+# read a Compose secret file the host wrote `600 root:root` — see the
+# Dockerfile's comment. pgbouncer refuses to start as root, and has no
+# reason to run as one: hand off to the unprivileged user for the actual
+# listening process.
+exec su-exec pgbouncer:pgbouncer pgbouncer /etc/pgbouncer/pgbouncer.ini
