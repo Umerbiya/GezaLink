@@ -17,7 +17,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const lockId = 2009;
+  // 2007, not 2009. This route and /api/cron/contact-attempt-expiry both used
+  // 2009, and cron-entry.ts fires both on the same "*/5 * * * *" trigger through
+  // one Promise.all — so they contended on one lock and whichever lost returned
+  // 429 and skipped its run entirely. Both jobs have been firing at roughly half
+  // their intended rate, nondeterministically, with no error to show for it.
+  // 2007 was the one unused id in the 20xx block. See
+  // docs/api/phase-3-findings.md §4; apps/api/src/routes/internal/index.ts holds
+  // the same id so the two callers contend per job, which is what makes running
+  // both during the Phase 7/9 transition safe.
+  const lockId = 2007;
   const [{ locked }] = await prisma.$queryRaw<[{ locked: boolean }]>`
     SELECT pg_try_advisory_lock(${lockId}) as locked
   `;

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
-import { createBrowserClient } from '@supabase/ssr';
+import { authClient } from '@Gezalink/auth/client';
 import {
   LayoutDashboard,
   Users,
@@ -49,11 +49,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
   const router = useRouter();
 
   const handleLogout = async () => {
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    );
-    await supabase.auth.signOut();
+    await authClient.signOut();
     router.push('/auth/login');
   };
 
@@ -61,10 +57,13 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
     {
       label: 'Overview',
       items: [
-        // `advisor` is deliberately absent here — they land on their own
-        // dashboard below (docs/advisor/sep_25_implementationplan.md Phase 1,
-        // §3 corrected sidebar), not the generic admin one.
-        { name: 'Dashboard', href: '/admin', icon: LayoutDashboard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent'] },
+        // `advisor` and `call_center_agent` are deliberately absent here —
+        // each lands on their own purpose-built dashboard instead (Advisor
+        // section below / Call Center section's CC Dashboard), which carries
+        // agent-scoped data this generic org-wide page never did
+        // (docs/advisor/sep_25_implementationplan.md Phase 1, §3 corrected
+        // sidebar; docs/callcenter/sep_25_implementationplan.md).
+        { name: 'Dashboard', href: '/admin', icon: LayoutDashboard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance'] },
       ],
     },
     {
@@ -110,17 +109,21 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
       ],
     },
     {
-      label: 'Marketplace',
+      // Call Center hub (docs/callcenter/sep_25_implementationplan.md). Its own
+      // section, matching the Advisor section's pattern above — these items used
+      // to be flattened into the generic Marketplace section below along with
+      // Brokers/Listings/Commissions/etc., which made an agent's sidebar read as
+      // one undifferentiated list instead of a purpose-built work surface.
+      label: 'Call Center',
       items: [
-        // Call Center agents own the pending-attempts queue (§4.1), lead
-        // qualification (§4.3) and showing scheduling (§4.5).
-        //
         // ONE entry, five queues (Phase 6). Call Requests, Property Requests,
         // Offer Queue, Ghost Queue and Lister Verification used to be four
         // separate top-level entries here with no counts on any of them; they are
         // one job and are now tabs inside the hub, which shows all five counts on
-        // every one of them (see CallCenterHub).
-        { name: 'Call Center', href: '/admin/call-center', icon: PhoneCall, allowedRoles: ['super_admin', 'call_center_agent'] },
+        // every one of them (see CallCenterHub). Labelled "Call Requests" — the
+        // hub's own tab strip already calls this queue that; "Call Center" would
+        // collide with the section label above it.
+        { name: 'Call Requests', href: '/admin/call-center', icon: PhoneCall, allowedRoles: ['super_admin', 'call_center_agent'] },
         // Phase 5 (call center) — the SLA matrix + My Active Intake + Recent
         // Activity dashboard. A separate entry, not a hub tab (CallCenterHub's
         // own NON_QUEUE_SECTIONS comment): it carries no count and is not one
@@ -150,6 +153,17 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'My Performance', href: '/admin/reports/call-center', icon: BarChart3, allowedRoles: ['call_center_agent'] },
         // Phase 7 — team-level shift hours, super_admin only (§8.2 0.6).
         { name: 'CC Settings', href: '/admin/call-center/settings', icon: Settings, allowedRoles: ['super_admin'] },
+        // Same route/data as the "Leads" entry in Marketplace below — duplicated
+        // here, agent-only, so a call-center agent sees it inside their own
+        // section instead of under a one-item stray "Marketplace" heading.
+        // city_admin/subcity_admin/super_admin keep seeing it under Marketplace,
+        // where it sits alongside their other oversight tools.
+        { name: 'Leads', href: '/admin/leads', icon: FileText, allowedRoles: ['call_center_agent'] },
+      ],
+    },
+    {
+      label: 'Marketplace',
+      items: [
         // The offer queue keeps a sidebar entry for the three roles that are NOT
         // call-center staff and therefore cannot open the hub: advisors own this
         // queue, and City/SubCity Admins read it as oversight of their own
@@ -168,10 +182,16 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Listings', href: '/admin/listings', icon: Building2, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
         // Read-only oversight (plan §0) — an advisor's OWN worklist is My
         // Cases above, which is where every write action actually lives.
-        { name: 'Leads', href: '/admin/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'] },
-        // Phase 5 (advisor) — read-only oversight of showings on the advisor's
-        // own cases (plan §2.7). OTP/geofence/complete stay rep-only in the gate.
-        { name: 'Showings', href: '/admin/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin', 'call_center_agent', 'advisor'] },
+        // call_center_agent sees this same route/data as its own entry in the
+        // Call Center section above instead of here.
+        { name: 'Leads', href: '/admin/leads', icon: FileText, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'] },
+        // Showing scheduling during lead qualification is a separate mechanism
+        // (ScheduleStep/SchedulingView inside the Call Center hub's Lead
+        // workflow cockpit) that call_center_agent keeps. This standalone
+        // oversight/actions screen (dispatch/OTP/complete/cancel/bypass) is not
+        // call-center's job — not part of docs/callcenter/sep_25_implementationplan.md's
+        // §4 corrected IA, and confirmed out of scope by product.
+        { name: 'Showings', href: '/admin/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin', 'advisor'] },
         // Field scheduling calendar — SubCity Admins manage their own; City Admins
         // oversee (and can be scheduled on behalf of a blocked SubCity Admin).
         { name: 'Schedule', href: '/admin/schedule', icon: CalendarDays, allowedRoles: ['subcity_admin', 'city_admin'] },

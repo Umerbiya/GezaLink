@@ -3,7 +3,6 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { createBrowserClient } from '@supabase/ssr';
 import { AlertCircle, Loader2, Mail, ArrowLeft } from 'lucide-react';
 
 const CODE_LENGTH = 6;
@@ -61,16 +60,20 @@ function Verify2faForm() {
   const handleResend = async () => {
     if (countdown > 0 || !email) return;
     setError('');
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    );
-    const { error: resendErr } = await supabase.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: false },
-    });
-    if (resendErr) {
-      setError('Could not resend the code. Please wait a moment and try again.');
+    // Server-side, via /api/auth/resend-2fa — see that route's header. The
+    // browser must not be able to reach a code-sending endpoint that can also
+    // create an account, which is what calling the auth client directly here
+    // would expose.
+    const body = new FormData();
+    body.set('email', email);
+    try {
+      const res = await fetch('/api/auth/resend-2fa', { method: 'POST', body });
+      if (!res.ok) {
+        setError('Could not resend the code. Please wait a moment and try again.');
+        return;
+      }
+    } catch {
+      setError('A network error occurred. Please check your connection and try again.');
       return;
     }
     setCountdown(RESEND_SECONDS);

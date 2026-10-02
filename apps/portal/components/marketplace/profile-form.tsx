@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check } from 'lucide-react';
-import { createBrowserClient } from '@supabase/ssr';
+import { authClient } from '@Gezalink/auth/client';
 import { updateTenantProfile, requestAccountDeletion } from '@Gezalink/api/public/tenant-account';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -61,9 +61,9 @@ export function ProfileForm({
       setError(t('deleteError'));
       return;
     }
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (url && anon) await createBrowserClient(url, anon).auth.signOut();
+    // The account-deletion request has already succeeded; signing out must not be
+    // allowed to fail the flow and leave the user on a page for a deleted account.
+    await authClient.signOut().catch(() => undefined);
     useAuthStore.getState().setUser(null);
     router.push('/');
     router.refresh();

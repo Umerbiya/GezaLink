@@ -1,6 +1,8 @@
-import { createServerClient } from '@supabase/ssr';
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRatelimit, PORTAL_STAFF_ROLES } from '@Gezalink/api';
+import { PORTAL_STAFF_ROLES } from '@Gezalink/api';
+import { enforceRatelimit } from '@Gezalink/api/ratelimit';
+import { auth } from '@Gezalink/api/auth-server';
+import { verifyCredentialByEmail } from '@Gezalink/auth/admin';
 import { prisma } from '@Gezalink/database';
 
 /**
@@ -11,10 +13,34 @@ import { prisma } from '@Gezalink/database';
  * where verifying the code (factor 2) is what actually establishes the session.
  * This keeps a stolen password alone insufficient to enter the portal.
  *
- * Backend config (not app code): enable Email OTP in Supabase Auth and include
- * {{ .Token }} in the "Magic Link"/OTP email template so a 6-digit code is sent.
+ * ---------------------------------------------------------------------------
+ * What Phase 2 changed (docs/api/migration-to-rest-api.md §2.7)
+ * ---------------------------------------------------------------------------
+ * The flow, the error strings and the response contract (`{ needs2fa, email }`)
+ * are identical. Two mechanisms underneath are not:
+ *
+ * - **Factor 1 no longer mints a session it then throws away.** The old code
+ *   called `signInWithPassword` against a Supabase client whose cookie adapter
+ *   discarded everything, which verified the password *by signing in* and left a
+ *   server-side session behind on every attempt, successful or not.
+ *   `verifyCredentialByEmail()` checks the credential directly — no session, no
+ *   cookie to discard — and still performs the transparent bcrypt→scrypt upgrade
+ *   (`packages/auth/src/legacy-password.ts`), so the 22 users carrying a Supabase
+ *   bcrypt hash keep their passwords and get migrated on first login.
+ *
+ * - **The one-time code is ours to send.** GoTrue owned this email, which is why
+ *   the old comment here said "enable Email OTP in Supabase Auth and include
+ *   {{ .Token }} in the template" — a backend setting no one could see from the
+ *   code. It is now `emailOTP` + `sendAuthOtpEmail()` in
+ *   `packages/api/src/email.ts`, configured by EMAIL_PROVIDER / EMAIL_FROM.
+ *
+ * One ordering detail preserved exactly: eligibility (profile exists, staff role,
+ * not revoked) is checked BEFORE the code is sent, so a non-staff account never
+ * receives a portal login code.
  */
 const STAFF_ROLES = new Set<string>(PORTAL_STAFF_ROLES);
+
+export const runtime = 'nodejs';
 
 export async function POST(request: NextRequest) {
   try {
@@ -29,36 +55,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
     }
 
-    // ── Factor 1: verify the password ───────────
-    // A no-op cookie adapter means a successful signInWithPassword validates the
-    // credential without writing session cookies — the browser stays signed out
-    // until the email OTP is verified.
-    // BYPASS: If NEXT_PUBLIC_BYPASS_OTP is true, we collect cookies and fully log the user in.
-    const isBypass = process.env.NEXT_PUBLIC_BYPASS_OTP === 'true';
-    const collectedCookies: Array<{ name: string; value: string; options: Record<string, unknown> }> = [];
-
-    const verifier = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { 
-        cookies: isBypass ? {
-          getAll() { return request.cookies.getAll(); },
-          setAll(cookiesToSet) { collectedCookies.push(...cookiesToSet); }
-        } : { getAll: () => [], setAll: () => {} } 
-      },
-    );
-
-    const { data: authData, error: authError } = await verifier.auth.signInWithPassword({
-      email,
-      password,
-    });
-    if (authError || !authData.user) {
-      return NextResponse.json({ error: authError?.message ?? 'Invalid login credentials.' }, { status: 401 });
+    // ── Factor 1: verify the password, without establishing a session ────────
+    const { ok, user } = await verifyCredentialByEmail(email, password);
+    if (!ok || !user) {
+      // Same message for "no such account", "no password set" and "wrong
+      // password" — the login form must not be an account-existence oracle.
+      return NextResponse.json({ error: 'Invalid login credentials.' }, { status: 401 });
     }
 
     // ── Portal eligibility: profile exists, staff role, not revoked ─────────
     const profile = await prisma.profile.findUnique({
-      where: { id: authData.user.id },
+      where: { id: user.id },
       select: { role: true, assignment_status: true },
     });
 
@@ -81,23 +88,35 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // ── Bypass Check ────────────────────────────────────────────────────────
-    if (isBypass) {
-      const response = NextResponse.json({ needs2fa: false });
-      collectedCookies.forEach(({ name, value, options }) => {
-        response.cookies.set(name, value, options as Parameters<typeof response.cookies.set>[2]);
-      });
-      return response;
+    // ── Development bypass ──────────────────────────────────────────────────
+    // NEXT_PUBLIC_BYPASS_OTP skips factor 2 entirely. Unlike the previous
+    // implementation — which collected and forwarded the cookies a throwaway
+    // sign-in produced — this establishes a real session through the normal
+    // endpoint and forwards its Set-Cookie headers, so the bypass exercises the
+    // same code path as a real login minus the code.
+    //
+    // It is hard-disabled in production: a public env var that turns two-factor
+    // authentication off is worth one line of defence that does not rely on
+    // deployment hygiene.
+    if (process.env.NEXT_PUBLIC_BYPASS_OTP === 'true') {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('[/api/auth/login] NEXT_PUBLIC_BYPASS_OTP is set in production and was ignored.');
+      } else {
+        const signedIn = await auth.api.signInEmail({
+          body: { email: user.rawEmail, password },
+          asResponse: true,
+        });
+        const response = NextResponse.json({ needs2fa: false });
+        signedIn.headers.getSetCookie().forEach((cookie) => response.headers.append('set-cookie', cookie));
+        return response;
+      }
     }
 
     // ── Factor 2 dispatch: email the one-time code ──────────────────────────
-    const { error: otpError } = await verifier.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: false },
-    });
-    if (otpError) {
-      // We log the error here so you can see if it's a rate limit in your Vercel logs
-      console.error('[/api/auth/login] Supabase OTP error:', otpError);
+    try {
+      await auth.api.sendVerificationOTP({ body: { email: user.rawEmail, type: 'sign-in' } });
+    } catch (otpError) {
+      console.error('[/api/auth/login] email OTP dispatch failed:', otpError);
       return NextResponse.json(
         { error: 'Could not send your verification code. Please try again shortly.' },
         { status: 502 },

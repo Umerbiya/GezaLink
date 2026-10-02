@@ -2,13 +2,14 @@
 
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { createBrowserClient } from '@supabase/ssr';
+import { authClient } from '@Gezalink/auth/client';
 
 /**
  * Idle-session policy (pr.web-portal §6.7): sign the user out after a fixed
- * window of no interaction. Supabase silently refreshes the access token in the
- * background, so token freshness alone never expires a walked-away session —
- * this timer is what enforces the idle bound.
+ * window of no interaction. The session cookie is refreshed on use (Better Auth's
+ * `updateAge`), so token freshness alone never expires a walked-away session —
+ * this timer is what enforces the idle bound. That was true of Supabase's silent
+ * token refresh too; the mechanism changed, the reason this timer exists did not.
  *
  * Activity (pointer/key/scroll/visibility) resets the timer. On expiry we sign
  * out and route to /auth/login. Renders nothing.
@@ -20,13 +21,8 @@ export function IdleTimeout() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    );
-
     const signOutIdle = async () => {
-      await supabase.auth.signOut();
+      await authClient.signOut().catch(() => undefined);
       router.replace('/auth/login?error=idle');
     };
 

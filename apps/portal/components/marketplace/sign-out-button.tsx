@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 
 import { LogOut } from 'lucide-react';
-import { createBrowserClient } from '@supabase/ssr';
+import { authClient } from '@Gezalink/auth/client';
 import { useRouter } from '@/i18n/navigation';
 import { useAuthStore } from '@/stores/auth';
 import { resetSyncMarker } from '@/lib/sync/orchestrator';
@@ -13,12 +13,7 @@ export function SignOutButton({ className }: { className?: string }) {
   const router = useRouter();
 
   const onSignOut = async () => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (url && anon) {
-      const supabase = createBrowserClient(url, anon);
-      await supabase.auth.signOut();
-    }
+    await authClient.signOut().catch(() => undefined);
     useAuthStore.getState().setUser(null);
     resetSyncMarker();
     router.push('/');

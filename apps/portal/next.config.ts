@@ -32,7 +32,10 @@ const mediaCdnHostname = (() => {
 })();
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@Gezalink/api', '@Gezalink/core-sdk'],
+  // Node standalone container (docs/api/migration-to-rest-api.md Phase 7) — emits
+  // .next/standalone, a self-contained server bundle copied into the runtime image.
+  output: 'standalone',
+  transpilePackages: ['@Gezalink/api', '@Gezalink/auth', '@Gezalink/core-sdk'],
   serverExternalPackages: [
     'pg',
     'pg-native',
@@ -40,14 +43,6 @@ const nextConfig: NextConfig = {
     'prisma',
     '@Gezalink/database',
   ],
-  // pg's optional `pg-cloudflare` socket implementation (used under the
-  // "workerd" export condition) is invisible to Next's file tracer, which
-  // resolves the Node "default" condition at build time and only copies
-  // dist/empty.js. Force-include the workerd build so the OpenNext Cloudflare
-  // Worker bundle can actually require() it.
-  outputFileTracingIncludes: {
-    '/*': ['../../node_modules/.pnpm/pg-cloudflare@*/node_modules/pg-cloudflare/dist/**/*'],
-  },
   // Turbopack (Next.js 16.x default bundler) resolveAlias with a `browser`
   // conditional: when targeting the browser environment, redirect Node-only
   // packages to an empty stub so they are never bundled into client chunks.
@@ -78,7 +73,23 @@ const nextConfig: NextConfig = {
     return config;
   },
   images: {
-    // Lock down to the Supabase CDN — prevent open-proxy SSRF via /_next/image
+    // Lock down to known hosts — prevents open-proxy SSRF via /_next/image.
+    //
+    // ── Why the Supabase host is still here after Phase 4 ────────────────────
+    // The migration plan's §4.4 says to "drop the Supabase hostname from
+    // next.config.ts remotePatterns (and SUPABASE_PROJECT_REF with it)" in the same
+    // phase that flips the read path to R2. Two sentences earlier it says to KEEP
+    // the Supabase branch in `resolveMediaUrl`, because "keeping it means a bad CDN
+    // env var degrades rather than breaks".
+    //
+    // Those cannot both happen. If NEXT_PUBLIC_MEDIA_CDN_BASE is ever unset or
+    // wrong, `resolveMediaUrl` falls back to a Supabase Storage URL — and with the
+    // host removed from this list, `/_next/image` rejects it outright. The fallback
+    // would exist and be unusable, which is worse than not having one: instead of
+    // slightly slower images you get a page of broken ones.
+    //
+    // So both stay, and they leave together in Phase 12 — the resolver branch and
+    // this pattern are one decision, not two. See docs/api/phase-4-findings.md §4.
     remotePatterns: [
       {
         protocol: 'https',

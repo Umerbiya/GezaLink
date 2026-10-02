@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useTransition } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { createBrowserClient } from '@supabase/ssr';
 import { Bell, Check, CheckCheck, X, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { markInAppNotificationsRead, markSingleRead } from '@Gezalink/api';
+import { getInAppNotifications, markInAppNotificationsRead, markSingleRead } from '@Gezalink/api';
+import { useRealtimeTopics } from '@/hooks/use-realtime-topics';
 
 type InAppNotification = {
   id: string;
@@ -54,34 +54,36 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
-  // ── Supabase Realtime subscription ──────────────────────────────────────
-  useEffect(() => {
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+  // ── Live updates ─────────────────────────────────────────────────────────
+  // This was a Supabase Realtime `postgres_changes` subscription on
+  // `in_app_notifications`, filtered by `recipient_id`, authorized by the user's
+  // Supabase JWT (the table has RLS on, one policy, granted to `authenticated`).
+  // Phase 2 removed that JWT, so it was replaced with a 60s poll as an interim
+  // measure. This is **Phase 5**: `GET /v1/events?topics=notifications:<id>`
+  // (`apps/api/src/routes/v1/events.ts`), fed by a `pg_notify` trigger on
+  // `in_app_notifications` INSERT
+  // (`20260929120000_realtime_notify_triggers`). The event carries no payload —
+  // it refetches through the same server action the poll used.
+  const refresh = useCallback(async () => {
+    const res = await getInAppNotifications().catch(() => null);
+    if (!res?.data) return;
+    // Prisma returns `created_at` as a Date; this component's contract (and
+    // `timeAgo`) is a string, because the rows used to arrive as JSON from a
+    // Realtime payload. Normalise at the boundary rather than loosening the type.
+    setNotifications(
+      res.data.map((n) => ({
+        id: n.id,
+        template_id: n.template_id,
+        title: n.title,
+        body: n.body,
+        deep_link: n.deep_link,
+        is_read: n.is_read,
+        created_at: n.created_at.toISOString(),
+      })),
     );
+  }, []);
 
-    const channel = supabase
-      .channel(`in_app_notifs_${recipientId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'in_app_notifications',
-          filter: `recipient_id=eq.${recipientId}`,
-        },
-        (payload) => {
-          const newNotif = payload.new as InAppNotification;
-          setNotifications((prev) => [newNotif, ...prev].slice(0, 30));
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [recipientId]);
+  useRealtimeTopics([`notifications:${recipientId}`], refresh);
 
   // ── Close on outside click ───────────────────────────────────────────────
   useEffect(() => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { createBrowserClient } from '@supabase/ssr';
+import { authClient } from '@Gezalink/auth/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter, usePathname } from '@/i18n/navigation';
@@ -138,21 +138,16 @@ export function AuthModalHost() {
 
   // ── Google OAuth (full-page redirect) ──────────────────────────────────────
   async function signInWithGoogle() {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !anon) {
-      setError(t('googleUnavailable'));
-      return;
-    }
     setLoading(true);
     setError(null);
-    const supabase = createBrowserClient(url, anon);
     const next = pathname && /^\/(?!\/)/.test(pathname) ? pathname : '/';
-    const redirectTo = `${window.location.origin}/${locale}/auth/callback?next=${encodeURIComponent(next)}`;
-    const { error: oErr } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo },
-    });
+    // `callbackURL` is where Better Auth sends the browser AFTER it has completed
+    // the provider round trip and set the session cookie — not the provider's
+    // `redirect_uri`, which is `/api/auth/callback/google` and is registered with
+    // Google, not passed from here. Our own /auth/callback route still runs; its
+    // remaining job is profile reconciliation, not the code exchange.
+    const callbackURL = `/${locale}/auth/callback?next=${encodeURIComponent(next)}`;
+    const { error: oErr } = await authClient.signIn.social({ provider: 'google', callbackURL });
     if (oErr) {
       setLoading(false);
       setError(t('googleFailed'));

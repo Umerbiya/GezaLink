@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useTransition, useEffect } from 'react';
+import React, { useState, useTransition, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { createBrowserClient } from '@supabase/ssr';
+import { useRealtimeTopics } from '@/hooks/use-realtime-topics';
 import type { VerificationRow, VerificationStats } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
 import { Button } from '@/components/ui/button';
@@ -72,22 +72,19 @@ export function VerificationsTable({ initialRows, total, stats, canVerify }: Ver
 
   // §6.2 / P14 — live queue: re-run the server query whenever a deal's
   // verification state changes (closed, verified, or rejected elsewhere).
-  useEffect(() => {
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    );
-    const channel = supabase
-      .channel('finance_verifications')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'listing_transactions' }, () => {
-        router.refresh();
-      })
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  //
+  // This was a Supabase Realtime subscription on `listing_transactions`. It
+  // returned nothing for some time before this: RLS was enabled on that table
+  // with zero policies and no grant to `anon`/`authenticated`, so the channel
+  // subscribed and no row ever arrived — the table was only ever refreshed by
+  // navigation.
+  //
+  // Phase 5 replaces it with `GET /v1/events?topics=verifications:all`, fed by
+  // a `pg_notify` trigger on `listing_transactions` INSERT/UPDATE/DELETE
+  // (`20260929120000_realtime_notify_triggers`). There is one global topic —
+  // `apps/api/src/realtime/authorize.ts` is what restricts it to
+  // `super_admin`/`city_finance`, since RLS no longer does.
+  useRealtimeTopics(['verifications:all'], useCallback(() => router.refresh(), [router]));
 
   const hasActiveFilters = Boolean(searchQuery || aging);
   const clearFilters = () => {

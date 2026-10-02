@@ -11,6 +11,10 @@ export default async function DashboardOverview() {
   // The advisor's dashboard is a dedicated surface, not this generic staff
   // grid (docs/advisor/sep_25_implementationplan.md Phase 1, §3).
   if (profile?.role === 'advisor') redirect('/admin/advisor');
+  // Same reasoning for call_center_agent: CC Dashboard carries their SLA
+  // matrix and active intake, which this generic org-wide grid never did
+  // (docs/callcenter/sep_25_implementationplan.md).
+  if (profile?.role === 'call_center_agent') redirect('/admin/call-center/overview');
 
   const { data: metrics } = await getDashboardMetrics();
 

@@ -1,10 +1,9 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { createBrowserClient } from '@supabase/ssr';
-import { getLeadDetail } from '@Gezalink/api';
+import { useRealtimeTopics } from '@/hooks/use-realtime-topics';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -69,29 +68,21 @@ export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: Lea
   }, []);
 
   // Realtime: keep the SubCity admin's board live as leads are routed / updated.
-  useEffect(() => {
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    );
-    const channel = supabase.channel('subcity_leads')
-      .on('postgres_changes', {
-        event: 'INSERT', schema: 'public', table: 'leads',
-        filter: `assigned_subcity_admin_id=eq.${adminProfileId}`,
-      }, async (payload) => {
-        const { data: fullLead } = await getLeadDetail(payload.new.id);
-        if (fullLead) setLeads((prev) => [fullLead as unknown as LeadRow, ...prev.filter((l) => l.id !== fullLead.id)]);
-      })
-      .on('postgres_changes', {
-        event: 'UPDATE', schema: 'public', table: 'leads',
-        filter: `assigned_subcity_admin_id=eq.${adminProfileId}`,
-      }, async (payload) => {
-        const { data: fullLead } = await getLeadDetail(payload.new.id);
-        if (fullLead) setLeads((prev) => prev.map((l) => (l.id === payload.new.id ? (fullLead as unknown as LeadRow) : l)));
-      })
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [adminProfileId]);
+  //
+  // This was a Supabase Realtime `postgres_changes` subscription on `leads`,
+  // filtered by `assigned_subcity_admin_id`. It returned nothing for some time
+  // before this: `public.leads` had RLS enabled with zero policies and no grant
+  // to `anon`/`authenticated`, so the channel subscribed and no row ever
+  // arrived — the table was only ever refreshed by navigation.
+  //
+  // Phase 5 replaces it with `GET /v1/events?topics=leads:<adminProfileId>`,
+  // fed by a `pg_notify` trigger on `leads` INSERT/UPDATE
+  // (`20260929120000_realtime_notify_triggers`) that fires whenever
+  // `assigned_subcity_admin_id` matches — the same scope the old filter
+  // expressed. Unlike the old subscription, the SSE event carries no payload,
+  // so a full `router.refresh()` stands in for the old per-row
+  // `getLeadDetail()` fetch-and-merge.
+  useRealtimeTopics([`leads:${adminProfileId}`], useCallback(() => router.refresh(), [router]));
 
   const updateParams = (patch: Record<string, string | null>) => {
     const params = new URLSearchParams(searchParams.toString());

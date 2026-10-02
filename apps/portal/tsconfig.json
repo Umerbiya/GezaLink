@@ -2,6 +2,17 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "target": "ES2017",
+    // Declaration emit off. `tsconfig.base.json` turns it on for the packages that
+    // want project references, but a Next app never emits `.d.ts` (`noEmit`), and
+    // leaving it on makes `tsc --noEmit` also check that every exported type is
+    // *nameable in a declaration file*. Better Auth's `betterAuth()` and
+    // `createAuthClient()` return types are not: they are very large inferred
+    // structures referencing `zod`'s and Better Auth's internal paths, so they
+    // fail TS2742/TS7056 even though nothing is being emitted. `composite` goes
+    // with it — it requires `declaration`.
+    "declaration": false,
+    "declarationMap": false,
+    "composite": false,
     "lib": [
       "dom",
       "dom.iterable",
@@ -17,6 +28,12 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@Gezalink/auth": [
+        "../../packages/auth/src"
+      ],
+      "@Gezalink/auth/*": [
+        "../../packages/auth/src/*"
       ],
       "@Gezalink/core-sdk": [
         "../../packages/core-sdk/src"
@@ -45,13 +62,13 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     "**/*.mts",
+    "../../packages/auth/src/**/*.ts",
     "../../packages/core-sdk/src/**/*.ts",
     "../../packages/database/src/**/*.ts",
     "../../packages/ui-web/src/**/*.ts",
     "../../packages/ui-web/src/**/*.tsx"
   ],
   "exclude": [
-    "node_modules",
-    "cron-entry.ts"
+    "node_modules"
   ]
 }

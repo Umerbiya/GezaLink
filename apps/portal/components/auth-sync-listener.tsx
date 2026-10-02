@@ -1,94 +1,79 @@
 'use client';
 
 import { useEffect } from 'react';
-import { createBrowserClient } from '@supabase/ssr';
 import { useQueryClient } from '@tanstack/react-query';
+import { authClient } from '@Gezalink/auth/client';
 import { runGuestSync, resetSyncMarker } from '@/lib/sync/orchestrator';
 import { useAuthStore } from '@/stores/auth';
 import { getPublicAuthState } from '@Gezalink/api/public/tenant-account';
 
 /**
  * Reconciles client auth state against the server (the source of truth) and
- * bridges Supabase auth events to the guest→profile sync (§3.4).
+ * bridges auth events to the guest→profile sync (§3.4).
  *
- * The client `getSession()` reads persisted tokens WITHOUT validating them, so a
- * stale/expired/profile-less session would otherwise render the signed-in header
- * ("Account") for someone the server treats as a guest. To avoid that, whenever a
- * local session exists we validate it via `getPublicAuthState()`; if the server
- * says there's no user we purge the local tokens. Guests (no local session) skip
- * the round-trip entirely, keeping public pages network-free.
+ * ---------------------------------------------------------------------------
+ * Phase 2 (docs/api/migration-to-rest-api.md §2.7) — and one problem that went
+ * away rather than being ported
+ * ---------------------------------------------------------------------------
+ * The Supabase version existed largely to work around a hazard in its own client:
+ * `supabase.auth.getSession()` read tokens out of localStorage **without
+ * validating them**, so a stale or expired session rendered the signed-in header
+ * for someone the server treated as a guest. The fix was to call
+ * `getPublicAuthState()` on every mount to find out whether the local tokens were
+ * real, and to purge them if not.
+ *
+ * Better Auth's `useSession()` does not have that hazard: the session lives in an
+ * HttpOnly cookie, and the hook resolves it against the server. There are no
+ * client-held tokens to go stale and none to purge — the `signOut({ scope:
+ * 'local' })` call that did the purging has nothing left to do.
+ *
+ * `getPublicAuthState()` is still called, but now for the one thing the session
+ * alone cannot answer: `hasProfile`. A signed-in user part-way through
+ * registration has a `ba_user` row and no `Profile`, and the header has to tell
+ * those apart. So the round trip is kept where it adds information and dropped
+ * where it was only compensating for the old client.
+ *
+ * Guests still make no request at all: `useSession()` returns null for them
+ * without a fetch, so public pages stay network-free.
  */
 export function AuthSyncListener() {
   const queryClient = useQueryClient();
+  const { data: session, isPending } = authClient.useSession();
+  const userId = session?.user?.id ?? null;
 
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !anon) {
-      // No auth configured — mark state resolved (guest) so gated actions that
-      // wait on `ready` still fire instead of hanging.
-      useAuthStore.getState().setUser(null);
+    // Still resolving — leave the store untouched rather than briefly publishing
+    // "guest", which would flicker the header and let gated actions fire early.
+    if (isPending) return;
+
+    const setUser = useAuthStore.getState().setUser;
+
+    if (!userId) {
+      setUser(null);
+      resetSyncMarker();
       return;
     }
 
-    // Read-only session listener. Token refresh is owned by the server-side SSR
-    // flow (cookies, via server actions), so client auto-refresh is disabled.
-    const supabase = createBrowserClient(url, anon, {
-      auth: { autoRefreshToken: false, persistSession: true, detectSessionInUrl: false },
-    });
-    const setUser = useAuthStore.getState().setUser;
     let cancelled = false;
-
-    // Validate a locally-persisted session against the server before trusting it.
-    async function reconcile() {
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) {
-        if (!cancelled) setUser(null);
-        return;
-      }
+    void (async () => {
+      // Only `hasProfile` needs the server; identity is already established.
       const state = await getPublicAuthState().catch(() => null);
       if (cancelled) return;
-      if (!state || !state.userId) {
-        // Local tokens are stale/invalid server-side — purge so the phantom
-        // signed-in header can't persist.
-        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      if (!state?.userId) {
+        // A valid session whose user the server will not vouch for (deleted or
+        // anonymised profile). Treat as a guest rather than render a broken
+        // account header.
         setUser(null);
         return;
       }
       setUser(state.userId, state.hasProfile);
       void runGuestSync(queryClient);
-    }
-
-    void reconcile();
-
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT' || !session) {
-        setUser(null);
-        resetSyncMarker();
-        return;
-      }
-      if (event === 'SIGNED_IN') {
-        // Re-validate to pick up hasProfile from the server. (INITIAL_SESSION on
-        // mount is already covered by reconcile(), so it's ignored here.)
-        getPublicAuthState()
-          .then((state) => {
-            if (cancelled) return;
-            if (state.userId) {
-              setUser(state.userId, state.hasProfile);
-              void runGuestSync(queryClient);
-            } else {
-              setUser(null);
-            }
-          })
-          .catch(() => setUser(session.user?.id ?? null, false));
-      }
-    });
+    })();
 
     return () => {
       cancelled = true;
-      sub.subscription.unsubscribe();
     };
-  }, [queryClient]);
+  }, [userId, isPending, queryClient]);
 
   return null;
 }

@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { Mail, Loader2, AlertCircle, CheckCircle2, ArrowLeft, Send } from 'lucide-react';
 import { BrandIcon } from '@/components/brand/brand-icon';
-import { createBrowserClient } from '@supabase/ssr';
+import { authClient } from '@Gezalink/auth/client';
 
 // ── Validation ───────────────────────────────────────────────────────────────
 
@@ -42,16 +42,6 @@ export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false);
   const [touched, setTouched] = useState(false);
 
-  // Lazy-initialised Supabase browser client (no top-level construction)
-  const getSupabase = useCallback(
-    () =>
-      createBrowserClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      ),
-    []
-  );
-
   const handleEmailChange = (v: string) => {
     setEmail(v);
     if (touched) setEmailError(validateEmail(v));
@@ -74,16 +64,25 @@ export default function ForgotPasswordPage() {
     setLoading(true);
 
     try {
-      const supabase = getSupabase();
-      const redirectTo = `${window.location.origin}/auth/reset-password`;
-
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        email.trim().toLowerCase(),
-        { redirectTo }
-      );
+      // `forgetPassword` always reports success, whether or not the address has an
+      // account — Better Auth answers identically either way, and so does the
+      // Supabase call this replaces. That is deliberate: a forgot-password form
+      // that says "no such account" is an account-existence oracle. The success
+      // screen below is written for that (it says "if an account exists").
+      // `requestPasswordReset`, not `forgetPassword`. Installing the `emailOTP`
+      // plugin registers `/forget-password/email-otp`, which turns the client's
+      // `forgetPassword` into a NAMESPACE (`{ emailOtp: … }`) rather than a
+      // callable — so `authClient.forgetPassword({...})` is a type error, and
+      // would have been a runtime one. `/request-password-reset` is the
+      // link-based flow, which is what this page and the token-based
+      // /auth/reset-password page implement.
+      const { error: resetError } = await authClient.requestPasswordReset({
+        email: email.trim().toLowerCase(),
+        redirectTo: '/auth/reset-password',
+      });
 
       if (resetError) {
-        setServerError(resetError.message);
+        setServerError(resetError.message ?? 'Could not send the reset link. Please try again.');
         setLoading(false);
         return;
       }

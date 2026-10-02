@@ -1,34 +1,31 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { createBrowserClient } from '@supabase/ssr';
+import { authClient } from '@Gezalink/auth/client';
 import { useRouter } from 'next/navigation';
 
 export default function SetupPage() {
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [error] = useState('');
   const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
 
   useEffect(() => {
-    async function verifySetup() {
-      const supabase = createBrowserClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      );
+    // Wait for the session to resolve before deciding. The Supabase version read
+    // a synchronous local session, so it could branch immediately; `useSession()`
+    // starts as `{ data: null, isPending: true }`, and treating that first render
+    // as "no session" would bounce every arriving user straight back to login.
+    if (isPending) return;
 
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        router.replace('/auth/login');
-        return;
-      }
-
-      // Since admin-seeded accounts via API already create the Profile row atomically in packages/api/src/users.ts,
-      // this setup page just functions as a gateway to verify the session and redirect.
-      router.replace('/admin');
+    if (!session) {
+      router.replace('/auth/login');
+      return;
     }
 
-    verifySetup();
-  }, [router]);
+    // Admin-seeded accounts already create the Profile row atomically in
+    // packages/api/src/users.ts, so this page is only a gateway: confirm the
+    // session exists, then hand off to the dashboard.
+    router.replace('/admin');
+  }, [session, isPending, router]);
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gray-900 text-white p-4">

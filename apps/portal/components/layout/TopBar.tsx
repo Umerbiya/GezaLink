@@ -19,7 +19,7 @@ import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Sidebar } from './Sidebar';
 import { useRouter } from '@/i18n/navigation';
-import { createBrowserClient } from '@supabase/ssr';
+import { authClient } from '@Gezalink/auth/client';
 
 type InAppNotification = {
   id: string;
@@ -43,11 +43,11 @@ export function TopBar({ recipientId, initialNotifications, role, profileName, p
   const router = useRouter();
 
   const handleLogout = async () => {
-    const supabase = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    );
-    await supabase.auth.signOut();
+    // One shared client, same origin — no env vars to read and none to be
+    // missing. The old code non-null-asserted two NEXT_PUBLIC_SUPABASE_* vars,
+    // so a missing one threw inside the click handler and left the user signed in
+    // with no feedback.
+    await authClient.signOut();
     router.push('/auth/login');
   };
 

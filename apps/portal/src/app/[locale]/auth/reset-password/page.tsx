@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useState, useEffect, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   Eye, EyeOff, Lock, Loader2, AlertCircle, CheckCircle2,
   ShieldCheck, ArrowLeft, Check, X,
 } from 'lucide-react';
-import { createBrowserClient } from '@supabase/ssr';
+import { authClient } from '@Gezalink/auth/client';
 import { BrandIcon } from '@/components/brand/brand-icon';
 
 // ── Password strength ────────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ function StrengthMeter({ password }: { password: string }) {
 
 type PageState = 'loading_session' | 'no_session' | 'form' | 'success';
 
-export default function ResetPasswordPage() {
+function ResetPasswordForm() {
   const router = useRouter();
   const [pageState, setPageState] = useState<PageState>('loading_session');
   const [password, setPassword] = useState('');
@@ -137,46 +137,35 @@ export default function ResetPasswordPage() {
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const supabaseRef = useRef<ReturnType<typeof createBrowserClient> | null>(null);
+  const searchParams = useSearchParams();
+  const token = searchParams.get('token');
 
-  const getSupabase = useCallback(() => {
-    if (!supabaseRef.current) {
-      supabaseRef.current = createBrowserClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      );
-    }
-    return supabaseRef.current;
-  }, []);
-
-  // On mount: check if Supabase has embedded an access token in the URL hash
-  // (the recovery flow sets #access_token=...&type=recovery)
+  /**
+   * Phase 2 replaced the whole session-detection dance above this line
+   * (docs/api/migration-to-rest-api.md §2.7), and the mechanism is genuinely
+   * different rather than renamed.
+   *
+   * **Supabase** put a *session* in the URL fragment
+   * (`#access_token=…&type=recovery`), had its client parse the fragment
+   * asynchronously, fired a `PASSWORD_RECOVERY` event, and left this page
+   * polling `getSession()` behind a 1.5-second `setTimeout` because there was no
+   * reliable way to know when parsing had finished. Following the link signed you
+   * in; `updateUser({ password })` then changed the password of whoever the
+   * session said you were.
+   *
+   * **Better Auth** puts a single-use *token* in the query string
+   * (`?token=…`), and `resetPassword({ token, newPassword })` exchanges it. No
+   * session is created by following the link, nothing is parsed out of a
+   * fragment, and there is nothing to wait for — so the race, the timeout and the
+   * event listener all go away, and the token's presence is synchronously
+   * knowable.
+   *
+   * It is also a smaller blast radius: a leaked recovery URL used to hand over a
+   * live session; now it hands over one password reset, consumed on use.
+   */
   useEffect(() => {
-    const supabase = getSupabase();
-
-    // Listen for AUTH_CHANGE — Supabase processes the hash and fires PASSWORD_RECOVERY
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event: string) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        setPageState('form');
-      }
-    });
-
-    // Also check if we already have an active session from a previous PASSWORD_RECOVERY
-    supabase.auth.getSession().then(({ data }: { data: { session: unknown } }) => {
-      if (data.session) {
-        setPageState('form');
-      } else {
-        // Give Supabase a moment to parse the URL hash
-        setTimeout(() => {
-          supabase.auth.getSession().then(({ data: d }: { data: { session: unknown } }) => {
-            if (!d.session) setPageState('no_session');
-          });
-        }, 1500);
-      }
-    });
-
-    return () => { subscription.unsubscribe(); };
-  }, [getSupabase]);
+    setPageState(token ? 'form' : 'no_session');
+  }, [token]);
 
   const handleBlur = useCallback(
     (field: 'password' | 'confirm') => {
@@ -224,12 +213,18 @@ export default function ResetPasswordPage() {
 
     setLoading(true);
 
+    if (!token) {
+      setPageState('no_session');
+      return;
+    }
+
     try {
-      const supabase = getSupabase();
-      const { error: updateError } = await supabase.auth.updateUser({ password });
+      const { error: updateError } = await authClient.resetPassword({ newPassword: password, token });
 
       if (updateError) {
-        setServerError(updateError.message);
+        // Covers an expired or already-consumed token as well as a rejected
+        // password, which is why the message is shown rather than swallowed.
+        setServerError(updateError.message ?? 'Could not reset your password. Please request a new link.');
         setLoading(false);
         return;
       }
@@ -484,5 +479,15 @@ export default function ResetPasswordPage() {
         </button>
       </form>
     </div>
+  );
+}
+
+export default function ResetPasswordPage() {
+  // useSearchParams (the recovery token) requires a Suspense boundary during
+  // prerender — same pattern as ../verify-2fa/page.tsx.
+  return (
+    <Suspense fallback={null}>
+      <ResetPasswordForm />
+    </Suspense>
   );
 }
