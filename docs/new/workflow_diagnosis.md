@@ -204,7 +204,7 @@ No item fails. The issues below are **interpretation gaps**. The target is silen
 
 ## 5. Interpretation decisions (non-blocking)
 
-### D1. The brokerage workflow applies to GezaLink-mediated interactions only. **CONFIRM**
+### D1. The brokerage workflow applies to GezaLink-mediated interactions only. **DECIDED 2026-10-02 (default)**
 
 **Evidence.** Listings are frozen into two tiers at publication: `listings.is_high_value`, set by trigger `set_listing_high_value` against `anti_leakage_threshold_etb` (production default 30,000 ETB).
 
@@ -225,7 +225,7 @@ A direct-tier phone reveal is not an inquiry and creates no customer. This prese
 
 **Why it isn't blocking.** If the business later wants every listing managed, the only change is flipping the tier gate. Customer, requirement and inquiry are unaffected.
 
-### D2. Remove the web-only direct-tier "Schedule viewing" self-booking. **CONFIRM**
+### D2. Remove the web-only direct-tier "Schedule viewing" self-booking. **DECIDED 2026-10-02 (default)**
 
 **Evidence.** `apps/portal/components/marketplace/schedule-viewing-sheet.tsx`, `public/showings.ts#requestShowing` and SQL `request_showing` let a signed-in tenant self-book a viewing on a direct-tier listing. The request is dispatched to a SubCity Admin through the old `showings.ts#dispatchShowing` pipeline.
 
@@ -454,8 +454,8 @@ These are reasons the rewrite is justified, not reasons to stop.
 
 | # | Question | Plan's default |
 |---|---|---|
-| D1 | Brokerage workflow only for managed-tier and GezaLink-mediated interactions? | **Yes** |
-| D2 | Remove the web-only direct-tier "Schedule viewing" self-booking? | **Remove** |
+| ~~D1~~ | ~~Brokerage workflow only for managed-tier and GezaLink-mediated interactions?~~ | **Decided 2026-10-02: Yes** (default stands; `implementation_plan/runbook.md`) |
+| ~~D2~~ | ~~Remove the web-only direct-tier "Schedule viewing" self-booking?~~ | **Decided 2026-10-02: Remove** (default stands; `implementation_plan/runbook.md`) |
 | ~~D6~~ | ~~May an advisor ever physically execute a showing?~~ | **Resolved by user 2026-10-02: Yes.** Advisor can book and execute (see D6) |
 | ~~D6b~~ | ~~May an advisor capture the paper Agreement at a showing?~~ | **Resolved 2026-10-02 after a full review of the Agreement process: option B** (D10). The advisor captures (fill, signatures, photo, binding the form's code); the designated closer confirms the code and closes the deal. |
 | D10-legal | Does the paper Agreement form's witness wording allow any GezaLink employee to witness? | Assumed yes (form-text check with counsel; no system impact) |

@@ -1,6 +1,6 @@
 # Stage 1: Foundation (Schema, Integrity, SQL Core, Backfill)
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS (Phase 1.0 done 2026-10-02; see `runbook.md`)
 **Goal:** Add the whole target data model to the live database **alongside** the legacy model, with the database itself enforcing integrity:
 - transition guards;
 - composite FKs;
@@ -30,6 +30,8 @@ Build the SQL core functions every later stage calls, and an idempotent backfill
 ---
 
 ## Phase 1.0: Preconditions and safety
+
+**Status:** DONE 2026-10-02. Branch `workflow-rewrite`; backup, restore check and decisions recorded in `runbook.md`.
 
 ### Objective
 Make the rewrite reversible and the working tree safe before any schema change.
