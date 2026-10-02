@@ -39,9 +39,14 @@ yarn-error.log*
 # curl-generated cookie jars (can contain live session tokens — never commit)
 cookies.txt
 
-# stray dev-artifact dumps (dev server logs, one-off tsc error dumps)
+# stray dev-artifact dumps (dev server logs, one-off tsc error dumps, scratch scripts)
 dev.log
 ts_errors.txt
+*_tsc_errors*.txt
+*.log
+scratch*.py
+scratch.sql
+fix-db.js
 
 # env files (can opt-in for committing if needed)
 .env*
@@ -49,10 +54,10 @@ ts_errors.txt
 # vercel
 .vercel
 
-# cloudflare / opennext
+# stale build output from the removed Cloudflare Workers target (Phase 7) —
+# kept ignored so a leftover local .open-next/ (~190 MB) is never committed
 .open-next/
 .wrangler/
-apps/portal/cloudflare-env.d.ts
 
 # typescript
 *.tsbuildinfo
@@ -68,3 +73,11 @@ next-env.d.ts
 # previously un-ignored, so `grep -rn` read it as live source and produced a false
 # "live caller" result during the Sep-23 dead-code audit.
 .kilo/
+
+# Phase 10 VPS stack (infra/docker-compose.prod.yml) — real secrets and
+# per-service env files, never the .example templates or their READMEs.
+infra/secrets/*
+!infra/secrets/README.md
+infra/env/*.env
+!infra/env/*.env.example
+!infra/env/README.md
