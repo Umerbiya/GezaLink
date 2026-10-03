@@ -3,12 +3,16 @@
 /**
  * Advisor read-only Deal view (docs/advisor/sep_25_implementationplan.md
  * Phase 5, §2.15 / §4 Phase 5). `ListingTransaction` stays closer-owned —
- * commission and agreement-code integrity depend on the closer having
- * physically attended (transactions.ts). An advisor who never attended may
- * only look, scoped through `transaction.lead.owning_advisor_id`, same
- * oversight shape as `getAdvisorOfferQueue` (offers.ts): the advisor sees
- * their own, city_admin/subcity_admin see their advisors' (read-only,
- * ROUTE_RULES §1), super_admin sees every advisor-linked deal.
+ * commission and agreement-code integrity depend on the designated closer
+ * entering the bound code (transactions.ts, D10); an advisor never closes. The
+ * advisor may only look.
+ *
+ * Scope (workflow Phase 2.8): through the deal's OFFER to its REQUIREMENT, never a
+ * lead. The advisor sees the deals of requirements they currently own; a City
+ * Admin sees their city's (`requirement.city_id`), a SubCity Admin their
+ * sub-city's advisors', super_admin every advisor-owned deal. This replaces the
+ * `lead.owning_advisor_id` scope, which dropped every deal whose lead was
+ * archived by the backfill ("legacy agent rows vanish from oversight").
  *
  * Stages are derived from the real DealVerificationStatus + Agreement.status +
  * the §10 integrity-hold signal (deal-integrity.ts) — NOT the spec's "Agreement
@@ -40,6 +44,9 @@ export interface AdvisorDealRow {
    *  rejection carries no dedicated column (rejectDeal, finance.ts). */
   rejectionReason: string | null;
   listing: { id: string; title: string; city: string; subCity: string };
+  /** The requirement the deal's offer belongs to; null for a pre-workflow deal. */
+  requirementId: string | null;
+  /** Legacy: the pre-workflow lead, for the old case page until Stage 3. */
   leadId: string | null;
   contractType: string | null;
   closingPrice: string;
@@ -63,15 +70,15 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
 
   let scope: Prisma.ListingTransactionWhereInput;
   if (actor.role === 'super_admin') {
-    scope = { lead: { owning_advisor_id: { not: null } } };
+    scope = { offer: { requirement: { current_advisor_id: { not: null } } } };
   } else if (actor.role === 'city_admin') {
     const cityAdmin = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
-    scope = { lead: { owning_advisor: { advisor: { assigned_sub_city: { city_id: cityAdmin?.assigned_city_id ?? NO_MATCH_UUID } } } } };
+    scope = { offer: { requirement: { city_id: cityAdmin?.assigned_city_id ?? NO_MATCH_UUID } } };
   } else if (actor.role === 'subcity_admin') {
     const subcityAdmin = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_sub_city_id: true } });
-    scope = { lead: { owning_advisor: { advisor: { assigned_sub_city_id: subcityAdmin?.assigned_sub_city_id ?? NO_MATCH_UUID } } } };
+    scope = { offer: { requirement: { current_advisor: { advisor: { assigned_sub_city_id: subcityAdmin?.assigned_sub_city_id ?? NO_MATCH_UUID } } } } };
   } else {
-    scope = { lead: { owning_advisor_id: actor.id } };
+    scope = { offer: { requirement: { current_advisor_id: actor.id } } };
   }
 
   try {
@@ -91,6 +98,7 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
         payment_channel: true,
         payment_reference: true,
         lead_id: true,
+        offer: { select: { requirement_id: true } },
         agreement: { select: { status: true } },
         listing: {
           select: { id: true, title: true, sub_city: { select: { name: true, city: { select: { name: true } } } } },
@@ -147,6 +155,7 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
           city: t.listing.sub_city.city.name,
           subCity: t.listing.sub_city.name,
         },
+        requirementId: t.offer?.requirement_id ?? null,
         leadId: t.lead_id,
         contractType: t.contract_type,
         closingPrice: t.closing_price.toString(),

@@ -327,6 +327,13 @@ export async function updateSystemConfig(input: {
           company_whatsapp: current.company_whatsapp,
           company_telegram: current.company_telegram,
           contact_attempt_ttl_hours: current.contact_attempt_ttl_hours,
+          // Phase 2.4. Carried forward like every other column: this table is
+          // append-only, so a field left out of this list is silently reset to
+          // its schema default on the next settings edit.
+          intake_sla_minutes: current.intake_sla_minutes,
+          // Phase 2.9: carried forward for the same reason.
+          requirement_expiry_days: current.requirement_expiry_days,
+          intake_abandon_days: current.intake_abandon_days,
           call_center_working_hours: (current.call_center_working_hours ?? Prisma.JsonNull) as Prisma.InputJsonValue,
           ...data,
           created_by_id: actor.id,

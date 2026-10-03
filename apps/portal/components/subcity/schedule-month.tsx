@@ -15,14 +15,14 @@ interface Slot {
 interface Rep {
   id: string;
   name: string;
-  role: 'subcity_admin' | 'premium_broker';
+  role: 'subcity_admin' | 'premium_broker' | 'advisor';
   subcity_name: string | null;
   blocked: boolean;
 }
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const ROLE_LABEL: Record<Rep['role'], string> = { subcity_admin: 'SubCity Admin', premium_broker: 'Premium Broker' };
+const ROLE_LABEL: Record<Rep['role'], string> = { subcity_admin: 'SubCity Admin', premium_broker: 'Premium Broker', advisor: 'Advisor' };
 
 export function ScheduleMonth({
   year,

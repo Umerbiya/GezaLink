@@ -15,7 +15,7 @@ import {
   Check,
 } from 'lucide-react';
 import { cancelShowing, type TenantShowing } from '@Gezalink/api/public/showings';
-import type { ContactChannels } from '@Gezalink/api/public/contact-attempt';
+import type { ContactChannels } from '@Gezalink/api/public/inquiries';
 import {
   appointmentStageIndex,
   appointmentStageOrder,

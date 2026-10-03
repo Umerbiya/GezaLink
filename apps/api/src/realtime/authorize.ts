@@ -9,7 +9,7 @@
  * the way out of the WAL. SSE has no WAL and no per-row filter — the server
  * decides *before* the connection is even opened which topics a caller may
  * hear about, from the query string alone. A client asking for
- * `leads:<someone else's id>` must be silently refused, not answered with an
+ * `requirements:<someone else's id>` must be silently refused, not answered with an
  * empty stream that looks like "no leads yet".
  *
  * Every topic below is checked against `identity`, never trusted from the
@@ -43,11 +43,10 @@ export async function authorizeTopics(
       continue;
     }
 
-    // Per assigned sub-city admin: LeadsTable.tsx. `identity.id` here is the
-    // admin's own profile id — the same id the original Realtime filter
-    // (`assigned_subcity_admin_id=eq.<adminProfileId>`) compared against, so
-    // "is this your own id" is the whole check.
-    if (topic === `leads:${identity.id}`) {
+    // Per advisor (Phase 2.9; was `leads:<sub-city admin id>`): the requirements
+    // whose `current_advisor_id` is this profile. The trigger names the topic after
+    // that same profile id, so "is this your own id" is the whole check.
+    if (topic === `requirements:${identity.id}`) {
       allowed.push(topic);
       continue;
     }

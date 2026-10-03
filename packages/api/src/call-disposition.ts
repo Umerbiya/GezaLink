@@ -2,7 +2,7 @@
  * Call DISPOSITION vocabulary (Phase 6 — third-order review §17 Phase 6; first
  * audit stage C5.2; Sep-22 audit §D.2 "Call Outcome Logging Bar"). Client-safe
  * pure module (NO 'use server'), the same posture as lead-closure.ts,
- * customer-identity-keys.ts and find-me-requirement.ts: the dial button's four
+ * customer-identity-keys.ts and domain/requirement-criteria.ts: the dial button's four
  * options and the server's validation come from one list, so they cannot drift.
  *
  * WHAT THE PHASE FIXES. Every phone number an operator works from was a bare
@@ -11,16 +11,18 @@
  * three times" and "nobody has ever dialled" looked identical on the screen and in
  * every report.
  *
- * WHY NO NEW TABLE AND NO NEW ENUM. C5.2 asked to "confirm reuse before adding
- * anything new", and there is reuse to confirm: every place this vocabulary is
- * used already persists a dial — the ghost ladder counts
+ * HOW A DISPOSITION IS PERSISTED TODAY. Every place this vocabulary is used
+ * already persists a dial — the ghost ladder counts
  * `CallCenterOnBehalfAction(ghost_call_attempt)` rows, the lister chase increments
  * `ListerVerificationTask.attempt_count`, and both already write an AuditLog row.
  * So a disposition is mapped onto the EXISTING `CallCenterActionOutcome` enum for
  * the ladder's own accounting, and recorded verbatim in the audit row's structured
- * `new_value` JSON for reporting. Adding four enum labels to the database would
- * have meant a migration, a mobile SQL mirror and a production apply for what is
- * explicitly the lowest-priority phase in the roadmap.
+ * `new_value` JSON for reporting.
+ *
+ * THE DATABASE ENUM. The workflow rewrite (docs/new/implementation_plan/stage-1.md
+ * Phase 1.1) added a `CallDisposition` Postgres enum because `activities.disposition`
+ * will store it. This list is type-bound to that enum below, so the dial bar, the
+ * server validation and the column share one vocabulary.
  *
  * WHY `connected` IS THE ONLY ONE THAT REQUIRES A NOTE. The three unreachable
  * dispositions describe themselves completely — "no answer" is the whole fact, and
@@ -31,11 +33,20 @@
  * either way, because the columns these land in are NOT NULL.
  */
 
-import type { CallCenterActionOutcome } from '@Gezalink/database';
+import type { CallCenterActionOutcome, CallDisposition } from '@Gezalink/database';
 
-export const CALL_DISPOSITIONS = ['connected', 'no_answer', 'busy', 'voicemail'] as const;
+export type { CallDisposition };
 
-export type CallDisposition = (typeof CALL_DISPOSITIONS)[number];
+// The list is now the database enum `CallDisposition` (workflow rewrite Phase 1.1),
+// because `activities.disposition` stores it. Type-only binding keeps this module
+// client-safe: `satisfies` rejects a value the enum lacks, and the
+// `Record<CallDisposition, …>` labels below reject an enum value missing here.
+export const CALL_DISPOSITIONS = [
+  'connected',
+  'no_answer',
+  'busy',
+  'voicemail',
+] as const satisfies readonly CallDisposition[];
 
 export const CALL_DISPOSITION_LABELS: Record<CallDisposition, string> = {
   connected: 'Connected',

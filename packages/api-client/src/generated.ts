@@ -6,7 +6,7 @@
 //
 //   pnpm --filter @Gezalink/api-server generate:client
 //
-// 84 routes. Argument types come from the catalog and therefore cannot
+// 88 routes. Argument types come from the catalog and therefore cannot
 // drift from the database. **Return types are not generated** — every function
 // builds its own JSON in its body and the catalog does not describe that shape, so
 // each call site names its own type (see ./index.ts).
@@ -32,13 +32,17 @@ export const ROUTES = {
   block_broker_slot: { method: 'POST', path: '/broker/slots/block', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
   broker_delete_listing_video: { method: 'DELETE', path: '/broker/video/:mediaId', auth: 'required', source: 'query', pathBound: { p_media_id: 'mediaId' }, arrayArgs: [] },
   broker_request_video_upload: { method: 'POST', path: '/broker/listings/:id/video/presign', auth: 'required', source: 'body', pathBound: { p_listing_id: 'id' }, arrayArgs: [] },
+  cancel_my_requirement: { method: 'POST', path: '/requirements/:id/cancel', auth: 'required', source: 'body', pathBound: { p_requirement_id: 'id' }, arrayArgs: [] },
   cancel_showing: { method: 'POST', path: '/showings/:id/cancel', auth: 'required', source: 'body', pathBound: { p_showing_id: 'id' }, arrayArgs: [] },
   clear_broker_deal: { method: 'POST', path: '/broker/listings/:id/clear-deal', auth: 'required', source: 'body', pathBound: { p_id: 'id' }, arrayArgs: [] },
   close_broker_deal: { method: 'POST', path: '/broker/leads/:id/close', auth: 'required', source: 'body', pathBound: { p_lead_id: 'id' }, arrayArgs: [] },
+  close_broker_deal_v2: { method: 'POST', path: '/broker/offers/:id/close', auth: 'required', source: 'body', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   complete_broker_showing: { method: 'POST', path: '/broker/showings/:showingId/complete', auth: 'required', source: 'body', pathBound: { p_showing_id: 'showingId' }, arrayArgs: [] },
+  confirm_offer_draft: { method: 'POST', path: '/offers/:id/confirm', auth: 'required', source: 'body', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   confirm_showing: { method: 'POST', path: '/showings/:id/confirm', auth: 'required', source: 'body', pathBound: { p_showing_id: 'id' }, arrayArgs: [] },
   create_contact_attempt: { method: 'POST', path: '/listings/:id/contact-attempt', auth: 'public', source: 'body', pathBound: { p_listing_id: 'id' }, arrayArgs: [] },
   create_find_me_request: { method: 'POST', path: '/find-me', auth: 'public', source: 'body', pathBound: {}, arrayArgs: ['p_property_types'] },
+  create_inquiry: { method: 'POST', path: '/listings/:id/inquiries', auth: 'public', source: 'body', pathBound: { p_listing_id: 'id' }, arrayArgs: [] },
   delete_broker_listing: { method: 'DELETE', path: '/broker/listings/:id', auth: 'required', source: 'query', pathBound: { p_id: 'id' }, arrayArgs: [] },
   delete_notification: { method: 'DELETE', path: '/notifications/:id', auth: 'required', source: 'query', pathBound: { p_id: 'id' }, arrayArgs: [] },
   get_boost_options: { method: 'GET', path: '/boost/options', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
@@ -57,6 +61,7 @@ export const ROUTES = {
   get_my_listings: { method: 'GET', path: '/owner/listings', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   get_my_notifications: { method: 'GET', path: '/notifications', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   get_my_offers: { method: 'GET', path: '/offers', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
+  get_my_requirements: { method: 'GET', path: '/requirements', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   get_notification_prefs: { method: 'GET', path: '/profile/notification-prefs', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   get_offer_contact: { method: 'GET', path: '/offers/:id/contact', auth: 'required', source: 'query', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   get_offer_thread: { method: 'GET', path: '/offers/:id/thread', auth: 'required', source: 'query', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
@@ -97,7 +102,6 @@ export const ROUTES = {
   report_listing: { method: 'POST', path: '/reports/listing', auth: 'required', source: 'body', pathBound: {}, arrayArgs: ['p_reasons'] },
   request_boost: { method: 'POST', path: '/boost/requests', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
   request_broker_boost: { method: 'POST', path: '/broker/boost/requests', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
-  request_showing: { method: 'POST', path: '/showings', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
   reschedule_broker_showing: { method: 'POST', path: '/broker/showings/:showingId/reschedule', auth: 'required', source: 'body', pathBound: { p_showing_id: 'showingId' }, arrayArgs: [] },
   respond_offer: { method: 'POST', path: '/offers/:id/respond', auth: 'required', source: 'body', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   save_agreement_draft: { method: 'POST', path: '/broker/agreements/draft', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
@@ -142,6 +146,11 @@ export type BrokerRequestVideoUploadArgs = {
   p_size_bytes: number | null;
 };
 
+/** `POST /requirements/:id/cancel` — Customer cancels one of their active requirements. */
+export type CancelMyRequirementArgs = {
+  p_requirement_id: string | null;
+};
+
 /** `POST /showings/:id/cancel` — Cancel a showing. */
 export type CancelShowingArgs = {
   p_showing_id: string | null;
@@ -158,11 +167,22 @@ export type CloseBrokerDealArgs = {
   p_payload: unknown | null;
 };
 
+/** `POST /broker/offers/:id/close` — Close a deal against an accepted offer and create the payout. */
+export type CloseBrokerDealV2Args = {
+  p_offer_id: string | null;
+  p_payload: unknown | null;
+};
+
 /** `POST /broker/showings/:showingId/complete` — Record a showing outcome. */
 export type CompleteBrokerShowingArgs = {
   p_showing_id: string | null;
   p_outcome: string | null;
   p_note?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
+};
+
+/** `POST /offers/:id/confirm` — Customer confirms an advisor-drafted offer, submitting it. */
+export type ConfirmOfferDraftArgs = {
+  p_offer_id: string | null;
 };
 
 /** `POST /showings/:id/confirm` — Confirm a requested showing. */
@@ -197,6 +217,12 @@ export type CreateFindMeRequestArgs = {
   p_saved_search_id?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
   p_device_id?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
   p_sub_city_name?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
+};
+
+/** `POST /listings/:id/inquiries` — Record a contact-property inquiry on a managed listing. */
+export type CreateInquiryArgs = {
+  p_listing_id: string | null;
+  p_device_id?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
 };
 
 /** `DELETE /broker/listings/:id` — Soft-delete a broker listing. */
@@ -270,6 +296,9 @@ export type GetMyOffersArgs = {
   p_cursor_updated_at?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
   p_cursor_id?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
 };
+
+/** `GET /requirements` — The caller's requirements with status, criteria, advisor card and counts. Takes no arguments. */
+export type GetMyRequirementsArgs = Record<never, never>;
 
 /** `GET /profile/notification-prefs` — The caller's notification channel preferences. Takes no arguments. */
 export type GetNotificationPrefsArgs = Record<never, never>;
@@ -491,11 +520,12 @@ export type OwnerUpdateListingArgs = {
   p_deal_expires_at?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
 };
 
-/** `POST /broker/agreements/:id/photo` — Attach the photographed agreement. */
+/** `POST /broker/agreements/:id/photo` — Attach the photographed agreement, with the bound agreement-code serial. */
 export type RegisterAgreementPhotoArgs = {
   p_agreement_id: string | null;
   p_storage_path: string | null;
   p_file_hash: string | null;
+  p_code_serial?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
 };
 
 /** `POST /notifications/push-token` — Register an Expo push token for this device. */
@@ -535,12 +565,6 @@ export type RequestBrokerBoostArgs = {
   p_package_id: string | null;
   p_bank_account_id: string | null;
   p_bank_reference: string | null;
-};
-
-/** `POST /showings` — Request a showing on a listing. */
-export type RequestShowingArgs = {
-  p_listing_id: string | null;
-  p_preferred_date: string | null;
 };
 
 /** `POST /broker/showings/:showingId/reschedule` — Move a showing to another slot. */
@@ -637,13 +661,17 @@ export type RpcArgs = {
   block_broker_slot: BlockBrokerSlotArgs;
   broker_delete_listing_video: BrokerDeleteListingVideoArgs;
   broker_request_video_upload: BrokerRequestVideoUploadArgs;
+  cancel_my_requirement: CancelMyRequirementArgs;
   cancel_showing: CancelShowingArgs;
   clear_broker_deal: ClearBrokerDealArgs;
   close_broker_deal: CloseBrokerDealArgs;
+  close_broker_deal_v2: CloseBrokerDealV2Args;
   complete_broker_showing: CompleteBrokerShowingArgs;
+  confirm_offer_draft: ConfirmOfferDraftArgs;
   confirm_showing: ConfirmShowingArgs;
   create_contact_attempt: CreateContactAttemptArgs;
   create_find_me_request: CreateFindMeRequestArgs;
+  create_inquiry: CreateInquiryArgs;
   delete_broker_listing: DeleteBrokerListingArgs;
   delete_notification: DeleteNotificationArgs;
   get_boost_options: GetBoostOptionsArgs;
@@ -662,6 +690,7 @@ export type RpcArgs = {
   get_my_listings: GetMyListingsArgs;
   get_my_notifications: GetMyNotificationsArgs;
   get_my_offers: GetMyOffersArgs;
+  get_my_requirements: GetMyRequirementsArgs;
   get_notification_prefs: GetNotificationPrefsArgs;
   get_offer_contact: GetOfferContactArgs;
   get_offer_thread: GetOfferThreadArgs;
@@ -702,7 +731,6 @@ export type RpcArgs = {
   report_listing: ReportListingArgs;
   request_boost: RequestBoostArgs;
   request_broker_boost: RequestBrokerBoostArgs;
-  request_showing: RequestShowingArgs;
   reschedule_broker_showing: RescheduleBrokerShowingArgs;
   respond_offer: RespondOfferArgs;
   save_agreement_draft: SaveAgreementDraftArgs;

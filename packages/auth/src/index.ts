@@ -56,6 +56,20 @@ export type AuthTransports = {
   sendPasswordResetEmail: (email: string, url: string) => Promise<void>;
   /** `@Gezalink/api/email` → `sendVerifyEmailLink`. */
   sendVerifyEmailLink: (email: string, url: string) => Promise<void>;
+  /**
+   * `@Gezalink/api/domain/customers` → `linkCustomerToProfile`
+   * (workflow rewrite, Phase 2.2). Called after every sign-in, sign-up and phone
+   * verification, which is what replaces `adopt_guest_activity` and the portal's
+   * `runHistoricalAdoptionSync`.
+   *
+   * Injected like the other four because this package must not depend on
+   * `@Gezalink/api` (which depends on it). **Best effort:** the implementation
+   * logs and swallows, and the two call sites below catch as well, because a
+   * failure to adopt a guest's history must never be what stops someone signing
+   * in — exactly the policy the `user.create.after` hook already applies to
+   * profile creation.
+   */
+  linkCustomerToProfile?: (profileId: string) => Promise<void>;
 };
 
 function requireSecret(): string {
@@ -93,6 +107,23 @@ function trustedOrigins(): string[] {
 }
 
 export function createGezalinkAuth(transports: AuthTransports) {
+  /**
+   * Adopt this profile's guest history, never at the cost of their sign-in.
+   *
+   * Swallows everything: the transport is optional (a consumer that has not
+   * wired it is not broken, it just has no customer layer), and a failure is a
+   * missed nicety. The alternative — an exception out of a `databaseHooks`
+   * callback — aborts the sign-in itself.
+   */
+  const linkCustomer = async (profileId: string): Promise<void> => {
+    if (!transports.linkCustomerToProfile) return;
+    try {
+      await transports.linkCustomerToProfile(profileId);
+    } catch (error) {
+      console.error(`[auth] linkCustomerToProfile failed for ${profileId}`, error);
+    }
+  };
+
   return betterAuth({
     appName: 'Gezalink',
     secret: requireSecret(),
@@ -267,6 +298,19 @@ export function createGezalinkAuth(transports: AuthTransports) {
           // phone number keeps `ba_user.name` non-empty in the meantime.
           getTempName: (phone) => phone,
         },
+        /**
+         * Workflow rewrite, Phase 2.2. A phone that has just been OTP-verified
+         * is the one key `_link_customer_profile` will accept (D7: never a typed
+         * or partially matched number), so this is the moment a guest's prior
+         * inquiries become reachable from their account.
+         *
+         * The session hook below covers sign-in and sign-up. This fires for the
+         * case it cannot see: an already-signed-in user adding or verifying a
+         * phone, where no new session row is written.
+         */
+        callbackOnVerification: async ({ user }) => {
+          await linkCustomer(user.id);
+        },
       }),
 
       /**
@@ -406,6 +450,15 @@ export function createGezalinkAuth(transports: AuthTransports) {
            */
           after: async (session) => {
             await recordSignIn(session.userId);
+            /**
+             * Workflow rewrite, Phase 2.2. One hook for every path that mints a
+             * session — password sign-in, `autoSignIn` on sign-up, email-OTP,
+             * `autoSignInAfterVerification`, Google OAuth and
+             * `signUpOnVerification` — which is why it sits here rather than on
+             * each of them. Replaces
+             * `apps/portal/lib/sync/orchestrator.ts → runHistoricalAdoptionSync`.
+             */
+            await linkCustomer(session.userId);
           },
         },
       },

@@ -324,7 +324,9 @@ export async function getContactAttemptDetail(id: string): Promise<ServerActionR
  *      though the attempt itself recorded only a device id.
  *   2. CAPTURE — persist those details. Previously the typed phone was used for
  *      the lookup and then thrown away, which is why a guest web caller had no
- *      contact record at all: `createContactAttempt` stores only a device_id, so
+ *      contact record at all: the dial-tap entry point stores only a device_id
+ *      (`createContactAttempt` then, `public/inquiries.ts#recordContactInquiry`
+ *      over SQL `create_inquiry` since Phase 2.3), so
  *      without this the guest→authenticated bridge (§19 Scenario 9) had nothing to
  *      key on and cross-listing continuity could never fire for guests.
  *

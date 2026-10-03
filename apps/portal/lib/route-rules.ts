@@ -109,7 +109,9 @@ export const ROUTE_RULES: RouteRule[] = [
   // intent"). Must precede the generic /admin/call-center rule below.
   { prefix: '/admin/call-center/settings', allowed: ['super_admin'] },
   { prefix: '/admin/call-center',    allowed: ['super_admin', 'call_center_agent'] },
-  { prefix: '/admin/schedule',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
+  // An advisor can be a showing's executor (Phase 2.6, D6), so the field calendar
+  // is theirs too — their OWN calendar only; oversight of others is `canOversee`.
+  { prefix: '/admin/schedule',       allowed: ['super_admin', 'city_admin', 'subcity_admin', 'advisor'] },
   // The advisor workspace (docs/advisor/sep_25_implementationplan.md §1). Mounted
   // under /admin rather than a top-level /advisor tree so the existing admin
   // shell, blocked-user banner, and RBAC pass all keep working for one more

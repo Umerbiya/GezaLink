@@ -157,23 +157,42 @@ export async function resolveAssignmentChain(
 }
 
 /**
- * Stage 6 — whose availability calendar the Call Center schedules against.
- * Named wrapper of {@link resolveAssignmentChain} for call-site clarity.
- */
-export async function resolveShowingAssignee(
-  listingId: string,
-): Promise<AssignmentResolution> {
-  return resolveAssignmentChain(listingId);
-}
-
-/**
- * Stage 9 — who currently holds deal-closure permission for a listing. Uses the
- * same chain: if the broker who conducted the showing is now blocked, closure
- * passes to the SubCity Admin, then the City Admin (§2.11).
- * Named wrapper of {@link resolveAssignmentChain} for call-site clarity.
+ * Stage 9 — who currently holds deal-closure permission for a listing, now a thin
+ * wrapper over SQL `_designated_closer` (Phase 1.7) so the portal and partner-app
+ * share ONE closer authority. Cascade semantics are unchanged: if the broker who
+ * conducted the showing is now blocked, closure passes to the SubCity Admin, then
+ * the City Admin (§2.11). `resolveAssignmentChain` stays as the default-delegate
+ * resolver whose behaviour `_executor_candidates` mirrors; a parity test asserts it.
+ *
+ * `_designated_closer` returns only the id, so the display fields (kind, the
+ * fallback chip, the name) are read from the same `_assignment_chain` row it is
+ * defined as the first of.
  */
 export async function resolveDealCloser(
   listingId: string,
 ): Promise<AssignmentResolution> {
-  return resolveAssignmentChain(listingId);
+  const closer = await prisma.$queryRaw<Array<{ id: string | null }>>`
+    SELECT public._designated_closer(${listingId}::uuid) AS id`;
+  const closerId = closer[0]?.id ?? null;
+  if (!closerId) {
+    return { escalate: true, assignee: null, reason: 'No available rep. Escalate to Super Admin.' };
+  }
+
+  const rows = await prisma.$queryRaw<Array<{ kind: string; fallback_reason: string | null; full_name: string }>>`
+    SELECT c.kind, c.fallback_reason, p.full_name
+      FROM public._assignment_chain(${listingId}::uuid) c
+      JOIN public.profiles p ON p.id = c.profile_id
+     WHERE c.profile_id = ${closerId}::uuid
+     LIMIT 1`;
+  const row = rows[0];
+  return {
+    escalate: false,
+    assignee: {
+      profileId: closerId,
+      role: (row?.kind ?? 'city_admin') as AssigneeRole,
+      displayName: row?.full_name ?? '',
+      isFallback: row?.fallback_reason != null,
+      fallbackReason: row?.fallback_reason ?? null,
+    },
+  };
 }

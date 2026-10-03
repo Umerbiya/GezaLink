@@ -1,5 +1,5 @@
 import { getMyProfile } from '@Gezalink/api';
-import { getListing, getCompletedShowings, getEffectiveCommissionRule, getCompanyPaymentAccounts } from '@Gezalink/api';
+import { getListing, getCompletedShowings, getEffectiveCommissionRule, getCompanyPaymentAccounts, getAcceptedOffersForListing } from '@Gezalink/api';
 import { notFound, redirect } from 'next/navigation';
 import { DealClosedForm } from '@/components/transactions/DealClosedForm';
 import Link from 'next/link';
@@ -8,7 +8,7 @@ import { ArrowLeft, Handshake } from 'lucide-react';
 
 interface PageProps {
   params: Promise<{ listingId: string }>;
-  searchParams: Promise<{ leadId?: string }>;
+  searchParams: Promise<{ offerId?: string }>;
 }
 
 export async function generateMetadata() {
@@ -21,7 +21,7 @@ const CLOSER_ROLES = ['subcity_admin', 'city_admin', 'local_broker', 'super_admi
 
 export default async function CloseDealPage({ params, searchParams }: PageProps) {
   const resolved = await params;
-  const { leadId } = await searchParams;
+  const { offerId: requestedOfferId } = await searchParams;
 
   const { data: actor } = await getMyProfile();
   if (!actor || !CLOSER_ROLES.includes(actor.role)) {
@@ -33,10 +33,53 @@ export default async function CloseDealPage({ params, searchParams }: PageProps)
 
   if (error || !listing) notFound();
 
-  if (listing.status !== 'active') {
+  // A deal closes one accepted offer; the listing is `under_offer` or `reserved`
+  // by the time it does (an active listing is closeable too, for a legacy close).
+  if (!['active', 'under_offer', 'reserved'].includes(listing.status)) {
     return (
       <div className="flex h-full flex-col items-center justify-center space-y-4">
-        <p className="text-muted-foreground">Only active listings can be closed.</p>
+        <p className="text-muted-foreground">This listing cannot be closed in its current status.</p>
+        <Link href={`/admin/listings/${resolved.listingId}`}>
+          <Button variant="outline">Back to Listing</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  // Which accepted offer is this deal closing? Stage 3.5 replaces this with the
+  // full picker; until then: the one in the URL, the only one there is, or a list.
+  const { data: offers } = await getAcceptedOffersForListing(resolved.listingId);
+  const closable = (offers ?? []).filter((o) => !o.backup);
+  const offer = requestedOfferId
+    ? closable.find((o) => o.id === requestedOfferId)
+    : closable.length === 1
+      ? closable[0]
+      : undefined;
+  if (!offer) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4 py-8">
+        <h1 className="text-xl font-semibold">Which offer is this deal closing?</h1>
+        {closable.length === 0 ? (
+          <p className="text-muted-foreground">
+            This listing has no accepted offer to close. A deal closes an accepted offer.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {closable.map((o) => (
+              <li key={o.id}>
+                <Link
+                  href={`/admin/listings/${resolved.listingId}/close?offerId=${o.id}`}
+                  className="flex items-center justify-between rounded-md border border-border p-3 hover:bg-muted"
+                >
+                  <span>{o.customerName ?? 'Customer'} — ETB {o.amount}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {o.agreementReady ? 'agreement photographed' : 'agreement not ready'}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
         <Link href={`/admin/listings/${resolved.listingId}`}>
           <Button variant="outline">Back to Listing</Button>
         </Link>
@@ -73,9 +116,9 @@ export default async function CloseDealPage({ params, searchParams }: PageProps)
   return (
     <div className="max-w-2xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
       <div className="flex items-center gap-4">
-        <Link href={leadId ? `/admin/leads/${leadId}` : `/admin/listings/${resolved.listingId}`}>
+        <Link href={`/admin/listings/${resolved.listingId}`}>
           <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground -ml-2">
-            <ArrowLeft className="h-4 w-4" /> {leadId ? 'Back to Lead' : 'Back to Listing'}
+            <ArrowLeft className="h-4 w-4" /> Back to Listing
           </Button>
         </Link>
       </div>
@@ -98,7 +141,7 @@ export default async function CloseDealPage({ params, searchParams }: PageProps)
         completedShowings={showings || []}
         commissionRule={commissionRule}
         hasBroker={hasBroker}
-        leadId={leadId}
+        offerId={offer.id}
         paymentAccounts={paymentAccounts ?? []}
       />
     </div>

@@ -3,7 +3,7 @@
  * sep_25_implementationplan.md §5 Phase 5 / §2.7).
  *
  * Client-safe, no 'use server' — same posture as call-disposition.ts,
- * lead-closure.ts and find-me-requirement.ts. §2.7 catalogued five separate,
+ * lead-closure.ts and domain/requirement-criteria.ts. §2.7 catalogued five separate,
  * independently-declared SLA mechanisms scattered across call-center-hub.ts,
  * offers.ts, contact-attempts.ts and property-requests.ts, all producing the
  * SAME three-value shape (normal/warning/breached) with no shared name for it.

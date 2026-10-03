@@ -18,15 +18,24 @@ import { revalidatePath } from 'next/cache';
 
 import { appError, err } from './errors';
 import { getMyProfile } from './profile';
-import { notifyInApp } from './notifications';
-import { slotBounds, slotIndexOf, type SlotIndex } from './calendar-slots';
+import { assertActiveAssignment } from './session-security';
+import { resolveActor } from './domain/actor';
+import { toAppError } from './domain/errors';
+import {
+  blockMySlot,
+  completeShowing as completeShowingDomain,
+  isShowingOutcome,
+  rescheduleShowing as rescheduleShowingDomain,
+  startShowing as startShowingDomain,
+  unblockMySlot,
+  verifyShowingCode as verifyShowingCodeDomain,
+} from './domain/showings';
+import { encodeSlotKey, slotIndexOf, type SlotIndex } from './calendar-slots';
 
-const OUTCOMES = ['interested', 'not_interested', 'needs_follow_up', 'owner_cancelled', 'tenant_did_not_attend'] as const;
-type Outcome = (typeof OUTCOMES)[number];
-
-// Roles that maintain a field availability calendar and can conduct showings /
-// block their own time (a City Admin does both when they are the cascade fallback).
-const CALENDAR_ROLES = ['subcity_admin', 'city_admin'];
+// Roles that may look at a calendar screen. Whether someone may MANAGE a calendar
+// is the matrix's `calendar.manage_own` (domain/showings.ts#blockMySlot); the
+// advisor joined in Phase 2.6, because an advisor can now be an executor.
+const CALENDAR_VIEW_ROLES = ['advisor', 'subcity_admin', 'city_admin', 'super_admin'];
 
 // ── Actor helpers ────────────────────────────────────────────────────────────
 async function requirePortalActor() {
@@ -37,12 +46,45 @@ async function requirePortalActor() {
   return { actor, error: null };
 }
 
+/** `requirePortalActor` for the calendar screens, which advisors now use too. */
+async function requireCalendarActor() {
+  const { data: actor } = await getMyProfile();
+  if (!actor || !CALENDAR_VIEW_ROLES.includes(actor.role)) {
+    return { actor: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+  }
+  return { actor, error: null };
+}
+
+/**
+ * The execution screens' wording for the bare codes the SQL raises. The code is
+ * API and is never rewritten for a client that reads it (CLAUDE.md); this is the
+ * portal's own copy for a screen that shows `error.message` as-is.
+ */
+const FIELD_MESSAGES: Record<string, string> = {
+  not_executor: 'This showing is not assigned to you',
+  showing_not_found: 'Showing not found',
+  already_finished: 'This showing is already finished',
+  not_started: 'Start the showing before continuing',
+  code_mismatch: 'Incorrect code. Ask the tenant to check their SMS or Notification.',
+  no_code: 'No code was issued for this showing',
+  code_required: 'Verify the showing code before completing',
+  reason_required: 'A reason is required to mark a no-show',
+  slot_taken: 'That slot is already taken',
+  already_started: 'The showing has already started — it can no longer be rescheduled.',
+  invalid_input: 'That input is not valid',
+};
+
+function fieldFailure(e: unknown, context: string) {
+  const error = toAppError(e, context);
+  return { data: null, error: { ...error, message: FIELD_MESSAGES[error.message] ?? error.message } };
+}
+
 // ============================================================================
 // CONTEXT
 // ============================================================================
 export async function getFieldContext() {
   try {
-    const { actor, error } = await requirePortalActor();
+    const { actor, error } = await requireCalendarActor();
     if (!actor) return { data: null, error };
 
     let subcityName: string | null = null;
@@ -282,46 +324,71 @@ export async function getFieldReviewListing(id: string) {
 export interface ScheduleRep {
   id: string; // profiles.id — the calendar owner_id
   name: string;
-  role: 'subcity_admin' | 'premium_broker';
+  role: 'subcity_admin' | 'premium_broker' | 'advisor';
   subcity_name: string | null;
   blocked: boolean;
 }
 
 /**
- * The reps a City Admin (their city) or Super Admin (all) can pick from to view a
- * schedule. SubCity Admins have no oversight → empty list (their own calendar only).
+ * The reps a viewer can pick from to see a schedule. A City Admin sees their
+ * city's SubCity Admins, Premium Brokers and advisors; a SubCity Admin sees the
+ * advisors of their own sub-city (the people they provision); Super Admin sees
+ * everyone. An advisor has no oversight → their own calendar only.
  */
 export async function getScheduleReps() {
   try {
-    const { actor, error } = await requirePortalActor();
+    const { actor, error } = await requireCalendarActor();
     if (!actor) return { data: null, error };
-    if (!['city_admin', 'super_admin'].includes(actor.role)) return { data: [] as ScheduleRep[], error: null };
+    if (!['city_admin', 'subcity_admin', 'super_admin'].includes(actor.role)) return { data: [] as ScheduleRep[], error: null };
 
-    // City Admins are scoped to their assigned city; Super Admin sees everyone.
+    // City Admins are scoped to their assigned city; a SubCity Admin to their
+    // sub-city; Super Admin sees everyone.
     let cityId: string | null = null;
+    let subCityId: string | null = null;
     if (actor.role === 'city_admin') {
       const cp = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
       if (!cp) return { data: [], error: null };
       cityId = cp.assigned_city_id;
+    } else if (actor.role === 'subcity_admin') {
+      const sp = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_sub_city_id: true } });
+      if (!sp) return { data: [], error: null };
+      subCityId = sp.assigned_sub_city_id;
     }
 
-    const [subcityAdmins, brokers] = await Promise.all([
-      prisma.subCityAdminProfile.findMany({
-        where: { is_active: true, ...(cityId ? { assigned_sub_city: { city_id: cityId } } : {}) },
-        select: {
-          id: true,
-          blocked_from_showings: true,
-          assigned_sub_city: { select: { name: true } },
-          profile: { select: { full_name: true } },
+    const [subcityAdmins, brokers, advisors] = await Promise.all([
+      subCityId
+        ? Promise.resolve([])
+        : prisma.subCityAdminProfile.findMany({
+            where: { is_active: true, ...(cityId ? { assigned_sub_city: { city_id: cityId } } : {}) },
+            select: {
+              id: true,
+              blocked_from_showings: true,
+              assigned_sub_city: { select: { name: true } },
+              profile: { select: { full_name: true } },
+            },
+            orderBy: { assigned_sub_city: { name: 'asc' } },
+          }),
+      subCityId
+        ? Promise.resolve([])
+        : prisma.localBrokerProfile.findMany({
+            where: { tier: 'premium', is_active: true, ...(cityId ? { primary_sub_city: { city_id: cityId } } : {}) },
+            select: {
+              id: true,
+              assignment_status: true,
+              primary_sub_city: { select: { name: true } },
+              profile: { select: { full_name: true } },
+            },
+            orderBy: { profile: { full_name: 'asc' } },
+          }),
+      prisma.advisorProfile.findMany({
+        where: {
+          ...(subCityId ? { assigned_sub_city_id: subCityId } : {}),
+          ...(cityId ? { assigned_sub_city: { city_id: cityId } } : {}),
         },
-        orderBy: { assigned_sub_city: { name: 'asc' } },
-      }),
-      prisma.localBrokerProfile.findMany({
-        where: { tier: 'premium', is_active: true, ...(cityId ? { primary_sub_city: { city_id: cityId } } : {}) },
         select: {
           id: true,
           assignment_status: true,
-          primary_sub_city: { select: { name: true } },
+          assigned_sub_city: { select: { name: true } },
           profile: { select: { full_name: true } },
         },
         orderBy: { profile: { full_name: 'asc' } },
@@ -343,6 +410,13 @@ export async function getScheduleReps() {
         subcity_name: b.primary_sub_city.name,
         blocked: b.assignment_status !== 'active',
       })),
+      ...advisors.map((a) => ({
+        id: a.id,
+        name: a.profile.full_name,
+        role: 'advisor' as const,
+        subcity_name: a.assigned_sub_city.name,
+        blocked: a.assignment_status !== 'active',
+      })),
     ];
 
     return { data: reps, error: null };
@@ -354,22 +428,31 @@ export async function getScheduleReps() {
 
 /**
  * May `actor` view `targetId`'s calendar? Self is always allowed; oversight of
- * another rep requires super_admin, or a city_admin whose city contains that rep
- * (SubCity Admin or Premium Broker). Prevents a City Admin peeking outside their city.
+ * another rep requires super_admin, a city_admin whose city contains that rep
+ * (SubCity Admin, Premium Broker or advisor), or a subcity_admin whose sub-city
+ * contains that advisor. Prevents peeking outside one's own territory.
  */
 async function canOversee(actor: { id: string; role: string }, targetId: string): Promise<boolean> {
   if (targetId === actor.id) return true;
   if (actor.role === 'super_admin') return true;
+
+  if (actor.role === 'subcity_admin') {
+    // The advisors of their own sub-city — the people they provision.
+    const sp = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_sub_city_id: true } });
+    if (!sp) return false;
+    return (await prisma.advisorProfile.count({ where: { id: targetId, assigned_sub_city_id: sp.assigned_sub_city_id } })) > 0;
+  }
   if (actor.role !== 'city_admin') return false;
 
   const cp = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
   if (!cp) return false;
 
-  const [asSubcity, asBroker] = await Promise.all([
+  const [asSubcity, asBroker, asAdvisor] = await Promise.all([
     prisma.subCityAdminProfile.count({ where: { id: targetId, assigned_sub_city: { city_id: cp.assigned_city_id } } }),
     prisma.localBrokerProfile.count({ where: { id: targetId, primary_sub_city: { city_id: cp.assigned_city_id } } }),
+    prisma.advisorProfile.count({ where: { id: targetId, assigned_sub_city: { city_id: cp.assigned_city_id } } }),
   ]);
-  return asSubcity > 0 || asBroker > 0;
+  return asSubcity > 0 || asBroker > 0 || asAdvisor > 0;
 }
 
 // ============================================================================
@@ -561,7 +644,7 @@ export async function getScheduleReport(fromDate: string, toDate: string) {
 
 export async function getFieldSchedule(fromDate: string, toDate: string, userId?: string) {
   try {
-    const { actor, error } = await requirePortalActor();
+    const { actor, error } = await requireCalendarActor();
     if (!actor) return { data: null, error };
 
     // Non-self access requires an oversight role AND the target being in scope.
@@ -636,371 +719,91 @@ export async function getFieldSchedule(fromDate: string, toDate: string, userId?
 }
 
 export async function blockScheduleSlot(date: string, slotIndex: number, type: 'personal_time' | 'company_activity') {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor || !CALENDAR_ROLES.includes(actor.role)) {
-      return { data: null, error: appError('FORBIDDEN', 'Only SubCity/City Admins can block their calendar') };
-    }
-    if (![1, 2, 3, 4].includes(slotIndex)) return { data: null, error: appError('VALIDATION_ERROR', 'Invalid slot') };
-    if (!['personal_time', 'company_activity'].includes(type)) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Invalid block type') };
-    }
-
-    const { start, end } = slotBounds(date, slotIndex as SlotIndex);
-
-    // A slot already holding a live showing cannot be self-blocked.
-    const clash = await prisma.showingRequest.findFirst({
-      where: {
-        assigned_rep_id: actor.id,
-        scheduled_at: start,
-        status: { notIn: ['completed', 'cancelled', 'bypassed'] },
-      },
-      select: { id: true },
-    });
-    if (clash) return { data: null, error: appError('CONFLICT', 'A showing is already scheduled in this slot') };
-
-    // Replace any existing block on the same slot, then insert.
-    await prisma.$transaction(async (tx) => {
-      await tx.calendarSlot.deleteMany({
-        where: { owner_id: actor.id, start_at: start, slot_type: { in: ['personal_time', 'company_activity'] } },
-      });
-      const created = await tx.calendarSlot.create({
-        data: { owner_id: actor.id, slot_type: type, start_at: start, end_at: end },
-      });
-      await tx.auditLog.create({
-        data: {
-          action: 'status_change',
-          entity_type: 'calendar_slot',
-          entity_id: created.id,
-          actor_id: actor.id,
-          new_value: { slot_type: type, date, slot_index: slotIndex } as object,
-          note: `Slot blocked as ${type}`,
-        },
-      });
-    });
-
+    await blockMySlot(date, slotIndex, type, actor);
     revalidatePath('/admin/schedule');
     return { data: { success: true }, error: null };
   } catch (e) {
-    console.error('[blockScheduleSlot]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    return fieldFailure(e, 'blockScheduleSlot');
   }
 }
 
 export async function unblockScheduleSlot(slotId: string) {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor || !CALENDAR_ROLES.includes(actor.role)) {
-      return { data: null, error: appError('FORBIDDEN', 'Only SubCity/City Admins can unblock their calendar') };
-    }
-
-    const slot = await prisma.calendarSlot.findFirst({
-      where: { id: slotId, owner_id: actor.id, slot_type: { in: ['personal_time', 'company_activity'] } },
-    });
-    if (!slot) return { data: null, error: appError('NOT_FOUND', 'Block not found') };
-
-    await prisma.calendarSlot.delete({ where: { id: slotId } });
+    await unblockMySlot(slotId, actor);
     revalidatePath('/admin/schedule');
     return { data: { success: true }, error: null };
   } catch (e) {
-    console.error('[unblockScheduleSlot]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    return fieldFailure(e, 'unblockScheduleSlot');
   }
 }
+
 
 // ============================================================================
 // 4. SHOWING EXECUTION — start → verify → complete (field flow)
 // ============================================================================
-
-// Soft-geofence radius for Start Showing (Stage 7 §7.1). A start whose GPS is
-// missing or farther than this from the listing is allowed but flagged.
-const GEOFENCE_RADIUS_M = 300;
-
-/** Great-circle distance in metres between two lat/lng points (haversine). */
-function distanceMeters(aLat: number, aLng: number, bLat: number, bLng: number): number {
-  const R = 6_371_000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(bLat - aLat);
-  const dLng = toRad(bLng - aLng);
-  const s =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
-}
-
-async function loadOwnedShowing(showingId: string, actorId: string, role: string) {
-  const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
-  if (!showing) return { showing: null, denied: false };
-  // Only the conductor (assigned_rep) may run/mutate a showing; super_admin oversees.
-  // A blanket city_admin allowance is deliberately dropped so a City Admin can act
-  // only on showings that actually cascaded to them (assigned_rep_id === their id).
-  const owns = showing.assigned_rep_id === actorId || role === 'super_admin';
-  return { showing, denied: !owns };
-}
+// Execution is an assignment, not a role (D6): the actor must BE the showing's
+// executor, whatever their role, and super_admin never is one implicitly. These
+// three are thin wrappers over `domain/showings.ts`, which calls the SAME SQL
+// functions partner-app calls (start_broker_showing, verify_broker_showing_code,
+// complete_broker_showing) — one completion implementation.
 
 export async function startFieldShowing(showingId: string, lat: number | null, lng: number | null) {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-
-    const { showing, denied } = await loadOwnedShowing(showingId, actor.id, actor.role);
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-    if (denied) return { data: null, error: appError('FORBIDDEN', 'This showing is not assigned to you') };
-    if (['completed', 'cancelled'].includes(showing.status)) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'This showing is already finished') };
-    }
-    // Idempotent: a second Start tap must not overwrite the recorded start time /
-    // GPS (that's the tamper-resistant "start" evidence). Return what we captured.
-    if (showing.status === 'in_progress') {
-      return { data: { started_at: showing.started_at?.toISOString() ?? null, located: showing.start_lat !== null }, error: null };
-    }
-
-    // Soft geofence (§7.1): compare the start GPS to the listing location. A
-    // missing fix or one beyond the radius is allowed but flagged for review.
-    const listing = await prisma.listing.findUnique({
-      where: { id: showing.listing_id },
-      select: { lat: true, lng: true },
-    });
-    let distance: number | null = null;
-    let suspiciousLocation = true;
-    if (lat !== null && lng !== null && listing?.lat != null && listing?.lng != null) {
-      distance = Math.round(distanceMeters(lat, lng, Number(listing.lat), Number(listing.lng)));
-      suspiciousLocation = distance > GEOFENCE_RADIUS_M;
-    }
-
-    const startedAt = new Date();
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: {
-          status: 'in_progress',
-          started_at: startedAt,
-          start_lat: lat ?? undefined,
-          start_lng: lng ?? undefined,
-          is_suspicious_location: suspiciousLocation,
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          action: 'showing_started',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          old_value: { status: showing.status } as object,
-          new_value: {
-            status: 'in_progress',
-            started_at: startedAt,
-            lat,
-            lng,
-            distance_m: distance,
-            location_verified: !suspiciousLocation,
-          } as object,
-        },
-      });
-    });
-
+    const r = await startShowingDomain(showingId, lat, lng, actor);
     revalidatePath('/admin/schedule');
     revalidatePath(`/admin/schedule/showings/${showingId}`);
     return {
-      data: { started_at: startedAt.toISOString(), located: lat !== null, location_verified: !suspiciousLocation },
+      data: { started_at: r.startedAt, located: r.located, location_verified: r.locationVerified ?? false },
       error: null,
     };
   } catch (e) {
-    console.error('[startFieldShowing]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    return fieldFailure(e, 'startFieldShowing');
   }
 }
 
 export async function verifyFieldShowingCode(showingId: string, code: string) {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-
-    const entered = (code ?? '').trim();
-    if (!/^\d{6}$/.test(entered)) return { data: null, error: appError('VALIDATION_ERROR', 'Enter the 6-digit code') };
-
-    const { showing, denied } = await loadOwnedShowing(showingId, actor.id, actor.role);
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-    if (denied) return { data: null, error: appError('FORBIDDEN', 'This showing is not assigned to you') };
-    if (showing.status !== 'in_progress') {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Start the showing before verifying the code') };
-    }
-    if (showing.code_verified_at) return { data: { verified: true }, error: null };
-    if (!showing.verification_code) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'No code was issued for this showing') };
-    }
-    if (entered !== showing.verification_code) {
-      // Log each mis-entry for the audit trail.
-      await prisma.auditLog.create({
-        data: {
-          action: 'status_change',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          note: 'Incorrect showing code entered',
-        },
-      });
-      return { data: null, error: appError('VALIDATION_ERROR', 'Incorrect code. Ask the tenant to check their SMS or Notification.') };
-    }
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: { client_confirmed: true, code_verified_at: new Date(), last_client_interaction_at: new Date() },
-      });
-      await tx.auditLog.create({
-        data: {
-          action: 'showing_verified',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          new_value: { code_verified: true } as object,
-        },
-      });
-    });
-
+    await verifyShowingCodeDomain(showingId, code, actor);
     revalidatePath(`/admin/schedule/showings/${showingId}`);
     return { data: { verified: true }, error: null };
   } catch (e) {
-    console.error('[verifyFieldShowingCode]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    return fieldFailure(e, 'verifyFieldShowingCode');
   }
 }
 
 export async function completeFieldShowing(showingId: string, outcome: string, note?: string) {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+  if (!isShowingOutcome(outcome)) return { data: null, error: appError('VALIDATION_ERROR', 'Invalid outcome') };
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    if (!OUTCOMES.includes(outcome as Outcome)) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Invalid outcome') };
-    }
-
-    const { showing, denied } = await loadOwnedShowing(showingId, actor.id, actor.role);
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-    if (denied) return { data: null, error: appError('FORBIDDEN', 'This showing is not assigned to you') };
-    if (showing.status !== 'in_progress') {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Start the showing before completing it') };
-    }
-
-    // Attendance enforcement (§4): no-show only when code was never verified;
-    // every other outcome requires a verified code.
-    if (outcome === 'tenant_did_not_attend' && showing.code_verified_at) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Code was verified — cannot mark as no-show') };
-    }
-    if (outcome !== 'tenant_did_not_attend' && !showing.code_verified_at) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Verify the showing code before completing') };
-    }
-    // A no-show must record why the tenant is marked absent (§7.3).
-    if (outcome === 'tenant_did_not_attend' && !(note ?? '').trim()) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'A reason is required to mark a no-show') };
-    }
-
-    const finalStatus = outcome === 'owner_cancelled' ? 'cancelled' : 'completed';
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: { status: finalStatus, outcome: outcome as never, ...(note ? { tenant_note: note } : {}) },
-      });
-
-      // Lead transitions. A `not_interested` outcome ARCHIVES the lead, so from
-      // Phase 5 it also stamps why: `not_interested` is system-stamped (the
-      // showing happened and the tenant said no) and is never offered in an
-      // operator close form, which is for customer-side reasons instead. The
-      // rep's own note is kept in closure_note — it is usually the only record of
-      // what the tenant actually objected to.
-      if (showing.lead_id) {
-        const leadStatus =
-          outcome === 'interested' ? 'negotiating' : outcome === 'not_interested' ? 'archived' : undefined;
-        if (leadStatus) {
-          await tx.lead.update({
-            where: { id: showing.lead_id },
-            data: {
-              status: leadStatus,
-              ...(leadStatus === 'archived'
-                ? {
-                    closure_reason: 'not_interested' as const,
-                    closure_note: note?.trim() || null,
-                    closed_at: new Date(),
-                    closed_by_id: actor.id,
-                  }
-                : {}),
-            },
-          });
-        }
-        if (leadStatus === 'archived') {
-          await tx.auditLog.create({
-            data: {
-              action: 'lead_closed',
-              entity_type: 'lead',
-              entity_id: showing.lead_id,
-              actor_id: actor.id,
-              new_value: { closure_reason: 'not_interested', closure_note: note?.trim() || null } as object,
-              note: 'Lead closed — tenant not interested after the showing',
-            },
-          });
-        }
-      }
-
-      // Owner cancellation → free the calendar slot (the visit won't happen) and
-      // flag the listing for an availability re-check. A completed showing keeps
-      // its slot as a 🔵/grey historical record.
-      if (outcome === 'owner_cancelled') {
-        await tx.calendarSlot.deleteMany({ where: { showing_request_id: showingId } });
-        await tx.listing.update({ where: { id: showing.listing_id }, data: { last_verified_at: null } });
-      }
-
-      await tx.auditLog.create({
-        data: {
-          action: 'showing_completed',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          old_value: { status: showing.status } as object,
-          new_value: { status: finalStatus, outcome } as object,
-          note: note ?? null,
-        },
-      });
-    });
-
-    // §6.1 / pr-broker §12 — notify Call Center to re-engage on non-closing
-    // outcomes. Uses the denormalized showing.city_id (P0) to find the agents
-    // assigned to that city. push:false — portal staff are web, not mobile.
-    const NOTIFY_OUTCOMES = ['not_interested', 'needs_follow_up', 'owner_cancelled', 'tenant_did_not_attend'];
-    if (NOTIFY_OUTCOMES.includes(outcome) && showing.city_id) {
-      const agents = await prisma.callCenterAssignment.findMany({
-        where: { city_id: showing.city_id },
-        select: { profile_id: true },
-      });
-      const label = outcome.replace(/_/g, ' ');
-      await Promise.all(
-        agents.map((a) =>
-          notifyInApp({
-            recipientId: a.profile_id,
-            template: 'showing_outcome',
-            title: 'Showing outcome recorded',
-            body: `A showing was marked "${label}". Re-engagement may be needed.`,
-            entityType: 'showing_request',
-            entityId: showingId,
-            deepLink: '/dashboard/call-center',
-            push: false,
-          }),
-        ),
-      );
-    }
-
+    await completeShowingDomain(showingId, outcome, note, actor);
     revalidatePath('/admin/schedule');
     revalidatePath(`/admin/schedule/showings/${showingId}`);
     return { data: { success: true, outcome }, error: null };
   } catch (e) {
-    console.error('[completeFieldShowing]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    return fieldFailure(e, 'completeFieldShowing');
   }
 }
 
+
 export async function getFieldShowing(showingId: string) {
   try {
-    const { actor, error } = await requirePortalActor();
+    const { actor, error } = await requireCalendarActor();
     if (!actor) return { data: null, error };
 
     const s = await prisma.showingRequest.findUnique({
@@ -1041,81 +844,20 @@ export async function getFieldShowing(showingId: string) {
 // 5. RESCHEDULE
 // ============================================================================
 export async function rescheduleFieldShowing(showingId: string, date: string, slotIndex: number) {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+  if (![1, 2, 3, 4].includes(slotIndex)) return { data: null, error: appError('VALIDATION_ERROR', 'Invalid slot') };
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    if (![1, 2, 3, 4].includes(slotIndex)) return { data: null, error: appError('VALIDATION_ERROR', 'Invalid slot') };
-
-    const { showing, denied } = await loadOwnedShowing(showingId, actor.id, actor.role);
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-    if (denied) return { data: null, error: appError('FORBIDDEN', 'This showing is not assigned to you') };
-    if (['completed', 'cancelled'].includes(showing.status)) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Cannot reschedule a finished showing') };
-    }
-
-    const { start, end } = slotBounds(date, slotIndex as SlotIndex);
-    const ownerId = showing.assigned_rep_id ?? actor.id;
-
-    // Target slot must be free: exactly one calendar row can exist per (owner, start),
-    // so anything sitting there that isn't THIS showing's own slot is a conflict.
-    const existing = await prisma.calendarSlot.findFirst({
-      where: { owner_id: ownerId, start_at: start },
-      select: { id: true, slot_type: true, showing_request_id: true },
-    });
-    if (existing && existing.showing_request_id !== showingId) {
-      const msg = existing.slot_type === 'showing_scheduled' ? 'That slot already has a showing' : 'That slot is blocked';
-      return { data: null, error: appError('CONFLICT', msg) };
-    }
-
-    const listing = await prisma.listing.findUnique({ where: { id: showing.listing_id }, select: { title: true } });
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({ where: { id: showingId }, data: { scheduled_at: start } });
-      // Move the booked calendar slot with the showing (create one if legacy/missing).
-      const moved = await tx.calendarSlot.updateMany({
-        where: { showing_request_id: showingId },
-        data: { start_at: start, end_at: end },
-      });
-      if (moved.count === 0) {
-        await tx.calendarSlot.create({
-          data: { owner_id: ownerId, slot_type: 'showing_scheduled', start_at: start, end_at: end, showing_request_id: showingId },
-        });
-      }
-      await tx.auditLog.create({
-        data: {
-          action: 'status_change',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          old_value: { scheduled_at: showing.scheduled_at } as object,
-          new_value: { scheduled_at: start } as object,
-          note: `Rescheduled by SubCity Admin ${actor.full_name} ${new Date().toISOString()}`,
-        },
-      });
-    });
-
-    // Notify the tenant (in-app + Expo push; best-effort, never throws).
-    // NOTE: SMS/WhatsApp dispatch would require registering a `showing_rescheduled`
-    // template in the notifications TEMPLATE_REGISTRY — see the completion report.
-    if (showing.client_id) {
-      const when = start.toISOString().replace('T', ' ').slice(0, 16);
-      await notifyInApp({
-        recipientId: showing.client_id,
-        template: 'showing_rescheduled',
-        title: 'Showing rescheduled',
-        body: `Your showing for ${listing?.title ?? 'the property'} has been rescheduled to ${when}.`,
-        entityType: 'showing_request',
-        entityId: showingId,
-      });
-    }
-
+    await rescheduleShowingDomain(showingId, encodeSlotKey(date, slotIndex as SlotIndex), actor);
     revalidatePath('/admin/schedule');
     return { data: { success: true }, error: null };
   } catch (e) {
-    console.error('[rescheduleFieldShowing]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    return fieldFailure(e, 'rescheduleFieldShowing');
   }
 }
+
 
 // ── util ─────────────────────────────────────────────────────────────────────
 function refCode(prefix: string, id: string, when: Date): string {

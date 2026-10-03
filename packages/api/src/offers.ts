@@ -3,11 +3,18 @@ import { z } from 'zod';
 import { prisma, Prisma } from '@Gezalink/database';
 import { appError, err } from './errors';
 import { getMyProfile } from './profile';
-import { getServerSession } from './auth';
-import { callRpc } from './rpc';
 import { assertActiveAssignment } from './session-security';
-import { resolveCustomerIdentity } from './customer-identity';
 import { OFFER_WARNING_HOURS, OFFER_BREACH_HOURS } from './call-center-sla';
+import { resolveActor } from './domain/actor';
+import { domainFailure, toAppError } from './domain/errors';
+import { getActivityTimeline, logActivity, nudgePropertySide, type ActivityRow } from './domain/activities';
+import {
+  offerFacts,
+  offerIsLive,
+  respondOnBehalf,
+  submitOnBehalf,
+  type RespondOnBehalfInput as DomainRespondOnBehalfInput,
+} from './domain/offers';
 
 // Sentinel that matches no row, so an admin with no resolvable assignment sees
 // nothing rather than everything (same pattern as listing-reports.ts).
@@ -16,6 +23,16 @@ const NO_MATCH_UUID = '00000000-0000-0000-0000-000000000000';
 // Read-only admin view of tenant offers ("Send Offer") on a listing. Writes all
 // happen from the mobile app via SECURITY DEFINER RPCs; the portal only surfaces
 // the negotiation thread for oversight on the listing-detail page.
+//
+// PHASE 2.7: this module is on its way out. `domain/offers.ts` is the new home of
+// the offers queue, the offer detail and every write; what is left here is the
+// legacy-shaped READS that /admin/call-center/offers, /admin/advisor/offers/[id]
+// and the listing page still render (Stage 3.2 / 3.3 / 3.5 replace them), and four
+// legacy-signature WRITE wrappers (`recordAdvisorAction`, `getOfferAdvisorActions`,
+// `respondToOfferOnBehalf`, `submitOfferOnBehalf`) that now delegate to the
+// domain so the screens keep compiling. The offer's advisor is read from the
+// REQUIREMENT's current advisor; `offers.assigned_advisor_id` is only a fallback
+// for a row that has no requirement yet (pre-backfill).
 
 export interface OfferEventView {
   id: string;
@@ -250,6 +267,49 @@ function computeOfferPriority(o: Priceable): AdvisorOfferRow['priority'] {
 }
 
 /**
+ * Which offers an advisor-surface actor may see, as one `where`. The offer's advisor
+ * is the REQUIREMENT's current advisor (Phase 2.7), so a reassignment moves the
+ * offer with it; `assigned_advisor_id` only answers for a row with no requirement
+ * yet. NO_MATCH_UUID keeps an admin whose own assignment can't be resolved seeing
+ * nothing rather than everything.
+ */
+async function advisorOfferScope(actor: { id: string; role: string }): Promise<Prisma.OfferWhereInput> {
+  const viaRequirement = (advisor: Prisma.ProfileWhereInput): Prisma.OfferWhereInput => ({
+    OR: [
+      { requirement: { current_advisor: advisor } },
+      { requirement_id: null, assigned_advisor: advisor },
+    ],
+  });
+  if (actor.role === 'super_admin') {
+    return {
+      OR: [
+        { requirement: { current_advisor_id: { not: null } } },
+        { requirement_id: null, assigned_advisor_id: { not: null } },
+      ],
+    };
+  }
+  if (actor.role === 'city_admin') {
+    const cityAdmin = await prisma.cityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_city_id: true },
+    });
+    return viaRequirement({
+      advisor: { assigned_sub_city: { city_id: cityAdmin?.assigned_city_id ?? NO_MATCH_UUID } },
+    });
+  }
+  if (actor.role === 'subcity_admin') {
+    const subcityAdmin = await prisma.subCityAdminProfile.findUnique({
+      where: { id: actor.id },
+      select: { assigned_sub_city_id: true },
+    });
+    return viaRequirement({
+      advisor: { assigned_sub_city_id: subcityAdmin?.assigned_sub_city_id ?? NO_MATCH_UUID },
+    });
+  }
+  return viaRequirement({ id: actor.id });
+}
+
+/**
  * The signed-in advisor's live offer queue, priority-ordered.
  *
  * Who sees what (advisor-role plan §5):
@@ -276,35 +336,7 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
     return { data: null, error: appError('FORBIDDEN', 'Advisors only.') };
   }
 
-  // Scope filter, resolved before the query so the three shapes stay one query.
-  // Same NO_MATCH_UUID posture as getListingOffers above: an admin whose own
-  // assignment can't be resolved sees nothing rather than everything.
-  let scope: Prisma.OfferWhereInput;
-  if (actor.role === 'super_admin') {
-    scope = { assigned_advisor_id: { not: null } };
-  } else if (actor.role === 'city_admin') {
-    const cityAdmin = await prisma.cityAdminProfile.findUnique({
-      where: { id: actor.id },
-      select: { assigned_city_id: true },
-    });
-    scope = {
-      assigned_advisor: {
-        advisor: { assigned_sub_city: { city_id: cityAdmin?.assigned_city_id ?? NO_MATCH_UUID } },
-      },
-    };
-  } else if (actor.role === 'subcity_admin') {
-    const subcityAdmin = await prisma.subCityAdminProfile.findUnique({
-      where: { id: actor.id },
-      select: { assigned_sub_city_id: true },
-    });
-    scope = {
-      assigned_advisor: {
-        advisor: { assigned_sub_city_id: subcityAdmin?.assigned_sub_city_id ?? NO_MATCH_UUID },
-      },
-    };
-  } else {
-    scope = { assigned_advisor_id: actor.id };
-  }
+  const scope = await advisorOfferScope(actor);
 
   try {
     const offers = await prisma.offer.findMany({
@@ -338,7 +370,9 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
         updated_at: true,
         ghost_at: true,
         tenant: { select: { full_name: true } },
+        customer: { select: { full_name: true } },
         assigned_advisor: { select: { full_name: true } },
+        requirement: { select: { current_advisor: { select: { full_name: true } } } },
         listing: {
           select: {
             id: true,
@@ -364,8 +398,8 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
       });
       return {
         id: o.id,
-        tenant_name: o.tenant.full_name,
-        advisor_name: o.assigned_advisor?.full_name ?? null,
+        tenant_name: o.customer?.full_name ?? o.tenant.full_name,
+        advisor_name: o.requirement?.current_advisor?.full_name ?? o.assigned_advisor?.full_name ?? null,
         listing: {
           id: o.listing.id,
           title: o.listing.title,
@@ -397,18 +431,18 @@ export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] 
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Advisor actions on a managed offer (managed-offer audit — P3).
+// Advisor actions on a managed offer — legacy-signature wrappers (Phase 2.7).
 //
-// Decision: "advisor nudges, owner decides" (docs/managed-offer-todo.md P3). The
-// advisor represents the buyer and chases the owner, but the owner stays the sole
-// decider of terms — nothing here touches `respond_offer`, the offer status, or
-// the offer_events negotiation thread. These are a STAFF-ONLY audit log
-// (`offer_advisor_actions`, written from the portal via Prisma):
-//   • owner_outreach_logged — advisor recorded an attempt to reach the owner.
-//   • owner_nudged          — advisor re-pinged the owner (in-app notification).
-//   • note                  — internal advisor note.
-// Being staff-only, a note may be free text without breaching the structured-only
-// anti-leakage rule that governs the tenant↔owner thread.
+// `offer_advisor_actions` is no longer written. What an advisor does about an offer
+// is an ACTIVITY now (`logActivity` with `owner_outreach` / `note`) or a nudge
+// (`nudgePropertySide`), and the history is `getActivityTimeline({ kind: 'offer' })`
+// — all in `domain/activities.ts`. These three exports keep the two screens that
+// still import them compiling until Stage 3.3 swaps them for the domain actions
+// (`actions/advisor.ts`); the return shape is the legacy one.
+//
+// Still true, and now enforced by the matrix instead of a role list: the advisor
+// nudges and chases, the property side decides. Nothing here touches the offer's
+// status or the negotiation thread.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type OfferAdvisorActionType = 'owner_outreach_logged' | 'owner_nudged' | 'note';
@@ -421,88 +455,39 @@ export interface OfferAdvisorActionView {
   created_at: string;
 }
 
-// Owner-turn offers may not be nudged more than once per cooldown, so a busy
-// advisor can't spam the owner's inbox by mashing the button.
-const NUDGE_COOLDOWN_MS = 12 * 60 * 60 * 1000;
-
-/**
- * Authorize the signed-in actor against a specific managed offer and return the
- * offer context needed to act on it. An `advisor` — or a `call_center_agent`
- * still holding pre-cutover assignments (see getAdvisorOfferQueue above) — may
- * act only on the offers assigned to them; `super_admin` on any advisor-assigned
- * offer. Offers with no advisor (below-threshold, owner-direct) have no advisor
- * surface.
- *
- * Deliberately NARROWER than the queue read: `city_admin`/`subcity_admin` get
- * oversight of their advisors' queues but no write. Nudging an owner or logging
- * an outreach attempt is the assigned advisor's job, and the action log's
- * advisor_id would otherwise name someone who never made the call.
- */
-const ADVISOR_ACTION_ROLES = ['super_admin', 'advisor', 'call_center_agent'];
-
-type ResolvedAdvisorOffer = Awaited<ReturnType<typeof loadAdvisorOffer>>;
-async function loadAdvisorOffer(offerId: string) {
-  return prisma.offer.findUnique({
-    where: { id: offerId },
-    select: {
-      id: true,
-      status: true,
-      assigned_advisor_id: true,
-      tenant_id: true,
-      listing: { select: { id: true, owner_id: true, local_broker_id: true } },
-    },
-  });
+/** The legacy action type an activity reads as. A nudge is an outbound outreach whose body says so. */
+function legacyActionType(a: { type: string; direction: string | null; body: string | null }): OfferAdvisorActionType {
+  if (a.type === 'owner_outreach') {
+    return a.direction === 'outbound' && a.body?.startsWith('Nudged') ? 'owner_nudged' : 'owner_outreach_logged';
+  }
+  return 'note';
 }
 
-async function resolveAdvisorOffer(
-  offerId: string
-): Promise<
-  | { error: ReturnType<typeof appError>; actor?: undefined; offer?: undefined }
-  | { error?: undefined; actor: { id: string; role: string }; offer: NonNullable<ResolvedAdvisorOffer> }
-> {
-  const { data: actor } = await getMyProfile();
-  if (!actor) return { error: appError('UNAUTHORIZED', 'Unauthorized') };
-  if (!ADVISOR_ACTION_ROLES.includes(actor.role)) {
-    return { error: appError('FORBIDDEN', 'Advisors only.') };
-  }
-  if (!z.string().uuid().safeParse(offerId).success) {
-    return { error: appError('NOT_FOUND', 'Offer not found.') };
-  }
-
-  const offer = await loadAdvisorOffer(offerId);
-  if (!offer || offer.assigned_advisor_id === null) {
-    return { error: appError('NOT_FOUND', 'Offer not found.') };
-  }
-  if (actor.role !== 'super_admin' && offer.assigned_advisor_id !== actor.id) {
-    return { error: appError('FORBIDDEN', 'This offer is assigned to another advisor.') };
-  }
-  return { actor, offer };
+function activityAsAdvisorAction(a: ActivityRow): OfferAdvisorActionView {
+  return {
+    id: a.id,
+    type: legacyActionType(a),
+    advisor_name: a.actor?.full_name ?? null,
+    note: a.body,
+    created_at: a.createdAt.toISOString(),
+  };
 }
 
-/** The advisor action log for one managed offer, newest first. */
+/** The action log for one managed offer, newest first — the offer's activities. */
 export async function getOfferAdvisorActions(
   offerId: string
 ): Promise<{ data: OfferAdvisorActionView[] | null; error: ReturnType<typeof appError> | null }> {
-  const resolved = await resolveAdvisorOffer(offerId);
-  if (resolved.error) return { data: null, error: resolved.error };
-
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
   try {
-    const actions = await prisma.offerAdvisorAction.findMany({
-      where: { offer_id: offerId },
-      orderBy: { created_at: 'desc' },
-      include: { advisor: { select: { full_name: true } } },
-    });
-    const data: OfferAdvisorActionView[] = actions.map((a) => ({
-      id: a.id,
-      type: a.type as OfferAdvisorActionType,
-      advisor_name: a.advisor?.full_name ?? null,
-      note: a.note,
-      created_at: a.created_at.toISOString(),
-    }));
+    const rows = await getActivityTimeline({ kind: 'offer', offerId }, actor, {});
+    const data = rows
+      .filter((r) => r.type === 'owner_outreach' || r.type === 'note')
+      .map(activityAsAdvisorAction);
     return { data, error: null };
   } catch (e) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    const failed = domainFailure(e, 'getOfferAdvisorActions');
+    return { data: null, error: failed.error };
   }
 }
 
@@ -516,11 +501,9 @@ const recordAdvisorActionSchema = z.object({
 export type RecordAdvisorActionInput = z.input<typeof recordAdvisorActionSchema>;
 
 /**
- * Record an advisor action on a managed offer. Never mutates the offer's status
- * or the negotiation thread — the owner remains the sole decider of terms. A
- * `owner_nudged` action also drops an in-app notification on the party whose turn
- * it is (coalesce(local_broker_id, owner_id), the same responder rule as
- * respond_offer), rate-limited so the owner isn't spammed.
+ * Record an advisor action on a managed offer: a nudge drops an in-app notification
+ * on the property side (rate-limited), an outreach or a note is an activity on the
+ * offer. Refuses a blocked advisor — "excluded from new work" has to mean something.
  */
 export async function recordAdvisorAction(
   input: RecordAdvisorActionInput
@@ -534,90 +517,38 @@ export async function recordAdvisorAction(
     return { data: null, error: appError('VALIDATION_ERROR', 'A note is required.') };
   }
 
-  // A BLOCKED advisor keeps their open cases and their read access (§6.3), but
-  // "excluded from new work" has to mean something: nudging an owner and writing
-  // to the action log are new work. Without this, blocking an advisor only
-  // removed them from the resolver pool and left every existing case fully
-  // writable — the block was invisible to the one surface they use.
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
   const active = await assertActiveAssignment();
   if (active.error) return { data: null, error: active.error };
 
-  const resolved = await resolveAdvisorOffer(offerId);
-  if (resolved.error) return { data: null, error: resolved.error };
-  const { actor, offer } = resolved;
-
-  // Advisor actions only make sense while there's still a chase to run: an
-  // awaiting_* turn, or a ghosted one — logging outreach on a ghosted offer is
-  // exactly the informal chase this action exists for (Phase 4, §4 Phase 4),
-  // distinct from the ghost queue's own formal call-attempt ladder
-  // (logGhostCallAttempt in ghost-offers.ts). Any other status is truly
-  // terminal (accepted/declined/expired/…) — nobody's turn to chase.
-  const OUTREACH_STATUSES = ['awaiting_owner', 'awaiting_tenant', 'ghost'];
-  if (!OUTREACH_STATUSES.includes(offer.status)) {
-    return { data: null, error: appError('CONFLICT', 'This offer is no longer active.') };
-  }
-
   try {
-    // A nudge targets the owner/broker and only makes sense when it's their turn.
     if (type === 'owner_nudged') {
-      if (offer.status !== 'awaiting_owner') {
-        return { data: null, error: appError('CONFLICT', "It's not the owner's turn to respond.") };
-      }
-      const recipientId = offer.listing.local_broker_id ?? offer.listing.owner_id;
-      const cutoff = new Date(Date.now() - NUDGE_COOLDOWN_MS);
-      const recent = await prisma.offerAdvisorAction.findFirst({
-        where: { offer_id: offerId, type: 'owner_nudged', created_at: { gt: cutoff } },
-        select: { id: true },
-      });
-      if (recent) {
-        return { data: null, error: appError('CONFLICT', 'The owner was already nudged recently.') };
-      }
-
-      const created = await prisma.$transaction(async (tx) => {
-        await tx.inAppNotification.create({
-          data: {
-            recipient_id: recipientId,
-            template_id: 'offer_owner_nudge',
-            payload: { offer_id: offer.id, listing_id: offer.listing.id } as Prisma.InputJsonValue,
-            title: 'A tenant is waiting on your response',
-            body: 'Your GezaLink advisor is following up on a pending offer. Please respond so the buyer isn’t left waiting.',
-            deep_link: `/offers/${offer.id}`,
-          },
-        });
-        return tx.offerAdvisorAction.create({
-          data: { offer_id: offerId, advisor_id: actor.id, type, note: note ?? null },
-          include: { advisor: { select: { full_name: true } } },
-        });
-      });
-      return {
-        data: {
-          id: created.id,
-          type: created.type as OfferAdvisorActionType,
-          advisor_name: created.advisor?.full_name ?? null,
-          note: created.note,
-          created_at: created.created_at.toISOString(),
-        },
-        error: null,
-      };
+      const nudge = await nudgePropertySide(offerId, actor, { note });
+      return { data: activityAsAdvisorAction(nudge.activity), error: null };
     }
-
-    const created = await prisma.offerAdvisorAction.create({
-      data: { offer_id: offerId, advisor_id: actor.id, type, note: note ?? null },
-      include: { advisor: { select: { full_name: true } } },
-    });
-    return {
-      data: {
-        id: created.id,
-        type: created.type as OfferAdvisorActionType,
-        advisor_name: created.advisor?.full_name ?? null,
-        note: created.note,
-        created_at: created.created_at.toISOString(),
+    const facts = await offerFacts(prisma, offerId);
+    // Outreach and notes only make sense while there is a chase to run: the property
+    // side's turn, the customer's, or gone quiet. A finished offer has nobody to chase.
+    if (!offerIsLive(facts)) {
+      return { data: null, error: appError('CONFLICT', 'This offer is no longer active.') };
+    }
+    const row = await logActivity(
+      {
+        type: type === 'note' ? 'note' : 'owner_outreach',
+        direction: type === 'note' ? null : 'outbound',
+        body: note ?? (type === 'owner_outreach_logged' ? 'Reached out to the property side.' : null),
+        offerId,
+        requirementId: facts.requirementId,
+        customerId: facts.customerId,
+        listingId: facts.listingId,
       },
-      error: null,
-    };
+      actor
+    );
+    return { data: activityAsAdvisorAction(row), error: null };
   } catch (e) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    const failed = domainFailure(e, 'recordAdvisorAction');
+    return { data: null, error: failed.error };
   }
 }
 
@@ -694,37 +625,8 @@ export async function getAdvisorOfferDetail(
     return { data: null, error: appError('NOT_FOUND', 'Offer not found.') };
   }
 
-  // Same scope shape as getAdvisorOfferQueue above: super_admin sees every
-  // advisor-assigned offer; city/subcity admins are bound to the advisors in
-  // their own city/sub-city (read-only oversight); an advisor sees only their
-  // own. NO_MATCH_UUID keeps an admin whose own assignment can't be resolved
-  // seeing nothing rather than everything, same posture as the rest of this file.
-  let scope: Prisma.OfferWhereInput;
-  if (actor.role === 'super_admin') {
-    scope = { assigned_advisor_id: { not: null } };
-  } else if (actor.role === 'city_admin') {
-    const cityAdmin = await prisma.cityAdminProfile.findUnique({
-      where: { id: actor.id },
-      select: { assigned_city_id: true },
-    });
-    scope = {
-      assigned_advisor: {
-        advisor: { assigned_sub_city: { city_id: cityAdmin?.assigned_city_id ?? NO_MATCH_UUID } },
-      },
-    };
-  } else if (actor.role === 'subcity_admin') {
-    const subcityAdmin = await prisma.subCityAdminProfile.findUnique({
-      where: { id: actor.id },
-      select: { assigned_sub_city_id: true },
-    });
-    scope = {
-      assigned_advisor: {
-        advisor: { assigned_sub_city_id: subcityAdmin?.assigned_sub_city_id ?? NO_MATCH_UUID },
-      },
-    };
-  } else {
-    scope = { assigned_advisor_id: actor.id };
-  }
+  // Same scope as getAdvisorOfferQueue above.
+  const scope = await advisorOfferScope(actor);
 
   try {
     const offer = await prisma.offer.findFirst({
@@ -746,7 +648,9 @@ export async function getAdvisorOfferDetail(
         created_at: true,
         updated_at: true,
         tenant: { select: { full_name: true } },
+        customer: { select: { full_name: true } },
         assigned_advisor: { select: { full_name: true } },
+        requirement: { select: { current_advisor: { select: { full_name: true } } } },
         listing: {
           select: {
             id: true,
@@ -785,6 +689,12 @@ export async function getAdvisorOfferDetail(
     // its offer_id is transitively theirs to see — no separate ownership check
     // needed here (unlike lister-verification.ts's lead/listing-based match,
     // which exists for tasks with no offer_id at all).
+    const offerActivities = await prisma.activity.findMany({
+      where: { offer_id: offer.id, type: { in: ['owner_outreach', 'note'] } },
+      orderBy: { created_at: 'desc' },
+      take: 100,
+      select: { id: true, type: true, direction: true, body: true, created_at: true, actor: { select: { full_name: true } } },
+    });
     const listerTask = await prisma.listerVerificationTask.findFirst({
       where: { offer_id: offer.id, status: 'open' },
       select: { id: true, trigger: true, attempt_count: true, sla_due_at: true },
@@ -793,8 +703,8 @@ export async function getAdvisorOfferDetail(
     const data: AdvisorOfferDetailView = {
       id: offer.id,
       status: offer.status,
-      tenant_name: offer.tenant.full_name,
-      advisor_name: offer.assigned_advisor?.full_name ?? null,
+      tenant_name: offer.customer?.full_name ?? offer.tenant.full_name,
+      advisor_name: offer.requirement?.current_advisor?.full_name ?? offer.assigned_advisor?.full_name ?? null,
       listing: {
         id: offer.listing.id,
         title: offer.listing.title,
@@ -824,13 +734,24 @@ export async function getAdvisorOfferDetail(
         on_behalf_agent_name: e.on_behalf_agent?.full_name ?? null,
         created_at: e.created_at.toISOString(),
       })),
-      advisor_actions: offer.advisor_actions.map((a) => ({
-        id: a.id,
-        type: a.type as OfferAdvisorActionType,
-        advisor_name: a.advisor?.full_name ?? null,
-        note: a.note,
-        created_at: a.created_at.toISOString(),
-      })),
+      // The legacy action log (history) and, since Phase 2.7, the offer's own
+      // activities — which is where an advisor's outreach and notes go now.
+      advisor_actions: [
+        ...offer.advisor_actions.map((a) => ({
+          id: a.id,
+          type: a.type as OfferAdvisorActionType,
+          advisor_name: a.advisor?.full_name ?? null,
+          note: a.note,
+          created_at: a.created_at.toISOString(),
+        })),
+        ...offerActivities.map((a) => ({
+          id: a.id,
+          type: legacyActionType(a),
+          advisor_name: a.actor?.full_name ?? null,
+          note: a.body,
+          created_at: a.created_at.toISOString(),
+        })),
+      ].sort((a, b) => b.created_at.localeCompare(a.created_at)),
       lister_task: listerTask
         ? {
             id: listerTask.id,
@@ -849,27 +770,24 @@ export async function getAdvisorOfferDetail(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §11 Call-center on-behalf offer response (Phase 4).
+// On-behalf offer writes — legacy-signature wrappers (Phase 2.7).
 //
-// STRUCTURALLY SEPARATE from the self-serve respond path: this action calls the
-// dedicated SECURITY DEFINER RPC `respond_offer_on_behalf` (never `respond_offer`)
-// through a SESSION-BOUND Supabase client, so `auth.uid()` inside the function is
-// the acting agent and the RPC's own role gate (`_require_call_center_agent`)
-// authorizes it — the audit trail is unambiguous by construction, not by an
-// actor-type flag. The RPC writes a `call_center_on_behalf_actions` "call record"
-// (agent, outcome, mandatory verbal consent) that the resulting `offer_events` row
-// references. This is Phase 5's ghost-resolution (§4 outcomes 2 & 3) entry point.
-//
-// Sibling to recordAdvisorAction above (the advisor nudges/logs; this is the one
-// place the agent actually drives the offer state on a party's behalf).
+// Both delegate to `domain/offers.ts`, which calls the same RPCs through
+// `callRpcAs(actor)` so `auth.uid()` is the acting staff member and SQL authorizes
+// again (`respond_offer_on_behalf`: the current advisor for the customer, intake /
+// SubCity Admin / super_admin for the property side, NEVER the advisor — D4).
+// The authorization that used to live here — `_require_call_center_agent`, a role
+// check blind to assignment status — is gone; so is the customer-identity
+// resolution, because an offer is keyed by the customer now.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// The RPC raises bare SQL codes; surface them as-is so the caller can branch, with
-// a readable fallback message. Kept minimal — the RPC is the source of truth.
+// Friendly copy for the bare codes the SQL raises. The code itself is API and is
+// never rewritten; this only chooses what the screen says.
 const ON_BEHALF_ERROR_MESSAGES: Record<string, string> = {
-  not_call_center: 'You are not permitted to act on a party’s behalf.',
-  not_your_offer: 'This offer is assigned to another advisor.',
-  offer_not_managed: 'This offer has no assigned advisor — the on-behalf path does not apply.',
+  forbidden: 'You are not permitted to act on a party’s behalf.',
+  advisor_cannot_act_for_property_side:
+    'An advisor represents the customer and cannot answer for the property side. Ask an intake agent or a SubCity Admin.',
+  not_your_offer: 'This offer belongs to another advisor’s requirement.',
   offer_not_found: 'Offer not found.',
   offer_closed: 'This offer is no longer open.',
   not_your_turn: 'It is not this party’s turn to respond.',
@@ -880,6 +798,26 @@ const ON_BEHALF_ERROR_MESSAGES: Record<string, string> = {
   offer_too_low: 'That counter is below the minimum allowed.',
   counter_limit_reached: 'This negotiation has reached its counter limit.',
 };
+
+const SUBMIT_ON_BEHALF_ERROR_MESSAGES: Record<string, string> = {
+  forbidden: 'Only the customer’s current advisor can create an offer on their behalf.',
+  consent_required: 'A verbal-consent note is required to act on a party’s behalf.',
+  requirement_not_found: 'This lead has not been migrated to a requirement yet.',
+  requirement_not_active: 'This requirement is not active, so an offer cannot be created on its behalf.',
+  customer_not_registered: 'This customer has no registered account — an offer can’t be created on their behalf yet.',
+  listing_not_available: 'This listing is no longer accepting offers.',
+  invalid_amount: 'Enter a valid offer amount.',
+  offer_too_low: 'That offer is below the minimum allowed.',
+  invalid_occupants: 'Enter a valid occupant count.',
+  invalid_move_in_date: 'Enter a valid move-in date.',
+  offer_exists: 'This customer already has a live offer on this listing.',
+};
+
+/** The domain's AppError, with the screen's friendly copy where there is some. */
+function withCopy(e: unknown, context: string, copy: Record<string, string>): ReturnType<typeof appError> {
+  const mapped = toAppError(e, context);
+  return copy[mapped.message] ? { ...mapped, message: copy[mapped.message] } : mapped;
+}
 
 const respondOnBehalfSchema = z.object({
   offerId: z.string().uuid(),
@@ -902,85 +840,26 @@ export async function respondToOfferOnBehalf(
   if (!parsed.success) {
     return { data: null, error: appError('VALIDATION_ERROR', 'Invalid on-behalf action.') };
   }
-  const { offerId, onBehalfOf, action, callOutcome, verbalConsent, counterAmount, callReference } = parsed.data;
-  if (action === 'counter' && (!counterAmount || !/^\d+(\.\d{1,2})?$/.test(counterAmount))) {
-    return { data: null, error: appError('VALIDATION_ERROR', 'Enter a valid counter amount.') };
-  }
-
-  const { data: { user } } = await getServerSession();
-  if (!user) return { data: null, error: appError('UNAUTHORIZED', 'You are not signed in.') };
-
-  // The RPC's own gate is `_require_call_center_agent` — a ROLE check, which says
-  // nothing about assignment status. Acting on a party's behalf is the most
-  // consequential write this surface has, so a blocked agent must not reach it.
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  // Acting on a party's behalf is the most consequential write this surface has,
+  // so a blocked actor must not reach it.
   const active = await assertActiveAssignment();
   if (active.error) return { data: null, error: active.error };
 
-  // Cross-listing customer identity (Phase 2) for the offer's TENANT — never the
-  // acting agent, and never the party being represented if that is the owner.
-  // Resolved BEFORE the RPC because an `accept` runs
-  // _attach_or_create_offer_lead, which stamps the identity onto the lead it
-  // creates by lookup-only: if no identity row exists yet the stamp is silently
-  // skipped. Mobile-only tenants never pass through any TypeScript path, so this
-  // is the chokepoint that gives them one. Best-effort — never blocks the response.
-  const offerTenant = await prisma.offer.findUnique({
-    where: { id: offerId },
-    select: { tenant_id: true },
-  });
-  if (offerTenant) {
-    await resolveCustomerIdentity({ profileId: offerTenant.tenant_id, actorId: user.id });
+  try {
+    const res = await respondOnBehalf(parsed.data as DomainRespondOnBehalfInput, actor);
+    return { data: { status: res.status }, error: null };
+  } catch (e) {
+    return { data: null, error: withCopy(e, 'respondToOfferOnBehalf', ON_BEHALF_ERROR_MESSAGES) };
   }
-
-  // auth.uid() inside the RPC must be the AGENT, not the tenant they are acting
-  // for — the function records who took the action. That is exactly what the
-  // session-bound Supabase client provided and what `callRpc` now provides (it
-  // sets `request.jwt.claims.sub` from the caller's own session); see
-  // packages/api/src/rpc.ts.
-  //
-  // Positional, in the function's declared order:
-  // respond_offer_on_behalf(p_offer_id, p_on_behalf_of, p_action,
-  //   p_counter_amount, p_call_outcome, p_verbal_consent, p_call_reference)
-  const { data, error } = await callRpc<{ status: string }>('respond_offer_on_behalf', [
-    { value: offerId, cast: 'uuid' },
-    onBehalfOf,
-    action,
-    { value: counterAmount ?? null, cast: 'numeric' },
-    callOutcome,
-    verbalConsent,
-    callReference || null,
-  ]);
-  if (error) {
-    const code = error.message ?? '';
-    return { data: null, error: appError('CONFLICT', ON_BEHALF_ERROR_MESSAGES[code] ?? 'Could not complete the on-behalf action.') };
-  }
-
-  return { data: { status: (data as { status: string }).status }, error: null };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// §3 Path A (Phase 6) — CREATE an offer on the tenant's behalf.
-//
-// The fallback when a showing completes with no offer and the tenant can't/won't
-// submit one in-app. Same structural guarantees as respondToOfferOnBehalf above:
-// a session-bound client → auth.uid() = the agent → the RPC's own
-// `_require_call_center_agent` gate authorizes it, and the RPC writes the §11 call
-// record (agent, verbal consent) that the resulting offer_events row references.
-// Attaches to the existing Path-A lead (p_lead_id) so no second lead forks.
-// ─────────────────────────────────────────────────────────────────────────────
-
-const SUBMIT_ON_BEHALF_ERROR_MESSAGES: Record<string, string> = {
-  not_call_center: 'You are not permitted to act on a party’s behalf.',
-  consent_required: 'A verbal-consent note is required to act on a party’s behalf.',
-  lead_not_found: 'Lead not found.',
-  lead_closed: 'This lead is already closed.',
-  tenant_not_registered: 'This tenant has no registered account — an offer can’t be created on their behalf yet.',
-  listing_not_available: 'This listing is no longer accepting offers.',
-  invalid_amount: 'Enter a valid offer amount.',
-  offer_too_low: 'That offer is below the minimum allowed.',
-  invalid_occupants: 'Enter a valid occupant count.',
-  invalid_move_in_date: 'Enter a valid move-in date.',
-  offer_exists: 'This tenant already has a live offer on this listing.',
-};
+// §3 Path A — CREATE an offer on the customer's behalf. The screen that calls this
+// (`OfferOnBehalfPanel`, inside the lead workflow) still addresses a LEAD; the
+// domain addresses a requirement and a listing, so the lead is mapped through
+// `legacy_record_map` (written by the Phase 1.8 backfill). A lead the backfill has
+// not reached has no requirement to attach to: `requirement_not_found`.
 
 const submitOnBehalfSchema = z.object({
   leadId: z.string().uuid(),
@@ -1007,56 +886,39 @@ export async function submitOfferOnBehalf(
   }
   const p = parsed.data;
 
-  const { data: { user } } = await getServerSession();
-  if (!user) return { data: null, error: appError('UNAUTHORIZED', 'You are not signed in.') };
-
-  // Same reasoning as respondToOfferOnBehalf: the RPC gates on role, not on
-  // assignment status, so a blocked agent could otherwise still create offers.
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
   const active = await assertActiveAssignment();
   if (active.error) return { data: null, error: active.error };
 
-  // Cross-listing customer identity (Phase 2) for the REPRESENTED TENANT — never
-  // the acting agent. Resolved on this side of the RPC on purpose: all
-  // normalization lives in TypeScript, so the SQL that later stamps the lead
-  // (_attach_or_create_offer_lead) and the resolver's identity tier can do a
-  // lookup-only join and never need a second normalizer to drift from this one.
-  // Best-effort — a failure here must not stop the agent creating the offer.
-  const leadForIdentity = await prisma.lead.findUnique({
-    where: { id: p.leadId },
-    select: { authenticated_prospect_id: true, prospect_contact: true, customer_identity_id: true },
-  });
-  if (leadForIdentity && leadForIdentity.customer_identity_id == null) {
-    const identityId = await resolveCustomerIdentity({
-      profileId: leadForIdentity.authenticated_prospect_id,
-      phone: leadForIdentity.prospect_contact || null,
-      actorId: user.id,
+  try {
+    const lead = await prisma.lead.findUnique({ where: { id: p.leadId }, select: { listing_id: true } });
+    const mapped = await prisma.legacyRecordMap.findFirst({
+      where: { source_table: 'leads', source_id: p.leadId, target_table: 'property_requirements', relation: 'requirement' },
+      select: { target_id: true },
     });
-    if (identityId) {
-      await prisma.lead
-        .updateMany({ where: { id: p.leadId, customer_identity_id: null }, data: { customer_identity_id: identityId } })
-        .catch((e) => console.error('[submitOfferOnBehalf] identity stamp failed', e));
+    if (!lead) return { data: null, error: appError('NOT_FOUND', 'Lead not found.') };
+    if (!mapped?.target_id) {
+      return { data: null, error: withCopy(new Error('requirement_not_found'), 'submitOfferOnBehalf', SUBMIT_ON_BEHALF_ERROR_MESSAGES) };
     }
+    const res = await submitOnBehalf(
+      {
+        requirementId: mapped.target_id,
+        listingId: lead.listing_id,
+        amount: p.amount,
+        occupantCount: p.occupantCount,
+        moveInDate: p.moveInDate,
+        moveInEnd: p.moveInEnd || null,
+        leaseDurationMonths: p.leaseDurationMonths ?? null,
+        occupantType: p.occupantType || null,
+        hasPets: p.hasPets ?? false,
+        verbalConsent: p.verbalConsent,
+        callReference: p.callReference || null,
+      },
+      actor,
+    );
+    return { data: { offerId: res.offerId }, error: null };
+  } catch (e) {
+    return { data: null, error: withCopy(e, 'submitOfferOnBehalf', SUBMIT_ON_BEHALF_ERROR_MESSAGES) };
   }
-
-  // submit_offer_on_behalf(p_lead_id, p_amount, p_occupant_count, p_move_in_date,
-  //   p_verbal_consent, p_lease_duration_months, p_occupant_type, p_has_pets,
-  //   p_move_in_end, p_call_reference)
-  const { data, error } = await callRpc<{ offer_id: string }>('submit_offer_on_behalf', [
-    { value: p.leadId, cast: 'uuid' },
-    { value: p.amount, cast: 'numeric' },
-    p.occupantCount,
-    { value: p.moveInDate, cast: 'date' },
-    p.verbalConsent,
-    p.leaseDurationMonths ?? null,
-    p.occupantType || null,
-    p.hasPets ?? false,
-    { value: p.moveInEnd || null, cast: 'date' },
-    p.callReference || null,
-  ]);
-  if (error) {
-    const code = error.message ?? '';
-    return { data: null, error: appError('CONFLICT', SUBMIT_ON_BEHALF_ERROR_MESSAGES[code] ?? 'Could not create the offer on the tenant’s behalf.') };
-  }
-
-  return { data: { offerId: (data as { offer_id: string }).offer_id }, error: null };
 }

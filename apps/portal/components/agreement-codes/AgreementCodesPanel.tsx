@@ -14,6 +14,7 @@ import type { AgreementCodeBatchSummary, AgreementCodeRow } from '@Gezalink/api'
 const STATUS_COLORS: Record<string, string> = {
   issued: 'bg-slate-500/10 text-slate-400 border-slate-500/20',
   allocated_to_actor: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+  bound_to_agreement: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
   consumed_on_deal: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
   voided: 'bg-destructive/10 text-destructive border-destructive/20',
 };
@@ -85,6 +86,7 @@ function BatchesTable({ batches }: { batches: AgreementCodeBatchSummary[] }) {
               <TableHead>Issued On</TableHead>
               <TableHead>Issued (unallocated)</TableHead>
               <TableHead>Allocated</TableHead>
+              <TableHead>Bound</TableHead>
               <TableHead>Consumed</TableHead>
               <TableHead>Voided</TableHead>
               <TableHead className="pr-6">Unaccounted</TableHead>
@@ -92,7 +94,7 @@ function BatchesTable({ batches }: { batches: AgreementCodeBatchSummary[] }) {
           </TableHeader>
           <TableBody>
             {batches.length === 0 ? (
-              <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No batches issued yet.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">No batches issued yet.</TableCell></TableRow>
             ) : (
               batches.map((b) => {
                 const unaccounted = b.quantity - b.counts.consumed - b.counts.voided;
@@ -103,6 +105,7 @@ function BatchesTable({ batches }: { batches: AgreementCodeBatchSummary[] }) {
                     <TableCell className="text-xs text-muted-foreground">{new Date(b.issued_at).toLocaleDateString()}</TableCell>
                     <TableCell>{b.counts.issued}</TableCell>
                     <TableCell>{b.counts.allocated}</TableCell>
+                    <TableCell>{b.counts.bound}</TableCell>
                     <TableCell>{b.counts.consumed}</TableCell>
                     <TableCell>{b.counts.voided}</TableCell>
                     <TableCell className="pr-6 font-medium">{unaccounted}</TableCell>

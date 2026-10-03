@@ -5,7 +5,7 @@
  * > realtime | High | Medium | Server-side `authorizeTopics`; deny-by-default;
  * > test cross-user subscription attempts
  *
- * The self-topic cases (`notifications:<id>`, `leads:<id>`) need no database —
+ * The self-topic cases (`notifications:<id>`, `requirements:<id>`) need no database —
  * they are a string comparison against `identity.id`, which is exactly why a
  * cross-user attempt can be asserted here without a fixture. `verifications:all`
  * does need a role lookup, so that half is gated on `DATABASE_URL` like the rest
@@ -22,7 +22,7 @@ const describeDb = hasDatabase ? describe : describe.skip;
 
 describe('authorizeTopics / deny-by-default', () => {
   it('a guest (null identity) is authorized for nothing', async () => {
-    const allowed = await authorizeTopics(null, ['notifications:me', 'verifications:all', 'leads:me']);
+    const allowed = await authorizeTopics(null, ['notifications:me', 'verifications:all', 'requirements:me']);
     expect(allowed).toEqual([]);
   });
 
@@ -34,8 +34,8 @@ describe('authorizeTopics / deny-by-default', () => {
 
   it('a caller may subscribe to their own notifications and leads topics', async () => {
     const id = randomUUID();
-    const allowed = await authorizeTopics({ id }, [`notifications:${id}`, `leads:${id}`]);
-    expect(allowed.sort()).toEqual([`leads:${id}`, `notifications:${id}`].sort());
+    const allowed = await authorizeTopics({ id }, [`notifications:${id}`, `requirements:${id}`]);
+    expect(allowed.sort()).toEqual([`requirements:${id}`, `notifications:${id}`].sort());
   });
 
   it('a caller cannot subscribe to another user\'s notifications topic', async () => {
@@ -48,7 +48,7 @@ describe('authorizeTopics / deny-by-default', () => {
   it('a caller cannot subscribe to another admin\'s leads topic', async () => {
     const me = randomUUID();
     const someoneElse = randomUUID();
-    const allowed = await authorizeTopics({ id: me }, [`leads:${someoneElse}`]);
+    const allowed = await authorizeTopics({ id: me }, [`requirements:${someoneElse}`]);
     expect(allowed).toEqual([]);
   });
 

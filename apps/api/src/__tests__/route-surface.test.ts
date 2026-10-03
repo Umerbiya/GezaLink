@@ -36,7 +36,7 @@ afterAll(async () => {
 });
 
 describe('route surface / registration', () => {
-  it('registers all 84 RPC routes under /v1', () => {
+  it('registers all 88 RPC routes under /v1', () => {
     const table = app.printRoutes({ commonPrefix: false });
     for (const name of RPC_NAMES) {
       const spec = RPCS[name];
@@ -72,11 +72,11 @@ describe('route surface / registration', () => {
 
 describe('route surface / auth gating', () => {
   it('401s every auth-required route with no session', async () => {
-    // The important one: 79 of 84 routes must refuse an anonymous caller *before*
+    // The important one: 82 of 88 routes must refuse an anonymous caller *before*
     // touching the database. Run over all of them, because a single route missing
     // its check is exactly the defect a spot-check would not find.
     const required = RPC_NAMES.filter((n) => RPCS[n].auth === 'required');
-    expect(required.length).toBe(79);
+    expect(required.length).toBe(82);
 
     const failures: string[] = [];
     for (const name of required) {
@@ -94,7 +94,7 @@ describe('route surface / auth gating', () => {
     expect(failures).toEqual([]);
   });
 
-  it('the five public routes do not 401', async () => {
+  it('the six public routes do not 401', async () => {
     const results: Record<string, number> = {};
     for (const name of RPC_NAMES.filter((n) => RPCS[n].auth === 'public')) {
       const spec = RPCS[name];
@@ -261,8 +261,7 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     expect(res.statusCode).toBe(422);
   });
 
-  // `sla-breach` is one of the cheaper, read-mostly jobs (an `updateMany`
-  // matching a `sla_due_at` in the past) — picked here because these two
+  // `inquiry-expiry` is one of the cheaper jobs (one UPDATE matching expired dial taps) — picked here because these two
   // tests actually run the job's real import chain, not just the auth/routing
   // shape around it. Before docs/api/phase-9-findings.md §0.1, this 500'd for
   // every job registered in CRON_JOBS: `import 'server-only'` cannot resolve
@@ -271,14 +270,14 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
   it('actually runs a cron job end to end, not just past the auth check', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/internal/cron/sla-breach',
+      url: '/internal/cron/inquiry-expiry',
       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.error).toBeNull();
-    expect(body.data.job).toBe('sla-breach');
-    expect(typeof body.data.processed).toBe('number');
+    expect(body.data.job).toBe('inquiry-expiry');
+    expect(typeof body.data.expired).toBe('number');
   });
 
   it('is locked out while another session holds the job\'s advisory lock', async () => {
@@ -295,7 +294,7 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     // than no assertion, so this holds the lock directly instead of racing
     // for it.
     //
-    // 2005 is `sla-breach`'s advisory lock id — transcribed from the portal
+    // 2009 is `inquiry-expiry`'s advisory lock id — transcribed from the portal
     // route and asserted distinct-and-stable by the test above; not
     // re-derived here to keep this test's setup to one raw query.
     //
@@ -314,27 +313,27 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     const { prisma } = await import('@Gezalink/database');
     await prisma.$transaction(async (tx) => {
       const [{ locked: heldByTest }] = await tx.$queryRaw<[{ locked: boolean }]>`
-        SELECT pg_try_advisory_lock(2005) as locked
+        SELECT pg_try_advisory_lock(2009) as locked
       `;
       expect(heldByTest).toBe(true);
 
       try {
         const res = await app.inject({
           method: 'POST',
-          url: '/internal/cron/sla-breach',
+          url: '/internal/cron/inquiry-expiry',
           headers: { 'x-cron-secret': process.env.CRON_SECRET! },
         });
         expect(res.statusCode).toBe(429);
         expect(res.json().error).toBe('already_running');
       } finally {
-        await tx.$executeRaw`SELECT pg_advisory_unlock(2005)`;
+        await tx.$executeRaw`SELECT pg_advisory_unlock(2009)`;
       }
     });
 
     // Lock released — the same call now succeeds.
     const res2 = await app.inject({
       method: 'POST',
-      url: '/internal/cron/sla-breach',
+      url: '/internal/cron/inquiry-expiry',
       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
     });
     expect(res2.statusCode).toBe(200);

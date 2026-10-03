@@ -19,8 +19,12 @@ import {
 
 export type NotificationTemplate =
   | 'showing_commission_claim'
-  | 'lead_assigned'
-  | 'sla_breach_alert'
+  | 'requirement_assigned'
+  | 'requirement_reassigned_from'
+  | 'requirement_reassigned_to'
+  | 'requirement_expiring'
+  | 'showing_outcome_recorded'
+  | 'offer_draft_ready'
   | 'renewal_reminder'
   | 'renewal_reminder_advance'
   | 'payout_approved'
@@ -110,17 +114,43 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
       `Our platform commission claim is now legally active for this property. ` +
       `Ref: ${v.entity_id?.slice(0, 8) ?? 'N/A'}`,
   },
-  lead_assigned: {
-    title: 'New Lead Assigned',
+  // Lead templates -> requirement templates (Phase 2.9). `lead_assigned` and
+  // `sla_breach_alert` are gone with the Lead and its stored SLA flag.
+  requirement_assigned: {
+    title: 'New Customer Assigned',
     body: (v) =>
-      `Gezalink: A new lead has been assigned to your subcity for listing "${v.listing_title}". ` +
-      `Prospect: ${v.prospect_name}. Please follow up within 2 hours.`,
+      `Gezalink: ${v.customer_name ? `${v.customer_name} is` : 'A new customer is'} now yours to look after` +
+      `${v.summary ? ` (${v.summary})` : ''}. Open the Gezalink app to review the request.`,
   },
-  sla_breach_alert: {
-    title: 'SLA Breach Alert',
+  requirement_reassigned_from: {
+    title: 'Customer Reassigned',
     body: (v) =>
-      `Gezalink ALERT: Lead ${v.lead_id?.slice(0, 8) ?? 'N/A'} in subcity "${v.subcity_name}" ` +
-      `has breached the 2-hour SLA. Immediate follow-up required.`,
+      `Gezalink: ${v.customer_name ?? 'A customer'} has been reassigned to ${v.advisor_name ?? 'another advisor'}. ` +
+      `No further action is needed from you.`,
+  },
+  requirement_reassigned_to: {
+    title: 'Customer Reassigned to You',
+    body: (v) =>
+      `Gezalink: ${v.customer_name ?? 'A customer'} has been reassigned to you` +
+      `${v.summary ? ` (${v.summary})` : ''}. Their history is on the customer's page.`,
+  },
+  requirement_expiring: {
+    title: 'Customer Search Expiring',
+    body: (v) =>
+      `Gezalink: ${v.customer_name ?? 'A customer'}'s search has had no activity for a while and will close ` +
+      `automatically${v.expires_on ? ` on ${v.expires_on}` : ' soon'}. Follow up to keep it open.`,
+  },
+  showing_outcome_recorded: {
+    title: 'Showing Outcome Recorded',
+    body: (v) =>
+      `Gezalink: The showing for "${v.listing_title}" was recorded as ${v.outcome ?? 'completed'}` +
+      `${v.customer_name ? ` for ${v.customer_name}` : ''}. Check whether an offer should follow.`,
+  },
+  offer_draft_ready: {
+    title: 'Offer Ready to Confirm',
+    body: (v) =>
+      `Gezalink: Your advisor has prepared an offer on "${v.listing_title}" for you. ` +
+      `Review the terms and confirm to send it.`,
   },
   renewal_reminder: {
     title: 'Lease Renewal Reminder',
@@ -444,7 +474,7 @@ export async function notifyInApp(
 function pushCategoryForTemplate(template: string): PushCategory {
   if (template.startsWith('listing')) return 'listings';
   if (template.startsWith('payout') || template.startsWith('deal') || template.startsWith('commission')) return 'deals';
-  if (template.startsWith('showing') || template.startsWith('lead') || template.startsWith('sla')) return 'showings';
+  if (template.startsWith('showing')) return 'showings';
   return 'account';
 }
 

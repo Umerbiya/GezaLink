@@ -27,6 +27,9 @@ enum UserRole {
   advisor
   local_broker
   tenant
+  // Workflow rewrite (Phase 1.1): triages inquiries into requirements in its city
+  // scope. Replaces `call_center_agent`, which is removed in Stage 5.3.
+  intake_agent
 
   @@schema("public")
 }
@@ -407,6 +410,28 @@ enum AuditAction {
   // qualified_at; the case owner's later edits must NOT, so they get their
   // own action (amendLeadQualification) and their own audit trail here.
   lead_qualification_amended
+  // Workflow rewrite (Phase 1.1). D6: every change of a showing's executor.
+  showing_executor_changed
+  // Workflow rewrite (Phase 1.1). Written by _transition_requirement.
+  requirement_status_changed
+  // Workflow rewrite (Phase 1.7). Contact keys matched several customers;
+  // _find_or_create_customer / _link_customer_profile chose one, merged nothing.
+  customer_merge_review
+  // Workflow rewrite (Phase 1.7). Written by _transition_customer.
+  customer_status_changed
+  // Workflow rewrite (Phase 2.2). domain/customers.ts: name / preferences /
+  // contacts. One action for all three, because §2.1 grants them as one
+  // ("customer.update (name, contacts, prefs)"); the diff in new_value says which.
+  customer_updated
+  // Workflow rewrite (Phase 2.2). mergeCustomers — irreversible, its own matrix row.
+  customer_merged
+  // Workflow rewrite (Phase 2.4). domain/requirements.ts: a criteria change, or a
+  // shortlist row moved between two of the customer's requirements. One action for
+  // both, for the reason `customer_updated` gives: §2.1 grants them as neighbouring
+  // rows on the same resource and the diff in new_value says which it was. The
+  // STATUS half of a requirement's life is `requirement_status_changed`, written by
+  // _transition_requirement — never by this.
+  requirement_updated
 
   @@schema("public")
 }
@@ -565,6 +590,7 @@ enum TenantConfirmationStatus {
 enum AgreementCodeStatus {
   issued // minted in a batch, not yet handed to anyone
   allocated_to_actor // handed to a specific subcity_admin / premium broker
+  bound_to_agreement // D10: entered at the agreement's photo step; awaiting close
   consumed_on_deal // entered + validated at close; linked to exactly one Agreement
   voided // administratively killed — never consumable again
 
@@ -594,6 +620,7 @@ enum AgreementEventType {
   tenant_signed
   owner_signed
   photo_uploaded
+  code_bound // D10: paper-form code bound at the photo step
   code_consumed
   verified
 
@@ -873,6 +900,208 @@ enum OccupantType {
 }
 
 // ============================================================================
+// WORKFLOW REWRITE (docs/new/implementation_plan/stage-1.md, Phase 1.1)
+// ============================================================================
+// Added alongside the legacy CRM enums during expand; no model uses them until
+// Phases 1.2-1.5. The `V2` types replace OfferStatus / ShowingStatus /
+// ShowingOutcome in Stage 5.3, which drops the old types and renames these.
+
+enum CustomerStatus {
+  active
+  inactive
+  blocked
+
+  @@schema("public")
+}
+
+// WhatsApp is `is_whatsapp` on a phone contact, not a kind: one number, one customer (D7).
+enum ContactKind {
+  phone
+  email
+  telegram
+
+  @@schema("public")
+}
+
+enum RequirementStatus {
+  new
+  qualifying
+  active
+  paused
+  fulfilled
+  cancelled
+  expired
+
+  @@schema("public")
+}
+
+enum RequirementCloseReason {
+  found_elsewhere
+  budget_mismatch
+  no_longer_looking
+  could_not_contact
+  customer_cancelled
+  merged
+  other
+
+  @@schema("public")
+}
+
+enum AdvisorChangeReason {
+  initial_assignment
+  manual_reassignment
+  advisor_unavailable
+  advisor_revoked
+
+  @@schema("public")
+}
+
+enum RequirementListingStatus {
+  suggested
+  interested
+  rejected
+  unavailable
+
+  @@schema("public")
+}
+
+enum RequirementListingSource {
+  inquiry
+  advisor_match
+  showing
+  offer
+
+  @@schema("public")
+}
+
+enum InquiryChannel {
+  contact_property
+  send_offer
+  find_me
+  phone_call
+  whatsapp
+  telegram
+  walk_in
+
+  @@schema("public")
+}
+
+enum InquiryOutcome {
+  linked
+  unreachable
+  spam
+  expired
+
+  @@schema("public")
+}
+
+enum ActivityType {
+  call
+  message
+  note
+  owner_outreach
+  legacy_event // backfill-only history (workflow_diagnosis.md §8)
+
+  @@schema("public")
+}
+
+enum ActivityDirection {
+  inbound
+  outbound
+
+  @@schema("public")
+}
+
+// The vocabulary of packages/api/src/call-disposition.ts, which type-checks
+// against this enum so the two cannot drift.
+enum CallDisposition {
+  connected
+  no_answer
+  busy
+  voicemail
+
+  @@schema("public")
+}
+
+enum FollowUpReason {
+  customer_requested
+  missed_call
+  needs_time_to_decide
+  awaiting_document
+  internal_follow_up
+  other
+
+  @@schema("public")
+}
+
+enum FollowUpStatus {
+  scheduled
+  completed
+  missed
+  cancelled
+
+  @@schema("public")
+}
+
+// `submitted`: the property side's turn. `countered`: the customer's turn.
+// Ghosting is `ghost_at IS NOT NULL`, not a status.
+enum OfferStatusV2 {
+  draft
+  submitted
+  countered
+  accepted
+  rejected
+  withdrawn
+  expired
+  fell_through
+
+  @@schema("public")
+}
+
+enum OfferCloseReason {
+  rejected_by_property
+  rejected_by_customer
+  competing_offer_won
+  listing_unavailable
+  requirement_closed
+  customer_withdrew
+  ghost_exit
+  ttl_elapsed
+
+  @@schema("public")
+}
+
+enum ShowingStatusV2 {
+  requested
+  confirmed
+  in_progress
+  completed
+  cancelled
+  no_show
+
+  @@schema("public")
+}
+
+enum ShowingOutcomeV2 {
+  interested
+  not_interested
+  needs_follow_up
+
+  @@schema("public")
+}
+
+enum ShowingCancelReason {
+  customer_cancelled
+  owner_cancelled
+  executor_unavailable
+  listing_unavailable
+  requirement_closed
+  bypassed
+
+  @@schema("public")
+}
+
+// ============================================================================
 // PROFILES & ROLES
 // ============================================================================
 
@@ -978,6 +1207,36 @@ model Profile {
   callbacks_assigned Callback[] @relation("CallbackAssignee")
   callbacks_created  Callback[] @relation("CallbackCreatedBy")
 
+  // Workflow rewrite (Phase 1.2) — the canonical customer this profile is linked
+  // to (at most one), and the customers this staff member created.
+  customer          Customer?  @relation("CustomerProfile")
+  customers_created Customer[] @relation("CustomerCreatedBy")
+
+  // Workflow rewrite (Phase 1.3) — requirements this advisor currently owns, and the
+  // staff trail on requirements, their ownership history and their shortlists.
+  requirements_owned          PropertyRequirement[]     @relation("RequirementCurrentAdvisor")
+  requirements_qualified      PropertyRequirement[]     @relation("RequirementQualifiedBy")
+  requirements_closed         PropertyRequirement[]     @relation("RequirementClosedBy")
+  requirements_created        PropertyRequirement[]     @relation("RequirementCreatedBy")
+  requirement_advisor_from    RequirementAdvisorEvent[] @relation("RequirementAdvisorEventFrom")
+  requirement_advisor_to      RequirementAdvisorEvent[] @relation("RequirementAdvisorEventTo")
+  requirement_advisor_actions RequirementAdvisorEvent[] @relation("RequirementAdvisorEventActor")
+  requirement_listings_added  RequirementListing[]      @relation("RequirementListingAddedBy")
+
+  // Workflow rewrite (Phase 1.4) — inquiries this profile submitted or handled,
+  // activities it authored, follow-ups assigned to or created by it.
+  inquiries_submitted Inquiry[]  @relation("InquirySubmitter")
+  inquiries_handled   Inquiry[]  @relation("InquiryHandledBy")
+  activities_authored Activity[] @relation("ActivityActor")
+  follow_ups_assigned FollowUp[] @relation("FollowUpAssignedTo")
+  follow_ups_created  FollowUp[] @relation("FollowUpCreatedBy")
+
+  // Workflow rewrite (Phase 1.5) — showings this profile requested or actually ran
+  // (D6), and agreement codes it bound to an agreement (D10).
+  showings_requested    ShowingRequest[] @relation("ShowingRequestedBy")
+  showings_executed     ShowingRequest[] @relation("ShowingExecutedBy")
+  agreement_codes_bound AgreementCode[]  @relation("BoundAgreementCodes")
+
   @@index([deleted_at])
   @@map("profiles")
   @@schema("public")
@@ -1010,6 +1269,7 @@ model City {
   call_center_assignments CallCenterAssignment[]
   payment_accounts        CompanyPaymentAccount[]
   agreement_code_batches  AgreementCodeBatch[]
+  requirements            PropertyRequirement[]
 
   @@map("cities")
   @@schema("public")
@@ -1113,6 +1373,8 @@ model SubCity {
   listings            Listing[]
   broker_applications BrokerApplication[]
   property_requests   PropertyRequest[]
+  requirements        PropertyRequirement[] @relation("RequirementPrimarySubCity")
+  requirement_areas   RequirementArea[]
 
   @@unique([city_id, name])
   @@unique([city_id, slug])
@@ -1537,7 +1799,7 @@ model Listing {
 
   showing_requests ShowingRequest[]
 
-  listing_transaction ListingTransaction?
+  listing_transaction ListingTransaction[]
 
   lease_contracts LeaseContract[]
 
@@ -1555,6 +1817,12 @@ model Listing {
   // Phase 4 — callbacks scheduled from a ghost/lister-chase row, which has no
   // per-row route of its own to hang the callback off.
   callbacks                 Callback[]
+
+  // Workflow rewrite (Phase 1.3) — the requirements this listing is shortlisted on.
+  requirement_listings RequirementListing[]
+  // Workflow rewrite (Phase 1.4) — inquiries about, and activities on, this listing.
+  inquiries            Inquiry[]
+  activities           Activity[]
 
   // ==========================================================================
   // INDEXES
@@ -1732,6 +2000,485 @@ model ListingMedia {
 // handset, mistyped digits), so the identity is never used to reject or hard-merge
 // anything — resolveCustomerIdentity() refuses to merge when signals point at two
 // existing identities and files an audit row for a human instead.
+// ============================================================================
+// WORKFLOW REWRITE — CUSTOMER (Phase 1.2, docs/new/implementation_plan/stage-1.md)
+// ============================================================================
+
+// One canonical person record. Replaces CustomerIdentity (dropped Stage 5.3).
+// Deny-all RLS: written only by the SECURITY DEFINER core functions of Phase 1.7
+// (_find_or_create_customer, _link_customer_profile) and the Phase 1.8 backfill.
+//
+// Not expressible here, enforced by the migration (20261002140000_workflow_customers):
+//   ck_customer_blocked_reason  — status = blocked ⇒ blocked_reason set
+//   ck_customer_merged_inactive — merged_into_id set ⇒ status = inactive
+//   ck_customer_not_self_merged — merged_into_id <> id
+model Customer {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Nullable: a guest is identified by phone before anyone has a name. Required
+  // before a requirement goes `active` (_transition_requirement, Phase 1.7).
+  full_name          String?
+  status             CustomerStatus          @default(active)
+  blocked_reason     String?
+  preferred_language PreferredLanguage?
+  preferred_channel  CustomerContactChannel?
+
+  // Linked only via a verified phone/email (_link_customer_profile).
+  profile_id String?  @unique(map: "uq_customer_profile") @db.Uuid
+  profile    Profile? @relation("CustomerProfile", fields: [profile_id], references: [id], onDelete: SetNull, map: "fk_customer_profile")
+
+  merged_into_id String?    @db.Uuid
+  merged_into    Customer?  @relation("CustomerMerge", fields: [merged_into_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_customer_merged_into")
+  merged_from    Customer[] @relation("CustomerMerge")
+
+  created_by_id String?  @db.Uuid
+  created_by    Profile? @relation("CustomerCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull, map: "fk_customer_created_by")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  contacts     CustomerContact[]
+  requirements PropertyRequirement[]
+  inquiries    Inquiry[]
+  activities   Activity[]
+  follow_ups   FollowUp[]
+  // Phase 1.5
+  offers       Offer[]
+  showings     ShowingRequest[]
+
+  @@map("customers")
+  @@schema("public")
+}
+
+// A normalized contact detail. UNIQUE (kind, value) ACROSS customers: one number
+// belongs to exactly one customer (D7). WhatsApp is a flag on a phone row.
+//
+// Not expressible here, enforced by the migration:
+//   uq_customer_primary_contact — partial unique (customer_id, kind) WHERE is_primary
+//   ck_whatsapp_is_phone        — is_whatsapp ⇒ kind = phone
+//   ck_phone_normalized         — phone value matches ^\+251[0-9]{9}$
+//   ck_email_normalized         — email value is lowercase
+model CustomerContact {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_id String   @db.Uuid
+  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade, map: "fk_customer_contact_customer")
+
+  kind  ContactKind
+  /// Normalized key — `+251XXXXXXXXX` (core-sdk normalizeMsisdn) for phone,
+  /// lower(email), lower(telegram handle) without `@`. Never raw input.
+  value String
+
+  is_whatsapp Boolean   @default(false)
+  is_primary  Boolean   @default(false)
+  /// Set only from an OTP-verified profile phone / verified email.
+  verified_at DateTime? @db.Timestamptz(6)
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([kind, value], map: "uq_customer_contact_kind_value")
+  @@index([customer_id], map: "ix_customer_contacts_customer")
+  @@map("customer_contacts")
+  @@schema("public")
+}
+
+// ============================================================================
+// WORKFLOW REWRITE — REQUIREMENT (Phase 1.3, docs/new/implementation_plan/stage-1.md)
+// ============================================================================
+
+// The central customer-work object. `current_advisor_id` is the ONLY current-owner
+// field in the target model; its history is RequirementAdvisorEvent. Replaces Lead
+// (dropped Stage 5.3). Deny-all RLS: status moves only via _transition_requirement
+// (guarded by the Phase 1.6 trigger), ownership only via _assign_requirement_advisor.
+//
+// Not expressible here, enforced by the migration (20261002150000_workflow_requirements):
+//   ck_req_owner_when_live    — active/paused ⇒ current_advisor_id set
+//   ck_req_purpose_when_live  — active/paused ⇒ purpose set
+//   ck_req_fulfilled_has_deal — fulfilled ⇒ fulfilled_deal_id set
+//   ck_req_closed_fields      — closed_at set ⇔ fulfilled/cancelled/expired
+//   ck_req_cancel_reason      — cancelled ⇒ close_reason set
+//   ck_req_other_needs_note   — close_reason = other ⇒ close_note set
+//   ck_req_merged             — merged_into_id set ⇒ cancelled with reason merged
+//   ck_req_budget             — budget_min <= budget_max
+model PropertyRequirement {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  customer_id String   @db.Uuid
+  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Restrict, map: "fk_req_customer")
+
+  status RequirementStatus @default(new)
+
+  // Criteria (typed; moved verbatim from property_requests + lead qualification).
+  purpose        ListingPurpose?
+  property_types PropertyType[]  @default([])
+
+  // Intake-queue scoping.
+  city_id String @db.Uuid
+  city    City   @relation(fields: [city_id], references: [id], onDelete: NoAction, map: "fk_req_city")
+
+  // Advisor routing (resolve_requirement_advisor tier 1).
+  primary_sub_city_id String?  @db.Uuid
+  primary_sub_city    SubCity? @relation("RequirementPrimarySubCity", fields: [primary_sub_city_id], references: [id], onDelete: SetNull, map: "fk_req_primary_sub_city")
+
+  budget_min     Decimal?  @db.Decimal(15, 2)
+  budget_max     Decimal?  @db.Decimal(15, 2)
+  bedrooms_min   Int?
+  bathrooms_min  Int?
+  area_min       Int?
+  area_max       Int?
+  move_in_from   DateTime? @db.Date
+  move_in_to     DateTime? @db.Date
+  occupant_count Int?
+  notes          String?
+
+  // THE ONLY current-owner field. Restrict: reassign before deleting an advisor.
+  current_advisor_id String?  @db.Uuid
+  current_advisor    Profile? @relation("RequirementCurrentAdvisor", fields: [current_advisor_id], references: [id], onDelete: Restrict, map: "fk_req_current_advisor")
+
+  qualified_at    DateTime? @db.Timestamptz(6)
+  qualified_by_id String?   @db.Uuid
+  qualified_by    Profile?  @relation("RequirementQualifiedBy", fields: [qualified_by_id], references: [id], onDelete: SetNull, map: "fk_req_qualified_by")
+
+  /// Drives expiry. Maintained by trg_requirement_touch (Phase 1.6), never by callers.
+  last_activity_at DateTime @default(now()) @db.Timestamptz(6)
+
+  closed_at    DateTime?               @db.Timestamptz(6)
+  closed_by_id String?                 @db.Uuid
+  closed_by    Profile?                @relation("RequirementClosedBy", fields: [closed_by_id], references: [id], onDelete: SetNull, map: "fk_req_closed_by")
+  close_reason RequirementCloseReason?
+  close_note   String?
+
+  merged_into_id String?               @db.Uuid
+  merged_into    PropertyRequirement?  @relation("RequirementMerge", fields: [merged_into_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_req_merged_into")
+  merged_from    PropertyRequirement[] @relation("RequirementMerge")
+
+  /// One deal fulfils at most one requirement.
+  fulfilled_deal_id String?             @unique(map: "uq_req_fulfilled_deal") @db.Uuid
+  fulfilled_deal    ListingTransaction? @relation("RequirementFulfilledDeal", fields: [fulfilled_deal_id], references: [id], onDelete: Restrict, map: "fk_req_fulfilled_deal")
+
+  created_by_id String?  @db.Uuid
+  created_by    Profile? @relation("RequirementCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull, map: "fk_req_created_by")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  areas                     RequirementArea[]
+  advisor_events            RequirementAdvisorEvent[]
+  listings                  RequirementListing[]
+  inquiries                 Inquiry[]
+  activities                Activity[]
+  follow_ups                FollowUp[]
+  // Phase 1.5
+  offers                    Offer[]
+  showings                  ShowingRequest[]
+  lister_verification_tasks ListerVerificationTask[]
+
+  // Target of the composite (requirement_id, customer_id) FKs of Phases 1.4/1.5.
+  @@unique([id, customer_id], map: "uq_requirement_id_customer")
+  @@index([customer_id, status], map: "ix_req_customer_status")
+  @@index([current_advisor_id, status], map: "ix_req_advisor_status")
+  @@index([city_id, status, created_at], map: "ix_req_city_status")
+  @@index([status, last_activity_at], map: "ix_req_expiry")
+  @@map("property_requirements")
+  @@schema("public")
+}
+
+// Additional preferred sub-cities beyond PropertyRequirement.primary_sub_city_id.
+model RequirementArea {
+  requirement_id String              @db.Uuid
+  requirement    PropertyRequirement @relation(fields: [requirement_id], references: [id], onDelete: Cascade, map: "fk_req_area_requirement")
+  sub_city_id    String              @db.Uuid
+  sub_city       SubCity             @relation(fields: [sub_city_id], references: [id], onDelete: Cascade, map: "fk_req_area_sub_city")
+
+  @@id([requirement_id, sub_city_id])
+  @@map("requirement_areas")
+  @@schema("public")
+}
+
+// Append-only advisor ownership history; never read as "current".
+//
+// Not expressible here, enforced by the migration:
+//   ck_manual_reassign_note — reason = manual_reassignment ⇒ note set
+model RequirementAdvisorEvent {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requirement_id String              @db.Uuid
+  requirement    PropertyRequirement @relation(fields: [requirement_id], references: [id], onDelete: Cascade, map: "fk_req_adv_event_requirement")
+
+  // Null from = first assignment.
+  from_advisor_id String?  @db.Uuid
+  from_advisor    Profile? @relation("RequirementAdvisorEventFrom", fields: [from_advisor_id], references: [id], onDelete: SetNull, map: "fk_req_adv_event_from")
+  to_advisor_id   String?  @db.Uuid
+  to_advisor      Profile? @relation("RequirementAdvisorEventTo", fields: [to_advisor_id], references: [id], onDelete: SetNull, map: "fk_req_adv_event_to")
+
+  reason AdvisorChangeReason
+  note   String?
+
+  // Null actor = the system resolver.
+  actor_id String?  @db.Uuid
+  actor    Profile? @relation("RequirementAdvisorEventActor", fields: [actor_id], references: [id], onDelete: SetNull, map: "fk_req_adv_event_actor")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([requirement_id, created_at], map: "ix_req_adv_events")
+  @@map("requirement_advisor_events")
+  @@schema("public")
+}
+
+// The shortlist / "property interactions". Showings and offers upsert existence
+// only (source showing/offer) and never mirror their own state here.
+model RequirementListing {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requirement_id String              @db.Uuid
+  requirement    PropertyRequirement @relation(fields: [requirement_id], references: [id], onDelete: Cascade, map: "fk_req_listing_requirement")
+  listing_id     String              @db.Uuid
+  listing        Listing             @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_req_listing_listing")
+
+  status RequirementListingStatus @default(suggested)
+  source RequirementListingSource
+  /// Staff-only; never shown to the customer or the property side.
+  note   String?
+
+  added_by_id String?  @db.Uuid
+  added_by    Profile? @relation("RequirementListingAddedBy", fields: [added_by_id], references: [id], onDelete: SetNull, map: "fk_req_listing_added_by")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([requirement_id, listing_id], map: "uq_requirement_listing")
+  @@index([listing_id], map: "ix_req_listings_listing")
+  @@map("requirement_listings")
+  @@schema("public")
+}
+
+// ============================================================================
+// WORKFLOW REWRITE — INQUIRY, ACTIVITY, FOLLOW-UP (Phase 1.4, docs/new/implementation_plan/stage-1.md)
+// ============================================================================
+
+// What caused contact. Replaces ContactAttempt, PropertyRequest and
+// LeadSubmissionLog (dropped Stage 5.3). Deny-all RLS.
+//
+// fk_inquiry_requirement is composite: (requirement_id, customer_id) →
+// property_requirements(id, customer_id), so an inquiry can never point at another
+// customer's requirement. Its real delete action is SET NULL (requirement_id) —
+// only requirement_id is nulled — which Prisma cannot express; Prisma sees SetNull.
+//
+// Not expressible here, enforced by the migration (20261002160000_workflow_inquiries_activities):
+//   ix_inquiries_open                   — partial index (created_at) WHERE handled_at IS NULL
+//   ck_inquiry_handled                  — handled_at set ⇔ outcome set
+//   ck_inquiry_linked                   — outcome = linked ⇒ requirement_id set
+//   ck_inquiry_listing_channels         — contact_property/send_offer ⇒ listing_id set
+//   ck_inquiry_unreachable_note         — outcome = unreachable ⇒ outcome_note set
+//   ck_inquiry_requirement_has_customer — requirement_id set ⇒ customer_id set
+model Inquiry {
+  id      String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channel InquiryChannel
+
+  listing_id String?  @db.Uuid
+  listing    Listing? @relation(fields: [listing_id], references: [id], onDelete: SetNull, map: "fk_inquiry_listing")
+
+  // Null until identified (guest dial tap).
+  customer_id String?   @db.Uuid
+  customer    Customer? @relation(fields: [customer_id], references: [id], onDelete: SetNull, map: "fk_inquiry_customer")
+
+  requirement_id String?              @db.Uuid
+  requirement    PropertyRequirement? @relation(fields: [requirement_id, customer_id], references: [id, customer_id], onDelete: SetNull, map: "fk_inquiry_requirement")
+
+  // The signed-in submitter, if any.
+  profile_id String?  @db.Uuid
+  profile    Profile? @relation("InquirySubmitter", fields: [profile_id], references: [id], onDelete: SetNull, map: "fk_inquiry_profile")
+
+  device_id     String?
+  /// Normalized contact key, for rate limiting + identification. Never raw input.
+  contact_value String?
+  contact_name  String?
+
+  saved_search_id String?      @db.Uuid
+  saved_search    SavedSearch? @relation(fields: [saved_search_id], references: [id], onDelete: SetNull, map: "fk_inquiry_saved_search")
+
+  /// The customer's own words.
+  message           String?
+  /// Consent record.
+  terms_accepted_at DateTime? @db.Timestamptz(6)
+  ip                String?
+  /// Dial taps only (system_configuration.contact_attempt_ttl_hours).
+  expires_at        DateTime? @db.Timestamptz(6)
+
+  handled_at    DateTime?       @db.Timestamptz(6)
+  // Null = the system (auto-linked / expired).
+  handled_by_id String?         @db.Uuid
+  handled_by    Profile?        @relation("InquiryHandledBy", fields: [handled_by_id], references: [id], onDelete: SetNull, map: "fk_inquiry_handled_by")
+  outcome       InquiryOutcome?
+  outcome_note  String?
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  activities Activity[]
+  follow_ups FollowUp[]
+
+  @@index([customer_id, created_at], map: "ix_inquiries_customer")
+  @@index([listing_id, created_at], map: "ix_inquiries_listing")
+  @@index([device_id, created_at], map: "ix_inquiries_device")
+  @@index([contact_value, created_at], map: "ix_inquiries_contact")
+  @@index([ip, created_at], map: "ix_inquiries_ip")
+  @@map("inquiries")
+  @@schema("public")
+}
+
+// The one append-only staff activity log per customer. Replaces
+// OfferAdvisorAction and call-center-interactions.ts's four-table union. No
+// function ever UPDATEs or DELETEs a row. `body` is staff-only.
+//
+// fk_activity_requirement is composite like fk_inquiry_requirement, and its real
+// delete action is SET NULL (requirement_id): customer_id is NOT NULL and stays.
+//
+// Not expressible here, enforced by the migration:
+//   ck_activity_call_disposition — type = call ⇒ disposition set
+//   ck_activity_outreach_offer   — type = owner_outreach ⇒ offer_id or listing_id set
+//   ck_activity_legacy_body      — type = legacy_event ⇒ body set
+model Activity {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  customer_id String   @db.Uuid
+  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade, map: "fk_activity_customer")
+
+  requirement_id String?              @db.Uuid
+  requirement    PropertyRequirement? @relation(fields: [requirement_id, customer_id], references: [id, customer_id], onDelete: SetNull, map: "fk_activity_requirement")
+
+  inquiry_id String?         @db.Uuid
+  inquiry    Inquiry?        @relation(fields: [inquiry_id], references: [id], onDelete: SetNull, map: "fk_activity_inquiry")
+  listing_id String?         @db.Uuid
+  listing    Listing?        @relation(fields: [listing_id], references: [id], onDelete: SetNull, map: "fk_activity_listing")
+  offer_id   String?         @db.Uuid
+  offer      Offer?          @relation(fields: [offer_id], references: [id], onDelete: SetNull, map: "fk_activity_offer")
+  showing_id String?         @db.Uuid
+  showing    ShowingRequest? @relation(fields: [showing_id], references: [id], onDelete: SetNull, map: "fk_activity_showing")
+
+  type        ActivityType
+  direction   ActivityDirection?
+  disposition CallDisposition?
+  /// Staff-only; never shown to the customer or the property side.
+  body        String?
+
+  actor_id String?  @db.Uuid
+  actor    Profile? @relation("ActivityActor", fields: [actor_id], references: [id], onDelete: SetNull, map: "fk_activity_actor")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([customer_id, created_at(sort: Desc)], map: "ix_activities_customer")
+  @@index([requirement_id, created_at(sort: Desc)], map: "ix_activities_requirement")
+  @@index([offer_id, created_at], map: "ix_activities_offer")
+  @@index([actor_id, created_at(sort: Desc)], map: "ix_activities_actor")
+  @@map("activities")
+  @@schema("public")
+}
+
+// The one follow-up task table. Replaces Callback (dropped Stage 5.3). Exactly one
+// context: a requirement, or (before one exists) an inquiry. Both context FKs
+// CASCADE: a follow-up never outlives what it follows up (fk_follow_up_inquiry is
+// CASCADE rather than stage-1.md's SET NULL, which ck_follow_up_one_context would
+// always reject).
+//
+// Not expressible here, enforced by the migration:
+//   ck_follow_up_one_context — exactly one of requirement_id / inquiry_id
+//   ck_follow_up_other_note  — reason = other ⇒ notes set
+//   ck_follow_up_terminal    — status = scheduled ⇔ completed_at null
+model FollowUp {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  customer_id String   @db.Uuid
+  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade, map: "fk_follow_up_customer")
+
+  requirement_id String?              @db.Uuid
+  requirement    PropertyRequirement? @relation(fields: [requirement_id, customer_id], references: [id, customer_id], onDelete: Cascade, map: "fk_follow_up_requirement")
+  inquiry_id     String?              @db.Uuid
+  inquiry        Inquiry?             @relation(fields: [inquiry_id], references: [id], onDelete: Cascade, map: "fk_follow_up_inquiry")
+
+  reason       FollowUpReason
+  due_at       DateTime       @db.Timestamptz(6)
+  notes        String?
+  status       FollowUpStatus @default(scheduled)
+  /// When the task left `scheduled` (completed, missed or cancelled).
+  completed_at DateTime?      @db.Timestamptz(6)
+
+  assigned_to_id String?  @db.Uuid
+  assigned_to    Profile? @relation("FollowUpAssignedTo", fields: [assigned_to_id], references: [id], onDelete: SetNull, map: "fk_follow_up_assigned_to")
+  created_by_id  String?  @db.Uuid
+  created_by     Profile? @relation("FollowUpCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull, map: "fk_follow_up_created_by")
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([assigned_to_id, status, due_at], map: "ix_follow_ups_assignee")
+  @@index([status, due_at], map: "ix_follow_ups_due")
+  @@map("follow_ups")
+  @@schema("public")
+}
+
+// ============================================================================
+// WORKFLOW REWRITE — LEGACY TRACEABILITY (Phase 1.8, docs/new/implementation_plan/stage-1.md)
+// ============================================================================
+
+// One row per (legacy row -> target row) relationship (workflow_diagnosis.md D9,
+// §8). Permanent — never dropped, unlike the legacy tables themselves. Written
+// only by scripts/backfill-workflow-v2.ts; read only via get_legacy_record()
+// (super_admin). Deny-all RLS.
+//
+// Not expressible here, enforced by the migration:
+//   uq_legacy_map            — functional unique index over coalesce(target_id, '0…0')
+//   ck_legacy_map_relation   — relation ∈ the nine values stage-1.md lists
+//   ck_legacy_map_archived_only_note — relation = archived_only ⇒ note set, target_id null
+//   ck_legacy_map_target_present     — relation <> archived_only ⇒ target_id set
+model LegacyRecordMap {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source_table String
+  source_id    String   @db.Uuid
+  target_table String
+  /// NULL only for relation = 'archived_only'.
+  target_id    String?  @db.Uuid
+  relation     String
+  note         String?
+  migrated_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([source_table, source_id], map: "ix_legacy_map_source")
+  @@index([target_table, target_id], map: "ix_legacy_map_target")
+  @@map("legacy_record_map")
+  @@schema("public")
+}
+
+// Append-only JSON snapshot of every row of every dropped legacy CRM table, plus
+// the dropped column values of kept tables (workflow_diagnosis.md §8.1). Never
+// read by workflow code; the auditor/compliance record, via get_legacy_record().
+// Deny-all RLS.
+model LegacyCrmArchive {
+  source_table String
+  source_id    String   @db.Uuid
+  row_data     Json
+  archived_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([source_table, source_id, archived_at])
+  @@index([source_table, source_id], map: "ix_legacy_crm_archive_source")
+  @@map("legacy_crm_archive")
+  @@schema("public")
+}
+
+// Workflow rewrite Phase 1.6: the legal status edges per entity ('requirement',
+// 'offer' (status_v2), 'showing' (status_v2), 'customer'), read by the
+// fn_guard_status_transition triggers. Reference data seeded by the migration;
+// service_role has SELECT only. A status change succeeds only through the
+// _transition_* functions (Phase 1.7), which set gezalink.transition; a direct
+// Prisma update of a guarded status column raises illegal_transition.
+//
+// Not expressible here, enforced by the migration:
+//   ck_workflow_transition_entity, ck_workflow_transition_not_self, and every
+//   trigger in 20261002180000_workflow_transition_guards.
+model WorkflowTransition {
+  entity      String
+  from_status String
+  to_status   String
+
+  @@id([entity, from_status, to_status])
+  @@map("workflow_transitions")
+  @@schema("public")
+}
+
 model CustomerIdentity {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
@@ -2223,6 +2970,20 @@ model Offer {
   lead_id String? @db.Uuid
   lead    Lead?   @relation("LeadOffers", fields: [lead_id], references: [id], onDelete: SetNull, map: "fk_offer_lead")
 
+  // ── Workflow rewrite (Phase 1.5) — target model, nullable during expand ──
+  // Backfilled by Phase 1.8, maintained by the Stage 2 RPCs, NOT NULL in Stage 5.3
+  // (which also drops tenant_id, assigned_advisor_id, lead_id and the old status).
+  customer_id    String?              @db.Uuid
+  customer       Customer?            @relation(fields: [customer_id], references: [id], onDelete: Restrict, map: "fk_offer_customer")
+  /// Must belong to customer_id (composite FK; ck_offer_requirement_has_customer
+  /// forbids a requirement without a customer).
+  requirement_id String?              @db.Uuid
+  requirement    PropertyRequirement? @relation(fields: [requirement_id, customer_id], references: [id, customer_id], onDelete: Restrict, map: "fk_offer_requirement")
+  /// submitted = property side's turn, countered = customer's turn. Ghost is
+  /// ghost_at IS NOT NULL, not a status. Guarded by Phase 1.6.
+  status_v2      OfferStatusV2?
+  close_reason   OfferCloseReason?
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @updatedAt @db.Timestamptz(6)
 
@@ -2231,8 +2992,19 @@ model Offer {
   // Audited call-center-on-behalf actions taken on this offer (§11).
   on_behalf_actions CallCenterOnBehalfAction[] @relation("OnBehalfActions")
   // The deal that closed against this offer, if any (one close per offer).
-  transaction       ListingTransaction?
+  transaction       ListingTransaction?        @relation("DealOffer")
+  // Same deal, through fk_deal_offer_listing (offer_id, listing_id): proves the
+  // deal's offer is on the deal's listing. At most one row (offer_id is unique).
+  deals_on_listing  ListingTransaction[]       @relation("DealOfferOnListing")
+  // Workflow rewrite (Phase 1.4) — staff activities (owner outreach, notes) on this offer.
+  activities        Activity[]
+  // Workflow rewrite (Phase 1.5, D10) — agreements capturing this offer.
+  agreements        Agreement[]
 
+  // Target of fk_deal_offer_listing (trivially unique: id is the PK).
+  @@unique([id, listing_id], map: "uq_offer_id_listing")
+  // uq_offer_one_open_per_customer_listing (partial unique on status_v2) is raw SQL.
+  @@index([requirement_id, status_v2], map: "ix_offers_requirement")
   @@index([listing_id, status])
   @@index([tenant_id, status])
   @@index([assigned_advisor_id, status])
@@ -2349,6 +3121,11 @@ model ListerVerificationTask {
   offer_id String? @db.Uuid
   lead_id  String? @db.Uuid
 
+  // Workflow rewrite (Phase 1.5) — the requirement this chase serves (replaces
+  // lead_id, dropped Stage 5.3).
+  requirement_id String?              @db.Uuid
+  requirement    PropertyRequirement? @relation(fields: [requirement_id], references: [id], onDelete: SetNull, map: "fk_lister_verification_requirement")
+
   // The chase SLA + attempt accounting (its own clock, separate from offers/leads).
   sla_due_at    DateTime @db.Timestamptz(6)
   attempt_count Int      @default(0)
@@ -2437,11 +3214,11 @@ model Callback {
   listing_id String?  @db.Uuid
   listing    Listing? @relation(fields: [listing_id], references: [id], onDelete: SetNull, map: "fk_callback_listing")
 
-  contact_attempt_id String?          @db.Uuid
-  contact_attempt    ContactAttempt?  @relation(fields: [contact_attempt_id], references: [id], onDelete: SetNull, map: "fk_callback_contact_attempt")
+  contact_attempt_id String?         @db.Uuid
+  contact_attempt    ContactAttempt? @relation(fields: [contact_attempt_id], references: [id], onDelete: SetNull, map: "fk_callback_contact_attempt")
 
   property_request_id String?          @db.Uuid
-  property_request     PropertyRequest? @relation(fields: [property_request_id], references: [id], onDelete: SetNull, map: "fk_callback_property_request")
+  property_request    PropertyRequest? @relation(fields: [property_request_id], references: [id], onDelete: SetNull, map: "fk_callback_property_request")
 
   reason CallbackReason
   due_at DateTime       @db.Timestamptz(6)
@@ -2589,11 +3366,34 @@ model ShowingRequest {
   dispute                Dispute?
   calendar_slot          CalendarSlot?
   agreements             Agreement[]
+  // Workflow rewrite (Phase 1.4) — staff activities about this showing.
+  activities             Activity[]
 
   // Denormalized geo (P0) — populated by a DB trigger from the listing's sub_city.
   city_id     String? @db.Uuid
   sub_city_id String? @db.Uuid
 
+  // ── Workflow rewrite (Phase 1.5) — target model, nullable during expand ──
+  // assigned_rep_id above is already the uniform executor (renamed executor_id in
+  // Stage 5.3, which also drops client_id, lead_id, the role-specific assignee FKs,
+  // owner_confirmed and the old status/outcome).
+  customer_id     String?              @db.Uuid
+  customer        Customer?            @relation(fields: [customer_id], references: [id], onDelete: Restrict, map: "fk_showing_customer")
+  /// Must belong to customer_id (composite FK; ck_showing_requirement_has_customer).
+  requirement_id  String?              @db.Uuid
+  requirement     PropertyRequirement? @relation(fields: [requirement_id, customer_id], references: [id, customer_id], onDelete: Restrict, map: "fk_showing_requirement")
+  requested_by_id String?              @db.Uuid
+  requested_by    Profile?             @relation("ShowingRequestedBy", fields: [requested_by_id], references: [id], onDelete: SetNull, map: "fk_showing_requested_by")
+  status_v2       ShowingStatusV2?
+  outcome_v2      ShowingOutcomeV2?
+  cancel_reason   ShowingCancelReason?
+  /// D6: who actually ran the visit. Set once, entering in_progress, to the
+  /// executor at that moment (trg_showing_executor_rules, Phase 1.6).
+  executed_by_id  String?              @db.Uuid
+  executed_by     Profile?             @relation("ShowingExecutedBy", fields: [executed_by_id], references: [id], onDelete: SetNull, map: "fk_showing_executed_by")
+
+  @@index([requirement_id, status_v2], map: "ix_showings_requirement")
+  @@index([executed_by_id], map: "ix_showings_executed_by")
   @@index([listing_id, status])
   @@index([assigned_subcity_admin_id, status])
   @@index([assigned_broker_id, status])
@@ -2723,7 +3523,9 @@ model ListingReport {
 // Once status = paid_out, treat this record as immutable.
 model ListingTransaction {
   id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id     String        @unique @db.Uuid
+  // Not unique since Phase 2.8: a relisted listing can be dealt again. One deal per
+  // OFFER (offer_id is unique) is the invariant now.
+  listing_id     String        @db.Uuid
   listing        Listing       @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_listing")
   closing_price  Decimal       @db.Decimal(15, 2)
   closed_at      DateTime      @db.Timestamptz(6)
@@ -2759,8 +3561,12 @@ model ListingTransaction {
   // accepted offer is resolvable and audit-flag `closed_without_offer` otherwise.
   // Restrict on delete — an Offer that closed a deal must not disappear.
   // @unique: at most one close per offer (nullable → many legacy NULLs allowed).
-  offer_id String? @unique @db.Uuid
-  offer    Offer?  @relation(fields: [offer_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_offer")
+  offer_id         String? @unique @db.Uuid
+  offer            Offer?  @relation("DealOffer", fields: [offer_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_offer")
+  // Workflow rewrite (Phase 1.5): the deal's offer must be ON this listing. Same
+  // offer row as `offer`; NoAction on update so a cascade can never rewrite a
+  // closed deal's listing_id.
+  offer_on_listing Offer?  @relation("DealOfferOnListing", fields: [offer_id, listing_id], references: [id, listing_id], onDelete: Restrict, onUpdate: NoAction, map: "fk_deal_offer_listing")
 
   // Snapshot of Offer.current_amount at the moment of close. Distinct from and
   // NEVER overwritten by closing_price (§8: the post-showing closing figure).
@@ -2820,16 +3626,19 @@ model ListingTransaction {
   city_id     String? @db.Uuid
   sub_city_id String? @db.Uuid
 
-  ledger_entries     TransactionLedgerEntry[]
-  payments           Payment[]
-  showingRequests    ShowingRequest[]
-  payout_requests    PayoutRequest[]
-  invoice            Invoice?
-  ledger_adjustments LedgerAdjustment[]
+  ledger_entries        TransactionLedgerEntry[]
+  payments              Payment[]
+  showingRequests       ShowingRequest[]
+  payout_requests       PayoutRequest[]
+  invoice               Invoice?
+  ledger_adjustments    LedgerAdjustment[]
   // The signed-paper Agreement this deal closed against (§9, Phase 2). Reverse
   // of Agreement.transaction_id, set at code consumption (close time).
-  agreement          Agreement?
+  agreement             Agreement?
+  // Workflow rewrite (Phase 1.5) — the requirement this deal fulfilled, if any.
+  fulfilled_requirement PropertyRequirement?     @relation("RequirementFulfilledDeal")
 
+  @@index([listing_id], map: "ix_listing_transactions_listing")
   @@index([verification_status])
   @@index([city_id])
   @@index([sub_city_id])
@@ -2875,11 +3684,18 @@ model AgreementCode {
   allocated_to    Profile?  @relation("AllocatedAgreementCodes", fields: [allocated_to_id], references: [id], onDelete: SetNull, map: "fk_agreement_code_allocatee")
   allocated_at    DateTime? @db.Timestamptz(6)
 
-  // Set together with status → consumed_on_deal. Restrict: a consumed code's
-  // Agreement must not disappear out from under the inventory record.
+  // Set exactly when status is bound_to_agreement or consumed_on_deal
+  // (ck_code_bound, raw SQL). Today it is set at consumption; from Stage 2 at
+  // binding (the photo step, D10). Restrict: a code's Agreement must not
+  // disappear out from under the inventory record.
   agreement_id String?    @unique @db.Uuid
   agreement    Agreement? @relation(fields: [agreement_id], references: [id], onDelete: Restrict, map: "fk_agreement_code_agreement")
   consumed_at  DateTime?  @db.Timestamptz(6)
+
+  // Workflow rewrite (Phase 1.5, D10) — the binding step (_bind_agreement_code).
+  bound_at    DateTime? @db.Timestamptz(6)
+  bound_by_id String?   @db.Uuid
+  bound_by    Profile?  @relation("BoundAgreementCodes", fields: [bound_by_id], references: [id], onDelete: SetNull, map: "fk_agreement_code_bound_by")
 
   voided_at    DateTime? @db.Timestamptz(6)
   voided_by_id String?   @db.Uuid
@@ -2911,6 +3727,13 @@ model Agreement {
 
   lead_id String? @db.Uuid
   lead    Lead?   @relation(fields: [lead_id], references: [id], onDelete: SetNull, map: "fk_agreement_lead")
+
+  /// Workflow rewrite (Phase 1.5, D10): the accepted offer this agreement captures —
+  /// the ONLY link; requirement and customer derive through it. Nullable during
+  /// expand (save_agreement_draft requires it in Stage 2; NOT NULL in 5.3).
+  /// Frozen once set (trg_agreement_rules, Phase 1.6).
+  offer_id String? @db.Uuid
+  offer    Offer?  @relation(fields: [offer_id], references: [id], onDelete: Restrict, map: "fk_agreement_offer")
 
   status AgreementStatus @default(draft)
 
@@ -2968,6 +3791,7 @@ model Agreement {
   @@index([listing_id, status])
   @@index([showing_request_id])
   @@index([status])
+  @@index([offer_id], map: "ix_agreements_offer")
   @@map("agreements")
   @@schema("public")
 }
@@ -3621,6 +4445,24 @@ model SystemConfiguration {
   /// Hours a pending ContactAttempt stays alive before the sweep cron expires it.
   contact_attempt_ttl_hours Int @default(2)
 
+  /// Workflow rewrite (Phase 2.4). Minutes a PropertyRequirement may sit in
+  /// `new`/`qualifying` before the intake inbox calls it overdue. Derived at read
+  /// time by `domain/intake-queues.ts#getIntakeSlaState` — nothing persists an SLA
+  /// flag, which is the whole point of removing `Lead.sla_breached` and its cron
+  /// (workflow_diagnosis.md §4: "a cron writing a boolean is a second source of
+  /// truth"). The default is 24h = `REQUEST_AGING_HOURS` from call-center-sla.ts,
+  /// so the threshold operators see today is unchanged until someone edits it.
+  intake_sla_minutes Int @default(1440)
+
+  /// Workflow rewrite (Phase 2.9). Days an `active`/`paused` PropertyRequirement may go
+  /// without activity (and with no open offer or showing) before cron/requirement-expiry
+  /// moves it to `expired`. A constant would hide a policy operators need to tune.
+  requirement_expiry_days Int @default(60)
+
+  /// Workflow rewrite (Phase 2.9). Days a `new`/`qualifying` requirement may sit untouched
+  /// before the same cron treats it as abandoned intake and expires it.
+  intake_abandon_days Int @default(14)
+
   /// Call center team-level working hours (Phase 7 — docs/callcenter/
   /// sep_25_implementationplan.md §5 Phase 7 item 4 / §8.2 0.6). Shape:
   /// { timezone: string, start: "HH:MM", end: "HH:MM", days: number[] (0=Sun..6=Sat) }.
@@ -3651,6 +4493,8 @@ model SavedSearch {
   // Find-me briefs raised from this search (Phase 4). SetNull on the child, so
   // deleting the search never deletes a brief the call center is working.
   property_requests PropertyRequest[]
+  // Workflow rewrite (Phase 1.4) — find-me inquiries raised from this search.
+  inquiries         Inquiry[]
 
   @@index([profile_id])
   @@map("saved_searches")
@@ -3749,7 +4593,7 @@ model RecentlyViewed {
 model Ba_user {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
-  name String
+  name          String
   // NOT NULL + UNIQUE, while Supabase allowed a NULL email — two of the 23 live
   // users are phone-only. Both the import script and the phone-signup path
   // therefore synthesise an address via `phoneTempEmail()` in

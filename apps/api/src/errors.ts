@@ -39,7 +39,11 @@
  * `infra/postgres/extracted/functions.sql`. Three do not appear anywhere in the
  * live function bodies:
  *
- *     blocked_by_admin      profile_not_found      slot_not_available
+ *     blocked_by_admin      not_premium      slot_not_available
+ *
+ * (Phase 3 listed `profile_not_found` here and not `not_premium`; Stage 2 swapped
+ * them — `request_showing`, the last raiser of `not_premium`, was dropped, and
+ * the new requirement functions raise `profile_not_found`.)
  *
  * They were not producible through PostgREST either — they are dead keys in the
  * mobile apps, copy for a code that either never shipped or was renamed. The
@@ -88,6 +92,13 @@ const FORBIDDEN = new Set([
   'not_high_value',
   'consent_required',
   'tc_required',
+  // Stage 2 (workflow rewrite): role/ownership gates of the requirement model.
+  'not_a_customer',
+  'not_executor',
+  'executor_frozen',
+  'executor_not_eligible',
+  'not_agreement_capturer',
+  'advisor_cannot_act_for_property_side',
 ]);
 
 /** 404 — the thing is not there, or is not visible to this caller. */
@@ -104,6 +115,9 @@ const NOT_FOUND = new Set([
   'tenant_not_registered',
   'no_commission_rule',
   'no_agreement_for_actor',
+  'requirement_not_found',
+  'offer_draft_not_found',
+  'customer_not_registered',
 ]);
 
 /**
@@ -139,6 +153,14 @@ const CONFLICT = new Set([
   'boosting_disabled',
   'subcity_boost_cap_reached',
   'password_already_set',
+  // Stage 2: state conflicts in the requirement / offer / agreement lifecycle.
+  'requirement_not_active',
+  'deal_exists',
+  'ambiguous_accepted_offers',
+  'offer_not_accepted',
+  'agreement_not_ready',
+  'code_mismatch',
+  'agreement_frozen_field',
 ]);
 
 /** 429 — the database's own rate limiting (`create_contact_attempt`, find-me). */

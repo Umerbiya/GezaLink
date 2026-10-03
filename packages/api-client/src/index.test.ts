@@ -252,11 +252,11 @@ describe('client / the result shape Phase 8 depends on', () => {
 });
 
 describe('client / the generated route table', () => {
-  it('covers 84 routes', () => {
-    expect(Object.keys(ROUTES)).toHaveLength(84);
+  it('covers 88 routes', () => {
+    expect(Object.keys(ROUTES)).toHaveLength(88);
   });
 
-  it('marks exactly the five guest routes public', () => {
+  it('marks exactly the six guest routes public', () => {
     const publicRoutes = Object.entries(ROUTES)
       .filter(([, spec]) => spec.auth === 'public')
       .map(([name]) => name)
@@ -264,6 +264,7 @@ describe('client / the generated route table', () => {
     expect(publicRoutes).toEqual([
       'create_contact_attempt',
       'create_find_me_request',
+      'create_inquiry',
       'get_public_offer_counts',
       'list_cities',
       'list_sub_cities',

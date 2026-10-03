@@ -10,11 +10,21 @@ import { getMyProfile } from './profile';
  * Agreement Code inventory administration (pr-new.md §9, Phase 2).
  *
  * Codes are pre-issued in serial-numbered batches, then allocated one at a time
- * to a named actor (subcity_admin or premium local_broker) — a real inventory
- * record, never free text. Consumption happens exclusively inside the close
- * flow (see agreements.ts / transactions.ts / the mobile close_broker_deal RPC),
- * never here. City Admin + Super Admin only.
+ * to a named custodian — a real inventory record, never free text. Binding
+ * (the agreement's photo step) and consumption (the close) happen exclusively in
+ * the agreement / close flow (agreements.ts, transactions.ts, the mobile
+ * register_agreement_photo / close_broker_deal_v2 RPCs), never here. City Admin +
+ * Super Admin only.
+ *
+ * Eligible custodians (D10 rule 5): an advisor, a SubCity Admin, a City Admin or a
+ * Premium Broker — anyone who can hold the paper form at a showing. Never an
+ * intake agent or a standard broker.
+ *
+ * Lifecycle: issued → allocated_to_actor → bound_to_agreement (the form was
+ * photographed) → consumed_on_deal (the closer entered it), or voided.
  */
+
+const CUSTODIAN_ROLES = ['advisor', 'subcity_admin', 'city_admin'] as const;
 
 type ActorProfile = NonNullable<Awaited<ReturnType<typeof getMyProfile>>['data']>;
 type AdminGate = { error: ReturnType<typeof appError> } | { actor: ActorProfile };
@@ -49,7 +59,7 @@ export interface AgreementCodeBatchSummary {
   issued_at: Date;
   issued_by: string;
   note: string | null;
-  counts: { issued: number; allocated: number; consumed: number; voided: number };
+  counts: { issued: number; allocated: number; bound: number; consumed: number; voided: number };
 }
 
 /** Issue a new batch of N serial codes for a city. */
@@ -117,7 +127,7 @@ export async function issueCodeBatch(input: {
   }
 }
 
-/** Allocate a single issued code to a named subcity_admin or premium local_broker. */
+/** Allocate a single issued code to a named custodian (advisor, SubCity/City Admin, premium broker). */
 export async function allocateCode(codeId: string, actorProfileId: string): Promise<ServerActionResult<{ id: string }>> {
   const gate = await requireCodeAdmin();
   if ('error' in gate) return { data: null, error: gate.error };
@@ -133,10 +143,10 @@ export async function allocateCode(codeId: string, actorProfileId: string): Prom
   if (code.status !== 'issued') return err('CONFLICT', `Code is ${code.status}, not issued.`);
   if (!allocatee) return err('NOT_FOUND', 'Allocatee profile not found.');
   const isEligible =
-    allocatee.role === 'subcity_admin' ||
+    (CUSTODIAN_ROLES as readonly string[]).includes(allocatee.role) ||
     (allocatee.role === 'local_broker' && allocatee.local_broker?.tier === 'premium');
   if (!isEligible) {
-    return err('VALIDATION_ERROR', 'Codes may only be allocated to a subcity_admin or a premium local_broker.');
+    return err('VALIDATION_ERROR', 'Codes may only be allocated to an advisor, a SubCity Admin, a City Admin or a premium local_broker.');
   }
 
   try {
@@ -173,6 +183,10 @@ export async function voidCode(codeId: string, reason: string): Promise<ServerAc
   const code = await prisma.agreementCode.findUnique({ where: { id: codeId }, select: { status: true } });
   if (!code) return err('NOT_FOUND', 'Code not found.');
   if (code.status === 'consumed_on_deal') return err('CONFLICT', 'A consumed code cannot be voided.');
+  // Voiding a code bound to an agreement would orphan the form's evidence (D10).
+  if (code.status === 'bound_to_agreement') {
+    return err('CONFLICT', 'A code bound to an agreement cannot be voided; resolve the agreement first.');
+  }
   if (code.status === 'voided') return err('CONFLICT', 'Code is already voided.');
 
   try {
@@ -236,7 +250,7 @@ export async function listCodeInventory(filters?: { cityId?: string; batchId?: s
   );
 }
 
-/** Search subcity_admin / premium local_broker profiles for the allocate picker. */
+/** Search eligible custodians (advisor, SubCity/City Admin, premium broker) for the allocate picker. */
 export async function searchAllocatees(query: string): Promise<ServerActionResult<{ id: string; full_name: string; role: string; sublabel: string }[]>> {
   const gate = await requireCodeAdmin();
   if ('error' in gate) return { data: null, error: gate.error };
@@ -247,7 +261,7 @@ export async function searchAllocatees(query: string): Promise<ServerActionResul
       full_name: { contains: query.trim(), mode: 'insensitive' },
       deleted_at: null,
       OR: [
-        { role: 'subcity_admin' },
+        { role: { in: [...CUSTODIAN_ROLES] } },
         { role: 'local_broker', local_broker: { tier: 'premium' } },
       ],
     },
@@ -285,6 +299,7 @@ export async function listCodeBatches(): Promise<ServerActionResult<AgreementCod
       counts: {
         issued: b.codes.filter((c) => c.status === 'issued').length,
         allocated: b.codes.filter((c) => c.status === 'allocated_to_actor').length,
+        bound: b.codes.filter((c) => c.status === 'bound_to_agreement').length,
         consumed: b.codes.filter((c) => c.status === 'consumed_on_deal').length,
         voided: b.codes.filter((c) => c.status === 'voided').length,
       },

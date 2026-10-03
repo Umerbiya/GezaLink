@@ -13,7 +13,7 @@ import { buildContactKeys } from './customer-identity-keys';
 import {
   describeRequirement, requirementFromSearchFilters, requirementIsEmpty,
   type PropertyRequirement,
-} from './find-me-requirement';
+} from './domain/requirement-criteria';
 import { buildWhere, type SearchFilters } from './public/search';
 import { closeLead } from './availability';
 import { requestAgingCutoff } from './call-center-sla';
@@ -673,7 +673,9 @@ export async function closePropertyRequest(
  * originating row at all — that is exactly what "no match" means — so the two
  * cannot be the same action.
  *
- * WHY NOT REUSE submitFindMeRequest. That action is the public write path: it
+ * WHY NOT REUSE the public find-me action (`public/inquiries.ts#submitFindMe`
+ * since Phase 2.3; `public/find-me.ts#submitFindMeRequest` before it). That
+ * action is the public write path: it
  * rate-limits by IP, applies a per-device velocity guard, reads the CUSTOMER's
  * session, and silently overwrites an existing open brief. Every one of those is
  * wrong for a staff action taken mid-call, and bolting an `asAgent` flag onto it

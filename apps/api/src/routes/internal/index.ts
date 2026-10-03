@@ -84,10 +84,9 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2004,
     load: async () => (await import('@Gezalink/api/cron/fomo-closeout')).processFomoCloseoutCron,
   },
-  'sla-breach': {
-    lockId: 2005,
-    load: async () => (await import('@Gezalink/api/cron/sla-breach')).runSlaBreachCron,
-  },
+  // 2005 was `sla-breach`, deleted in Phase 2.9 (the intake SLA is derived at read
+  // time, so nothing writes a breach flag). The id is retired, not reused: the
+  // portal's legacy route and any in-flight scheduler build still know it.
   'notify-saved-searches': {
     lockId: 2006,
     load: async () => (await import('@Gezalink/api/cron/notify-saved-searches')).processSavedSearchesCron,
@@ -103,13 +102,25 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2008,
     load: async () => (await import('@Gezalink/api/cron/media-reconcile')).runMediaReconcileCron,
   },
-  'contact-attempt-expiry': {
+  // Renamed from `contact-attempt-expiry` in Phase 2.9; lock 2009 kept.
+  'inquiry-expiry': {
     lockId: 2009,
-    load: async () => (await import('@Gezalink/api/cron/contact-attempt-expiry')).runContactAttemptExpiryCron,
+    load: async () => (await import('@Gezalink/api/cron/inquiry-expiry')).runInquiryExpiryCron,
   },
   'showing-reminder': {
     lockId: 2010,
     load: async () => (await import('@Gezalink/api/cron/showing-reminder')).runShowingReminderCron,
+  },
+  /**
+   * Lock registry — ids in use: 1001 notifications; 2001-2004 listing-lifecycle,
+   * boost-expiry, lease-renewal, fomo-closeout; 2006 notify-saved-searches; 2007
+   * mirror-to-r2; 2008 media-reconcile; 2009 inquiry-expiry; 2010 showing-reminder;
+   * 2011 offer-expiry; 2012 reserve-expiry; 2013 requirement-expiry (Phase 2.9).
+   * Retired, do not reuse: 2005 (sla-breach). Next free: 2014.
+   */
+  'requirement-expiry': {
+    lockId: 2013,
+    load: async () => (await import('@Gezalink/api/cron/requirement-expiry')).runRequirementExpiryCron,
   },
   'offer-expiry': {
     lockId: 2011,
@@ -157,7 +168,7 @@ const CRON_JOBS: Record<string, CronJob> = {
  * per job — which is the property that makes running both during the Phase 7/9
  * transition safe. See `docs/api/phase-3-findings.md` §4.
  */
-export const COLLIDING_LOCK_IDS = { portal: 2009, jobs: ['contact-attempt-expiry', 'mirror-to-r2'] } as const;
+export const COLLIDING_LOCK_IDS = { portal: 2009, jobs: ['inquiry-expiry', 'mirror-to-r2'] } as const;
 
 export const CRON_JOB_NAMES = Object.keys(CRON_JOBS);
 

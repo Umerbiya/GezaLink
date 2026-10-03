@@ -9,6 +9,7 @@ import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { requireRecentReauth } from './session-security';
 import { resolveOwningAdvisorId } from './advisor-ownership';
+import { handleAdvisorAssignmentChange } from './domain/assignment';
 
 /**
  * Staff block / unblock / revoke (pr.web-portal §0.1, §1.5, §2.3, §2.4).
@@ -184,6 +185,16 @@ async function setAssignment(
         // call_center_agent has no per-role profile — Profile mirror is enough.
       }
 
+      // Phase 2.5: a revoked advisor's live requirements are handed on (or
+      // paused when nobody is available) in the SAME transaction, so a revoked
+      // advisor can never be left owning briefs. `blocked` and `active` move
+      // nothing — see `handleAdvisorAssignmentChange`. The legacy lead/offer
+      // workload transfer (`reassignAdvisorWorkload`) is unchanged and still
+      // runs from its own button until Stage 3.4 removes it.
+      if (target.role === 'advisor') {
+        await handleAdvisorAssignmentChange(profileId, status, { actorId: actor.id }, tx);
+      }
+
       await tx.auditLog.create({
         data: {
           action: 'admin_override',
@@ -195,7 +206,9 @@ async function setAssignment(
         },
       });
       return p;
-    });
+      // A revocation re-resolves every live requirement the advisor holds, one
+      // SQL round trip each; the 5s default is a caseload-sized trap.
+    }, { timeout: 30_000 });
 
     /**
      * Make the change visible to the portal middleware.

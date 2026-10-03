@@ -87,7 +87,7 @@ function raisedCodes(): Set<string> {
  * Asserted as an exact list: if one of them starts being raised, or a *new* dead
  * key appears, this test says so instead of drifting.
  */
-const DEAD_CLIENT_KEYS = ['blocked_by_admin', 'profile_not_found', 'slot_not_available'];
+const DEAD_CLIENT_KEYS = ['blocked_by_admin', 'not_premium', 'slot_not_available'];
 
 describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();

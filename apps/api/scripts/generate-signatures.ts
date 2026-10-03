@@ -115,29 +115,46 @@ function main(): void {
     // `pg_get_functiondef` output: the full signature WITH defaults, then RETURNS
     // on the next line. Anchored on the opening paren so `owner_delete_listing`
     // cannot match `owner_delete_listing_media`.
-    const create = new RegExp(
+    const createRe = new RegExp(
       `^CREATE OR REPLACE FUNCTION public\\.${name}\\(([\\s\\S]*?)\\)\\n RETURNS ([^\\n]+)$`,
-      'm',
-    ).exec(functionsSql);
-    if (!create) throw new Error(`[generate-signatures] ${name} is not in functions.sql`);
+      'gm',
+    );
+    const overloads = [...functionsSql.matchAll(createRe)];
+    if (overloads.length === 0) throw new Error(`[generate-signatures] ${name} is not in functions.sql`);
 
-    const args = create[1].trim() ? parseArgList(create[1]) : [];
-    const returns = create[2].trim();
+    // Several overloads (register_agreement_photo): the route exposes the widest,
+    // and an argument is required only if every overload takes it, so a caller
+    // who omits the extra ones still reaches the narrower overload.
+    const lists = overloads.map((m) => (m[1].trim() ? parseArgList(m[1]) : []));
+    const widest = lists.reduce((a, b) => (b.length > a.length ? b : a));
+    const args = widest.map((a) => ({
+      ...a,
+      required: a.required && lists.every((l) => l.some((x) => x.name === a.name)),
+    }));
+    const returns = overloads[0][2].trim();
+    if (overloads.some((m) => m[2].trim() !== returns)) {
+      throw new Error(`[generate-signatures] ${name}: overloads return different types`);
+    }
     args.forEach((a) => pgTypes.add(a.pgType));
 
     // Cross-check against the independently-extracted index. It omits defaults
     // (see the header), so only names and types are compared — which is exactly
     // the part that must not drift.
-    const line = index.find((l) => l.startsWith(`${name}(`));
-    if (!line) throw new Error(`[generate-signatures] ${name} is not in functions-index.txt`);
-    const identityBody = line.slice(name.length + 1, line.lastIndexOf(')'));
-    const identity = identityBody.trim() ? parseArgList(identityBody) : [];
+    const indexLines = index.filter((l) => l.startsWith(`${name}(`));
+    if (indexLines.length !== overloads.length) {
+      throw new Error(`[generate-signatures] ${name}: ${overloads.length} overloads in functions.sql, ${indexLines.length} in functions-index.txt`);
+    }
     const shape = (list: ArgSpec[]) => list.map((a) => `${a.name} ${a.pgType}`).join(', ');
-    if (shape(args) !== shape(identity)) {
+    const identities = indexLines.map((line) => {
+      const body = line.slice(name.length + 1, line.lastIndexOf(')|'));
+      return body.trim() ? parseArgList(body) : [];
+    });
+    const sorted = (ls: ArgSpec[][]) => ls.map(shape).sort().join(' | ');
+    if (sorted(lists) !== sorted(identities)) {
       throw new Error(
         `[generate-signatures] ${name}: functions.sql and functions-index.txt disagree.\n` +
-          `  functions.sql:       ${shape(args)}\n` +
-          `  functions-index.txt: ${shape(identity)}`,
+          `  functions.sql:       ${sorted(lists)}\n` +
+          `  functions-index.txt: ${sorted(identities)}`,
       );
     }
 

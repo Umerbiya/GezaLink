@@ -64,9 +64,11 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
         select: {
           id: true,
           title: true,
-          // Join the closed transaction for this listing (listing_id is @unique
-          // on ListingTransaction, so at most one row exists)
+          // Join the listing's latest closed transaction (a relisted listing can
+          // have several since Phase 2.8)
           listing_transaction: {
+            orderBy: { closed_at: 'desc' },
+            take: 1,
             select: {
               showingRequests: {
                 // Take only the first showing to identify the tenant
@@ -91,7 +93,7 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
     try {
       // Resolve the tenant profile ID via the transaction → showing chain
       const tenantProfileId =
-        lease.listing.listing_transaction?.showingRequests?.[0]?.client_id ?? null;
+        lease.listing.listing_transaction[0]?.showingRequests?.[0]?.client_id ?? null;
 
       await prisma.$transaction(async (tx) => {
         // Stamp the lease as notified FIRST — if notification inserts fail the

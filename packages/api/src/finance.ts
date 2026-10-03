@@ -10,6 +10,9 @@ import { requireRecentReauth } from './session-security';
 import { notifyInApp } from './notifications';
 import { computeCommissionFromRule } from './commission';
 import { integrityHoldReason } from './deal-integrity';
+import { fulfillRequirementForDeal } from './domain/deals';
+import { domainAppError } from './domain/errors';
+import { extractPgMessage } from './rpc-error';
 
 /**
  * Listing sources with no broker payee — no broker PayoutRequest is created for
@@ -29,6 +32,21 @@ const NO_BROKER_SOURCES = new Set<string>(['owner_self_listed', 'subcity_admin_s
  * Verify/Reject are City Finance only and require an in-session password re-entry
  * (§6.7). The queue is readable by City Finance + City Admin (oversight, §2.8) +
  * Super Admin.
+ *
+ * ── The finance boundary (workflow Phase 2.8) ───────────────────────────────
+ * GezaLink finance is unchanged: the commission split, ledger, payouts and
+ * invoice are materialized here, and only here, when a deal is verified.
+ *
+ * Two things sit on that boundary and nowhere else:
+ *  - **The ERPNext sync point is `materializeVerifiedTransaction`.** When ERPNext
+ *    lands it enqueues to `job_outbox` from there, inside the same transaction
+ *    (a separate project; nothing is enqueued today).
+ *  - **Verifying a deal fulfills the requirement it served**, in that same
+ *    transaction (`fulfillRequirementForDeal` -> `_transition_requirement`), which
+ *    runs the terminal cascade: the requirement's other open offers are
+ *    withdrawn and its open showings cancelled. Closing a deal does not; a deal
+ *    finance has not verified has not fulfilled anything. `rejectDeal` leaves the
+ *    requirement alone: it stays live, and nothing needs reopening.
  */
 
 type Scope = { cityId: string | null; canVerify: boolean } | { error: ReturnType<typeof appError> };
@@ -683,8 +701,13 @@ async function materializeVerifiedTransaction(params: {
         },
       });
 
+      // The requirement this deal served is fulfilled with the deal verified or
+      // not at all; the cascade raises (and rolls everything back) on a showing
+      // still in progress.
+      await fulfillRequirementForDeal(tx, transactionId, actor.id);
+
       return { number, notifyPayees };
-    });
+    }, { timeout: 20_000 });
 
     // Notify commission recipients (broker + subcity) that a payout is now due.
     // Done outside the DB transaction: notifyInApp's push step makes an external
@@ -705,6 +728,10 @@ async function materializeVerifiedTransaction(params: {
     revalidatePath('/admin/finance/verifications');
     return ok({ invoiceNumber: invoiceNumber.number });
   } catch (e) {
+    // A refusal raised in SQL by the requirement cascade (showing_in_progress, …)
+    // keeps its bare wire code; anything else is a real failure.
+    const raw = extractPgMessage(e);
+    if (/^[a-z][a-z0-9_]{2,63}$/.test(raw)) return { data: null, error: domainAppError(raw, raw) };
     console.error('[materializeVerifiedTransaction]', e);
     return err('INTERNAL', 'Failed to verify the deal.');
   }

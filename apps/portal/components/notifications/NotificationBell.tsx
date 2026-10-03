@@ -32,8 +32,14 @@ function timeAgo(dateStr: string): string {
 
 const TEMPLATE_ICON_MAP: Record<string, string> = {
   showing_commission_claim: '🏠',
-  lead_assigned: '👤',
-  sla_breach_alert: '⚠️',
+  requirement_assigned: '👤',
+  requirement_reassigned_to: '👤',
+  requirement_reassigned_from: '↪️',
+  requirement_expiring: '⏳',
+  requirement_expired: '⌛',
+  showing_outcome_recorded: '🏠',
+  offer_draft_ready: '📝',
+  listing_unavailable_advisor: '🚫',
   renewal_reminder: '📋',
   renewal_reminder_advance: '⏰',
   payout_approved: '✅',

@@ -2,38 +2,49 @@ import 'server-only';
 import { prisma, Prisma } from '@Gezalink/database';
 import { dispatchNotification } from '../notifications';
 import { createListerVerificationTask } from '../lister-verification-core';
+import { exitGhostOffer, GHOST_EXIT_ATTEMPTS, GHOST_EXIT_DAYS } from '../domain/offers';
 
 // ============================================================================
-// OFFER SLA GHOST LADDER CRON  (§4, Phase 5)
+// OFFER SLA GHOST LADDER CRON  (§4, Phase 5; rewritten for the workflow model, 2.7)
 // ============================================================================
 //
 // Schedule: hourly (so the 12h/48h/5d transitions fire promptly).
 //
-// The single reconciled offer timer — replaces the retired 3d/7d idle-expiry
-// windows. Per-turn, driven by `offers.updated_at` (bumped on every round, so a
-// counter resets the clock and flips direction):
+// The single reconciled offer timer. Per-turn, driven by `offers.updated_at`
+// (bumped on every round, so a counter resets the clock and flips direction). The
+// turn is `status_v2` — `submitted` is the PROPERTY side's, `countered` the
+// CUSTOMER's — and a ghost is `ghost_at IS NOT NULL`, never a status:
 //
-//   0h    push + in-app — already sent by submit_offer / respond_offer.
+//   0h    push + in-app — already sent by submit_offer / _apply_offer_response.
 //   12h   Auto-SMS to the party whose turn it is (Stage 1). `reminder_sent_at`
 //         is the once-per-turn idempotency marker (re-armed by any fresh round),
 //         written via raw SQL so it does NOT bump the idle clock it measures.
-//   48h   Turn → `ghost` (Stage 2). Non-terminal queue state: the WAITING party
-//         (the counterpart of `awaiting_party`) sees "we're following up with
-//         [other party]" — never silence, never a dead state. Call center works
-//         it from the ghost queue (getGhostOfferQueue).
-//   exit  A ghost offer with ≥3 logged call attempts OR ≥5 days in ghost →
-//         terminal `expired` (Stage 3): the tenant is notified with the §5b
-//         decline-recovery deep-link, and the listing is flagged for
-//         re-verification (stale-inventory signal). The ≥3-attempts bound also
+//   48h   `ghost_at = now()` (Stage 2). The status does NOT change: the offer is
+//         still `submitted` / `countered`, so whose turn it is stays unambiguous.
+//         (The legacy `status` column reads `ghost` for as long as ghost_at is
+//         set — `trg_offer_legacy_status` derives it; this job never writes it.)
+//         The WAITING party is told "we're following up", the requirement's
+//         advisor is told the offer has gone quiet, and when the unresponsive
+//         party is the LISTER a Lister Verification Task tracks the chase.
+//   exit  A ghost with ≥3 logged call attempts OR ≥5 days in ghost →
+//         `_transition_offer(→expired, 'ghost_exit')` (Stage 3), through
+//         `domain/offers.ts#exitGhostOffer` — the same function the third logged
+//         dial calls, so the two exits cannot drift. The ≥3-attempts bound also
 //         fires immediately from logGhostCallAttempt; this stage is the 5-day
 //         backstop.
+//   ttl   A live offer that SLA-suspension kept out of the ladder (a backup-queued
+//         offer, §6) and that nothing has touched for OFFER_TTL_DAYS →
+//         `_transition_offer(→expired, 'ttl_elapsed')`.
 //
-// Applies platform-wide (owner-direct offers included) — ghost is not
-// advisor-scoped. Backup-queued offers (§6) have their SLA suspended and are
-// skipped by every stage.
+// **The requirement's status is never touched** — a dead offer is not a dead
+// search. Drafts are skipped everywhere: a draft is between the customer and
+// their advisor and has no property-side clock to run.
+//
+// Applies platform-wide (owner-direct offers included). Backup-queued offers
+// (§6) have their SLA suspended and are skipped by stages 1–3.
 //
 // Each stage is its own transaction; the WHERE re-checks status so a party action
-// landing mid-sweep is never clobbered. The active (non-tenant) party resolves to
+// landing mid-sweep is never clobbered. The property side resolves to
 // coalesce(local_broker_id, owner_id), the same rule as respond_offer.
 // ============================================================================
 
@@ -41,13 +52,14 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const SMS_AFTER_H = 12;
 const GHOST_AFTER_H = 48;
-const GHOST_EXIT_DAYS = 5;
-const GHOST_EXIT_ATTEMPTS = 3;
+/** How long a SLA-suspended (backup-queued) live offer may sit untouched. */
+export const OFFER_TTL_DAYS = 30;
 
 export interface OfferSlaResult {
   smsed: number;
   ghosted: number;
   ghostExpired: number;
+  ttlExpired: number;
 }
 
 interface SmsTarget {
@@ -56,25 +68,40 @@ interface SmsTarget {
   recipient_phone: string | null;
 }
 
+interface GhostedRow {
+  id: string;
+  listing_id: string;
+  requirement_id: string | null;
+  status_v2: 'submitted' | 'countered';
+  listing_title: string;
+  property_side: string;
+  customer_side: string;
+  advisor_id: string | null;
+}
+
 export async function runOfferSlaCron(): Promise<OfferSlaResult> {
   const now = Date.now();
   const smsCutoff = new Date(now - SMS_AFTER_H * HOUR_MS); // updated_at ≤ this ⇒ idle ≥12h
   const ghostCutoff = new Date(now - GHOST_AFTER_H * HOUR_MS); // updated_at ≤ this ⇒ idle ≥48h
   const ghostExitCutoff = new Date(now - GHOST_EXIT_DAYS * DAY_MS);
+  const ttlCutoff = new Date(now - OFFER_TTL_DAYS * DAY_MS);
 
   // ── Stage 1: 12h auto-SMS to the awaiting party ────────────────────────────
-  // Window: idle ≥12h but <48h (before it ghosts), once per turn. Select the
-  // awaiting party's phone via the same coalesce(broker, owner)/tenant rule.
+  // Window: idle ≥12h but <48h (before it ghosts), once per turn. The awaited
+  // party's phone: the property side for `submitted`, the customer for `countered`.
   const smsTargets = await prisma.$queryRaw<SmsTarget[]>`
     SELECT o.id, l.title AS listing_title,
-           CASE WHEN o.status = 'awaiting_owner'
+           CASE WHEN o.status_v2 = 'submitted'
                 THEN rp.phone_number
-                ELSE tp.phone_number END AS recipient_phone
+                ELSE coalesce(cp.phone_number, tp.phone_number) END AS recipient_phone
       FROM public.offers o
       JOIN public.listings l ON l.id = o.listing_id
       LEFT JOIN public.profiles rp ON rp.id = coalesce(l.local_broker_id, l.owner_id)
+      LEFT JOIN public.customers c ON c.id = o.customer_id
+      LEFT JOIN public.profiles cp ON cp.id = c.profile_id
       LEFT JOIN public.profiles tp ON tp.id = o.tenant_id
-     WHERE o.status IN ('awaiting_owner', 'awaiting_tenant')
+     WHERE o.status_v2 IN ('submitted', 'countered')
+       AND o.ghost_at IS NULL
        AND o.backup_queued_at IS NULL
        AND o.updated_at <= ${smsCutoff}
        AND o.updated_at > ${ghostCutoff}
@@ -103,67 +130,80 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
   }
 
   // ── Stage 2: 48h → ghost ───────────────────────────────────────────────────
-  // Flip the idle turn to `ghost`, then tell the WAITING party "we're following
-  // up" — never silence. The waiting party is the last actor (whoever made the
-  // current standing offer/counter and is now awaiting the other side's reply);
-  // `last_actor_role` survives the status flip, so direction is unambiguous.
-  const ghostedIds = await prisma.$queryRaw<{ id: string }[]>`
-    UPDATE public.offers o
-       SET status = 'ghost', ghost_at = now()
-      FROM public.listings l
-     WHERE l.id = o.listing_id
-       AND o.status IN ('awaiting_owner', 'awaiting_tenant')
-       AND o.backup_queued_at IS NULL
-       AND o.updated_at <= ${ghostCutoff}
-    RETURNING o.id
+  // Stamp ghost_at on the idle turn. status_v2 is untouched; the legacy `status`
+  // follows from the trigger. The WAITING party is the opposite of whose turn it
+  // is: a `submitted` offer (the property side's move) leaves the CUSTOMER waiting.
+  const ghosted = await prisma.$queryRaw<GhostedRow[]>`
+    WITH hit AS (
+      UPDATE public.offers o
+         SET ghost_at = now()
+        FROM public.listings l
+       WHERE l.id = o.listing_id
+         AND o.status_v2 IN ('submitted', 'countered')
+         AND o.ghost_at IS NULL
+         AND o.backup_queued_at IS NULL
+         AND o.updated_at <= ${ghostCutoff}
+      RETURNING o.id, o.listing_id, o.requirement_id, o.status_v2, o.customer_id, o.tenant_id
+    )
+    SELECT h.id, h.listing_id, h.requirement_id, h.status_v2::text AS status_v2,
+           l.title AS listing_title,
+           coalesce(l.local_broker_id, l.owner_id)::text AS property_side,
+           coalesce(c.profile_id, h.tenant_id)::text AS customer_side,
+           r.current_advisor_id::text AS advisor_id
+      FROM hit h
+      JOIN public.listings l ON l.id = h.listing_id
+      LEFT JOIN public.customers c ON c.id = h.customer_id
+      LEFT JOIN public.property_requirements r ON r.id = h.requirement_id
   `;
   let ghostNotified = 0;
-  for (const { id } of ghostedIds) {
-    const offer = await prisma.offer.findUnique({
-      where: { id },
-      select: {
-        last_actor_role: true,
-        listing_id: true,
-        tenant: { select: { id: true } },
-        listing: { select: { title: true, local_broker_id: true, owner_id: true } },
-      },
-    });
-    if (!offer) continue;
-    const waitingIsTenant = offer.last_actor_role === 'tenant';
-    const recipientId = waitingIsTenant
-      ? offer.tenant.id
-      : (offer.listing.local_broker_id ?? offer.listing.owner_id);
-    if (!recipientId) continue;
+  for (const g of ghosted) {
+    const propertyIsSilent = g.status_v2 === 'submitted';
+    const waitingId = propertyIsSilent ? g.customer_side : g.property_side;
     await prisma.$transaction(async (tx) => {
-      await tx.inAppNotification.create({
-        data: {
-          recipient_id: recipientId,
-          template_id: 'offer_following_up',
-          payload: { offer_id: id, listing_id: offer.listing_id } as Prisma.InputJsonValue,
-          title: 'We’re following up on your offer',
-          body: `We’re following up with the other party on your offer for "${offer.listing.title}". We’ll let you know as soon as we hear back.`,
-          deep_link: `/offers/${id}`,
-        },
-      });
+      if (waitingId) {
+        await tx.inAppNotification.create({
+          data: {
+            recipient_id: waitingId,
+            template_id: 'offer_following_up',
+            payload: { offer_id: g.id, listing_id: g.listing_id } as Prisma.InputJsonValue,
+            title: 'We’re following up on your offer',
+            body: `We’re following up with the other party on your offer for "${g.listing_title}". We’ll let you know as soon as we hear back.`,
+            deep_link: `/offers/${g.id}`,
+          },
+        });
+      }
+      if (g.advisor_id && g.advisor_id !== waitingId) {
+        await tx.inAppNotification.create({
+          data: {
+            recipient_id: g.advisor_id,
+            template_id: 'offer_ghosted_advisor',
+            payload: { offer_id: g.id, listing_id: g.listing_id, requirement_id: g.requirement_id } as Prisma.InputJsonValue,
+            title: 'An offer has gone quiet',
+            body: `Nobody has answered the offer on "${g.listing_title}" for ${GHOST_AFTER_H} hours.`,
+            deep_link: `/offers/${g.id}`,
+          },
+        });
+      }
       await tx.auditLog.create({
         data: {
           action: 'offer_ghosted',
           entity_type: 'offer',
-          entity_id: id,
+          entity_id: g.id,
           actor_id: null,
-          note: 'Offer turn idle ≥48h with no response — surfaced to the call-center ghost queue.',
+          note: 'Offer turn idle ≥48h with no response — surfaced to the ghost queue.',
         },
       });
 
-      // §3 Obj 4 (Phase 6): when the unresponsive party is the LISTER (the tenant
-      // is waiting), spawn a Lister Verification Task so the lister-chase is tracked
-      // as its own job — not folded into the offer's tenant-conversion metrics.
-      // Owner-awaited ghosts (tenant unresponsive) are a tenant chase, not this.
-      if (waitingIsTenant) {
+      // §3 Obj 4: when the unresponsive party is the LISTER, spawn a Lister
+      // Verification Task so the lister-chase is tracked as its own job — not folded
+      // into the offer's customer-conversion metrics. A silent customer is a customer
+      // chase, not this.
+      if (propertyIsSilent) {
         await createListerVerificationTask(tx, {
-          listingId: offer.listing_id,
+          listingId: g.listing_id,
           trigger: 'ghost_ladder',
-          offerId: id,
+          offerId: g.id,
+          requirementId: g.requirement_id,
         });
       }
     });
@@ -172,8 +212,8 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
 
   // ── Stage 3: terminal ghost exit (≥5 days OR ≥3 attempts) → expired ─────────
   const ghostOffers = await prisma.offer.findMany({
-    where: { status: 'ghost' },
-    select: { id: true, tenant_id: true, listing_id: true, ghost_at: true },
+    where: { status_v2: { in: ['submitted', 'countered'] }, ghost_at: { not: null } },
+    select: { id: true, ghost_at: true },
   });
   let ghostExpired = 0;
   for (const g of ghostOffers) {
@@ -183,51 +223,44 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
     const timedOut = g.ghost_at ? g.ghost_at <= ghostExitCutoff : false;
     if (attempts < GHOST_EXIT_ATTEMPTS && !timedOut) continue;
 
-    await prisma.$transaction(async (tx) => {
-      // Re-check status under the write so a concurrent resolution wins.
-      const updated = await tx.offer.updateMany({
-        where: { id: g.id, status: 'ghost' },
-        data: { status: 'expired' },
-      });
-      if (updated.count === 0) return;
-
-      await tx.inAppNotification.create({
-        data: {
-          recipient_id: g.tenant_id,
-          template_id: 'offer_ghost_expired',
-          payload: { offer_id: g.id, listing_id: g.listing_id } as Prisma.InputJsonValue,
-          title: 'Offer closed — send a new one',
-          body: 'We couldn’t reach the other party on your offer. Send a new offer or explore similar listings.',
-          deep_link: `/offers/${g.id}`,
-        },
-      });
-      // Flag the listing as stale-inventory (unreachable lister) — idempotent.
-      await tx.listing.updateMany({
-        where: { id: g.listing_id, reverification_flagged_at: null },
-        data: { reverification_flagged_at: new Date() },
-      });
-      await tx.auditLog.createMany({
-        data: [
-          {
-            action: 'offer_ghost_expired',
-            entity_type: 'offer',
-            entity_id: g.id,
-            actor_id: null,
-            note: `Terminal ghost exit (${timedOut ? '≥5 days' : `${attempts} call attempts`}).`,
-          },
-          {
-            action: 'listing_flagged_reverification',
-            entity_type: 'listing',
-            entity_id: g.listing_id,
-            actor_id: null,
-            note: 'Lister unreachable after ghost resolution — flagged for re-verification.',
-          },
-        ],
-      });
-      ghostExpired += 1;
-    });
+    try {
+      const exited = await prisma.$transaction((tx) =>
+        exitGhostOffer(tx, g.id, {
+          actorId: null,
+          why: timedOut ? `≥${GHOST_EXIT_DAYS} days` : `${attempts} call attempts`,
+        }),
+      );
+      if (exited.expired) ghostExpired += 1;
+    } catch (e) {
+      // One offer that cannot exit (a concurrent resolution) must not strand the rest.
+      console.error(`[cron/offer-sla] ghost exit failed for offer ${g.id}:`, e);
+    }
   }
 
-  console.log(`[cron/offer-sla] smsed=${smsed} ghosted=${ghostNotified} ghostExpired=${ghostExpired}`);
-  return { smsed, ghosted: ghostNotified, ghostExpired };
+  // ── Stage 4: idle TTL for SLA-suspended offers → expired(ttl_elapsed) ──────
+  // Only the offers the ladder never reaches: backup-queued ones. Anything else
+  // went through ghost and exited above.
+  const stale = await prisma.offer.findMany({
+    where: {
+      status_v2: { in: ['submitted', 'countered'] },
+      backup_queued_at: { not: null },
+      updated_at: { lte: ttlCutoff },
+    },
+    select: { id: true },
+  });
+  let ttlExpired = 0;
+  for (const s of stale) {
+    try {
+      await prisma.$executeRaw`
+        SELECT public._transition_offer(${s.id}::uuid, 'expired'::"OfferStatusV2", NULL::uuid, 'ttl_elapsed'::"OfferCloseReason")`;
+      ttlExpired += 1;
+    } catch (e) {
+      console.error(`[cron/offer-sla] ttl expiry failed for offer ${s.id}:`, e);
+    }
+  }
+
+  console.log(
+    `[cron/offer-sla] smsed=${smsed} ghosted=${ghostNotified} ghostExpired=${ghostExpired} ttlExpired=${ttlExpired}`,
+  );
+  return { smsed, ghosted: ghostNotified, ghostExpired, ttlExpired };
 }

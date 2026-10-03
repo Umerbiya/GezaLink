@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { getListingDetail, getSimilarListings } from '@Gezalink/api/public/listing-detail';
-import { getContactChannels } from '@Gezalink/api/public/contact-attempt';
+import { getContactChannels } from '@Gezalink/api/public/inquiries';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
 import { routing } from '@/i18n/routing';

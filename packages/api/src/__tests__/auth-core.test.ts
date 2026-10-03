@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { normalizeEthiopianPhone } from '@Gezalink/core-sdk';
 import { describe, it, expect } from 'vitest';
 import {
   detectIdentifier,
@@ -158,5 +161,21 @@ describe('authErrorCode — Better Auth wording', () => {
     expect(authErrorCode('Token expired')).toBe('invalid_code');
     expect(authErrorCode('Invalid token')).toBe('invalid_code');
     expect(authErrorCode('User not found')).toBe('maybe_sent');
+  });
+});
+
+// Workflow rewrite, Phase 1.7: customer contacts are stored in the form
+// core-sdk normalizeEthiopianPhone produces (and SQL _normalize_phone, by the same
+// fixture), and _link_customer_profile matches them against the phone a profile
+// signed up with, which went through normalizePhone. The two must therefore agree
+// wherever the stricter one accepts a number.
+describe('normalizePhone vs normalizeEthiopianPhone (shared msisdn fixture)', () => {
+  const fixture = JSON.parse(
+    readFileSync(fileURLToPath(new URL('../../../core-sdk/src/__fixtures__/msisdn.json', import.meta.url)), 'utf8'),
+  ) as { cases: Array<{ input: string | null; expected: string | null }> };
+
+  it.each(fixture.cases.filter((c) => c.expected !== null))('$input', ({ input, expected }) => {
+    expect(normalizeEthiopianPhone(input)).toBe(expected);
+    expect(normalizePhone(input as string)).toBe(expected);
   });
 });

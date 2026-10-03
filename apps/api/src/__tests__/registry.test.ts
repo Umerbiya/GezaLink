@@ -54,20 +54,31 @@ function splitTopLevel(body: string): string[] {
 }
 
 function liveSignature(name: string): { args: Array<{ name: string; pgType: string; required: boolean }>; returns: string } {
-  const match = new RegExp(
-    `^CREATE OR REPLACE FUNCTION public\\.${name}\\(([\\s\\S]*?)\\)\\n RETURNS ([^\\n]+)$`,
-    'm',
-  ).exec(functionsSql);
-  if (!match) throw new Error(`${name} not found in functions.sql`);
-  const args = match[1].trim()
-    ? splitTopLevel(match[1]).map((raw) => {
-        const required = !/\sDEFAULT\s/i.test(raw);
-        const decl = raw.replace(/\s+DEFAULT\s+[\s\S]*$/i, '').trim();
-        const space = decl.indexOf(' ');
-        return { name: decl.slice(0, space), pgType: decl.slice(space + 1).trim(), required };
-      })
-    : [];
-  return { args, returns: match[2].trim() };
+  const matches = [
+    ...functionsSql.matchAll(
+      new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\(([\\s\\S]*?)\\)\\n RETURNS ([^\\n]+)$`, 'gm'),
+    ),
+  ];
+  if (matches.length === 0) throw new Error(`${name} not found in functions.sql`);
+  const parse = (body: string) =>
+    body.trim()
+      ? splitTopLevel(body).map((raw) => {
+          const required = !/\sDEFAULT\s/i.test(raw);
+          const decl = raw.replace(/\s+DEFAULT\s+[\s\S]*$/i, '').trim();
+          const space = decl.indexOf(' ');
+          return { name: decl.slice(0, space), pgType: decl.slice(space + 1).trim(), required };
+        })
+      : [];
+  // Overloads (register_agreement_photo): the widest list, with an argument
+  // required only if every overload takes it. Mirrors the generator, derived
+  // here independently so a divergence between the two fails the test.
+  const lists = matches.map((m) => parse(m[1]));
+  const widest = lists.reduce((a, b) => (b.length > a.length ? b : a));
+  const args = widest.map((a) => ({
+    ...a,
+    required: a.required && lists.every((l) => l.some((x) => x.name === a.name)),
+  }));
+  return { args, returns: matches[0][2].trim() };
 }
 
 // ---------------------------------------------------------------------------
@@ -128,15 +139,35 @@ describe('registry / live catalog parity', () => {
     expect(RPCS.submit_offer_on_behalf).toBeUndefined();
     expect(RPCS.respond_offer_on_behalf).toBeUndefined();
 
-    const missing = [...called].filter((name) => !RPCS[name]).sort();
+    // Stage 2 moved the database ahead of the apps. Both lists are removed by
+    // Stage 4, which migrates the apps; each entry says why it is here.
+    //  - AHEAD_OF_APPS: routes for Stage 2 RPCs that no app calls *yet*.
+    //  - DROPPED_STILL_CALLED: functions Stage 2 dropped that an installed
+    //    app call site still names (stage-4.md §4.1 removes the call).
+    const AHEAD_OF_APPS = [
+      'cancel_my_requirement',
+      'close_broker_deal_v2',
+      'confirm_offer_draft',
+      'create_inquiry',
+      'get_my_requirements',
+    ];
+    const DROPPED_STILL_CALLED = ['request_showing'];
+
+    const missing = [...called]
+      .filter((name) => !RPCS[name] && !DROPPED_STILL_CALLED.includes(name))
+      .sort();
     expect(missing, 'RPCs the apps call with no REST route').toEqual([]);
+    for (const name of DROPPED_STILL_CALLED) {
+      expect(LIVE_FUNCTIONS.has(name), `${name} is live again: route it`).toBe(false);
+    }
 
-    const extra = RPC_NAMES.filter((name) => !called.has(name)).sort();
+    const extra = RPC_NAMES.filter((name) => !called.has(name) && !AHEAD_OF_APPS.includes(name)).sort();
     expect(extra, 'REST routes for RPCs no app calls').toEqual([]);
+    for (const name of AHEAD_OF_APPS) expect(RPCS[name], `${name} not routed`).toBeDefined();
 
-    // The count the plan gets wrong (it says 51). Pinned so a future edit has to
-    // be deliberate.
-    expect(RPC_NAMES.length).toBe(84);
+    // 84 the apps called before Stage 2, minus the dropped `request_showing`,
+    // plus the five Stage 2 routes. Pinned so a future edit has to be deliberate.
+    expect(RPC_NAMES.length).toBe(88);
   });
 
   it('every registered function exists live', () => {
@@ -186,7 +217,6 @@ describe('registry / the allow-list is the authorization boundary', () => {
     // `SAFE_FN` passes every one — only the registry stops them.
     for (const internal of [
       '_require_broker',
-      '_require_scheduler',
       '_mark_agreement_signed',
       'approve_boost',
       'confirm_closing_amount',
@@ -199,6 +229,22 @@ describe('registry / the allow-list is the authorization boundary', () => {
     }
   });
 
+  it('never routes the portal-only offer functions', () => {
+    // Acting for another user must not be reachable from two consumer apps.
+    for (const name of ['draft_offer', 'submit_offer_on_behalf', 'respond_offer_on_behalf']) {
+      expect(RPCS[name], `${name} must stay portal-only`).toBeUndefined();
+    }
+    expect(RPC_NAMES.filter((n) => n.startsWith('_'))).toEqual([]);
+  });
+
+  it('create_inquiry takes its IP from the server, not the client', () => {
+    const spec = RPCS.create_inquiry;
+    expect(spec.serverBound).toEqual({ p_ip: 'ip' });
+    expect(spec.inputBound.map((a) => a.name)).toEqual(['p_device_id']);
+    const body = inputSchemaFor(spec).safeParse({ p_ip: '1.2.3.4' });
+    expect(body.success).toBe(false);
+  });
+
   it('refuses an unknown name outright', () => {
     expect(() => assertRegistered('drop_everything')).toThrow(/unregistered/);
     expect(() => assertRegistered('')).toThrow(/unregistered/);
@@ -208,7 +254,7 @@ describe('registry / the allow-list is the authorization boundary', () => {
     expect(assertRegistered('submit_offer').name).toBe('submit_offer');
   });
 
-  it('exposes exactly the five verified guest routes as public', () => {
+  it('exposes exactly the six verified guest routes as public', () => {
     // Widening the anonymous surface means editing this list *and* this assertion.
     // Supabase's blanket `GRANT EXECUTE ... TO anon` means the grants say nothing;
     // each of these was checked against its function body for a real guest path.
@@ -216,6 +262,7 @@ describe('registry / the allow-list is the authorization boundary', () => {
       'list_cities',
       'list_sub_cities',
       'get_public_offer_counts',
+      'create_inquiry',
       'create_contact_attempt',
       'create_find_me_request',
     ]);

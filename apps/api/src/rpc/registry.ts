@@ -48,6 +48,8 @@ export type RpcSpec = HttpMapping & {
   pathParams: string[];
   /** Args bound from the path, keyed by Postgres arg name. */
   pathBound: Record<string, string>;
+  /** Args the server fills from the request (never the client), keyed by arg name. */
+  serverBound: Record<string, 'ip'>;
   /** Args bound from the query string (GET/DELETE) or the JSON body. */
   inputBound: ArgSpec[];
   /** Where `inputBound` is read from. */
@@ -144,7 +146,16 @@ function buildSpec(name: string, mapping: HttpMapping): RpcSpec {
     }
   }
 
-  const inputBound = signature.args.filter((a) => !(a.name in pathBound));
+  const serverBound = mapping.serverBound ?? {};
+  for (const argName of Object.keys(serverBound)) {
+    if (!signature.args.some((a) => a.name === argName)) {
+      throw new Error(`[registry] ${name}: serverBound names '${argName}', which is not an argument`);
+    }
+    if (argName in pathBound) {
+      throw new Error(`[registry] ${name}: '${argName}' cannot be both path-bound and server-bound`);
+    }
+  }
+  const inputBound = signature.args.filter((a) => !(a.name in pathBound) && !(a.name in serverBound));
 
   return {
     ...mapping,
@@ -154,6 +165,7 @@ function buildSpec(name: string, mapping: HttpMapping): RpcSpec {
     returnsSet: signature.returns === 'set',
     pathParams,
     pathBound,
+    serverBound,
     inputBound,
     // GET and DELETE carry no body through most HTTP clients (React Native's
     // fetch included), so their arguments ride the query string.

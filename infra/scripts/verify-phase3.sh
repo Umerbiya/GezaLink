@@ -111,8 +111,8 @@ else
   git -C "$REPO" diff --stat -- "${generated[@]}" | sed 's/^/        /'
 fi
 
-check_eq "registry declares 84 routes" 84 \
-  "$(grep -cE "^  [a-z_]+: \{ (method|returns)" "$REPO/apps/api/src/rpc/signatures.generated.ts")"
+check_eq "registry declares 88 routes" 88 \
+  "$(grep -cE "^  [a-z0-9_]+: \{ (method|returns)" "$REPO/apps/api/src/rpc/signatures.generated.ts")"
 
 # ===========================================================================
 printf '\n\033[1mB. The four legs of the auth shim still hold\033[0m\n'
@@ -209,6 +209,25 @@ for pkg in @Gezalink/api-client @Gezalink/api @Gezalink/auth; do
   if pnpm --filter "$pkg" test >/dev/null 2>&1; then pass "$pkg suite green"
   else fail "$pkg suite red"; fi
 done
+
+# The workflow rewrite's database suites (packages/api/src/__tests__/*.db.test.ts,
+# Stage 1 of docs/new/implementation_plan) skip themselves without a database, the
+# same way the api-server ones do. @Gezalink/api has other, legitimately skipped
+# tests, so instead of a package-wide zero-skip check, run just these and require
+# that none skipped and some ran.
+db_log="$(mktemp)"
+if pnpm --filter @Gezalink/api exec vitest run .db.test.ts >"$db_log" 2>&1; then
+  pass "@Gezalink/api database suites green"
+else
+  fail "@Gezalink/api database suites red"
+  tail -40 "$db_log" | sed 's/^/        /'
+fi
+db_skipped="$(grep -oE '[0-9]+ skipped' "$db_log" | head -1 | grep -oE '[0-9]+' || echo 0)"
+check_eq "no @Gezalink/api database test skipped" 0 "${db_skipped:-0}"
+db_passed="$(grep -oE 'Tests +[0-9]+ passed' "$db_log" | grep -oE '[0-9]+' | head -1 || echo 0)"
+if [[ "${db_passed:-0}" -gt 0 ]]; then pass "@Gezalink/api database tests ran: $db_passed"
+else fail "@Gezalink/api database tests did not run"; fi
+rm -f "$db_log"
 
 # §3.7: "packages/api-client builds and type-checks under React Native's TS config".
 # A separate config with no @types/node and React Native's resolution mode — the
@@ -334,7 +353,7 @@ for fn in submit_offer_on_behalf respond_offer_on_behalf; do
   fi
 done
 
-check_eq "exactly five routes are guest-callable" 5 \
+check_eq "exactly six routes are guest-callable" 6 \
   "$(grep -cE "auth: 'public'" "$REPO/packages/api-client/src/generated.ts")"
 
 # ===========================================================================

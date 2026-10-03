@@ -17,7 +17,7 @@
 import { prisma, type Prisma } from '@Gezalink/database';
 import { ok, err, type ServerActionResult } from './errors';
 import { buildContactKeys, splitKeySpaces } from './customer-identity-keys';
-import { describeRequirement } from './find-me-requirement';
+import { describeRequirement } from './domain/requirement-criteria';
 import { getMyProfile } from './profile';
 
 export interface CustomerCaseLead {

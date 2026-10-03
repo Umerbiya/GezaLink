@@ -94,6 +94,7 @@ function makeHandler(spec: RpcSpec) {
         spec,
         pathParsed.data as Record<string, unknown>,
         inputParsed.data as Record<string, unknown>,
+        { ip: req.ip },
       );
     } catch (error) {
       const mapped = fromThrown(error, (m) => req.log.warn(m));

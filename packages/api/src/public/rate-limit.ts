@@ -72,7 +72,8 @@ export const getPasswordResetLimit = (): Limit | null => limit('password-reset',
 /**
  * Max 5 lead submissions per IP per hour.
  *
- * Independent of the per-phone velocity check in `createContactAttempt` (which is
+ * Independent of the per-device, per-contact and per-IP velocity checks inside
+ * SQL `create_inquiry` (Phase 2.3; `createContactAttempt` before it), which are
  * DB-level). Together they enforce both IP-level and phone-level abuse prevention
  * (§6.2).
  */

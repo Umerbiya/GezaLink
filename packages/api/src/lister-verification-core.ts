@@ -22,6 +22,8 @@ export interface CreateListerVerificationInput {
   trigger: 'ghost_ladder' | 'availability_check';
   offerId?: string | null;
   leadId?: string | null;
+  /** The requirement this chase serves (workflow rewrite, Phase 2.5). Replaces `leadId`. */
+  requirementId?: string | null;
 }
 
 export async function createListerVerificationTask(
@@ -42,6 +44,7 @@ export async function createListerVerificationTask(
       trigger: input.trigger,
       offer_id: input.offerId ?? null,
       lead_id: input.leadId ?? null,
+      requirement_id: input.requirementId ?? null,
       sla_due_at: slaDueAt,
     },
     select: { id: true },

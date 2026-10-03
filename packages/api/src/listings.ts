@@ -452,8 +452,10 @@ export async function getListingDetail(listingId: string) {
 
     if (!listing) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
 
-    const transaction = await prisma.listingTransaction.findUnique({
+    // A listing can have more than one deal over its life (Phase 2.8): the latest.
+    const transaction = await prisma.listingTransaction.findFirst({
       where: { listing_id: listingId },
+      orderBy: { closed_at: 'desc' },
       select: { id: true, closing_price: true, closed_at: true },
     });
 

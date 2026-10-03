@@ -2,7 +2,7 @@
  * Lead CLOSURE reasons (Phase 5 — third-order review §17 Phase 5; second-order
  * audit §11 Phase 5; first audit stage C4). Client-safe pure module (NO
  * 'use server'), same posture as customer-identity-keys.ts and
- * find-me-requirement.ts: the portal's close forms import the option list and the
+ * domain/requirement-criteria.ts: the portal's close forms import the option list and the
  * label map directly, so the operator's choices and the server's validation can
  * never drift into two different lists.
  *

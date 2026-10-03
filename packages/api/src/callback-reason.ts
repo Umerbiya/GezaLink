@@ -2,7 +2,7 @@
  * Callback REASON vocabulary (Phase 4 — docs/callcenter/sep_25_implementationplan.md
  * §5 Phase 4, §2.6). Client-safe pure module (NO 'use server'), same posture as
  * call-disposition.ts, lead-closure.ts, customer-identity-keys.ts and
- * find-me-requirement.ts: the scheduling form's options and the server's
+ * domain/requirement-criteria.ts: the scheduling form's options and the server's
  * validation come from one list, so they cannot drift.
  *
  * WHY A CLOSED ENUM, NOT A CONFIG TABLE. §14 of the Sep-25 proposal asked for

@@ -70,13 +70,16 @@ function main(): void {
   for (const name of names) {
     const spec = RPCS[name];
 
-    if (spec.args.length === 0) {
+    // Server-supplied arguments (`p_ip`) are not part of the client's surface.
+    const clientArgs = spec.args.filter((a) => !(a.name in spec.serverBound));
+
+    if (clientArgs.length === 0) {
       argTypes.push(`/** \`${spec.method} ${spec.path}\` — ${spec.summary} Takes no arguments. */`);
       argTypes.push(`export type ${typeName(name)} = Record<never, never>;`);
     } else {
       argTypes.push(`/** \`${spec.method} ${spec.path}\` — ${spec.summary} */`);
       argTypes.push(`export type ${typeName(name)} = {`);
-      for (const arg of spec.args) {
+      for (const arg of clientArgs) {
         const optional = arg.required ? '' : '?';
         const note = arg.required
           ? ''

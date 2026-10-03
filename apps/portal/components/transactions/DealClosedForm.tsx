@@ -102,15 +102,15 @@ export function DealClosedForm({
   completedShowings,
   commissionRule,
   hasBroker,
-  leadId,
+  offerId,
   paymentAccounts,
 }: {
   listing: CloseListing;
   completedShowings: CompletedShowing[];
   commissionRule: CommissionRuleShares | null;
   hasBroker?: boolean;
-  /** Present when closure was initiated from a Lead (negotiation concluded manually). */
-  leadId?: string;
+  /** The accepted offer this deal closes. */
+  offerId: string;
   /** Active company bank/wallet accounts for this listing's city. */
   paymentAccounts: CompanyPaymentAccountRow[];
 }) {
@@ -195,7 +195,7 @@ export function DealClosedForm({
     setError(null);
     startTransition(async () => {
       const res = await closeListingDeal({
-        listingId: listing.id,
+        offerId,
         // Pass as string — never parseFloat (spec §1)
         closingPrice: closingPrice.trim(),
         closedAt: new Date(closedAt),
@@ -212,7 +212,6 @@ export function DealClosedForm({
         paymentReference: paymentReference.trim(),
         remarks: remarks.trim() || undefined,
         documents: documents.length ? documents.map((d) => d.key) : undefined,
-        leadId,
         agreementCode: agreementCode.trim(),
       });
 

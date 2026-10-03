@@ -1,6 +1,6 @@
 # Stage 2: Backend (Domain Operations, RPC Rewrite, API Registry)
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS (Phases 2.1–2.10 done 2026-10-02/03; the Stage 2 deploy and first backfill remain)
 **Goal:** Every **write** path, portal Server Actions and SQL RPCs alike, uses the new model. Stage 2 ships as **one coordinated deploy**: migration, portal build, `apps/api` build.
 
 After this stage:
@@ -32,6 +32,12 @@ After this stage:
 ---
 
 ## Phase 2.1: Permissions matrix
+
+**Status:** DONE 2026-10-02. `packages/api/src/domain/permissions.ts` + `domain/index.ts`;
+`__tests__/permissions.test.ts` (2,200 cases), `__tests__/permissions-doc-parity.test.ts`
+(633, which diffs the code against this table) and `__tests__/actions-permissions.test.ts`
+(the folder scan). Five precisions and the deferred removals are recorded in
+`runbook.md` §Phase 2.1 and in the module header.
 
 ### Objective
 One server-side authorization source. Route rules and the sidebar become UX only.
@@ -96,7 +102,7 @@ The matrix is exported as data so `permissions.test.ts` can iterate it.
 | offer.ghost_call / resolve_off_platform | scope | owner (customer-side ghosts) | – | – | ✓ | – | – | – | – |
 | lister_task.resolve | scope | owner (own requirement's tasks) | – | – | ✓ | – | – | – | – |
 | reservation.extend | scope | – | scope | – | ✓ | – | – | – | – |
-| agreement.create / fill / tenant_signed (D10) | – | **when capturer** (owner of the offer's requirement, or executor of the completed showing) | when capturer | when capturer | **no** | – | premium broker when capturer | ✓ when executor of the completed showing | – |
+| agreement.create / fill / tenant_signed (D10) [1] | – | **when capturer** (owner of the offer's requirement, or executor of the completed showing) | when capturer | when capturer | **no** | – | premium broker when capturer | ✓ when executor of the completed showing | – |
 | agreement.edit (after create) | – | `filled_by` only | `filled_by` only | `filled_by` only | no | – | `filled_by` only | – | – |
 | agreement.owner_signed / photo + bind code | – | `filled_by` | `filled_by` or designated closer | `filled_by` or designated closer | no | – | `filled_by` or designated closer | – | – |
 | agreement_code.hold (custody; be allocated) | – | ✓ | ✓ | ✓ | – | – | premium broker | – | – |
@@ -108,12 +114,26 @@ The matrix is exported as data so `permissions.test.ts` can iterate it.
 
 **Previous owner after reassignment.** Advisor A has **no** access to the requirement after a move to B. A's past actions stay visible in history to B and to admins.
 
+**[1] The grouped agreement row is implemented per step**, as `agreement.create`,
+`agreement.edit` and `agreement.tenant_signed`. Only `create` takes any capturer:
+D10 rule 3's step table and `_require_agreement_capturer` (Phase 1.7) gate `edit`
+and `tenant_signed` on `auth.uid() = filled_by_id`. "fill" is the `draft → filled`
+move inside `save_agreement_draft`, authorized as `create` on the first write and
+`edit` afterwards; it is not a step of its own. The full list of precisions is in
+the module header and `runbook.md` §Phase 2.1.
+
 ### Tests
 `packages/api/src/__tests__/permissions.test.ts`:
 - every row × every role: allow vs deny, including scope mismatches (other city, other advisor, terminal status);
 - table-driven from the exported matrix.
 
 ### Removal
+**Deferred to the phase that rewrites each owning module (2.5–2.8).** Every
+constant below still has live call sites in a module this stage has not touched
+yet; deleting them in 2.1 would break the build with no replacement caller. The
+matrix that replaces each one exists now, so each removal is a line item in its
+own phase.
+
 Per-module role constants, replaced by `can()`:
 - `ADVISOR_QUEUE_ROLES`, `ADVISOR_ACTION_ROLES` (`offers.ts`);
 - `SHOWINGS_ROLES`, `SHOWING_WRITE_ROLES` (`showings.ts`), `CALENDAR_ROLES` / `requirePortalActor` (`subcity-field.ts`), SQL `_can_reschedule`;
@@ -129,6 +149,14 @@ Per-module role constants, replaced by `can()`:
 ---
 
 ## Phase 2.2: Customer operations
+
+**Status:** DONE 2026-10-03. `packages/api/src/domain/customers.ts`, plus `domain/actor.ts`
+and `domain/errors.ts` (two infrastructure modules the thirteen assume — see
+"Deviations" below); `actions/customers.ts`; the sign-in hook in `auth-server.ts` +
+`packages/auth`; migrations `20261002210000_workflow_customer_audit` and
+`20261002220000_fix_backfill_guard_type_ref`; `__tests__/customers.test.ts` (18) and
+`__tests__/customers.db.test.ts` (14). Deviations, deferred removals and the two
+bugs this phase found are in `runbook.md` §Phase 2.2 and in each module header.
 
 ### Backend (CREATE) — `domain/customers.ts` + `actions/customers.ts`
 
@@ -149,13 +177,73 @@ Per-module role constants, replaced by `can()`:
 - this replaces `apps/portal/lib/sync/orchestrator.ts → runHistoricalAdoptionSync`;
 - `apps/api` gets the same hook in its Better Auth instance.
 
-### Removal (code deleted in this phase)
-- `customer-identity.ts`, `customer-identity-keys.ts` (normalizers re-homed in `domain/customers.ts` using `core-sdk`);
-- `customer-cases.ts`;
-- `public/adoption-sync.ts` and its call in `apps/portal/lib/sync/orchestrator.ts`;
-- `contact-attempts.ts#captureCustomerContact/updateCustomerPreferences/matchContactAttempt`.
+### Deviations (recorded while implementing 2.2)
 
-Old tests: `customer-identity.test.ts` and `customer-identity-keys.test.ts` are rewritten as `customers.test.ts` (normalization + merge rules).
+1. **Two extra `domain/*` modules**, neither in §2.1's list of thirteen, both
+   infrastructure those thirteen assume rather than features:
+   - `domain/actor.ts` — loads the `Actor` the pure matrix decides on
+     (`cityIds` from `call_center_assignments` / the per-role profile row,
+     `subCityIds`, `isPremiumBroker`). It cannot live in `permissions.ts`, which
+     must stay Prisma-free so `permissions.test.ts` can iterate the matrix
+     without a database, and duplicating it per action module would be six copies
+     of a scope lookup.
+   - `domain/errors.ts` — `DomainError` (a bare snake_case wire code, Stage 2
+     architecture rule 4) and its mapping to `AppError`. `AppError.code` is a
+     fixed union of portal-shaped codes and cannot carry `offer_exists` or
+     `contact_belongs_to_other_customer`.
+2. **`couldAct(actor, action)` added to `permissions.ts`**, with
+   `assertCouldAct`. A thin action wrapper does not know the resource yet — a
+   customer has no city of its own, its requirements and inquiries do — so
+   `can()` with an empty `ResourceScope` would be fail-closed and deny every
+   scoped role before the real check ran. `couldAct` is the resource-free
+   "is this action in this role's repertoire", and the per-row grant stays with
+   `can()` inside the write transaction. `actions-permissions.test.ts`'s scan
+   regex accepts it, with a comment stating what that does and does not prove.
+3. **Every write takes an optional `db`.** `inTx(db, …)` uses the caller's
+   transaction when given. Phase 2.3's inquiry ingestion and Phase 2.4's
+   `qualifyRequirement` need the customer, inquiry and requirement to land
+   atomically, and the `_*` core functions take **transaction-scoped** advisory
+   locks — a second transaction would release the lock between the halves.
+4. **Scope for a customer is per place, with "any grants".** `customerPlaces()`
+   collects every (city, sub-city) the customer is visible in, from their
+   requirements **and** their inquiries' listings, and `can()` is asked once per
+   place. `getCustomer360` drops the requirements outside the actor's scope and
+   reports `scope_limited`, which is what `getCustomerCaseSummary` did, now
+   derived from the one matrix. A customer with **no place at all** (captured
+   mid-call, before any requirement) is reachable by a city-scoped role only when
+   `created_by_id = actor.id`, and only for an action their own scope would have
+   granted.
+5. **`searchCustomers` is intake + advisor + super_admin.** §2.1's
+   `customer.find` row denies `subcity_admin` and `city_admin`, which
+   `customer.read` grants. Transcribed as written, not widened; flagged in the
+   runbook.
+6. **`customer_updated` covers name, preferences and contacts**; `customer_merged`
+   is its own action. One `AuditAction` value for the first three because §2.1
+   grants them as one row, with the diff in `new_value`.
+7. **The merge's duplicate-contact branch is unreachable** under
+   `uq_customer_contact_kind_value` (unique across customers), so it is defensive
+   only. What the merge actually has to defuse is the `uq_customer_primary_contact`
+   collision, which the test pins.
+
+### Removal
+
+**Done in this phase:** `public/adoption-sync.ts`, its call in
+`apps/portal/lib/sync/orchestrator.ts` and its `package.json` export — replaced by
+the Better Auth sign-in / phone-verification hook calling `linkCustomerToProfile`.
+
+**Deferred**, for the same reason Phase 2.1 deferred its own list: each still has
+live call sites in a module this phase does not touch, so deleting it now breaks
+the build with no replacement caller, and Stage 2 ships as one coordinated deploy.
+
+| File / function | Live callers | Removed by |
+|---|---|---|
+| `customer-identity.ts`, `customer-identity-keys.ts` (normalizers already re-homed) | ~~`public/{contact-attempt,find-me}.ts`~~ (gone in 2.3), `property-requests.ts`, `contact-attempts.ts`, `customer-cases.ts`, `callbacks.ts`, `offers.ts` | 2.4 / 2.5 / 2.7 / Stage 3.4 |
+| `customer-cases.ts` | six portal pages + four components, via the `index.ts` barrel | Stage 3.4 |
+| `contact-attempts.ts#captureCustomerContact / updateCustomerPreferences / matchContactAttempt` | `ContactAttemptDetail.tsx`, `ContactAttemptQueue.tsx`, `LeadQualification.tsx` | 2.3 / Stage 3.2 |
+
+`customer-identity.test.ts` and `customer-identity-keys.test.ts` therefore stay
+until the modules they cover go; `customers.test.ts` is an addition until then,
+not a replacement.
 
 ### Acceptance criteria
 - `customers.test.ts` and `sql-core.db.test.ts` green.
@@ -165,6 +253,17 @@ Old tests: `customer-identity.test.ts` and `customer-identity-keys.test.ts` are 
 
 ## Phase 2.3: Inquiry ingestion (all entry points converge)
 
+**Status:** DONE 2026-10-03. Migration `20261002230000_workflow_inquiry_ingestion`
+(`create_inquiry`, `_create_requirement`, the `create_contact_attempt` wrapper,
+the `create_find_me_request` rewrite, `submit_lead` dropped);
+`packages/api/src/public/inquiries.ts`, `domain/inquiries.ts`,
+`actions/inquiries.ts`; `find-me-requirement.ts` → `domain/requirement-criteria.ts`;
+`marketplace-app/db/2026-10-03-inquiry-ingestion.sql`;
+`__tests__/inquiries.test.ts` (34) and `__tests__/inquiries.db.test.ts` (24).
+The nine deviations, the two authorization gaps the suite caught and the two bugs
+this phase found in the code it replaced are in `runbook.md` §Phase 2.3 and in
+each module header.
+
 ### Objective
 Contact Property, Send Offer, Find Me, phone, WhatsApp and walk-in all produce: Inquiry → Customer (when identifiable) → Requirement.
 
@@ -172,9 +271,9 @@ Contact Property, Send Offer, Find Me, phone, WhatsApp and walk-in all produce: 
 
 | RPC | Change |
 |---|---|
-| `create_inquiry(p_listing_id uuid, p_device_id text DEFAULT NULL)` → `jsonb` (channels) | **New.** Managed listings only: `not_high_value` keeps today's `NOT_HIGH_VALUE` meaning. Velocity guards on `inquiries` (device 10/h, contact 5/h, IP 30/h), replacing `lead_submission_log`. If `auth.uid()` is set: `_link_customer_profile` → customer → `_find_or_create_requirement` → inquiry `outcome='linked'` (auto-handled, `handled_by_id` null) and `requirement_listings` upsert. If guest: an open inquiry with `expires_at = now() + contact_attempt_ttl_hours`. Returns the same channel payload `create_contact_attempt` returns today (phone/WhatsApp/Telegram routing). |
+| `create_inquiry(p_listing_id uuid, p_device_id text DEFAULT NULL, p_ip text DEFAULT NULL)` → `jsonb` (channels) | **New.** (`p_ip` is deviation 1: the IP cap needs it passed, see below.) Managed listings only: `not_high_value` keeps today's `NOT_HIGH_VALUE` meaning. Velocity guards on `inquiries` (device 10/h, contact 5/h, IP 30/h), replacing `lead_submission_log`. If `auth.uid()` is set: `_link_customer_profile` → customer → `_find_or_create_requirement` → inquiry `outcome='linked'` (auto-handled, `handled_by_id` null) and `requirement_listings` upsert. If guest: an open inquiry with `expires_at = now() + contact_attempt_ttl_hours`. Returns the same channel payload `create_contact_attempt` returns today (phone/WhatsApp/Telegram routing). |
 | `create_contact_attempt(...)` | **Compat wrapper.** Its body becomes `return create_inquiry(p_listing_id, p_device_id)`; `p_contact` is ignored. It exists **only** for installed marketplace builds. Removed in Stage 5.3 after the forced-update floor (Stage 4.3). |
-| `create_find_me_request(...)` (same 18-arg signature) | **Rewrite.** Contact required (`contact_required`). `_find_or_create_customer` (name, contact, profile). **Always creates a new requirement** in `new`: a find-me is an explicit new brief, not an attach. Criteria come from the args; `city_id` from the sub-city or `p_sub_city_name` lookup. Inquiry `find_me` linked to it. Returns `{ request_id: <requirement id> }`; the key name is kept for old builds. |
+| `create_find_me_request(...)` (same 18-arg signature) | **Rewrite.** Contact required (`contact_required`). `_find_or_create_customer` (name, contact, profile). **Always creates a new requirement** in `new`: a find-me is an explicit new brief, not an attach. Criteria come from the args; `city_id` from the sub-city or `p_sub_city_name` lookup. Inquiry `find_me` linked to it. Returns `{ request_id, property_request_id, requirement_id, merged: false }` — see deviation 3: the key old builds actually read is `property_request_id`, not `request_id`. |
 | `submit_lead` | **Delete** (no caller; verified in `registry.test.ts` and both apps). |
 
 ### Portal (REWRITE) — `packages/api/src/public/inquiries.ts`
@@ -194,10 +293,75 @@ Both call the RPCs via `callRpc` so web and mobile share one implementation.
 | `markInquirySpam(inquiryId, note, actor)` | |
 | `expireInquiries()` | Cron body (Phase 2.9). |
 
+### Deviations (recorded while implementing 2.3)
+
+The full list of nine is in the migration header and `runbook.md` §Phase 2.3.
+The five that change what a later phase has to do:
+
+1. **`create_inquiry` takes a third defaulted argument, `p_ip text DEFAULT NULL`.**
+   The only in-SQL source of a client IP is `current_setting('request.headers')` —
+   a PostgREST GUC, which is how `submit_lead` got its IP, and which is always
+   NULL under `rpc-core.ts#callRpcAs` and `apps/api`. The portal passes
+   `x-forwarded-for`'s first hop. **Mobile passes nothing until Stage 4**, so the
+   IP cap is web-only for now; the device and contact caps carry mobile, and
+   Stage 4 should pass it from `apps/api`.
+2. **Two compat aliases, both dropped in Stage 5.3 with their wrappers.**
+   `create_inquiry` returns `contact_attempt_id` beside `inquiry_id`
+   (`marketplace-app/src/services/contact.ts:19` reads it), and
+   `create_find_me_request` returns `property_request_id` **and** `merged`
+   beside `request_id` (`services/find-me.ts:52` reads both). `request_id`
+   appears nowhere in `marketplace-app/src`, so "the key name is kept for old
+   builds" was true of the wrong key. `merged` is now always `false`.
+3. **A new SQL core function, `_create_requirement(p_customer, p_criteria jsonb, p_actor)`.**
+   `_find_or_create_requirement` hard-requires a listing (it reads
+   `l.purpose, l.property_type, l.sub_city_id, sc.city_id, l.price` and raises
+   `listing_not_found`), so it cannot serve `find_me`, `phone_call`, `whatsapp`,
+   `telegram` or `walk_in`. Enum coercion, band swapping and the city rule live
+   in it, so `create_find_me_request` and `linkInquiry` cannot drift.
+   **Phase 2.4's `createRequirement` should wrap it, not re-implement it.**
+4. **A listing-less requirement resolves its city from the single active city,
+   and raises `sub_city_required` when two or more are active.**
+   `property_requirements.city_id` is NOT NULL ("a requirement nobody can scope
+   to a city is invisible to every intake agent", §1.3) where the
+   `property_requests` row it replaces tolerated a null city. Production has 1
+   city and 6 sub-cities, so this is correct today and fails loudly rather than
+   misfiling later. **The day a second city goes active, the find-me form must
+   require a sub-city** — a Stage 3.7 line item.
+5. **Status-qualified cells need a requirement-shaped `ResourceScope`.**
+   `shortlist.write` is "scope while `new`/`qualifying`" for intake, and a
+   customer-shaped scope carries no `requirementStatus`, so `can()` is
+   fail-closed and denies every intake agent. `requirementScope()` in
+   `domain/inquiries.ts` is the shape to reuse — 2.4's
+   `requirement.update_criteria` and 2.5's shortlist writes have the same
+   problem.
+
 ### Removal
-- `public/contact-attempt.ts`, `public/find-me.ts`, `public/leads.ts` (`reUnlockContactLinks` → `public/inquiries.ts#getContactChannels`);
-- `contact-attempts.ts#getPendingContactAttempts/getContactAttemptStats/getContactAttemptDetail/convertContactAttemptToLead/markContactAttemptUnreachable`;
-- `property-requests.ts` (entire), `find-me-requirement.ts` → renamed `domain/requirement-criteria.ts` (the search-filter → criteria extraction is kept; it is genuinely needed).
+
+**Done in this phase** (every caller migrated):
+- `public/contact-attempt.ts`, `public/find-me.ts`, `public/leads.ts`. The last
+  had **zero** importers repo-wide, so "`reUnlockContactLinks` →
+  `public/inquiries.ts#getContactChannels`" had no call site to migrate: it
+  returned a per-lead SubCity Admin WhatsApp link, which the managed-marketplace
+  channels replaced long ago;
+- `find-me-requirement.ts` → renamed `domain/requirement-criteria.ts` (the
+  search-filter → criteria extraction is kept; it is genuinely needed);
+- SQL `submit_lead`.
+
+**Deferred**, for the same reason 2.1 and 2.2 deferred their own lists: each
+still has live call sites in a module this phase does not touch, so deleting it
+now breaks the build with no replacement caller, and Stage 2 ships as one
+coordinated deploy with Stage 3.
+
+| §2.3 names | Live callers | Removed by |
+|---|---|---|
+| `contact-attempts.ts#getPendingContactAttempts / getContactAttemptStats` | `call-center-inbox.ts:7` (relative import, `fromAttempt`), `admin/call-center/page.tsx`, `ContactAttemptQueue.tsx` | 2.4 / Stage 3.2 |
+| `…#getContactAttemptDetail / convertContactAttemptToLead` | `admin/call-center/[attemptId]/page.tsx`, `ContactAttemptDetail.tsx` | Stage 3.2 |
+| `…#markContactAttemptUnreachable` | `ContactAttemptDetail.tsx` **and** `UnifiedInboxQueue.tsx:131` | Stage 3.2 |
+| `property-requests.ts` (entire) | `call-center-inbox.ts:8`, the `index.ts` barrel, 2 pages + 4 components | 2.4 / Stage 3.2 |
+
+**`call-center-inbox.ts` is the blocker** for the first and fourth rows: it
+imports both queue functions *relatively*, so neither can go until 2.4 rewrites
+it, whatever Stage 3.2 does to the pages.
 
 ### Acceptance criteria
 - Scenario tests:
@@ -206,9 +370,26 @@ Both call the RPCs via `callRpc` so web and mobile share one implementation.
   - guest dial tap → open inquiry, no customer.
 - The old `create_contact_attempt` call shape still returns channels.
 
+As implemented, all four are in `__tests__/inquiries.db.test.ts`, which runs the
+RPCs over a raw `pg` session (so `auth.uid()` resolves — through Prisma they
+would silently exercise only the guest branch) and the staff functions through
+Prisma. 24 cases, green on the replica, and a mutation that reduced
+`create_inquiry` to a bare insert turned **6** of them red.
+
 ---
 
 ## Phase 2.4: Intake operations
+
+**Status:** DONE 2026-10-03. Migration `20261003120000_workflow_intake_ops`
+(`_normalize_requirement_criteria` new, `_create_requirement` rewritten onto it,
+`_update_requirement_criteria` new, `AuditAction.requirement_updated`,
+`system_configuration.intake_sla_minutes`);
+`packages/api/src/domain/requirements.ts`, `domain/intake-queues.ts`,
+`actions/requirements.ts`, `actions/intake.ts`;
+`__tests__/requirements.test.ts` (21), `__tests__/intake-sla.test.ts` (10) and
+`__tests__/requirements.db.test.ts` (24). The six deviations and the two matrix
+readings this phase had to settle are in `runbook.md` §Phase 2.4 and in each
+module header.
 
 ### Backend (CREATE) — `domain/requirements.ts`, `domain/intake-queues.ts`
 
@@ -242,13 +423,105 @@ Keep `call-center` working hours: `system_configuration` columns plus the settin
 
 Tests deleted: `lead-close-paths.test.ts`, `lead-closure.test.ts`, `property-requests.test.ts`, `find-me-requirement.test.ts` (→ `requirement-criteria.test.ts`), `call-center-sla.test.ts` (→ `intake-sla.test.ts`), `advisor-case-access.test.ts` (→ permissions).
 
+### Deviations (recorded while implementing 2.4)
+
+The full list of six is in the migration header and `runbook.md` §Phase 2.4.
+The three that change what a later phase has to do:
+
+1. **`qualifyRequirement` is TWO transactions, not one.** §2.4 says "no advisor
+   available → raises `no_advisor_available`. The requirement stays
+   `qualifying` and is flagged in the inbox" — and one transaction cannot do
+   that, because a raise rolls its own `new → qualifying` move back and
+   `getIntakeDashboard`'s no-advisor count could then never be non-zero. The
+   first commit is criteria + `qualifying` + `qualified_at`/`qualified_by_id`;
+   the second is the advisor + `→ active`. `status = 'qualifying' AND
+   qualified_at IS NOT NULL AND current_advisor_id IS NULL` is the flag
+   (`isAwaitingAdvisor`), and it is distinguishable from "someone clicked
+   start". **Stage 3.2's inbox should surface it as its own filter.**
+2. **`system_configuration.intake_sla_minutes` is new, defaulting to 1440.**
+   §2.4 orders the inbox by "requirement age vs `system_configuration` intake
+   SLA minutes" and no such column existed. 1440 = 24h = `REQUEST_AGING_HOURS`,
+   so nothing an operator sees changes at the default. **Stage 3.2's settings
+   form must carry it**, and `updateSystemConfig`'s append-only copy list
+   already does (a column left out of that list silently resets on the next
+   edit).
+3. **Three SQL functions, where §2.4 names none.** Phase 2.3 deviation 3 put
+   criteria coercion inside `_create_requirement` so the paths "cannot drift",
+   and a patch path had nothing to wrap. The rules are extracted into
+   `_normalize_requirement_criteria`; `_create_requirement` is rewritten onto
+   it and `_update_requirement_criteria` is new. A patch is normalized as a
+   **whole** (merged over the row first), which is the only way the band swap
+   can work when only one end of a band is sent.
+
+Two matrix readings this phase had to settle, both recorded because a later
+phase will meet them again:
+
+- **An advisor creating a requirement is not `requirement.assign`.** That row
+  denies the advisor column outright, while `requirement.create`'s advisor cell
+  reads "own customer; **becomes theirs**". The ownership is part of the create
+  grant. Asking the assign row denies the one case §2.4 names — observed red
+  before the fix.
+- **`requirement.cancel`'s customer cell is "own, close reason
+  `customer_cancelled`"**, and the restriction is enforced by re-asking the
+  matrix with the self cell removed, not by guessing from the role — so a city
+  admin who happens to be the customer still closes for any reason. Same
+  posture as `showing.cancel`'s executor restriction in 2.6.
+
+### Removal
+
+**Done in this phase**: nothing, and the list below says why for each.
+`RequirementCloseReason` labels, hints and `validateClosure` now live in
+`domain/requirements.ts`; `getIntakeSlaState` now carries
+`call-center-sla.ts`'s mechanisms 2 and 3 and drops mechanism 5 (the Lead SLA)
+rather than re-homing it. Both replacements exist; the originals keep their
+callers until Stage 3.2 replaces the screens.
+
+**Deferred**, for the reason 2.1–2.3 recorded — each still has live call sites
+in a module this phase does not touch, so deleting it now breaks the build with
+no replacement caller, and Stage 2 ships as one coordinated deploy with Stage 3.
+
+| §2.4 names | Live callers | Removed by |
+|---|---|---|
+| `contact-attempts.ts#getLeadForQualification / qualifyLead / amendLeadQualification` | `admin/call-center/lead/[leadId]/page.tsx`, `admin/advisor/cases/[leadId]/page.tsx`, `LeadQualification.tsx` | Stage 3.2 / 3.4 |
+| `…#getCandidateAdvisorsForLead / reassignLeadAdvisor` | `AdvisorReassignPanel.tsx` | Stage 3.4 |
+| `leads.ts#getLeads / getLeadDetail` | `admin/leads/[leadId]/page.tsx`, `admin/advisor/cases/page.tsx` | Stage 3.3 |
+| `leads.ts#getSystemConfig / updateSystemConfig` → `system-config.ts` | the settings screens; moving the file now would be a rename with no behavioural change, and it has to carry `intake_sla_minutes` either way | Stage 3.2 |
+| `lead-closure.ts` | 5 portal components (`CloseCasePanel`, `CustomerCaseView`, `CustomerHistoryPanel`, `AvailabilityStep`, `LeadDetail`) + `availability.ts` + `contact-attempts.ts` | Stage 3.2 / 3.4 |
+| `availability.ts` | `property-requests.ts#closeLead`, the `index.ts` barrel | 2.5 / Stage 3.4 |
+| `call-center-inbox.ts` | the `index.ts` barrel, `admin/call-center/page.tsx`, `UnifiedInboxQueue.tsx`. **`getIntakeInbox` is its replacement and exists now** — §2.3 called this module "the hidden blocker", and it is unblocked in the sense that matters: the two queue functions it imports relatively have a successor | Stage 3.2 |
+| `call-center-hub.ts`, `call-center-dashboard.ts`, `call-center-tasks.ts` | the barrel + the hub/dashboard pages | Stage 3.2 |
+| `call-center-sla.ts` | `offers.ts`, `reports.ts`, `advisor-dashboard.ts`, `advisor-availability.ts` and the four modules above still use its OTHER four mechanisms | Stage 3.2 |
+| `property-requests.ts` (entire) | `call-center-inbox.ts`, the barrel, 2 pages + 4 components | Stage 3.2 |
+| `customer-identity.ts#resolveCarriedQualification` | `property-requests.ts` | Stage 3.2 |
+
+Tests deleted: **none yet**, for the same reason — every one of
+`lead-close-paths.test.ts`, `lead-closure.test.ts`, `property-requests.test.ts`
+and `call-center-sla.test.ts` covers a module that still ships.
+`advisor-case-access.test.ts` covers `getLeadForQualification`, which is still
+live. `requirement-criteria.test.ts` was already the 2.3 rename. The two new
+suites are additions, not replacements, until their subjects go.
+
 ### Acceptance criteria
 - Two agents qualifying the same requirement concurrently: one succeeds; the other gets `assignment_conflict` or `illegal_transition`.
 - `qualifyRequirement` without a customer name → `customer_name_required`.
 
+Both are in `__tests__/requirements.db.test.ts`, named `ACCEPTANCE:`. 24 cases,
+green on the replica; a mutation stripping `_normalize_requirement_criteria`
+down to a pass-through turned 2 of them red, and one removing the
+same-customer check in `mergeRequirements` turned 1 red.
+
 ---
 
 ## Phase 2.5: Advisor operations (assignment, shortlist, activities, follow-ups)
+
+**Status:** DONE 2026-10-03. Migration `20261003130000_workflow_advisor_ops`
+(`_requirement_advisor_candidates` new; `resolve_requirement_advisor` rewritten
+onto it);
+`packages/api/src/domain/{assignment,activities,follow-ups,shortlist,listing-availability,advisor-queues}.ts`,
+`actions/advisor.ts`, and the `role-assignment.ts#setAssignment` hook;
+`__tests__/follow-ups.test.ts` (10), `advisor-queues.test.ts` (12),
+`shortlist.test.ts` (13) and `advisor-ops.db.test.ts` (32). Deviations and the
+deferred removals are at the end of this section and in `runbook.md` §Phase 2.5.
 
 ### Backend (CREATE)
 
@@ -303,9 +576,74 @@ Tests: `advisor-workload.test.ts` → `resolver.db.test.ts`; `callback-reason.te
   - the offer advisor read model shows B.
 - **Revoke test:** auto-reassigns, or pauses when there is no candidate.
 
+### Deviations (recorded while implementing 2.5)
+
+1. **One SQL function, where §2.5 names none.** `listCandidateAdvisors` must offer
+   "the same tiers as the resolver, including the platform tier", and the only way
+   two queries cannot drift is for there to be one. `_requirement_advisor_candidates`
+   is the tier definition; `resolve_requirement_advisor` is rewritten onto it (same
+   signature, so Phase 1.7's grants survive) and the picker renders it. Same move
+   as 2.4's `_normalize_requirement_criteria`.
+2. **`getMatchingListings` does not reuse `public/search.ts#buildWhere`.** It takes
+   one sub-city where a brief has a primary plus `requirement_areas`, treats
+   `bedrooms` as an exact match below 4 where the criterion is a *minimum*
+   (`bedrooms_min`), and imports `server-only` / `next/cache`. `shortlist.ts#buildMatchWhere`
+   is pure and pinned by tests; only the visibility triple is shared in spirit.
+3. **Availability is authorized as `lister_task.resolve`.** §2.1 has no availability
+   row; this is the nearest (intake in scope, the owning advisor on their
+   requirement). With no `requirementId` an advisor has no scope, which is the
+   intent: an advisor must say which brief the call is for.
+4. **`reportListingUnavailable` moves the listing only.** §2.9 owns the
+   listing-unavailable cascade (shortlist → `unavailable`, offers rejected, showings
+   cancelled, advisors notified), and it must run from the listing lifecycle so every
+   closing path cascades identically. Until 2.9 lands the shortlist keeps showing the
+   listing; `getShortlist` returns `listingStatus` so the screen can say so.
+   `logListerCall` with no requirement writes no activity (`activities.customer_id`
+   is NOT NULL) and records the dial on the chase alone.
+5. **`lister-verification-core.ts` gains an optional `requirementId`** on
+   `createListerVerificationTask`, so a chase can name the requirement it serves
+   (`lead_id` is gone at 5.3). Callers that pass `leadId` are unchanged.
+6. **`handleAdvisorAssignmentChange` runs inside `setAssignment`'s transaction**
+   (timeout raised to 30s: one SQL round trip per live requirement). `new` /
+   `qualifying` briefs with nobody to take them are *stranded*: `new → paused` is not
+   a legal edge, so they stay with the revoked advisor and appear in
+   `listRequirementsNeedingReassignment`.
+7. **Two defects found and fixed on the way.** `isFollowUpReason` used `in` and
+   accepted `'toString'` / `'__proto__'`; and `logActivity` reported a *malformed*
+   disposition as `note_required` instead of `invalid_input`.
+
+### Removal
+
+**Done in this phase**: nothing, for the reason 2.1–2.4 recorded: each module below
+still has live call sites that Stage 3 replaces, and Stage 2 ships as one deploy
+with Stage 3. Every replacement now exists.
+
+| §2.5 names | Replacement | Live callers | Removed by |
+|---|---|---|---|
+| `availability.ts` (entire) | `shortlist.ts` + `listing-availability.ts` | `property-requests.ts#closeLead`, the `index.ts` barrel, `AvailabilityStep` | Stage 3.4 |
+| `advisor-ownership.ts` (`resolveOwningAdvisorId`, `listCandidateAdvisors`, `ensureCaseAccess`) | `assignment.ts` + the matrix | `contact-attempts.ts`, `property-requests.ts`, `role-assignment.ts#reassignAdvisorWorkload`, `advisor-case-access.test.ts` | Stage 3.4 |
+| `advisor-availability.ts`, `advisor-dashboard.ts` | `advisor-queues.ts` | the advisor dashboard and availability pages | Stage 3.3 |
+| `callbacks.ts`, `callback-reason.ts` | `follow-ups.ts` | the call-center and advisor follow-up screens, `callback-reason.test.ts` | Stage 3.2 / 3.3 |
+| `call-center-interactions.ts` | `getActivityTimeline` | the case timeline | Stage 3.4 |
+| `offers.ts#getOfferAdvisorActions / recordAdvisorAction` | `logActivity` + `nudgePropertySide` | the offer thread | 2.7 |
+
+`callback-reason.test.ts` becomes `follow-ups.test.ts` and `advisor-workload.test.ts`
+becomes `resolver.db.test.ts` when their subjects go; the new suites are additions
+until then. `advisor-queues.ts` does not read offers through `getAdvisorOfferQueue`:
+offer state comes from `offers.status_v2` / `ghost_at`, and the offer advisor read
+model is the requirement's `current_advisor_id`, which is what 2.7 rewrites onto.
+
 ---
 
 ## Phase 2.6: Showings
+
+**Status:** DONE 2026-10-03. Migration `20261003140000_workflow_showings`;
+`packages/api/src/domain/showings.ts` and `actions/showings.ts`; the execution,
+calendar and reschedule actions in `subcity-field.ts` rerouted onto the domain;
+dated mirrors `partner-app/db/2026-10-03-showing-executor-assignment.sql` and
+`marketplace-app/db/2026-10-03-showings-customer.sql`; `__tests__/showings.test.ts`
+(38) and `showings.db.test.ts` (34). Deviations, the removals this phase did and
+did not make, and the open items are recorded below and in `runbook.md` §Phase 2.6.
 
 ### Objective
 - One booking path and one completion path.
@@ -403,9 +741,109 @@ Tests: `advisor-workload.test.ts` → `resolver.db.test.ts`; `callback-reason.te
 
 **No-show and owner-cancel:** the requirement stays `active`.
 
+### Deviations (recorded while implementing 2.6)
+
+1. **Two SQL core functions, where §2.6 names none.** `_cancel_showing(showing, reason,
+   actor, note)` and `_reschedule_showing(showing, start, actor)`, both `service_role`
+   only. Cancellation is reached from four places (the customer's `cancel_showing`, a
+   staff cancel, the `owner_cancelled` outcome of `complete_broker_showing`, and a
+   bypass flag) and a slot move from two (the executor's `reschedule_broker_showing` and
+   the booker's portal action). Without one function each, the legacy `status`, the slot,
+   the audit row and the notifications would have been written four and two different
+   ways. Same move as 2.4's `_normalize_requirement_criteria` and 2.5's
+   `_requirement_advisor_candidates`.
+2. **`_require_scheduler` is not dropped here.** §2.6's table says "deleted at the end of
+   Stage 2" and also that agreement RPCs move off it in 2.8; they still call it, so it
+   goes with 2.8 (`showings.db.test.ts` pins that it still exists). `_can_reschedule` and
+   `request_showing` **are** dropped. `request_showing` stays in
+   `apps/api/src/rpc/http-map.ts` (and `marketplace-app/src/services/api/showings-repo.ts`)
+   until Phase 2.10 / Stage 4.1, as 2.3 did for `submit_lead`'s siblings: until then the
+   route answers "function does not exist", and no shipped screen offers it for a managed
+   listing.
+3. **Booking is Prisma, not SQL.** It creates the row (an INSERT, which the transition
+   guard does not govern), mints the OTP, and needs the slot, shortlist upsert and
+   audit row in one transaction; it is portal-only after D2, so there is no mobile
+   caller that needs it as an RPC. Everything that *transitions* a showing is SQL.
+4. **The geofence is the version in `partner-app/db/2026-07-16-showing-geofence-noshow.sql`,
+   not the one in `infra/postgres/extracted/functions.sql`.** The extracted
+   `start_broker_showing` has no geofence at all, while the dated file (and
+   `subcity-field.ts`, and `is_suspicious_location`) does. §2.6 says "logic unchanged",
+   so the rewrite keeps the ~300 m check **and** the tenant "your representative has
+   arrived" notice from the extracted version. **Confirm which one production runs
+   before deploying** (`infra/scripts/extract-live-sql.sh` against the live database).
+5. **`get_broker_showing` withholds the customer's phone until the OTP is verified** and
+   returns the first name as `tenant_name`, as §2.6 asks. The old function always
+   returned the phone. `partner-app/src/app/showing/[id].tsx` must tolerate a null
+   `tenant_phone` before verification: Stage 4.2.
+6. **`list_broker_slots` / `block_broker_slot` / `unblock_broker_slot` change only their
+   gate** (`_require_broker`). `list_broker_slots` still derives the tenant's name and
+   phone from the legacy lead join; Stage 4.2 / 5.3 own that.
+7. **The post-completion "send your offer" prompt is gone**, with
+   `showings.ts#completeShowing` and its `promptPostShowingOfferIfMissing` (a managed
+   showing that completed with no offer on the lead pushed + SMSed the tenant). It read
+   `leads`, and the advisor now drafts the offer (Phase 2.7), so the replacement belongs
+   to 2.7's `offer.draft`, not here.
+8. **The reschedule SMS is kept; the cancel SMS is not added.** `bookShowing` and
+   `rescheduleShowing` return the SMS to send and the action dispatches it post-commit
+   (`domain/` cannot import `notifications.ts`). Cancel sends in-app notifications only,
+   as it always did. `_reschedule_showing` / `_cancel_showing` write the in-app rows.
+9. **`getMyCalendar` is not a new function.** `getFieldSchedule` already answers it for
+   self and oversight; its guard now admits advisors, `getScheduleReps` lists advisors
+   (a City Admin sees their city's, a SubCity Admin their sub-city's) and `canOversee`
+   follows. `/admin/schedule` and its sidebar entry admit `advisor`.
+10. **Portal D2 removal went further than §2.6 says.** Deleting
+    `public/showings.ts#requestShowing/getShowingEligibility` left
+    `schedule-viewing-sheet.tsx` and the two "Schedule viewing" buttons in
+    `listing-contact.tsx` importing nothing, so both are gone too (Stage 3.5 listed
+    them). `getTenantShowings` is keyed by the customer and gains `status_v2`,
+    `cancel_reason`, `advisor` and `executor_name`; its `cancelShowing` calls the SQL RPC.
+
+### Removal — what 2.6 removed and what it left
+
+**Removed in this phase**
+
+| Item | Replacement |
+|---|---|
+| `showings.ts#dispatchShowing`, `confirmShowing`, `scheduleShowing`, `assignShowingToAdmin`, `verifyShowingCode`, `completeShowing` (+ the offer prompt), `SHOWING_WRITE_ROLES`, the "advisor may not key the OTP" comment | `domain/showings.ts` + the matrix |
+| `subcity-field.ts#loadOwnedShowing` (and its `super_admin` branch), the geofence helpers, `CALENDAR_ROLES` | the SQL executor functions; `can('calendar.manage_own')` |
+| `startFieldShowing` / `verifyFieldShowingCode` / `completeFieldShowing` / `rescheduleFieldShowing` / `blockScheduleSlot` / `unblockScheduleSlot` **bodies** | same names, thin wrappers over the domain (the screens still call them) |
+| `assignment.ts#resolveShowingAssignee` | explicit choice from `getExecutorCandidates` |
+| `public/showings.ts#requestShowing`, `getShowingEligibility`; `schedule-viewing-sheet.tsx` | none (D2) |
+| SQL `request_showing`, `_can_reschedule` | none |
+
+`resolveDealCloser` is now a wrapper over `_designated_closer`. `resolveAssignmentChain`
+**stays**, as §2.6 says, with its parity test.
+
+**Left, with the reason** (each still has a live caller that Stage 3 replaces)
+
+| §2.6 names | Replacement | Live callers | Removed by |
+|---|---|---|---|
+| `scheduling.ts` (entire, incl. `ensureCallCenter`) | `domain/showings.ts` | `ScheduleStep.tsx`, `SchedulingView.tsx` (the lead-based call-center flow) | Stage 3.2 |
+| `showings.ts#getShowings`, `getShowingDetail`, `getCompletedShowings`, `getSubcityAdminsForCity`, `SHOWINGS_ROLES`; `cancelShowing` / `flagBypass` (kept as legacy-signature wrappers) | `getShowings(actor)` etc. | `/admin/showings/*`, `ShowingDetail`, `ShowingsManager`, the deal-close page | Stage 3.4 |
+| `subcity-field.ts#requirePortalActor` | — | the application / listing review reads in the same file, which are not showing code and have no matrix row | with those screens |
+| `subcity-field.ts#getFieldSchedule`, `getFieldShowing`, `rescheduleFieldShowing` and friends | `getMyShowingsToConduct`, `getShowingDetail` | `/admin/schedule/*` | Stage 3.3 |
+
+### Open items for later phases
+
+- Phase 2.7: the post-showing offer prompt (deviation 7) — **resolved in 2.7, deviation 15:
+  there is no customer-facing prompt any more; the advisor drafts.** Phase 2.9: the
+  listing-unavailable cascade must cancel showings through `_cancel_showing(…,
+  'listing_unavailable', …)`; the requirement-closed cascade through `'requirement_closed'`.
+- Stage 4.2 (partner-app): `tenant_phone` is null before the OTP; `not_executor`,
+  `already_started`, `showing_not_cancellable` need copy-map entries.
+- Stage 4.1 (marketplace-app): remove `request_showing` from `showings-repo.ts`.
+
 ---
 
 ## Phase 2.7: Offers and negotiation
+
+**Status:** DONE 2026-10-03. Migration `20261003150000_workflow_offers`;
+`packages/api/src/domain/offers.ts` and `actions/offers.ts`; the offer-expiry cron
+rewritten; `offers.ts` / `ghost-offers.ts` reduced to legacy-shaped reads plus thin
+wrappers; dated mirrors `marketplace-app/db/2026-10-03-offers.sql` and
+`partner-app/db/2026-10-03-offers.sql`; `__tests__/offers.test.ts` (31) and
+`offers.db.test.ts` (23). Deviations, the removals this phase did and did not make,
+and the open items are recorded below and in `runbook.md` §Phase 2.7.
 
 ### SQL (REWRITE), mirrored in `marketplace-app/db/` and `partner-app/db/`
 
@@ -444,9 +882,147 @@ Tests: `advisor-workload.test.ts` → `resolver.db.test.ts`; `callback-reason.te
 - An advisor attempting property-side on-behalf → `advisor_cannot_act_for_property_side`.
 - The offer's advisor shown equals `current_advisor_id` after a reassignment.
 
+### Deviations (recorded while implementing 2.7)
+
+1. **Six SQL helpers, where §2.7 names none.** `_apply_offer_response` is the one
+   accept / counter / decline implementation: `respond_offer` and
+   `respond_offer_on_behalf` were two near-identical 100-line bodies held together by a
+   "PARITY CONTRACT" comment, and are now two authorizers over one function (same move
+   as 2.4's `_normalize_requirement_criteria`, 2.5's `_requirement_advisor_candidates`
+   and 2.6's `_cancel_showing`). The rest are the small pieces that would otherwise be
+   copied three times: `_offer_party` (which side of an offer a profile is on),
+   `_check_offer_terms` (amount / occupants / dates), `_notify_offer_advisor`,
+   `_offer_requirement_ready` (resolve + assign an advisor, `new → active`) and
+   `_offer_legacy_status`. All `service_role` only.
+2. **The legacy `offers.status` is derived by a trigger, not kept in step by hand.**
+   `trg_offer_legacy_status` (BEFORE INSERT OR UPDATE) sets `status` from
+   `status_v2 + ghost_at + close_reason` whenever `status_v2` is set: the inverse of
+   the Phase 1.5 table, with `draft → awaiting_tenant` (the customer's move) and a
+   ghost read as `ghost` for as long as `ghost_at` is set. Skipped while
+   `gezalink.backfill = 'on'`. **Consequence to know about:** a writer that sets only
+   the legacy column on a row that has a `status_v2` is silently overridden. Every
+   such writer in this phase is rewritten (`ghost-offers.ts`, the cron);
+   `agreements.ts` and `cron/reserve-expiry.ts` only write `backup_queued_at` and
+   *read* the legacy column, so they keep working until 2.8 / 2.9 move them to v2.
+3. **Reads and `respond_offer` identify the customer by `_offer_party`, not
+   `_actor_customer()`.** `_actor_customer()` is strict and links a profile as a side
+   effect, and a read RPC must not create anything. `_offer_party` matches
+   `customers.profile_id` (or the legacy `tenant_id`). `submit_offer` is the other
+   direction: it uses `_find_or_create_customer`, as `create_inquiry` does, because the
+   first offer a person makes may be their first contact with us.
+4. **`customer_not_registered` exists, against §2.7's "no `tenant_not_registered`".**
+   Offers are keyed by customer, but `offers.tenant_id` is still `NOT NULL` until
+   Stage 5.3, so `draft_offer` and `submit_offer_on_behalf` refuse a customer who has
+   no account. Relaxing the column now would ripple through ~40 `offer.tenant` reads
+   for a case (a phone-only customer with an offer) the old flow refused too.
+5. **`draft_offer` takes `(requirement, listing, terms…)`;** §2.7 elides its arguments.
+   It is `authenticated`-callable (the portal runs it through `callRpcAs`) and not in
+   `http-map.ts`, like `submit_offer_on_behalf`. `confirm_offer_draft` raises the one
+   code `offer_draft_not_found` for a missing, foreign or already-confirmed draft, so
+   nothing leaks about an offer that is not yours.
+6. **`super_admin` may answer for the customer in SQL (as §2.7 says) but not through
+   the portal:** the matrix's `offer.customer_side_respond` has `NO` for it, and
+   `respondOnBehalf` asks the matrix first. The SQL is the wider of the two on
+   purpose; the matrix is the portal's policy.
+7. **Owner-direct (below-threshold) offers now get a requirement and an advisor too.**
+   §2.7 says so without an exception, and `submit_offer` follows it: the old
+   `if v_high_value then resolve_offer_advisor` is gone. **Confirm this is intended
+   before deploying**: it is a behaviour change for the listings the old flow kept
+   advisor-free.
+8. **A requirement attached under D5 can predate the listing's purpose** (`purpose IS
+   NULL` until qualified) and `active` needs one, so `submit_offer` sets it from the
+   offer's listing first. Without that, a customer with an unqualified brief could not
+   send an offer.
+9. **The cron's "idle TTL" has a definition §2.7 lacks.** A live `submitted` /
+   `countered` offer the ghost ladder never reaches — a *backup-queued* one (§6, SLA
+   suspended) — that nothing has touched for `OFFER_TTL_DAYS = 30` becomes
+   `expired('ttl_elapsed')`. Everything else goes through ghost and exits as
+   `ghost_exit`. The 30 is a constant, not a `system_configuration` column (2.9 adds
+   those for requirements).
+10. **A ghost exit flags the listing for re-verification only when the *property side*
+    was silent.** The old code flagged it regardless, so a customer who stopped
+    answering marked a healthy listing as stale. Exit, notification and audit now live
+    in `exitGhostOffer`, which the cron's five-day backstop and the third logged dial
+    both call, so the two cannot drift.
+11. **A ghost call attempt now also lands on the narrative** (`owner_outreach` when
+    the property side was rung, `call` when the customer was), in the same transaction.
+    The attempt *count* is still derived from the `ghost_call_attempt` rows alone.
+12. **`findGhostIdentityMatches` searches inquiries, not leads.** `kind: 'lead'` becomes
+    `'inquiry'`, and the name / contact match is against the customer and its
+    contacts (last nine digits, because stored contacts are normalized and typed ones
+    are not).
+13. **`respond_offer_on_behalf` keeps `not_your_offer`** for an advisor who is not the
+    requirement's current advisor (the code the clients already map), and adds
+    `forbidden` for every other refused actor. The advisor-for-owner refusal is checked
+    first and is `advisor_cannot_act_for_property_side` whoever the advisor is.
+14. **The offer loader moved.** `offerFacts` / `offerScopeOf` / `assertCanReadOffer`
+    and the live / turn predicates sat in `domain/activities.ts` with a note asking
+    2.7 to re-home them; they are in `domain/offers.ts` now and `activities.ts`
+    imports them.
+
+15. **The post-showing "send your offer" prompt (2.6 deviation 7) is not re-created.** The
+    old one pushed and texted the tenant after a managed showing completed with no offer.
+    The target model has the *advisor* act: `complete_broker_showing` already tells the
+    requirement's current advisor the outcome, `draftOffer` is their next step, and the
+    customer is prompted exactly once, when the draft exists (`offer_draft_ready`,
+    "review it and confirm"). A second prompt to the customer before any draft would
+    invite the self-serve offer the advisor flow exists to guide.
+
+### Removal — what 2.7 removed and what it left
+
+**Removed or rewritten in this phase**
+
+| Item | Replacement |
+|---|---|
+| `offers.ts#respondToOfferOnBehalf` / `submitOfferOnBehalf` bodies (identity resolution, `_require_call_center_agent`, the lead argument) | `domain/offers.ts#respondOnBehalf` / `submitOnBehalf`; the exports stay as legacy-signature wrappers (the lead is mapped through `legacy_record_map`) |
+| `offers.ts#recordAdvisorAction` / `getOfferAdvisorActions` bodies; every `OfferAdvisorAction` write | `logActivity` / `nudgePropertySide` / `getActivityTimeline` (2.5); the exports stay as wrappers |
+| `ghost-offers.ts#logGhostCallAttempt` / `resolveGhostOffPlatform` / `findGhostIdentityMatches` bodies (direct `offers.status` writes) | `domain/offers.ts`; wrappers stay |
+| `getAdvisorOfferQueue` / `getAdvisorOfferDetail` scoping by `assigned_advisor_id` | scoped by the requirement's current advisor (`assigned_advisor_id` only for a row with no requirement) |
+| the offer-expiry cron's status writes | `ghost_at` + `_transition_offer` through `exitGhostOffer` |
+| SQL `submit_offer_on_behalf(p_lead_id …)` | the `(p_requirement_id, p_listing_id …)` signature |
+| legacy `call_center_agent` admission in every offer RPC | `_require_staff(['advisor','super_admin'])` / the explicit role + scope checks in `respond_offer_on_behalf` |
+
+**Left, with the reason**
+
+| §2.7 names | Replacement | Live callers | Removed by |
+|---|---|---|---|
+| `offers.ts` (the file), `ghost-offers.ts` | `domain/offers.ts` | `/admin/call-center/offers`, `/admin/call-center/ghost`, `/admin/advisor/offers/[offerId]`, the listing page, `OfferAdvisorActions`, `OfferOutreachPanel`, `OfferOnBehalfPanel`, `GhostQueuePanel`, `UnifiedInboxQueue`, the call-center hub / inbox / dashboard and `advisor-dashboard.ts` | Stage 3.2 / 3.3 / 3.5 |
+| `_attach_or_create_offer_lead`, `resolve_offer_advisor` | none | none (uncalled now) | 5.3, as §2.7 says |
+| `OfferAdvisorAction` / `offer_advisor_actions` | `activities` | the history merge in `getAdvisorOfferDetail` | 5.3 |
+| the direct `listings.status` write in `resolveGhostOffPlatform` | the listing-unavailable cascade | — | 2.9 |
+
+### Open items for later phases
+
+- **Phase 2.8:** `agreements.ts` and `transactions.ts` still read the legacy `offers.status`
+  (`'accepted'`) and write `backup_queued_at`. Both keep working because the trigger keeps
+  the column honest; move them to `status_v2`.
+- **Phase 2.9:** `cron/reserve-expiry.ts` likewise; the listing-unavailable cascade must
+  reject open offers through `_transition_offer(→rejected, 'listing_unavailable')`;
+  `notification-link.ts` and the realtime topic for the new templates (`offer_draft_ready`,
+  `offer_submitted_on_behalf`, `offer_confirmed`, `offer_ghosted_advisor`,
+  `offer_ghost_expired_advisor`, `offer_*_advisor`).
+- **Phase 2.10:** add `confirm_offer_draft` to `http-map.ts` (it is in §2.10's list);
+  never `draft_offer` / `submit_offer_on_behalf` / `respond_offer_on_behalf`. New codes for
+  the Stage 4 copy maps: `offer_draft_not_found`, `offer_not_ghost`, `customer_not_registered`,
+  `advisor_cannot_act_for_property_side`, `not_your_offer` (plus the existing
+  `not_your_turn`, `offer_closed`, `offer_exists`, `consent_required`).
+- **Before deploying:** apply the migration, then run the Phase 1.8 backfill immediately — the
+  new RPCs act on `status_v2`, and an offer the backfill has not reached has none (it reads
+  as `offer_closed`).
+
 ---
 
 ## Phase 2.8: Deals and the finance boundary
+
+**Status:** DONE 2026-10-03. Migration `20261003160000_workflow_deals`;
+`packages/api/src/domain/deals.ts` (the TS half of D10 and `fulfillRequirementForDeal`);
+`transactions.ts#closeListingDeal` keyed by offer; `agreements.ts` reduced to thin
+`callRpcAs` actions; `agreement-codes.ts` (custodian eligibility, `bound` count);
+`finance.ts` (fulfills the requirement inside `verifyDeal`'s transaction);
+`advisor-deals.ts` re-scoped through offer → requirement; dated mirrors
+`partner-app/db/2026-10-03-deals.sql` and `marketplace-app/db/2026-10-03-deals-customer.sql`;
+`__tests__/deals.test.ts` (12) and `deals.db.test.ts` (13). Deviations and the open items are
+recorded at the end of this phase and in `runbook.md` §Phase 2.8.
 
 ### Schema (MODIFY)
 ```sql
@@ -508,6 +1084,50 @@ ALTER TABLE listing_transactions ADD CONSTRAINT ck_deal_offer_required
   - **AG3:** a City Admin fallback closer closes an advisor-captured agreement. This succeeds (today it fails `wrong_owner`).
   - **Negatives:** the advisor calling `close_broker_deal_v2` / `closeListingDeal` → `forbidden`; the closer entering a different serial → `code_mismatch`; an unrelated broker calling `mark_agreement_tenant_signed` → `not_agreement_capturer`; reusing a consumed code → `code_already_consumed`.
 
+### Deviations (recorded while implementing 2.8)
+
+1. **`code_not_bound` is reserved, not raised.** While the 3-arg `register_agreement_photo`
+   overload exists an agreement can reach `photo_uploaded` with no bound code, and the spec's
+   own compat sentence says the close binds it. So `close_broker_deal_v2` and
+   `validateAndConsumeAgreementCode` bind-and-consume in one step for the form's custodian
+   (`wrong_owner` otherwise), and Phase 5.3, which removes the overload, turns that branch into
+   `code_not_bound`. The code stays in the Stage 4 copy-map list.
+2. **The entered serial is validated before it is compared with the bound code.** Reusing a
+   consumed code must read `code_already_consumed` (the acceptance criterion), which it could
+   not if `code_mismatch` came first: a consumed code is, by construction, not the bound one.
+   Order: `unknown_code` → `code_voided` → `code_already_consumed` → `code_mismatch`.
+3. **One photo implementation.** `_register_agreement_photo(agreement, path, hash, serial)`
+   holds the body; the 4-arg and 3-arg public functions are one-line callers (the 3-arg passes
+   a NULL serial). Same move as 2.6's `_cancel_showing` and 2.7's `_apply_offer_response`.
+4. **`_resolve_lead_offer(lead, listing)` is the only lead-to-offer bridge**, and it serves both
+   `close_broker_deal` and a legacy `lead_id` in a `save_agreement_draft` payload. It reads
+   `legacy_record_map`, so a lead the Phase 1.8 backfill has not reached is `not_found`.
+5. **`close_broker_deal`'s wrapper translates two codes back** (`deal_exists` →
+   `duplicate_application`, `agreement_not_ready` → `no_agreement_for_actor`) because the
+   installed partner build's copy map knows the old names. v2 paths raise the new ones.
+6. **`confirm_closing_amount` falls back to `offers.tenant_id`** when the offer's customer has
+   no `profile_id`, so a deal closed before the backfill linked the customer still confirms.
+7. **`ck_deal_offer_required` is `NOT VALID`** with the deploy timestamp literal, as the spec
+   says; the literal is `2026-10-03 16:00:00+00` and must be moved to the real deploy time
+   before the migration is applied to production.
+8. **AG3 is closed through the portal path.** `close_broker_deal_v2` is the Premium Broker's
+   mobile entry and is `forbidden` for everyone else (D4), so the City Admin fallback closes
+   through `closeListingDeal` → `validateAndConsumeAgreementCode`. `deals.test.ts` proves that
+   function accepts any closer for a bound code; `deals.db.test.ts` proves the cascade names the
+   City Admin and the code is bound to the advisor's agreement.
+
+### Open items for later phases
+
+- **Phase 2.9:** the requirement terminal cascade is already in `_transition_requirement`
+  (Phase 1.7); 2.9 adds its tests per row and the listing-unavailable cascade.
+- **Phase 2.10:** add `close_broker_deal_v2` and the 4-arg `register_agreement_photo` to
+  `http-map.ts`; `_require_scheduler` is gone from the live catalog, so drop it from the
+  registry test's excluded list and from the `http-map.ts` header comment.
+- **Stage 3.5:** `/admin/listings/[id]/close` is already an accepted-offers picker
+  (`?offerId=`); its final design is Stage 3.5's.
+- **Before deploying:** apply the migration, then run the Phase 1.8 backfill; the agreement
+  and deal RPCs read `offers.status_v2`.
+
 ---
 
 ## Phase 2.9: Lifecycle cascades and crons
@@ -558,6 +1178,47 @@ The portal's legacy `/api/cron/*` copies of renamed/deleted jobs are deleted in 
 - Cancelling a requirement with an in-progress showing raises.
 - The cron job list in `apps/scheduler` matches `routes/internal`; `route-surface.test.ts` updated.
 
+### Deviations (recorded while implementing 2.9)
+
+1. **The listing-unavailable cascade is a trigger, not a call in `listings.ts`.** `listings.status`
+   is written by TS actions, two crons, SECURITY DEFINER RPCs and availability reports; an
+   `AFTER UPDATE OF status` trigger (`trg_listing_unavailable_cascade` -> `_listing_unavailable_cascade`)
+   is the one place true for all of them, including `resolveGhostOffPlatform`'s direct write. It
+   fires on the edge into the set only, and is skipped while `gezalink.backfill = 'on'`.
+2. **Only open offers are rejected** (draft/submitted/countered). An accepted offer is closed by deal
+   close or fall-through; an in-progress showing is left to finish.
+3. **`new`/`qualifying` -> `expired` did not exist in Stage 1.6's transition table**, so the
+   abandoned-intake rule was unreachable. The migration adds both edges to `workflow_transitions`;
+   stage-1.md's table, `transition-guards.db.test.ts` and `sql-core.db.test.ts` were updated.
+4. **Intake abandonment needs `created_at` AND `last_activity_at` past `intake_abandon_days`**, so a
+   brief someone touched yesterday is not "abandoned" for being opened 15 days ago.
+5. **The requirement cascade needed no SQL** (1.7 shipped it); 2.9 adds `lifecycle-cascades.db.test.ts`
+   (29 tests: every row for cancelled *and* expired, fulfilled, both blockers, the listing cascade for
+   all six statuses, expiry, grants). The one 2.5 assertion that pinned the shortlist row as `suggested`
+   "until 2.9" now expects `unavailable`.
+6. **`requirement-expiry` is lock 2013** (registry comment in `routes/internal/index.ts`; 2005, the old
+   `sla-breach`, is retired, not reused). It runs hourly, through `_expire_stale_requirements`, each row
+   in its own sub-transaction. `requirement_expiry_days` / `intake_abandon_days` are carried forward in
+   `leads.ts#updateSystemConfig` (the table is append-only; a column left out resets on the next edit).
+7. **Realtime:** the `leads:` trigger is dropped, not kept beside the new one; `requirements:<advisor id>`
+   fires on insert and on `current_advisor_id`/`status` changes, and tells the previous advisor on
+   reassignment. `LeadsTable` listens on the new topic until Stage 3 replaces it.
+8. **Notifications:** `lead_assigned`/`sla_breach_alert` removed from the TS registry; the six requirement
+   templates added. The SQL writers already insert `requirement_assigned`, `offer_draft_ready` etc. straight
+   into `in_app_notifications`; the cascade/cron add `listing_unavailable_advisor` and `requirement_expired`.
+   `requirement_expiring` (a pre-expiry warning) was registered with no sender; it is now sent by
+   `_warn_expiring_requirements` (migration `20261003190000_workflow_requirement_expiring`, called
+   from the `requirement-expiry` cron). The "warned" marker is the notification itself: one notice
+   per stretch of inactivity (no `requirement_expiring` row newer than `last_activity_at`), so no
+   column was needed. Window: the last 7 days before the cutoff (`REQUIREMENT_EXPIRY_WARN_DAYS`),
+   `active`/`paused` with an advisor, not held alive by an offer or showing. Intake is not warned. `notification-link.ts` is unchanged
+   (its customer-facing routes already cover offers/appointments; admin deep links resolve to `null`).
+9. **`showing-reminder`** now reads `status_v2 = 'confirmed'` and notifies the executor (`assigned_rep_id`).
+   `reserve-expiry` was already on v2 from 2.7/2.8.
+
+**Before deploying:** apply `20261003170000_workflow_cascades`; deploy `apps/scheduler` with the new job
+table in the same release (the old job names are gone from `apps/api`).
+
 ---
 
 ## Phase 2.10: API registry and client regeneration
@@ -578,6 +1239,62 @@ The portal's legacy `/api/cron/*` copies of renamed/deleted jobs are deleted in 
 
 ### Acceptance criteria
 `infra/scripts/verify-phase3.sh` green; the generated-artefact staleness test green.
+
+### Deviations (recorded while implementing 2.10)
+
+1. **The extraction came from the replica, functions only, not from `extract-live-sql.sh`.** The
+   script targets whatever `DIRECT_URL` points at (production by default) and the Stage 2
+   migrations are not applied there. Run against the replica it also rewrites `live-schema.sql`,
+   `extensions.txt` and the grants (the replica is a restore, not a mirror) and aborts on `cron.job`.
+   So only the two function queries were re-run, with the owner normalised to the committed
+   `postgres`. Per-function comparison against the committed copy shows exactly the migration set
+   (removed: `_can_reschedule`, `_require_scheduler`, `request_showing`, `submit_lead`, the old
+   `submit_offer_on_behalf`; plus 29 changed and the new ones). **Re-run the full script against
+   production after the Stage 2 apply**; `generate:api` should then produce no diff.
+2. **Five routes added, one removed.** `create_inquiry` (`POST /listings/:id/inquiries`, **public**),
+   `confirm_offer_draft` (`POST /offers/:id/confirm`), `get_my_requirements` (`GET /requirements`),
+   `cancel_my_requirement` (`POST /requirements/:id/cancel`), `close_broker_deal_v2`
+   (`POST /broker/offers/:id/close`). `request_showing` is removed: the generator refuses a mapped
+   function that is not in the catalog, and the plan says to drop routes for deleted functions.
+   88 routes now (84 - 1 + 5); 6 public. `create_contact_attempt`, `close_broker_deal` and the
+   3-arg `register_agreement_photo` stay until 5.3.
+3. **`p_ip` is server-supplied.** `create_inquiry`'s per-IP velocity guard counts rows by `p_ip`; a
+   client that chooses it can dodge the guard or burn another address's quota. The registry gets a
+   `serverBound: { p_ip: 'ip' }` field: the argument leaves the input schema (a body naming it is a
+   422), `rpc-routes.ts` fills it from `req.ip` (`trustProxy` is on), and the generated client does
+   not expose it. Portal callers are unaffected (`public/inquiries.ts` already passes it in-process).
+4. **One route, two `register_agreement_photo` overloads.** Binding is by name, so Postgres picks the
+   3-arg or 4-arg overload by which arguments arrive. The generator takes the widest overload and
+   marks an argument required only if every overload has it, so `p_code_serial` is optional over HTTP.
+   Its index cross-check now compares the sorted set of overloads rather than the first match.
+   `registry.test.ts` re-derives this independently.
+5. **`registry.test.ts` pins two explicit lists** instead of "exactly what the apps call":
+   `AHEAD_OF_APPS` (the five new routes; no app calls them until Stage 4) and `DROPPED_STILL_CALLED`
+   (`request_showing`; `marketplace-app/src/services/api/showings-repo.ts` still names it until 4.1,
+   and the test asserts the function is not live). Both go away in Stage 4. `adopt_guest_activity`
+   is still live (Stage 5.3 drops it), so it stays in the "refused although live" sample.
+6. **HTTP statuses for the new error codes** (`errors.ts`): 403 `not_a_customer`, `not_executor`,
+   `executor_frozen`, `executor_not_eligible`, `not_agreement_capturer`,
+   `advisor_cannot_act_for_property_side`; 404 `requirement_not_found`, `offer_draft_not_found`,
+   `customer_not_registered`; 409 `requirement_not_active`, `deal_exists`,
+   `ambiguous_accepted_offers`, `offer_not_accepted`, `agreement_not_ready`, `code_mismatch`,
+   `agreement_frozen_field`. `contact_required` and `customer_name_required` stay the default 422.
+   Two codes in the plan's list are raised by no function: `code_not_bound` and (from 2.7's list)
+   `offer_not_ghost`; they get no mapping and Stage 4 should not write copy for them.
+   The error-contract test's "dead client keys" are now `blocked_by_admin`, `not_premium`,
+   `slot_not_available` (`request_showing` was the last raiser of `not_premium`; the new
+   requirement functions raise `profile_not_found`).
+7. **`trg_audit_legacy_actions` is NOT enabled by a migration.** The legacy modules that write those
+   actions are still in the tree (`property-requests.ts`, `contact-attempts.ts`, `callbacks.ts`,
+   `availability.ts`), because the portal screens that call them are Stage 3's. Enabling it now
+   would turn those into `legacy_audit_action` failures. It is a deploy step, recorded in the
+   runbook, to run once the legacy writers are gone or unreachable.
+8. **Two old fixtures were fixed, neither is a Stage 2 behaviour change.** `db-harness.ts` inserted
+   deals with `closed_at = now()` and no offer, which `ck_deal_offer_required` (deadline literal
+   2026-10-03 16:00 UTC) rejects as soon as the clock passes it; they are now dated 2026-09-01. And
+   `my-requirements.db.test.ts` (written for this phase) now creates its customer with
+   `_find_or_create_customer` (`_actor_customer()` links, it never creates) and gives `active`
+   requirements an advisor (`ck_req_owner_when_live`).
 
 ---
 

@@ -10,7 +10,7 @@ import {
   respondToOffer,
   withdrawOffer,
 } from '@Gezalink/api/public/offers';
-import { createContactAttempt } from '@Gezalink/api/public/contact-attempt';
+import { recordContactInquiry } from '@Gezalink/api/public/inquiries';
 import type {
   OccupantType,
   OfferContact,
@@ -152,7 +152,7 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
       window.location.href = `tel:${contact.phone}`;
     } else {
       // Managed listing — route through the call center (records a ContactAttempt).
-      const res = await createContactAttempt(thread.listingId);
+      const res = await recordContactInquiry(thread.listingId);
       if (res.callCenterPhone) window.location.href = `tel:${res.callCenterPhone}`;
     }
   };

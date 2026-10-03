@@ -2,15 +2,14 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { MessageCircle, Send, Phone, ShieldCheck, Heart, Lock, Tag, CalendarClock } from 'lucide-react';
-import { createContactAttempt } from '@Gezalink/api/public/contact-attempt';
+import { MessageCircle, Send, Phone, ShieldCheck, Heart, Lock, Tag } from 'lucide-react';
+import { recordContactInquiry } from '@Gezalink/api/public/inquiries';
 import { Button } from '@/components/ui/button';
 import { cn, formatEtb, priceUnitForPurpose } from '@/lib/utils';
 import { useGatedAction } from '@/hooks/use-gated-action';
 import { useFavoritesStore } from '@/stores/favorites';
 import { ShareButton } from '@/components/marketplace/share-button';
 import { OfferSheet } from '@/components/marketplace/offer-sheet';
-import { ScheduleViewingSheet } from '@/components/marketplace/schedule-viewing-sheet';
 import { DiscountCountdown } from '@/components/marketplace/discount-countdown';
 import { isDiscountActive } from '@/lib/discount';
 import { useRouter } from '@/i18n/navigation';
@@ -82,7 +81,6 @@ export function ListingContact({
   const [connected, setConnected] = useState<Channels | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
-  const [scheduleOpen, setScheduleOpen] = useState(false);
 
   // Managed-marketplace (high-value) listings are the negotiable ones — mirror the
   // mobile CTA, which shows "Send Offer" exactly when contact is GezaLink-mediated.
@@ -96,11 +94,6 @@ export function ListingContact({
   // Gate the sheet behind auth; the sheet reopens after sign-in (§4 replay).
   const openOffer = () =>
     gated(() => setOfferOpen(true), { reason: t('signInOffer') });
-
-  // "Schedule viewing" is gated the same way; below-threshold listings self-book
-  // via `requestShowing`, managed listings are routed to the call center (mobile parity).
-  const openSchedule = () =>
-    gated(() => setScheduleOpen(true), { reason: t('signInSchedule') });
 
   const hydrated = useFavoritesStore((s) => s.hydrated);
   const isFav = useFavoritesStore((s) => s.ids.includes(listingId));
@@ -124,7 +117,7 @@ export function ListingContact({
       async () => {
         setConnecting(true);
         try {
-          const res = await createContactAttempt(listingId);
+          const res = await recordContactInquiry(listingId);
           setConnected({
             wa: res.companyWhatsapp ? waLink(res.companyWhatsapp, title) : null,
             tg: res.companyTelegram ? tgLink(res.companyTelegram) : null,
@@ -260,17 +253,6 @@ export function ListingContact({
               </p>
             </div>
           )}
-
-          {/* Schedule a viewing — always available (gated). Self-serve for direct
-              listings; routed to the call center for managed ones (mobile parity). */}
-          <Button
-            variant="outline"
-            className="w-full gap-2"
-            size="lg"
-            onClick={openSchedule}
-          >
-            <CalendarClock className="size-4" /> {t('scheduleViewing')}
-          </Button>
         </div>
       </div>
 
@@ -327,9 +309,6 @@ export function ListingContact({
               <Tag className="size-4" /> {t('sendOffer')}
             </Button>
           )}
-          <Button size="lg" variant="outline" className="w-full gap-2" onClick={openSchedule}>
-            <CalendarClock className="size-4" /> {t('scheduleViewing')}
-          </Button>
         </div>
       </div>
 
@@ -346,13 +325,6 @@ export function ListingContact({
           }}
         />
       )}
-
-      <ScheduleViewingSheet
-        open={scheduleOpen}
-        onOpenChange={setScheduleOpen}
-        listingId={listingId}
-        callCenterPhone={callCenterPhone}
-      />
     </>
   );
 }

@@ -194,7 +194,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
         { name: 'Showings', href: '/admin/showings', icon: CalendarDays, allowedRoles: ['city_admin', 'subcity_admin', 'advisor'] },
         // Field scheduling calendar — SubCity Admins manage their own; City Admins
         // oversee (and can be scheduled on behalf of a blocked SubCity Admin).
-        { name: 'Schedule', href: '/admin/schedule', icon: CalendarDays, allowedRoles: ['subcity_admin', 'city_admin'] },
+        { name: 'Schedule', href: '/admin/schedule', icon: CalendarDays, allowedRoles: ['subcity_admin', 'city_admin', 'advisor'] },
         { name: 'Transactions', href: '/admin/transactions', icon: CreditCard, allowedRoles: ['super_admin', 'city_admin', 'subcity_admin', 'city_finance'] },
         // Phase 5 (advisor) — read-only Deal view scoped through
         // transaction.lead.owning_advisor_id (plan §2.15). Same "one entry, two

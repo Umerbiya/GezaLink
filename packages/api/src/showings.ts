@@ -3,16 +3,11 @@ import { err, appError } from './errors';
 
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
-import { getCurrentSystemConfig } from './system-config-core';
-import { dispatchNotification, notifyInApp } from './notifications';
 import { revalidatePath } from 'next/cache';
-import { randomInt } from 'node:crypto';
 import { assertActiveAssignment } from './session-security';
-
-/** Mint a 6-digit numeric OTP for the showing handshake (§4.3), zero-padded. */
-function _generateShowingCode(): string {
-  return String(randomInt(0, 1_000_000)).padStart(6, '0');
-}
+import { resolveActor } from './domain/actor';
+import { domainFailure } from './domain/errors';
+import { cancelShowing as cancelShowingDomain, flagBypass as flagBypassDomain } from './domain/showings';
 
 const SHOWING_LIST_INCLUDE = {
   listing: { select: { title: true, price: true, sub_city: { select: { name: true } } } },
@@ -30,22 +25,12 @@ export type ShowingListItem = Omit<
 };
 
 /**
- * Roles permitted to view the showings oversight screen. Showing management
- * (dispatch/OTP/complete/cancel/bypass) is not call-center's job — confirmed
- * out of scope by product; call_center_agent still books a showing during
- * lead qualification, but through the separate scheduling.ts mechanism, not
- * this screen.
+ * Roles permitted to view the legacy showings oversight screen. Writes no longer
+ * live here: booking, reassignment, execution, cancel and bypass are
+ * `domain/showings.ts`, authorized by the matrix. Stage 3 replaces this screen
+ * and this read with `getShowings(actor)` from that module.
  */
 const SHOWINGS_ROLES = ['subcity_admin', 'city_admin', 'super_admin', 'advisor'] as const;
-
-/**
- * Roles permitted to WRITE a showing (dispatch, confirm, OTP-verify, complete,
- * cancel, flag bypass) — deliberately narrower than SHOWINGS_ROLES.
- * docs/advisor/sep_25_implementationplan.md Phase 5, §2.7: an advisor who is
- * not physically present must never key the OTP or mark a showing complete —
- * "the spec gets this right... hold that line in the gate, not just the UI".
- */
-const SHOWING_WRITE_ROLES = ['subcity_admin', 'city_admin', 'super_admin'] as const;
 
 export async function getShowings(filters?: { status?: string; subcityAdminId?: string }): Promise<{ data: ShowingListItem[] | null; error: ReturnType<typeof appError> | null }> {
   try {
@@ -86,9 +71,14 @@ export async function getShowings(filters?: { status?: string; subcityAdminId?: 
         where.assigned_subcity_admin_id = filters.subcityAdminId;
       }
     } else if (actor.role === 'advisor') {
-      // Read-only oversight of showings on the advisor's own cases (plan §2.7)
-      // — never their own territory the way a rep's is; scoped through the lead.
-      where.lead = { owning_advisor_id: actor.id };
+      // The advisor's own work: showings of requirements they currently own, plus
+      // any they conduct themselves (execution is an assignment — Phase 2.6).
+      // The pre-rewrite lead path stays until Stage 5.3 drops `leads`.
+      where.OR = [
+        { requirement: { current_advisor_id: actor.id } },
+        { assigned_rep_id: actor.id },
+        { lead: { owning_advisor_id: actor.id } },
+      ];
     }
 
     if (filters?.status && filters.status !== '__all__') {
@@ -163,7 +153,14 @@ export async function getShowingDetail(showingId: string): Promise<{ data: Showi
       const lead = showing.lead_id
         ? await prisma.lead.findUnique({ where: { id: showing.lead_id }, select: { owning_advisor_id: true } })
         : null;
-      if (!lead || lead.owning_advisor_id !== actor.id) return { data: null, error: appError('NOT_FOUND', 'Showing not found.') };
+      const requirement = showing.requirement_id
+        ? await prisma.propertyRequirement.findUnique({ where: { id: showing.requirement_id }, select: { current_advisor_id: true } })
+        : null;
+      const mine =
+        showing.assigned_rep_id === actor.id ||
+        requirement?.current_advisor_id === actor.id ||
+        lead?.owning_advisor_id === actor.id;
+      if (!mine) return { data: null, error: appError('NOT_FOUND', 'Showing not found.') };
     }
 
     const serialized: ShowingDetailItem = {
@@ -181,475 +178,40 @@ export async function getShowingDetail(showingId: string): Promise<{ data: Showi
   }
 }
 
-export async function dispatchShowing(showingId: string) {
-  try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
-      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
-    }
-
-    const active = await assertActiveAssignment();
-    if (active.error) return { data: null, error: active.error };
-
-    const showing = await prisma.showingRequest.findUnique({
-      where: { id: showingId },
-      include: {
-        client: { select: { phone_number: true } },
-        listing: { select: { title: true } },
-      }
-    });
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-
-    if (showing.status !== 'requested') {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Only requested showings can be dispatched') };
-    }
-
-    if (showing.commission_claim_sent_at) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Commission claim already sent') };
-    }
-
-    const assignedId = actor.role === 'subcity_admin' ? actor.id : showing.assigned_subcity_admin_id;
-
-    // Mint the proof-of-showing OTP (§4.3): delivered to the client below and later read
-    // back to the agent at the physical visit via verifyShowingCode.
-    const code = _generateShowingCode();
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: {
-          status: 'dispatched',
-          assigned_subcity_admin_id: assignedId,
-          commission_claim_sent_at: new Date(),
-          verification_code: code,
-          code_generated_at: new Date(),
-        }
-      });
-
-      await tx.auditLog.create({
-        data: {
-          action: 'status_change',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          old_value: { status: showing.status } as any,
-          // Never log the code itself — only that one was issued.
-          new_value: { status: 'dispatched', verification_code_issued: true } as any,
-        }
-      });
-    });
-
-    // Deliver the code to the client over SMS (best-effort; NotificationLog + retry cron
-    // owns delivery guarantees). Failure here must not roll back the dispatch. Skip
-    // silently for phone-less clients (e.g. Google-registered) — the in-app notify below
-    // still tells them to expect the code.
-    if (showing.client.phone_number) {
-      await dispatchNotification({
-        channel: 'sms',
-        template: 'showing_verification_code',
-        recipient: showing.client.phone_number,
-        recipient_id: showing.client_id,
-        entity_type: 'showing_request',
-        entity_id: showingId,
-        vars: { listing_title: showing.listing.title, code },
-      }).catch((e) => console.error('[dispatchShowing] code SMS failed', e));
-    }
-
-    // The tenant's "reply" in the mobile app: an agent is now handling the visit.
-    // The OTP itself only travels over SMS — never persisted in the in-app feed.
-    await notifyInApp({
-      recipientId: showing.client_id,
-      template: 'showing_dispatched',
-      title: 'Your showing is being arranged',
-      body: `An agent is coordinating your visit to "${showing.listing.title}". Check your SMS for the verification code.`,
-      deepLink: '/applications',
-      entityType: 'showing_request',
-      entityId: showingId,
-      payload: { listing_title: showing.listing.title },
-    });
-
-    revalidatePath('/admin/showings');
-    revalidatePath(`/admin/showings/${showingId}`);
-    return { data: { success: true }, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
 /**
- * Owner/agent-side confirmation (boolean). The client side is NOT confirmable here —
- * it goes through the OTP handshake in `verifyShowingCode` so client_confirmed always
- * carries proof the client physically showed up. A showing reaches `confirmed` only once
- * both this flag and the code-verified client flag are set.
+ * Cancel a showing (legacy screen signature). The rule lives in
+ * `domain/showings.ts#cancelShowing`; this keeps `ShowingDetail` /
+ * `ShowingsManager` working until Stage 3 replaces them. The reason is
+ * `executor_unavailable` unless the actor is the customer.
  */
-export async function confirmShowing(showingId: string, party: 'owner' = 'owner') {
-  try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-
-    if (party !== 'owner') {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Client confirmation requires the showing verification code') };
-    }
-    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
-      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
-    }
-
-    const active = await assertActiveAssignment();
-    if (active.error) return { data: null, error: active.error };
-
-    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-    if (showing.status !== 'dispatched') return { data: null, error: appError('VALIDATION_ERROR', 'Showing must be dispatched to confirm') };
-
-    const willBeConfirmed = showing.client_confirmed;
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: {
-          owner_confirmed: true,
-          ...(willBeConfirmed ? { status: 'confirmed' } : {}),
-        }
-      });
-
-      await tx.auditLog.create({
-        data: {
-          action: 'status_change',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          old_value: { status: showing.status, owner_confirmed: showing.owner_confirmed } as any,
-          new_value: { status: willBeConfirmed ? 'confirmed' : showing.status, owner_confirmed: true } as any,
-        }
-      });
-    });
-
-    revalidatePath('/admin/showings');
-    revalidatePath(`/admin/showings/${showingId}`);
-    return { data: { success: true }, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-/**
- * OTP handshake (§4.3). The agent enters the 6-digit code the client received at dispatch.
- * A match is tamper-resistant proof the client physically attended, so it sets
- * client_confirmed=true and stamps code_verified_at. If the owner already confirmed, the
- * showing transitions to `confirmed` in the same atomic step.
- */
-export async function verifyShowingCode(showingId: string, code: string) {
-  try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-
-    const entered = (code ?? '').trim();
-    if (!/^\d{6}$/.test(entered)) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Enter the 6-digit code from the client') };
-    }
-    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
-      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
-    }
-
-    const active = await assertActiveAssignment();
-    if (active.error) return { data: null, error: active.error };
-
-    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-    if (showing.status !== 'dispatched') {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Showing must be dispatched to verify') };
-    }
-    if (showing.client_confirmed) {
-      // Idempotent: already verified.
-      return { data: { success: true }, error: null };
-    }
-    if (!showing.verification_code) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'No verification code has been issued for this showing') };
-    }
-    if (entered !== showing.verification_code) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Incorrect verification code') };
-    }
-
-    const willBeConfirmed = showing.owner_confirmed;
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: {
-          client_confirmed: true,
-          code_verified_at: new Date(),
-          last_client_interaction_at: new Date(),
-          ...(willBeConfirmed ? { status: 'confirmed' } : {}),
-        }
-      });
-
-      await tx.auditLog.create({
-        data: {
-          action: 'status_change',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          old_value: { status: showing.status, client_confirmed: false } as any,
-          new_value: { status: willBeConfirmed ? 'confirmed' : showing.status, client_confirmed: true, code_verified: true } as any,
-        }
-      });
-    });
-
-    revalidatePath('/admin/showings');
-    revalidatePath(`/admin/showings/${showingId}`);
-    return { data: { success: true }, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-export async function completeShowing(showingId: string) {
-  try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
-      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
-    }
-
-    const active = await assertActiveAssignment();
-    if (active.error) return { data: null, error: active.error };
-
-    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-    if (showing.status !== 'confirmed') return { data: null, error: appError('VALIDATION_ERROR', 'Showing must be confirmed to complete') };
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: { status: 'completed' }
-      });
-
-      await tx.auditLog.create({
-        data: {
-          action: 'status_change',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          old_value: { status: showing.status } as any,
-          new_value: { status: 'completed' } as any,
-        }
-      });
-    });
-
-    // §3 Path A (Phase 6): a showing that completes with NO offer on the lead has
-    // no commission basis and no anti-leakage price on record. Prompt the tenant
-    // (push + SMS) to submit one in-app. If they can't/don't, the call-center
-    // agent creates it on their behalf (submitOfferOnBehalf). Best-effort and
-    // post-commit — never blocks completion. Managed (high-value) flow only.
-    await promptPostShowingOfferIfMissing(showingId, actor.id);
-
-    revalidatePath('/admin/showings');
-    revalidatePath(`/admin/showings/${showingId}`);
-    return { data: { success: true }, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-/**
- * §3 Path A mandatory-offer prompt. Called post-commit from completeShowing.
- * If the completed showing's lead has no live/accepted offer (and the tenant has
- * none on this listing), prompt the tenant to submit one. Managed (high-value)
- * listings only. File-local (not exported): 'use server' only exports actions.
- * Fully best-effort — swallows its own errors so it never breaks completion.
- */
-async function promptPostShowingOfferIfMissing(showingId: string, actorId: string): Promise<void> {
-  try {
-    const showing = await prisma.showingRequest.findUnique({
-      where: { id: showingId },
-      select: {
-        lead_id: true,
-        client_id: true,
-        client: { select: { phone_number: true } },
-        listing: { select: { id: true, title: true, is_high_value: true } },
-      },
-    });
-    if (!showing || !showing.lead_id || !showing.listing.is_high_value) return;
-
-    // Already has a price on record? An offer attached to this lead, OR any live/
-    // accepted offer this tenant holds on the listing. Either satisfies §3.
-    const LIVE = ['awaiting_owner', 'awaiting_tenant', 'accepted', 'ghost'] as const;
-    const existing = await prisma.offer.findFirst({
-      where: {
-        status: { in: [...LIVE] },
-        OR: [
-          { lead_id: showing.lead_id },
-          { listing_id: showing.listing.id, tenant_id: showing.client_id },
-        ],
-      },
-      select: { id: true },
-    });
-    if (existing) return;
-
-    await notifyInApp({
-      recipientId: showing.client_id,
-      template: 'post_showing_offer_prompt',
-      title: 'Send your offer',
-      body: `How was the showing for "${showing.listing.title}"? If you're interested, send your offer in the app so we can proceed.`,
-      deepLink: `/listing/${showing.listing.id}`,
-      entityType: 'lead',
-      entityId: showing.lead_id,
-    });
-
-    if (showing.client?.phone_number) {
-      await dispatchNotification({
-        template: 'post_showing_offer_prompt',
-        channel: 'sms',
-        recipient: showing.client.phone_number,
-        vars: { listing_title: showing.listing.title },
-        entity_type: 'lead',
-        entity_id: showing.lead_id,
-      });
-    }
-
-    await prisma.auditLog.create({
-      data: {
-        action: 'status_change',
-        entity_type: 'lead',
-        entity_id: showing.lead_id,
-        actor_id: actorId,
-        note: 'Post-showing offer prompt sent — showing completed with no offer on record (§3 Path A).',
-      },
-    });
-  } catch (e) {
-    console.error('[promptPostShowingOfferIfMissing]', e);
-  }
-}
-
 export async function cancelShowing(showingId: string, note?: string) {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
-      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
-    }
-
-    const active = await assertActiveAssignment();
-    if (active.error) return { data: null, error: active.error };
-
-    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: { status: 'cancelled' }
-      });
-
-      await tx.auditLog.create({
-        data: {
-          action: 'status_change',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          old_value: { status: showing.status } as any,
-          new_value: { status: 'cancelled' } as any,
-          note: note ? `Cancelled: ${note}` : 'Cancelled',
-        }
-      });
-    });
-
+    await cancelShowingDomain(showingId, 'executor_unavailable', note, actor);
     revalidatePath('/admin/showings');
     revalidatePath(`/admin/showings/${showingId}`);
     return { data: { success: true }, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+  } catch (e) {
+    return domainFailure(e, 'cancelShowing');
   }
 }
 
+/** Flag a bypass (legacy screen signature). See `domain/showings.ts#flagBypass`. */
 export async function flagBypass(showingId: string, note: string) {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-
-    if (!note?.trim()) return { data: null, error: appError('VALIDATION_ERROR', 'Bypass note is required') };
-    if (!SHOWING_WRITE_ROLES.includes(actor.role as (typeof SHOWING_WRITE_ROLES)[number])) {
-      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
-    }
-
-    const active = await assertActiveAssignment();
-    if (active.error) return { data: null, error: active.error };
-
-    const showing = await prisma.showingRequest.findUnique({
-      where: { id: showingId },
-      include: { listing: true }
-    });
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-
-    const sysConfig = await getCurrentSystemConfig();
-    const threshold = sysConfig?.anti_leakage_threshold_etb || 0;
-    const platformCommissionRate = sysConfig ? new Prisma.Decimal(sysConfig.company_commission_percentage.toString()).dividedBy(100) : new Prisma.Decimal('0.20');
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: {
-          status: 'bypassed',
-          is_suspicious_bypass: true,
-          bypass_note: note,
-        }
-      });
-
-      await tx.auditLog.create({
-        data: {
-          action: 'bypass_flagged',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          note: `Bypass flagged: ${note}`,
-        }
-      });
-
-      if (new Prisma.Decimal(showing.listing.price.toString()).greaterThanOrEqualTo(new Prisma.Decimal(threshold.toString()))) {
-        const frozenAmount = new Prisma.Decimal(showing.listing.price.toString()).times(platformCommissionRate);
-        const dispute = await tx.dispute.create({
-          data: {
-            showing_request_id: showingId,
-            frozen_amount: frozenAmount,
-            reason: `Automatic dispute created due to bypass flag. Note: ${note}`,
-            status: 'pending'
-          }
-        });
-
-        await tx.auditLog.create({
-          data: {
-            action: 'status_change',
-            entity_type: 'dispute',
-            entity_id: dispute.id,
-            actor_id: actor.id,
-            note: 'Dispute auto-created from bypass',
-          }
-        });
-
-        await tx.transactionLedgerEntry.create({
-          data: {
-            transaction_id: showing.listing_transaction_id || undefined,
-            recipient_id: showing.client_id,
-            amount: frozenAmount,
-            entry_type: 'dispute_hold',
-            note: `Funds frozen for bypass dispute on showing ${showingId}`,
-          }
-        });
-      }
-    });
-
+    await flagBypassDomain(showingId, note, actor);
     revalidatePath('/admin/showings');
     revalidatePath(`/admin/showings/${showingId}`);
     return { data: { success: true }, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+  } catch (e) {
+    return domainFailure(e, 'flagBypass');
   }
 }
 
@@ -671,111 +233,6 @@ export async function getCompletedShowings(listingId: string) {
     });
 
     return { data: showings, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Schedule a showing date (assigns a datetime to a showing request)
-// ---------------------------------------------------------------------------
-export async function scheduleShowing(showingId: string, scheduledAt: string) {
-  try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      return { data: null, error: appError('FORBIDDEN', 'Insufficient role') };
-    }
-
-    const active = await assertActiveAssignment();
-    if (active.error) return { data: null, error: active.error };
-
-    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-
-    const scheduledDate = new Date(scheduledAt);
-    if (isNaN(scheduledDate.getTime())) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Invalid date') };
-    }
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: { scheduled_at: scheduledDate },
-      });
-      await tx.auditLog.create({
-        data: {
-          action: 'listing_edit',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          old_value: { scheduled_at: showing.scheduled_at } as any,
-          new_value: { scheduled_at: scheduledDate } as any,
-          note: `Showing scheduled for ${scheduledDate.toLocaleString()}`,
-        },
-      });
-    });
-
-    revalidatePath('/admin/showings');
-    revalidatePath(`/admin/showings/${showingId}`);
-    return { data: { success: true }, error: null };
-  } catch (e: any) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Assign a showing to a specific subcity admin (city_admin only)
-// ---------------------------------------------------------------------------
-export async function assignShowingToAdmin(showingId: string, subcityAdminId: string) {
-  try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    if (!['super_admin', 'city_admin'].includes(actor.role)) {
-      return { data: null, error: appError('FORBIDDEN', 'Only city_admin or super_admin can reassign showings') };
-    }
-
-    const active = await assertActiveAssignment();
-    if (active.error) return { data: null, error: active.error };
-
-    const showing = await prisma.showingRequest.findUnique({ where: { id: showingId } });
-    if (!showing) return { data: null, error: appError('NOT_FOUND', 'Showing not found') };
-
-    // Verify subcity admin belongs to the city admin's city if actor is city_admin
-    if (actor.role === 'city_admin') {
-      const actorProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
-      const targetProfile = await prisma.subCityAdminProfile.findUnique({
-        where: { id: subcityAdminId },
-        include: { assigned_sub_city: true },
-      });
-      if (!actorProfile || !targetProfile || targetProfile.assigned_sub_city.city_id !== actorProfile.assigned_city_id) {
-        return { data: null, error: appError('FORBIDDEN', 'That subcity admin is not in your city') };
-      }
-    }
-
-    await prisma.$transaction(async (tx) => {
-      await tx.showingRequest.update({
-        where: { id: showingId },
-        data: { assigned_subcity_admin_id: subcityAdminId },
-      });
-      await tx.auditLog.create({
-        data: {
-          action: 'admin_override',
-          entity_type: 'showing_request',
-          entity_id: showingId,
-          actor_id: actor.id,
-          old_value: { assigned_subcity_admin_id: showing.assigned_subcity_admin_id } as any,
-          new_value: { assigned_subcity_admin_id: subcityAdminId } as any,
-          note: 'Showing reassigned to subcity admin',
-        },
-      });
-    });
-
-    revalidatePath('/admin/showings');
-    revalidatePath(`/admin/showings/${showingId}`);
-    return { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

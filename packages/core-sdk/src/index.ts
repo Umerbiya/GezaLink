@@ -53,7 +53,7 @@ export {
 export type { PriceUnit } from './format/price';
 
 // ── SMS (Ethiopian gateways) ─────────────────────────────────────────────────
-export { normalizeMsisdn } from './sms/phone';
+export { normalizeEthiopianPhone, normalizeMsisdn } from './sms/phone';
 export { isSmsEthiopiaDelivered } from './sms/sms-response';
 export type { SmsEthiopiaResponse } from './sms/sms-response';
 

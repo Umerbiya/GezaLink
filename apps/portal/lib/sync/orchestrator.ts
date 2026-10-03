@@ -3,7 +3,6 @@ import * as Sentry from '@sentry/nextjs';
 import { syncGuestFavorites, getUserFavorites } from '@Gezalink/api/public/favorites';
 import { syncGuestSavedSearches, listSavedSearches } from '@Gezalink/api/public/saved-searches';
 import { syncGuestRecentlyViewed } from '@Gezalink/api/public/recently-viewed';
-import { runHistoricalAdoptionSync } from '@Gezalink/api/public/adoption-sync';
 import { useFavoritesStore } from '@/stores/favorites';
 import { useSavedSearchesStore } from '@/stores/saved-searches';
 import { useRecentlyViewedStore } from '@/stores/recently-viewed';
@@ -16,9 +15,15 @@ import { GUEST_KEYS, clearGuest } from '@/lib/guest-storage';
  *   2. Bulk-upsert each in parallel (idempotent, union — never destructive).
  *   3. Write-then-clear: clear a key's localStorage ONLY after its server write
  *      confirms (§6.3). A failed key is kept for retry on the next load.
- *   4. Historical Adoption (§2.6.5) — link prior guest leads/showings by phone.
- *   5. Hydrate favorites from the server (store flips to overlay mode) and
+ *   4. Hydrate favorites from the server (store flips to overlay mode) and
  *      invalidate the affected React Query caches.
+ *
+ * Historical adoption used to be step 4 here (`runHistoricalAdoptionSync`). The
+ * workflow rewrite moved it server-side: `packages/api/src/auth-server.ts` runs
+ * `linkCustomerToProfile` from Better Auth's own sign-in / sign-up / phone
+ * verification hooks (implementation plan Stage 2, Phase 2.2). It matches on a
+ * VERIFIED phone or email rather than the last nine digits of an unverified one,
+ * and it cannot be skipped by a client that never reaches this function.
  *
  * Guards: an in-flight flag + a per-session marker so a token-refresh `SIGNED_IN`
  * doesn't re-run the union. The marker is only set on full success, so a partial
@@ -109,13 +114,6 @@ export async function runGuestSync(queryClient: QueryClient): Promise<void> {
         });
       }
     });
-
-    // Historical adoption — non-fatal.
-    try {
-      await runHistoricalAdoptionSync();
-    } catch {
-      /* logged server-side */
-    }
 
     await Promise.all([hydrateFavoritesFromServer(), hydrateSavedSearchesFromServer()]);
 

@@ -18,7 +18,10 @@ import { getEffectiveCommissionRule } from './commission-rules';
 import { resolveDealCloser } from './assignment';
 import { notifyInApp, dispatchNotification } from './notifications';
 import { getCurrentSystemConfig } from './system-config-core';
-import { validateAndConsumeAgreementCode, type AgreementCodeRejectReason } from './agreements';
+import { validateAndConsumeAgreementCode, type AgreementCodeRejectReason } from './domain/deals';
+import { domainAppError } from './domain/errors';
+import { can } from './domain/permissions';
+import { loadActor } from './domain/actor';
 import { AGREEMENT_CODE_REJECT_MESSAGES } from './agreements-core';
 import { assertActiveAssignment } from './session-security';
 import Decimal from 'decimal.js';
@@ -51,16 +54,21 @@ function computeVariancePct(
 // ── Phase 1 — Deal Submission ─────────────────────────────────────────────────
 
 /**
- * SubCity Admin closes a deal for a listing.
+ * The designated closer closes the deal for an ACCEPTED OFFER (workflow Phase 2.8,
+ * decision D10): the offer is explicit, the listing is derived from it, and the
+ * agreement is the one captured against that offer.
  *
  * State machine:
- *   Listing.status = 'active' → 'rented' | 'sold'
- *   PayoutRequest.status (all) → 'pending'
+ *   Listing.status = 'active' | 'under_offer' | 'reserved' → 'rented' | 'sold'
+ *
+ * Does NOT fulfill the requirement: finance verification does (finance.ts), in its
+ * own transaction. A deal finance rejects must leave the customer's search live.
  *
  * Atomic — everything lives in a single $transaction.
  */
 export async function closeListingDeal(input: {
-  listingId: string;
+  /** The accepted offer this deal closes. */
+  offerId: string;
   /** Pass as a string from your form to avoid float precision loss. */
   closingPrice: string;
   closedAt?: Date;
@@ -82,15 +90,10 @@ export async function closeListingDeal(input: {
   /** Supporting-document storage keys (signed agreement / receipt). */
   documents?: string[];
   /**
-   * The Lead this deal concludes (Stage 8 negotiation was manual/off-platform;
-   * this is the moment it's recorded as won). Closing transitions the lead to
-   * `converted`. Optional — a deal may be closed without ever having a Lead.
-   */
-  leadId?: string;
-  /**
-   * The Agreement Code serial from the physical signed paper (§9, Phase 2).
-   * Required — closing without a valid, actor-allocated, unconsumed code
-   * backing a photo_uploaded Agreement is rejected, not silently allowed.
+   * The Agreement Code serial from the physical signed paper (§9, D10). Required:
+   * it must be the code BOUND to this offer's photographed agreement when the form
+   * was photographed (`code_mismatch` otherwise). The closer need not be the
+   * agreement's `filled_by_id`.
    */
   agreementCode: string;
 }) {
@@ -124,27 +127,51 @@ export async function closeListingDeal(input: {
     if (!input.paymentReference?.trim()) return err('VALIDATION_ERROR', 'Payment transaction reference is required');
     if (!input.agreementCode?.trim()) return err('VALIDATION_ERROR', 'Agreement Code is required');
 
-    // ── Load listing (outside tx — read only) ────────────────────────────────
+    // ── Load the offer and its listing (outside tx — read only) ──────────────
+    const offer = await prisma.offer.findUnique({
+      where: { id: input.offerId },
+      select: {
+        id: true, listing_id: true, status_v2: true, backup_queued_at: true, current_amount: true,
+        tenant: { select: { id: true, phone_number: true } },
+        customer: { select: { profile_id: true } },
+      },
+    });
+    if (!offer) return err('NOT_FOUND', 'Offer not found');
+
     const listing = await prisma.listing.findUnique({
-      where: { id: input.listingId },
+      where: { id: offer.listing_id },
       include: {
-        listing_transaction: { select: { id: true } },
         sub_city: { include: { city: true } },
       },
     });
-
     if (!listing) return err('NOT_FOUND', 'Listing not found');
+    const listingId = listing.id;
+
+    // Authorize the closer FIRST (D10, D4): a caller who may not close learns
+    // nothing about the offer's state. The closer is whoever currently holds
+    // closure rights for this listing via the assignment cascade (Premium Broker →
+    // SubCity Admin → City Admin fallback); super_admin may close for support; an
+    // advisor never closes. The permission matrix's `deal.close` row decides.
+    const matrixActor = await loadActor(actor.id);
+    if (!matrixActor) return err('UNAUTHORIZED', 'Unauthorized');
+    const closer = await resolveDealCloser(listingId);
+    const designatedCloserId = closer.escalate ? null : closer.assignee.profileId;
+    if (!can(matrixActor, 'deal.close', { designatedCloserId })) {
+      const message = closer.escalate && actor.role !== 'super_admin'
+        ? 'No eligible closer for this listing — escalate to Super Admin.'
+        : 'You are not the assigned closer for this deal.';
+      return { data: null, error: appError('FORBIDDEN', message) };
+    }
+
+    // The offer must be the accepted, non-backup one (§6: a Tier-2 reserve
+    // suspends rivals, so a backup-queued offer is not what closes).
+    if (offer.status_v2 !== 'accepted' || offer.backup_queued_at) {
+      return { data: null, error: domainAppError('offer_not_accepted', 'This offer is not an accepted offer on its listing.') };
+    }
 
     // §6 (Phase 6): a managed on-platform deal reaches close while the listing is
-    // `under_offer` (Tier 1 — an offer was accepted, showings in progress) or
-    // `reserved` (Tier 2 — the tenant signed the paper). Both must be closeable;
-    // the old `=== 'active'` guard is exactly what blocked closing an
-    // on-platform-accepted offer through the portal (Phase 1's discovered blocker).
-    // No reserved-specific check is needed: the agreement-code consumption below
-    // (validateAndConsumeAgreementCode) ties the close to the actual signed
-    // Agreement, and winner resolution excludes backup-queued rivals + uses the
-    // exact lead↔offer link — so the reserve holder is what closes. Terminal
-    // statuses (rented/sold/…) still reject, catching double submissions.
+    // `under_offer` (Tier 1) or `reserved` (Tier 2 — the tenant signed the paper).
+    // Terminal statuses (rented/sold/…) still reject, catching double submissions.
     const CLOSEABLE_STATUSES: ListingStatus[] = ['active', 'under_offer', 'reserved'];
     if (!CLOSEABLE_STATUSES.includes(listing.status)) {
       return {
@@ -153,19 +180,13 @@ export async function closeListingDeal(input: {
       };
     }
 
-    if (listing.listing_transaction) {
-      return { data: null, error: appError('TRANSACTION_EXISTS', 'A transaction already exists for this listing') };
-    }
-
-    // Authorize the closer via the assignment cascade. super_admin bypasses.
-    if (actor.role !== 'super_admin') {
-      const closer = await resolveDealCloser(input.listingId);
-      if (closer.escalate) {
-        return { data: null, error: appError('FORBIDDEN', 'No eligible closer for this listing — escalate to Super Admin.') };
-      }
-      if (closer.assignee.profileId !== actor.id) {
-        return { data: null, error: appError('FORBIDDEN', 'You are not the assigned closer for this deal.') };
-      }
+    // One deal per OFFER. A listing may have had earlier deals (relisted).
+    const existingDeal = await prisma.listingTransaction.findUnique({
+      where: { offer_id: offer.id },
+      select: { id: true },
+    });
+    if (existingDeal) {
+      return { data: null, error: appError('TRANSACTION_EXISTS', 'A transaction already exists for this offer (deal_exists)') };
     }
 
     if (input.showingRequestId) {
@@ -176,14 +197,6 @@ export async function closeListingDeal(input: {
       if (!showing) return err('NOT_FOUND', 'Showing request not found');
       if (showing.status !== 'completed') {
         return err('VALIDATION_ERROR', 'Attached showing request must be in completed status');
-      }
-    }
-
-    if (input.leadId) {
-      const lead = await prisma.lead.findUnique({ where: { id: input.leadId }, select: { listing_id: true } });
-      if (!lead) return err('NOT_FOUND', 'Lead not found');
-      if (lead.listing_id !== input.listingId) {
-        return err('VALIDATION_ERROR', "The lead's listing doesn't match the listing being closed");
       }
     }
 
@@ -242,34 +255,10 @@ export async function closeListingDeal(input: {
       };
     }
 
-    // ── Resolve the accepted Offer this deal closes (§1, §8) ─────────────────
-    // Commission is deferred to verification, but the transaction must still
-    // snapshot which Offer it closed and that offer's agreed amount.
-    // §3 (Phase 6): when the close carries a Lead, resolution is EXACT — the
-    // winning Offer is the accepted offer attached to that Lead (offers.lead_id,
-    // set at acceptance / Path-A offer creation). This replaces the ambiguous
-    // "exactly one accepted offer on the listing" heuristic, which a Tier-1
-    // multi-accept listing could defeat.
-    // Fallback (no leadId, or a lead that predates the bridge): the single
-    // remaining non-backup accepted offer for the listing. Backup-queued offers
-    // (§6 Phase 3) are excluded — a Tier-2 reserve suspends rivals, so the winner
-    // is the one non-backup accepted offer. Per require-if-present, a close with
-    // no unambiguous offer still succeeds but is audit-flagged
-    // `closed_without_offer` rather than silently dropped. We NEVER fabricate an id.
-    const leadLinkedOffer = input.leadId
-      ? await prisma.offer.findFirst({
-          where: { lead_id: input.leadId, status: 'accepted', backup_queued_at: null },
-          orderBy: { updated_at: 'desc' },
-          select: { id: true, current_amount: true, tenant: { select: { id: true, phone_number: true } } },
-        })
-      : null;
-    const acceptedOffers = leadLinkedOffer
-      ? [leadLinkedOffer]
-      : await prisma.offer.findMany({
-          where: { listing_id: input.listingId, status: 'accepted', backup_queued_at: null },
-          select: { id: true, current_amount: true, tenant: { select: { id: true, phone_number: true } } },
-        });
-    const linkedOffer = acceptedOffers.length === 1 ? acceptedOffers[0] : null;
+    // The accepted offer this deal closes (§1, §8) is explicit now: its id and agreed
+    // amount are snapshotted on the transaction (the amount is distinct from
+    // closing_price and never overwritten).
+    const linkedOffer = offer;
 
     // §10 tenant confirmation (Phase 5): mandatory only when a PREMIUM broker
     // closes (unmonitored, self-reporting the amount). A sub-city-admin-attended
@@ -278,10 +267,6 @@ export async function closeListingDeal(input: {
     const isPremiumClose =
       actor.role === 'local_broker' &&
       (await prisma.localBrokerProfile.findUnique({ where: { id: actor.id }, select: { tier: true } }))?.tier === 'premium';
-    const noOfferReason: string | null =
-      acceptedOffers.length === 0 ? 'no_accepted_offer'
-      : acceptedOffers.length > 1 ? 'ambiguous_accepted_offers'
-      : null;
 
     // City Finance team to notify that a deal awaits verification (Stage 9 → 10).
     const financeTeam = await prisma.cityFinanceProfile.findMany({
@@ -305,7 +290,7 @@ export async function closeListingDeal(input: {
       // 1 — Create ListingTransaction (snapshot listing_source at close time)
       const transaction = await tx.listingTransaction.create({
         data: {
-          listing_id: input.listingId,
+          listing_id: listingId,
           closing_price: closingPriceDec.toFixed(2),
           closed_at: closedAt,
           executed_by_id: actor.id,
@@ -324,13 +309,10 @@ export async function closeListingDeal(input: {
           ...(input.paymentAccountId ? { payment_account_id: input.paymentAccountId } : {}),
           ...(input.paymentReference ? { payment_reference: input.paymentReference } : {}),
           ...(input.remarks ? { remarks: input.remarks } : {}),
-          ...(input.leadId ? { lead_id: input.leadId } : {}),
-          // §1/§8 — link the accepted offer + snapshot its agreed amount (distinct
-          // from closing_price, never overwritten). Null when no unambiguous
-          // accepted offer resolved; the close is audit-flagged below.
-          ...(linkedOffer
-            ? { offer_id: linkedOffer.id, accepted_offer_amount: linkedOffer.current_amount }
-            : {}),
+          // §1/§8 — the accepted offer this deal closes + its agreed amount (distinct
+          // from closing_price, never overwritten).
+          offer_id: linkedOffer.id,
+          accepted_offer_amount: linkedOffer.current_amount,
           // §10 — premium-broker close routes through mandatory tenant confirmation.
           ...(isPremiumClose ? { tenant_confirmation_status: 'pending' as const } : {}),
         },
@@ -339,18 +321,12 @@ export async function closeListingDeal(input: {
       // ── Agreement Code validation + consumption (§9, Phase 2) ────────────────
       // Must happen inside this transaction: the code lookup, consumption, and
       // this ListingTransaction's existence must commit or roll back together.
-      const codeResult = await validateAndConsumeAgreementCode(tx, actor.id, input.listingId, input.agreementCode);
+      const codeResult = await validateAndConsumeAgreementCode(tx, actor.id, offer.id, input.agreementCode);
       if (!codeResult.ok) throw new AgreementCodeRejectedError(codeResult.reason);
       await tx.agreement.update({
         where: { id: codeResult.agreementId },
         data: { transaction_id: transaction.id },
       });
-
-      // Stage 8 negotiation was manual/off-platform — closing the deal is the
-      // moment the lead is actually won.
-      if (input.leadId) {
-        await tx.lead.update({ where: { id: input.leadId }, data: { status: 'converted' } });
-      }
 
       // Supporting documents → LegalDocument rows (best-fit doc_type per contract).
       if (input.documents?.length) {
@@ -359,7 +335,7 @@ export async function closeListingDeal(input: {
           await tx.legalDocument.create({
             data: {
               doc_type: docType,
-              listing_id: input.listingId,
+              listing_id: listingId,
               storage_url: key,
               uploaded_by_id: actor.id,
             },
@@ -379,7 +355,7 @@ export async function closeListingDeal(input: {
 
       // 6 — Transition Listing status (rented | sold per spec §1.7)
       await tx.listing.update({
-        where: { id: input.listingId },
+        where: { id: listingId },
         data: {
           status: newStatus,
           is_public: true,
@@ -402,7 +378,7 @@ export async function closeListingDeal(input: {
         );
         await tx.leaseContract.create({
           data: {
-            listing_id: input.listingId,
+            listing_id: listingId,
             closing_subcity_admin_id: actor.id,
             lease_start: input.leaseStart,
             lease_end: input.leaseEnd,
@@ -419,14 +395,11 @@ export async function closeListingDeal(input: {
           entity_id: transaction.id,
           actor_id: actor.id,
           new_value: {
-            listing_id: input.listingId,
-            lead_id: input.leadId ?? null,
-            offer_id: linkedOffer?.id ?? null,
-            accepted_offer_amount: linkedOffer?.current_amount.toFixed(2) ?? null,
-            // §1 invariant signal: true when no unambiguous accepted offer backed
-            // this close (with the reason). Phase 8 will hard-require the offer.
-            closed_without_offer: linkedOffer ? false : true,
-            closed_without_offer_reason: noOfferReason,
+            listing_id: listingId,
+            offer_id: linkedOffer.id,
+            accepted_offer_amount: linkedOffer.current_amount.toFixed(2),
+            agreement_id: codeResult.agreementId,
+            agreement_code_bound_at_close: codeResult.boundAtClose,
             closing_price: closingPriceDec.toFixed(2),
             listing_source: listingSource,
             new_status: newStatus,
@@ -470,8 +443,9 @@ export async function closeListingDeal(input: {
     if (isPremiumClose) {
       const amount = closingPriceDec.toFixed(2);
       const vars = { listing_title: listing.title, amount };
-      const phone = linkedOffer?.tenant.phone_number ?? input.buyerPhone ?? null;
-      const tenantId = linkedOffer?.tenant.id ?? null;
+      const phone = linkedOffer.tenant.phone_number ?? input.buyerPhone ?? null;
+      // The offer's customer, by their registered profile.
+      const tenantId = linkedOffer.customer?.profile_id ?? linkedOffer.tenant.id;
       try {
         if (phone) {
           await dispatchNotification({
@@ -483,7 +457,7 @@ export async function closeListingDeal(input: {
           await dispatchNotification({
             template: 'tenant_confirm_amount', channel: 'in_app', recipient: tenantId, recipient_id: tenantId,
             vars, entity_type: 'listing_transaction', entity_id: result.transactionId,
-            deep_link: `/offers/${linkedOffer?.id ?? ''}`,
+            deep_link: `/offers/${linkedOffer.id}`,
           });
         }
       } catch (e) {
@@ -492,21 +466,58 @@ export async function closeListingDeal(input: {
     }
 
     revalidatePath('/admin/listings');
-    revalidatePath(`/admin/listings/${input.listingId}`);
+    revalidatePath(`/admin/listings/${listingId}`);
     revalidatePath('/admin/payouts');
-    if (input.leadId) {
-      revalidatePath('/admin/leads');
-      revalidatePath(`/admin/leads/${input.leadId}`);
-      revalidatePath(`/admin/call-center/lead/${input.leadId}`);
-    }
     return ok({ transactionId: result.transactionId });
   } catch (e: any) {
     if (e instanceof AgreementCodeRejectedError) {
-      return { data: null, error: appError('VALIDATION_ERROR', e.message) };
+      return { data: null, error: domainAppError(e.reason, e.message) };
     }
     console.error('[closeListingDeal]', e);
     return err('INTERNAL', 'An unexpected error occurred while closing the deal');
   }
+}
+
+export interface AcceptedOfferRow {
+  id: string;
+  amount: string;
+  customerName: string | null;
+  /** A Tier-2 reserve suspended this offer; it is not what closes. */
+  backup: boolean;
+  /** Whether a photographed agreement is waiting on it. */
+  agreementReady: boolean;
+}
+
+/**
+ * The accepted offers on a listing — what the close page offers the closer to
+ * choose from, since a deal closes one offer (Phase 2.8). Backup-queued offers are
+ * listed but flagged; `closeListingDeal` refuses them. Stage 3.5 replaces the
+ * page that calls this with the full picker.
+ */
+export async function getAcceptedOffersForListing(listingId: string): Promise<{ data: AcceptedOfferRow[] | null; error: ReturnType<typeof appError> | null }> {
+  const { data: actor } = await getMyProfile();
+  if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
+  if (!['subcity_admin', 'city_admin', 'local_broker', 'super_admin'].includes(actor.role)) {
+    return err('FORBIDDEN', 'You are not permitted to close deals');
+  }
+  const offers = await prisma.offer.findMany({
+    where: { listing_id: listingId, status_v2: 'accepted' },
+    orderBy: { updated_at: 'desc' },
+    select: {
+      id: true, current_amount: true, backup_queued_at: true,
+      customer: { select: { full_name: true } },
+      agreements: { where: { status: 'photo_uploaded', transaction_id: null }, select: { id: true }, take: 1 },
+    },
+  });
+  return ok(
+    offers.map((o) => ({
+      id: o.id,
+      amount: o.current_amount.toString(),
+      customerName: o.customer?.full_name ?? null,
+      backup: o.backup_queued_at !== null,
+      agreementReady: o.agreements.length > 0,
+    })),
+  );
 }
 
 // ── Read: Transactions ────────────────────────────────────────────────────────

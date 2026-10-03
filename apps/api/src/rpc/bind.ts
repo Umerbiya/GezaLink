@@ -99,6 +99,7 @@ export function bindArgs(
   spec: RpcSpec,
   path: Record<string, unknown>,
   input: Record<string, unknown>,
+  server: { ip?: string } = {},
 ): Record<string, RpcArg> {
   const bound: Record<string, RpcArg> = {};
 
@@ -106,6 +107,14 @@ export function bindArgs(
     const paramName = spec.pathBound[arg.name];
     if (paramName !== undefined) {
       bound[arg.name] = { value: path[paramName], cast: PG_CASTS[arg.pgType] };
+      continue;
+    }
+    const source = spec.serverBound[arg.name];
+    if (source !== undefined) {
+      // A server-supplied value overrides anything else; an unknown IP stays
+      // absent so the function's own NULL-skips-the-guard default applies.
+      const value = server[source];
+      if (value !== undefined) bound[arg.name] = { value, cast: PG_CASTS[arg.pgType] };
       continue;
     }
     // Absent stays absent — that is the whole point (see the header).

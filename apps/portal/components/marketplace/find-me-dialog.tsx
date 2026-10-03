@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { parseSearchFilters } from '@/lib/search-params';
 import { Search, Check, X } from 'lucide-react';
-import { submitFindMeRequest } from '@Gezalink/api/public/find-me';
+import { submitFindMe } from '@Gezalink/api/public/inquiries';
 import type { SearchFilters } from '@/lib/marketplace-types';
 
 /**
@@ -46,7 +46,7 @@ export function FindMeDialog({
   const submit = () =>
     startTransition(async () => {
       setError(null);
-      const res = await submitFindMeRequest({
+      const res = await submitFindMe({
         filters,
         // Only a real DB id is worth sending: a guest's saved search lives in
         // localStorage and has no server row to point at.
@@ -56,7 +56,7 @@ export function FindMeDialog({
         occupantCount: occupants ? Number(occupants) : null,
         moveInFrom: moveIn || null,
         notes: notes.trim() || null,
-        // No deviceId on web: this app has no device-id concept (createContactAttempt
+        // No deviceId on web: this app has no device-id concept (recordContactInquiry
         // is called without one too), so the per-device velocity guard is mobile-only
         // and the IP rate limit is what protects this path.
       });

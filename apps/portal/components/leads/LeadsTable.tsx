@@ -82,7 +82,10 @@ export function LeadsTable({ initialLeads, adminProfileId }: { initialLeads: Lea
   // expressed. Unlike the old subscription, the SSE event carries no payload,
   // so a full `router.refresh()` stands in for the old per-row
   // `getLeadDetail()` fetch-and-merge.
-  useRealtimeTopics([`leads:${adminProfileId}`], useCallback(() => router.refresh(), [router]));
+  // Phase 2.9: the `leads:` topic and its trigger are gone (nothing writes leads any
+  // more); the same refresh now rides `requirements:<advisor id>`. Stage 3 replaces
+  // this table with the requirement inbox.
+  useRealtimeTopics([`requirements:${adminProfileId}`], useCallback(() => router.refresh(), [router]));
 
   const updateParams = (patch: Record<string, string | null>) => {
     const params = new URLSearchParams(searchParams.toString());

@@ -27,10 +27,10 @@ function job(name: string): ScheduleTarget {
 const drain: ScheduleTarget = { kind: 'drain', path: '/jobs/drain' };
 
 export const SCHEDULE: ScheduleEntry[] = [
-  { cron: '*/5 * * * *', targets: [job('contact-attempt-expiry'), job('mirror-to-r2'), drain] },
-  { cron: '*/15 * * * *', targets: [job('showing-reminder'), job('sla-breach'), job('notifications')] },
+  { cron: '*/5 * * * *', targets: [job('inquiry-expiry'), job('mirror-to-r2'), drain] },
+  { cron: '*/15 * * * *', targets: [job('showing-reminder'), job('notifications')] },
   // Offer SLA ghost ladder runs hourly so 12h/48h/5d transitions fire promptly.
-  { cron: '0 * * * *', targets: [job('boost-expiry'), job('offer-expiry')] },
+  { cron: '0 * * * *', targets: [job('boost-expiry'), job('offer-expiry'), job('requirement-expiry')] },
   { cron: '15 * * * *', targets: [job('fomo-closeout')] },
   { cron: '30 * * * *', targets: [job('notify-saved-searches')] },
   { cron: '45 * * * *', targets: [job('reserve-expiry')] },

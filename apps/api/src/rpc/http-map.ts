@@ -39,7 +39,7 @@
  * Supabase granted `EXECUTE ... TO anon` on **all 84** of these (and on
  * `_require_broker` too — it is a blanket default, not a decision). So the grant
  * says nothing about who may call what. The real boundary is inside each body:
- * `_require_broker()` / `_require_scheduler()`, a `raise 'not_authenticated'`, or
+ * `_require_broker()`, a `raise 'not_authenticated'`, or
  * a `where owner_id = auth.uid()` that silently matches nothing for a guest.
  *
  * `auth: 'required'` is therefore the default for every entry, and `'public'`
@@ -93,6 +93,14 @@ export type HttpMapping = {
    * query string on GET/DELETE and from the JSON body otherwise.
    */
   params?: Record<string, string>;
+  /**
+   * Postgres arg name → a value the **server** supplies from the request, never
+   * the client. Today only `'ip'` (the caller's address, `req.ip`). Such an
+   * argument is removed from the input schema, so a body that names it is a 422:
+   * `create_inquiry`'s per-IP velocity guard is worthless if the caller picks
+   * the IP it is counted against.
+   */
+  serverBound?: Record<string, 'ip'>;
   /** One line for the OpenAPI summary. */
   summary: string;
 };
@@ -354,6 +362,13 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
     params: { p_lead_id: 'id' },
     summary: 'Close a deal and create the payout.',
   },
+  // Stage 2 (D10): closes against an accepted offer, not a lead. The lead-keyed
+  // route above stays until Stage 5.3 so installed partner-app builds keep working.
+  close_broker_deal_v2: {
+    method: 'POST', path: '/broker/offers/:id/close', auth: 'required', app: 'partner',
+    params: { p_offer_id: 'id' },
+    summary: 'Close a deal against an accepted offer and create the payout.',
+  },
 
   // ── Broker agreements ─────────────────────────────────────────────────────
   save_agreement_draft: {
@@ -371,9 +386,12 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
     summary: 'Record the owner signature.',
   },
   register_agreement_photo: {
+    // Two live overloads: (agreement, path, hash) and the same + `p_code_serial`.
+    // One route: the serial is optional here, and named-notation binding lets
+    // Postgres pick the overload by which arguments were sent.
     method: 'POST', path: '/broker/agreements/:id/photo', auth: 'required', app: 'partner',
     params: { p_agreement_id: 'id' },
-    summary: 'Attach the photographed agreement.',
+    summary: 'Attach the photographed agreement, with the bound agreement-code serial.',
   },
 
   // ── Broker application ────────────────────────────────────────────────────
@@ -409,6 +427,11 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
   submit_offer: {
     method: 'POST', path: '/offers', auth: 'required', app: 'marketplace',
     summary: 'Tenant submits an offer.',
+  },
+  confirm_offer_draft: {
+    method: 'POST', path: '/offers/:id/confirm', auth: 'required', app: 'marketplace',
+    params: { p_offer_id: 'id' },
+    summary: 'Customer confirms an advisor-drafted offer, submitting it.',
   },
   get_my_offers: {
     method: 'GET', path: '/offers', auth: 'required', app: 'both',
@@ -447,10 +470,6 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
   },
 
   // ── Showings (marketplace-app) ────────────────────────────────────────────
-  request_showing: {
-    method: 'POST', path: '/showings', auth: 'required', app: 'marketplace',
-    summary: 'Request a showing on a listing.',
-  },
   get_my_appointments: {
     method: 'GET', path: '/showings', auth: 'required', app: 'both',
     summary: "The caller's upcoming showings.",
@@ -464,6 +483,17 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
     method: 'POST', path: '/showings/:id/cancel', auth: 'required', app: 'both',
     params: { p_showing_id: 'id' },
     summary: 'Cancel a showing.',
+  },
+
+  // ── Requirements (Stage 2) ────────────────────────────────────────────────
+  get_my_requirements: {
+    method: 'GET', path: '/requirements', auth: 'required', app: 'marketplace',
+    summary: "The caller's requirements with status, criteria, advisor card and counts.",
+  },
+  cancel_my_requirement: {
+    method: 'POST', path: '/requirements/:id/cancel', auth: 'required', app: 'marketplace',
+    params: { p_requirement_id: 'id' },
+    summary: 'Customer cancels one of their active requirements.',
   },
 
   // ── Boost ─────────────────────────────────────────────────────────────────
@@ -511,6 +541,14 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
   },
 
   // ── Guest lead capture (the p_device_id paths) ────────────────────────────
+  create_inquiry: {
+    // Replaces `create_contact_attempt` for managed listings. `p_ip` is the
+    // server's `req.ip`, not a client field (see `serverBound`).
+    method: 'POST', path: '/listings/:id/inquiries', auth: 'public', app: 'marketplace',
+    params: { p_listing_id: 'id' },
+    serverBound: { p_ip: 'ip' },
+    summary: 'Record a contact-property inquiry on a managed listing.',
+  },
   create_contact_attempt: {
     method: 'POST', path: '/listings/:id/contact-attempt', auth: 'public', app: 'marketplace',
     params: { p_listing_id: 'id' },
@@ -532,6 +570,7 @@ export const PUBLIC_RPCS = [
   'list_cities',
   'list_sub_cities',
   'get_public_offer_counts',
+  'create_inquiry',
   'create_contact_attempt',
   'create_find_me_request',
 ] as const;

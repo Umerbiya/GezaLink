@@ -3,9 +3,17 @@
 import { prisma } from '@Gezalink/database';
 import { revalidatePath } from 'next/cache';
 
-import { appError, ok, err, type ServerActionResult } from './errors';
+import { ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
-import { validateCallLog, dispositionToActionOutcome } from './call-disposition';
+import { assertActiveAssignment } from './session-security';
+import { resolveActor } from './domain/actor';
+import { domainFailure } from './domain/errors';
+import {
+  findGhostIdentityMatches as findMatchesDomain,
+  logGhostCallAttempt as logGhostCallDomain,
+  resolveGhostOffPlatform as resolveOffPlatformDomain,
+  type GhostIdentityMatch as DomainGhostIdentityMatch,
+} from './domain/offers';
 
 /**
  * §4 ghost resolution (Phase 5). The call-center queue of ghosted offers plus the
@@ -13,11 +21,19 @@ import { validateCallLog, dispositionToActionOutcome } from './call-disposition'
  *   • off-platform close (organic vs matched), and
  *   • the ghost call-attempt log (attempt count → terminal exit at 3).
  * Outcomes 2 & 3 (decline / accept / counter on-behalf) go through
- * respondToOfferOnBehalf (§11) — not here. Ghost is platform-wide, so this queue
- * is role-gated but NOT advisor-scoped.
+ * respondToOfferOnBehalf (§11) — not here.
+ *
+ * PHASE 2.7: the three WRITES (and the identity lookup) now live in
+ * `domain/offers.ts` — a ghost is `offers.ghost_at`, not a status, and an exit is
+ * `_transition_offer(→expired, 'ghost_exit')`, never a write to `offers.status`
+ * (which `trg_offer_legacy_status` now derives, so such a write would be silently
+ * overridden). They stay exported here, with their legacy signatures, only because
+ * the call-center screens (Stage 3.2) still import them from this module; each is a
+ * thin wrapper. The QUEUE read below is the legacy shape those screens render;
+ * `getOffersQueue` is its replacement.
  */
 
-const GHOST_ROLES = ['call_center_agent', 'super_admin'];
+const GHOST_ROLES = ['intake_agent', 'call_center_agent', 'super_admin'];
 const GHOST_EXIT_ATTEMPTS = 3;
 
 export interface GhostOfferRow {
@@ -87,12 +103,8 @@ export async function getGhostOfferQueue(): Promise<ServerActionResult<GhostOffe
 }
 
 /**
- * Log a call-center dial on a ghosted offer that did NOT itself drive the offer
- * (no answer, left a message, advised them to update the app, …). Recorded as a
- * CallCenterOnBehalfAction (`ghost_call_attempt`) so the attempt count is
- * COUNT-derived from one source of truth. At the 3rd attempt the offer
- * terminal-exits immediately (mirrors the SLA cron's 5-day backstop): tenant gets
- * the §5b recovery deep-link and the listing is flagged for re-verification.
+ * Log a dial on a ghosted offer that did NOT itself drive the offer (no answer,
+ * left a message, …). The third attempt closes it. Wrapper over the domain.
  */
 export async function logGhostCallAttempt(
   offerId: string,
@@ -100,194 +112,51 @@ export async function logGhostCallAttempt(
   dispositionNote?: string | null,
   callReference?: string,
 ): Promise<ServerActionResult<{ attempts: number; expired: boolean }>> {
-  const { data: actor } = await getMyProfile();
-  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (!GHOST_ROLES.includes(actor.role)) return err('FORBIDDEN', 'Call center only.');
-
-  // Phase 6 (C5.2): the four dial outcomes replace this action's free-text-only
-  // form. The ladder still counts what it always counted — one row per attempt —
-  // and still stores the coarse reached/unreachable value in `call_outcome`; the
-  // finer disposition rides in the note the same column always held.
-  const call = validateCallLog({ disposition, note: dispositionNote });
-  if (!call.ok) return err('VALIDATION_ERROR', call.message);
-  const callOutcome = dispositionToActionOutcome(call.disposition);
-
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
   try {
-    const result = await prisma.$transaction(async (tx) => {
-      const offer = await tx.offer.findUnique({
-        where: { id: offerId },
-        select: { status: true, tenant_id: true, listing_id: true },
-      });
-      if (!offer) return { ok: false as const, error: appError('NOT_FOUND', 'Offer not found.') };
-      if (offer.status !== 'ghost') return { ok: false as const, error: appError('CONFLICT', 'This offer is no longer in the ghost queue.') };
-
-      await tx.callCenterOnBehalfAction.create({
-        data: {
-          agent_id: actor.id,
-          offer_id: offerId,
-          action_type: 'ghost_call_attempt',
-          on_behalf_of: 'tenant', // documentation row; the represented party isn't acted on
-          call_outcome: callOutcome,
-          verbal_consent_note: call.description,
-          call_reference: callReference?.trim() || null,
-        },
-      });
-
-      const attempts = await tx.callCenterOnBehalfAction.count({
-        where: { offer_id: offerId, action_type: 'ghost_call_attempt' },
-      });
-
-      if (attempts < GHOST_EXIT_ATTEMPTS) {
-        return { ok: true as const, data: { attempts, expired: false } };
-      }
-
-      // Terminal exit — same effect as the cron's 5-day path.
-      const updated = await tx.offer.updateMany({ where: { id: offerId, status: 'ghost' }, data: { status: 'expired' } });
-      if (updated.count === 0) return { ok: true as const, data: { attempts, expired: false } };
-
-      await tx.inAppNotification.create({
-        data: {
-          recipient_id: offer.tenant_id,
-          template_id: 'offer_ghost_expired',
-          payload: { offer_id: offerId, listing_id: offer.listing_id },
-          title: 'Offer closed — send a new one',
-          body: 'We couldn’t reach the other party on your offer. Send a new offer or explore similar listings.',
-          deep_link: `/offers/${offerId}`,
-        },
-      });
-      await tx.listing.updateMany({
-        where: { id: offer.listing_id, reverification_flagged_at: null },
-        data: { reverification_flagged_at: new Date() },
-      });
-      await tx.auditLog.createMany({
-        data: [
-          { action: 'offer_ghost_expired', entity_type: 'offer', entity_id: offerId, actor_id: actor.id, note: `Terminal ghost exit (${attempts} call attempts).` },
-          { action: 'listing_flagged_reverification', entity_type: 'listing', entity_id: offer.listing_id, actor_id: actor.id, note: 'Lister unreachable after 3 call attempts — flagged for re-verification.' },
-        ],
-      });
-      return { ok: true as const, data: { attempts, expired: true } };
-    });
-
-    if (!result.ok) return { data: null, error: result.error };
+    const data = await logGhostCallDomain(offerId, { disposition, note: dispositionNote }, callReference, actor);
     revalidatePath('/admin/call-center/ghost');
-    return ok(result.data);
+    return ok(data);
   } catch (e) {
-    console.error('[logGhostCallAttempt]', e);
-    return err('INTERNAL', 'Failed to log the call attempt.');
+    return domainFailure(e, 'logGhostCallAttempt');
   }
 }
 
-/**
- * Straightforward identity lookup to help the agent decide organic vs matched on
- * an off-platform close (§4 outcome 1) — NOT an algorithm. Returns on-platform
- * offers/leads on the SAME listing whose tenant name or contact matches the
- * incoming tenant's. The agent reads these and chooses; nothing is auto-decided.
- */
-export interface GhostIdentityMatch {
-  kind: 'offer' | 'lead';
-  id: string;
-  name: string | null;
-  contact: string | null;
-}
+export type GhostIdentityMatch = DomainGhostIdentityMatch;
 
+/** On-platform offers and inquiries on the same listing that look like the incoming party. Wrapper over the domain. */
 export async function findGhostIdentityMatches(
   listingId: string,
   query: { name?: string; phone?: string },
 ): Promise<ServerActionResult<GhostIdentityMatch[]>> {
-  const { data: actor } = await getMyProfile();
-  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (!GHOST_ROLES.includes(actor.role)) return err('FORBIDDEN', 'Call center only.');
-
-  const name = query.name?.trim();
-  const phone = query.phone?.trim();
-  if (!name && !phone) return ok([]);
-
-  const nameFilter = name ? { contains: name, mode: 'insensitive' as const } : undefined;
-
-  const [offers, leads] = await Promise.all([
-    prisma.offer.findMany({
-      where: {
-        listing_id: listingId,
-        tenant: {
-          OR: [
-            ...(nameFilter ? [{ full_name: nameFilter }] : []),
-            ...(phone ? [{ phone_number: { contains: phone } }] : []),
-          ],
-        },
-      },
-      select: { id: true, tenant: { select: { full_name: true, phone_number: true } } },
-      take: 20,
-    }),
-    prisma.lead.findMany({
-      where: {
-        listing_id: listingId,
-        OR: [
-          ...(nameFilter ? [{ prospect_name: nameFilter }] : []),
-          ...(phone ? [{ prospect_contact: { contains: phone } }] : []),
-        ],
-      },
-      select: { id: true, prospect_name: true, prospect_contact: true },
-      take: 20,
-    }),
-  ]);
-
-  return ok([
-    ...offers.map((o) => ({ kind: 'offer' as const, id: o.id, name: o.tenant.full_name, contact: o.tenant.phone_number })),
-    ...leads.map((l) => ({ kind: 'lead' as const, id: l.id, name: l.prospect_name, contact: l.prospect_contact })),
-  ]);
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  try {
+    return ok(await findMatchesDomain(listingId, query, actor));
+  } catch (e) {
+    return domainFailure(e, 'findGhostIdentityMatches');
+  }
 }
 
-/**
- * §4 outcome 1 — the lister closed off-platform. Closes the ghost offer and takes
- * the listing to its outside-platform terminal status. `matched` additionally
- * writes a distinct leakage-review audit action; `organic` writes the neutral one
- * (a soft per-lister signal, never an automatic accusation). The organic/matched
- * decision is the agent's — this action records it, it does not compute it.
- */
+/** §4 outcome 1 — the lister closed off-platform. Wrapper over the domain. */
 export async function resolveGhostOffPlatform(
   offerId: string,
   kind: 'organic' | 'matched',
   note: string,
-  matchedRef?: { kind: 'offer' | 'lead'; id: string },
+  matchedRef?: { kind: 'offer' | 'inquiry'; id: string },
 ): Promise<ServerActionResult<{ id: string }>> {
-  const { data: actor } = await getMyProfile();
-  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (!GHOST_ROLES.includes(actor.role)) return err('FORBIDDEN', 'Call center only.');
-  if (!note?.trim()) return err('VALIDATION_ERROR', 'A resolution note is required.');
-
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
   try {
-    const result = await prisma.$transaction(async (tx) => {
-      const offer = await tx.offer.findUnique({
-        where: { id: offerId },
-        select: { status: true, listing_id: true, listing: { select: { purpose: true } } },
-      });
-      if (!offer) return { ok: false as const, error: appError('NOT_FOUND', 'Offer not found.') };
-      if (offer.status !== 'ghost') return { ok: false as const, error: appError('CONFLICT', 'This offer is no longer in the ghost queue.') };
-
-      // Close the offer (terminal — no terms were rejected) and take the listing
-      // to the matching outside-platform status.
-      await tx.offer.updateMany({ where: { id: offerId, status: 'ghost' }, data: { status: 'expired' } });
-      const listingStatus = offer.listing.purpose === 'sale' ? 'sold_outside_platform' : 'rented_outside_platform';
-      await tx.listing.update({ where: { id: offer.listing_id }, data: { status: listingStatus } });
-
-      await tx.auditLog.create({
-        data: {
-          action: kind === 'matched' ? 'offer_closed_off_platform_matched' : 'offer_closed_off_platform_organic',
-          entity_type: 'offer',
-          entity_id: offerId,
-          actor_id: actor.id,
-          new_value: kind === 'matched' && matchedRef ? { matched: matchedRef } : undefined,
-          note: `${kind === 'matched' ? 'Off-platform close MATCHED an on-platform party — flagged for leakage review' : 'Off-platform close (organic, no match)'}: ${note.trim()}`,
-        },
-      });
-      return { ok: true as const, data: { id: offerId } };
-    });
-
-    if (!result.ok) return { data: null, error: result.error };
+    const data = await resolveOffPlatformDomain(offerId, kind, note, matchedRef, actor);
     revalidatePath('/admin/call-center/ghost');
-    return ok(result.data);
+    return ok(data);
   } catch (e) {
-    console.error('[resolveGhostOffPlatform]', e);
-    return err('INTERNAL', 'Failed to resolve the off-platform close.');
+    return domainFailure(e, 'resolveGhostOffPlatform');
   }
 }
