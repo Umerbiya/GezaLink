@@ -1,5 +1,6 @@
 'use server';
 import { err, appError } from './errors';
+import { MAX_INTAKE_SLA_MINUTES, MIN_INTAKE_SLA_MINUTES } from './intake-settings';
 
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
@@ -25,8 +26,8 @@ export async function getLeads(filters?: { status?: string }) {
       // No assigned city → match nothing (empty `in`) rather than casting a
       // non-UUID sentinel into the UUID city_id column, which Postgres rejects.
       where.city_id = ca?.assigned_city_id ?? { in: [] as string[] };
-    } else if (actor.role === 'call_center_agent') {
-      const assignments = await prisma.callCenterAssignment.findMany({
+    } else if (actor.role === 'intake_agent') {
+      const assignments = await prisma.intakeCityAssignment.findMany({
         where: { profile_id: actor.id },
         select: { city_id: true },
       });
@@ -148,8 +149,8 @@ export async function getLeadDetail(leadId: string) {
       if (lead.city_id !== ca?.assigned_city_id) {
         return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
       }
-    } else if (actor.role === 'call_center_agent') {
-      const assignments = await prisma.callCenterAssignment.findMany({
+    } else if (actor.role === 'intake_agent') {
+      const assignments = await prisma.intakeCityAssignment.findMany({
         where: { profile_id: actor.id },
       });
       if (!assignments.some(a => a.city_id === lead.city_id)) {
@@ -247,6 +248,8 @@ export async function updateSystemConfig(input: {
   company_telegram?: string | null;
   /** Phase 7 (call center) — super_admin only, see canEditFinancials below. */
   call_center_working_hours?: CallCenterWorkingHours | null;
+  /** Phase 3.2 — the intake SLA window in minutes; super_admin only. */
+  intake_sla_minutes?: number;
 }) {
   try {
     const { data: actor } = await getMyProfile();
@@ -266,6 +269,7 @@ export async function updateSystemConfig(input: {
       company_whatsapp?: string | null;
       company_telegram?: string | null;
       call_center_working_hours?: Prisma.InputJsonValue | typeof Prisma.JsonNull;
+      intake_sla_minutes?: number;
     } = {};
 
     if (input.call_center_phone !== undefined) {
@@ -297,6 +301,25 @@ export async function updateSystemConfig(input: {
           return { data: null, error: appError('VALIDATION_ERROR', 'Boost cap must be a non-negative whole number.') };
         }
         data.boost_cap_per_subcity = input.boost_cap_per_subcity;
+      }
+      // The window `getIntakeSlaState` judges every inquiry and requirement
+      // against (Phase 2.4). Bounded so a typo cannot make every row breached
+      // (a few minutes) or none of them ever (years).
+      if (input.intake_sla_minutes !== undefined) {
+        if (
+          !Number.isInteger(input.intake_sla_minutes) ||
+          input.intake_sla_minutes < MIN_INTAKE_SLA_MINUTES ||
+          input.intake_sla_minutes > MAX_INTAKE_SLA_MINUTES
+        ) {
+          return {
+            data: null,
+            error: appError(
+              'VALIDATION_ERROR',
+              `Intake SLA must be a whole number of minutes between ${MIN_INTAKE_SLA_MINUTES} and ${MAX_INTAKE_SLA_MINUTES}.`,
+            ),
+          };
+        }
+        data.intake_sla_minutes = input.intake_sla_minutes;
       }
       // Team-level shift hours (Phase 7, call center settings) — super_admin
       // only, same tier as the other global knobs above.
@@ -352,6 +375,7 @@ export async function updateSystemConfig(input: {
             call_center_phone: current.call_center_phone,
             company_whatsapp: current.company_whatsapp,
             company_telegram: current.company_telegram,
+            intake_sla_minutes: current.intake_sla_minutes,
           },
           new_value: {
             anti_leakage_threshold_etb: row.anti_leakage_threshold_etb.toString(),
@@ -360,6 +384,7 @@ export async function updateSystemConfig(input: {
             call_center_phone: row.call_center_phone,
             company_whatsapp: row.company_whatsapp,
             company_telegram: row.company_telegram,
+            intake_sla_minutes: row.intake_sla_minutes,
           },
           note: 'Updated system configuration (new version)',
         },
@@ -368,7 +393,7 @@ export async function updateSystemConfig(input: {
     });
 
     revalidatePath('/admin/system-config');
-    revalidatePath('/admin/call-center/settings');
+    revalidatePath('/admin/intake/settings');
     // §5.7 — anti-leakage threshold is read by public-web (getSystemConfig).
     await revalidatePublicCache([PUBLIC_CACHE_TAGS.config]);
 

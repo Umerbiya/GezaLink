@@ -157,7 +157,7 @@ describe('reassignAdvisorWorkload', () => {
     // A SubCity Admin may only discipline advisors in their OWN sub-city.
     getMyProfile.mockResolvedValue({ data: { id: 'sca-1', role: 'subcity_admin' } });
     subCityAdminFindUnique.mockResolvedValue({ assigned_sub_city_id: 'sub-1' });
-    profileFindUnique.mockResolvedValue({ id: DEPARTING, role: 'call_center_agent' });
+    profileFindUnique.mockResolvedValue({ id: DEPARTING, role: 'intake_agent' });
 
     const res = await reassignAdvisorWorkload(DEPARTING);
     expect(res.error?.code).toBe('FORBIDDEN');

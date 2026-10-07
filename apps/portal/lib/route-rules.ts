@@ -13,34 +13,45 @@
  * property the original comment cared about: the proxy bundle stays
  * dependency-free.
  *
- * The rules themselves are UNCHANGED by Phase 2. Phase 2 changed how the caller's
- * role is established, not which roles may reach which routes.
+ * Phase 2 of the migration changed how the caller's role is established, not which
+ * roles may reach which routes. Phase 3.1 of the workflow rewrite
+ * (docs/new/implementation_plan/stage-3.md) is what rewrote the table itself: one
+ * route per concept (customers, requirements, inquiries, offers, follow-ups,
+ * activity) and `intake_agent` in place of `call_center_agent`.
+ *
+ * This table is UX plus a coarse first gate, not the authorization. Every page
+ * re-checks through the Stage 2 actions, which ask the permission matrix.
  */
 
 // Roles allowed to sign in to the portal (pr.web-portal §0.1). Mirror of
 // PORTAL_STAFF_ROLES in @Gezalink/api/types — kept as a literal so the proxy
 // bundle stays dependency-free.
+//
+// `call_center_agent` is deliberately absent: the Stage 5.2 cutover renamed it to `intake_agent`.
 export const PORTAL_ROLES = new Set([
   'super_admin',
   'city_admin',
   'city_finance',
-  'call_center_agent',
+  'intake_agent',
   'advisor',
   'subcity_admin',
 ]);
 
 // The baseline every signed-in staff role gets (dashboard, notifications,
-// settings, and any /admin/* route with no more specific rule). `advisor` sits
-// here at the same tier as call_center_agent: their one dedicated surface is
-// /admin/call-center/offers below, and everything else they can reach is gated
-// at the action layer, which denies by role.
-export const ALL_STAFF = ['super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'advisor', 'subcity_admin'];
+// settings, and any /admin/* route with no more specific rule).
+export const ALL_STAFF = ['super_admin', 'city_admin', 'city_finance', 'intake_agent', 'advisor', 'subcity_admin'];
+
+// Roles that work with customers and their requirements, offers and activity.
+// `city_finance` is deliberately outside: it sees deals, not the people behind them.
+const CRM_ROLES = ['intake_agent', 'advisor', 'subcity_admin', 'city_admin', 'super_admin'];
 
 // Prefixes are matched against the LOCALE-STRIPPED path (e.g. `/admin/users`).
 export type RouteRule = { prefix: string; allowed: string[] };
 
 export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/admin/payouts',        allowed: ['super_admin', 'city_finance'] },
+  // Also covers /admin/listings/[id]/close. Who may actually close is the
+  // designated-closer cascade, checked server-side in closeListingDeal.
   { prefix: '/admin/listings',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin/geography',      allowed: ['super_admin'] },
   // City Admins may propose commission overrides (§2.10); Super Admin reviews.
@@ -48,6 +59,10 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/admin/commission/proposals', allowed: ['super_admin', 'city_admin'] },
   { prefix: '/admin/commission',     allowed: ['super_admin'] },
   { prefix: '/admin/agreement-codes', allowed: ['super_admin', 'city_admin'] },
+  // Agreement capture (D10). The route admits every role that can hold a code or
+  // finalize a deal; whether THIS actor is the capturer, or the designated closer
+  // for the owner signature and photo, is checked server-side. super_admin reads.
+  { prefix: '/admin/agreements',     allowed: ['super_admin', 'city_admin', 'subcity_admin', 'advisor'] },
   { prefix: '/admin/reservation-conflicts', allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin/system-config',  allowed: ['super_admin'] },
   // The tenant directory stays admin-only — it must precede the /admin/users rule
@@ -63,11 +78,11 @@ export const ROUTE_RULES: RouteRule[] = [
   // ever reads or writes advisors in their own sub-city.
   { prefix: '/admin/users',          allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin/audit',          allowed: ['super_admin', 'city_admin'] },
-  // Phase 7 (call center) — agents get their OWN self-scoped numbers
-  // (getCallCenterReport), never the team comparison. Must precede the
-  // generic /admin/reports rule below — first match wins. Self-scoping
-  // itself is enforced in getCallCenterReport, not here.
-  { prefix: '/admin/reports/call-center', allowed: ['super_admin', 'city_admin', 'city_finance', 'call_center_agent'] },
+  // Reports. The two workflow reports must precede the generic /admin/reports rule
+  // — first match wins. The intake report admits `intake_agent` for their OWN
+  // numbers only; that self-scoping is enforced in the report action, not here.
+  { prefix: '/admin/reports/requirements', allowed: ['super_admin', 'city_admin'] },
+  { prefix: '/admin/reports/intake', allowed: ['super_admin', 'city_admin', 'intake_agent'] },
   { prefix: '/admin/reports',        allowed: ['super_admin', 'city_admin', 'city_finance'] },
   { prefix: '/admin/notifications',  allowed: ALL_STAFF },
   { prefix: '/admin/disputes',       allowed: ['super_admin', 'city_admin'] },
@@ -77,59 +92,40 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/admin/finance/adjustments',     allowed: ['super_admin', 'city_finance'] },
   { prefix: '/admin/finance/reconciliation',  allowed: ['super_admin', 'city_finance'] },
   { prefix: '/admin/finance',        allowed: ['super_admin', 'city_admin', 'city_finance', 'subcity_admin'] },
-  // The advisor offer queue is the one call-center surface that is NOT
-  // call-center intake work: advisors own it, and City/SubCity Admins read it to
-  // oversee the advisors they provision and discipline (advisor-role plan §5).
-  // Must precede the generic /admin/call-center rule — first match wins — so the
-  // rest of that tree (pending attempts, ghost queue, lister verification) stays
-  // agents-only. Write actions inside the page are separately gated to the
-  // assigned advisor in packages/api/src/offers.ts.
-  { prefix: '/admin/call-center/offers', allowed: ['super_admin', 'call_center_agent', 'advisor', 'city_admin', 'subcity_admin'] },
-  // The customer directory + 360 view — one customer's cases ACROSS listings, and
-  // (Phase 1 of docs/callcenter/sep_25_implementationplan.md §3.1) the lookup that
-  // finds them in the first place. Like the offer queue above it must precede the
-  // generic /admin/call-center rule so the rest of that tree stays agents-only,
-  // and it admits `advisor` because the advisor owns the customer relationship
-  // these screens are about. City/SubCity admins are deliberately excluded: they
-  // carry customer contact details and their oversight need is already served by
-  // /admin/leads. Row-level city scoping for agents is enforced in
-  // getCustomerCaseSummary and searchCustomers, not here — and taking a find-me
-  // brief from the directory is separately gated to call-center roles inside
-  // createFindMeBrief, so an advisor reads it but files nothing.
-  { prefix: '/admin/call-center/customers', allowed: ['super_admin', 'call_center_agent', 'advisor'] },
-  // Interaction history (Phase 6 of docs/callcenter/sep_25_implementationplan.md
-  // §5 Phase 6). Same admission as /customers and for the same reason — an
-  // advisor reads their own case history here too — so it must precede the
-  // generic /admin/call-center rule below. /admin/call-center/tasks is
-  // deliberately NOT listed here: it is agent-and-super_admin only, which is
-  // exactly what the generic rule already grants (§8.2 0.6 of the plan).
-  { prefix: '/admin/call-center/interactions', allowed: ['super_admin', 'call_center_agent', 'advisor'] },
-  // Phase 7 (call center) — team-level working hours, super_admin only
-  // (§8.2 0.6: "an agent editing the team's SLA-adjacent settings is not the
-  // intent"). Must precede the generic /admin/call-center rule below.
-  { prefix: '/admin/call-center/settings', allowed: ['super_admin'] },
-  { prefix: '/admin/call-center',    allowed: ['super_admin', 'call_center_agent'] },
-  // An advisor can be a showing's executor (Phase 2.6, D6), so the field calendar
-  // is theirs too — their OWN calendar only; oversight of others is `canOversee`.
-  { prefix: '/admin/schedule',       allowed: ['super_admin', 'city_admin', 'subcity_admin', 'advisor'] },
-  // The advisor workspace (docs/advisor/sep_25_implementationplan.md §1). Mounted
-  // under /admin rather than a top-level /advisor tree so the existing admin
-  // shell, blocked-user banner, and RBAC pass all keep working for one more
-  // role. City/SubCity Admins are admitted READ-ONLY — they provision and
-  // discipline the advisors in their own scope, mirroring the oversight posture
-  // ADVISOR_QUEUE_ROLES already gives them in getAdvisorOfferQueue — never a
-  // write; every write action inside this tree keeps its own narrower gate.
-  { prefix: '/admin/advisor',        allowed: ['super_admin', 'advisor', 'city_admin', 'subcity_admin'] },
-  // Explicit rules for two routes that used to rely on the generic /admin
-  // catch-all below being broader than intended (e.g. city_finance could
-  // reach both server-side despite never getting a sidebar link to either).
-  // Mirrors the roles actually shown in Sidebar.tsx for each.
-  { prefix: '/admin/leads',          allowed: ['super_admin', 'city_admin', 'subcity_admin', 'call_center_agent'] },
-  // Showing management (dispatch/OTP/complete/cancel/bypass) is not
-  // call-center's job — confirmed out of scope by product; call_center_agent
-  // still books a showing during lead qualification through the separate
-  // scheduling.ts mechanism, untouched by this rule.
+  // Contract management. This used to fall through to the catch-all, which let
+  // every staff role reach it server-side (docs/crm/04 §1).
+  { prefix: '/admin/lease-contracts', allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
+
+  // ── Workflow surface (Stage 3) ────────────────────────────────────────────
+  // Intake. Working hours / SLA minutes are team-level settings, so they are
+  // super_admin only inside an otherwise intake-accessible tree — the narrower
+  // rule must come first.
+  { prefix: '/admin/intake/settings', allowed: ['super_admin'] },
+  { prefix: '/admin/intake',         allowed: ['intake_agent', 'super_admin'] },
+  { prefix: '/admin/customers',      allowed: CRM_ROLES },
+  { prefix: '/admin/requirements',   allowed: CRM_ROLES },
+  { prefix: '/admin/offers',         allowed: CRM_ROLES },
+  { prefix: '/admin/activity',       allowed: CRM_ROLES },
+  // A personal worklist: admins have no follow-ups of their own, they read the
+  // team's activity instead.
+  { prefix: '/admin/follow-ups',     allowed: ['intake_agent', 'advisor', 'super_admin'] },
+  // Property-side chase queue (moved out of call-center). An advisor sees only
+  // their own tasks — row scoping is server-side.
+  { prefix: '/admin/lister-verification', allowed: ['intake_agent', 'advisor', 'super_admin'] },
+  // Showing oversight, and the field calendar. An advisor can be a showing's
+  // executor (D6), so both are theirs — their OWN calendar only; oversight of
+  // others is `canOversee`. Executor actions are gated on `actor = executor`
+  // server-side, never on this table.
   { prefix: '/admin/showings',       allowed: ['super_admin', 'city_admin', 'subcity_admin', 'advisor'] },
+  { prefix: '/admin/schedule',       allowed: ['super_admin', 'city_admin', 'subcity_admin', 'advisor'] },
+  // The advisor workspace, including /deals and /reports. City/SubCity Admins are
+  // admitted READ-ONLY — they provision and discipline the advisors in their own
+  // scope; every write action inside this tree keeps its own narrower gate.
+  { prefix: '/admin/advisor',        allowed: ['super_admin', 'advisor', 'city_admin', 'subcity_admin'] },
+  // Landing page for old notification deep links and bookmarks
+  // (/admin/leads/:id, /admin/call-center/...). It resolves the legacy id and
+  // redirects; the destination enforces its own access.
+  { prefix: '/admin/legacy',         allowed: ALL_STAFF },
   { prefix: '/admin',                allowed: ALL_STAFF },
 ];
 

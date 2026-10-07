@@ -138,7 +138,7 @@ async function world(tx: Db) {
     `INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'R24 Agent', 'intake_agent') RETURNING id`,
   );
   await tx.$executeRawUnsafe(
-    `INSERT INTO call_center_assignments (profile_id, city_id) VALUES ($1::uuid, $2::uuid)`,
+    `INSERT INTO intake_city_assignments (profile_id, city_id) VALUES ($1::uuid, $2::uuid)`,
     agentId,
     cityId,
   );

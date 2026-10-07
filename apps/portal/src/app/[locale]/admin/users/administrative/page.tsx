@@ -31,8 +31,8 @@ export default async function UsersPage({ searchParams }: PageProps) {
     rolesToFetch = ['advisor'];
   } else {
     rolesToFetch = actor?.role === 'super_admin'
-      ? ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'advisor']
-      : ['subcity_admin', 'city_finance', 'call_center_agent', 'advisor'];
+      ? ['super_admin', 'city_admin', 'subcity_admin', 'city_finance', 'intake_agent', 'advisor']
+      : ['subcity_admin', 'city_finance', 'intake_agent', 'advisor'];
   }
 
   if (actor?.role === 'city_admin') {

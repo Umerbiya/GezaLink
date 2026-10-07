@@ -94,13 +94,13 @@ export interface CustomerCaseSummary {
 
 /**
  * Roles admitted to the customer-360 view: the people who actually work a
- * customer. `call_center_agent` runs intake, `advisor` owns the case, and
+ * customer. `intake_agent` runs intake, `advisor` owns the case, and
  * `super_admin` oversees everything. City/SubCity admins are deliberately NOT
  * admitted in v1 — they manage staff and geography, and the leads list already
  * serves their oversight need; adding them here would widen a
  * customer-PII-bearing surface for no workflow that needs it yet.
  */
-const CASE_VIEW_ROLES = ['super_admin', 'call_center_agent', 'advisor'];
+const CASE_VIEW_ROLES = ['super_admin', 'intake_agent', 'advisor'];
 
 export async function getCustomerCaseSummary(
   identityId: string,
@@ -129,9 +129,9 @@ export async function getCustomerCaseSummary(
   // advisor's remit IS the customer, not a geography (their lead scope is
   // owning_advisor_id, not a city), so clipping it would defeat the feature.
   const cityIds =
-    actor.role === 'call_center_agent'
+    actor.role === 'intake_agent'
       ? (
-          await prisma.callCenterAssignment.findMany({
+          await prisma.intakeCityAssignment.findMany({
             where: { profile_id: actor.id },
             select: { city_id: true },
           })
@@ -376,7 +376,7 @@ function maskContactValue(channel: string, value: string): string {
 /**
  * Find customers by phone / WhatsApp / Telegram / name.
  *
- * Scoped for `call_center_agent` the same way getCustomerCaseSummary scopes its
+ * Scoped for `intake_agent` the same way getCustomerCaseSummary scopes its
  * rows — an identity is reachable only if it has a lead, attempt or brief in one
  * of the agent's cities. `advisor` and `super_admin` search unscoped: an advisor's
  * remit IS the customer rather than a geography, which is the same reason the 360
@@ -449,9 +449,9 @@ export async function searchCustomers(
 
   try {
     const cityIds =
-      actor.role === 'call_center_agent'
+      actor.role === 'intake_agent'
         ? (
-            await prisma.callCenterAssignment.findMany({
+            await prisma.intakeCityAssignment.findMany({
               where: { profile_id: actor.id },
               select: { city_id: true },
             })

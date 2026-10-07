@@ -30,7 +30,7 @@ import {
  * no attempt/lead/request row to read a prospect off) — see scheduleCallback.
  *
  * ASSIGNED, NOT POOLED (schema comment on the Callback model). Every read here
- * scopes call_center_agent to their OWN callbacks (assigned_to_id), unlike the
+ * scopes intake_agent to their OWN callbacks (assigned_to_id), unlike the
  * per-city pooled scoping contact-attempts.ts/property-requests.ts use —
  * consistent with a callback being a promise ONE agent made, not city-shared
  * work any agent may pick up.
@@ -44,7 +44,7 @@ import {
  * further ownership check anywhere in this file except scheduleCallback's
  * `leadId` context, which is city-scoped rather than actor-scoped (see there).
  */
-const ROLES = ['super_admin', 'call_center_agent', 'advisor'];
+const ROLES = ['super_admin', 'intake_agent', 'advisor'];
 
 async function ensureCallCenter() {
   const { data: actor } = await getMyProfile();
@@ -55,7 +55,7 @@ async function ensureCallCenter() {
 /** Mirrors callCenterCityIds in contact-attempts.ts / property-requests.ts. */
 async function callCenterCityIds(profile: { id: string; role: string }): Promise<string[] | null> {
   if (profile.role === 'super_admin') return null;
-  const rows = await prisma.callCenterAssignment.findMany({
+  const rows = await prisma.intakeCityAssignment.findMany({
     where: { profile_id: profile.id },
     select: { city_id: true },
   });
@@ -115,7 +115,7 @@ export async function scheduleCallback(
       (await resolveCustomerIdentity({ profileId: a.authenticated_prospect_id, phone: a.prospect_contact, actorId: actor.id }));
     contactAttemptId = a.id;
   } else if (input.leadId) {
-    // An advisor has no CallCenterAssignment rows (callCenterCityIds would
+    // An advisor has no IntakeCityAssignment rows (callCenterCityIds would
     // return `[]` and match nothing) — they are scoped by case OWNERSHIP
     // instead of geography, the same rule ensureCaseAccess applies everywhere
     // else in the case workspace (Phase 2 — plan §2.3 step 2).
@@ -246,7 +246,7 @@ function contextOf(
   },
   /**
    * The call-center cockpit at /admin/call-center/lead/[leadId] redirects an
-   * advisor away (it is call_center_agent/super_admin only) — an advisor's own
+   * advisor away (it is intake_agent/super_admin only) — an advisor's own
    * case workspace lives at /admin/advisor/cases/[leadId] instead (Phase 2).
    * Without this branch, an advisor's own Follow-ups queue would link every
    * lead-context callback at a page they immediately bounce off of.
@@ -270,7 +270,7 @@ export async function getCallbackQueue(): Promise<ServerActionResult<CallbackQue
   const actor = await ensureCallCenter();
   if (!actor) return err('UNAUTHORIZED', 'Call Center only.');
 
-  // Assigned, not pooled: a call_center_agent sees their own promises; a
+  // Assigned, not pooled: a intake_agent sees their own promises; a
   // super_admin oversees every agent's.
   const scope = actor.role === 'super_admin' ? {} : { assigned_to_id: actor.id };
 

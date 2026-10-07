@@ -185,7 +185,6 @@ const ALL_ROLES: ActorRole[] = [
   'city_finance',
   'subcity_admin',
   'intake_agent',
-  'call_center_agent',
   'advisor',
   'local_broker',
   'tenant',
@@ -763,14 +762,12 @@ describe('scope is fail-closed', () => {
     expect(can(ACTOR.super_admin, 'customer.merge', {})).toBe(true);
   });
 
-  it('treats call_center_agent as intake_agent until the Stage 5.2 rename', () => {
-    const legacy = actor({ id: 'cca', role: 'call_center_agent', cityIds: [CITY] });
-    expect(roleColumnFor('call_center_agent')).toBe('intake_agent');
-    expect(can(legacy, 'inquiry.handle', { cityId: CITY })).toBe(true);
-    expect(can(legacy, 'inquiry.handle', { cityId: 'city-Z' })).toBe(false);
-    // The legacy admission to advisor negotiations is gone (defect §6.8).
-    expect(can(legacy, 'offer.customer_side_respond', { cityId: CITY, currentAdvisorId: 'cca' })).toBe(false);
-    expect(can(legacy, 'offer.draft', { cityId: CITY, currentAdvisorId: 'cca' })).toBe(false);
+  it('keeps intake_agent to its own cities and out of advisor negotiations (defect §6.8)', () => {
+    const intake = actor({ id: 'cca', role: 'intake_agent', cityIds: [CITY] });
+    expect(can(intake, 'inquiry.handle', { cityId: CITY })).toBe(true);
+    expect(can(intake, 'inquiry.handle', { cityId: 'city-Z' })).toBe(false);
+    expect(can(intake, 'offer.customer_side_respond', { cityId: CITY, currentAdvisorId: 'cca' })).toBe(false);
+    expect(can(intake, 'offer.draft', { cityId: CITY, currentAdvisorId: 'cca' })).toBe(false);
   });
 
   it('gives city_finance reads only on deal-linked rows', () => {

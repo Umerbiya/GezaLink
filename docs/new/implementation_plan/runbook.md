@@ -1587,3 +1587,123 @@ psql "$DIRECT_URL" -c 'ALTER TABLE public.audit_logs ENABLE TRIGGER trg_audit_le
 | `pnpm --filter @Gezalink/api-client type-check:rn` | clean |
 | generated-artefact staleness test | green once the three generated files are staged (it asks git whether they moved) |
 
+---
+
+## Phase 4.2: partner-app on the offer-keyed surface (2026-10-07)
+
+**Status:** code-complete, device pass outstanding. Spec and 12 deviations: `stage-4.md` §Phase 4.2.
+
+| | |
+|---|---|
+| Migration | `packages/database/prisma/migrations/20261007100000_workflow_partner_offer_keyed/` (`list_deal_payment_accounts_v2`, `get_deal_commission_preview_v2`, `get_offer_agreement`; `get_broker_showing` + `accepted_offer_id`; `list_broker_slots` without `leads`, phone after the OTP) |
+| Registry | `http-map.ts` +3 routes (88 → 91); `signatures.generated.ts`, `packages/api-client/src/generated.ts`, `openapi.json`; `infra/postgres/extracted/` spliced by hand |
+| API | `routes/v1/documents.ts`: the designated closer may presign the agreement photo (`mayPresignAgreementPhoto`) |
+| App | `partner-app`: routes `agreement/[offerId]`, `close-deal/[offerId]`; v2 offer / showing state; offer-keyed payloads |
+| Mirror | `partner-app/db/2026-10-07-partner-offer-keyed.sql` (+ README) |
+| CI | `.github/workflows/partner-ci.yml` (new) |
+| Tests | `partner-offer-keyed.db.test.ts` (6), `documents-presign.test.ts` (4), four new `partner-app/src/lib/__tests__` files; pins in `registry`, `route-surface`, `error-contract`, `api-client/index.test.ts`, `verify-phase3.sh` |
+
+### Applying the migration
+
+```bash
+PGPASSWORD=devpassword psql -h localhost -p 55433 -U postgres gezalink \
+  --single-transaction -v ON_ERROR_STOP=1 -f \
+  packages/database/prisma/migrations/20261007100000_workflow_partner_offer_keyed/migration.sql
+(cd packages/database && DIRECT_URL=postgres://postgres:devpassword@localhost:55433/gezalink \
+  pnpm exec prisma migrate resolve --applied 20261007100000_workflow_partner_offer_keyed)
+```
+
+Applied to the replica only. **Not applied to production.** It needs `20261003140000` and `20261003160000`
+first. After the production apply, re-extract (`infra/scripts/extract-live-sql.sh`); the three new functions
+and two changed bodies were spliced into `functions.sql` by hand, with owner `postgres` as in the rest of the file.
+Ship `apps/api` before (or with) the partner-app build: the new screens call the three new routes.
+
+### Verification
+
+| Step | Result |
+|---|---|
+| `partner-app`: `tsc --noEmit`, `eslint .`, `npm test`, `expo export --platform android` | clean / clean / 53 passed / bundles |
+| `@Gezalink/api` suite, replica attached | **3,812 passed, 9 skipped** (R2 only) |
+| `@Gezalink/api-server` suite | all pass except the git-based generated-artefact check, which stays red until the generated files are staged |
+| `@Gezalink/api-client` | 22 passed; `type-check:rn` clean |
+
+
+---
+
+## Phase 4.3: Compatibility window and forced update (2026-10-07)
+
+**Status:** code and tooling ready; **the window is not open.** Nothing below the first table has
+happened yet, because it needs the app stores and production.
+
+| Item | Result |
+|---|---|
+| Stage 4 build version | `marketplace-app` and `partner-app` bumped `1.0.0` → `1.1.0` (`app.json`, `package.json`, lockfile). Both were still `1.0.0`, so a floor could not have told a Stage 4 build from an old one. `runtimeVersion` policy is `appVersion`: 1.1.0 builds do not take 1.0.0 OTA updates, which is intended |
+| Floor mechanism | `GET /v1/config/min-version?app=…` reads `MOBILE_MIN_VERSION_MARKETPLACE` / `MOBILE_MIN_VERSION_PARTNER`, default `1.0.0` (blocks nobody). Both apps fail **open** on a network error. Documented in `apps/api/.env.example` and `infra/env/api.env.example`; the per-app override is covered by `phase8-routes.test.ts` |
+| Legacy-call counter | `apps/api` writes a `legacy_rpc_call` warn line (`{ legacy_rpc: <name> }`) for every request to `create_contact_attempt`, `close_broker_deal`, `list_deal_payment_accounts`, `get_deal_commission_preview`, counted before auth so a 401 still counts. List: `apps/api/src/rpc/legacy.ts`, pinned to `registry.test.ts`'s `KEPT_FOR_OLD_BUILDS` |
+
+### Procedure (in order; do not reorder)
+
+1. Deploy `apps/api` (with the Stage 2 + 4.1/4.2 migrations on the target database) **first**; the 1.1.0 builds call routes that do not exist before it.
+2. Submit both 1.1.0 builds. Wait until both are **approved and live** in the stores.
+3. Set `MOBILE_MIN_VERSION_MARKETPLACE=1.1.0` and `MOBILE_MIN_VERSION_PARTNER=1.1.0` on `apps/api` and restart. Verify:
+   `curl "$API/v1/config/min-version?app=partner"` returns `1.1.0`. Record the date below. Raising it before step 2 completes locks users out with nothing to update to.
+4. Daily, count legacy traffic: `grep legacy_rpc_call <api log> | jq -r .legacy_rpc | sort | uniq -c`. Any hit resets the 7-day clock.
+5. After 7 consecutive days with no hit, Stage 5.3 may drop the four RPCs and the legacy `status` / `actor_role` output fields.
+
+### Record (fill in; leave blank until it is true)
+
+| Event | Date | Who / evidence |
+|---|---|---|
+| marketplace-app 1.1.0 live in stores | | |
+| partner-app 1.1.0 live in stores | | |
+| Floor raised to 1.1.0 (both) | | |
+| Day 1 of zero legacy calls | | |
+| Day 7 of zero legacy calls | | |
+
+### Caveats
+
+- A `legacy_rpc_call` only proves old builds are *calling*, not who: users who never update stay blocked, by design. The floor is the control; the log is the evidence.
+- The log covers the four RPCs. The legacy `status` / `actor_role` *fields* (`get_my_offers`, `get_offer_thread`, `owner_list_offers`) are served by routes the new builds also use, so they cannot be counted per route. They are safe to drop by the same date because every build that reads them is below the floor.
+- Retention: confirm the API log retention is at least 7 days, or the 7-day evidence cannot exist.
+
+---
+
+## Phase 5.2: Cutover (2026-10-07)
+
+Migration `packages/database/prisma/migrations/20261007120000_workflow_cutover/` (mirror:
+`marketplace-app/db/2026-10-07-workflow-cutover.sql`). **Not applied to production.**
+
+| Plan step | Done as |
+|---|---|
+| Role data | `profiles`: `call_center_agent` → `intake_agent`; `direct_owner` → `tenant` + `is_owner` (guarded on the label existing: production still has it until `20261002120000` lands). `ba_session.portalRole` rewritten too (the same stamp `syncSessionClaims()` writes), so no live session keeps the old string; the only lag is the 5-minute cookie cache. A DO block aborts the migration if any row or session still holds an old value. |
+| Rename `call_center_assignments` | → `intake_city_assignments`; pkey, unique, index and `fk_intake_city_assignment_city` renamed to the Prisma defaults. Prisma `IntakeCityAssignment`. |
+| Rename `call_center_on_behalf_actions` | → `on_behalf_actions`; indexes/pkey renamed. Prisma `OnBehalfAction`. |
+| Enum | `CallCenterActionType` → `OnBehalfActionType`, `offer_decline` → `offer_reject`. **Deviation:** `RENAME TYPE` + `RENAME VALUE` instead of the plan's recreate. Same end state, no table rewrite, history keeps its meaning. |
+| Function bodies | Re-created from the replica's own `pg_get_functiondef` with mechanical renames: `respond_offer_on_behalf`, `submit_offer_on_behalf`, `_agreement_capturers`, `notify_overdue_showings`, `owner_create_listing`. The last also fixes a latent bug: `v_role <> 'direct_owner'` raised 22P02 for non-owners once the label left the enum. |
+| Deploy | Code on this branch references only the new names (Prisma accessors `intakeCityAssignment` / `onBehalfAction`, role `intake_agent`). Migration and builds must go out as one release. |
+| Scheduler | Job list was already renamed in Stage 2 (`inquiry-expiry`, `requirement-expiry`, …); nothing to change. Pause before, resume after. |
+
+**Rehearsal (replica `:55433`).** First in a rolled-back transaction with a `call_center_agent` profile and a live session
+(role, session stamp, renames, enum labels, 0 stale function bodies verified), then for real with
+`psql --single-transaction`, then `prisma migrate resolve --applied` with `DIRECT_URL` set to the replica.
+`prisma migrate diff` shows no drift on the renamed objects. `pnpm test` (unit) green; `packages/api` suite with
+`DATABASE_URL` set: 60 files / 3747 tests pass. `apps/api` suite: all pass except `generated-freshness` (fails on any
+uncommitted generated file, which pre-dates this phase) and one flake of the 200-way `claim-isolation` under parallel
+load (passes alone).
+
+**Left on purpose for 5.3:** `call_center_agent` / `direct_owner` stay in `"UserRole"`; `_require_call_center_agent`
+and `resolve_offer_advisor` (uncalled) still name the old role. Display-only exceptions that keep the old spelling:
+`user-meta.tsx` label/colour and `AuditLogTable` role filter, because `audit_logs` rows are never rewritten.
+**5.3 pre-check:** `agreement_events.actor_role` is also typed `UserRole`; its enum rebuild fails if any row holds a
+dropped label. Count them first.
+
+Production apply, when approved (maintenance window, scheduler paused, in this order):
+
+```bash
+set -a && . apps/portal/.env && set +a
+docker run --rm --network host -v "$PWD":/w postgres:17 \
+  psql "$DIRECT_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
+  -f /w/packages/database/prisma/migrations/20261007120000_workflow_cutover/migration.sql
+(cd packages/database && pnpm exec prisma migrate resolve --applied 20261007120000_workflow_cutover)
+# then deploy portal + apps/api from this branch, resume the scheduler
+```

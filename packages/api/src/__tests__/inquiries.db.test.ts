@@ -542,7 +542,7 @@ async function pWorld(tx: Db) {
     INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'P23 Owner', 'tenant') RETURNING id`;
   const [{ id: agentId }] = await tx.$queryRaw<Array<{ id: string }>>`
     INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'P23 Agent', 'intake_agent') RETURNING id`;
-  await tx.$executeRaw`INSERT INTO call_center_assignments (profile_id, city_id) VALUES (${agentId}::uuid, ${cityId}::uuid)`;
+  await tx.$executeRaw`INSERT INTO intake_city_assignments (profile_id, city_id) VALUES (${agentId}::uuid, ${cityId}::uuid)`;
   const [{ id: listingId }] = await tx.$queryRaw<Array<{ id: string }>>`
     INSERT INTO listings (title, price, property_type, purpose, sub_city_id, listing_source, owner_id,
                           status, is_public, is_high_value, updated_at)

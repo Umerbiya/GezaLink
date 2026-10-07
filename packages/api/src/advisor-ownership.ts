@@ -129,7 +129,7 @@ export async function resolveOwningAdvisorId(input: {
  *
  * Admits, in order:
  *   • super_admin — unrestricted;
- *   • call_center_agent — unrestricted, the exact ensureCallCenter() rule
+ *   • intake_agent — unrestricted, the exact ensureCallCenter() rule
  *     every call site already had. There is no per-lead city predicate to
  *     preserve here: that scoping lives on the QUEUE reads (getLeads,
  *     contact-attempts.ts's queue), never on a single lead's own actions, so
@@ -142,7 +142,7 @@ export async function resolveOwningAdvisorId(input: {
 export async function ensureCaseAccess(leadId: string): Promise<{ id: string; role: string } | null> {
   const { data: actor } = await getMyProfile();
   if (!actor) return null;
-  if (actor.role === 'super_admin' || actor.role === 'call_center_agent') return actor;
+  if (actor.role === 'super_admin' || actor.role === 'intake_agent') return actor;
   if (actor.role !== 'advisor') return null;
 
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { owning_advisor_id: true } });

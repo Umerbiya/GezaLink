@@ -31,7 +31,7 @@ import type { AdminRolePickerValue, PortalRole } from './types';
 // ---------------------------------------------------------------------------
 
 // Roles a given actor is allowed to create.
-// Note (pr.web-portal §2.3–§2.4): city_finance and call_center_agent staff are
+// Note (pr.web-portal §2.3–§2.4): city_finance and intake_agent staff are
 // owned by the City Admin of their city — Super Admin does NOT provision them
 // directly. Super Admin still manages super_admin/city_admin/subcity_admin
 // globally, and end-user roles (owner/tenant) for platform-wide fixes.
@@ -39,8 +39,9 @@ import type { AdminRolePickerValue, PortalRole } from './types';
 // provisioned by BOTH the City Admin (anywhere in their city) and the SubCity Admin
 // (own sub-city only) — the first role a subcity_admin is permitted to create.
 const CREATABLE_ROLES: Record<string, AdminRolePickerValue[]> = {
-  super_admin: ['super_admin', 'city_admin', 'subcity_admin', 'direct_owner', 'tenant'],
-  city_admin: ['subcity_admin', 'city_finance', 'call_center_agent', 'advisor', 'direct_owner', 'tenant'],
+  // No retired owner role: a property owner is `tenant` + `is_owner`, never a role.
+  super_admin: ['super_admin', 'city_admin', 'subcity_admin', 'tenant'],
+  city_admin: ['subcity_admin', 'city_finance', 'intake_agent', 'advisor', 'tenant'],
   subcity_admin: ['advisor'],
 };
 
@@ -146,7 +147,7 @@ async function buildScopedWhere(actor: { id: string; role: string }, filters?: U
     });
     cityFilter = adminProfile?.assigned_city_id;
     if (cityFilter) {
-      const assignments = await (prisma as any).callCenterAssignment.findMany({
+      const assignments = await (prisma as any).intakeCityAssignment.findMany({
         where: { city_id: cityFilter },
         select: { profile_id: true },
       });
@@ -168,7 +169,7 @@ async function buildScopedWhere(actor: { id: string; role: string }, filters?: U
         { id: { in: callCenterAgentIds } },
         {
           role: {
-            notIn: ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent', 'advisor', 'city_admin'],
+            notIn: ['subcity_admin', 'local_broker', 'city_finance', 'intake_agent', 'advisor', 'city_admin'],
           },
         },
       ],
@@ -420,6 +421,8 @@ export interface CreateUserInput {
   phone_number: string;
   email: string;
   role: AdminRolePickerValue;
+  /** Only meaningful with role = tenant: marks the account as a property owner. */
+  is_owner?: boolean;
   /** Required when role = subcity_admin or advisor */
   sub_city_id?: string;
   /** Required when role = city_admin */
@@ -471,7 +474,7 @@ export async function createUser(input: CreateUserInput) {
       }
     }
 
-    const requiresCity = ['city_admin', 'city_finance', 'call_center_agent'].includes(input.role);
+    const requiresCity = ['city_admin', 'city_finance', 'intake_agent'].includes(input.role);
     if (requiresCity && !input.city_id) {
       return { data: null, error: appError('VALIDATION_ERROR', `City assignment is required for ${input.role}.`) };
     }
@@ -550,10 +553,9 @@ export async function createUser(input: CreateUserInput) {
       }
     }
 
-    // "Direct Owner" is a capability layered on top of `tenant`, not a distinct role —
-    // translate the picker's selection into the underlying role + flag.
-    const effectiveRole = input.role === 'direct_owner' ? 'tenant' : input.role;
-    const effectiveIsOwner = input.role === 'direct_owner';
+    // Ownership is a capability layered on top of `tenant`, not a distinct role.
+    const effectiveRole = input.role;
+    const effectiveIsOwner = input.role === 'tenant' && input.is_owner === true;
 
     // Create profile + optional sub-profile in one transaction.
     // If this fails, we delete the auth user to prevent orphan accumulation.
@@ -610,9 +612,9 @@ export async function createUser(input: CreateUserInput) {
           });
         }
 
-        if (input.role === 'call_center_agent' && input.city_id) {
-          // callCenterAssignment has a unique([profile_id, city_id]) constraint — use upsert
-          await (tx as any).callCenterAssignment.upsert({
+        if (input.role === 'intake_agent' && input.city_id) {
+          // intakeCityAssignment has a unique([profile_id, city_id]) constraint — use upsert
+          await (tx as any).intakeCityAssignment.upsert({
             where: { profile_id_city_id: { profile_id: authUserId, city_id: input.city_id } },
             create: { profile_id: authUserId, city_id: input.city_id },
             update: {},
@@ -692,9 +694,7 @@ export async function updateUserRole(profileId: string, newRole: AdminRolePicker
       }
     }
 
-    // "Direct Owner" is a capability layered on top of `tenant`, not a distinct role —
-    // translate the picker's selection into the underlying role + flag.
-    const effectiveRole = newRole === 'direct_owner' ? 'tenant' : newRole;
+    const effectiveRole = newRole;
 
     const updated = await prisma.$transaction(async (tx) => {
       const old = await tx.profile.findUniqueOrThrow({ where: { id: profileId } });
@@ -702,7 +702,6 @@ export async function updateUserRole(profileId: string, newRole: AdminRolePicker
         where: { id: profileId },
         data: {
           role: effectiveRole as any,
-          ...(newRole === 'direct_owner' && { is_owner: true }),
         },
       });
       if (advisorSubCityId) {

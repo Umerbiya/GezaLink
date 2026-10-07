@@ -36,6 +36,8 @@ All checks are 0 and the report is committed.
 
 ## Phase 5.2: Cutover (role rename, deploy)
 
+**Status:** IMPLEMENTED on branch and rehearsed on the replica; NOT applied to production (needs the user's go-ahead). See `runbook.md` § Phase 5.2.
+
 ### Tasks (one maintenance window, in this order)
 
 1. **Pause the scheduler** (`apps/scheduler`).

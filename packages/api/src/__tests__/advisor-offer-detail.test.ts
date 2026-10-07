@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 // Phase 4 of docs/advisor/sep_25_implementationplan.md (§2.10, §4 Phase 4):
 // the missing per-offer detail route. These pin getAdvisorOfferDetail's role
 // gate + scope (mirrors getAdvisorOfferQueue's own scope shape, restricted to
-// the /admin/advisor route-rule roles — call_center_agent is deliberately
+// the /admin/advisor route-rule roles — intake_agent is deliberately
 // absent) and recordAdvisorAction's loosened terminal-status check (ghost is
 // now an outreachable state; true terminal statuses still reject).
 //
@@ -93,8 +93,8 @@ describe('getAdvisorOfferDetail', () => {
     expect(offerFindFirst).not.toHaveBeenCalled();
   });
 
-  it('rejects call_center_agent — no /admin/advisor route for them to land on', async () => {
-    getMyProfile.mockResolvedValue({ data: { id: 'agent-1', role: 'call_center_agent' } });
+  it('rejects intake_agent — no /admin/advisor route for them to land on', async () => {
+    getMyProfile.mockResolvedValue({ data: { id: 'agent-1', role: 'intake_agent' } });
     const res = await getAdvisorOfferDetail(OFFER_ID);
     expect(res.error?.code).toBe('FORBIDDEN');
     expect(offerFindFirst).not.toHaveBeenCalled();

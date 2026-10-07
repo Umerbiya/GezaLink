@@ -62,6 +62,7 @@ import { prisma, Prisma, type ShowingCancelReason, type ShowingStatusV2 } from '
 import { DAY_SLOTS, SLOT_INDEXES, decodeSlotKey, encodeSlotKey, slotBounds, type SlotIndex } from '../calendar-slots';
 import { callRpcAs } from '../rpc-core';
 import { getCurrentSystemConfig } from '../system-config-core';
+import { findAgreementEntry, type AgreementEntry } from './agreement-capture';
 import { type Db } from './customers';
 import { DomainError } from './errors';
 import { assertCan, can, couldAct, type Actor, type ResourceScope, type ShowingStatusValue } from './permissions';
@@ -1019,7 +1020,6 @@ export function visibilityWhere(actor: Actor): Prisma.ShowingRequestWhereInput {
     case 'super_admin':
       return {};
     case 'intake_agent':
-    case 'call_center_agent':
     case 'city_admin':
       return { city_id: { in: [...(actor.cityIds ?? [])] } };
     case 'subcity_admin':
@@ -1075,6 +1075,104 @@ export async function getMyShowingsToConduct(actor: Actor, db: Db = prisma): Pro
     take: 100,
   });
   return rows.map(toShowingRow);
+}
+
+// ---------------------------------------------------------------------------
+// One showing, as the viewer may act on it (Stage 3.5)
+// ---------------------------------------------------------------------------
+
+/** What `get_broker_showing` releases to the assigned executor, and nobody else. */
+export interface FieldDetails {
+  /** First name only — the surname and phone are released after the OTP handshake. */
+  customerFirstName: string;
+  /** Null until the code is verified (anti-leakage, unchanged). */
+  customerPhone: string | null;
+  /** For coordination. Null when the executor *is* the advisor. */
+  advisor: { id: string; name: string; phone: string | null } | null;
+  requirement: { occupants: number | null; moveInFrom: string | null; moveInTo: string | null } | null;
+}
+
+export interface ShowingWorkspace extends ShowingRow {
+  /** The viewer is the assigned executor — the one condition that unlocks start/OTP/complete. */
+  isExecutor: boolean;
+  /** Present only for the executor; everyone else reads the row above. */
+  field: FieldDetails | null;
+  /** "Customer ready to sign → Fill Agreement", when an accepted offer exists for this showing. */
+  agreementEntry: AgreementEntry | null;
+  /** The oversight actions, judged against this showing, so the page shows no dead button. */
+  can: { assignExecutor: boolean; reschedule: boolean; cancel: boolean; flagBypass: boolean };
+  /** The bypass flag is already set. */
+  bypassFlagged: boolean;
+}
+
+interface BrokerShowingPayload {
+  customer_first_name?: string | null;
+  tenant_phone?: string | null;
+  advisor?: { id: string; name: string; phone: string | null } | null;
+  requirement?: { occupants: number | null; move_in_from: string | null; move_in_to: string | null } | null;
+}
+
+/**
+ * One showing for its page. The row is the oversight read (`showing.read`); the
+ * executor additionally gets `get_broker_showing`'s coordination details, called
+ * as the actor so the SQL's own `_require_showing_executor` is the gate — a
+ * non-executor never reaches it, and this function does not try.
+ *
+ * `isExecutor` is the matrix's `showing.start` cell judged against the real
+ * showing, not a comparison of ids, so `super_admin` (a hard veto there) is never
+ * shown the field controls however the ids line up.
+ */
+export async function getShowingWorkspace(showingId: string, actor: Actor, db: Db = prisma): Promise<ShowingWorkspace> {
+  const row = await db.showingRequest.findUnique({
+    where: { id: showingId },
+    select: { ...SHOWING_ROW_SELECT, bypass_note: true, is_suspicious_bypass: true },
+  });
+  if (!row) throw new DomainError('showing_not_found');
+  const facts = toFacts(row);
+  const scope = showingScopeOf(facts);
+  if (!can(actor, 'showing.read', scope)) throw new DomainError('showing_not_found');
+
+  const isExecutor = can(actor, 'showing.start', scope);
+
+  let field: FieldDetails | null = null;
+  if (isExecutor) {
+    try {
+      const r = await rpcAsActor<BrokerShowingPayload>(actor, 'get_broker_showing', {
+        p_showing_id: { value: showingId, cast: 'uuid' },
+      });
+      field = {
+        customerFirstName: r.customer_first_name ?? '',
+        customerPhone: r.tenant_phone ?? null,
+        advisor: r.advisor ?? null,
+        requirement: r.requirement
+          ? { occupants: r.requirement.occupants, moveInFrom: r.requirement.move_in_from, moveInTo: r.requirement.move_in_to }
+          : null,
+      };
+    } catch (e) {
+      // `not_executor` here means the matrix and the SQL disagree about who is
+      // assigned (a reassignment between the two reads). Show the read-only page.
+      if (!(e instanceof DomainError)) throw e;
+    }
+  }
+
+  const agreementEntry =
+    row.status_v2 === 'completed' || row.status_v2 === 'in_progress' || row.status_v2 === 'confirmed'
+      ? await findAgreementEntry(db, row.requirement_id, row.listing_id)
+      : null;
+
+  return {
+    ...toShowingRow(row),
+    isExecutor,
+    field,
+    agreementEntry: isExecutor || can(actor, 'offer.read', scope) ? agreementEntry : null,
+    can: {
+      assignExecutor: can(actor, 'showing.assign_executor', scope),
+      reschedule: can(actor, 'showing.reschedule', scope),
+      cancel: can(actor, 'showing.cancel', scope),
+      flagBypass: can(actor, 'showing.flag_bypass', scope),
+    },
+    bypassFlagged: row.is_suspicious_bypass,
+  };
 }
 
 // ---------------------------------------------------------------------------

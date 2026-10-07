@@ -33,7 +33,7 @@ import {
  * `getOffersQueue` is its replacement.
  */
 
-const GHOST_ROLES = ['intake_agent', 'call_center_agent', 'super_admin'];
+const GHOST_ROLES = ['intake_agent', 'super_admin'];
 const GHOST_EXIT_ATTEMPTS = 3;
 
 export interface GhostOfferRow {

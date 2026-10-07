@@ -144,14 +144,13 @@ const SLA_WEIGHT: Record<IntakeSlaState, number> = { breached: 0, warning: 1, no
  * unscoped. A role the matrix does not place returns a predicate that matches
  * nothing — fail-closed, like every other scope decision here.
  */
-function requirementScopeWhere(actor: Actor): Record<string, unknown> {
+export function requirementScopeWhere(actor: Actor): Record<string, unknown> {
   switch (actor.role) {
     case 'super_admin':
       return {};
     case 'subcity_admin':
       return { primary_sub_city_id: { in: [...(actor.subCityIds ?? [])] } };
     case 'intake_agent':
-    case 'call_center_agent':
     case 'city_admin':
     case 'city_finance':
       return { city_id: { in: [...(actor.cityIds ?? [])] } };
@@ -172,7 +171,7 @@ function requirementScopeWhere(actor: Actor): Record<string, unknown> {
  * `grantsInOwnScope` says the actor's role would hold the grant in its own
  * scope, so this never widens past what `canReachInquiry` then allows per row.
  */
-function inquiryScopeWhere(actor: Actor): Record<string, unknown> {
+export function inquiryScopeWhere(actor: Actor): Record<string, unknown> {
   if (actor.role === 'super_admin') return {};
 
   const branches: Record<string, unknown>[] = [];
@@ -188,7 +187,6 @@ function inquiryScopeWhere(actor: Actor): Record<string, unknown> {
       branches.push({ listing: { sub_city_id: { in: [...(actor.subCityIds ?? [])] } } });
       break;
     case 'intake_agent':
-    case 'call_center_agent':
     case 'city_admin':
     case 'city_finance':
       branches.push({ listing: { sub_city: { city_id: { in: [...(actor.cityIds ?? [])] } } } });
@@ -225,6 +223,16 @@ export interface IntakeInboxFilters {
   propertyTypes?: PropertyType[];
   /** Default: both kinds. */
   kinds?: Array<'inquiry' | 'requirement'>;
+  /**
+   * Requirement rows only (an inquiry has no requirement status): narrows to
+   * `new` and/or `qualifying`. Inquiry rows are dropped when this is set,
+   * because "the new ones" is a statement about requirements.
+   */
+  requirementStatuses?: RequirementStatus[];
+  /** Qualified and waiting on an advisor — `qualifyRequirement`'s visible failure. */
+  awaitingAdvisor?: boolean;
+  /** Only rows in one of these derived SLA states. */
+  sla?: IntakeSlaState[];
   pageSize?: number;
   /** Plain numeric offset — see the pagination note on `getIntakeInbox`. */
   cursor?: string | null;
@@ -271,7 +279,7 @@ const PAGE_MAX = 100;
 const SOURCE_CAP = 250;
 
 /** The config the inbox derives its SLA from. One read per call. */
-async function intakeSlaMinutes(db: Db): Promise<number> {
+export async function intakeSlaMinutes(db: Db): Promise<number> {
   const row = await db.systemConfiguration.findFirst({
     orderBy: { created_at: 'desc' },
     select: { intake_sla_minutes: true },
@@ -299,7 +307,7 @@ export async function getIntakeInbox(
   filters: IntakeInboxFilters = {},
   db: Db = prisma,
 ): Promise<{ rows: IntakeInboxRow[]; nextCursor: string | null; total: number }> {
-  const all = await collectIntakeRows(actor, filters, db);
+  const all = applyInboxFilters(await collectIntakeRows(actor, filters, db), filters);
   const pageSize = Math.min(Math.max(filters.pageSize ?? PAGE_DEFAULT, 1), PAGE_MAX);
   const offset = Math.max(parseInt(filters.cursor ?? '0', 10) || 0, 0);
   return {
@@ -307,6 +315,28 @@ export async function getIntakeInbox(
     nextCursor: offset + pageSize < all.length ? String(offset + pageSize) : null,
     total: all.length,
   };
+}
+
+/**
+ * The filters that are about **derived** state, applied to the collected rows.
+ *
+ * Status, the no-advisor flag and the SLA state cannot be expressed as one SQL
+ * predicate across two sources — the SLA is computed, and the flag is a
+ * three-column condition on one source only — so they narrow the same row set
+ * the dashboard counts. That is also what keeps a tile's number equal to the
+ * list it opens: both are this function over `collectIntakeRows`.
+ *
+ * Pure, so the suite can assert the combinations without a database.
+ */
+export function applyInboxFilters(rows: IntakeInboxRow[], filters: IntakeInboxFilters): IntakeInboxRow[] {
+  const statuses = filters.requirementStatuses?.length ? filters.requirementStatuses : null;
+  const sla = filters.sla?.length ? filters.sla : null;
+  return rows.filter((r) => {
+    if (statuses && (r.kind !== 'requirement' || !statuses.includes(r.status as RequirementStatus))) return false;
+    if (filters.awaitingAdvisor && !r.awaitingAdvisor) return false;
+    if (sla && !sla.includes(r.sla)) return false;
+    return true;
+  });
 }
 
 /**
@@ -493,7 +523,7 @@ async function collectIntakeRows(
         currentAdvisorId: r.current_advisor_id,
       }),
       returning: r.customer._count.requirements > 1,
-      href: `/admin/intake/requirements/${r.id}`,
+      href: `/admin/requirements/${r.id}`,
     });
   }
 
@@ -568,4 +598,43 @@ export async function getIntakeDashboard(actor: Actor, db: Db = prisma): Promise
     myActiveIntake,
     slaMinutes,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Sub-city options
+// ---------------------------------------------------------------------------
+
+export interface IntakeSubCity {
+  id: string;
+  name: string;
+  city: string;
+}
+
+/**
+ * The sub-cities an actor can narrow the inbox by: exactly the ones whose rows
+ * the scope fragments above would let them see.
+ *
+ * `getCallCenterSubCities` answered the same question from
+ * `intake_city_assignments` for one role. This takes the `Actor`'s own
+ * `cityIds`, so it is right for every role the inbox admits without a second
+ * table lookup, and an agent filtering by a place they do not serve is never
+ * offered the option — an empty queue there would read as "nothing today"
+ * rather than as a scoping rule.
+ */
+export async function listIntakeSubCities(actor: Actor, db: Db = prisma): Promise<IntakeSubCity[]> {
+  assertCouldAct(actor, 'requirement.read');
+
+  const where =
+    actor.role === 'super_admin'
+      ? {}
+      : actor.role === 'subcity_admin' || actor.role === 'advisor'
+        ? { id: { in: [...(actor.subCityIds ?? [])] } }
+        : { city_id: { in: [...(actor.cityIds ?? [])] } };
+
+  const rows = await db.subCity.findMany({
+    where: { is_active: true, ...where },
+    orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
+    select: { id: true, name: true, city: { select: { name: true } } },
+  });
+  return rows.map((r) => ({ id: r.id, name: r.name, city: r.city.name }));
 }

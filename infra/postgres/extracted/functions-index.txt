@@ -1,171 +1,175 @@
-_active_advisor(p_profile uuid)|SECURITY DEFINER|postgres
-_actor_customer()|SECURITY DEFINER|postgres
-_agreement_capturers(p_offer uuid)|SECURITY DEFINER|postgres
-_apply_offer_response(p_offer uuid, p_role "OfferActorRole", p_action text, p_amount numeric, p_actor uuid, p_agent uuid, p_call_record uuid)|SECURITY DEFINER|postgres
-_assign_requirement_advisor(p_requirement uuid, p_advisor uuid, p_reason "AdvisorChangeReason", p_actor uuid, p_note text, p_expected_current uuid)|SECURITY DEFINER|postgres
-_assign_showing_executor(p_showing uuid, p_executor uuid, p_actor uuid, p_slot_start timestamp with time zone)|SECURITY DEFINER|postgres
-_assignment_chain(p_listing uuid)|SECURITY DEFINER|postgres
-_attach_or_create_offer_lead(p_offer_id uuid)|SECURITY DEFINER|postgres
-_bind_agreement_code(p_agreement uuid, p_serial text, p_actor uuid)|SECURITY DEFINER|postgres
-_broker_tier(p_broker uuid)|SECURITY DEFINER|postgres
-_cancel_showing(p_showing uuid, p_reason "ShowingCancelReason", p_actor uuid, p_note text)|SECURITY DEFINER|postgres
-_check_offer_terms(p_price numeric, p_amount numeric, p_occupants integer, p_move_in date, p_move_in_end date)|invoker|postgres
-_create_requirement(p_customer uuid, p_criteria jsonb, p_actor uuid)|SECURITY DEFINER|postgres
-_customer_survivor(p_customer uuid)|SECURITY DEFINER|postgres
-_designated_closer(p_listing uuid)|SECURITY DEFINER|postgres
-_executor_candidates(p_requirement uuid, p_listing uuid)|SECURITY DEFINER|postgres
-_expire_stale_requirements(p_active_days integer, p_abandon_days integer)|SECURITY DEFINER|postgres
-_find_or_create_customer(p_profile_id uuid, p_phone text, p_whatsapp text, p_telegram text, p_email text, p_name text, p_actor uuid)|SECURITY DEFINER|postgres
-_find_or_create_requirement(p_customer uuid, p_listing uuid, p_channel "InquiryChannel", p_actor uuid)|SECURITY DEFINER|postgres
-_link_customer_profile(p_profile_id uuid)|SECURITY DEFINER|postgres
-_listing_unavailable_cascade(p_listing uuid, p_actor uuid)|SECURITY DEFINER|postgres
-_mark_agreement_signed(p_agreement_id uuid, p_which text, p_occurred_at timestamp with time zone)|SECURITY DEFINER|postgres
-_normalize_phone(p_raw text)|SECURITY DEFINER|postgres
-_normalize_requirement_criteria(p_criteria jsonb, p_fallback_city uuid)|SECURITY DEFINER|postgres
-_notify_offer_advisor(p_offer uuid, p_template text, p_title text, p_body text, p_skip uuid[])|SECURITY DEFINER|postgres
-_offer_legacy_status(p_status "OfferStatusV2", p_ghost_at timestamp with time zone, p_close_reason "OfferCloseReason")|invoker|postgres
-_offer_party(p_offer uuid, p_uid uuid)|SECURITY DEFINER|postgres
-_offer_requirement_ready(p_requirement uuid, p_actor uuid)|SECURITY DEFINER|postgres
-_profile_active(p_profile uuid)|SECURITY DEFINER|postgres
-_profile_verified_contacts(p_profile uuid, OUT phone text, OUT email text)|SECURITY DEFINER|postgres
-_register_agreement_photo(p_agreement_id uuid, p_storage_path text, p_file_hash text, p_serial text)|SECURITY DEFINER|postgres
-_require_agreement_capturer(p_agreement uuid, p_step text)|SECURITY DEFINER|postgres
-_require_broker()|SECURITY DEFINER|postgres
-_require_call_center_agent()|SECURITY DEFINER|postgres
-_require_showing_executor(p_showing uuid)|SECURITY DEFINER|postgres
-_require_staff(p_roles text[])|SECURITY DEFINER|postgres
-_requirement_advisor_candidates(p_requirement uuid)|SECURITY DEFINER|postgres
-_requirement_terminal_cascade(p_requirement uuid, p_to "RequirementStatus", p_deal uuid, p_actor uuid)|SECURITY DEFINER|postgres
-_reschedule_showing(p_showing uuid, p_start timestamp with time zone, p_actor uuid)|SECURITY DEFINER|postgres
-_resolve_lead_offer(p_lead uuid, p_listing uuid)|SECURITY DEFINER|postgres
-_slot_bounds(p_date date, p_idx integer, OUT start_at timestamp with time zone, OUT end_at timestamp with time zone)|invoker|postgres
-_slot_index(p_ts timestamp with time zone)|invoker|postgres
-_transition_customer(p_id uuid, p_to "CustomerStatus", p_actor uuid, p_reason text)|SECURITY DEFINER|postgres
-_transition_offer(p_id uuid, p_to "OfferStatusV2", p_actor uuid, p_close_reason "OfferCloseReason")|SECURITY DEFINER|postgres
-_transition_requirement(p_id uuid, p_to "RequirementStatus", p_actor uuid, p_reason "RequirementCloseReason", p_note text, p_deal uuid)|SECURITY DEFINER|postgres
-_transition_showing(p_id uuid, p_to "ShowingStatusV2", p_actor uuid, p_cancel_reason "ShowingCancelReason")|SECURITY DEFINER|postgres
-_update_requirement_criteria(p_requirement uuid, p_patch jsonb, p_actor uuid)|SECURITY DEFINER|postgres
-adopt_guest_activity()|SECURITY DEFINER|postgres
-apply_for_broker(p_phone text, p_sub_city_id uuid, p_note text)|SECURITY DEFINER|postgres
-approve_boost(p_id uuid)|SECURITY DEFINER|postgres
-become_owner()|SECURITY DEFINER|postgres
-block_broker_slot(p_date date, p_slot_index integer, p_type text)|SECURITY DEFINER|postgres
-broker_delete_listing_video(p_media_id uuid)|SECURITY DEFINER|postgres
-broker_request_video_upload(p_listing_id uuid, p_content_type text, p_size_bytes integer)|SECURITY DEFINER|postgres
-cancel_my_requirement(p_requirement_id uuid)|SECURITY DEFINER|postgres
-cancel_showing(p_showing_id uuid)|SECURITY DEFINER|postgres
-clear_broker_deal(p_id uuid)|SECURITY DEFINER|postgres
-close_broker_deal(p_lead_id uuid, p_payload jsonb)|SECURITY DEFINER|postgres
-close_broker_deal_v2(p_offer_id uuid, p_payload jsonb)|SECURITY DEFINER|postgres
-complete_broker_showing(p_showing_id uuid, p_outcome text, p_note text)|SECURITY DEFINER|postgres
-confirm_closing_amount(p_transaction_id uuid, p_agrees boolean)|SECURITY DEFINER|postgres
-confirm_offer_draft(p_offer_id uuid)|SECURITY DEFINER|postgres
-confirm_showing(p_showing_id uuid)|SECURITY DEFINER|postgres
-create_contact_attempt(p_listing_id uuid, p_contact text, p_device_id text)|SECURITY DEFINER|postgres
-create_find_me_request(p_contact text, p_name text, p_purpose text, p_property_types text[], p_sub_city_id uuid, p_budget_min numeric, p_budget_max numeric, p_bedrooms_min integer, p_bathrooms_min integer, p_area_min integer, p_area_max integer, p_move_in_from date, p_move_in_to date, p_occupant_count integer, p_notes text, p_saved_search_id uuid, p_device_id text, p_sub_city_name text)|SECURITY DEFINER|postgres
-create_inquiry(p_listing_id uuid, p_device_id text, p_ip text)|SECURITY DEFINER|postgres
-delete_broker_listing(p_id uuid)|SECURITY DEFINER|postgres
-delete_notification(p_id uuid)|SECURITY DEFINER|postgres
-draft_offer(p_requirement_id uuid, p_listing_id uuid, p_amount numeric, p_occupant_count integer, p_move_in_date date, p_lease_duration_months integer, p_occupant_type text, p_has_pets boolean, p_move_in_end date)|SECURITY DEFINER|postgres
-expire_contact_attempts()|SECURITY DEFINER|postgres
-fn_agreement_rules()|SECURITY DEFINER|postgres
-fn_audit_legacy_actions()|SECURITY DEFINER|postgres
-fn_customer_blocked()|SECURITY DEFINER|postgres
-fn_customer_merged_readonly()|SECURITY DEFINER|postgres
-fn_guard_backfill_only()|SECURITY DEFINER|postgres
-fn_guard_status_transition()|SECURITY DEFINER|postgres
+_active_advisor(p_profile uuid)|SECURITY DEFINER|gezalink_owner
+_actor_customer()|SECURITY DEFINER|gezalink_owner
+_agreement_capturers(p_offer uuid)|SECURITY DEFINER|gezalink_owner
+_apply_offer_response(p_offer uuid, p_role "OfferActorRole", p_action text, p_amount numeric, p_actor uuid, p_agent uuid, p_call_record uuid)|SECURITY DEFINER|gezalink_owner
+_assign_requirement_advisor(p_requirement uuid, p_advisor uuid, p_reason "AdvisorChangeReason", p_actor uuid, p_note text, p_expected_current uuid)|SECURITY DEFINER|gezalink_owner
+_assign_showing_executor(p_showing uuid, p_executor uuid, p_actor uuid, p_slot_start timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+_assignment_chain(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_attach_or_create_offer_lead(p_offer_id uuid)|SECURITY DEFINER|gezalink_owner
+_bind_agreement_code(p_agreement uuid, p_serial text, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_broker_tier(p_broker uuid)|SECURITY DEFINER|gezalink_owner
+_cancel_showing(p_showing uuid, p_reason "ShowingCancelReason", p_actor uuid, p_note text)|SECURITY DEFINER|gezalink_owner
+_check_offer_terms(p_price numeric, p_amount numeric, p_occupants integer, p_move_in date, p_move_in_end date)|invoker|gezalink_owner
+_create_requirement(p_customer uuid, p_criteria jsonb, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_customer_survivor(p_customer uuid)|SECURITY DEFINER|gezalink_owner
+_designated_closer(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_executor_candidates(p_requirement uuid, p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_expire_stale_requirements(p_active_days integer, p_abandon_days integer)|SECURITY DEFINER|gezalink_owner
+_find_or_create_customer(p_profile_id uuid, p_phone text, p_whatsapp text, p_telegram text, p_email text, p_name text, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_find_or_create_requirement(p_customer uuid, p_listing uuid, p_channel "InquiryChannel", p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_link_customer_profile(p_profile_id uuid)|SECURITY DEFINER|gezalink_owner
+_listing_unavailable_cascade(p_listing uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_mark_agreement_signed(p_agreement_id uuid, p_which text, p_occurred_at timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+_normalize_phone(p_raw text)|SECURITY DEFINER|gezalink_owner
+_normalize_requirement_criteria(p_criteria jsonb, p_fallback_city uuid)|SECURITY DEFINER|gezalink_owner
+_notify_offer_advisor(p_offer uuid, p_template text, p_title text, p_body text, p_skip uuid[])|SECURITY DEFINER|gezalink_owner
+_offer_legacy_status(p_status "OfferStatusV2", p_ghost_at timestamp with time zone, p_close_reason "OfferCloseReason")|invoker|gezalink_owner
+_offer_party(p_offer uuid, p_uid uuid)|SECURITY DEFINER|gezalink_owner
+_offer_requirement_ready(p_requirement uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_profile_active(p_profile uuid)|SECURITY DEFINER|gezalink_owner
+_profile_verified_contacts(p_profile uuid, OUT phone text, OUT email text)|SECURITY DEFINER|gezalink_owner
+_register_agreement_photo(p_agreement_id uuid, p_storage_path text, p_file_hash text, p_serial text)|SECURITY DEFINER|gezalink_owner
+_require_agreement_capturer(p_agreement uuid, p_step text)|SECURITY DEFINER|gezalink_owner
+_require_broker()|SECURITY DEFINER|gezalink_owner
+_require_call_center_agent()|SECURITY DEFINER|gezalink_owner
+_require_showing_executor(p_showing uuid)|SECURITY DEFINER|gezalink_owner
+_require_staff(p_roles text[])|SECURITY DEFINER|gezalink_owner
+_requirement_advisor_candidates(p_requirement uuid)|SECURITY DEFINER|gezalink_owner
+_requirement_terminal_cascade(p_requirement uuid, p_to "RequirementStatus", p_deal uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_reschedule_showing(p_showing uuid, p_start timestamp with time zone, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_resolve_lead_offer(p_lead uuid, p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_slot_bounds(p_date date, p_idx integer, OUT start_at timestamp with time zone, OUT end_at timestamp with time zone)|invoker|gezalink_owner
+_slot_index(p_ts timestamp with time zone)|invoker|gezalink_owner
+_transition_customer(p_id uuid, p_to "CustomerStatus", p_actor uuid, p_reason text)|SECURITY DEFINER|gezalink_owner
+_transition_offer(p_id uuid, p_to "OfferStatusV2", p_actor uuid, p_close_reason "OfferCloseReason")|SECURITY DEFINER|gezalink_owner
+_transition_requirement(p_id uuid, p_to "RequirementStatus", p_actor uuid, p_reason "RequirementCloseReason", p_note text, p_deal uuid)|SECURITY DEFINER|gezalink_owner
+_transition_showing(p_id uuid, p_to "ShowingStatusV2", p_actor uuid, p_cancel_reason "ShowingCancelReason")|SECURITY DEFINER|gezalink_owner
+_update_requirement_criteria(p_requirement uuid, p_patch jsonb, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_warn_expiring_requirements(p_active_days integer, p_warn_days integer)|SECURITY DEFINER|gezalink_owner
+adopt_guest_activity()|SECURITY DEFINER|gezalink_owner
+apply_for_broker(p_phone text, p_sub_city_id uuid, p_note text)|SECURITY DEFINER|gezalink_owner
+approve_boost(p_id uuid)|SECURITY DEFINER|gezalink_owner
+become_owner()|SECURITY DEFINER|gezalink_owner
+block_broker_slot(p_date date, p_slot_index integer, p_type text)|SECURITY DEFINER|gezalink_owner
+broker_delete_listing_video(p_media_id uuid)|SECURITY DEFINER|gezalink_owner
+broker_request_video_upload(p_listing_id uuid, p_content_type text, p_size_bytes integer)|SECURITY DEFINER|gezalink_owner
+cancel_my_requirement(p_requirement_id uuid)|SECURITY DEFINER|gezalink_owner
+cancel_showing(p_showing_id uuid)|SECURITY DEFINER|gezalink_owner
+clear_broker_deal(p_id uuid)|SECURITY DEFINER|gezalink_owner
+close_broker_deal(p_lead_id uuid, p_payload jsonb)|SECURITY DEFINER|gezalink_owner
+close_broker_deal_v2(p_offer_id uuid, p_payload jsonb)|SECURITY DEFINER|gezalink_owner
+complete_broker_showing(p_showing_id uuid, p_outcome text, p_note text)|SECURITY DEFINER|gezalink_owner
+confirm_closing_amount(p_transaction_id uuid, p_agrees boolean)|SECURITY DEFINER|gezalink_owner
+confirm_offer_draft(p_offer_id uuid)|SECURITY DEFINER|gezalink_owner
+confirm_showing(p_showing_id uuid)|SECURITY DEFINER|gezalink_owner
+create_contact_attempt(p_listing_id uuid, p_contact text, p_device_id text)|SECURITY DEFINER|gezalink_owner
+create_find_me_request(p_contact text, p_name text, p_purpose text, p_property_types text[], p_sub_city_id uuid, p_budget_min numeric, p_budget_max numeric, p_bedrooms_min integer, p_bathrooms_min integer, p_area_min integer, p_area_max integer, p_move_in_from date, p_move_in_to date, p_occupant_count integer, p_notes text, p_saved_search_id uuid, p_device_id text, p_sub_city_name text)|SECURITY DEFINER|gezalink_owner
+create_inquiry(p_listing_id uuid, p_device_id text, p_ip text)|SECURITY DEFINER|gezalink_owner
+delete_broker_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+delete_notification(p_id uuid)|SECURITY DEFINER|gezalink_owner
+draft_offer(p_requirement_id uuid, p_listing_id uuid, p_amount numeric, p_occupant_count integer, p_move_in_date date, p_lease_duration_months integer, p_occupant_type text, p_has_pets boolean, p_move_in_end date)|SECURITY DEFINER|gezalink_owner
+expire_contact_attempts()|SECURITY DEFINER|gezalink_owner
+fn_agreement_rules()|SECURITY DEFINER|gezalink_owner
+fn_audit_legacy_actions()|SECURITY DEFINER|gezalink_owner
+fn_customer_blocked()|SECURITY DEFINER|gezalink_owner
+fn_customer_merged_readonly()|SECURITY DEFINER|gezalink_owner
+fn_guard_backfill_only()|SECURITY DEFINER|gezalink_owner
+fn_guard_status_transition()|SECURITY DEFINER|gezalink_owner
 fn_listing_unavailable_cascade()|invoker|postgres
-fn_lock_invoice_identity()|invoker|postgres
-fn_lock_transaction_financials()|invoker|postgres
+fn_lock_invoice_identity()|invoker|gezalink_owner
+fn_lock_transaction_financials()|invoker|gezalink_owner
 fn_notify_requirement_change()|invoker|postgres
-fn_offer_legacy_status()|invoker|postgres
-fn_requirement_touch()|SECURITY DEFINER|postgres
-fn_set_geo_from_listing()|invoker|postgres
-fn_set_geo_from_transaction()|invoker|postgres
-fn_showing_executor_audit()|SECURITY DEFINER|postgres
-fn_showing_executor_rules()|SECURITY DEFINER|postgres
-get_boost_options()|SECURITY DEFINER|postgres
-get_broker_context()|SECURITY DEFINER|postgres
-get_broker_dashboard()|SECURITY DEFINER|postgres
-get_broker_deal(p_payout_id uuid)|SECURITY DEFINER|postgres
-get_broker_listing(p_id uuid)|SECURITY DEFINER|postgres
-get_broker_notifications()|SECURITY DEFINER|postgres
-get_broker_showing(p_showing_id uuid)|SECURITY DEFINER|postgres
-get_broker_status()|SECURITY DEFINER|postgres
-get_deal_commission_preview(p_lead_id uuid, p_closing_price numeric, p_contract_type text)|SECURITY DEFINER|postgres
-get_legacy_record(p_source_table text, p_source_id uuid)|SECURITY DEFINER|postgres
-get_my_applications()|SECURITY DEFINER|postgres
-get_my_appointments()|SECURITY DEFINER|postgres
-get_my_avatar_url()|SECURITY DEFINER|postgres
-get_my_boost_requests()|SECURITY DEFINER|postgres
-get_my_last_broker_application()|SECURITY DEFINER|postgres
-get_my_listings()|SECURITY DEFINER|postgres
-get_my_notifications()|SECURITY DEFINER|postgres
-get_my_offers(p_limit integer, p_cursor_updated_at timestamp with time zone, p_cursor_id uuid)|SECURITY DEFINER|postgres
-get_my_requirements()|SECURITY DEFINER|postgres
-get_notification_prefs()|SECURITY DEFINER|postgres
-get_offer_contact(p_offer_id uuid)|SECURITY DEFINER|postgres
-get_offer_thread(p_offer_id uuid)|SECURITY DEFINER|postgres
-get_public_offer_counts(p_listing_ids uuid[])|SECURITY DEFINER|postgres
-handle_new_user()|SECURITY DEFINER|postgres
-list_broker_deals(p_bucket text)|SECURITY DEFINER|postgres
-list_broker_listings(p_status text)|SECURITY DEFINER|postgres
-list_broker_slots(p_from date, p_to date)|SECURITY DEFINER|postgres
-list_cities()|SECURITY DEFINER|postgres
-list_deal_payment_accounts(p_lead_id uuid)|SECURITY DEFINER|postgres
-list_sub_cities()|SECURITY DEFINER|postgres
-mark_agreement_owner_signed(p_agreement_id uuid, p_occurred_at timestamp with time zone)|SECURITY DEFINER|postgres
-mark_agreement_tenant_signed(p_agreement_id uuid, p_occurred_at timestamp with time zone)|SECURITY DEFINER|postgres
-mark_all_broker_notifications_read()|SECURITY DEFINER|postgres
-mark_all_notifications_read()|SECURITY DEFINER|postgres
-mark_broker_notification_read(p_id uuid)|SECURITY DEFINER|postgres
-mark_notification_read(p_id uuid)|SECURITY DEFINER|postgres
-notify_overdue_showings()|SECURITY DEFINER|postgres
-notify_saved_search_matches()|SECURITY DEFINER|postgres
-owner_add_listing_media(p_listing_id uuid, p_storage_url text, p_is_primary boolean, p_sort_order integer)|SECURITY DEFINER|postgres
-owner_clear_deal(p_id uuid)|SECURITY DEFINER|postgres
-owner_create_listing(p_title text, p_description text, p_price numeric, p_property_type text, p_purpose text, p_sub_city_id uuid, p_bedrooms integer, p_bathrooms integer, p_area_sqm numeric, p_is_furnished boolean, p_has_parking boolean, p_has_generator boolean, p_has_water_tank boolean, p_has_elevator boolean, p_has_security_guard boolean, p_has_balcony_terrace boolean, p_lat numeric, p_lng numeric, p_floor_count integer, p_woreda text, p_is_negotiable boolean, p_construction_status text, p_kitchens integer, p_nearby_schools text[], p_nearby_hospitals text[], p_nearby_markets text[], p_deal_price numeric, p_deal_expires_at timestamp with time zone)|SECURITY DEFINER|postgres
-owner_delete_listing(p_id uuid)|SECURITY DEFINER|postgres
-owner_delete_listing_media(p_media_id uuid)|SECURITY DEFINER|postgres
-owner_delete_listing_video(p_media_id uuid)|SECURITY DEFINER|postgres
-owner_get_listing(p_id uuid)|SECURITY DEFINER|postgres
-owner_get_listing_video(p_listing_id uuid)|SECURITY DEFINER|postgres
-owner_get_single_unit(p_id uuid)|SECURITY DEFINER|postgres
-owner_list_listing_media(p_listing_id uuid)|SECURITY DEFINER|postgres
-owner_list_offers(p_limit integer, p_cursor_updated_at timestamp with time zone, p_cursor_id uuid, p_bucket text)|SECURITY DEFINER|postgres
-owner_notify_self(p_template text, p_title text, p_body text, p_deep_link text, p_payload jsonb)|SECURITY DEFINER|postgres
-owner_renew_listing(p_id uuid)|SECURITY DEFINER|postgres
-owner_request_video_upload(p_listing_id uuid, p_content_type text, p_size_bytes integer)|SECURITY DEFINER|postgres
-owner_set_media_order(p_listing_id uuid, p_ids uuid[])|SECURITY DEFINER|postgres
-owner_set_primary_media(p_media_id uuid)|SECURITY DEFINER|postgres
-owner_set_single_unit(p_id uuid, p_value boolean)|SECURITY DEFINER|postgres
-owner_submit_listing(p_id uuid)|SECURITY DEFINER|postgres
-owner_update_listing(p_id uuid, p_title text, p_description text, p_price numeric, p_property_type text, p_purpose text, p_sub_city_id uuid, p_bedrooms integer, p_bathrooms integer, p_area_sqm numeric, p_is_furnished boolean, p_has_parking boolean, p_has_generator boolean, p_has_water_tank boolean, p_has_elevator boolean, p_has_security_guard boolean, p_has_balcony_terrace boolean, p_lat numeric, p_lng numeric, p_floor_count integer, p_woreda text, p_is_negotiable boolean, p_construction_status text, p_kitchens integer, p_nearby_schools text[], p_nearby_hospitals text[], p_nearby_markets text[], p_deal_price numeric, p_deal_expires_at timestamp with time zone)|SECURITY DEFINER|postgres
-register_agreement_photo(p_agreement_id uuid, p_storage_path text, p_file_hash text)|SECURITY DEFINER|postgres
-register_agreement_photo(p_agreement_id uuid, p_storage_path text, p_file_hash text, p_code_serial text)|SECURITY DEFINER|postgres
-register_push_token(p_token text, p_platform text)|SECURITY DEFINER|postgres
-reject_boost(p_id uuid)|SECURITY DEFINER|postgres
-renew_broker_listing(p_id uuid)|SECURITY DEFINER|postgres
-report_fall_through(p_offer_id uuid)|SECURITY DEFINER|postgres
-report_listing(p_listing_id uuid, p_reasons text[], p_note text)|SECURITY DEFINER|postgres
-request_boost(p_listing_id uuid, p_package_id uuid, p_bank_account_id uuid, p_bank_reference text)|SECURITY DEFINER|postgres
-request_broker_boost(p_listing_id uuid, p_package_id uuid, p_bank_account_id uuid, p_bank_reference text)|SECURITY DEFINER|postgres
-reschedule_broker_showing(p_showing_id uuid, p_date date, p_slot_index integer)|SECURITY DEFINER|postgres
-resolve_offer_advisor(p_listing_id uuid, p_tenant_id uuid)|SECURITY DEFINER|postgres
-resolve_requirement_advisor(p_requirement uuid)|SECURITY DEFINER|postgres
-respond_offer(p_offer_id uuid, p_action text, p_counter_amount numeric)|SECURITY DEFINER|postgres
-respond_offer_on_behalf(p_offer_id uuid, p_on_behalf_of text, p_action text, p_counter_amount numeric, p_call_outcome text, p_verbal_consent text, p_call_reference text)|SECURITY DEFINER|postgres
-save_agreement_draft(p_client_draft_id text, p_payload jsonb)|SECURITY DEFINER|postgres
-set_broker_listing_status(p_id uuid, p_status text)|SECURITY DEFINER|postgres
-set_listing_high_value()|invoker|postgres
-start_broker_showing(p_showing_id uuid, p_lat numeric, p_lng numeric)|SECURITY DEFINER|postgres
-submit_broker_application(p_payload jsonb)|SECURITY DEFINER|postgres
-submit_offer(p_listing_id uuid, p_amount numeric, p_occupant_count integer, p_move_in_date date, p_lease_duration_months integer, p_occupant_type text, p_has_pets boolean, p_move_in_end date)|SECURITY DEFINER|postgres
-submit_offer_on_behalf(p_requirement_id uuid, p_listing_id uuid, p_amount numeric, p_occupant_count integer, p_move_in_date date, p_verbal_consent text, p_lease_duration_months integer, p_occupant_type text, p_has_pets boolean, p_move_in_end date, p_call_reference text)|SECURITY DEFINER|postgres
-unblock_broker_slot(p_slot_id uuid)|SECURITY DEFINER|postgres
-update_my_avatar(p_avatar_url text)|SECURITY DEFINER|postgres
-update_notification_prefs(p_prefs jsonb)|SECURITY DEFINER|postgres
-update_partner_profile(p_full_name text, p_avatar_url text)|SECURITY DEFINER|postgres
-upsert_broker_listing(p_id uuid, p_payload jsonb)|SECURITY DEFINER|postgres
-verify_broker_showing_code(p_showing_id uuid, p_code text)|SECURITY DEFINER|postgres
-withdraw_offer(p_offer_id uuid)|SECURITY DEFINER|postgres
+fn_offer_legacy_status()|invoker|gezalink_owner
+fn_requirement_touch()|SECURITY DEFINER|gezalink_owner
+fn_set_geo_from_listing()|invoker|gezalink_owner
+fn_set_geo_from_transaction()|invoker|gezalink_owner
+fn_showing_executor_audit()|SECURITY DEFINER|gezalink_owner
+fn_showing_executor_rules()|SECURITY DEFINER|gezalink_owner
+get_boost_options()|SECURITY DEFINER|gezalink_owner
+get_broker_context()|SECURITY DEFINER|gezalink_owner
+get_broker_dashboard()|SECURITY DEFINER|gezalink_owner
+get_broker_deal(p_payout_id uuid)|SECURITY DEFINER|gezalink_owner
+get_broker_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+get_broker_notifications()|SECURITY DEFINER|gezalink_owner
+get_broker_showing(p_showing_id uuid)|SECURITY DEFINER|gezalink_owner
+get_broker_status()|SECURITY DEFINER|gezalink_owner
+get_deal_commission_preview(p_lead_id uuid, p_closing_price numeric, p_contract_type text)|SECURITY DEFINER|gezalink_owner
+get_deal_commission_preview_v2(p_offer_id uuid, p_closing_price numeric, p_contract_type text)|SECURITY DEFINER|gezalink_owner
+get_legacy_record(p_source_table text, p_source_id uuid)|SECURITY DEFINER|gezalink_owner
+get_my_applications()|SECURITY DEFINER|gezalink_owner
+get_my_appointments()|SECURITY DEFINER|gezalink_owner
+get_my_avatar_url()|SECURITY DEFINER|gezalink_owner
+get_my_boost_requests()|SECURITY DEFINER|gezalink_owner
+get_my_last_broker_application()|SECURITY DEFINER|gezalink_owner
+get_my_listings()|SECURITY DEFINER|gezalink_owner
+get_my_notifications()|SECURITY DEFINER|gezalink_owner
+get_my_offers(p_limit integer, p_cursor_updated_at timestamp with time zone, p_cursor_id uuid)|SECURITY DEFINER|gezalink_owner
+get_my_requirements()|SECURITY DEFINER|gezalink_owner
+get_notification_prefs()|SECURITY DEFINER|gezalink_owner
+get_offer_agreement(p_offer_id uuid)|SECURITY DEFINER|gezalink_owner
+get_offer_contact(p_offer_id uuid)|SECURITY DEFINER|gezalink_owner
+get_offer_thread(p_offer_id uuid)|SECURITY DEFINER|gezalink_owner
+get_public_offer_counts(p_listing_ids uuid[])|SECURITY DEFINER|gezalink_owner
+handle_new_user()|SECURITY DEFINER|gezalink_owner
+list_broker_deals(p_bucket text)|SECURITY DEFINER|gezalink_owner
+list_broker_listings(p_status text)|SECURITY DEFINER|gezalink_owner
+list_broker_slots(p_from date, p_to date)|SECURITY DEFINER|gezalink_owner
+list_cities()|SECURITY DEFINER|gezalink_owner
+list_deal_payment_accounts(p_lead_id uuid)|SECURITY DEFINER|gezalink_owner
+list_deal_payment_accounts_v2(p_offer_id uuid)|SECURITY DEFINER|gezalink_owner
+list_sub_cities()|SECURITY DEFINER|gezalink_owner
+mark_agreement_owner_signed(p_agreement_id uuid, p_occurred_at timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+mark_agreement_tenant_signed(p_agreement_id uuid, p_occurred_at timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+mark_all_broker_notifications_read()|SECURITY DEFINER|gezalink_owner
+mark_all_notifications_read()|SECURITY DEFINER|gezalink_owner
+mark_broker_notification_read(p_id uuid)|SECURITY DEFINER|gezalink_owner
+mark_notification_read(p_id uuid)|SECURITY DEFINER|gezalink_owner
+notify_overdue_showings()|SECURITY DEFINER|gezalink_owner
+notify_saved_search_matches()|SECURITY DEFINER|gezalink_owner
+owner_add_listing_media(p_listing_id uuid, p_storage_url text, p_is_primary boolean, p_sort_order integer)|SECURITY DEFINER|gezalink_owner
+owner_clear_deal(p_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_create_listing(p_title text, p_description text, p_price numeric, p_property_type text, p_purpose text, p_sub_city_id uuid, p_bedrooms integer, p_bathrooms integer, p_area_sqm numeric, p_is_furnished boolean, p_has_parking boolean, p_has_generator boolean, p_has_water_tank boolean, p_has_elevator boolean, p_has_security_guard boolean, p_has_balcony_terrace boolean, p_lat numeric, p_lng numeric, p_floor_count integer, p_woreda text, p_is_negotiable boolean, p_construction_status text, p_kitchens integer, p_nearby_schools text[], p_nearby_hospitals text[], p_nearby_markets text[], p_deal_price numeric, p_deal_expires_at timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+owner_delete_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_delete_listing_media(p_media_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_delete_listing_video(p_media_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_get_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_get_listing_video(p_listing_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_get_single_unit(p_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_list_listing_media(p_listing_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_list_offers(p_limit integer, p_cursor_updated_at timestamp with time zone, p_cursor_id uuid, p_bucket text)|SECURITY DEFINER|gezalink_owner
+owner_notify_self(p_template text, p_title text, p_body text, p_deep_link text, p_payload jsonb)|SECURITY DEFINER|gezalink_owner
+owner_renew_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_request_video_upload(p_listing_id uuid, p_content_type text, p_size_bytes integer)|SECURITY DEFINER|gezalink_owner
+owner_set_media_order(p_listing_id uuid, p_ids uuid[])|SECURITY DEFINER|gezalink_owner
+owner_set_primary_media(p_media_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_set_single_unit(p_id uuid, p_value boolean)|SECURITY DEFINER|gezalink_owner
+owner_submit_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_update_listing(p_id uuid, p_title text, p_description text, p_price numeric, p_property_type text, p_purpose text, p_sub_city_id uuid, p_bedrooms integer, p_bathrooms integer, p_area_sqm numeric, p_is_furnished boolean, p_has_parking boolean, p_has_generator boolean, p_has_water_tank boolean, p_has_elevator boolean, p_has_security_guard boolean, p_has_balcony_terrace boolean, p_lat numeric, p_lng numeric, p_floor_count integer, p_woreda text, p_is_negotiable boolean, p_construction_status text, p_kitchens integer, p_nearby_schools text[], p_nearby_hospitals text[], p_nearby_markets text[], p_deal_price numeric, p_deal_expires_at timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+register_agreement_photo(p_agreement_id uuid, p_storage_path text, p_file_hash text)|SECURITY DEFINER|gezalink_owner
+register_agreement_photo(p_agreement_id uuid, p_storage_path text, p_file_hash text, p_code_serial text)|SECURITY DEFINER|gezalink_owner
+register_push_token(p_token text, p_platform text)|SECURITY DEFINER|gezalink_owner
+reject_boost(p_id uuid)|SECURITY DEFINER|gezalink_owner
+renew_broker_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+report_fall_through(p_offer_id uuid)|SECURITY DEFINER|gezalink_owner
+report_listing(p_listing_id uuid, p_reasons text[], p_note text)|SECURITY DEFINER|gezalink_owner
+request_boost(p_listing_id uuid, p_package_id uuid, p_bank_account_id uuid, p_bank_reference text)|SECURITY DEFINER|gezalink_owner
+request_broker_boost(p_listing_id uuid, p_package_id uuid, p_bank_account_id uuid, p_bank_reference text)|SECURITY DEFINER|gezalink_owner
+reschedule_broker_showing(p_showing_id uuid, p_date date, p_slot_index integer)|SECURITY DEFINER|gezalink_owner
+resolve_offer_advisor(p_listing_id uuid, p_tenant_id uuid)|SECURITY DEFINER|gezalink_owner
+resolve_requirement_advisor(p_requirement uuid)|SECURITY DEFINER|gezalink_owner
+respond_offer(p_offer_id uuid, p_action text, p_counter_amount numeric)|SECURITY DEFINER|gezalink_owner
+respond_offer_on_behalf(p_offer_id uuid, p_on_behalf_of text, p_action text, p_counter_amount numeric, p_call_outcome text, p_verbal_consent text, p_call_reference text)|SECURITY DEFINER|gezalink_owner
+save_agreement_draft(p_client_draft_id text, p_payload jsonb)|SECURITY DEFINER|gezalink_owner
+set_broker_listing_status(p_id uuid, p_status text)|SECURITY DEFINER|gezalink_owner
+set_listing_high_value()|invoker|gezalink_owner
+start_broker_showing(p_showing_id uuid, p_lat numeric, p_lng numeric)|SECURITY DEFINER|gezalink_owner
+submit_broker_application(p_payload jsonb)|SECURITY DEFINER|gezalink_owner
+submit_offer(p_listing_id uuid, p_amount numeric, p_occupant_count integer, p_move_in_date date, p_lease_duration_months integer, p_occupant_type text, p_has_pets boolean, p_move_in_end date)|SECURITY DEFINER|gezalink_owner
+submit_offer_on_behalf(p_requirement_id uuid, p_listing_id uuid, p_amount numeric, p_occupant_count integer, p_move_in_date date, p_verbal_consent text, p_lease_duration_months integer, p_occupant_type text, p_has_pets boolean, p_move_in_end date, p_call_reference text)|SECURITY DEFINER|gezalink_owner
+unblock_broker_slot(p_slot_id uuid)|SECURITY DEFINER|gezalink_owner
+update_my_avatar(p_avatar_url text)|SECURITY DEFINER|gezalink_owner
+update_notification_prefs(p_prefs jsonb)|SECURITY DEFINER|gezalink_owner
+update_partner_profile(p_full_name text, p_avatar_url text)|SECURITY DEFINER|gezalink_owner
+upsert_broker_listing(p_id uuid, p_payload jsonb)|SECURITY DEFINER|gezalink_owner
+verify_broker_showing_code(p_showing_id uuid, p_code text)|SECURITY DEFINER|gezalink_owner
+withdraw_offer(p_offer_id uuid)|SECURITY DEFINER|gezalink_owner

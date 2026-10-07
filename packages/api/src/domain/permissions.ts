@@ -45,8 +45,7 @@
  * Columns come in two kinds:
  *
  * - **Role columns** (`intake_agent` … `city_finance`) apply only when the
- *   actor holds that role. `intake_agent` also matches the legacy
- *   `call_center_agent`, which still exists until the Stage 5.2 rename.
+ *   actor holds that role.
  * - **Relational columns** (`customer`, `property_side`, `executor`) apply to
  *   whoever stands in that relationship to the resource, whatever their role.
  *   Every rule in them therefore re-tests the relationship itself; none of them
@@ -112,8 +111,6 @@ import { appError, type AppError } from '../errors';
 
 /**
  * Every `UserRole` value that can reach an authorization decision.
- * `call_center_agent` is the pre-rename spelling of `intake_agent` and is
- * treated as that role until Stage 5.2 renames it in the enum.
  */
 export type ActorRole =
   | 'super_admin'
@@ -121,7 +118,6 @@ export type ActorRole =
   | 'city_finance'
   | 'subcity_admin'
   | 'intake_agent'
-  | 'call_center_agent'
   | 'advisor'
   | 'local_broker'
   | 'tenant';
@@ -159,7 +155,7 @@ export interface Actor {
   assignmentStatus: AssignmentStatusValue;
   /**
    * Cities this actor's role scope covers. `intake_agent`:
-   * `call_center_assignments` (the document's `intake_city_assignments`).
+   * `intake_city_assignments` (the document's `intake_city_assignments`).
    * `city_admin` / `city_finance`: their single assigned city. `advisor`: the
    * city of their `assigned_sub_city`, which is what makes cover-advisor
    * executor eligibility city-wide.
@@ -276,8 +272,7 @@ export const ROLE_COLUMNS = [
 export const RELATIONAL_COLUMNS = ['customer', 'property_side', 'executor'] as const satisfies readonly Column[];
 
 const ROLES_BY_COLUMN: Record<(typeof ROLE_COLUMNS)[number], readonly ActorRole[]> = {
-  // The legacy spelling is the same principal until the Stage 5.2 rename.
-  intake_agent: ['intake_agent', 'call_center_agent'],
+  intake_agent: ['intake_agent'],
   advisor: ['advisor'],
   subcity_admin: ['subcity_admin'],
   city_admin: ['city_admin'],
@@ -691,7 +686,6 @@ function inRoleScope(actor: Actor, r: ResourceScope): boolean {
     case 'subcity_admin':
       return inSubCityScope(actor, r);
     case 'intake_agent':
-    case 'call_center_agent':
     case 'city_admin':
     case 'city_finance':
       return inCityScope(actor, r);
@@ -740,7 +734,7 @@ function isDesignatedCloser(actor: Actor, r: ResourceScope): boolean {
  * is belt and braces — mirrored here so a caller that hands in a hand-built list
  * cannot widen capture authority past the SQL's own rule.
  */
-const NON_CAPTURER_ROLES: readonly ActorRole[] = ['super_admin', 'intake_agent', 'call_center_agent'];
+const NON_CAPTURER_ROLES: readonly ActorRole[] = ['super_admin', 'intake_agent'];
 
 function isCapturer(actor: Actor, r: ResourceScope): boolean {
   if (NON_CAPTURER_ROLES.includes(actor.role)) return false;

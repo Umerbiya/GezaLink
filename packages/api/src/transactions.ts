@@ -478,48 +478,6 @@ export async function closeListingDeal(input: {
   }
 }
 
-export interface AcceptedOfferRow {
-  id: string;
-  amount: string;
-  customerName: string | null;
-  /** A Tier-2 reserve suspended this offer; it is not what closes. */
-  backup: boolean;
-  /** Whether a photographed agreement is waiting on it. */
-  agreementReady: boolean;
-}
-
-/**
- * The accepted offers on a listing — what the close page offers the closer to
- * choose from, since a deal closes one offer (Phase 2.8). Backup-queued offers are
- * listed but flagged; `closeListingDeal` refuses them. Stage 3.5 replaces the
- * page that calls this with the full picker.
- */
-export async function getAcceptedOffersForListing(listingId: string): Promise<{ data: AcceptedOfferRow[] | null; error: ReturnType<typeof appError> | null }> {
-  const { data: actor } = await getMyProfile();
-  if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
-  if (!['subcity_admin', 'city_admin', 'local_broker', 'super_admin'].includes(actor.role)) {
-    return err('FORBIDDEN', 'You are not permitted to close deals');
-  }
-  const offers = await prisma.offer.findMany({
-    where: { listing_id: listingId, status_v2: 'accepted' },
-    orderBy: { updated_at: 'desc' },
-    select: {
-      id: true, current_amount: true, backup_queued_at: true,
-      customer: { select: { full_name: true } },
-      agreements: { where: { status: 'photo_uploaded', transaction_id: null }, select: { id: true }, take: 1 },
-    },
-  });
-  return ok(
-    offers.map((o) => ({
-      id: o.id,
-      amount: o.current_amount.toString(),
-      customerName: o.customer?.full_name ?? null,
-      backup: o.backup_queued_at !== null,
-      agreementReady: o.agreements.length > 0,
-    })),
-  );
-}
-
 // ── Read: Transactions ────────────────────────────────────────────────────────
 
 export async function getTransactions(filters?: { listingId?: string; sub_city_id?: string }) {
@@ -547,7 +505,7 @@ export async function getTransactions(filters?: { listingId?: string; sub_city_i
         whereClause = { ...whereClause, sub_city_id: subCityAdmin.assigned_sub_city_id };
       }
     } else if (actor.role !== 'super_admin') {
-      // Brokers / owners / call_center_agents see their own listing transactions only
+      // Brokers / owners / intake_agents see their own listing transactions only
       whereClause = {
         ...whereClause,
         OR: [

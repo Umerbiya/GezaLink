@@ -17,7 +17,7 @@ const RESERVE_EXTENSION_MS = 72 * 60 * 60 * 1000;
 // Who may extend a reservation or resolve a tie-break: the managed-marketplace
 // contact center plus the admin chain. Brokers are deliberately excluded — this
 // is an oversight lever, not a party-to-the-deal action.
-const RESERVE_ADMIN_ROLES = ['call_center_agent', 'subcity_admin', 'city_admin', 'super_admin'];
+const RESERVE_ADMIN_ROLES = ['intake_agent', 'subcity_admin', 'city_admin', 'super_admin'];
 
 /**
  * One-time call-center extension of a Tier-2 reservation's 72h TTL (§6). Pushes
@@ -26,7 +26,7 @@ const RESERVE_ADMIN_ROLES = ['call_center_agent', 'subcity_admin', 'city_admin',
  *
  * §11 retrofit (Phase 4): this is an on-behalf action for the reserving tenant,
  * so it flows through the SAME audited call-record as offer on-behalf responses
- * (`call_center_on_behalf_actions`) — not a bespoke audit_logs write. A verbal
+ * (`on_behalf_actions`) — not a bespoke audit_logs write. A verbal
  * consent note is mandatory; the structured call record plus the generic
  * audit_logs row (which references it) give both the on-behalf trail and the
  * admin audit stream, one mechanism rather than two.
@@ -65,7 +65,7 @@ export async function extendReservation(
         data: { reserved_deadline_at: newDeadline, reservation_extension_used: true },
       });
       // §11 audited call record — same shape as an offer on-behalf action.
-      const callRecord = await tx.callCenterOnBehalfAction.create({
+      const callRecord = await tx.onBehalfAction.create({
         data: {
           agent_id: actor.id,
           listing_id: listingId,

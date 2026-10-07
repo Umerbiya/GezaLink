@@ -71,7 +71,7 @@ describe.skipIf(!hasDatabase)('Phase 2.10 consumer requirement RPCs', () => {
     owner = await id(
       tx,
       `INSERT INTO profiles (id, full_name, role, phone_number)
-       VALUES (gen_random_uuid(), 'T210 Owner', 'call_center_agent', '+251911210098') RETURNING id`,
+       VALUES (gen_random_uuid(), 'T210 Owner', 'intake_agent', '+251911210098') RETURNING id`,
     );
   });
   afterAll(async () => {
@@ -92,7 +92,7 @@ describe.skipIf(!hasDatabase)('Phase 2.10 consumer requirement RPCs', () => {
     const advisor = await id(
       tx,
       `INSERT INTO profiles (id, full_name, role, phone_number)
-       VALUES (gen_random_uuid(), 'T210 Advisor', 'call_center_agent', '+251911210099') RETURNING id`,
+       VALUES (gen_random_uuid(), 'T210 Advisor', 'intake_agent', '+251911210099') RETURNING id`,
     );
     const mine = await requirement(a.customer, 'active');
     await tx.query(`UPDATE property_requirements SET current_advisor_id = $2 WHERE id = $1`, [mine, advisor]);

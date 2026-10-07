@@ -80,7 +80,7 @@ function stubDb(row: ReturnType<typeof offerRow> | null, opts: { attempts?: numb
       findUnique: vi.fn(async () => row),
       findMany: vi.fn(async () => []),
     },
-    callCenterOnBehalfAction: { create: spy('action.create', {}), count: spy('action.count', opts.attempts ?? 1) },
+    onBehalfAction: { create: spy('action.create', {}), count: spy('action.count', opts.attempts ?? 1) },
     activity: { create: spy('activity.create', {}) },
     inAppNotification: { create: spy('notify.create', {}) },
     auditLog: { createMany: spy('audit.createMany', { count: 1 }), create: spy('audit.create', {}) },
@@ -285,7 +285,7 @@ describe('the ghost ladder', () => {
     const { db, raw } = stubDb(offerRow(ghost), { attempts: 1 });
     const res = await logGhostCallAttempt('o1', call, 'ref-1', intake, db);
     expect(res).toEqual({ attempts: 1, expired: false });
-    const action = (raw.callCenterOnBehalfAction.create.mock.calls[0] as unknown[])[0] as { data: Record<string, unknown> };
+    const action = (raw.onBehalfAction.create.mock.calls[0] as unknown[])[0] as { data: Record<string, unknown> };
     expect(action.data).toMatchObject({
       agent_id: 'in', offer_id: 'o1', action_type: 'ghost_call_attempt', on_behalf_of: 'owner', call_reference: 'ref-1',
     });

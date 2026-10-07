@@ -92,7 +92,7 @@ function CreateUserModal({
     actorRole === 'super_admin'
       ? ['super_admin', 'city_admin', 'subcity_admin']
       : actorRole === 'city_admin'
-        ? ['subcity_admin', 'city_finance', 'call_center_agent', 'advisor']
+        ? ['subcity_admin', 'city_finance', 'intake_agent', 'advisor']
         : actorRole === 'subcity_admin'
           ? ['advisor']
           : ['subcity_admin'];
@@ -128,7 +128,7 @@ function CreateUserModal({
       setError(`Sub-city assignment is required for ${ROLE_LABELS[form.role!]}.`);
       return;
     }
-    const requiresCity = ['city_admin', 'city_finance', 'call_center_agent'].includes(form.role ?? '');
+    const requiresCity = ['city_admin', 'city_finance', 'intake_agent'].includes(form.role ?? '');
     if (requiresCity && !form.city_id) {
       setError(`City assignment is required for ${ROLE_LABELS[form.role!]}.`);
       return;
@@ -143,9 +143,9 @@ function CreateUserModal({
         full_name: form.full_name!,
         phone_number: form.phone_number!,
         email: form.email!,
-        // The "Direct Owner" role value is a picker-only signal — createUser()
-        // translates it into role=tenant + is_owner=true under the hood.
-        role: (group === 'tenants' ? (isOwner ? 'direct_owner' : 'tenant') : form.role) as PortalRole,
+        // A property owner is a tenant with the is_owner capability flag.
+        role: (group === 'tenants' ? 'tenant' : form.role) as PortalRole,
+        is_owner: group === 'tenants' ? isOwner : undefined,
         sub_city_id: form.sub_city_id,
         city_id: form.city_id,
         temp_password: useInvite ? undefined : form.temp_password,
@@ -267,7 +267,7 @@ function CreateUserModal({
                   </Select>
                 </div>
               )}
-              {['city_admin', 'city_finance', 'call_center_agent'].includes(form.role ?? '') && (
+              {['city_admin', 'city_finance', 'intake_agent'].includes(form.role ?? '') && (
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-muted-foreground">Assign city</label>
                   <Select
@@ -626,7 +626,7 @@ export function UserManager({
           return (
             <div className="flex items-center gap-1.5 flex-wrap">
               <RoleBadge role={user.role} />
-              {user.is_owner && <RoleBadge role="direct_owner" />}
+              {user.is_owner && <RoleBadge role="owner" />}
             </div>
           );
         },

@@ -50,6 +50,7 @@ import {
   reportListingUnavailable,
 } from '../domain/listing-availability';
 import { getAdvisorDashboard, getMyRequirements } from '../domain/advisor-queues';
+import { getAdvisorReport } from '../domain/advisor-report';
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
@@ -127,7 +128,7 @@ async function world(tx: Db) {
     tx,
     `INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'R25 Agent', 'intake_agent') RETURNING id`,
   );
-  await tx.$executeRawUnsafe(`INSERT INTO call_center_assignments (profile_id, city_id) VALUES ($1::uuid, $2::uuid)`, agentId, cityId);
+  await tx.$executeRawUnsafe(`INSERT INTO intake_city_assignments (profile_id, city_id) VALUES ($1::uuid, $2::uuid)`, agentId, cityId);
 
   const makeAdvisor = async (name: string, inSubCity: string = subCityId) => {
     const id = await uuid(
@@ -884,6 +885,103 @@ describe.skipIf(!hasDatabase)('Phase 2.5 — advisor operations (database)', () 
         expect(dash.cards).toMatchObject({ live: 1, paused: 1 });
         expect(dash.requirements).toEqual([]);
         expect((await getMyRequirements(actor, { status: 'paused' }, {}, tx)).map((r) => r.id)).toEqual([requirementId]);
+      });
+    });
+
+    it("splits showings into the ones I run and the ones I handed over — executor, not owner, decides", async () => {
+      await rolledBack(async (tx) => {
+        const w = await world(tx);
+        const a = await w.makeAdvisor('R33 Owner Adv');
+        const actorA = w.advisorActor(a);
+        const mine = await w.activeRequirement('+251911330001');
+        // Made *after* qualification: with two advisors in the sub-city the resolver
+        // could hand the brief to either, and this test is about who owns it.
+        const b = await w.makeAdvisor('R33 Cover Adv');
+        const actorB = w.advisorActor(b);
+        const listingId = await w.listing('R33 Flat');
+
+        const noon = new Date();
+        noon.setHours(12, 0, 0, 0);
+        const inTwoDays = new Date(noon.getTime() + 2 * 86_400_000);
+        const book = (when: Date, executor: string, status: 'confirmed' | 'completed' = 'confirmed') =>
+          tx.showingRequest.create({
+            data: {
+              listing_id: listingId,
+              client_id: w.ownerId,
+              customer_id: mine.customerId,
+              requirement_id: mine.requirementId,
+              status_v2: status,
+              scheduled_at: when,
+              assigned_rep_id: executor,
+            },
+            select: { id: true },
+          });
+
+        const runByA = await book(noon, a); // my brief, I run it, today
+        const runByB = await book(inTwoDays, b); // my brief, B runs it, later
+        const coverB = await book(noon, b); // my brief, B runs it, today
+
+        const dashA = await getAdvisorDashboard(actorA, { now: noon }, tx);
+        expect(dashA.showingsConducting.map((s) => s.id)).toEqual([runByA.id]);
+        expect(dashA.showingsDelegated.map((s) => s.id).sort()).toEqual([runByB.id, coverB.id].sort());
+        expect(dashA.showingsDelegated.every((s) => s.executor?.id === b)).toBe(true);
+        expect(dashA.cards).toMatchObject({ showingsConducting: 1, showingsDelegated: 2 });
+
+        // B owns no requirement, yet still has two visits to run: owning a brief is not executing a visit.
+        const dashB = await getAdvisorDashboard(actorB, { now: noon }, tx);
+        expect(dashB.cards.live).toBe(0);
+        expect(dashB.showingsConducting.map((s) => s.id)).toEqual([coverB.id]);
+        expect(dashB.showingsDelegated).toEqual([]);
+        // Later than today is not "today".
+        expect(dashB.showingsConducting.map((s) => s.id)).not.toContain(runByB.id);
+      });
+    });
+
+    it('reports on the requirements I own: contact time, showings run and handled, offers, follow-ups', async () => {
+      await rolledBack(async (tx) => {
+        const w = await world(tx);
+        const a = await w.makeAdvisor('R33 Report Adv');
+        const actor = w.advisorActor(a);
+        const contacted = await w.activeRequirement('+251911330010');
+        await w.activeRequirement('+251911330011'); // never contacted
+        const listingId = await w.listing('R33 Report Flat');
+
+        await logActivity({ requirementId: contacted.requirementId, type: 'call', disposition: 'connected', body: 'hi' }, actor, tx);
+        // A note is work, not contact: it must not count as the first contact.
+        await logActivity({ requirementId: contacted.requirementId, type: 'note', body: 'prep' }, actor, tx);
+
+        const done = await tx.showingRequest.create({
+          data: {
+            listing_id: listingId,
+            client_id: w.ownerId,
+            customer_id: contacted.customerId,
+            requirement_id: contacted.requirementId,
+            status_v2: 'completed',
+            outcome_v2: 'interested',
+            scheduled_at: new Date(),
+            assigned_rep_id: a,
+            executed_by_id: a,
+          },
+          select: { id: true },
+        });
+        expect(done.id).toBeTruthy();
+
+        await scheduleFollowUp({ requirementId: contacted.requirementId, reason: 'missed_call', dueAt: new Date(Date.now() + 3_600_000) }, actor, tx);
+
+        const report = await getAdvisorReport(actor, tx);
+        expect(report.requirements).toMatchObject({ handled: 2, live: 2, fulfilled: 0, fulfilmentRate: 0 });
+        expect(report.responsiveness.contacted).toBe(1);
+        expect(report.responsiveness.contactRate).toBe(0.5);
+        expect(report.responsiveness.avgHoursToFirstContact).not.toBeNull();
+        expect(report.showings).toMatchObject({ total: 1, completed: 1, interested: 1, conversionRate: 1, conducted: 1 });
+        expect(report.followUps).toMatchObject({ total: 1, completed: 0, missed: 0 });
+
+        // Another advisor's scorecard is empty: nothing of mine leaks into it.
+        const other = await w.makeAdvisor('R33 Other Adv');
+        const empty = await getAdvisorReport(w.advisorActor(other), tx);
+        expect(empty.requirements.handled).toBe(0);
+        expect(empty.showings).toMatchObject({ total: 0, conducted: 0 });
+        expect(empty.responsiveness.avgHoursToFirstContact).toBeNull();
       });
     });
 

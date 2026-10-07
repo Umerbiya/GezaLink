@@ -217,7 +217,7 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
   });
   let ghostExpired = 0;
   for (const g of ghostOffers) {
-    const attempts = await prisma.callCenterOnBehalfAction.count({
+    const attempts = await prisma.onBehalfAction.count({
       where: { offer_id: g.id, action_type: 'ghost_call_attempt' },
     });
     const timedOut = g.ghost_at ? g.ghost_at <= ghostExitCutoff : false;

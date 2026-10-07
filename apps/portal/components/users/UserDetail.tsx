@@ -11,16 +11,15 @@ import {
   unblockStaff,
   revokeStaff,
   getBlockImpact,
-  reassignAdvisorWorkload,
   errorMessage,
   type PortalRole,
   type BlockImpact,
-  type AdvisorWorkloadTransfer,
 } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { AdvisorRequirementsCard } from './AdvisorRequirementsCard';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
 import { RoleBadge, StatusBadge, VerificationBadge, UserAvatar, ROLE_LABELS, formatDate } from './user-meta';
 import { cn } from '@/lib/utils';
@@ -196,7 +195,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
     actorRole === 'super_admin'
       ? ['super_admin', 'city_admin', 'subcity_admin']
       : actorRole === 'city_admin'
-        ? ['subcity_admin', 'city_finance', 'call_center_agent', 'advisor']
+        ? ['subcity_admin', 'city_finance', 'intake_agent', 'advisor']
         : actorRole === 'subcity_admin'
           ? ['advisor']
           : ['subcity_admin'];
@@ -237,8 +236,8 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
 
   // ── Access control: block / unblock / revoke (§1.5) ───────────────────────
   // Mirrors canManageAssignment() in packages/api/src/role-assignment.ts.
-  const BLOCKABLE_ROLES = ['city_admin', 'subcity_admin', 'city_finance', 'call_center_agent', 'local_broker', 'advisor'];
-  const CITY_ADMIN_MANAGES = ['subcity_admin', 'local_broker', 'city_finance', 'call_center_agent', 'advisor'];
+  const BLOCKABLE_ROLES = ['city_admin', 'subcity_admin', 'city_finance', 'intake_agent', 'local_broker', 'advisor'];
+  const CITY_ADMIN_MANAGES = ['subcity_admin', 'local_broker', 'city_finance', 'intake_agent', 'advisor'];
   const canManageAccess =
     BLOCKABLE_ROLES.includes(profile.role) &&
     (actorRole === 'super_admin' ||
@@ -256,27 +255,6 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
   const [reauthOpen, setReauthOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [blockImpact, setBlockImpact] = useState<BlockImpact | null>(null);
-
-  // Workload hand-over (advisor-role plan §10, decision 2 — inverse case).
-  // Offered for whoever can be holding advisor-shaped work, and only once they
-  // are off `active`: while they are active the cases are rightly theirs.
-  // Revoking runs this automatically; the button covers a blocked advisor whose
-  // caseload should move anyway, and is the retry if the automatic pass failed.
-  const holdsAdvisorWork = profile.role === 'advisor' || profile.role === 'call_center_agent';
-  const [transfer, setTransfer] = useState<AdvisorWorkloadTransfer | null>(null);
-
-  const handleReassign = () => {
-    setAccessError(null);
-    setTransfer(null);
-    startAccessTransition(async () => {
-      const res = await reassignAdvisorWorkload(profile.id);
-      if (res.error) setAccessError(res.error.message);
-      else {
-        setTransfer(res.data);
-        router.refresh();
-      }
-    });
-  };
 
   const openBlockDialog = () => {
     setReason('');
@@ -341,7 +319,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                 <h1 className="text-2xl font-bold tracking-tight text-foreground truncate">{profile.full_name}</h1>
                 <div className="mt-2 flex items-center gap-1.5 flex-wrap">
                   <RoleBadge role={profile.role} />
-                  {profile.is_owner && <RoleBadge role="direct_owner" />}
+                  {profile.is_owner && <RoleBadge role="owner" />}
                   <StatusBadge active={isActive} />
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
@@ -477,44 +455,14 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                   <p className="text-xs text-muted-foreground">Access has been permanently revoked.</p>
                 )}
 
-                {holdsAdvisorWork && assignmentStatus !== 'active' && (
-                  <div className="space-y-2 border-t border-border pt-3">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="w-full text-xs"
-                      disabled={accessLoading}
-                      onClick={handleReassign}
-                    >
-                      {accessLoading && <Loader2 className="h-3 w-3 animate-spin mr-1.5" />}
-                      Reassign Workload
-                    </Button>
-                    <p className="text-[11px] leading-relaxed text-muted-foreground">
-                      Hands every live negotiation and open case to a new advisor, chosen the
-                      same way the system assigns them normally. Revoking does this automatically.
-                    </p>
-                    {transfer && (
-                      <p className="text-[11px] leading-relaxed text-foreground">
-                        Moved {transfer.offersReassigned} negotiation
-                        {transfer.offersReassigned === 1 ? '' : 's'} and {transfer.leadsReassigned} case
-                        {transfer.leadsReassigned === 1 ? '' : 's'}.
-                        {transfer.offersOrphaned + transfer.leadsOrphaned > 0 && (
-                          <>
-                            {' '}
-                            <span className="text-amber-600 dark:text-amber-400">
-                              {transfer.offersOrphaned + transfer.leadsOrphaned} left unassigned — no
-                              eligible advisor was available.
-                            </span>
-                          </>
-                        )}
-                      </p>
-                    )}
-                  </div>
-                )}
-
                 {accessError && <p className="text-xs text-destructive">{accessError}</p>}
               </CardContent>
             </Card>
+          )}
+
+          {/* Live requirements + "Reassign all" — admins and a sub-city's own admin; the server re-checks. */}
+          {profile.role === 'advisor' && ['super_admin', 'city_admin', 'subcity_admin'].includes(actorRole) && (
+            <AdvisorRequirementsCard advisorId={profile.id} />
           )}
 
           {/* Identity Verification Panel */}

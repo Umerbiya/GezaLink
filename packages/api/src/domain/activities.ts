@@ -7,7 +7,7 @@
  * ---------------------------------------------------------------------------
  * `call-center-interactions.ts` answered "everything that happened" by unioning
  * five tables that each happened to carry a different subset of the foreign keys
- * — `ContactAttempt`, `CallCenterOnBehalfAction`, `OfferAdvisorAction`,
+ * — `ContactAttempt`, `OnBehalfAction`, `OfferAdvisorAction`,
  * `Callback`, and `AuditLog` rows standing in for lister-chase attempts. Its own
  * header records why: there was no activity table, so there was nowhere for a
  * dial to go, and `audit_logs.entity_id` is an untyped pointer that cannot be

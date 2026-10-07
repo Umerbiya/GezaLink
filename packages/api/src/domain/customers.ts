@@ -1503,7 +1503,7 @@ export async function searchCustomers(
  * that matches only what they created — fail-closed, like the matrix.
  */
 function searchScopeClause(actor: Actor): Prisma.CustomerWhereInput | null {
-  if (actor.role !== 'intake_agent' && actor.role !== 'call_center_agent') return null;
+  if (actor.role !== 'intake_agent') return null;
   const cityIds = [...(actor.cityIds ?? [])];
   return {
     OR: [

@@ -17,7 +17,7 @@
  * ---------------------------------------------------------------------------
  * | `Actor` field       | Source                                                     |
  * |---------------------|------------------------------------------------------------|
- * | `cityIds` (intake)  | `call_center_assignments` — §2.1's `intake_city_assignments` |
+ * | `cityIds` (intake)  | `intake_city_assignments` — §2.1's `intake_city_assignments` |
  * | `cityIds` (admin)   | `city_admin_profiles.assigned_city_id`                      |
  * | `cityIds` (finance) | `city_finance_profiles.assigned_city_id`                    |
  * | `cityIds` (advisor) | the city of `advisor_profiles.assigned_sub_city_id`         |
@@ -44,7 +44,7 @@ import type { Actor, ActorRole, AssignmentStatusValue } from './permissions';
 /** The subset of the Prisma client `loadActor` needs, so a transaction works too. */
 type ActorReader = Pick<
   typeof prisma,
-  'profile' | 'callCenterAssignment' | 'advisorProfile' | 'subCityAdminProfile' | 'cityAdminProfile' | 'cityFinanceProfile' | 'localBrokerProfile'
+  'profile' | 'intakeCityAssignment' | 'advisorProfile' | 'subCityAdminProfile' | 'cityAdminProfile' | 'cityFinanceProfile' | 'localBrokerProfile'
 >;
 
 /**
@@ -75,9 +75,8 @@ export async function loadActor(profileId: string, tx: ActorReader = prisma): Pr
   if (role === 'super_admin') return actor;
 
   switch (role) {
-    case 'intake_agent':
-    case 'call_center_agent': {
-      const rows = await tx.callCenterAssignment.findMany({
+    case 'intake_agent': {
+      const rows = await tx.intakeCityAssignment.findMany({
         where: { profile_id: profile.id },
         select: { city_id: true },
       });

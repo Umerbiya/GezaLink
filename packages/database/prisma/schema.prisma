@@ -809,13 +809,13 @@ enum OfferActorType {
   @@schema("public")
 }
 
-// The audited call-center-on-behalf action taken during a call (§11). Offer
-// responses (accept/decline/counter) plus the §6 reservation-TTL extension all
-// flow through the single CallCenterOnBehalfAction record so there is one
+// The audited on-behalf action taken during a call (§11). Offer
+// responses (accept/reject/counter) plus the §6 reservation-TTL extension all
+// flow through the single OnBehalfAction record so there is one
 // on-behalf mechanism, not two.
-enum CallCenterActionType {
+enum OnBehalfActionType {
   offer_accept
-  offer_decline
+  offer_reject
   offer_counter
   reservation_extend
   // §3 Path A (Phase 6): the agent created an Offer on the tenant's behalf after a
@@ -825,7 +825,7 @@ enum CallCenterActionType {
   offer_submit
   // §4 ghost resolution (Phase 5): a call-center dial on a ghosted offer that did
   // NOT itself drive the offer (no answer, left a message, advised the party to
-  // update the app, etc.). Logged as a CallCenterOnBehalfAction so the attempt
+  // update the app, etc.). Logged as a OnBehalfAction so the attempt
   // count is COUNT-derived from one source of truth (no denormalized counter);
   // `verbal_consent_note` holds the required attempt-disposition note and
   // `call_outcome` the reached/unreachable result. 3 attempts → terminal exit.
@@ -862,7 +862,7 @@ enum CallCenterOnBehalfParty {
 //   • availability_check — Path A Stage 5: the agent couldn't reach the lister to
 //                          confirm the property is still available.
 // A distinct entity from a Lead (this chases the lister, not the tenant) and from
-// CallCenterOnBehalfAction (that acts FOR a party; this verifies the lister), so
+// OnBehalfAction (that acts FOR a party; this verifies the lister), so
 // Lead-conversion metrics stay uncontaminated by lister-chasing work.
 enum ListerVerificationTrigger {
   ghost_ladder
@@ -1170,17 +1170,17 @@ model Profile {
 
   listing_transactions_executed ListingTransaction[]
   ledger_entries_received       TransactionLedgerEntry[]
-  payout_requests               PayoutRequest[]            @relation("PayeePayouts")
-  resolved_payouts              PayoutRequest[]            @relation("ResolvedPayouts")
+  payout_requests               PayoutRequest[]          @relation("PayeePayouts")
+  resolved_payouts              PayoutRequest[]          @relation("ResolvedPayouts")
   user_favorites                UserFavorite[]
   recently_viewed               RecentlyViewed[]
-  tenant_offers                 Offer[]                    @relation("TenantOffers")
-  advised_offers                Offer[]                    @relation("AdvisorOffers")
-  advised_leads                 Lead[]                     @relation("AdvisorLeads")
-  offer_advisor_actions         OfferAdvisorAction[]       @relation("AdvisorActions")
-  on_behalf_offer_events        OfferEvent[]               @relation("OnBehalfOfferEvents")
-  call_center_on_behalf_actions CallCenterOnBehalfAction[] @relation("CallCenterOnBehalfActions")
-  variance_approvals            ListingTransaction[]       @relation("VarianceApprovals")
+  tenant_offers                 Offer[]                  @relation("TenantOffers")
+  advised_offers                Offer[]                  @relation("AdvisorOffers")
+  advised_leads                 Lead[]                   @relation("AdvisorLeads")
+  offer_advisor_actions         OfferAdvisorAction[]     @relation("AdvisorActions")
+  on_behalf_offer_events        OfferEvent[]             @relation("OnBehalfOfferEvents")
+  on_behalf_actions_taken       OnBehalfAction[]         @relation("OnBehalfActionAgent")
+  variance_approvals            ListingTransaction[]     @relation("VarianceApprovals")
 
   contact_attempts          ContactAttempt[]  @relation("ProspectContactAttempts")
   property_requests         PropertyRequest[] @relation("ProspectPropertyRequests")
@@ -1266,7 +1266,7 @@ model City {
   city_admins             CityAdminProfile[]
   city_finances           CityFinanceProfile[]
   commission_rules        CommissionRule[]
-  call_center_assignments CallCenterAssignment[]
+  intake_city_assignments IntakeCityAssignment[]
   payment_accounts        CompanyPaymentAccount[]
   agreement_code_batches  AgreementCodeBatch[]
   requirements            PropertyRequirement[]
@@ -1275,19 +1275,20 @@ model City {
   @@schema("public")
 }
 
-// Which cities a call_center_agent serves (pr.web-portal §0.1 — "scoped to N
-// cities"). The Call Center queue is filtered to the union of these cities.
-model CallCenterAssignment {
+// Which cities an intake_agent serves ("scoped to N cities"). The intake inbox is
+// filtered to the union of these cities. Renamed from call_center_assignments in the
+// Stage 5.2 cutover.
+model IntakeCityAssignment {
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  // profiles.id of the call_center_agent (soft FK — enforced via SQL).
+  // profiles.id of the intake_agent (soft FK — enforced via SQL).
   profile_id String   @db.Uuid
   city_id    String   @db.Uuid
-  city       City     @relation(fields: [city_id], references: [id], onDelete: Cascade, map: "fk_call_center_assignment_city")
+  city       City     @relation(fields: [city_id], references: [id], onDelete: Cascade, map: "fk_intake_city_assignment_city")
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
   @@unique([profile_id, city_id])
   @@index([profile_id])
-  @@map("call_center_assignments")
+  @@map("intake_city_assignments")
   @@schema("public")
 }
 
@@ -1812,8 +1813,8 @@ model Listing {
   reports                   ListingReport[]
   agreements                Agreement[]
   reservation_conflicts     ReservationConflict[]
-  on_behalf_actions         CallCenterOnBehalfAction[] @relation("OnBehalfActions")
-  lister_verification_tasks ListerVerificationTask[]   @relation("ListerVerificationTasks")
+  on_behalf_actions         OnBehalfAction[]         @relation("OnBehalfActions")
+  lister_verification_tasks ListerVerificationTask[] @relation("ListerVerificationTasks")
   // Phase 4 — callbacks scheduled from a ghost/lister-chase row, which has no
   // per-row route of its own to hang the callback off.
   callbacks                 Callback[]
@@ -2954,7 +2955,7 @@ model Offer {
   // Set when the SLA cron flips an idle `awaiting_*` turn to `ghost` (≥48h). The
   // 5-day terminal-exit clock counts from here. Cleared implicitly by any status
   // move off `ghost` (resolved on-behalf, off-platform close, or exit → expired).
-  // Ghost call-attempt COUNT lives on CallCenterOnBehalfAction, not here.
+  // Ghost call-attempt COUNT lives on OnBehalfAction, not here.
   ghost_at DateTime? @db.Timestamptz(6)
 
   // ── §3 offer→lead bridge (Phase 6) ────────────────────────────────────────
@@ -2990,12 +2991,12 @@ model Offer {
   events            OfferEvent[]
   advisor_actions   OfferAdvisorAction[]
   // Audited call-center-on-behalf actions taken on this offer (§11).
-  on_behalf_actions CallCenterOnBehalfAction[] @relation("OnBehalfActions")
+  on_behalf_actions OnBehalfAction[]     @relation("OnBehalfActions")
   // The deal that closed against this offer, if any (one close per offer).
-  transaction       ListingTransaction?        @relation("DealOffer")
+  transaction       ListingTransaction?  @relation("DealOffer")
   // Same deal, through fk_deal_offer_listing (offer_id, listing_id): proves the
   // deal's offer is on the deal's listing. At most one row (offer_id is unique).
-  deals_on_listing  ListingTransaction[]       @relation("DealOfferOnListing")
+  deals_on_listing  ListingTransaction[] @relation("DealOfferOnListing")
   // Workflow rewrite (Phase 1.4) — staff activities (owner outreach, notes) on this offer.
   activities        Activity[]
   // Workflow rewrite (Phase 1.5, D10) — agreements capturing this offer.
@@ -3034,11 +3035,11 @@ model OfferEvent {
   // fields below null). `call_center` rows carry the acting agent + the call
   // record that captured the outcome and verbal consent — so no on-behalf write
   // is ever silent or ambiguous by convention.
-  actor_type         OfferActorType            @default(self)
-  on_behalf_agent_id String?                   @db.Uuid
-  on_behalf_agent    Profile?                  @relation("OnBehalfOfferEvents", fields: [on_behalf_agent_id], references: [id], onDelete: SetNull, map: "fk_offer_event_on_behalf_agent")
-  call_record_id     String?                   @db.Uuid
-  call_record        CallCenterOnBehalfAction? @relation(fields: [call_record_id], references: [id], onDelete: SetNull, map: "fk_offer_event_call_record")
+  actor_type         OfferActorType  @default(self)
+  on_behalf_agent_id String?         @db.Uuid
+  on_behalf_agent    Profile?        @relation("OnBehalfOfferEvents", fields: [on_behalf_agent_id], references: [id], onDelete: SetNull, map: "fk_offer_event_on_behalf_agent")
+  call_record_id     String?         @db.Uuid
+  call_record        OnBehalfAction? @relation(fields: [call_record_id], references: [id], onDelete: SetNull, map: "fk_offer_event_call_record")
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
@@ -3057,13 +3058,13 @@ model OfferEvent {
 // (respond_offer_on_behalf) and the portal extendReservation action; RLS is on
 // with no policies (deny-all to mobile; the Prisma pooler / definer bypass is the
 // only write path), matching offer_advisor_actions.
-model CallCenterOnBehalfAction {
+model OnBehalfAction {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
   // The staff member who placed the call and acted. onDelete: SetNull so a
   // departing agent never erases the audit trail (mirrors OfferAdvisorAction).
   agent_id String?  @db.Uuid
-  agent    Profile? @relation("CallCenterOnBehalfActions", fields: [agent_id], references: [id], onDelete: SetNull, map: "fk_on_behalf_action_agent")
+  agent    Profile? @relation("OnBehalfActionAgent", fields: [agent_id], references: [id], onDelete: SetNull, map: "fk_on_behalf_action_agent")
 
   // Offer-response actions carry offer_id; the reservation-extension action
   // carries listing_id instead. Exactly one is set for any given row.
@@ -3072,7 +3073,7 @@ model CallCenterOnBehalfAction {
   listing_id String?  @db.Uuid
   listing    Listing? @relation("OnBehalfActions", fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_on_behalf_action_listing")
 
-  action_type    CallCenterActionType
+  action_type    OnBehalfActionType
   on_behalf_of   CallCenterOnBehalfParty
   counter_amount Decimal?                @db.Decimal(15, 2)
 
@@ -3091,13 +3092,13 @@ model CallCenterOnBehalfAction {
   @@index([offer_id, created_at])
   @@index([listing_id, created_at])
   @@index([agent_id, created_at])
-  @@map("call_center_on_behalf_actions")
+  @@map("on_behalf_actions")
   @@schema("public")
 }
 
 // §3 Lister Verification Task (Phase 6). Its OWN entity + queue for the distinct
 // job of chasing an unresponsive LISTER — deliberately NOT a Lead (that tracks
-// tenant interest / conversion) and NOT a CallCenterOnBehalfAction (that acts FOR
+// tenant interest / conversion) and NOT a OnBehalfAction (that acts FOR
 // a party). Fed by two triggers: an offer ghosting while awaiting the owner
 // (ghost_ladder), and a Path-A availability check where the lister can't be
 // reached (availability_check). Attempts + outcome codes live here so lister-
@@ -3187,18 +3188,18 @@ model OfferAdvisorAction {
 // second place a customer's contact detail can drift (that still lives on
 // CustomerContactPoint via customer_identity_id).
 //
-// EXACTLY ONE CONTEXT, mirroring CallCenterOnBehalfAction's own
+// EXACTLY ONE CONTEXT, mirroring OnBehalfAction's own
 // offer_id/listing_id pattern: lead_id (following up on a leads workflow),
 // listing_id (a ghost/lister chase — no per-row route of its own to hang this
 // off), contact_attempt_id (Path A intake) or property_request_id (a find-me
 // brief). Enforced at the action layer, not the database — the same posture
-// CallCenterOnBehalfAction's own comment describes for its pair.
+// OnBehalfAction's own comment describes for its pair.
 //
 // ASSIGNED, NOT POOLED — unlike ContactAttempt/PropertyRequest, which any
 // in-scope agent may pick up. A callback is a promise ONE agent made, so
 // assigned_to_id (defaulting to whoever scheduled it) is who "My Tasks" /
 // Due-now is scoped by, not the customer's city. onDelete: SetNull on both
-// staff FKs mirrors CallCenterOnBehalfAction.agent_id — a departing agent never
+// staff FKs mirrors OnBehalfAction.agent_id — a departing agent never
 // erases the record, just its "assigned to me" visibility (a super_admin still
 // sees it, unassigned).
 model Callback {

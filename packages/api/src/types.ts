@@ -10,18 +10,16 @@
  * `direct_owner` was dropped from the Postgres enum itself in Phase 12 §15.3
  * (docs/api/migration-to-rest-api.md) — zero live rows ever used it, every
  * write site already normalized it to `tenant` + `is_owner`. Removed here too
- * so this union stays assignable to the real `UserRole`. The admin "create
- * user" role picker still offers "Property Owner" as a convenience that
- * resolves to `tenant` + `is_owner: true` before anything is written
- * (`users.ts`'s `effectiveRole`/`effectiveIsOwner`) — that picker's input type
- * is `AdminRolePickerValue` below, not this one.
+ * so this union stays assignable to the real `UserRole`. A "Property owner" is
+ * created as `tenant` plus `CreateUserInput.is_owner`; the role picker no longer
+ * offers it as a role of its own.
  */
 export type PortalRole =
   | 'tenant'
   | 'local_broker'
   | 'subcity_admin'
   | 'city_finance'
-  | 'call_center_agent'
+  | 'intake_agent'
   | 'advisor'
   | 'city_admin'
   | 'super_admin';
@@ -31,19 +29,19 @@ export const PORTAL_ROLES: PortalRole[] = [
   'local_broker',
   'subcity_admin',
   'city_finance',
-  'call_center_agent',
+  'intake_agent',
   'advisor',
   'city_admin',
   'super_admin',
 ];
 
 /**
- * What the admin "create/change role" picker may submit — `PortalRole` plus
- * the retired `direct_owner` convenience value, which never reaches the
- * database (see `PortalRole`'s header). Kept separate so every value that
- * actually gets persisted stays typed as the strict `PortalRole`.
+ * What the admin "create/change role" picker may submit. This used to add a
+ * `direct_owner` convenience value; ownership is now the separate `is_owner`
+ * flag, so it is the same set as `PortalRole`. The alias stays so call sites
+ * keep naming what the value is for.
  */
-export type AdminRolePickerValue = PortalRole | 'direct_owner';
+export type AdminRolePickerValue = PortalRole;
 
 export const ADMIN_ROLES: PortalRole[] = [
   'subcity_admin',
@@ -61,7 +59,10 @@ export const PORTAL_STAFF_ROLES: PortalRole[] = [
   'super_admin',
   'city_admin',
   'city_finance',
-  'call_center_agent',
+  // `intake_agent` replaced `call_center_agent` (Stage 5.2 renamed the rows). Kept
+  // identical to PORTAL_ROLES in apps/portal/lib/route-rules.ts: a role admitted
+  // here but not there would pass sign-in and then be bounced by the proxy.
+  'intake_agent',
   // Advisors work their offer queue in the portal (the §4 resolver cutover is
   // what starts routing offers to them), so they need portal admission — the
   // surface they actually reach is narrowed by ROUTE_RULES in the proxy and by

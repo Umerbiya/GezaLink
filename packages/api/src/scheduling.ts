@@ -29,7 +29,7 @@ const SCHEDULE_HORIZON_DAYS = 14;
 
 async function ensureCallCenter() {
   const { data: profile } = await getMyProfile();
-  if (!profile || !['super_admin', 'call_center_agent'].includes(profile.role)) return null;
+  if (!profile || !['super_admin', 'intake_agent'].includes(profile.role)) return null;
   return profile;
 }
 

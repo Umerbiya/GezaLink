@@ -314,7 +314,7 @@ async function advisorOfferScope(actor: { id: string; role: string }): Promise<P
  *
  * Who sees what (advisor-role plan §5):
  *   • advisor           — their own assigned offers. The queue's primary owner.
- *   • call_center_agent — the same self-scoped view, kept ALIVE after the §4
+ *   • intake_agent — the same self-scoped view, kept ALIVE after the §4
  *     resolver cutover on purpose (plan open decision 2, "keep access until
  *     closed"): pre-split offers still point at agent profiles and are not
  *     reassigned mid-negotiation, so pulling their queue would strand live work
@@ -327,7 +327,7 @@ async function advisorOfferScope(actor: { id: string; role: string }): Promise<P
  *     agent-assigned offers are deliberately absent — an agent is not theirs to
  *     manage, and call-center oversight has its own surfaces.
  */
-const ADVISOR_QUEUE_ROLES = ['super_admin', 'advisor', 'call_center_agent', 'city_admin', 'subcity_admin'];
+const ADVISOR_QUEUE_ROLES = ['super_admin', 'advisor', 'intake_agent', 'city_admin', 'subcity_admin'];
 
 export async function getAdvisorOfferQueue(): Promise<{ data: AdvisorOfferRow[] | null; error: ReturnType<typeof appError> | null }> {
   const { data: actor } = await getMyProfile();
@@ -563,7 +563,7 @@ export async function recordAdvisorAction(
 //
 // Reachable at /admin/advisor/offers/[offerId] — the role list mirrors that
 // route prefix's ROUTE_RULES entry exactly (super_admin, advisor, city_admin,
-// subcity_admin). call_center_agent is deliberately absent: their legacy
+// subcity_admin). intake_agent is deliberately absent: their legacy
 // pre-cutover assignments stay on the queue view (getAdvisorOfferQueue, which
 // they keep per the plan's open decision 3) — there is no /admin/advisor route
 // for them to land this detail page on.

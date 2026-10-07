@@ -36,7 +36,7 @@ async function ensureCallCenter() {
   // recommendation search, not scoped to any one lead, so there is no
   // ownership check to apply. Every lead-taking action in this file gates
   // through ensureCaseAccess(leadId) instead (Phase 2 — plan §2.3 step 1).
-  if (!profile || !['super_admin', 'call_center_agent', 'advisor'].includes(profile.role)) return null;
+  if (!profile || !['super_admin', 'intake_agent', 'advisor'].includes(profile.role)) return null;
   return profile;
 }
 

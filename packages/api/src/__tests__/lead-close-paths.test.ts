@@ -60,7 +60,7 @@ const OTHER_LISTING_ID = '00000000-0000-0000-0000-0000000000b2';
 
 beforeEach(() => {
   vi.clearAllMocks();
-  getMyProfile.mockResolvedValue({ data: { id: 'agent-1', role: 'call_center_agent' } });
+  getMyProfile.mockResolvedValue({ data: { id: 'agent-1', role: 'intake_agent' } });
   assertActiveAssignmentMock.mockResolvedValue({ data: true, error: null });
   leadFindUnique.mockResolvedValue({
     id: LEAD_ID, status: 'showing_scheduled', listing_id: LISTING_ID,

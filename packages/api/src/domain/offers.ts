@@ -502,7 +502,7 @@ export interface LogGhostCallResult {
 /**
  * Log a dial on a ghost that did not itself drive the offer (no answer, left a
  * message, …). The attempt count stays derived from one source — the
- * `ghost_call_attempt` rows on `call_center_on_behalf_actions` — and the dial also
+ * `ghost_call_attempt` rows on `on_behalf_actions` — and the dial also
  * lands on the customer's narrative (`owner_outreach` when the property side was
  * rung, `call` when the customer was). At the third attempt the offer exits.
  */
@@ -524,7 +524,7 @@ export async function logGhostCallAttempt(
     if (!offerIsGhost(facts)) throw new DomainError('offer_not_ghost', { detail: `offer ${offerId}` });
 
     const propertySide = propertySideTurn(facts);
-    await tx.callCenterOnBehalfAction.create({
+    await tx.onBehalfAction.create({
       data: {
         agent_id: actor.id,
         offer_id: offerId,
@@ -554,7 +554,7 @@ export async function logGhostCallAttempt(
       });
     }
 
-    const attempts = await tx.callCenterOnBehalfAction.count({
+    const attempts = await tx.onBehalfAction.count({
       where: { offer_id: offerId, action_type: 'ghost_call_attempt' },
     });
     if (attempts < GHOST_EXIT_ATTEMPTS) return { attempts, expired: false };
@@ -780,13 +780,37 @@ export function awaitingOf(state: OfferStatusV2): OfferQueueRow['awaiting'] {
 }
 
 /**
+ * The management narrowing of an offers queue (Phase 3.6): a city, a sub-city, an
+ * advisor. These are ANDed **onto** `offerScopeWhere`, so they can only narrow what
+ * the actor's role already reaches — passing another city's id returns nothing.
+ * The place is the **listing's**, the same place `offerScopeWhere` judges
+ * `subcity_admin` and `city_admin` by.
+ */
+export interface OfferQueueScopeFilters {
+  filter?: OfferQueueFilter | null;
+  requirementId?: string | null;
+  cityId?: string | null;
+  subCityId?: string | null;
+  /** The advisor who owns the offer's requirement. */
+  advisorId?: string | null;
+}
+
+export function offerScopeFilterWhere(f: OfferQueueScopeFilters): Prisma.OfferWhereInput[] {
+  const out: Prisma.OfferWhereInput[] = [];
+  if (f.cityId) out.push({ listing: { sub_city: { city_id: f.cityId } } });
+  if (f.subCityId) out.push({ listing: { sub_city_id: f.subCityId } });
+  if (f.advisorId) out.push({ requirement: { current_advisor_id: f.advisorId } });
+  return out;
+}
+
+/**
  * One offers queue, with filters, for every role that has one — replacing
  * `getAdvisorOfferQueue` and `getGhostOfferQueue`. Oldest first within a filter, so
  * the cap (if ever hit) keeps the offers that have waited longest.
  */
 export async function getOffersQueue(
   actor: Actor,
-  filters: { filter?: OfferQueueFilter | null } = {},
+  filters: OfferQueueScopeFilters = {},
   db: Db = prisma,
 ): Promise<OfferQueueRow[]> {
   assertCouldAct(actor, 'offer.read');
@@ -795,7 +819,12 @@ export async function getOffersQueue(
 
   const where: Prisma.OfferWhereInput = {
     status_v2: { not: null },
-    AND: [scope, ...(filters.filter ? [offerFilterWhere(filters.filter)] : [])],
+    AND: [
+      scope,
+      ...(filters.filter ? [offerFilterWhere(filters.filter)] : []),
+      ...(filters.requirementId ? [{ requirement_id: filters.requirementId }] : []),
+      ...offerScopeFilterWhere(filters),
+    ],
   };
 
   const rows = await db.offer.findMany({

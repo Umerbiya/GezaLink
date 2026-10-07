@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 // ensureCaseAccess (Phase 2 of docs/advisor/sep_25_implementationplan.md,
 // §2.3 step 1) is the single guard every mutating action in availability.ts,
 // getLeadForQualification, and (indirectly) callbacks.ts now routes through.
-// These pin its three branches: super_admin and call_center_agent are
+// These pin its three branches: super_admin and intake_agent are
 // admitted unconditionally (byte-for-byte the old ensureCallCenter() rule —
 // no DB lookup, no city predicate), and an advisor is admitted ONLY for a
 // lead they own — never for someone else's case, never for an unknown lead.
@@ -32,10 +32,10 @@ describe('ensureCaseAccess', () => {
     expect(leadFindUnique).not.toHaveBeenCalled();
   });
 
-  it('admits call_center_agent without touching the lead table (unchanged rule)', async () => {
-    getMyProfile.mockResolvedValue({ data: { id: 'agent-1', role: 'call_center_agent' } });
+  it('admits intake_agent without touching the lead table (unchanged rule)', async () => {
+    getMyProfile.mockResolvedValue({ data: { id: 'agent-1', role: 'intake_agent' } });
     const actor = await ensureCaseAccess('lead-1');
-    expect(actor).toEqual({ id: 'agent-1', role: 'call_center_agent' });
+    expect(actor).toEqual({ id: 'agent-1', role: 'intake_agent' });
     expect(leadFindUnique).not.toHaveBeenCalled();
   });
 

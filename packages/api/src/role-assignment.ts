@@ -34,7 +34,7 @@ const BLOCKABLE_ROLES = new Set<UserRole>([
   'city_finance',
   'subcity_admin',
   'local_broker',
-  'call_center_agent',
+  'intake_agent',
   'advisor',
 ]);
 
@@ -82,10 +82,10 @@ async function canManageAssignment(
       });
       return cf?.assigned_city_id === adminCity;
     }
-    if (target.role === 'call_center_agent') {
-      // Agents can serve multiple cities via CallCenterAssignment; any overlap
+    if (target.role === 'intake_agent') {
+      // Agents can serve multiple cities via IntakeCityAssignment; any overlap
       // with this City Admin's city is enough to manage them.
-      const overlap = await prisma.callCenterAssignment.findFirst({
+      const overlap = await prisma.intakeCityAssignment.findFirst({
         where: { profile_id: target.id, city_id: adminCity },
         select: { id: true },
       });
@@ -182,7 +182,7 @@ async function setAssignment(
         case 'advisor':
           await tx.advisorProfile.update({ where, data: roleFields });
           break;
-        // call_center_agent has no per-role profile — Profile mirror is enough.
+        // intake_agent has no per-role profile — Profile mirror is enough.
       }
 
       // Phase 2.5: a revoked advisor's live requirements are handed on (or
@@ -392,10 +392,10 @@ export interface AdvisorWorkloadTransfer {
 /** A lead is still live work until it converts or is archived. */
 const TERMINAL_LEAD_STATUSES = ['converted', 'archived'] as const;
 
-/** Roles that can be holding advisor-shaped work. `call_center_agent` is included
+/** Roles that can be holding advisor-shaped work. `intake_agent` is included
  *  because pre-cutover offers legitimately point at agents (plan §8) — revoking
  *  one strands its offers exactly the same way. */
-const ADVISOR_WORKLOAD_ROLES = new Set<UserRole>(['advisor', 'call_center_agent']);
+const ADVISOR_WORKLOAD_ROLES = new Set<UserRole>(['advisor', 'intake_agent']);
 
 /**
  * Hand every open offer and non-terminal owned lead off a departing advisor to a

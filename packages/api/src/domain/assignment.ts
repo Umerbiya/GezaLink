@@ -51,6 +51,7 @@ import {
   prisma,
   type AdvisorChangeReason,
   type AssignmentStatus,
+  type Prisma,
   type RequirementStatus,
 } from '@Gezalink/database';
 
@@ -322,6 +323,50 @@ export async function listCandidateAdvisors(
   const advisor = await currentAdvisorFacts(db, facts.currentAdvisorId);
   assertCan(actor, 'requirement.reassign', reassignScope(facts, advisor));
 
+  return loadCandidates(db, requirementId, facts.currentAdvisorId);
+}
+
+/**
+ * The same picker, for the actor who is **assigning** rather than reassigning:
+ * intake qualifying a brief that has no advisor yet.
+ *
+ * `listCandidateAdvisors` is gated on `requirement.reassign`, whose intake cell
+ * is "only if current advisor blocked/revoked" — and a requirement in
+ * `new`/`qualifying` has no current advisor to be blocked, so the picker would
+ * be refused to exactly the role that needs it at exactly the moment it needs
+ * it. The row `qualifyRequirement` itself checks before it will take an
+ * `advisorId` is `requirement.assign` (intake: scope; super_admin: yes), so this
+ * asks that one, on the same facts.
+ *
+ * `suggestedAdvisorId` is `resolve_requirement_advisor`'s own pick — what
+ * `qualifyRequirement` would assign if the caller named nobody. It is asked of
+ * the resolver rather than inferred from the list's order, so "the default" the
+ * form shows is by construction the default the server applies.
+ */
+export async function listAssignmentCandidates(
+  requirementId: string,
+  actor: Actor,
+  db: Db = prisma,
+): Promise<{ candidates: CandidateAdvisor[]; suggestedAdvisorId: string | null }> {
+  assertCouldAct(actor, 'requirement.assign');
+  const facts = await requirementFacts(db, requirementId);
+  assertCan(actor, 'requirement.assign', requirementScopeOf(facts));
+  if (CLOSED_STATUSES.includes(facts.status)) {
+    throw new DomainError('requirement_closed', { detail: `requirement ${facts.id} is ${facts.status}` });
+  }
+
+  const [candidates, suggestedAdvisorId] = await Promise.all([
+    loadCandidates(db, requirementId, facts.currentAdvisorId),
+    resolveAdvisor(db, requirementId),
+  ]);
+  return { candidates, suggestedAdvisorId };
+}
+
+async function loadCandidates(
+  db: Db,
+  requirementId: string,
+  currentAdvisorId: string | null,
+): Promise<CandidateAdvisor[]> {
   const rows = await db.$queryRaw<Array<{ advisor_id: string; advisor_tier: number; advisor_load: number }>>`
     SELECT advisor_id, advisor_tier, advisor_load
       FROM public._requirement_advisor_candidates(${requirementId}::uuid)`;
@@ -349,7 +394,7 @@ export async function listCandidateAdvisors(
       load: Number(r.advisor_load),
       subCityId: place?.assigned_sub_city_id ?? null,
       subCityName: place?.assigned_sub_city.name ?? null,
-      isCurrent: r.advisor_id === facts.currentAdvisorId,
+      isCurrent: r.advisor_id === currentAdvisorId,
     };
   });
 }
@@ -475,6 +520,25 @@ export interface NeedsReassignmentRow {
 }
 
 /**
+ * "The owner is not an active advisor", the way `_active_advisor` asks it: both
+ * the profile mirror and the per-role row have to be `active`, and the profile
+ * must not be deleted. Shared by the "Needs reassignment" list and the
+ * requirements oversight filter so the two can never disagree about what
+ * "needs reassignment" means. A paused requirement stranded by a revocation is
+ * the same thing — `ck_req_owner_when_live` keeps its (now inactive) advisor on
+ * the row, so no separate "paused without candidate" branch is needed.
+ */
+export const ADVISOR_INACTIVE_WHERE: Prisma.PropertyRequirementWhereInput = {
+  current_advisor_id: { not: null },
+  OR: [
+    { current_advisor: { assignment_status: { not: 'active' } } },
+    { current_advisor: { advisor: { assignment_status: { not: 'active' } } } },
+    { current_advisor: { advisor: null } },
+    { current_advisor: { deleted_at: { not: null } } },
+  ],
+};
+
+/**
  * Live requirements whose current advisor is no longer an active advisor.
  *
  * §2.5 says a requirement with no available advisor "appears in the admin
@@ -504,15 +568,7 @@ export async function listRequirementsNeedingReassignment(
   const rows = await db.propertyRequirement.findMany({
     where: {
       status: { in: [...OPEN_STATUSES] },
-      current_advisor_id: { not: null },
-      // "Not an active advisor" the way `_active_advisor` asks it: both the
-      // profile mirror and the per-role row have to be `active`.
-      OR: [
-        { current_advisor: { assignment_status: { not: 'active' } } },
-        { current_advisor: { advisor: { assignment_status: { not: 'active' } } } },
-        { current_advisor: { advisor: null } },
-        { current_advisor: { deleted_at: { not: null } } },
-      ],
+      ...ADVISOR_INACTIVE_WHERE,
       AND: [scope],
     },
     orderBy: { last_activity_at: 'asc' },
@@ -574,11 +630,64 @@ function reassignScopeWhere(actor: Actor): Record<string, unknown> | null {
         current_advisor: { advisor: { assigned_sub_city_id: { in: [...(actor.subCityIds ?? [])] } } },
       };
     case 'intake_agent':
-    case 'call_center_agent':
       // Intake's cell is "only if current advisor blocked/revoked", which is
       // precisely the predicate this list already applies.
       return { city_id: { in: [...(actor.cityIds ?? [])] } };
     default:
       return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// History
+// ---------------------------------------------------------------------------
+
+export interface AdvisorHistoryEntry {
+  id: string;
+  from: { id: string; fullName: string | null } | null;
+  to: { id: string; fullName: string | null } | null;
+  reason: string;
+  note: string | null;
+  /** `null` is the system resolver. */
+  actor: { id: string; fullName: string | null } | null;
+  at: Date;
+}
+
+/**
+ * Who owned the requirement, when and why — `requirement_advisor_events`,
+ * newest first, for the workspace's history drawer. Read-authorized as
+ * `requirement.read`, so it is visible to exactly the people who can open the
+ * requirement.
+ */
+export async function getAdvisorHistory(
+  requirementId: string,
+  actor: Actor,
+  db: Db = prisma,
+): Promise<AdvisorHistoryEntry[]> {
+  const facts = await requirementFacts(db, requirementId);
+  assertCan(actor, 'requirement.read', requirementScopeOf(facts));
+  const rows = await db.requirementAdvisorEvent.findMany({
+    where: { requirement_id: requirementId },
+    orderBy: { created_at: 'desc' },
+    take: 100,
+    select: {
+      id: true,
+      reason: true,
+      note: true,
+      created_at: true,
+      from_advisor: { select: { id: true, full_name: true } },
+      to_advisor: { select: { id: true, full_name: true } },
+      actor: { select: { id: true, full_name: true } },
+    },
+  });
+  const who = (p: { id: string; full_name: string | null } | null) => (p ? { id: p.id, fullName: p.full_name } : null);
+  return rows.map((r) => ({
+    id: r.id,
+    from: who(r.from_advisor),
+    to: who(r.to_advisor),
+    reason: r.reason,
+    note: r.note,
+    actor: who(r.actor),
+    at: r.created_at,
+  }));
 }

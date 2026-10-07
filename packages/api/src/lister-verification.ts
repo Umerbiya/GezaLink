@@ -14,7 +14,7 @@ import { assertActiveAssignment } from './session-security';
  * (tenant interest) and the ghost OFFER queue (which drives an offer's state).
  * Fed by the ghost_ladder trigger (offer-expiry cron, when a ghost awaits the
  * owner) and the availability_check trigger (availability.ts). Platform-wide for
- * call_center_agent/super_admin, matching the ghost queue; an advisor sees only
+ * intake_agent/super_admin, matching the ghost queue; an advisor sees only
  * the slice touching their own cases (Phase 3 — see ROLES below).
  *
  * Creation lives in lister-verification-core.ts so a cron and a server action can
@@ -25,7 +25,7 @@ import { assertActiveAssignment } from './session-security';
 // 3: "admit advisor to lister-verification.ts, scoped to their own cases."
 // Scoping itself lives in getListerVerificationQueue / ensureTaskOwnership
 // below, not here — this list just widens who may reach the file at all.
-const ROLES = ['call_center_agent', 'super_admin', 'advisor'];
+const ROLES = ['intake_agent', 'super_admin', 'advisor'];
 
 /**
  * Ownership gate for a single task (Phase 3). ListerVerificationTask.lead_id /
@@ -36,7 +36,7 @@ const ROLES = ['call_center_agent', 'super_admin', 'advisor'];
  * it directly onto the Path-A lead); falls back to listing_id so a
  * ghost_ladder task — which never carries a lead_id — still counts as "mine"
  * when it is chasing a listing this advisor has a case on. Always true for
- * call_center_agent/super_admin, preserving today's unrestricted rule.
+ * intake_agent/super_admin, preserving today's unrestricted rule.
  */
 async function ensureTaskOwnership(
   actor: { id: string; role: string },
@@ -77,7 +77,7 @@ export async function getListerVerificationQueue(): Promise<ServerActionResult<L
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
   if (!ROLES.includes(actor.role)) return err('FORBIDDEN', 'Call center only.');
 
-  // Phase 3 (advisor) — platform-wide for call_center_agent/super_admin,
+  // Phase 3 (advisor) — platform-wide for intake_agent/super_admin,
   // unchanged; an advisor sees only chases touching a listing or lead they
   // own (plan §2.5's redesigned availability queue, source 2).
   let where: Prisma.ListerVerificationTaskWhereInput = { status: 'open' };

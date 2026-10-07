@@ -69,9 +69,9 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
       w.subAdmin = await staff.subcityAdmin(tx, w.sub);
       w.otherSubAdmin = await staff.subcityAdmin(tx, w.otherSub);
       w.intake = await profile(tx, 'intake_agent', 'T Intake');
-      await tx.query(`INSERT INTO call_center_assignments (profile_id, city_id) VALUES ($1, $2)`, [w.intake, w.city]);
+      await tx.query(`INSERT INTO intake_city_assignments (profile_id, city_id) VALUES ($1, $2)`, [w.intake, w.city]);
       w.otherCityIntake = await profile(tx, 'intake_agent', 'T Intake Elsewhere');
-      await tx.query(`INSERT INTO call_center_assignments (profile_id, city_id) VALUES ($1, $2)`, [w.otherCityIntake, otherCity]);
+      await tx.query(`INSERT INTO intake_city_assignments (profile_id, city_id) VALUES ($1, $2)`, [w.otherCityIntake, otherCity]);
       w.superAdmin = await profile(tx, 'super_admin');
       w.listing = await listing(tx, w.sub, w.owner);
       w.listing2 = await listing(tx, w.sub, w.owner);
@@ -361,7 +361,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         );
         expect(ev).toMatchObject({ actor_id: w.customerProfile, actor_type: 'call_center', on_behalf_agent_id: advisor });
         const audit = await one<{ action_type: string; on_behalf_of: string; agent_id: string; listing_id: string }>(
-          tx, `SELECT action_type::text, on_behalf_of::text, agent_id, listing_id FROM call_center_on_behalf_actions WHERE id = $1`, [ev.call_record_id],
+          tx, `SELECT action_type::text, on_behalf_of::text, agent_id, listing_id FROM on_behalf_actions WHERE id = $1`, [ev.call_record_id],
         );
         expect(audit).toMatchObject({ action_type: 'offer_counter', on_behalf_of: 'tenant', agent_id: advisor, listing_id: w.listing });
 
@@ -455,7 +455,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         );
         expect(ev).toEqual({ actor_type: 'call_center', on_behalf_agent_id: advisor });
         expect(
-          (await one<{ offer_id: string }>(tx, `SELECT offer_id FROM call_center_on_behalf_actions WHERE id = $1`, [res.call_record_id])).offer_id,
+          (await one<{ offer_id: string }>(tx, `SELECT offer_id FROM on_behalf_actions WHERE id = $1`, [res.call_record_id])).offer_id,
         ).toBe(res.offer_id);
         await refuses(call(advisor), 'offer_exists');
       });

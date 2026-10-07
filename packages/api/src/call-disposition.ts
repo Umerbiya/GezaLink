@@ -13,7 +13,7 @@
  *
  * HOW A DISPOSITION IS PERSISTED TODAY. Every place this vocabulary is used
  * already persists a dial — the ghost ladder counts
- * `CallCenterOnBehalfAction(ghost_call_attempt)` rows, the lister chase increments
+ * `OnBehalfAction(ghost_call_attempt)` rows, the lister chase increments
  * `ListerVerificationTask.attempt_count`, and both already write an AuditLog row.
  * So a disposition is mapped onto the EXISTING `CallCenterActionOutcome` enum for
  * the ladder's own accounting, and recorded verbatim in the audit row's structured
@@ -76,7 +76,7 @@ export function dispositionToActionOutcome(disposition: CallDisposition): CallCe
 
 /**
  * The human line stored in the NOT NULL note columns
- * (`CallCenterOnBehalfAction.verbal_consent_note`, the audit note). Always
+ * (`OnBehalfAction.verbal_consent_note`, the audit note). Always
  * non-empty: the label alone is a complete record of an unanswered dial.
  */
 export function describeCall(disposition: CallDisposition, note?: string | null): string {

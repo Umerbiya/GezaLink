@@ -15,15 +15,14 @@ export const ROLE_LABELS: Record<string, string> = {
   city_admin: 'City Admin',
   subcity_admin: 'SubCity Admin',
   city_finance: 'City Finance',
-  // Display label only — the enum value, every role check and the database stay
-  // `call_center_agent`. Renamed (advisor-role plan §10, decision 3) because both
-  // roles now appear side by side on this screen and "Call Center" read as the
-  // umbrella for both jobs. Intake takes the first call and qualifies; the
-  // Advisor owns the negotiation that follows.
+  // Intake takes the first call and qualifies; the Advisor owns what follows.
+  intake_agent: 'Intake Agent',
+  // Audit rows written before the Stage 5.2 rename keep `call_center_agent` as the actor's
+  // role (audit_logs is never rewritten), so the old spelling still needs a label.
   call_center_agent: 'Intake Agent',
   advisor: 'Advisor',
   local_broker: 'Local Broker',
-  direct_owner: 'Property Owner',
+  owner: 'Property Owner',
   tenant: 'Tenant',
 };
 
@@ -32,10 +31,11 @@ const ROLE_COLORS: Record<string, string> = {
   city_admin: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20 dark:text-indigo-400',
   subcity_admin: 'bg-cyan-500/10 text-cyan-600 border-cyan-500/20 dark:text-cyan-400',
   city_finance: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400',
+  intake_agent: 'bg-blue-500/10 text-blue-600 border-blue-500/20 dark:text-blue-400',
   call_center_agent: 'bg-blue-500/10 text-blue-600 border-blue-500/20 dark:text-blue-400',
   advisor: 'bg-violet-500/10 text-violet-600 border-violet-500/20 dark:text-violet-400',
   local_broker: 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400',
-  direct_owner: 'bg-teal-500/10 text-teal-600 border-teal-500/20 dark:text-teal-400',
+  owner: 'bg-teal-500/10 text-teal-600 border-teal-500/20 dark:text-teal-400',
   tenant: 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20',
 };
 
