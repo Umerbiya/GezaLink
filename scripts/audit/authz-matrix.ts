@@ -132,7 +132,7 @@ for (const action of ['showing.start', 'showing.verify_otp', 'showing.complete',
 record('A/D10', 'deal.close: designated closer (premium broker)', 'allow',
   allow('local_broker', 'deal.close', { designatedCloserId: U, cityId: 'city-1', subCityId: 'sub-1' }));
 record('A/D10', 'deal.close: advisor even when named closer', 'deny', allow('advisor', 'deal.close', { designatedCloserId: U }));
-record('A/D10', 'F2 deal.close: super_admin, not the closer (stage-6 6b says only the designated closer; the matrix says ✓ support)', 'deny', allow('super_admin', 'deal.close', { designatedCloserId: 'x' }));
+record('A/D10', 'deal.close: super_admin, not the closer — documented support access (F2, accepted 2026-10-08)', 'allow', allow('super_admin', 'deal.close', { designatedCloserId: 'x' }));
 record('A/D10', 'deal.close: unrelated broker', 'deny', allow('local_broker', 'deal.close', { designatedCloserId: 'x' }));
 for (const action of ['agreement.create', 'agreement.edit', 'agreement.tenant_signed', 'agreement.owner_signed', 'agreement.photo'] as Action[]) {
   const cap = { capturerIds: [U], filledById: U, cityId: 'city-1', subCityId: 'sub-1' };

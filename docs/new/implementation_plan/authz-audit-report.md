@@ -2,7 +2,7 @@
 
 Run against `postgres://gezalink_app:***@localhost:55433/gezalink_post5g_t`.
 
-**138/140 checks passed, 2 failed.**
+**140/140 checks passed, 0 failed.**
 
 ## A. Permission matrix (every action x principal)
 
@@ -120,7 +120,7 @@ Cell = `related/unrelated`: `A` allowed, `·` denied. Related = the principal ho
 | A/D6 | showing.no_show: super_admin, not assigned | deny | deny | PASS |
 | A/D10 | deal.close: designated closer (premium broker) | allow | allow | PASS |
 | A/D10 | deal.close: advisor even when named closer | deny | deny | PASS |
-| A/D10 | F2 deal.close: super_admin, not the closer (stage-6 6b says only the designated closer; the matrix says ✓ support) | deny | allow | **FAIL** |
+| A/D10 | deal.close: super_admin, not the closer — documented support access (F2, accepted 2026-10-08) | allow | allow | PASS |
 | A/D10 | deal.close: unrelated broker | deny | deny | PASS |
 | A/D10 | agreement.create: capturer (requirement advisor) | allow | allow | PASS |
 | A/D10 | agreement.create: unrelated advisor | deny | deny | PASS |
@@ -160,7 +160,7 @@ Cell = `related/unrelated`: `A` allowed, `·` denied. Related = the principal ho
 | B1 | _* functions executable by anon | 0 | 0 | PASS |
 | B1 | _require_scheduler no longer exists | 0 | 0 | PASS |
 | B1 | UserRole has no call_center_agent | false | false | PASS |
-| B1 | F3 authenticated-callable SECURITY DEFINER fns with no actor check (allow-list: public reads and a trigger function; notify_saved_search_matches is the finding) | get_boost_options,get_public_offer_counts,handle_new_user,list_cities,list_sub_cities | get_boost_options,get_public_offer_counts,handle_new_user,list_cities,list_sub_cities,notify_saved_search_matches | **FAIL** |
+| B1 | F3 authenticated-callable SECURITY DEFINER fns with no actor check (allow-list: public reads and a trigger function; notify_saved_search_matches is the finding) | get_boost_options,get_public_offer_counts,handle_new_user,list_cities,list_sub_cities | get_boost_options,get_public_offer_counts,handle_new_user,list_cities,list_sub_cities | PASS |
 | B2 | get_my_requirements as Alpha Audit leaks none of Bravo Zulu's data | none | none | PASS |
 | B2 | get_my_appointments as Alpha Audit leaks none of Bravo Zulu's data | none | none | PASS |
 | B2 | get_my_offers as Alpha Audit leaks none of Bravo Zulu's data | none | none | PASS |
@@ -199,7 +199,7 @@ Cell = `related/unrelated`: `A` allowed, `·` denied. Related = the principal ho
 | B2 | get_my_appointments as anonymous guest | denied or empty | denied or empty | PASS |
 | B2 | get_my_offers as anonymous guest | denied or empty | denied or empty | PASS |
 | B2 | get_my_notifications as anonymous guest | denied or empty | denied or empty | PASS |
-| B3 | 4a: guest phone X + signup with phone X VERIFIED -> linked | 228f2fab-36bf-483f-a9e9-2ac34ae36b80 | 228f2fab-36bf-483f-a9e9-2ac34ae36b80 | PASS |
+| B3 | 4a: guest phone X + signup with phone X VERIFIED -> linked | e0aa9cc9-3b4a-44f6-89a5-94fb6a303157 | e0aa9cc9-3b4a-44f6-89a5-94fb6a303157 | PASS |
 | B3 | 4b: email-only signup, phone Y typed but UNVERIFIED -> not linked | null | null | PASS |
 | B3 | 4b: the unverified phone is not reported as a verified contact | 0 | 0 | PASS |
 | B4 | get_broker_showing before the OTP: customer phone absent | absent | absent | PASS |

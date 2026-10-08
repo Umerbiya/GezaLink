@@ -229,8 +229,6 @@ GRANT EXECUTE ON FUNCTION public.mark_notification_read(p_id uuid) TO service_ro
 GRANT EXECUTE ON FUNCTION public.notify_overdue_showings() TO anon;
 GRANT EXECUTE ON FUNCTION public.notify_overdue_showings() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.notify_overdue_showings() TO service_role;
-GRANT EXECUTE ON FUNCTION public.notify_saved_search_matches() TO anon;
-GRANT EXECUTE ON FUNCTION public.notify_saved_search_matches() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.notify_saved_search_matches() TO service_role;
 GRANT EXECUTE ON FUNCTION public.owner_add_listing_media(p_listing_id uuid, p_storage_url text, p_is_primary boolean, p_sort_order integer) TO anon;
 GRANT EXECUTE ON FUNCTION public.owner_add_listing_media(p_listing_id uuid, p_storage_url text, p_is_primary boolean, p_sort_order integer) TO authenticated;

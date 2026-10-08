@@ -130,7 +130,7 @@ CI runs for both apps on push/PR: `.github/workflows/mobile-ci.yml` (path-filter
 
 Portal staff: `super_admin > city_admin > subcity_admin`, plus lateral `city_finance` (payouts/reconciliation), `intake_agent` (triages inquiries into requirements; scoped to the cities in `intake_city_assignments`) and `advisor` (owns customer requirements; scoped to one sub-city via `AdvisorProfile`). Marketplace side: `local_broker`, `tenant`. There is no `direct_owner` role: ownership is the `Profile.is_owner` boolean capability flag on a `tenant` (see schema `Profile` model).
 
-Authority over a showing, an agreement or a deal comes from **relationship, not role**: the assigned `executor_id` runs a showing, an agreement *capturer* fills and witnesses the paper Agreement, and only the *designated closer* closes the deal. `super_admin` is none of these by default. Details in `docs/architecture/workflow.md` §5.
+Authority over a showing, an agreement or a deal comes from **relationship, not role**: the assigned `executor_id` runs a showing, an agreement *capturer* fills and witnesses the paper Agreement, and only the *designated closer* closes the deal. `super_admin` is none of these by default, with one documented exception: `deal.close` carries a "✓ (support)" cell, so a super_admin can close through the portal (accepted 2026-10-08, Phase 6.2 F2); the mobile RPC `close_broker_deal_v2` still admits only the designated closer. Details in `docs/architecture/workflow.md` §5.
 
 ### Brokerage workflow domain (Customer / Requirement / Inquiry / Showing / Offer / Deal)
 

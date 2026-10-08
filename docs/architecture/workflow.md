@@ -329,7 +329,7 @@ Route rules (`apps/portal/lib/route-rules.ts`) and the sidebar are UX only: they
 | agreement.owner_signed / photo + bind code | – | `filled_by` | `filled_by` or designated closer | `filled_by` or designated closer | no | – | `filled_by` or designated closer | – | – |
 | agreement_code.hold | – | ✓ | ✓ | ✓ | – | – | premium broker | – | – |
 | agreement_code.issue / allocate / void | – | – | – | ✓ (own city) | ✓ | – | – | – | – |
-| deal.close (confirms the bound code) | – | **never** | designated closer | designated closer | ✓ (support) | – | premium broker when designated closer | – | – |
+| deal.close (confirms the bound code; super_admin ✓ is documented support access, accepted 2026-10-08 — Phase 6.2 F2; the mobile RPC admits only the designated closer) | – | **never** | designated closer | designated closer | ✓ (support) | – | premium broker when designated closer | – | – |
 | deal.verify / reject / finance | – | – | – | – | ✓ (manual override) | – | – | – | ✓ |
 | requirement / offer / showing read (oversight) | scope (read) | owner | scope | scope | ✓ | own | own listing | own showings | deal-linked only |
 

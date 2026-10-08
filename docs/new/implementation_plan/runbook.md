@@ -1951,6 +1951,9 @@ Run on `gezalink_post5g_t`: the post-Stage-5 dump restored **with production's t
 - **Anti-leakage (task 5):** `get_broker_showing` before the OTP carries no phone and only the first name; no activity body or follow-up notes (marker strings) appear in 14 consumer, owner and broker RPC outputs; no public RPC reads activity body or follow-up notes (only `complete_broker_showing` writes an activity).
 - **Stale roles (task 7):** `call_center_agent` is not in `UserRole`; `_require_scheduler` is gone.
 
-**Open findings (need your written acceptance or a fix):**
-- **F2:** `deal.close` lets `super_admin` through (matrix cell "✓ (support)", `stage-2.md` §2.1; used by the portal's `closeListingDeal` via `transactions.ts`). Stage 6.2 task 6b and CLAUDE.md say only the designated closer closes. The mobile RPC `close_broker_deal_v2` is strict. Decide: accept as documented support access, or change the cell to veto.
-- **F3:** `notify_saved_search_matches()` is `SECURITY DEFINER`, has no actor check and is executable by `anon` and `authenticated`. Anyone can run the matcher over every saved search and create in-app notifications early (bounded by `last_notified_at`). Nothing in the repo calls it. Proposed: `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated` (keep `service_role`). Not applied.
+**Findings (all closed 2026-10-08):**
+- **F1:** fixed by `20261008140000_revoke_internal_helper_execute`.
+- **F2:** `deal.close` lets `super_admin` through (matrix cell "✓ (support)"; portal `closeListingDeal` via `transactions.ts`). **Accepted by the owner as documented support access.** `CLAUDE.md` and `docs/architecture/workflow.md` §5.3 now state the exception; the mobile RPC `close_broker_deal_v2` stays strict (designated closer only); the audit asserts the exception.
+- **F3:** `notify_saved_search_matches()` (definer, no actor check, callable by anon) fixed by `20261008150000_revoke_notify_saved_search_matches`: EXECUTE revoked from PUBLIC, anon, authenticated; `service_role` kept. Applied to production and recorded (one P1001 on `resolve`, retried).
+
+**Phase 6.2 complete 2026-10-08.**
