@@ -1,6 +1,6 @@
 # Stage 6: Final Audit and End-to-End Verification
 
-**Status:** IN PROGRESS. 6.1 done 2026-10-08 (`runbook.md` § Phase 6.1); 6.2–6.5 not started. Blocked on the post-Stage-5 production dump for the real-stack phases.
+**Status:** IN PROGRESS. 6.1 done 2026-10-08 (`runbook.md` § Phase 6.1); 6.2 run 2026-10-08 (`runbook.md` § Phase 6.2): F1 fixed; F2 and F3 open for the owner's decision; 6.3–6.5 not started. Blocked on the post-Stage-5 production dump for the real-stack phases.
 **Gate:** Stage 5 complete.
 **Goal:** Prove the README §5 acceptance criteria against the real stack. "TypeScript compiles" and "pages return 200" are explicitly not evidence (target §35).
 

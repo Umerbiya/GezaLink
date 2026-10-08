@@ -6,8 +6,6 @@ GRANT EXECUTE ON FUNCTION public._assign_requirement_advisor(p_requirement uuid,
 GRANT EXECUTE ON FUNCTION public._assign_showing_executor(p_showing uuid, p_executor uuid, p_actor uuid, p_slot_start timestamp with time zone) TO service_role;
 GRANT EXECUTE ON FUNCTION public._assignment_chain(p_listing uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public._bind_agreement_code(p_agreement uuid, p_serial text, p_actor uuid) TO service_role;
-GRANT EXECUTE ON FUNCTION public._broker_tier(p_broker uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public._broker_tier(p_broker uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public._broker_tier(p_broker uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public._cancel_showing(p_showing uuid, p_reason "ShowingCancelReason", p_actor uuid, p_note text) TO service_role;
 GRANT EXECUTE ON FUNCTION public._check_offer_terms(p_price numeric, p_amount numeric, p_occupants integer, p_move_in date, p_move_in_end date) TO service_role;
@@ -26,9 +24,7 @@ GRANT EXECUTE ON FUNCTION public._mark_agreement_signed(p_agreement_id uuid, p_w
 GRANT EXECUTE ON FUNCTION public._normalize_phone(p_raw text) TO service_role;
 GRANT EXECUTE ON FUNCTION public._normalize_requirement_criteria(p_criteria jsonb, p_fallback_city uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public._notify_offer_advisor(p_offer uuid, p_template text, p_title text, p_body text, p_skip uuid[]) TO service_role;
-GRANT EXECUTE ON FUNCTION public._offer_actor_label(p_role "OfferActorRole") TO authenticated;
 GRANT EXECUTE ON FUNCTION public._offer_actor_label(p_role "OfferActorRole") TO service_role;
-GRANT EXECUTE ON FUNCTION public._offer_actor_role(p_side text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public._offer_actor_role(p_side text) TO service_role;
 GRANT EXECUTE ON FUNCTION public._offer_party(p_offer uuid, p_uid uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public._offer_requirement_ready(p_requirement uuid, p_actor uuid) TO service_role;
@@ -36,8 +32,6 @@ GRANT EXECUTE ON FUNCTION public._profile_active(p_profile uuid) TO service_role
 GRANT EXECUTE ON FUNCTION public._profile_verified_contacts(p_profile uuid, OUT phone text, OUT email text) TO service_role;
 GRANT EXECUTE ON FUNCTION public._register_agreement_photo(p_agreement_id uuid, p_storage_path text, p_file_hash text, p_serial text) TO service_role;
 GRANT EXECUTE ON FUNCTION public._require_agreement_capturer(p_agreement uuid, p_step text) TO service_role;
-GRANT EXECUTE ON FUNCTION public._require_broker() TO anon;
-GRANT EXECUTE ON FUNCTION public._require_broker() TO authenticated;
 GRANT EXECUTE ON FUNCTION public._require_broker() TO service_role;
 GRANT EXECUTE ON FUNCTION public._require_showing_executor(p_showing uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public._require_staff(p_roles text[]) TO service_role;
@@ -45,11 +39,7 @@ GRANT EXECUTE ON FUNCTION public._requirement_advisor_candidates(p_requirement u
 GRANT EXECUTE ON FUNCTION public._requirement_terminal_cascade(p_requirement uuid, p_to "RequirementStatus", p_deal uuid, p_actor uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public._reschedule_showing(p_showing uuid, p_start timestamp with time zone, p_actor uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public._resolve_lead_offer(p_lead uuid, p_listing uuid) TO service_role;
-GRANT EXECUTE ON FUNCTION public._slot_bounds(p_date date, p_idx integer, OUT start_at timestamp with time zone, OUT end_at timestamp with time zone) TO anon;
-GRANT EXECUTE ON FUNCTION public._slot_bounds(p_date date, p_idx integer, OUT start_at timestamp with time zone, OUT end_at timestamp with time zone) TO authenticated;
 GRANT EXECUTE ON FUNCTION public._slot_bounds(p_date date, p_idx integer, OUT start_at timestamp with time zone, OUT end_at timestamp with time zone) TO service_role;
-GRANT EXECUTE ON FUNCTION public._slot_index(p_ts timestamp with time zone) TO anon;
-GRANT EXECUTE ON FUNCTION public._slot_index(p_ts timestamp with time zone) TO authenticated;
 GRANT EXECUTE ON FUNCTION public._slot_index(p_ts timestamp with time zone) TO service_role;
 GRANT EXECUTE ON FUNCTION public._transition_customer(p_id uuid, p_to "CustomerStatus", p_actor uuid, p_reason text) TO service_role;
 GRANT EXECUTE ON FUNCTION public._transition_offer(p_id uuid, p_to "OfferStatus", p_actor uuid, p_close_reason "OfferCloseReason") TO service_role;
