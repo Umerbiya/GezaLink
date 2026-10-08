@@ -39,13 +39,6 @@
  * A `couldAct` pass is never an authorization. Where the two could disagree, the
  * transactional one wins.
  *
- * **Why `assertActiveAssignment()` as well as the matrix.** `can()` already
- * denies every write to a `blocked` actor. `assertActiveAssignment()` is called
- * anyway because it returns `ASSIGNMENT_BLOCKED` with the message the portal
- * renders for a blocked member of staff, where the matrix would say
- * `FORBIDDEN` — the same reason the existing call-center actions call it
- * (CLAUDE.md: `blocked` passes middleware read-only and is enforced at the
- * action layer).
  *
  * ---------------------------------------------------------------------------
  * Error shape
@@ -98,10 +91,10 @@ export type AddCustomerContactOutcome =
   | { data: CustomerContactRow; error: null; conflict?: undefined }
   | { data: null; error: AppError; conflict: { customer_id: string } | null };
 
-/** Pages a customer write can change. Stage 3.4 moves these to `/admin/customers`. */
+/** Pages a customer write can change. */
 function revalidateCustomer(customerId: string): void {
-  revalidatePath('/admin/call-center/customers');
-  revalidatePath(`/admin/call-center/customers/${customerId}`);
+  revalidatePath('/admin/customers');
+  revalidatePath(`/admin/customers/${customerId}`);
 }
 
 export async function getCustomer360(customerId: string): Promise<ServerActionResult<Customer360>> {
@@ -181,7 +174,7 @@ export async function removeCustomerContact(contactId: string): Promise<ServerAc
   if (!couldAct(actor, 'customer.update')) return domainFailure(new Error('forbidden'), 'removeCustomerContact');
   try {
     const data = await removeCustomerContactDomain(contactId, actor);
-    revalidatePath('/admin/call-center/customers');
+    revalidatePath('/admin/customers');
     return { data, error: null };
   } catch (e) {
     return domainFailure(e, 'removeCustomerContact');

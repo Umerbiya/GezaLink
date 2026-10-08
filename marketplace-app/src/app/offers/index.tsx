@@ -11,35 +11,15 @@ import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/date';
 import { formatAmount } from '@/lib/format';
+import { offerStatusMeta, splitStatusClasses } from '@/lib/offer-status';
 import { fetchMyOffers, type OffersCursor } from '@/services/api/offers-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
-import type { MyOffer, OfferStatus } from '@/types/offer';
-
-function statusMeta(status: OfferStatus, needsYou: boolean): { label: string; className: string } {
-  if (needsYou) return { label: 'Your turn', className: 'bg-gold-bg text-gold' };
-  switch (status) {
-    case 'awaiting_owner':
-      return { label: 'With owner', className: 'bg-card-border text-ink-secondary' };
-    case 'awaiting_tenant':
-      return { label: 'Awaiting you', className: 'bg-gold-bg text-gold' };
-    case 'accepted':
-      return { label: 'Accepted', className: 'bg-brand-primary text-white' };
-    case 'declined':
-      return { label: 'Declined', className: 'bg-card-border text-ink-secondary' };
-    case 'withdrawn':
-      return { label: 'Withdrawn', className: 'bg-card-border text-ink-secondary' };
-    case 'auto_declined':
-      return { label: 'Closed', className: 'bg-card-border text-ink-secondary' };
-    case 'fell_through':
-      return { label: 'Fell through', className: 'bg-card-border text-ink-secondary' };
-    case 'expired':
-      return { label: 'Expired', className: 'bg-card-border text-ink-secondary' };
-  }
-}
+import type { MyOffer } from '@/types/offer';
 
 function OfferRow({ offer, onPress }: { offer: MyOffer; onPress: () => void }) {
   const colors = useThemeColors();
-  const meta = statusMeta(offer.status, offer.status === 'awaiting_tenant');
+  const meta = offerStatusMeta(offer.state, offer.ghost, offer.closeReason, 'tenant');
+  const classes = splitStatusClasses(meta.className);
   return (
     <Pressable
       accessibilityRole="button"
@@ -67,10 +47,8 @@ function OfferRow({ offer, onPress }: { offer: MyOffer; onPress: () => void }) {
           {formatAmount(offer.currentAmount)} ETB
         </Body>
         <View className="flex-row items-center gap-2">
-          <View className={cn('self-start rounded-pill px-2.5 py-1', meta.className.split(' ')[0])}>
-            <Caption className={cn('font-semibold', meta.className.split(' ').slice(1).join(' '))}>
-              {meta.label}
-            </Caption>
+          <View className={cn('self-start rounded-pill px-2.5 py-1', classes.pill)}>
+            <Caption className={cn('font-semibold', classes.text)}>{meta.label}</Caption>
           </View>
           <Caption className="text-ink-muted">{formatRelativeTime(Date.parse(offer.updatedAt))}</Caption>
         </View>
@@ -165,7 +143,7 @@ export default function MyOffersScreen() {
         <EmptyState
           icon={Tag}
           title="No offers yet"
-          description="Offers you send to owners show up here so you can track and negotiate them."
+          description="Offers you send to owners — and offers your advisor drafts for you to confirm — show up here."
         />
       ) : (
         <FlatList

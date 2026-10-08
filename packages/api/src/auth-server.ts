@@ -29,12 +29,8 @@ import { sendAuthOtpSms } from './sms';
  * Adopt a signing-in person's guest history (workflow rewrite, Phase 2.2).
  *
  * `_link_customer_profile` matches on a **verified** phone or email and nothing
- * else, which is the whole point of replacing `adopt_guest_activity` — that
- * function linked any `leads` row whose contact shared the last nine digits of
- * an *unverified* phone (`workflow_diagnosis.md` §6.6). It also replaces the
- * portal's `runHistoricalAdoptionSync`, which ran from the browser after sign-in
- * and wrote `Lead.authenticated_prospect_id` / `ShowingRequest.client_id`
- * directly; the hook runs server-side on every path that mints a session, so
+ * else, so a guest's rows are never claimed by an *unverified* phone
+ * (`workflow_diagnosis.md` §6.6). The hook runs server-side on every path that mints a session, so
  * there is nothing for a client to forget to call.
  *
  * Best effort by design, and logged rather than thrown: Better Auth aborts the

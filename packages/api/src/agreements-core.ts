@@ -10,7 +10,7 @@ export const AGREEMENT_CODE_REJECT_MESSAGES: Record<AgreementCodeRejectReason, s
   unknown_code: 'Agreement code not recognized.',
   code_voided: 'This Agreement code has been voided.',
   code_already_consumed: 'This Agreement code has already been used on another deal.',
-  wrong_owner: 'This Agreement code is not allocated to the person who filled the Agreement.',
+  code_not_bound: 'This agreement has no Agreement code bound to it. Re-photograph it with the code printed on the form.',
   agreement_not_ready:
     'No completed Agreement (signed + photographed) exists for this offer yet.',
   code_mismatch: 'This is not the Agreement code that was recorded when the form was photographed.',

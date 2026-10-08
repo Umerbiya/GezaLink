@@ -9,7 +9,7 @@ const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean
   { href: '/account', labelKey: 'navOverview', icon: LayoutGrid, exact: true },
   { href: '/offers', labelKey: 'navOffers', icon: Tag },
   { href: '/appointments', labelKey: 'navViewings', icon: Calendar },
-  { href: '/account/leads', labelKey: 'navEnquiries', icon: MessageSquare },
+  { href: '/account/requests', labelKey: 'navRequests', icon: MessageSquare },
   { href: '/notifications', labelKey: 'navNotifications', icon: Bell },
   { href: '/favorites', labelKey: 'navSavedHomes', icon: Heart },
   { href: '/saved-searches', labelKey: 'navSavedSearches', icon: Search },

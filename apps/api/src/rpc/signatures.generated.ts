@@ -9,7 +9,7 @@
 // `src/__tests__/registry.test.ts` re-derives these from the same extraction, so
 // a stale copy of this file fails the test suite rather than production.
 //
-// 88 functions. Postgres types in use: boolean, date, integer, jsonb, numeric, text, text[], timestamp with time zone, uuid, uuid[].
+// 87 functions. Postgres types in use: boolean, date, integer, jsonb, numeric, text, text[], timestamp with time zone, uuid, uuid[].
 
 export type PgType =
   | 'boolean'
@@ -59,10 +59,6 @@ export const SIGNATURES: Record<string, Signature> = {
   clear_broker_deal: { returns: 'void', args: [
     { name: 'p_id', pgType: 'uuid', required: true },
   ] },
-  close_broker_deal: { returns: 'jsonb', args: [
-    { name: 'p_lead_id', pgType: 'uuid', required: true },
-    { name: 'p_payload', pgType: 'jsonb', required: true },
-  ] },
   close_broker_deal_v2: { returns: 'jsonb', args: [
     { name: 'p_offer_id', pgType: 'uuid', required: true },
     { name: 'p_payload', pgType: 'jsonb', required: true },
@@ -77,11 +73,6 @@ export const SIGNATURES: Record<string, Signature> = {
   ] },
   confirm_showing: { returns: 'jsonb', args: [
     { name: 'p_showing_id', pgType: 'uuid', required: true },
-  ] },
-  create_contact_attempt: { returns: 'jsonb', args: [
-    { name: 'p_listing_id', pgType: 'uuid', required: true },
-    { name: 'p_contact', pgType: 'text', required: false },
-    { name: 'p_device_id', pgType: 'text', required: false },
   ] },
   create_find_me_request: { returns: 'jsonb', args: [
     { name: 'p_contact', pgType: 'text', required: true },
@@ -128,8 +119,8 @@ export const SIGNATURES: Record<string, Signature> = {
     { name: 'p_showing_id', pgType: 'uuid', required: true },
   ] },
   get_broker_status: { returns: 'json', args: [] },
-  get_deal_commission_preview: { returns: 'jsonb', args: [
-    { name: 'p_lead_id', pgType: 'uuid', required: true },
+  get_deal_commission_preview_v2: { returns: 'jsonb', args: [
+    { name: 'p_offer_id', pgType: 'uuid', required: true },
     { name: 'p_closing_price', pgType: 'numeric', required: true },
     { name: 'p_contract_type', pgType: 'text', required: true },
   ] },
@@ -146,6 +137,9 @@ export const SIGNATURES: Record<string, Signature> = {
   ] },
   get_my_requirements: { returns: 'json', args: [] },
   get_notification_prefs: { returns: 'jsonb', args: [] },
+  get_offer_agreement: { returns: 'jsonb', args: [
+    { name: 'p_offer_id', pgType: 'uuid', required: true },
+  ] },
   get_offer_contact: { returns: 'jsonb', args: [
     { name: 'p_offer_id', pgType: 'uuid', required: true },
   ] },
@@ -166,8 +160,8 @@ export const SIGNATURES: Record<string, Signature> = {
     { name: 'p_to', pgType: 'date', required: true },
   ] },
   list_cities: { returns: 'jsonb', args: [] },
-  list_deal_payment_accounts: { returns: 'jsonb', args: [
-    { name: 'p_lead_id', pgType: 'uuid', required: true },
+  list_deal_payment_accounts_v2: { returns: 'jsonb', args: [
+    { name: 'p_offer_id', pgType: 'uuid', required: true },
   ] },
   list_sub_cities: { returns: 'jsonb', args: [] },
   mark_agreement_owner_signed: { returns: 'jsonb', args: [
@@ -303,7 +297,7 @@ export const SIGNATURES: Record<string, Signature> = {
     { name: 'p_agreement_id', pgType: 'uuid', required: true },
     { name: 'p_storage_path', pgType: 'text', required: true },
     { name: 'p_file_hash', pgType: 'text', required: true },
-    { name: 'p_code_serial', pgType: 'text', required: false },
+    { name: 'p_code_serial', pgType: 'text', required: true },
   ] },
   register_push_token: { returns: 'jsonb', args: [
     { name: 'p_token', pgType: 'text', required: true },

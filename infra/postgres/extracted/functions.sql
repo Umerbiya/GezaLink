@@ -49,12 +49,12 @@ AS $function$
 DECLARE
   v_o record;
 BEGIN
-  SELECT o.id, o.status_v2, o.backup_queued_at, o.requirement_id, o.listing_id INTO v_o
+  SELECT o.id, o.status, o.backup_queued_at, o.requirement_id, o.listing_id INTO v_o
     FROM public.offers o WHERE o.id = p_offer;
   IF v_o.id IS NULL THEN
     RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002';
   END IF;
-  IF v_o.status_v2 IS DISTINCT FROM 'accepted' OR v_o.backup_queued_at IS NOT NULL THEN
+  IF v_o.status IS DISTINCT FROM 'accepted' OR v_o.backup_queued_at IS NOT NULL THEN
     RAISE EXCEPTION 'offer_not_accepted' USING ERRCODE = 'P0001';
   END IF;
 
@@ -67,7 +67,7 @@ BEGIN
       SELECT s.executed_by_id, 'showing_executor'
         FROM public.showing_requests s
        WHERE s.requirement_id = v_o.requirement_id AND s.listing_id = v_o.listing_id
-         AND s.status_v2 = 'completed' AND s.executed_by_id IS NOT NULL
+         AND s.status = 'completed' AND s.executed_by_id IS NOT NULL
       UNION ALL
       SELECT public._designated_closer(v_o.listing_id), 'closer'
     ) x
@@ -89,7 +89,7 @@ AS $function$
 DECLARE
   v_o            record;
   v_awaited      public."OfferActorRole";
-  v_new          public."OfferStatusV2";
+  v_new          public."OfferStatus";
   v_reason       public."OfferCloseReason";
   v_recipient    uuid;
   v_event_actor  uuid;
@@ -97,7 +97,7 @@ DECLARE
   v_rounds       integer;
   v_max_rounds   constant integer := 10;
 BEGIN
-  SELECT o.id, o.listing_id, o.status_v2, o.tenant_id, o.customer_id,
+  SELECT o.id, o.listing_id, o.status, o.customer_id,
          c.profile_id AS customer_profile,
          l.price, l.is_single_unit, coalesce(l.local_broker_id, l.owner_id) AS responder
     INTO v_o
@@ -108,23 +108,23 @@ BEGIN
      FOR UPDATE OF o;
   IF v_o.id IS NULL THEN RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002'; END IF;
 
-  IF v_o.status_v2 IS NULL OR v_o.status_v2 NOT IN ('draft', 'submitted', 'countered') THEN
+  IF v_o.status IS NULL OR v_o.status NOT IN ('draft', 'submitted', 'countered') THEN
     RAISE EXCEPTION 'offer_closed' USING ERRCODE = 'P0001';
   END IF;
-  IF v_o.status_v2 = 'draft' THEN
+  IF v_o.status = 'draft' THEN
     RAISE EXCEPTION 'not_your_turn' USING ERRCODE = 'P0001';
   END IF;
 
-  v_awaited := CASE v_o.status_v2 WHEN 'submitted' THEN 'owner'::public."OfferActorRole"
-                                  ELSE 'tenant'::public."OfferActorRole" END;
+  v_awaited := CASE v_o.status WHEN 'submitted' THEN 'property'::public."OfferActorRole"
+                                  ELSE 'customer'::public."OfferActorRole" END;
   IF p_role <> v_awaited THEN RAISE EXCEPTION 'not_your_turn' USING ERRCODE = 'P0001'; END IF;
 
-  v_recipient := CASE WHEN p_role = 'tenant' THEN v_o.responder
-                      ELSE coalesce(v_o.customer_profile, v_o.tenant_id) END;
+  v_recipient := CASE WHEN p_role = 'customer' THEN v_o.responder
+                      ELSE v_o.customer_profile END;
   -- On behalf, the thread reads as the represented party acted ("tagged
-  -- call_center"), not as the staff member.
+  -- on-behalf"), not as the staff member.
   v_event_actor := CASE WHEN p_agent IS NULL THEN p_actor
-                        WHEN p_role = 'tenant' THEN coalesce(v_o.customer_profile, v_o.tenant_id)
+                        WHEN p_role = 'customer' THEN v_o.customer_profile
                         ELSE v_o.responder END;
 
   IF p_action = 'counter' THEN
@@ -135,7 +135,7 @@ BEGIN
     IF v_rounds >= v_max_rounds THEN RAISE EXCEPTION 'counter_limit_reached' USING ERRCODE = 'P0001'; END IF;
 
     -- A counter hands the move to the other side.
-    v_new := CASE WHEN p_role = 'tenant' THEN 'submitted' ELSE 'countered' END;
+    v_new := CASE WHEN p_role = 'customer' THEN 'submitted' ELSE 'countered' END;
     UPDATE public.offers
        SET current_amount = p_amount, last_actor_role = p_role, ghost_at = NULL, updated_at = now()
      WHERE id = p_offer;
@@ -156,7 +156,7 @@ BEGIN
 
   ELSIF p_action = 'decline' THEN
     v_new := 'rejected';
-    v_reason := CASE WHEN p_role = 'owner' THEN 'rejected_by_property' ELSE 'rejected_by_customer' END;
+    v_reason := CASE WHEN p_role = 'property' THEN 'rejected_by_property' ELSE 'rejected_by_customer' END;
     UPDATE public.offers
        SET last_actor_role = p_role, ghost_at = NULL, updated_at = now()
      WHERE id = p_offer;
@@ -169,10 +169,11 @@ BEGIN
   INSERT INTO public.offer_events (offer_id, actor_id, actor_role, type, amount, actor_type, on_behalf_agent_id, call_record_id)
   VALUES (p_offer, v_event_actor, p_role, p_action::public."OfferEventType",
           CASE WHEN p_action = 'counter' THEN p_amount END,
-          CASE WHEN p_agent IS NULL THEN 'self' ELSE 'call_center' END::public."OfferActorType",
+          CASE WHEN p_agent IS NULL THEN 'self' ELSE 'on_behalf' END::public."OfferActorType",
           p_agent, p_call_record);
 
   SELECT full_name INTO v_name FROM public.profiles WHERE id = v_event_actor;
+  IF v_recipient IS NOT NULL THEN
   INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
   VALUES (
     v_recipient, 'offer_' || p_action,
@@ -184,6 +185,7 @@ BEGIN
       ELSE                coalesce(v_name, 'The other party') || ' declined the offer'
     END,
     '/offers/' || p_offer);
+  END IF;
 
   -- The advisor follows the negotiation; the actor and the notified party are skipped.
   PERFORM public._notify_offer_advisor(
@@ -193,7 +195,6 @@ BEGIN
     ARRAY[p_actor, p_agent, v_recipient]);
 
   RETURN jsonb_build_object(
-    'status', public._offer_legacy_status(v_new, NULL, v_reason)::text,
     'state', v_new::text,
     'recipient_id', v_recipient);
 END
@@ -278,22 +279,20 @@ DECLARE
   v_slot   record;
   v_start  timestamptz;
   v_end    timestamptz;
-  v_role   public."UserRole";
   v_title  text;
 BEGIN
   IF p_executor IS NULL THEN
     RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
   END IF;
 
-  SELECT s.id, s.status, s.status_v2, s.assigned_rep_id, s.requirement_id, s.listing_id, s.scheduled_at
+  SELECT s.id, s.status, s.executor_id, s.requirement_id, s.listing_id, s.scheduled_at
     INTO v_s
     FROM public.showing_requests s WHERE s.id = p_showing FOR UPDATE;
   IF v_s.id IS NULL THEN
     RAISE EXCEPTION 'showing_not_found' USING ERRCODE = 'P0002';
   END IF;
-  -- Same "started" test as trg_showing_executor_rules, on both status columns.
-  IF coalesce(v_s.status_v2::text, 'requested') NOT IN ('requested', 'confirmed')
-     OR v_s.status::text IN ('in_progress', 'completed', 'cancelled', 'bypassed') THEN
+  -- Same "started" test as trg_showing_executor_rules.
+  IF v_s.status::text NOT IN ('requested', 'confirmed') THEN
     RAISE EXCEPTION 'executor_frozen' USING ERRCODE = 'P0001', DETAIL = format('showing %s', p_showing);
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public._executor_candidates(v_s.requirement_id, v_s.listing_id) c
@@ -321,27 +320,21 @@ BEGIN
     END;
   END IF;
 
-  IF v_s.assigned_rep_id IS NOT DISTINCT FROM p_executor
+  IF v_s.executor_id IS NOT DISTINCT FROM p_executor
      AND v_start IS NOT DISTINCT FROM v_s.scheduled_at THEN
     RETURN;
   END IF;
 
-  SELECT p.role INTO v_role FROM public.profiles p WHERE p.id = p_executor;
-
   -- gezalink.actor feeds trg_showing_executor_audit; reset after the UPDATE.
   PERFORM set_config('gezalink.actor', coalesce(p_actor::text, ''), true);
   UPDATE public.showing_requests
-     SET assigned_rep_id           = p_executor,
-         -- Deviation 11: keep the legacy executor FKs in step, or a replaced
-         -- broker could still start the showing through old start_broker_showing.
-         assigned_broker_id        = CASE WHEN v_role = 'local_broker' THEN p_executor END,
-         assigned_subcity_admin_id = CASE WHEN v_role = 'subcity_admin' THEN p_executor END,
+     SET executor_id           = p_executor,
          scheduled_at              = coalesce(v_start, scheduled_at),
          updated_at                = now()
    WHERE id = p_showing;
   PERFORM set_config('gezalink.actor', '', true);
 
-  IF v_s.assigned_rep_id IS DISTINCT FROM p_executor THEN
+  IF v_s.executor_id IS DISTINCT FROM p_executor THEN
     SELECT l.title INTO v_title FROM public.listings l WHERE l.id = v_s.listing_id;
     IF p_executor IS DISTINCT FROM p_actor THEN
       INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
@@ -350,9 +343,9 @@ BEGIN
               'You are now the representative for the showing of "' || coalesce(v_title, 'a property') || '".',
               NULL);
     END IF;
-    IF v_s.assigned_rep_id IS NOT NULL AND v_s.assigned_rep_id IS DISTINCT FROM p_actor THEN
+    IF v_s.executor_id IS NOT NULL AND v_s.executor_id IS DISTINCT FROM p_actor THEN
       INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
-      VALUES (v_s.assigned_rep_id, 'showing_executor_removed', jsonb_build_object('showing_id', p_showing),
+      VALUES (v_s.executor_id, 'showing_executor_removed', jsonb_build_object('showing_id', p_showing),
               'Showing reassigned',
               'The showing of "' || coalesce(v_title, 'a property') || '" was reassigned to someone else.',
               NULL);
@@ -419,99 +412,6 @@ END
 $function$
 ;
 
-CREATE OR REPLACE FUNCTION public._attach_or_create_offer_lead(p_offer_id uuid)
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_listing_id uuid;
-  v_tenant_id  uuid;
-  v_existing   uuid;
-  v_high       boolean;
-  v_sub_city   uuid;
-  v_city       uuid;
-  v_advisor    uuid;
-  v_name       text;
-  v_contact    text;
-  v_dedup      uuid;
-  v_lead_id    uuid;
-  v_identity   uuid;
-begin
-  select ofr.listing_id, ofr.tenant_id, ofr.lead_id, ofr.assigned_advisor_id,
-         l.is_high_value, l.sub_city_id, sc.city_id
-    into v_listing_id, v_tenant_id, v_existing, v_advisor, v_high, v_sub_city, v_city
-    from public.offers ofr
-    join public.listings l  on l.id  = ofr.listing_id
-    join public.sub_cities sc on sc.id = l.sub_city_id
-   where ofr.id = p_offer_id;
-  if v_listing_id is null then return null; end if;
-
-  -- §5a: below-threshold acceptance exits the managed flow (phone reveal, no lead).
-  if not coalesce(v_high, false) then return null; end if;
-
-  -- Idempotent: a bridged offer keeps its lead (guards a re-accept / retry).
-  if v_existing is not null then return v_existing; end if;
-
-  -- Phase 2: this tenant's customer identity, by the bridge or by a normalized
-  -- phone match. Lookup only — never created here.
-  if v_tenant_id is not null then
-    select coalesce(
-      (select ci.id from public.customer_identities ci where ci.profile_id = v_tenant_id),
-      (select cp.customer_identity_id
-         from public.customer_contact_points cp
-         join public.profiles pr on pr.id = v_tenant_id
-        where pr.phone_number is not null
-          and cp.value = pr.phone_number
-        limit 1)
-    ) into v_identity;
-  end if;
-
-  -- §3 dedup: if a live Path-A (or earlier) lead already exists for this
-  -- (listing, tenant) pair, ATTACH to it instead of forking a second lead /
-  -- showing schedule. Prefer the most recently touched active lead.
-  if v_tenant_id is not null then
-    select id into v_dedup
-      from public.leads
-     where listing_id = v_listing_id
-       and authenticated_prospect_id = v_tenant_id
-       and status not in ('converted', 'archived')
-     order by created_at desc
-     limit 1;
-    if v_dedup is not null then
-      update public.offers set lead_id = v_dedup where id = p_offer_id;
-      -- Fill an UNOWNED lead only (coalesce keeps an existing owner): the lead may
-      -- have been qualified before this offer existed, in which case its advisor
-      -- is the incumbent and stays. Same rule for the identity link.
-      update public.leads
-         set owning_advisor_id   = coalesce(owning_advisor_id, v_advisor),
-             customer_identity_id = coalesce(customer_identity_id, v_identity)
-       where id = v_dedup;
-      return v_dedup;
-    end if;
-  end if;
-
-  select full_name, phone_number into v_name, v_contact
-    from public.profiles where id = v_tenant_id;
-
-  insert into public.leads (
-    listing_id, prospect_name, prospect_contact, message,
-    authenticated_prospect_id, source, status, tc_accepted_at,
-    city_id, sub_city_id, owning_advisor_id, customer_identity_id
-  ) values (
-    v_listing_id, coalesce(nullif(btrim(v_name), ''), 'Tenant'), coalesce(v_contact, ''),
-    'Auto-created from an accepted offer (Path B).',
-    v_tenant_id, 'offer', 'availability_confirmed', now(),
-    v_city, v_sub_city, v_advisor, v_identity
-  ) returning id into v_lead_id;
-
-  update public.offers set lead_id = v_lead_id where id = p_offer_id;
-  return v_lead_id;
-end;
-$function$
-;
-
 CREATE OR REPLACE FUNCTION public._bind_agreement_code(p_agreement uuid, p_serial text, p_actor uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -534,7 +434,7 @@ BEGIN
   END IF;
   IF v_a.offer_id IS NULL OR NOT EXISTS (
        SELECT 1 FROM public.offers o
-        WHERE o.id = v_a.offer_id AND o.status_v2 = 'accepted' AND o.backup_queued_at IS NULL) THEN
+        WHERE o.id = v_a.offer_id AND o.status = 'accepted' AND o.backup_queued_at IS NULL) THEN
     RAISE EXCEPTION 'offer_not_accepted' USING ERRCODE = 'P0001';
   END IF;
   IF v_a.status <> 'photo_uploaded' THEN
@@ -596,21 +496,22 @@ DECLARE
   v_title   text;
   v_advisor uuid;
 BEGIN
-  SELECT s.id, s.status_v2, s.listing_id, s.client_id, s.assigned_rep_id, s.requirement_id
-    INTO v_s FROM public.showing_requests s WHERE s.id = p_showing FOR UPDATE;
+  SELECT s.id, s.status, s.listing_id, s.executor_id, s.requirement_id, c.profile_id AS customer_profile
+    INTO v_s FROM public.showing_requests s
+    LEFT JOIN public.customers c ON c.id = s.customer_id
+   WHERE s.id = p_showing FOR UPDATE OF s;
   IF v_s.id IS NULL THEN
     RAISE EXCEPTION 'showing_not_found' USING ERRCODE = 'P0002';
   END IF;
-  IF v_s.status_v2 IS NULL OR v_s.status_v2 NOT IN ('requested', 'confirmed', 'in_progress') THEN
+  IF v_s.status IS NULL OR v_s.status NOT IN ('requested', 'confirmed', 'in_progress') THEN
     RAISE EXCEPTION 'showing_not_cancellable' USING ERRCODE = 'P0001',
-      DETAIL = format('showing %s is %s', p_showing, coalesce(v_s.status_v2::text, 'unmapped'));
+      DETAIL = format('showing %s is %s', p_showing, coalesce(v_s.status::text, 'unmapped'));
   END IF;
 
   -- Also deletes the calendar slot (_transition_showing, cancelled / no_show).
   PERFORM public._transition_showing(p_showing, 'cancelled', p_actor, p_reason);
   UPDATE public.showing_requests
-     SET status      = CASE WHEN p_reason = 'bypassed' THEN 'bypassed' ELSE 'cancelled' END::public."ShowingStatus",
-         updated_at  = now(),
+     SET updated_at  = now(),
          last_client_interaction_at = CASE WHEN p_reason = 'customer_cancelled' THEN now()
                                            ELSE last_client_interaction_at END
    WHERE id = p_showing;
@@ -621,8 +522,8 @@ BEGIN
 
   INSERT INTO public.audit_logs (action, entity_type, entity_id, actor_id, old_value, new_value, note)
   VALUES ('status_change', 'showing_request', p_showing, p_actor,
-          jsonb_build_object('status_v2', v_s.status_v2),
-          jsonb_build_object('status_v2', 'cancelled', 'cancel_reason', p_reason),
+          jsonb_build_object('status', v_s.status),
+          jsonb_build_object('status', 'cancelled', 'cancel_reason', p_reason),
           coalesce(nullif(btrim(p_note), ''), 'Showing cancelled (' || p_reason || ')'));
 
   SELECT l.title INTO v_title FROM public.listings l WHERE l.id = v_s.listing_id;
@@ -630,14 +531,14 @@ BEGIN
     FROM public.property_requirements r WHERE r.id = v_s.requirement_id;
 
   -- The executor and the requirement's advisor hear about it unless they did it.
-  IF v_s.assigned_rep_id IS NOT NULL AND v_s.assigned_rep_id IS DISTINCT FROM p_actor THEN
+  IF v_s.executor_id IS NOT NULL AND v_s.executor_id IS DISTINCT FROM p_actor THEN
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
-    VALUES (v_s.assigned_rep_id, 'showing_cancelled', jsonb_build_object('showing_id', p_showing, 'reason', p_reason),
+    VALUES (v_s.executor_id, 'showing_cancelled', jsonb_build_object('showing_id', p_showing, 'reason', p_reason),
             'Showing cancelled',
             'The showing of "' || coalesce(v_title, 'a property') || '" was cancelled.', NULL);
   END IF;
   IF v_advisor IS NOT NULL AND v_advisor IS DISTINCT FROM p_actor
-     AND v_advisor IS DISTINCT FROM v_s.assigned_rep_id THEN
+     AND v_advisor IS DISTINCT FROM v_s.executor_id THEN
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
     VALUES (v_advisor, 'showing_cancelled', jsonb_build_object('showing_id', p_showing, 'reason', p_reason),
             'Showing cancelled',
@@ -645,9 +546,10 @@ BEGIN
               || replace(p_reason::text, '_', ' ') || ').', NULL);
   END IF;
   -- The customer, when someone else cancelled.
-  IF p_reason <> 'customer_cancelled' AND v_s.client_id IS DISTINCT FROM p_actor THEN
+  IF p_reason <> 'customer_cancelled' AND v_s.customer_profile IS NOT NULL
+     AND v_s.customer_profile IS DISTINCT FROM p_actor THEN
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
-    VALUES (v_s.client_id, 'showing_cancelled', jsonb_build_object('showing_id', p_showing, 'reason', p_reason),
+    VALUES (v_s.customer_profile, 'showing_cancelled', jsonb_build_object('showing_id', p_showing, 'reason', p_reason),
             'Showing cancelled',
             'Your showing of "' || coalesce(v_title, 'the property') || '" was cancelled. Your advisor will be in touch.',
             '/applications');
@@ -848,10 +750,10 @@ BEGIN
        -- about to become a deal, and a showing is a visit someone is attending.
        AND NOT EXISTS (SELECT 1 FROM public.offers o
                         WHERE o.requirement_id = pr.id
-                          AND o.status_v2 IN ('draft', 'submitted', 'countered', 'accepted'))
+                          AND o.status IN ('draft', 'submitted', 'countered', 'accepted'))
        AND NOT EXISTS (SELECT 1 FROM public.showing_requests s
                         WHERE s.requirement_id = pr.id
-                          AND s.status_v2 IN ('requested', 'confirmed', 'in_progress'))
+                          AND s.status IN ('requested', 'confirmed', 'in_progress'))
      ORDER BY pr.last_activity_at
   LOOP
     BEGIN
@@ -1106,6 +1008,16 @@ END
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public._is_my_customer(p_customer uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  SELECT EXISTS (SELECT 1 FROM public.customers c WHERE c.id = p_customer AND c.profile_id = auth.uid())
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public._link_customer_profile(p_profile_id uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -1218,7 +1130,7 @@ BEGIN
   FOR r IN
     SELECT o.id, o.requirement_id
       FROM public.offers o
-     WHERE o.listing_id = p_listing AND o.status_v2 IN ('draft', 'submitted', 'countered')
+     WHERE o.listing_id = p_listing AND o.status IN ('draft', 'submitted', 'countered')
      ORDER BY o.created_at
   LOOP
     PERFORM public._transition_offer(r.id, 'rejected', p_actor, 'listing_unavailable');
@@ -1233,7 +1145,7 @@ BEGIN
   FOR r IN
     SELECT s.id, s.requirement_id
       FROM public.showing_requests s
-     WHERE s.listing_id = p_listing AND s.status_v2 IN ('requested', 'confirmed')
+     WHERE s.listing_id = p_listing AND s.status IN ('requested', 'confirmed')
      ORDER BY s.created_at
   LOOP
     PERFORM public._transition_showing(r.id, 'cancelled', p_actor, 'listing_unavailable');
@@ -1331,7 +1243,7 @@ BEGIN
         UPDATE public.offers
            SET backup_queued_at = p_occurred_at
          WHERE listing_id = v_agreement.listing_id AND backup_queued_at IS NULL
-           AND status_v2 IN ('accepted', 'submitted', 'countered')
+           AND status IN ('accepted', 'submitted', 'countered')
            AND id <> v_agreement.offer_id;
       END IF;
     END IF;
@@ -1492,21 +1404,26 @@ AS $function$
 $function$
 ;
 
-CREATE OR REPLACE FUNCTION public._offer_legacy_status(p_status "OfferStatusV2", p_ghost_at timestamp with time zone, p_close_reason "OfferCloseReason")
- RETURNS "OfferStatus"
+CREATE OR REPLACE FUNCTION public._offer_actor_label(p_role "OfferActorRole")
+ RETURNS text
  LANGUAGE sql
  IMMUTABLE
 AS $function$
-  SELECT (CASE p_status
-    WHEN 'draft'        THEN 'awaiting_tenant'
-    WHEN 'submitted'    THEN CASE WHEN p_ghost_at IS NULL THEN 'awaiting_owner' ELSE 'ghost' END
-    WHEN 'countered'    THEN CASE WHEN p_ghost_at IS NULL THEN 'awaiting_tenant' ELSE 'ghost' END
-    WHEN 'accepted'     THEN 'accepted'
-    WHEN 'rejected'     THEN CASE WHEN p_close_reason = 'competing_offer_won' THEN 'auto_declined' ELSE 'declined' END
-    WHEN 'withdrawn'    THEN 'withdrawn'
-    WHEN 'expired'      THEN 'expired'
-    WHEN 'fell_through' THEN 'fell_through'
-  END)::public."OfferStatus"
+  SELECT CASE p_role WHEN 'customer' THEN 'tenant' WHEN 'property' THEN 'owner' END
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public._offer_actor_role(p_side text)
+ RETURNS "OfferActorRole"
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  SELECT (CASE p_side
+            WHEN 'tenant'   THEN 'customer'
+            WHEN 'customer' THEN 'customer'
+            WHEN 'owner'    THEN 'property'
+            WHEN 'property' THEN 'property'
+          END)::public."OfferActorRole"
 $function$
 ;
 
@@ -1518,19 +1435,18 @@ CREATE OR REPLACE FUNCTION public._offer_party(p_offer uuid, p_uid uuid)
 AS $function$
 DECLARE
   v_responder uuid;
-  v_tenant    uuid;
   v_profile   uuid;
 BEGIN
   IF p_uid IS NULL THEN RETURN NULL; END IF;
-  SELECT coalesce(l.local_broker_id, l.owner_id), o.tenant_id, c.profile_id
-    INTO v_responder, v_tenant, v_profile
+  SELECT coalesce(l.local_broker_id, l.owner_id), c.profile_id
+    INTO v_responder, v_profile
     FROM public.offers o
     JOIN public.listings l ON l.id = o.listing_id
     LEFT JOIN public.customers c ON c.id = o.customer_id
    WHERE o.id = p_offer;
   IF NOT FOUND THEN RETURN NULL; END IF;
   IF p_uid = v_responder THEN RETURN 'owner'; END IF;
-  IF p_uid = v_profile OR p_uid = v_tenant THEN RETURN 'tenant'; END IF;
+  IF p_uid = v_profile THEN RETURN 'tenant'; END IF;
   RETURN NULL;
 END
 $function$
@@ -1675,7 +1591,7 @@ BEGIN
     v_ok := EXISTS (SELECT 1 FROM public._agreement_capturers(v_a.offer_id) c WHERE c.profile_id = v_uid);
   ELSE
     IF NOT EXISTS (SELECT 1 FROM public.offers o
-                    WHERE o.id = v_a.offer_id AND o.status_v2 = 'accepted' AND o.backup_queued_at IS NULL) THEN
+                    WHERE o.id = v_a.offer_id AND o.status = 'accepted' AND o.backup_queued_at IS NULL) THEN
       RAISE EXCEPTION 'offer_not_accepted' USING ERRCODE = 'P0001';
     END IF;
     IF p_step IN ('edit', 'tenant_signed') THEN
@@ -1710,24 +1626,6 @@ begin
 end $function$
 ;
 
-CREATE OR REPLACE FUNCTION public._require_call_center_agent()
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare v uuid;
-begin
-  select p.id into v
-    from public.profiles p
-   where p.id = auth.uid()
-     and p.role in ('call_center_agent', 'super_admin')
-     and p.assignment_status::text <> 'revoked';
-  if v is null then raise exception 'not_call_center' using errcode = 'P0001'; end if;
-  return v;
-end $function$
-;
-
 CREATE OR REPLACE FUNCTION public._require_showing_executor(p_showing uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -1740,9 +1638,9 @@ BEGIN
   IF v_uid IS NOT NULL AND EXISTS (
        SELECT 1
          FROM public.showing_requests s
-         JOIN public.profiles p ON p.id = s.assigned_rep_id
+         JOIN public.profiles p ON p.id = s.executor_id
         WHERE s.id = p_showing
-          AND s.assigned_rep_id = v_uid
+          AND s.executor_id = v_uid
           AND p.role IN ('advisor', 'local_broker', 'subcity_admin', 'city_admin')
           AND p.assignment_status = 'active'
           AND p.deleted_at IS NULL) THEN
@@ -1852,13 +1750,13 @@ BEGIN
 
   -- Blocking conditions first, before anything moves.
   IF EXISTS (SELECT 1 FROM public.showing_requests s
-              WHERE s.requirement_id = p_requirement AND s.status_v2 = 'in_progress') THEN
+              WHERE s.requirement_id = p_requirement AND s.status = 'in_progress') THEN
     RAISE EXCEPTION 'showing_in_progress' USING ERRCODE = 'P0001';
   END IF;
   IF p_to IN ('cancelled', 'expired') AND EXISTS (
        SELECT 1 FROM public.offers o
          JOIN public.agreements a ON a.offer_id = o.id
-        WHERE o.requirement_id = p_requirement AND o.status_v2 = 'accepted'
+        WHERE o.requirement_id = p_requirement AND o.status = 'accepted'
           AND a.status IN ('tenant_signed', 'owner_signed', 'photo_uploaded', 'verified')) THEN
     RAISE EXCEPTION 'requirement_has_signed_agreement' USING ERRCODE = 'P0001';
   END IF;
@@ -1871,7 +1769,7 @@ BEGIN
   FOR r IN
     SELECT o.id, o.listing_id, coalesce(l.local_broker_id, l.owner_id) AS responder
       FROM public.offers o JOIN public.listings l ON l.id = o.listing_id
-     WHERE o.requirement_id = p_requirement AND o.status_v2 IN ('draft', 'submitted', 'countered')
+     WHERE o.requirement_id = p_requirement AND o.status IN ('draft', 'submitted', 'countered')
      ORDER BY o.created_at
   LOOP
     PERFORM public._transition_offer(r.id, 'withdrawn', p_actor, 'requirement_closed');
@@ -1886,7 +1784,7 @@ BEGIN
     SELECT o.id, o.listing_id, o.backup_queued_at, l.is_single_unit, l.status AS listing_status, l.title,
            coalesce(l.local_broker_id, l.owner_id) AS responder
       FROM public.offers o JOIN public.listings l ON l.id = o.listing_id
-     WHERE o.requirement_id = p_requirement AND o.status_v2 = 'accepted'
+     WHERE o.requirement_id = p_requirement AND o.status = 'accepted'
        AND o.id IS DISTINCT FROM v_deal_offer
      ORDER BY o.created_at
        FOR UPDATE OF l
@@ -1900,7 +1798,7 @@ BEGIN
                reservation_extension_used = false, updated_at = now()
          WHERE id = r.listing_id AND status = 'reserved';
         FOR b IN
-          SELECT o2.id, coalesce(c2.profile_id, o2.tenant_id) AS recipient
+          SELECT o2.id, c2.profile_id AS recipient
             FROM public.offers o2 LEFT JOIN public.customers c2 ON c2.id = o2.customer_id
            WHERE o2.listing_id = r.listing_id AND o2.backup_queued_at IS NOT NULL
         LOOP
@@ -1913,7 +1811,7 @@ BEGIN
         END LOOP;
       ELSIF r.listing_status = 'under_offer' AND NOT EXISTS (
               SELECT 1 FROM public.offers o3
-               WHERE o3.listing_id = r.listing_id AND o3.id <> r.id AND o3.status_v2 = 'accepted') THEN
+               WHERE o3.listing_id = r.listing_id AND o3.id <> r.id AND o3.status = 'accepted') THEN
         UPDATE public.listings SET status = 'active', updated_at = now()
          WHERE id = r.listing_id AND status = 'under_offer';
       END IF;
@@ -1930,15 +1828,15 @@ BEGIN
   -- Showings not yet started -> cancelled(requirement_closed); slot released by
   -- _transition_showing; executor and customer told.
   FOR r IN
-    SELECT s.id, s.assigned_rep_id, l.title
+    SELECT s.id, s.executor_id, l.title
       FROM public.showing_requests s JOIN public.listings l ON l.id = s.listing_id
-     WHERE s.requirement_id = p_requirement AND s.status_v2 IN ('requested', 'confirmed')
+     WHERE s.requirement_id = p_requirement AND s.status IN ('requested', 'confirmed')
      ORDER BY s.created_at
   LOOP
     PERFORM public._transition_showing(r.id, 'cancelled', p_actor, 'requirement_closed');
-    IF r.assigned_rep_id IS NOT NULL THEN
+    IF r.executor_id IS NOT NULL THEN
       INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
-      VALUES (r.assigned_rep_id, 'showing_cancelled_rep', jsonb_build_object('showing_id', r.id),
+      VALUES (r.executor_id, 'showing_cancelled_rep', jsonb_build_object('showing_id', r.id),
               'Showing cancelled',
               'The showing for "' || coalesce(r.title, 'the property') || '" was cancelled: the customer''s search closed.',
               NULL);
@@ -1977,18 +1875,19 @@ BEGIN
   IF p_start IS NULL THEN
     RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
   END IF;
-  SELECT s.id, s.status, s.status_v2, s.listing_id, s.client_id, s.assigned_rep_id, s.requirement_id,
-         s.scheduled_at, s.code_verified_at
-    INTO v_s FROM public.showing_requests s WHERE s.id = p_showing FOR UPDATE;
+  SELECT s.id, s.status, s.listing_id, s.executor_id, s.requirement_id,
+         s.scheduled_at, s.code_verified_at, c.profile_id AS customer_profile
+    INTO v_s FROM public.showing_requests s
+    LEFT JOIN public.customers c ON c.id = s.customer_id
+   WHERE s.id = p_showing FOR UPDATE OF s;
   IF v_s.id IS NULL THEN
     RAISE EXCEPTION 'showing_not_found' USING ERRCODE = 'P0002';
   END IF;
-  IF coalesce(v_s.status_v2::text, 'requested') NOT IN ('requested', 'confirmed')
-     OR v_s.status::text IN ('in_progress', 'completed', 'cancelled', 'bypassed')
+  IF v_s.status::text NOT IN ('requested', 'confirmed')
      OR v_s.code_verified_at IS NOT NULL THEN
     RAISE EXCEPTION 'already_started' USING ERRCODE = 'P0001', DETAIL = format('showing %s', p_showing);
   END IF;
-  IF v_s.assigned_rep_id IS NULL THEN
+  IF v_s.executor_id IS NULL THEN
     RAISE EXCEPTION 'executor_required' USING ERRCODE = 'P0001';
   END IF;
 
@@ -2000,7 +1899,7 @@ BEGIN
       UPDATE public.calendar_slots SET start_at = p_start, end_at = v_end, updated_at = now() WHERE id = v_slot.id;
     ELSE
       INSERT INTO public.calendar_slots (owner_id, slot_type, start_at, end_at, showing_request_id)
-      VALUES (v_s.assigned_rep_id, 'showing_scheduled', p_start, v_end, p_showing);
+      VALUES (v_s.executor_id, 'showing_scheduled', p_start, v_end, p_showing);
     END IF;
   EXCEPTION WHEN unique_violation THEN
     RAISE EXCEPTION 'slot_taken' USING ERRCODE = 'P0003';
@@ -2020,23 +1919,23 @@ BEGIN
   SELECT r.current_advisor_id INTO v_advisor
     FROM public.property_requirements r WHERE r.id = v_s.requirement_id;
 
-  IF v_s.client_id IS DISTINCT FROM p_actor THEN
+  IF v_s.customer_profile IS NOT NULL AND v_s.customer_profile IS DISTINCT FROM p_actor THEN
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
-    VALUES (v_s.client_id, 'showing_rescheduled', jsonb_build_object('showing_id', p_showing),
+    VALUES (v_s.customer_profile, 'showing_rescheduled', jsonb_build_object('showing_id', p_showing),
             'Showing rescheduled',
             'Your showing for ' || coalesce(v_title, 'the property') || ' has been moved to '
               || to_char(p_start, 'Mon DD, HH24:MI') || '.', NULL);
   END IF;
   -- The conductor hears about a move someone else made; so does the advisor.
-  IF v_s.assigned_rep_id IS DISTINCT FROM p_actor THEN
+  IF v_s.executor_id IS DISTINCT FROM p_actor THEN
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
-    VALUES (v_s.assigned_rep_id, 'showing_rescheduled_rep', jsonb_build_object('showing_id', p_showing),
+    VALUES (v_s.executor_id, 'showing_rescheduled_rep', jsonb_build_object('showing_id', p_showing),
             'Showing rescheduled',
             'The showing for "' || coalesce(v_title, 'the property') || '" was moved to '
               || to_char(p_start, 'Mon DD, HH24:MI') || '.', NULL);
   END IF;
   IF v_advisor IS NOT NULL AND v_advisor IS DISTINCT FROM p_actor
-     AND v_advisor IS DISTINCT FROM v_s.assigned_rep_id THEN
+     AND v_advisor IS DISTINCT FROM v_s.executor_id THEN
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
     VALUES (v_advisor, 'showing_rescheduled_rep', jsonb_build_object('showing_id', p_showing),
             'Showing rescheduled',
@@ -2069,7 +1968,7 @@ BEGIN
   SELECT array_agg(o.id ORDER BY o.created_at) INTO v_ids
     FROM public.offers o
    WHERE o.requirement_id = v_req AND o.listing_id = p_listing
-     AND o.status_v2 = 'accepted' AND o.backup_queued_at IS NULL;
+     AND o.status = 'accepted' AND o.backup_queued_at IS NULL;
 
   IF v_ids IS NULL THEN
     RAISE EXCEPTION 'offer_not_accepted' USING ERRCODE = 'P0001';
@@ -2149,16 +2048,16 @@ END
 $function$
 ;
 
-CREATE OR REPLACE FUNCTION public._transition_offer(p_id uuid, p_to "OfferStatusV2", p_actor uuid, p_close_reason "OfferCloseReason" DEFAULT NULL::"OfferCloseReason")
+CREATE OR REPLACE FUNCTION public._transition_offer(p_id uuid, p_to "OfferStatus", p_actor uuid, p_close_reason "OfferCloseReason" DEFAULT NULL::"OfferCloseReason")
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
 DECLARE
-  v_from public."OfferStatusV2";
+  v_from public."OfferStatus";
 BEGIN
-  SELECT o.status_v2 INTO v_from FROM public.offers o WHERE o.id = p_id FOR UPDATE;
+  SELECT o.status INTO v_from FROM public.offers o WHERE o.id = p_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002';
   END IF;
@@ -2176,7 +2075,7 @@ BEGIN
 
   PERFORM set_config('gezalink.transition', 'offer', true);
   UPDATE public.offers
-     SET status_v2 = p_to, close_reason = p_close_reason, updated_at = now()
+     SET status = p_to, close_reason = p_close_reason, updated_at = now()
    WHERE id = p_id;
   PERFORM set_config('gezalink.transition', '', true);
 END
@@ -2236,7 +2135,7 @@ BEGIN
       RAISE EXCEPTION 'deal_not_found' USING ERRCODE = 'P0002';
     END IF;
     -- A deal with an offer must be this requirement's. An offer-less deal is the
-    -- pre-Phase-1 legacy shape (Phase 1.8 step 11 fulfills through the lead link).
+    -- pre-workflow legacy shape.
     IF v_deal.offer_id IS NOT NULL AND v_deal.requirement_id IS DISTINCT FROM p_id THEN
       RAISE EXCEPTION 'deal_requirement_mismatch' USING ERRCODE = 'P0001';
     END IF;
@@ -2275,18 +2174,18 @@ END
 $function$
 ;
 
-CREATE OR REPLACE FUNCTION public._transition_showing(p_id uuid, p_to "ShowingStatusV2", p_actor uuid, p_cancel_reason "ShowingCancelReason" DEFAULT NULL::"ShowingCancelReason")
+CREATE OR REPLACE FUNCTION public._transition_showing(p_id uuid, p_to "ShowingStatus", p_actor uuid, p_cancel_reason "ShowingCancelReason" DEFAULT NULL::"ShowingCancelReason")
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
 DECLARE
-  v_from     public."ShowingStatusV2";
+  v_from     public."ShowingStatus";
   v_executor uuid;
   v_executed uuid;
 BEGIN
-  SELECT s.status_v2, s.assigned_rep_id, s.executed_by_id INTO v_from, v_executor, v_executed
+  SELECT s.status, s.executor_id, s.executed_by_id INTO v_from, v_executor, v_executed
     FROM public.showing_requests s WHERE s.id = p_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'showing_not_found' USING ERRCODE = 'P0002';
@@ -2309,9 +2208,9 @@ BEGIN
 
   PERFORM set_config('gezalink.transition', 'showing', true);
   UPDATE public.showing_requests
-     SET status_v2      = p_to,
+     SET status      = p_to,
          cancel_reason  = p_cancel_reason,
-         executed_by_id = CASE WHEN p_to = 'in_progress' THEN coalesce(executed_by_id, assigned_rep_id)
+         executed_by_id = CASE WHEN p_to = 'in_progress' THEN coalesce(executed_by_id, executor_id)
                                ELSE executed_by_id END,
          updated_at     = now()
    WHERE id = p_id;
@@ -2424,10 +2323,10 @@ BEGIN
        AND pr.last_activity_at >= now() - make_interval(days => v_days)
        AND NOT EXISTS (SELECT 1 FROM public.offers o
                         WHERE o.requirement_id = pr.id
-                          AND o.status_v2 IN ('draft', 'submitted', 'countered', 'accepted'))
+                          AND o.status IN ('draft', 'submitted', 'countered', 'accepted'))
        AND NOT EXISTS (SELECT 1 FROM public.showing_requests s
                         WHERE s.requirement_id = pr.id
-                          AND s.status_v2 IN ('requested', 'confirmed', 'in_progress'))
+                          AND s.status IN ('requested', 'confirmed', 'in_progress'))
        AND NOT EXISTS (SELECT 1 FROM public.in_app_notifications n
                         WHERE n.template_id = 'requirement_expiring'
                           AND n.payload->>'requirement_id' = pr.id::text
@@ -2448,43 +2347,6 @@ BEGIN
     RETURN NEXT;
   END LOOP;
 END
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.adopt_guest_activity()
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid       uuid := auth.uid();
-  v_phone_key text;
-  v_email     text;
-  v_leads     integer := 0;
-begin
-  if v_uid is null then
-    raise exception 'not_authenticated' using errcode = 'P0001';
-  end if;
-
-  select right(regexp_replace(coalesce(u.phone, ''), '\D', '', 'g'), 9),
-         lower(nullif(u.email, ''))
-    into v_phone_key, v_email
-    from auth.users u
-   where u.id = v_uid;
-
-  update public.leads
-     set authenticated_prospect_id = v_uid
-   where authenticated_prospect_id is null
-     and (
-       (coalesce(v_phone_key, '') <> ''
-         and right(regexp_replace(coalesce(prospect_contact, ''), '\D', '', 'g'), 9) = v_phone_key)
-       or (v_email is not null and lower(prospect_email) = v_email)
-     );
-  get diagnostics v_leads = row_count;
-
-  return jsonb_build_object('linked_leads', v_leads);
-end;
 $function$
 ;
 
@@ -2777,9 +2639,9 @@ CREATE OR REPLACE FUNCTION public.cancel_showing(p_showing_id uuid)
 AS $function$
 DECLARE
   v_customer uuid := public._actor_customer();
-  v_status   public."ShowingStatusV2";
+  v_status   public."ShowingStatus";
 BEGIN
-  SELECT s.status_v2 INTO v_status FROM public.showing_requests s
+  SELECT s.status INTO v_status FROM public.showing_requests s
    WHERE s.id = p_showing_id AND s.customer_id = v_customer FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE = 'P0002'; END IF;
   -- Only before the visit starts.
@@ -2805,36 +2667,6 @@ begin
     where id = p_id and local_broker_id = b and deleted_at is null;
   if not found then raise exception 'listing_not_found' using errcode='P0002'; end if;
 end $function$
-;
-
-CREATE OR REPLACE FUNCTION public.close_broker_deal(p_lead_id uuid, p_payload jsonb)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-DECLARE
-  v_listing uuid;
-  v_offer   uuid;
-BEGIN
-  SELECT l.listing_id INTO v_listing FROM public.leads l WHERE l.id = p_lead_id;
-  IF v_listing IS NULL THEN
-    RAISE EXCEPTION 'not_found' USING ERRCODE = 'P0002';
-  END IF;
-  v_offer := public._resolve_lead_offer(p_lead_id, v_listing);
-
-  BEGIN
-    RETURN public.close_broker_deal_v2(v_offer, p_payload);
-  EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM = 'deal_exists' THEN
-      RAISE EXCEPTION 'duplicate_application' USING ERRCODE = 'P0004';
-    ELSIF SQLERRM = 'agreement_not_ready' THEN
-      RAISE EXCEPTION 'no_agreement_for_actor' USING ERRCODE = 'P0010';
-    END IF;
-    RAISE;
-  END;
-END
-$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.close_broker_deal_v2(p_offer_id uuid, p_payload jsonb)
@@ -2880,7 +2712,7 @@ BEGIN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = 'P0001';
   END IF;
 
-  SELECT o.id, o.listing_id, o.status_v2, o.backup_queued_at, o.current_amount, o.customer_id, o.tenant_id
+  SELECT o.id, o.listing_id, o.status, o.backup_queued_at, o.current_amount, o.customer_id
     INTO v_offer FROM public.offers o WHERE o.id = p_offer_id;
   IF v_offer.id IS NULL THEN
     RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002';
@@ -2896,7 +2728,7 @@ BEGIN
     RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003';
   END IF;
 
-  IF v_offer.status_v2 IS DISTINCT FROM 'accepted' OR v_offer.backup_queued_at IS NOT NULL THEN
+  IF v_offer.status IS DISTINCT FROM 'accepted' OR v_offer.backup_queued_at IS NOT NULL THEN
     RAISE EXCEPTION 'offer_not_accepted' USING ERRCODE = 'P0001';
   END IF;
 
@@ -2954,10 +2786,8 @@ BEGIN
 
   SELECT c.id INTO v_bound_id FROM public.agreement_codes c WHERE c.agreement_id = v_agreement.id;
   IF v_bound_id IS NULL THEN
-    -- Compat window (deviation 1): the 3-arg photo call left the code unbound. Bind it
-    -- now; it must be allocated to the agreement's filled_by_id (wrong_owner).
-    PERFORM public._bind_agreement_code(v_agreement.id, v_code_serial, b);
-    v_bound_id := v_entered.id;
+    -- The 3-arg photo overload is gone, so a photographed agreement always carries a bound code.
+    RAISE EXCEPTION 'code_not_bound' USING ERRCODE = 'P0001';
   ELSIF v_bound_id <> v_entered.id THEN
     RAISE EXCEPTION 'code_mismatch' USING ERRCODE = 'P0001';
   END IF;
@@ -3032,9 +2862,7 @@ BEGIN
 
   -- §10 tenant-confirmation prompt: the offer's customer. A customer with no profile
   -- still holds the status; a City Admin variance approval is then required at verify.
-  v_confirm_recipient := coalesce(
-    (SELECT c.profile_id FROM public.customers c WHERE c.id = v_offer.customer_id),
-    v_offer.tenant_id);
+  v_confirm_recipient := (SELECT c.profile_id FROM public.customers c WHERE c.id = v_offer.customer_id);
   IF v_confirm_recipient IS NOT NULL THEN
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
     VALUES (v_confirm_recipient, 'tenant_confirm_amount',
@@ -3090,7 +2918,7 @@ BEGIN
   END IF;
   SELECT * INTO v_sr FROM public.showing_requests WHERE id = p_showing_id;
   IF v_sr.id IS NULL THEN RAISE EXCEPTION 'showing_not_found' USING ERRCODE = 'P0002'; END IF;
-  IF v_sr.status_v2 IS DISTINCT FROM 'in_progress' THEN RAISE EXCEPTION 'not_started' USING ERRCODE = 'P0001'; END IF;
+  IF v_sr.status IS DISTINCT FROM 'in_progress' THEN RAISE EXCEPTION 'not_started' USING ERRCODE = 'P0001'; END IF;
 
   -- Attendance rule: a no-show is only valid when the code was never verified,
   -- any other outcome requires a verified code, and a no-show needs a reason.
@@ -3114,10 +2942,8 @@ BEGIN
   END IF;
 
   UPDATE public.showing_requests
-     SET status      = CASE WHEN p_outcome = 'owner_cancelled' THEN 'cancelled' ELSE 'completed' END::public."ShowingStatus",
-         outcome     = p_outcome::public."ShowingOutcome",
-         outcome_v2  = CASE WHEN p_outcome IN ('interested', 'not_interested', 'needs_follow_up')
-                            THEN p_outcome::public."ShowingOutcomeV2" END,
+     SET outcome     = CASE WHEN p_outcome IN ('interested', 'not_interested', 'needs_follow_up')
+                            THEN p_outcome::public."ShowingOutcome" END,
          tenant_note = coalesce(p_note, tenant_note),
          updated_at  = now()
    WHERE id = p_showing_id;
@@ -3142,7 +2968,6 @@ BEGIN
 
   -- Tell the requirement's CURRENT advisor, unless they ran it themselves (an
   -- owner-cancelled outcome already notified them through _cancel_showing).
-  -- Replaces the broadcast to every call-center agent in the city.
   IF v_advisor IS NOT NULL AND v_advisor IS DISTINCT FROM b AND p_outcome <> 'owner_cancelled' THEN
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
     VALUES (v_advisor, 'showing_outcome',
@@ -3187,7 +3012,7 @@ BEGIN
   SELECT EXISTS (
     SELECT 1 FROM public.offers o
       LEFT JOIN public.customers c ON c.id = o.customer_id
-     WHERE o.id = v_txn.offer_id AND coalesce(c.profile_id, o.tenant_id) = v_uid
+     WHERE o.id = v_txn.offer_id AND c.profile_id = v_uid
   ) INTO v_ok;
   IF NOT v_ok THEN RAISE EXCEPTION 'forbidden'; END IF;
 
@@ -3219,7 +3044,7 @@ DECLARE
   v_name      text;
   v_recipient uuid;
 BEGIN
-  SELECT o.id, o.listing_id, o.customer_id, o.requirement_id, o.status_v2, o.current_amount,
+  SELECT o.id, o.listing_id, o.customer_id, o.requirement_id, o.status, o.current_amount,
          coalesce(l.local_broker_id, l.owner_id) AS responder, l.status AS listing_status,
          l.is_public, l.deleted_at
     INTO v_o
@@ -3228,7 +3053,7 @@ BEGIN
      FOR UPDATE OF o;
   -- Somebody else's draft, a missing one and one that is no longer a draft all
   -- read the same: nothing leaks about an offer that is not yours.
-  IF v_o.id IS NULL OR v_o.customer_id IS DISTINCT FROM v_customer OR v_o.status_v2 IS DISTINCT FROM 'draft' THEN
+  IF v_o.id IS NULL OR v_o.customer_id IS DISTINCT FROM v_customer OR v_o.status IS DISTINCT FROM 'draft' THEN
     RAISE EXCEPTION 'offer_draft_not_found' USING ERRCODE = 'P0002';
   END IF;
   IF NOT v_o.is_public OR v_o.deleted_at IS NOT NULL OR v_o.listing_status NOT IN ('active', 'under_offer') THEN
@@ -3237,10 +3062,10 @@ BEGIN
 
   PERFORM set_config('gezalink.actor_kind', 'customer', true);
   PERFORM public._transition_offer(p_offer_id, 'submitted', v_uid);
-  UPDATE public.offers SET last_actor_role = 'tenant', updated_at = now() WHERE id = p_offer_id;
+  UPDATE public.offers SET last_actor_role = 'customer', updated_at = now() WHERE id = p_offer_id;
 
   INSERT INTO public.offer_events (offer_id, actor_id, actor_role, type, amount)
-  VALUES (p_offer_id, v_uid, 'tenant', 'offer', v_o.current_amount);
+  VALUES (p_offer_id, v_uid, 'customer', 'offer', v_o.current_amount);
 
   INSERT INTO public.requirement_listings (requirement_id, listing_id, status, source, added_by_id)
   VALUES (v_o.requirement_id, v_o.listing_id, 'interested', 'offer', v_uid)
@@ -3284,18 +3109,6 @@ BEGIN
   IF v_rows = 0 THEN RAISE EXCEPTION 'not_found' USING ERRCODE = 'P0002'; END IF;
   RETURN jsonb_build_object('ok', true);
 END
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.create_contact_attempt(p_listing_id uuid, p_contact text DEFAULT NULL::text, p_device_id text DEFAULT NULL::text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-begin
-  return public.create_inquiry(p_listing_id, p_device_id, null);
-end;
 $function$
 ;
 
@@ -3410,9 +3223,8 @@ begin
     now(), null, 'linked'
   );
 
-  -- Deviation 3: request_id is §2.3's name, property_request_id is the one
-  -- installed builds read, requirement_id is the honest one, and `merged` is kept
-  -- because the client reads it. It is now always false.
+  -- `property_request_id` is the key the installed builds read, `requirement_id` is the
+  -- honest one, and `merged` is kept because the client reads it. It is always false.
   return jsonb_build_object(
     'request_id', v_requirement,
     'property_request_id', v_requirement,
@@ -3480,9 +3292,8 @@ BEGIN
   END IF;
 
   -- Velocity guards, all three over `inquiries` (Phase 1.4's ix_inquiries_device /
-  -- _contact / _ip, unused until now). These replace contact_attempts.device_id
-  -- (10/h), submit_lead's per-phone cap (5/h) and lead_submission_log's per-IP cap
-  -- (30/h). A guard whose key is NULL is skipped, not failed.
+  -- _contact / _ip): per device 10/h, per contact 5/h, per IP 30/h. A guard whose key is
+  -- NULL is skipped, not failed.
   IF v_device IS NOT NULL THEN
     SELECT count(*) INTO v_recent FROM public.inquiries i
      WHERE i.device_id = v_device AND i.created_at > now() - interval '1 hour';
@@ -3608,8 +3419,8 @@ BEGIN
   IF v_req.status NOT IN ('active', 'paused') THEN
     RAISE EXCEPTION 'requirement_not_active' USING ERRCODE = 'P0001';
   END IF;
-  -- offers.tenant_id is NOT NULL until Stage 5.3, so a customer with no account
-  -- cannot hold an offer yet (and could not confirm a draft either).
+  -- A customer with no account cannot confirm a draft (and has no one to be told), so a
+  -- draft needs a registered profile. This is a rule now, no longer a column constraint.
   IF v_req.customer_profile IS NULL THEN
     RAISE EXCEPTION 'customer_not_registered' USING ERRCODE = 'P0001';
   END IF;
@@ -3623,20 +3434,20 @@ BEGIN
 
   IF EXISTS (SELECT 1 FROM public.offers o
               WHERE o.listing_id = p_listing_id AND o.customer_id = v_req.customer_id
-                AND o.status_v2 IN ('draft', 'submitted', 'countered')) THEN
+                AND o.status IN ('draft', 'submitted', 'countered')) THEN
     RAISE EXCEPTION 'offer_exists' USING ERRCODE = 'P0001';
   END IF;
 
   BEGIN
     INSERT INTO public.offers (
-      listing_id, tenant_id, customer_id, requirement_id, occupant_count, move_in_date, move_in_end_date,
+      listing_id, customer_id, requirement_id, occupant_count, move_in_date, move_in_end_date,
       lease_duration_months, occupant_type, has_pets, initial_amount, current_amount,
-      status_v2, last_actor_role, is_single_unit, assigned_advisor_id, updated_at
+      status, last_actor_role, is_single_unit, updated_at
     ) VALUES (
-      p_listing_id, v_req.customer_profile, v_req.customer_id, p_requirement_id, p_occupant_count,
+      p_listing_id, v_req.customer_id, p_requirement_id, p_occupant_count,
       p_move_in_date, p_move_in_end, p_lease_duration_months,
       nullif(p_occupant_type, '')::public."OccupantType", coalesce(p_has_pets, false), p_amount, p_amount,
-      'draft', 'tenant', coalesce(v_l.is_single_unit, true), v_req.current_advisor_id, now()
+      'draft', 'customer', coalesce(v_l.is_single_unit, true), now()
     ) RETURNING id INTO v_offer;
   EXCEPTION WHEN unique_violation THEN
     RAISE EXCEPTION 'offer_exists' USING ERRCODE = 'P0001';
@@ -3651,23 +3462,6 @@ BEGIN
 
   RETURN v_offer;
 END
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.expire_contact_attempts()
- RETURNS integer
- LANGUAGE sql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  with upd as (
-    update public.contact_attempts
-       set status = 'expired'
-     where status = 'pending'
-       and expires_at < now()
-    returning 1
-  )
-  select count(*)::int from upd;
 $function$
 ;
 
@@ -3862,6 +3656,28 @@ BEGIN
 END; $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_notify_in_app_notification()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  PERFORM pg_notify('gezalink_realtime', json_build_object('topic', 'notifications:' || NEW.recipient_id)::text);
+  RETURN NEW;
+END;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_notify_listing_transaction_change()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  PERFORM pg_notify('gezalink_realtime', json_build_object('topic', 'verifications:all')::text);
+  RETURN COALESCE(NEW, OLD);
+END;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_notify_requirement_change()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3876,20 +3692,6 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.fn_offer_legacy_status()
- RETURNS trigger
- LANGUAGE plpgsql
-AS $function$
-BEGIN
-  IF NEW.status_v2 IS NOT NULL
-     AND coalesce(current_setting('gezalink.backfill', true), '') <> 'on' THEN
-    NEW.status := public._offer_legacy_status(NEW.status_v2, NEW.ghost_at, NEW.close_reason);
-  END IF;
-  RETURN NEW;
-END
 $function$
 ;
 
@@ -3962,8 +3764,8 @@ BEGIN
 
   INSERT INTO public.audit_logs (action, entity_type, entity_id, actor_id, old_value, new_value)
   VALUES ('showing_executor_changed', 'showing_request', NEW.id, v_actor,
-          jsonb_build_object('executor_id', OLD.assigned_rep_id),
-          jsonb_build_object('executor_id', NEW.assigned_rep_id));
+          jsonb_build_object('executor_id', OLD.executor_id),
+          jsonb_build_object('executor_id', NEW.executor_id));
 
   RETURN NULL;
 END
@@ -3977,15 +3779,13 @@ CREATE OR REPLACE FUNCTION public.fn_showing_executor_rules()
  SET search_path TO 'public'
 AS $function$
 DECLARE
-  v_started_states text[] := ARRAY['in_progress', 'completed', 'cancelled', 'no_show', 'bypassed'];
+  v_started_states text[] := ARRAY['in_progress', 'completed', 'cancelled', 'no_show'];
 BEGIN
   -- (a)
-  IF OLD.assigned_rep_id IS DISTINCT FROM NEW.assigned_rep_id
-     AND (   OLD.status::text = ANY (v_started_states) OR NEW.status::text = ANY (v_started_states)
-          OR coalesce(OLD.status_v2::text = ANY (v_started_states), false)
-          OR coalesce(NEW.status_v2::text = ANY (v_started_states), false))
-     AND NOT (OLD.assigned_rep_id IS NOT NULL
-              AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = OLD.assigned_rep_id))
+  IF OLD.executor_id IS DISTINCT FROM NEW.executor_id
+     AND (OLD.status::text = ANY (v_started_states) OR NEW.status::text = ANY (v_started_states))
+     AND NOT (OLD.executor_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = OLD.executor_id))
   THEN
     RAISE EXCEPTION 'executor_frozen' USING ERRCODE = 'P0001', DETAIL = format('showing %s', NEW.id);
   END IF;
@@ -3996,8 +3796,8 @@ BEGIN
       IF EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = OLD.executed_by_id) THEN
         RAISE EXCEPTION 'executed_by_frozen' USING ERRCODE = 'P0001', DETAIL = format('showing %s', NEW.id);
       END IF;
-    ELSIF NEW.executed_by_id IS DISTINCT FROM NEW.assigned_rep_id
-       OR NOT (   (NEW.status_v2 IS NOT DISTINCT FROM 'in_progress' AND OLD.status_v2 IS DISTINCT FROM 'in_progress')
+    ELSIF NEW.executed_by_id IS DISTINCT FROM NEW.executor_id
+       OR NOT (   (NEW.status IS NOT DISTINCT FROM 'in_progress' AND OLD.status IS DISTINCT FROM 'in_progress')
                OR coalesce(current_setting('gezalink.backfill', true), '') = 'on')
     THEN
       -- (b)
@@ -4210,7 +4010,7 @@ begin
       where m.listing_id = l.id and m.media_type = 'video' and m.status <> 'failed'
       limit 1
     ),
-    'active_leads', (select count(*) from public.leads ld where ld.listing_id=l.id and ld.status not in ('archived','converted')),
+    'open_offers', (select count(*) from public.offers o where o.listing_id = l.id and o.status in ('submitted', 'countered')),
     'rejection_reason', l.rejection_reason, 'suspended', (l.status='closed'),
     'is_negotiable', l.is_negotiable, 'is_high_value', l.is_high_value,
     'deal_price', l.deal_price, 'deal_expires_at', l.deal_expires_at
@@ -4254,12 +4054,9 @@ DECLARE
 BEGIN
   SELECT jsonb_build_object(
     'id', sr.id, 'status', sr.status, 'outcome', sr.outcome,
-    'status_v2', sr.status_v2, 'outcome_v2', sr.outcome_v2,
+    '@@status', sr.status, '@@outcome', sr.outcome,
     'started_at', sr.started_at, 'code_verified', (sr.code_verified_at IS NOT NULL),
     'scheduled_at', sr.scheduled_at,
-    'lead_id', sr.lead_id,
-    'lead_ref', CASE WHEN ld.id IS NOT NULL
-      THEN 'LD-' || to_char(ld.created_at, 'YYYY') || '-' || lpad((abs(hashtext(ld.id::text)) % 100000)::text, 5, '0') END,
     'listing_id', l.id, 'property_title', l.title,
     'requirement_id', sr.requirement_id,
     -- The requirement's accepted, non-backup offer on this listing: what the agreement
@@ -4267,7 +4064,7 @@ BEGIN
     'accepted_offer_id', (
       SELECT o.id FROM public.offers o
        WHERE o.requirement_id = sr.requirement_id AND o.listing_id = sr.listing_id
-         AND o.status_v2 = 'accepted' AND o.backup_queued_at IS NULL
+         AND o.status = 'accepted' AND o.backup_queued_at IS NULL
        ORDER BY o.updated_at DESC LIMIT 1),
     -- First name only. The phone is released after the OTP handshake and not
     -- before: the anti-leakage rule is unchanged.
@@ -4284,10 +4081,9 @@ BEGIN
       THEN jsonb_build_object('occupants', r.occupant_count, 'move_in_from', r.move_in_from, 'move_in_to', r.move_in_to) END
   ) INTO v
   FROM public.showing_requests sr
-  LEFT JOIN public.leads ld ON ld.id = sr.lead_id
   LEFT JOIN public.listings l ON l.id = sr.listing_id
-  LEFT JOIN public.profiles cp ON cp.id = sr.client_id
   LEFT JOIN public.customers c ON c.id = sr.customer_id
+  LEFT JOIN public.profiles cp ON cp.id = c.profile_id
   LEFT JOIN public.property_requirements r ON r.id = sr.requirement_id
   LEFT JOIN public.profiles ap ON ap.id = r.current_advisor_id
   WHERE sr.id = p_showing_id;
@@ -4312,56 +4108,6 @@ AS $function$
     )
   );
 $function$
-;
-
-CREATE OR REPLACE FUNCTION public.get_deal_commission_preview(p_lead_id uuid, p_closing_price numeric, p_contract_type text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  b uuid := public._require_broker();
-  v_listing record;
-  v_contract public."ContractType";
-  v_rule record;
-  v_total numeric;
-begin
-  if p_closing_price is null or p_closing_price <= 0 then
-    raise exception 'invalid_input' using errcode='P0001';
-  end if;
-  if p_contract_type is null then raise exception 'invalid_input' using errcode='P0001'; end if;
-  v_contract := p_contract_type::public."ContractType";
-
-  select l.id, l.sub_city_id, l.listing_source, sc.city_id as city_id
-    into v_listing
-    from public.leads ld
-    join public.listings l on l.id = ld.listing_id
-    join public.sub_cities sc on sc.id = l.sub_city_id
-   where ld.id = p_lead_id and l.local_broker_id = b;
-  if v_listing is null then raise exception 'forbidden' using errcode='P0003'; end if;
-
-  select * into v_rule from public.commission_rules
-   where contract_type = v_contract and listing_source = v_listing.listing_source
-     and city_id = v_listing.city_id
-     and effective_from <= now() and (effective_to is null or effective_to > now())
-   order by effective_from desc limit 1;
-  if v_rule is null then
-    select * into v_rule from public.commission_rules
-     where contract_type = v_contract and listing_source = v_listing.listing_source
-       and city_id is null
-       and effective_from <= now() and (effective_to is null or effective_to > now())
-     order by effective_from desc limit 1;
-  end if;
-  if v_rule is null then raise exception 'no_commission_rule' using errcode='P0005'; end if;
-
-  v_total := round(p_closing_price * v_rule.total_commission_pct, 2);
-
-  return jsonb_build_object(
-    'total_commission', v_total::text,
-    'total_commission_pct', v_rule.total_commission_pct
-  );
-end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.get_deal_commission_preview_v2(p_offer_id uuid, p_closing_price numeric, p_contract_type text)
@@ -4447,61 +4193,6 @@ END
 $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.get_my_applications()
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid    uuid := auth.uid();
-  v_result jsonb;
-begin
-  if v_uid is null then raise exception 'not_authenticated' using errcode = 'P0001'; end if;
-
-  select coalesce(jsonb_agg(app_row order by created_at desc), '[]'::jsonb)
-    into v_result
-  from (
-    select
-      ld.created_at,
-      jsonb_build_object(
-        'lead_id', ld.id,
-        'listing_id', ld.listing_id,
-        'listing_title', l.title,
-        'subcity', sc.name,
-        'city', c.name,
-        'price', l.price,
-        'purpose', l.purpose,
-        'cover_image', (
-          select m.storage_url from public.listing_media m
-           where m.listing_id = l.id order by m.is_primary desc, m.created_at asc limit 1
-        ),
-        'submitted_at', ld.created_at,
-        'allow_direct_call', ld.allow_direct_call,
-        'status', ld.status,
-        'showing', (
-          select jsonb_build_object(
-            'server_id', s.id, 'status', s.status,
-            'client_confirmed', s.client_confirmed, 'owner_confirmed', s.owner_confirmed,
-            'scheduled_at', s.scheduled_at
-          )
-          from public.showing_requests s
-          where s.listing_id = ld.listing_id and s.client_id = v_uid
-          order by s.created_at desc limit 1
-        )
-      ) as app_row
-    from public.leads ld
-    join public.listings l on l.id = ld.listing_id
-    join public.sub_cities sc on sc.id = l.sub_city_id
-    join public.cities c on c.id = sc.city_id
-    where ld.authenticated_prospect_id = v_uid
-  ) t;
-
-  return v_result;
-end;
-$function$
-;
-
 CREATE OR REPLACE FUNCTION public.get_my_appointments()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -4520,10 +4211,9 @@ BEGIN
       jsonb_build_object(
         'server_id', s.id,
         'status', s.status,
-        'status_v2', s.status_v2,
+        '@@status', s.status,
         'cancel_reason', s.cancel_reason,
         'client_confirmed', s.client_confirmed,
-        'owner_confirmed', s.owner_confirmed,
         'scheduled_at', s.scheduled_at,
         'listing_id', l.id,
         'listing_title', l.title,
@@ -4544,7 +4234,7 @@ BEGIN
     JOIN public.cities c ON c.id = sc.city_id
     LEFT JOIN public.property_requirements r ON r.id = s.requirement_id
     LEFT JOIN public.profiles adv ON adv.id = r.current_advisor_id
-    LEFT JOIN public.profiles ex ON ex.id = s.assigned_rep_id
+    LEFT JOIN public.profiles ex ON ex.id = s.executor_id
     WHERE s.customer_id = v_customer
   ) t;
   RETURN v_result;
@@ -4678,11 +4368,10 @@ AS $function$
     SELECT
       ofr.id, ofr.listing_id,
       ofr.current_amount::text AS current_amount,
-      ofr.status::text AS status,
-      ofr.status_v2::text AS state,
+      ofr.status::text AS state,
       ofr.close_reason::text AS close_reason,
       (ofr.ghost_at IS NOT NULL) AS ghost,
-      ofr.last_actor_role::text AS last_actor_role,
+      public._offer_actor_label(ofr.last_actor_role) AS last_actor_role,
       ofr.occupant_count, ofr.move_in_date, ofr.move_in_end_date, ofr.updated_at,
       l.title AS listing_title, l.price::text AS listing_price,
       adv.full_name AS advisor_name,
@@ -4696,9 +4385,8 @@ AS $function$
     FROM public.offers ofr
     JOIN public.listings l ON l.id = ofr.listing_id
     LEFT JOIN public.property_requirements r ON r.id = ofr.requirement_id
-    LEFT JOIN public.profiles adv ON adv.id = coalesce(r.current_advisor_id, ofr.assigned_advisor_id)
-    WHERE (ofr.tenant_id = auth.uid()
-           OR ofr.customer_id IN (SELECT c.id FROM public.customers c WHERE c.profile_id = auth.uid()))
+    LEFT JOIN public.profiles adv ON adv.id = r.current_advisor_id
+    WHERE ofr.customer_id IN (SELECT c.id FROM public.customers c WHERE c.profile_id = auth.uid())
       AND (p_cursor_updated_at IS NULL OR (ofr.updated_at, ofr.id) < (p_cursor_updated_at, p_cursor_id))
     ORDER BY ofr.updated_at DESC, ofr.id DESC
     LIMIT least(greatest(coalesce(p_limit, 20), 1), 50)
@@ -4741,11 +4429,11 @@ BEGIN
           'id', adv.id, 'name', adv.full_name, 'phone', adv.phone_number, 'avatar_url', adv.avatar_url
         ) END AS advisor,
         (SELECT count(*) FROM public.showing_requests s
-          WHERE s.requirement_id = r.id AND s.status_v2 IN ('requested', 'confirmed', 'in_progress'))::int AS open_showings,
+          WHERE s.requirement_id = r.id AND s.status IN ('requested', 'confirmed', 'in_progress'))::int AS open_showings,
         (SELECT count(*) FROM public.showing_requests s
           WHERE s.requirement_id = r.id)::int AS total_showings,
         (SELECT count(*) FROM public.offers o
-          WHERE o.requirement_id = r.id AND o.status_v2 IN ('draft', 'submitted', 'countered', 'accepted'))::int AS open_offers,
+          WHERE o.requirement_id = r.id AND o.status IN ('draft', 'submitted', 'countered', 'accepted'))::int AS open_offers,
         (SELECT count(*) FROM public.offers o
           WHERE o.requirement_id = r.id)::int AS total_offers,
         (SELECT count(*) FROM public.requirement_listings rl
@@ -4849,25 +4537,25 @@ DECLARE
   v_phone        text;
 BEGIN
   IF v_uid IS NULL THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'P0001'; END IF;
-  SELECT o.id, o.status_v2, o.tenant_id, c.profile_id AS customer_profile,
+  SELECT o.id, o.status, c.profile_id AS customer_profile,
          coalesce(l.local_broker_id, l.owner_id) AS responder, l.is_high_value, adv.full_name AS advisor_name
     INTO v_o
     FROM public.offers o
     JOIN public.listings l ON l.id = o.listing_id
     LEFT JOIN public.customers c ON c.id = o.customer_id
     LEFT JOIN public.property_requirements r ON r.id = o.requirement_id
-    LEFT JOIN public.profiles adv ON adv.id = coalesce(r.current_advisor_id, o.assigned_advisor_id)
+    LEFT JOIN public.profiles adv ON adv.id = r.current_advisor_id
    WHERE o.id = p_offer_id;
   IF v_o.id IS NULL THEN RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002'; END IF;
   v_side := public._offer_party(p_offer_id, v_uid);
   IF v_side IS NULL THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0001'; END IF;
-  IF v_o.status_v2 IS DISTINCT FROM 'accepted' THEN RAISE EXCEPTION 'not_accepted' USING ERRCODE = 'P0001'; END IF;
+  IF v_o.status IS DISTINCT FROM 'accepted' THEN RAISE EXCEPTION 'not_accepted' USING ERRCODE = 'P0001'; END IF;
 
   IF v_o.is_high_value THEN
     RETURN jsonb_build_object('mode', 'call_center', 'advisor_name', v_o.advisor_name);
   END IF;
 
-  v_target := CASE WHEN v_side = 'tenant' THEN v_o.responder ELSE coalesce(v_o.customer_profile, v_o.tenant_id) END;
+  v_target := CASE WHEN v_side = 'tenant' THEN v_o.responder ELSE v_o.customer_profile END;
   SELECT full_name, phone_number INTO v_name, v_phone FROM public.profiles WHERE id = v_target;
   RETURN jsonb_build_object('mode', 'direct', 'name', v_name, 'phone', v_phone);
 END
@@ -4883,11 +4571,11 @@ AS $function$
 DECLARE
   v_uid    uuid := auth.uid();
   v_side   text;
-  v_state  public."OfferStatusV2";
+  v_state  public."OfferStatus";
   v_result json;
 BEGIN
   IF v_uid IS NULL THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'P0001'; END IF;
-  SELECT o.status_v2 INTO v_state FROM public.offers o WHERE o.id = p_offer_id;
+  SELECT o.status INTO v_state FROM public.offers o WHERE o.id = p_offer_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002'; END IF;
   v_side := public._offer_party(p_offer_id, v_uid);
   IF v_side IS NULL THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0001'; END IF;
@@ -4900,7 +4588,7 @@ BEGIN
     'listing_title', l.title,
     'listing_price', l.price::text,
     'is_high_value', l.is_high_value,
-    'tenant_id', coalesce(c.profile_id, ofr.tenant_id),
+    'tenant_id', c.profile_id,
     'tenant_name', coalesce(c.full_name, p.full_name),
     'owner_id', coalesce(l.local_broker_id, l.owner_id),
     'advisor_name', adv.full_name,
@@ -4914,16 +4602,15 @@ BEGIN
     'has_pets', ofr.has_pets,
     'initial_amount', ofr.initial_amount::text,
     'current_amount', ofr.current_amount::text,
-    'status', ofr.status::text,
-    'state', ofr.status_v2::text,
+    'state', ofr.status::text,
     'close_reason', ofr.close_reason::text,
     'ghost', (ofr.ghost_at IS NOT NULL),
-    'last_actor_role', ofr.last_actor_role::text,
+    'last_actor_role', public._offer_actor_label(ofr.last_actor_role),
     'backup_queued_at', ofr.backup_queued_at,
     'viewer_role', v_side,
     'events', (
       SELECT coalesce(json_agg(json_build_object(
-        'id', e.id, 'actor_role', e.actor_role::text, 'type', e.type::text,
+        'id', e.id, 'actor_role', public._offer_actor_label(e.actor_role), 'type', e.type::text,
         'amount', e.amount::text, 'created_at', e.created_at
       ) ORDER BY e.created_at ASC), '[]'::json)
       FROM public.offer_events e WHERE e.offer_id = ofr.id
@@ -4932,10 +4619,10 @@ BEGIN
   INTO v_result
   FROM public.offers ofr
   JOIN public.listings l ON l.id = ofr.listing_id
-  JOIN public.profiles p ON p.id = ofr.tenant_id
-  LEFT JOIN public.customers c ON c.id = ofr.customer_id
+  JOIN public.customers c ON c.id = ofr.customer_id
+  LEFT JOIN public.profiles p ON p.id = c.profile_id
   LEFT JOIN public.property_requirements r ON r.id = ofr.requirement_id
-  LEFT JOIN public.profiles adv ON adv.id = coalesce(r.current_advisor_id, ofr.assigned_advisor_id)
+  LEFT JOIN public.profiles adv ON adv.id = r.current_advisor_id
   WHERE ofr.id = p_offer_id;
 
   RETURN v_result;
@@ -4952,8 +4639,7 @@ AS $function$
   SELECT o.listing_id, count(*)::int AS offer_count
     FROM public.offers o
    WHERE o.listing_id = ANY (p_listing_ids)
-     AND o.status IN ('awaiting_owner', 'awaiting_tenant')
-     AND o.status_v2 IS DISTINCT FROM 'draft'
+     AND o.status IN ('submitted', 'countered')
    GROUP BY o.listing_id;
 $function$
 ;
@@ -5070,7 +4756,7 @@ begin
         ),
         'cover_url', (select storage_url from public.listing_media m where m.listing_id = l.id and m.media_type = 'image' order by is_primary desc, sort_order asc limit 1),
         'images', '[]'::jsonb,
-        'active_leads', (select count(*) from public.leads ld where ld.listing_id = l.id and ld.status not in ('archived','converted')),
+        'open_offers', (select count(*) from public.offers o where o.listing_id = l.id and o.status in ('submitted', 'countered')),
         'rejection_reason', l.rejection_reason,
         'suspended', (l.status = 'closed'),
         'is_negotiable', l.is_negotiable,
@@ -5104,13 +4790,12 @@ BEGIN
     SELECT coalesce(jsonb_agg(jsonb_build_object(
       'id', cs.id, 'slot_index', public._slot_index(cs.start_at),
       'slot_type', CASE
-        WHEN cs.slot_type = 'showing_scheduled' AND sr.status_v2 = 'completed' THEN 'completed'
         WHEN cs.slot_type = 'showing_scheduled' AND sr.status = 'completed' THEN 'completed'
         ELSE cs.slot_type::text END,
       'start_at', cs.start_at, 'end_at', cs.end_at, 'note', cs.note,
       'showing_request_id', cs.showing_request_id,
       'showing_status', sr.status, 'showing_outcome', sr.outcome,
-      'showing_status_v2', sr.status_v2, 'showing_outcome_v2', sr.outcome_v2,
+      'showing_status_v2', sr.status, 'showing_outcome_v2', sr.outcome,
       'listing_id', l.id, 'property_title', l.title,
       'tenant_name', nullif(split_part(coalesce(c.full_name, cp.full_name, ''), ' ', 1), ''),
       'tenant_phone', CASE WHEN sr.code_verified_at IS NOT NULL
@@ -5121,8 +4806,8 @@ BEGIN
       FROM public.calendar_slots cs
       LEFT JOIN public.showing_requests sr ON sr.id = cs.showing_request_id
       LEFT JOIN public.listings l ON l.id = sr.listing_id
-      LEFT JOIN public.profiles cp ON cp.id = sr.client_id
       LEFT JOIN public.customers c ON c.id = sr.customer_id
+      LEFT JOIN public.profiles cp ON cp.id = c.profile_id
      WHERE cs.owner_id = b
        AND cs.start_at >= p_from::timestamptz
        AND cs.start_at < (p_to + 1)::timestamptz
@@ -5143,33 +4828,6 @@ AS $function$
   from public.cities c
   where c.is_active = true;
 $function$
-;
-
-CREATE OR REPLACE FUNCTION public.list_deal_payment_accounts(p_lead_id uuid)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  b uuid := public._require_broker();
-  v_city_id uuid;
-begin
-  select sc.city_id into v_city_id
-    from public.leads ld
-    join public.listings l on l.id = ld.listing_id
-    join public.sub_cities sc on sc.id = l.sub_city_id
-   where ld.id = p_lead_id and l.local_broker_id = b;
-
-  if v_city_id is null then raise exception 'not_found' using errcode='P0002'; end if;
-
-  return coalesce(jsonb_agg(jsonb_build_object(
-    'id', a.id, 'kind', a.kind, 'provider_name', a.provider_name,
-    'account_name', a.account_name, 'account_number', a.account_number
-  ) order by a.kind, a.sort_order), '[]'::jsonb)
-  from public.company_payment_accounts a
-  where a.city_id = v_city_id and a.is_active = true;
-end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.list_deal_payment_accounts_v2(p_offer_id uuid)
@@ -5322,8 +4980,8 @@ BEGIN
       JOIN public.sub_cities sc ON sc.id = l.sub_city_id
      WHERE cs.owner_id = b
        AND cs.slot_type = 'showing_scheduled'
-       AND sr.assigned_rep_id = b
-       AND sr.status_v2 IN ('requested', 'confirmed')   -- not yet started
+       AND sr.executor_id = b
+       AND sr.status IN ('requested', 'confirmed')   -- not yet started
        AND cs.end_at < now()
        AND NOT EXISTS (
          SELECT 1 FROM public.in_app_notifications n
@@ -5791,11 +5449,10 @@ AS $function$
     SELECT
       ofr.id, ofr.listing_id,
       ofr.current_amount::text AS current_amount,
-      ofr.status::text AS status,
-      ofr.status_v2::text AS state,
+      ofr.status::text AS state,
       ofr.close_reason::text AS close_reason,
       (ofr.ghost_at IS NOT NULL) AS ghost,
-      ofr.last_actor_role::text AS last_actor_role,
+      public._offer_actor_label(ofr.last_actor_role) AS last_actor_role,
       ofr.occupant_count, ofr.move_in_date, ofr.move_in_end_date, ofr.updated_at,
       ofr.backup_queued_at,
       coalesce(c.full_name, p.full_name) AS tenant_name,
@@ -5804,18 +5461,18 @@ AS $function$
       l.title AS listing_title, l.price::text AS listing_price
     FROM public.offers ofr
     JOIN public.listings l ON l.id = ofr.listing_id
-    JOIN public.profiles p ON p.id = ofr.tenant_id
-    LEFT JOIN public.customers c ON c.id = ofr.customer_id
+    JOIN public.customers c ON c.id = ofr.customer_id
+    LEFT JOIN public.profiles p ON p.id = c.profile_id
     LEFT JOIN public.property_requirements r ON r.id = ofr.requirement_id
-    LEFT JOIN public.profiles adv ON adv.id = coalesce(r.current_advisor_id, ofr.assigned_advisor_id)
+    LEFT JOIN public.profiles adv ON adv.id = r.current_advisor_id
     WHERE coalesce(l.local_broker_id, l.owner_id) = auth.uid()
       -- A draft is between the customer and their advisor.
-      AND ofr.status_v2 IS DISTINCT FROM 'draft'
+      AND ofr.status IS DISTINCT FROM 'draft'
       AND (
         coalesce(p_bucket, 'all') = 'all'
-        OR (p_bucket = 'pending' AND ofr.status IN ('awaiting_owner', 'awaiting_tenant', 'ghost'))
+        OR (p_bucket = 'pending' AND ofr.status IN ('submitted', 'countered'))
         OR (p_bucket = 'accepted' AND ofr.status = 'accepted')
-        OR (p_bucket = 'declined' AND ofr.status IN ('declined', 'withdrawn', 'auto_declined', 'fell_through', 'expired'))
+        OR (p_bucket = 'declined' AND ofr.status IN ('rejected', 'withdrawn', 'fell_through', 'expired'))
       )
       AND (p_cursor_updated_at IS NULL OR (ofr.updated_at, ofr.id) < (p_cursor_updated_at, p_cursor_id))
     ORDER BY ofr.updated_at DESC, ofr.id DESC
@@ -6170,16 +5827,6 @@ end;
 $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.register_agreement_photo(p_agreement_id uuid, p_storage_path text, p_file_hash text)
- RETURNS jsonb
- LANGUAGE sql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  SELECT public._register_agreement_photo(p_agreement_id, p_storage_path, p_file_hash, NULL);
-$function$
-;
-
 CREATE OR REPLACE FUNCTION public.register_agreement_photo(p_agreement_id uuid, p_storage_path text, p_file_hash text, p_code_serial text)
  RETURNS jsonb
  LANGUAGE sql
@@ -6272,7 +5919,7 @@ DECLARE
 BEGIN
   IF v_uid IS NULL THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'P0001'; END IF;
 
-  SELECT o.id, o.listing_id, o.status_v2, o.backup_queued_at, o.tenant_id,
+  SELECT o.id, o.listing_id, o.status, o.backup_queued_at,
          c.profile_id AS customer_profile,
          coalesce(l.local_broker_id, l.owner_id) AS responder,
          l.is_single_unit, l.is_high_value, l.title, l.status AS listing_status
@@ -6284,9 +5931,9 @@ BEGIN
      FOR UPDATE OF o;
   IF v_o.id IS NULL THEN RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002'; END IF;
 
-  v_role := public._offer_party(p_offer_id, v_uid)::public."OfferActorRole";
+  v_role := public._offer_actor_role(public._offer_party(p_offer_id, v_uid));
   IF v_role IS NULL THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0001'; END IF;
-  IF v_o.status_v2 IS DISTINCT FROM 'accepted' THEN RAISE EXCEPTION 'not_accepted' USING ERRCODE = 'P0001'; END IF;
+  IF v_o.status IS DISTINCT FROM 'accepted' THEN RAISE EXCEPTION 'not_accepted' USING ERRCODE = 'P0001'; END IF;
 
   -- The offer itself always closes — a backup tenant's arrangement genuinely can
   -- collapse, and that report must be recorded either way (audit trail).
@@ -6306,7 +5953,7 @@ BEGIN
        WHERE id = v_o.listing_id AND status = 'reserved';
 
       FOR b IN
-        SELECT o2.id, coalesce(c2.profile_id, o2.tenant_id) AS recipient
+        SELECT o2.id, c2.profile_id AS recipient
           FROM public.offers o2 LEFT JOIN public.customers c2 ON c2.id = o2.customer_id
          WHERE o2.listing_id = v_o.listing_id AND o2.backup_queued_at IS NOT NULL
       LOOP
@@ -6322,7 +5969,7 @@ BEGIN
     ELSIF v_o.listing_status = 'under_offer' THEN
       -- Tier 1: reopen to active only if no other accepted offer remains.
       IF NOT EXISTS (SELECT 1 FROM public.offers
-                      WHERE listing_id = v_o.listing_id AND status_v2 = 'accepted' AND id <> p_offer_id) THEN
+                      WHERE listing_id = v_o.listing_id AND status = 'accepted' AND id <> p_offer_id) THEN
         UPDATE public.listings SET status = 'active', updated_at = now()
          WHERE id = v_o.listing_id AND status = 'under_offer';
       END IF;
@@ -6330,7 +5977,7 @@ BEGIN
   END IF;
 
   -- Notify the counterparty ("not a terms rejection").
-  v_recipient := CASE WHEN v_role = 'tenant' THEN v_o.responder ELSE coalesce(v_o.customer_profile, v_o.tenant_id) END;
+  v_recipient := CASE WHEN v_role = 'customer' THEN v_o.responder ELSE v_o.customer_profile END;
   SELECT full_name INTO v_actor_name FROM public.profiles WHERE id = v_uid;
   INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
   VALUES (v_recipient, 'offer_fell_through',
@@ -6526,128 +6173,6 @@ END
 $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.resolve_offer_advisor(p_listing_id uuid, p_tenant_id uuid DEFAULT NULL::uuid)
- RETURNS uuid
- LANGUAGE sql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  with target as (
-    select l.sub_city_id, sc.city_id
-    from public.listings l
-    join public.sub_cities sc on sc.id = l.sub_city_id
-    where l.id = p_listing_id
-  ),
-  -- This tenant's customer identity, if one exists. Two ways in, mirroring how
-  -- resolveCustomerIdentity() links things on the TypeScript side:
-  --   • profile_id — set the first time this person was resolved while signed in;
-  --     this is the guest→authenticated bridge, and the whole reason a guest-era
-  --     lead is reachable from a Profile created later.
-  --   • a contact point equal to profiles.phone_number — catches the identity
-  --     created from the GUEST side (captured on a call) before the bridge was ever
-  --     set. Safe to compare directly because contact-point values and
-  --     profiles.phone_number are written by the same normalizer.
-  my_identity as (
-    select ci.id
-      from public.customer_identities ci
-     where p_tenant_id is not null
-       and ci.profile_id = p_tenant_id
-    union
-    select cp.customer_identity_id as id
-      from public.customer_contact_points cp
-      join public.profiles pr2 on pr2.id = p_tenant_id
-     where p_tenant_id is not null
-       and pr2.phone_number is not null
-       and cp.value = pr2.phone_number
-  ),
-  -- Tier 0 — C2.3. Null p_tenant_id short-circuits every arm to no rows
-  -- (pre-C2.3 behaviour). Gated on the incumbent still being active, so a
-  -- blocked/revoked advisor is never handed new work, and accepting a
-  -- call_center_agent incumbent because pre-split cases are legitimately
-  -- agent-owned — continuity is about the person, not the role label.
-  incumbent as (
-    select pr.id
-    from public.profiles pr
-    where p_tenant_id is not null
-      and pr.assignment_status::text = 'active'
-      and pr.role::text in ('advisor', 'call_center_agent')
-      and (
-        -- (1) by tenant id — a lead of theirs this advisor owns.
-        exists (
-          select 1 from public.leads l2
-           where l2.authenticated_prospect_id = p_tenant_id
-             and l2.owning_advisor_id = pr.id
-             and l2.status::text not in ('converted', 'archived')
-        )
-        -- (2) by tenant id — another of their open offers.
-        or exists (
-          select 1 from public.offers o2
-           where o2.tenant_id = p_tenant_id
-             and o2.assigned_advisor_id = pr.id
-             and o2.status::text in ('awaiting_owner', 'awaiting_tenant')
-        )
-        -- (3) NEW, by identity — a lead this advisor owns that belongs to this
-        -- customer's identity even though it carries no authenticated_prospect_id.
-        -- This is the guest-era case (1) structurally cannot see.
-        or exists (
-          select 1 from public.leads l3
-           where l3.customer_identity_id in (select id from my_identity)
-             and l3.owning_advisor_id = pr.id
-             and l3.status::text not in ('converted', 'archived')
-        )
-        -- (4) NEW, by identity — an open offer from ANOTHER Profile linked to the
-        -- same identity. Rare but real: a customer who re-registered on a second
-        -- account still has one advisor.
-        or exists (
-          select 1 from public.offers o3
-            join public.customer_identities ci3 on ci3.profile_id = o3.tenant_id
-           where ci3.id in (select id from my_identity)
-             and o3.assigned_advisor_id = pr.id
-             and o3.status::text in ('awaiting_owner', 'awaiting_tenant')
-        )
-      )
-  ),
-  active_advisors as (
-    select p.id, ap.assigned_sub_city_id, sc.city_id
-    from public.profiles p
-    join public.advisor_profiles ap on ap.id = p.id
-    join public.sub_cities sc on sc.id = ap.assigned_sub_city_id
-    where p.role = 'advisor'
-      and p.assignment_status::text = 'active'
-  ),
-  legacy_agents as (
-    select p.id
-    from public.profiles p
-    where p.role::text = 'call_center_agent'
-      and p.assignment_status::text = 'active'
-  ),
-  candidates as (
-    select id, 0 as tier from incumbent
-    union all
-    select a.id, 1 from active_advisors a
-      where a.assigned_sub_city_id = (select sub_city_id from target)
-    union all
-    select a.id, 2 from active_advisors a
-      where a.city_id = (select city_id from target)
-    union all
-    select a.id, 3 from active_advisors a
-    union all
-    select la.id, 4 from legacy_agents la
-      where not exists (select 1 from active_advisors)
-  )
-  select c.id
-  from candidates c
-  left join (
-    select assigned_advisor_id, count(*)::int as load
-    from public.offers
-    where status in ('awaiting_owner', 'awaiting_tenant')
-    group by assigned_advisor_id
-  ) ld on ld.assigned_advisor_id = c.id
-  order by c.tier asc, coalesce(ld.load, 0) asc, random()
-  limit 1;
-$function$
-;
-
 CREATE OR REPLACE FUNCTION public.resolve_requirement_advisor(p_requirement uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -6688,7 +6213,7 @@ BEGIN
   IF v_side IS NULL THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0001'; END IF;
 
   IF v_side = 'tenant' THEN PERFORM set_config('gezalink.actor_kind', 'customer', true); END IF;
-  RETURN public._apply_offer_response(p_offer_id, v_side::public."OfferActorRole", p_action, p_counter_amount, v_uid);
+  RETURN public._apply_offer_response(p_offer_id, public._offer_actor_role(v_side), p_action, p_counter_amount, v_uid);
 END
 $function$
 ;
@@ -6766,14 +6291,14 @@ BEGIN
     agent_id, offer_id, listing_id, action_type, on_behalf_of, counter_amount,
     call_outcome, verbal_consent_note, call_reference
   ) VALUES (
-    v_uid, p_offer_id, v_o.listing_id, v_type, p_on_behalf_of::public."CallCenterOnBehalfParty",
+    v_uid, p_offer_id, v_o.listing_id, v_type, p_on_behalf_of::public."OnBehalfParty",
     CASE WHEN p_action = 'counter' THEN p_counter_amount END,
-    p_call_outcome::public."CallCenterActionOutcome", btrim(p_verbal_consent),
+    p_call_outcome::public."OnBehalfActionOutcome", btrim(p_verbal_consent),
     nullif(btrim(coalesce(p_call_reference, '')), '')
   ) RETURNING id INTO v_call;
 
   v_result := public._apply_offer_response(
-    p_offer_id, p_on_behalf_of::public."OfferActorRole", p_action, p_counter_amount, v_uid, v_uid, v_call);
+    p_offer_id, public._offer_actor_role(p_on_behalf_of), p_action, p_counter_amount, v_uid, v_uid, v_call);
   RETURN v_result || jsonb_build_object('call_record_id', v_call);
 END
 $function$
@@ -6971,20 +6496,21 @@ DECLARE
   v_code       text;
   v_title      text;
 BEGIN
-  SELECT sr.id, sr.status, sr.status_v2, sr.started_at, sr.start_lat, sr.client_id, sr.verification_code,
+  SELECT sr.id, sr.status, sr.started_at, sr.start_lat, c.profile_id AS customer_profile, sr.verification_code,
          l.lat AS list_lat, l.lng AS list_lng, l.title AS list_title
     INTO v_sr
     FROM public.showing_requests sr
     JOIN public.listings l ON l.id = sr.listing_id
+    LEFT JOIN public.customers c ON c.id = sr.customer_id
    WHERE sr.id = p_showing_id;
   IF v_sr.id IS NULL THEN
     RAISE EXCEPTION 'showing_not_found' USING ERRCODE = 'P0002';
   END IF;
-  IF v_sr.status_v2 IN ('completed', 'cancelled', 'no_show') OR v_sr.status::text IN ('completed', 'cancelled', 'bypassed') THEN
+  IF v_sr.status IN ('completed', 'cancelled', 'no_show') THEN
     RAISE EXCEPTION 'already_finished' USING ERRCODE = 'P0001';
   END IF;
   -- Idempotent: a repeat tap must not overwrite the recorded start time / GPS / flag.
-  IF v_sr.status_v2 = 'in_progress' THEN
+  IF v_sr.status = 'in_progress' THEN
     RETURN jsonb_build_object('started_at', v_sr.started_at, 'located', (v_sr.start_lat IS NOT NULL), 'fresh', false);
   END IF;
 
@@ -7000,13 +6526,13 @@ BEGIN
   v_started := now();
   -- A showing booked before Phase 2.6 may still be `requested`; the legal path
   -- to in_progress goes through confirmed.
-  IF v_sr.status_v2 = 'requested' THEN
+  IF v_sr.status = 'requested' THEN
     PERFORM public._transition_showing(p_showing_id, 'confirmed', b);
   END IF;
   -- Stamps executed_by_id = the executor (_transition_showing).
   PERFORM public._transition_showing(p_showing_id, 'in_progress', b);
   UPDATE public.showing_requests
-     SET status = 'in_progress', started_at = v_started, start_lat = p_lat, start_lng = p_lng,
+     SET started_at = v_started, start_lat = p_lat, start_lng = p_lng,
          is_suspicious_location = v_suspicious, updated_at = now()
    WHERE id = p_showing_id
    RETURNING verification_code INTO v_code;
@@ -7017,9 +6543,9 @@ BEGIN
                              'distance_m', round(v_dist), 'location_verified', NOT v_suspicious));
 
   v_title := v_sr.list_title;
-  IF v_sr.client_id IS NOT NULL THEN
+  IF v_sr.customer_profile IS NOT NULL THEN
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
-    VALUES (v_sr.client_id, 'showing_started',
+    VALUES (v_sr.customer_profile, 'showing_started',
             jsonb_build_object('showing_id', p_showing_id, 'code', coalesce(v_code, '')),
             'Your representative has arrived',
             'Your Gezalink representative is at "' || coalesce(v_title, 'the property') || '". '
@@ -7116,9 +6642,8 @@ BEGIN
 
   IF EXISTS (SELECT 1 FROM public.offers o
               WHERE o.listing_id = p_listing_id
-                AND (o.customer_id = v_customer OR o.tenant_id = v_uid)
-                AND (o.status_v2 IN ('draft', 'submitted', 'countered')
-                     OR (o.status_v2 IS NULL AND o.status IN ('awaiting_owner', 'awaiting_tenant')))) THEN
+                AND o.customer_id = v_customer
+                AND o.status IN ('draft', 'submitted', 'countered')) THEN
     RAISE EXCEPTION 'offer_exists' USING ERRCODE = 'P0001';
   END IF;
 
@@ -7130,21 +6655,21 @@ BEGIN
 
   BEGIN
     INSERT INTO public.offers (
-      listing_id, tenant_id, customer_id, requirement_id, occupant_count, move_in_date, move_in_end_date,
+      listing_id, customer_id, requirement_id, occupant_count, move_in_date, move_in_end_date,
       lease_duration_months, occupant_type, has_pets, initial_amount, current_amount,
-      status_v2, last_actor_role, is_single_unit, assigned_advisor_id, updated_at
+      status, last_actor_role, is_single_unit, updated_at
     ) VALUES (
-      p_listing_id, v_uid, v_customer, v_req, p_occupant_count, p_move_in_date, p_move_in_end,
+      p_listing_id, v_customer, v_req, p_occupant_count, p_move_in_date, p_move_in_end,
       p_lease_duration_months, nullif(p_occupant_type, '')::public."OccupantType", coalesce(p_has_pets, false),
       p_amount, p_amount,
-      'submitted', 'tenant', coalesce(v_l.is_single_unit, true), v_advisor, now()
+      'submitted', 'customer', coalesce(v_l.is_single_unit, true), now()
     ) RETURNING id INTO v_offer;
   EXCEPTION WHEN unique_violation THEN
     RAISE EXCEPTION 'offer_exists' USING ERRCODE = 'P0001';
   END;
 
   INSERT INTO public.offer_events (offer_id, actor_id, actor_role, type, amount)
-  VALUES (v_offer, v_uid, 'tenant', 'offer', p_amount);
+  VALUES (v_offer, v_uid, 'customer', 'offer', p_amount);
 
   INSERT INTO public.inquiries (channel, listing_id, customer_id, requirement_id, profile_id, contact_name,
                                 handled_at, handled_by_id, outcome)
@@ -7212,7 +6737,7 @@ BEGIN
 
   IF EXISTS (SELECT 1 FROM public.offers o
               WHERE o.listing_id = p_listing_id AND o.customer_id = v_req.customer_id
-                AND o.status_v2 IN ('draft', 'submitted', 'countered', 'accepted')) THEN
+                AND o.status IN ('draft', 'submitted', 'countered', 'accepted')) THEN
     RAISE EXCEPTION 'offer_exists' USING ERRCODE = 'P0001';
   END IF;
 
@@ -7227,14 +6752,14 @@ BEGIN
 
   BEGIN
     INSERT INTO public.offers (
-      listing_id, tenant_id, customer_id, requirement_id, occupant_count, move_in_date, move_in_end_date,
+      listing_id, customer_id, requirement_id, occupant_count, move_in_date, move_in_end_date,
       lease_duration_months, occupant_type, has_pets, initial_amount, current_amount,
-      status_v2, last_actor_role, is_single_unit, assigned_advisor_id, updated_at
+      status, last_actor_role, is_single_unit, updated_at
     ) VALUES (
-      p_listing_id, v_req.customer_profile, v_req.customer_id, p_requirement_id, p_occupant_count,
+      p_listing_id, v_req.customer_id, p_requirement_id, p_occupant_count,
       p_move_in_date, p_move_in_end, p_lease_duration_months,
       nullif(p_occupant_type, '')::public."OccupantType", coalesce(p_has_pets, false), p_amount, p_amount,
-      'submitted', 'tenant', coalesce(v_l.is_single_unit, true), v_req.current_advisor_id, now()
+      'submitted', 'customer', coalesce(v_l.is_single_unit, true), now()
     ) RETURNING id INTO v_offer;
   EXCEPTION WHEN unique_violation THEN
     RAISE EXCEPTION 'offer_exists' USING ERRCODE = 'P0001';
@@ -7243,7 +6768,7 @@ BEGIN
   UPDATE public.on_behalf_actions SET offer_id = v_offer WHERE id = v_call;
 
   INSERT INTO public.offer_events (offer_id, actor_id, actor_role, type, amount, actor_type, on_behalf_agent_id, call_record_id)
-  VALUES (v_offer, v_req.customer_profile, 'tenant', 'offer', p_amount, 'call_center', v_uid, v_call);
+  VALUES (v_offer, v_req.customer_profile, 'customer', 'offer', p_amount, 'on_behalf', v_uid, v_call);
 
   INSERT INTO public.requirement_listings (requirement_id, listing_id, status, source, added_by_id)
   VALUES (p_requirement_id, p_listing_id, 'interested', 'offer', v_uid)
@@ -7499,11 +7024,11 @@ DECLARE
   b    uuid := public._require_showing_executor(p_showing_id);
   v_sr record;
 BEGIN
-  SELECT id, status_v2, verification_code, code_verified_at INTO v_sr
+  SELECT id, status, verification_code, code_verified_at INTO v_sr
     FROM public.showing_requests WHERE id = p_showing_id;
   IF v_sr.id IS NULL THEN RAISE EXCEPTION 'showing_not_found' USING ERRCODE = 'P0002'; END IF;
   IF v_sr.code_verified_at IS NOT NULL THEN RETURN jsonb_build_object('verified', true); END IF;
-  IF v_sr.status_v2 IS DISTINCT FROM 'in_progress' THEN RAISE EXCEPTION 'not_started' USING ERRCODE = 'P0001'; END IF;
+  IF v_sr.status IS DISTINCT FROM 'in_progress' THEN RAISE EXCEPTION 'not_started' USING ERRCODE = 'P0001'; END IF;
   IF v_sr.verification_code IS NULL THEN RAISE EXCEPTION 'no_code' USING ERRCODE = 'P0001'; END IF;
   IF v_sr.verification_code <> regexp_replace(coalesce(p_code, ''), '\s', '', 'g') THEN
     RAISE EXCEPTION 'code_mismatch' USING ERRCODE = 'P0003';
@@ -7533,23 +7058,23 @@ DECLARE
   v_o         record;
 BEGIN
   IF v_uid IS NULL THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'P0001'; END IF;
-  SELECT o.id, o.listing_id, o.status_v2, coalesce(l.local_broker_id, l.owner_id) AS responder INTO v_o
+  SELECT o.id, o.listing_id, o.status, coalesce(l.local_broker_id, l.owner_id) AS responder INTO v_o
     FROM public.offers o JOIN public.listings l ON l.id = o.listing_id
    WHERE o.id = p_offer_id FOR UPDATE OF o;
   IF v_o.id IS NULL THEN RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002'; END IF;
   IF public._offer_party(p_offer_id, v_uid) IS DISTINCT FROM 'tenant' THEN
     RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0001';
   END IF;
-  IF v_o.status_v2 IS NULL OR v_o.status_v2 NOT IN ('draft', 'submitted', 'countered') THEN
+  IF v_o.status IS NULL OR v_o.status NOT IN ('draft', 'submitted', 'countered') THEN
     RAISE EXCEPTION 'offer_closed' USING ERRCODE = 'P0001';
   END IF;
 
   PERFORM public._transition_offer(p_offer_id, 'withdrawn', v_uid, 'customer_withdrew');
   INSERT INTO public.offer_events (offer_id, actor_id, actor_role, type)
-  VALUES (p_offer_id, v_uid, 'tenant', 'withdraw');
+  VALUES (p_offer_id, v_uid, 'customer', 'withdraw');
 
   -- The property side never saw a draft, so it is not told one was withdrawn.
-  IF v_o.status_v2 <> 'draft' THEN
+  IF v_o.status <> 'draft' THEN
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
     VALUES (v_o.responder, 'offer_withdrawn',
             jsonb_build_object('offer_id', p_offer_id, 'listing_id', v_o.listing_id),

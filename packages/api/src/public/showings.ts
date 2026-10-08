@@ -16,13 +16,10 @@ export type Result<T = void> = { data?: T; error?: string };
  */
 export interface TenantShowing {
   id: string;
-  /** The legacy `ShowingStatus`, kept in step with `status_v2` until Stage 5.3. */
   status: string;
-  status_v2: string | null;
   cancel_reason: string | null;
   scheduled_at: string | null;
   client_confirmed: boolean;
-  owner_confirmed: boolean;
   created_at: string;
   /** Who is handling this customer's request, and who will conduct the visit. */
   advisor: { name: string; phone: string | null } | null;
@@ -81,13 +78,11 @@ export async function getTenantShowings(): Promise<Result<TenantShowing[]>> {
       select: {
         id: true,
         status: true,
-        status_v2: true,
         cancel_reason: true,
-        assigned_rep: { select: { full_name: true } },
+        executor: { select: { full_name: true } },
         requirement: { select: { current_advisor: { select: { full_name: true, phone_number: true } } } },
         scheduled_at: true,
         client_confirmed: true,
-        owner_confirmed: true,
         created_at: true,
         listing: {
           select: {
@@ -111,16 +106,14 @@ export async function getTenantShowings(): Promise<Result<TenantShowing[]>> {
     const data: TenantShowing[] = showings.map((s) => ({
       id: s.id,
       status: s.status,
-      status_v2: s.status_v2,
       cancel_reason: s.cancel_reason,
       scheduled_at: s.scheduled_at?.toISOString() ?? null,
       client_confirmed: s.client_confirmed,
-      owner_confirmed: s.owner_confirmed,
       created_at: s.created_at.toISOString(),
       advisor: s.requirement?.current_advisor
         ? { name: s.requirement.current_advisor.full_name, phone: s.requirement.current_advisor.phone_number }
         : null,
-      executor_name: s.assigned_rep?.full_name ?? null,
+      executor_name: s.executor?.full_name ?? null,
       listing: {
         id: s.listing.id,
         title: s.listing.title,

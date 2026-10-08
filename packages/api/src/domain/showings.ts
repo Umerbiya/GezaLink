@@ -2,18 +2,6 @@
  * Showings — one booking path, one completion path (implementation plan Stage 2,
  * Phase 2.6).
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * - `scheduling.ts` (the call-center-only booking flow: `getSchedulingContext`,
- *   `createShowing`, `rescheduleShowing`), merged here;
- * - the old web pipeline in `showings.ts` (`dispatchShowing`, `confirmShowing`,
- *   `scheduleShowing`, `assignShowingToAdmin`, the second `completeShowing`);
- * - `subcity-field.ts`'s three hand-written execution actions, which wrote
- *   `showing_requests` directly and so were a *second* implementation of what
- *   partner-app does through SQL;
- * - `assignment.ts#resolveShowingAssignee`, which chose the executor *for* the
- *   booker. The booker now chooses, from `_executor_candidates`.
  *
  * ---------------------------------------------------------------------------
  * The three rules (stage-2.md §2.6, `workflow_diagnosis.md` D6)
@@ -46,7 +34,7 @@
  * Booking is the one write that is Prisma, not SQL: it is a portal-only action
  * (the mobile apps have no booking RPC after D2), it creates the row rather than
  * transitioning one, and it needs the OTP, the slot and the shortlist upsert in
- * one transaction. Its initial `status_v2 = 'confirmed'` is an INSERT, which the
+ * one transaction. Its initial `status = 'confirmed'` is an INSERT, which the
  * transition guard (BEFORE UPDATE) does not govern.
  *
  * Domain modules carry no `'use server'` and cannot import `notifications.ts`
@@ -57,7 +45,7 @@
 
 import { randomInt } from 'node:crypto';
 
-import { prisma, Prisma, type ShowingCancelReason, type ShowingStatusV2 } from '@Gezalink/database';
+import { prisma, Prisma, type ShowingCancelReason, type ShowingStatus } from '@Gezalink/database';
 
 import { DAY_SLOTS, SLOT_INDEXES, decodeSlotKey, encodeSlotKey, slotBounds, type SlotIndex } from '../calendar-slots';
 import { callRpcAs } from '../rpc-core';
@@ -106,7 +94,7 @@ export function isStaffCancelReason(v: unknown): v is StaffCancelReason {
 export const SCHEDULE_HORIZON_DAYS = 14;
 
 /** The statuses a showing can still be moved, reassigned or cancelled in. */
-const BEFORE_START: readonly ShowingStatusV2[] = ['requested', 'confirmed'];
+const BEFORE_START: readonly ShowingStatus[] = ['requested', 'confirmed'];
 
 // ---------------------------------------------------------------------------
 // Facts + scope
@@ -114,7 +102,7 @@ const BEFORE_START: readonly ShowingStatusV2[] = ['requested', 'confirmed'];
 
 export interface ShowingFacts {
   id: string;
-  status: ShowingStatusV2 | null;
+  status: ShowingStatus | null;
   listingId: string;
   listingTitle: string;
   cityId: string;
@@ -123,7 +111,7 @@ export interface ShowingFacts {
   requirementId: string | null;
   customerId: string | null;
   /** The customer's profile — `customers.profile_id`, else the legacy `client_id`. */
-  customerProfileId: string;
+  customerProfileId: string | null;
   executorId: string | null;
   currentAdvisorId: string | null;
   requirementStatus: ShowingRequirementStatus | null;
@@ -135,12 +123,11 @@ type ShowingRequirementStatus = NonNullable<ResourceScope['requirementStatus']>;
 
 const SHOWING_FACT_SELECT = {
   id: true,
-  status_v2: true,
+  status: true,
   listing_id: true,
   customer_id: true,
-  client_id: true,
   requirement_id: true,
-  assigned_rep_id: true,
+  executor_id: true,
   scheduled_at: true,
   code_verified_at: true,
   listing: {
@@ -156,7 +143,7 @@ export async function showingFacts(db: Db, showingId: string): Promise<ShowingFa
   if (!row) throw new DomainError('showing_not_found');
   return {
     id: row.id,
-    status: row.status_v2,
+    status: row.status,
     listingId: row.listing_id,
     listingTitle: row.listing.title,
     cityId: row.listing.sub_city.city_id,
@@ -164,8 +151,8 @@ export async function showingFacts(db: Db, showingId: string): Promise<ShowingFa
     listingResponderId: row.listing.local_broker_id ?? row.listing.owner_id,
     requirementId: row.requirement_id,
     customerId: row.customer_id,
-    customerProfileId: row.customer?.profile_id ?? row.client_id,
-    executorId: row.assigned_rep_id,
+    customerProfileId: row.customer?.profile_id ?? null,
+    executorId: row.executor_id,
     currentAdvisorId: row.requirement?.current_advisor_id ?? null,
     requirementStatus: (row.requirement?.status as ShowingRequirementStatus | undefined) ?? null,
     scheduledAt: row.scheduled_at,
@@ -420,7 +407,7 @@ export interface BookShowingResult {
  *   customer needs a Gezalink account for the OTP to reach them;
  * - `slot_in_past` / `slot_taken` (the unique `(owner_id, start_at)` index).
  *
- * Writes: the showing (`status_v2 = 'confirmed'`, OTP minted, `requested_by_id =
+ * Writes: the showing (`status = 'confirmed'`, OTP minted, `requested_by_id =
  * actor`), the calendar slot on the executor's calendar, a shortlist upsert
  * (`source = 'showing'`, `status = 'interested'`) and an audit row. **Never the
  * requirement.** In-app notifications go to the customer, to the executor when it
@@ -471,17 +458,11 @@ export async function bookShowing(
       const showing = await tx.showingRequest.create({
         data: {
           listing_id: listingId,
-          client_id: customer.profile.id,
           customer_id: facts.customerId,
           requirement_id: requirementId,
           requested_by_id: actor.id,
-          assigned_rep_id: executorId,
-          // The legacy role FKs stay in step (Phase 1.7 deviation 11): a replaced
-          // executor must not still be able to start the showing through them.
-          ...(candidate.kind === 'subcity_admin' ? { assigned_subcity_admin_id: executorId } : {}),
-          ...(candidate.kind === 'premium_broker' ? { assigned_broker_id: executorId } : {}),
-          status: 'scheduled',
-          status_v2: 'confirmed',
+          executor_id: executorId,
+          status: 'confirmed',
           verification_code: code,
           code_generated_at: new Date(),
           scheduled_at: slot.start,
@@ -666,21 +647,21 @@ export async function rescheduleShowing(
       where: { id: showingId },
       select: {
         verification_code: true,
-        client: { select: { phone_number: true, full_name: true } },
-        assigned_rep: { select: { phone_number: true } },
+        customer: { select: { full_name: true, profile: { select: { phone_number: true } } } },
+        executor: { select: { phone_number: true } },
       },
     });
     return {
       showingId,
       scheduledAt: slot.start.toISOString(),
       sms: {
-        customerPhone: row?.client.phone_number ?? null,
-        executorPhone: facts.executorId && facts.executorId !== actor.id ? (row?.assigned_rep?.phone_number ?? null) : null,
+        customerPhone: row?.customer.profile?.phone_number ?? null,
+        executorPhone: facts.executorId && facts.executorId !== actor.id ? (row?.executor?.phone_number ?? null) : null,
         vars: {
           listing_title: facts.listingTitle,
           when: formatSlotWhen(slot.date, slot.index),
           code: row?.verification_code ?? '',
-          tenant_name: row?.client.full_name ?? '',
+          tenant_name: row?.customer.full_name ?? '',
         },
       },
     };
@@ -866,7 +847,7 @@ export async function flagBypass(showingId: string, note: string, actor: Actor, 
 
     const row = await tx.showingRequest.findUniqueOrThrow({
       where: { id: showingId },
-      select: { client_id: true, listing_transaction_id: true, listing: { select: { price: true } } },
+      select: { customer: { select: { profile_id: true } }, listing_transaction_id: true, listing: { select: { price: true } } },
     });
 
     if (facts.status && ['requested', 'confirmed', 'in_progress'].includes(facts.status)) {
@@ -907,10 +888,10 @@ export async function flagBypass(showingId: string, note: string, actor: Actor, 
           note: 'Dispute auto-created from bypass',
         },
       });
-      await tx.transactionLedgerEntry.create({
+      if (row.customer.profile_id) await tx.transactionLedgerEntry.create({
         data: {
           transaction_id: row.listing_transaction_id || undefined,
-          recipient_id: row.client_id,
+          recipient_id: row.customer.profile_id,
           amount: frozenAmount,
           entry_type: 'dispute_hold',
           note: `Funds frozen for bypass dispute on showing ${showingId}`,
@@ -927,7 +908,7 @@ export async function flagBypass(showingId: string, note: string, actor: Actor, 
 
 export interface ShowingRow {
   id: string;
-  status: ShowingStatusV2 | null;
+  status: ShowingStatus | null;
   outcome: string | null;
   cancelReason: ShowingCancelReason | null;
   scheduledAt: string | null;
@@ -944,7 +925,7 @@ export interface ShowingRow {
 }
 
 export interface ShowingFilters {
-  status?: ShowingStatusV2;
+  status?: ShowingStatus;
   requirementId?: string;
   executorId?: string;
   limit?: number;
@@ -952,7 +933,6 @@ export interface ShowingFilters {
 
 const SHOWING_ROW_SELECT = {
   ...SHOWING_FACT_SELECT,
-  outcome_v2: true,
   outcome: true,
   cancel_reason: true,
   started_at: true,
@@ -963,7 +943,7 @@ const SHOWING_ROW_SELECT = {
     select: { id: true, title: true, sub_city_id: true, local_broker_id: true, owner_id: true, sub_city: { select: { city_id: true } } },
   },
   requirement: { select: { status: true, current_advisor_id: true, current_advisor: { select: { id: true, full_name: true } } } },
-  assigned_rep: { select: { id: true, full_name: true } },
+  executor: { select: { id: true, full_name: true } },
   executed_by: { select: { id: true, full_name: true } },
 } satisfies Prisma.ShowingRequestSelect;
 
@@ -972,7 +952,7 @@ type ShowingRowRecord = Prisma.ShowingRequestGetPayload<{ select: typeof SHOWING
 function toFacts(row: ShowingRowRecord): ShowingFacts {
   return {
     id: row.id,
-    status: row.status_v2,
+    status: row.status,
     listingId: row.listing_id,
     listingTitle: row.listing.title,
     cityId: row.listing.sub_city.city_id,
@@ -980,8 +960,8 @@ function toFacts(row: ShowingRowRecord): ShowingFacts {
     listingResponderId: row.listing.local_broker_id ?? row.listing.owner_id,
     requirementId: row.requirement_id,
     customerId: row.customer_id,
-    customerProfileId: row.customer?.profile_id ?? row.client_id,
-    executorId: row.assigned_rep_id,
+    customerProfileId: row.customer?.profile_id ?? null,
+    executorId: row.executor_id,
     currentAdvisorId: row.requirement?.current_advisor_id ?? null,
     requirementStatus: (row.requirement?.status as ShowingRequirementStatus | undefined) ?? null,
     scheduledAt: row.scheduled_at,
@@ -992,8 +972,8 @@ function toFacts(row: ShowingRowRecord): ShowingFacts {
 function toShowingRow(row: ShowingRowRecord): ShowingRow {
   return {
     id: row.id,
-    status: row.status_v2,
-    outcome: row.outcome_v2 ?? row.outcome ?? null,
+    status: row.status,
+    outcome: row.outcome ?? row.outcome ?? null,
     cancelReason: row.cancel_reason,
     scheduledAt: row.scheduled_at?.toISOString() ?? null,
     startedAt: row.started_at?.toISOString() ?? null,
@@ -1002,7 +982,7 @@ function toShowingRow(row: ShowingRowRecord): ShowingRow {
     listing: { id: row.listing.id, title: row.listing.title },
     customer: row.customer ? { id: row.customer.id, name: row.customer.full_name ?? '' } : null,
     requirementId: row.requirement_id,
-    executor: row.assigned_rep ? { id: row.assigned_rep.id, name: row.assigned_rep.full_name } : null,
+    executor: row.executor ? { id: row.executor.id, name: row.executor.full_name } : null,
     executedBy: row.executed_by ? { id: row.executed_by.id, name: row.executed_by.full_name } : null,
     advisor: row.requirement?.current_advisor
       ? { id: row.requirement.current_advisor.id, name: row.requirement.current_advisor.full_name }
@@ -1023,12 +1003,12 @@ export function visibilityWhere(actor: Actor): Prisma.ShowingRequestWhereInput {
     case 'city_admin':
       return { city_id: { in: [...(actor.cityIds ?? [])] } };
     case 'subcity_admin':
-      return { OR: [{ sub_city_id: { in: [...(actor.subCityIds ?? [])] } }, { assigned_rep_id: actor.id }] };
+      return { OR: [{ sub_city_id: { in: [...(actor.subCityIds ?? [])] } }, { executor_id: actor.id }] };
     case 'advisor':
-      return { OR: [{ requirement: { current_advisor_id: actor.id } }, { assigned_rep_id: actor.id }] };
+      return { OR: [{ requirement: { current_advisor_id: actor.id } }, { executor_id: actor.id }] };
     default:
       // A broker (their own showings) or anyone else with an executor cell.
-      return { assigned_rep_id: actor.id };
+      return { executor_id: actor.id };
   }
 }
 
@@ -1039,9 +1019,9 @@ export async function getShowings(actor: Actor, filters: ShowingFilters = {}, db
   const where: Prisma.ShowingRequestWhereInput = {
     AND: [
       visibilityWhere(actor),
-      filters.status ? { status_v2: filters.status } : {},
+      filters.status ? { status: filters.status } : {},
       filters.requirementId ? { requirement_id: filters.requirementId } : {},
-      filters.executorId ? { assigned_rep_id: filters.executorId } : {},
+      filters.executorId ? { executor_id: filters.executorId } : {},
     ],
   };
   const rows = await db.showingRequest.findMany({
@@ -1069,7 +1049,7 @@ export async function getShowingDetail(showingId: string, actor: Actor, db: Db =
  */
 export async function getMyShowingsToConduct(actor: Actor, db: Db = prisma): Promise<ShowingRow[]> {
   const rows = await db.showingRequest.findMany({
-    where: { assigned_rep_id: actor.id, status_v2: { in: ['requested', 'confirmed', 'in_progress'] } },
+    where: { executor_id: actor.id, status: { in: ['requested', 'confirmed', 'in_progress'] } },
     select: SHOWING_ROW_SELECT,
     orderBy: [{ scheduled_at: 'asc' }],
     take: 100,
@@ -1156,7 +1136,7 @@ export async function getShowingWorkspace(showingId: string, actor: Actor, db: D
   }
 
   const agreementEntry =
-    row.status_v2 === 'completed' || row.status_v2 === 'in_progress' || row.status_v2 === 'confirmed'
+    row.status === 'completed' || row.status === 'in_progress' || row.status === 'confirmed'
       ? await findAgreementEntry(db, row.requirement_id, row.listing_id)
       : null;
 
@@ -1203,7 +1183,7 @@ export async function blockMySlot(
 
   return inTx(db, async (tx) => {
     const clash = await tx.showingRequest.findFirst({
-      where: { assigned_rep_id: actor.id, scheduled_at: start, status_v2: { in: ['requested', 'confirmed', 'in_progress'] } },
+      where: { executor_id: actor.id, scheduled_at: start, status: { in: ['requested', 'confirmed', 'in_progress'] } },
       select: { id: true },
     });
     if (clash) throw new DomainError('slot_taken');

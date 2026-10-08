@@ -175,7 +175,7 @@ export function ProfileSettings({ subProfile, actorId }: {
             Routing Phone Number
           </CardTitle>
           <CardDescription className="text-muted-foreground">
-            Tenant WhatsApp and Telegram lead links route to this number.
+            Customer WhatsApp and Telegram contact links route to this number.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -251,7 +251,7 @@ export function ProfileSettings({ subProfile, actorId }: {
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground/70 mt-3">
-                  These links are injected into the public listing page after a tenant submits a lead (Phase 11).
+                  These links are injected into the public listing page after a customer sends an inquiry.
                 </p>
               </div>
             </>

@@ -28,10 +28,12 @@ Super Admin  →  City Admin  →  SubCity Admin  →  Local Broker / Direct Own
 - **Super Admin** — platform-wide control across all cities.
 - **City Admin** — scoped to one city; manages that city's subcities and users.
 - **SubCity Admin** — scoped to one subcity; manages brokers/owners within it.
-- **Local Broker / Direct Owner** — create and manage listings; a broker acts on behalf
-  of owners, a direct owner lists their own property.
-- **Tenant** — end user browsing listings and submitting leads (the primary audience of
-  this mobile app).
+- **Local Broker** — creates and manages listings on behalf of owners (partner-app).
+- **Intake Agent / Advisor** — GezaLink staff who handle a customer's inquiries and own
+  their requirements (portal only; see `docs/architecture/workflow.md`).
+- **Tenant** — end user browsing listings, sending inquiries and offers (the primary
+  audience of this mobile app). A tenant who lists their own property carries the
+  `Profile.is_owner` flag; there is no separate owner role.
 
 ## Role → Profile Mapping
 
@@ -44,22 +46,23 @@ roles carry a 1:1 extension table with geography scoping:
 | city_admin     | `Profile`  | `CityAdminProfile`      | one city     |
 | subcity_admin  | `Profile`  | `SubCityAdminProfile`   | one subcity  |
 | local_broker   | `Profile`  | `LocalBrokerProfile`    | subcity area |
-| direct_owner   | `Profile`  | —                       | own listings |
+| intake_agent   | `Profile`  | `IntakeCityAssignment`  | assigned cities |
+| advisor        | `Profile`  | `AdvisorProfile`        | one subcity  |
 | tenant         | `Profile`  | —                       | self         |
 
 Never query the DB directly from the app — all data access goes through the backend
 Server Actions layer (`@Gezalink/api`), returning `{ data, error }`.
 
-## Anti-Leakage Lead Capture Protocol
+## Anti-Leakage Inquiry Protocol
 
 To prevent brokers/owners and tenants from bypassing the platform, contact details are gated:
 
 - **Below the contact threshold**, a listing may expose limited/direct contact affordances.
 - **Above the threshold** (high-demand / boosted / after N views), **hide all direct
-  contact links** (phone, external URLs, messaging handles). The user **must submit a lead
-  form** to express interest.
-- Leads are captured server-side and attributed to the listing + broker; the platform
-  mediates the connection. Do **not** render raw phone numbers or external links in the UI
+  contact links** (phone, external URLs, messaging handles). The user **must send an inquiry
+  or an offer** to express interest.
+- Inquiries are captured server-side (`create_inquiry`), attached to a customer and a
+  requirement, and routed to an advisor; the platform mediates the connection. Do **not** render raw phone numbers or external links in the UI
   once the anti-leakage gate is active.
 
 ## Listing Lifecycle — 30 / 60 Day Rule

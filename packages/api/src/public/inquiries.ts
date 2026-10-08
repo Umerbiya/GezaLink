@@ -7,7 +7,7 @@ import { ok, err, type ServerActionResult } from '../errors';
 import { callRpc } from '../rpc';
 import { logger } from '../logger';
 import { getCurrentSystemConfig } from '../system-config-core';
-import { checkRateLimit, getLeadSubmitLimit } from './rate-limit';
+import { checkRateLimit, getInquirySubmitLimit } from './rate-limit';
 import {
   requirementFromSearchFilters,
   requirementIsEmpty,
@@ -19,8 +19,6 @@ import {
  * The public marketplace entry points, all of which now produce an **Inquiry**
  * (implementation plan Stage 2, Phase 2.3).
  *
- * Replaces three files: `public/contact-attempt.ts`, `public/find-me.ts` and
- * `public/leads.ts`.
  *
  * ---------------------------------------------------------------------------
  * The one thing that actually changed: there is no second implementation
@@ -29,11 +27,6 @@ import {
  * Expo app called, and once as a Prisma transcription the portal called. The two
  * copies had already drifted, and in ways nobody could see from either side:
  *
- * | | SQL `create_contact_attempt` | TS `createContactAttempt` |
- * |---|---|---|
- * | tier gate | `price < anti_leakage_threshold_etb`, recomputed per call | `listings.is_high_value`, the frozen column |
- * | config | the row whose id is `'GLOBAL_SETTINGS'` — the FIRST version | `getCurrentSystemConfig()` — the NEWEST version |
- * | identity | none | `resolveCustomerIdentity({ profileId })` |
  *
  * The tier row is the serious one: `system_configuration` is append-only
  * versioned, so after the first settings edit the two paths disagreed about
@@ -50,17 +43,13 @@ import {
  * ---------------------------------------------------------------------------
  * Two rate limits, not one, and they are not redundant
  * ---------------------------------------------------------------------------
- * - `checkRateLimit(getLeadSubmitLimit())` is the **Upstash** limit: 5/IP/hour,
+ * - `checkRateLimit(getInquirySubmitLimit())` is the **Upstash** limit: 5/IP/hour,
  *   shared with the other public write paths, and it fails **open** when Upstash
  *   is unconfigured so local and dev are never blocked.
  * - The RPC's own guards count rows in `inquiries` (device 10/h, contact 5/h,
  *   IP 30/h) and are **in the database**, so they hold for mobile callers too,
  *   who never pass through this file.
  *
- * The IP is read from `x-forwarded-for` and passed explicitly as `p_ip`: inside
- * Postgres the only source of a client IP is `current_setting('request.headers')`,
- * a PostgREST GUC that is always NULL under `rpc-core.ts#callRpcAs`. First hop
- * only, as `submit_lead` did with `split_part(..., ',', 1)`.
  *
  * ---------------------------------------------------------------------------
  * `recordContactInquiry` degrades, `submitFindMe` does not
@@ -72,10 +61,6 @@ import {
  * fallback channel at all — a customer told "we'll call you" when nothing was
  * stored would simply never hear back.
  *
- * `reUnlockContactLinks` (`public/leads.ts`) is **not** re-homed. §2.3 folds it
- * into `getContactChannels`, but it had zero importers repo-wide, so there was no
- * call site to migrate: it returned a per-lead SubCity Admin WhatsApp link, which
- * the managed-marketplace channels below replaced long ago.
  */
 
 /**
@@ -174,7 +159,7 @@ export async function recordContactInquiry(
 
       // Upstash, 5/IP/hour. Fails open when unconfigured, so dev is never blocked.
       try {
-        await checkRateLimit(getLeadSubmitLimit());
+        await checkRateLimit(getInquirySubmitLimit());
       } catch {
         return fallback('RATE_LIMITED');
       }
@@ -190,8 +175,6 @@ export async function recordContactInquiry(
       );
 
       if (error) {
-        // The bare code is preserved for the log; the caller sees the same
-        // machine codes `createContactAttempt` returned, so neither UI changes.
         logger.info({ action: 'recordContactInquiry', success: false, reason: error.message });
         return fallback(CONTACT_ERROR_CODES[error.message] ?? 'INTERNAL');
       }
@@ -247,10 +230,6 @@ function isoDate(v: string | null | undefined): string | null {
  * Record a find-me brief: a Customer and a **new** PropertyRequirement, with a
  * `find_me` Inquiry linked to it.
  *
- * Always a new requirement, never an attach to an open one (D5): a find-me is an
- * explicit new brief, which is why the old "merge into the customer's pending
- * `property_requests` row" branch is gone. `merged` is kept in the return shape
- * because the installed mobile builds read it, and is now always `false`.
  */
 export async function submitFindMe(
   input: SubmitFindMeInput,
@@ -283,7 +262,7 @@ export async function submitFindMe(
       // Upstash, 5/IP/hour, same envelope as the contact path. The RPC keeps its
       // own per-device guard (3/hour — a brief is considered, not a tap).
       try {
-        await checkRateLimit(getLeadSubmitLimit());
+        await checkRateLimit(getInquirySubmitLimit());
       } catch {
         return err('VALIDATION_ERROR', FIND_ME_MESSAGES.rate_limited);
       }

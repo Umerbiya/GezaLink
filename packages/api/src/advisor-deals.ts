@@ -7,12 +7,6 @@
  * entering the bound code (transactions.ts, D10); an advisor never closes. The
  * advisor may only look.
  *
- * Scope (workflow Phase 2.8): through the deal's OFFER to its REQUIREMENT, never a
- * lead. The advisor sees the deals of requirements they currently own; a City
- * Admin sees their city's (`requirement.city_id`), a SubCity Admin their
- * sub-city's advisors', super_admin every advisor-owned deal. This replaces the
- * `lead.owning_advisor_id` scope, which dropped every deal whose lead was
- * archived by the backfill ("legacy agent rows vanish from oversight").
  *
  * Stages are derived from the real DealVerificationStatus + Agreement.status +
  * the §10 integrity-hold signal (deal-integrity.ts) — NOT the spec's "Agreement
@@ -46,8 +40,6 @@ export interface AdvisorDealRow {
   listing: { id: string; title: string; city: string; subCity: string };
   /** The requirement the deal's offer belongs to; null for a pre-workflow deal. */
   requirementId: string | null;
-  /** Legacy: the pre-workflow lead, for the old case page until Stage 3. */
-  leadId: string | null;
   contractType: string | null;
   closingPrice: string;
   closedAt: string;
@@ -97,7 +89,6 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
         seller_name: true,
         payment_channel: true,
         payment_reference: true,
-        lead_id: true,
         offer: { select: { requirement_id: true } },
         agreement: { select: { status: true } },
         listing: {
@@ -156,7 +147,6 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
           subCity: t.listing.sub_city.name,
         },
         requirementId: t.offer?.requirement_id ?? null,
-        leadId: t.lead_id,
         contractType: t.contract_type,
         closingPrice: t.closing_price.toString(),
         closedAt: t.closed_at.toISOString(),

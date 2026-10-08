@@ -185,8 +185,8 @@ export async function listRequirementsOversight(
       },
       _count: {
         select: {
-          offers: { where: { status_v2: { in: [...LIVE_OFFER_STATES] } } },
-          showings: { where: { status_v2: { in: [...LIVE_SHOWING_STATES] } } },
+          offers: { where: { status: { in: [...LIVE_OFFER_STATES] } } },
+          showings: { where: { status: { in: [...LIVE_SHOWING_STATES] } } },
         },
       },
     },
@@ -485,10 +485,6 @@ function listingRequirementsWhere(actor: Actor): Prisma.RequirementListingWhereI
 }
 
 /**
- * Requirements that have this listing on their shortlist — what the legacy "leads
- * on this listing" count became. Names only: no phone, no criteria. Scoped by the
- * **listing's** place (`listingRequirementsWhere`), inside the query, so an admin
- * reading another city's listing sees nobody.
  */
 export async function getRequirementsForListing(
   listingId: string,

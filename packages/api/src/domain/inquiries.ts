@@ -11,16 +11,6 @@
  * (`create_inquiry`, `create_find_me_request`) that mobile also calls; nothing
  * about identity or requirement creation is implemented twice.
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * | Gone | Here |
- * |---|---|
- * | `contact_attempts` + `property_requests` as separate first-touch tables | one `inquiries` row per contact, whatever the channel |
- * | `contact-attempts.ts#convertContactAttemptToLead` (attempt -> a per-listing Lead) | `linkInquiry` (inquiry -> the customer's ONE requirement) |
- * | `contact-attempts.ts#markContactAttemptUnreachable` | `markInquiryUnreachable` |
- * | `property-requests.ts#createFindMeBrief` / `convertInteractionToFindMeBrief` | `logInboundInquiry` with criteria |
- * | `cron/contact-attempt-expiry.ts` (`contact_attempts.status = 'expired'`) | `expireInquiries` (Phase 2.9 renames the job) |
  *
  * ---------------------------------------------------------------------------
  * Four constraints shape every write below
@@ -69,18 +59,7 @@
  * caller — the same reasoning Phases 2.1 and 2.2 recorded for their own lists,
  * and the reason Stage 2 ships as one coordinated deploy with Stage 3.
  *
- * | Still live | Live callers | Removed by |
- * |---|---|---|
- * | `contact-attempts.ts#getPendingContactAttempts / getContactAttemptStats` | `call-center-inbox.ts` (`fromAttempt`), `admin/call-center/page.tsx`, `ContactAttemptQueue.tsx` | 2.4 / Stage 3.2 |
- * | `…#getContactAttemptDetail / convertContactAttemptToLead` | `admin/call-center/[attemptId]/page.tsx`, `ContactAttemptDetail.tsx` | Stage 3.2 |
- * | `…#markContactAttemptUnreachable` | `ContactAttemptDetail.tsx` **and** `UnifiedInboxQueue.tsx` | Stage 3.2 |
- * | `property-requests.ts` (entire) | `call-center-inbox.ts`, the `index.ts` barrel, 2 pages + 4 components | 2.4 / Stage 3.2 |
- * | `customer-identity.ts`, `customer-identity-keys.ts` | the two modules above, plus `callbacks.ts` (2.5) and `offers.ts` (2.7) | 2.4 / 2.5 / 2.7 |
  *
- * **Deleted in this phase**, because every caller was migrated:
- * `public/contact-attempt.ts`, `public/find-me.ts`, `public/leads.ts`
- * (which had no caller at all), `find-me-requirement.ts` (renamed to
- * `domain/requirement-criteria.ts`), and SQL `submit_lead`.
  */
 
 import { prisma, type ActivityType, type CallDisposition, type InquiryChannel } from '@Gezalink/database';
@@ -95,6 +74,7 @@ import {
   requireContactValue,
   type Db,
 } from './customers';
+import { DEFAULT_INTAKE_SLA_MINUTES, getIntakeSlaState, type IntakeSlaState } from './intake-queues';
 import {
   createRequirementRow,
   requirementScope,
@@ -452,14 +432,7 @@ export interface LinkInquiryResult {
 }
 
 /**
- * Identify the person behind an open inquiry and file their demand: the
- * replacement for `convertContactAttemptToLead`.
  *
- * The difference is the whole point of the rewrite. Converting an attempt created
- * a Lead **per listing**, so one customer asking about five properties became
- * five Leads, five qualifications and five advisor assignments. Linking an
- * inquiry attaches the listing to the customer's **one** requirement as a
- * shortlist row, which is `_find_or_create_requirement`'s D5 rule.
  */
 export async function linkInquiry(
   inquiryId: string,
@@ -565,12 +538,7 @@ export async function linkInquiry(
 }
 
 /**
- * The caller could not be reached. Replaces `markContactAttemptUnreachable`.
  *
- * The note is required and lives on the row (`outcome_note`), not in an audit
- * log: `contact_attempts` had no note column, which is the only reason the old
- * action wrote `contact_attempt_marked_unreachable` instead.
- * `ck_inquiry_unreachable_note` enforces it in the database too.
  */
 export async function markInquiryUnreachable(
   inquiryId: string,
@@ -649,4 +617,155 @@ export async function expireInquiries(db: Db = prisma): Promise<ExpireInquiriesR
     )
     SELECT count(*)::bigint AS count FROM upd`;
   return { expired: Number(rows[0]?.count ?? 0) };
+}
+
+// ---------------------------------------------------------------------------
+// Read model: one inquiry
+// ---------------------------------------------------------------------------
+
+/** What the inquiry handler shows about the listing, and seeds a new requirement from. */
+export interface InquiryListingCard {
+  id: string;
+  title: string;
+  price: string;
+  purpose: string;
+  propertyType: string;
+  subCityId: string;
+  subCity: string;
+  city: string;
+  /** `listing_source` / managed tier, so the agent knows what GezaLink is a party to. */
+  isHighValue: boolean;
+  brokerName: string | null;
+  media: Array<{ storage_url: string; watermarked_url: string | null }>;
+}
+
+export interface InquiryDetail {
+  id: string;
+  channel: InquiryChannel;
+  createdAt: Date;
+  expiresAt: Date | null;
+  ageMinutes: number;
+  sla: IntakeSlaState;
+  /** The customer's own words, from the form. */
+  message: string | null;
+  /**
+   * The contact the inquiry carries (a guest dial tap usually has none — that is
+   * the anti-leakage rule working). Unmasked, because `inquiry.handle` gates the
+   * whole read: whoever may see this screen is the person who has to dial it.
+   */
+  contact: string | null;
+  contactName: string | null;
+  /** Who raised it, as far as the system knows. Never an IP or a raw device id. */
+  submitter: { signedIn: boolean; name: string | null; deviceTag: string | null };
+  listing: InquiryListingCard | null;
+  customer: { id: string; fullName: string | null } | null;
+  requirementId: string | null;
+  /** Null while open. */
+  handled: { at: Date; outcome: string; note: string | null; byName: string | null } | null;
+}
+
+/**
+ * One inquiry, for `/admin/intake/inquiries/[id]`.
+ *
+ * Authorized as `inquiry.handle` through `canReachInquiry` — the same question
+ * `linkInquiry` asks before it writes, so a screen that renders is a screen whose
+ * buttons will work. An out-of-scope inquiry is `inquiry_not_found`'s sibling
+ * `forbidden`, not a partial render.
+ *
+ * A handled inquiry is still readable: an agent following a link from an old
+ * notification should see "linked to <requirement>", not a 404.
+ */
+export async function getInquiryDetail(inquiryId: string, actor: Actor, db: Db = prisma): Promise<InquiryDetail> {
+  const facts = await inquiryFacts(db, inquiryId);
+  await assertCanReachInquiry(db, actor, 'inquiry.handle', facts);
+
+  const row = await db.inquiry.findUnique({
+    where: { id: inquiryId },
+    select: {
+      id: true,
+      channel: true,
+      created_at: true,
+      expires_at: true,
+      message: true,
+      contact_value: true,
+      contact_name: true,
+      device_id: true,
+      requirement_id: true,
+      handled_at: true,
+      outcome: true,
+      outcome_note: true,
+      handled_by: { select: { full_name: true } },
+      profile: { select: { id: true, full_name: true } },
+      customer: { select: { id: true, full_name: true } },
+      listing: {
+        select: {
+          id: true,
+          title: true,
+          price: true,
+          purpose: true,
+          property_type: true,
+          is_high_value: true,
+          sub_city_id: true,
+          sub_city: { select: { name: true, city: { select: { name: true } } } },
+          local_broker: { select: { profile: { select: { full_name: true } } } },
+          media: {
+            where: { media_type: 'image' },
+            orderBy: { sort_order: 'asc' },
+            take: 4,
+            select: { storage_url: true, watermarked_url: true },
+          },
+        },
+      },
+    },
+  });
+  if (!row) throw new DomainError('inquiry_not_found');
+
+  const config = await db.systemConfiguration.findFirst({
+    orderBy: { created_at: 'desc' },
+    select: { intake_sla_minutes: true },
+  });
+  const now = new Date();
+
+  return {
+    id: row.id,
+    channel: row.channel,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    ageMinutes: Math.max(0, Math.round((now.getTime() - row.created_at.getTime()) / 60_000)),
+    sla: getIntakeSlaState(
+      { kind: 'inquiry', createdAt: row.created_at, expiresAt: row.expires_at },
+      { slaMinutes: config?.intake_sla_minutes ?? DEFAULT_INTAKE_SLA_MINUTES, now },
+    ),
+    message: row.message,
+    // `assertCanReachInquiry` has passed, so this actor handles this inquiry and
+    // the number is theirs to dial.
+    contact: row.contact_value,
+    contactName: row.contact_name,
+    submitter: {
+      signedIn: row.profile !== null,
+      name: row.profile?.full_name ?? null,
+      deviceTag: row.device_id ? row.device_id.slice(-4).toUpperCase() : null,
+    },
+    listing: row.listing
+      ? {
+          id: row.listing.id,
+          title: row.listing.title,
+          price: row.listing.price.toString(),
+          purpose: row.listing.purpose,
+          propertyType: row.listing.property_type,
+          subCityId: row.listing.sub_city_id,
+          subCity: row.listing.sub_city.name,
+          city: row.listing.sub_city.city.name,
+          isHighValue: row.listing.is_high_value,
+          brokerName: row.listing.local_broker?.profile.full_name ?? null,
+          media: row.listing.media,
+        }
+      : null,
+    customer: row.customer ? { id: row.customer.id, fullName: row.customer.full_name } : null,
+    requirementId: row.requirement_id,
+    handled:
+      row.handled_at && row.outcome
+        ? { at: row.handled_at, outcome: row.outcome, note: row.outcome_note, byName: row.handled_by?.full_name ?? null }
+        : null,
+  };
 }

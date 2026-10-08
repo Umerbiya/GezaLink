@@ -3,33 +3,10 @@
  * plus the constraints and the compatibility contract that only Postgres can
  * answer.
  *
- * ---------------------------------------------------------------------------
- * Two harnesses, because there are two kinds of caller
- * ---------------------------------------------------------------------------
- * - The **entry-point RPCs** (`create_inquiry`, `create_find_me_request`, and the
- *   `create_contact_attempt` wrapper) authorize from `auth.uid()`, so they are
- *   driven over a raw `pg` session where `request.jwt.claims` can be set —
- *   `db-harness.ts`'s `actAs`, which is what `withUser()` does in production.
- *   Asserting them through Prisma would run them with no `auth.uid()` at all and
- *   silently exercise only the guest branch.
- * - The **staff functions** in `domain/inquiries.ts` run as `service_role` with
- *   the actor passed explicitly (Stage 2 architecture rule 2), so they are driven
- *   through Prisma, in a transaction that is always rolled back.
  *
  * Both roll back, so a run leaves nothing behind.
  *
- * ---------------------------------------------------------------------------
- * What is worth asserting here and nowhere else
- * ---------------------------------------------------------------------------
- * The five-listings case is the whole point of the rewrite: the same customer
- * contacting five properties used to produce five Leads, five qualifications and
- * five advisor assignments. One requirement with five shortlist rows is the
- * difference, and it is a property of D5's SQL, not of any TypeScript.
  *
- * The compat assertions are load-bearing in the other direction: installed
- * marketplace builds read `contact_attempt_id` and `property_request_id` by
- * name, and cannot be updated at the same moment as the server. A rename that
- * type-checks everywhere would break every phone in the field.
  */
 
 import { describe, it, expect, afterAll, beforeAll } from 'vitest';
@@ -233,8 +210,6 @@ describe.skipIf(!hasDatabase)('Phase 2.3 entry-point RPCs', () => {
       channel: 'contact_property', customer: null, requirement: null, profile: null,
       outcome: null, handled: null, has_ttl: true, device: 'dev-guest',
     });
-    // Nothing is typed on a dial tap, so there is no key to dedupe on and
-    // inventing one would be the adopt_guest_activity hijack (D7).
     const after = await one<{ n: string }>(tx, `SELECT count(*)::text AS n FROM customers`);
     expect(after.n).toBe(before.n);
   });
@@ -271,8 +246,6 @@ describe.skipIf(!hasDatabase)('Phase 2.3 entry-point RPCs', () => {
     const second = await rpc(tx, `public.create_find_me_request($1::text, p_purpose => 'rent', p_notes => 'two')`, [phone]);
 
     expect(second.request_id).not.toBe(first.request_id);
-    // The old create_find_me_request UPDATEd the customer's open property_requests
-    // row in place, so a refined brief overwrote the earlier one and its history.
     expect(second.merged).toBe(false);
 
     const counts = await one<{ customers: string; requirements: string }>(
@@ -352,21 +325,11 @@ describe.skipIf(!hasDatabase)('Phase 2.3 entry-point RPCs', () => {
 
   // -- compatibility ---------------------------------------------------------
 
-  it('the old 3-argument create_contact_attempt still returns every key installed builds read', async () => {
-    const w = await world(tx);
-    const listing = await w.listing('T23 Compat');
-    await actAs(tx, null);
-    const out = await rpc(tx, `public.create_contact_attempt($1::uuid, '0911999999', 'dev-old')`, [listing]);
-    // marketplace-app/src/services/contact.ts reads exactly these four.
-    expect(Object.keys(out)).toEqual(expect.arrayContaining([
-      'contact_attempt_id', 'call_center_phone', 'company_whatsapp', 'company_telegram',
-    ]));
-    expect(out.contact_attempt_id).toBe(out.inquiry_id);
-    // And it writes an inquiry, not a contact_attempt.
-    const legacy = await one<{ n: string }>(
-      tx, `SELECT count(*)::text AS n FROM contact_attempts WHERE listing_id = $1`, [listing],
+  it('Stage 5.3: create_contact_attempt is gone; create_inquiry is the one entry point', async () => {
+    const gone = await one<{ n: string }>(
+      tx, `SELECT count(*)::text AS n FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'create_contact_attempt'`,
     );
-    expect(legacy.n).toBe('0');
+    expect(gone.n).toBe('0');
   });
 
   it('create_find_me_request still returns property_request_id and merged', async () => {
@@ -377,17 +340,15 @@ describe.skipIf(!hasDatabase)('Phase 2.3 entry-point RPCs', () => {
     // marketplace-app/src/services/find-me.ts reads exactly these two.
     expect(out.property_request_id).toBe(out.request_id);
     expect(out.merged).toBe(false);
-    const legacy = await one<{ n: string }>(tx, `SELECT count(*)::text AS n FROM property_requests`);
-    expect(legacy.n).toBe('0');
+    expect((await one<{ t: string | null }>(tx, `SELECT to_regclass('public.property_requests')::text AS t`)).t).toBeNull();
   });
 
-  it('submit_lead is gone, and nothing writes lead_submission_log', async () => {
+  it('submit_lead and lead_submission_log are gone', async () => {
     const gone = await one<{ n: string }>(
       tx, `SELECT count(*)::text AS n FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'submit_lead'`,
     );
     expect(gone.n).toBe('0');
-    const log = await one<{ n: string }>(tx, `SELECT count(*)::text AS n FROM lead_submission_log`);
-    expect(log.n).toBe('0');
+    expect((await one<{ t: string | null }>(tx, `SELECT to_regclass('public.lead_submission_log')::text AS t`)).t).toBeNull();
   });
 
   // -- refusals --------------------------------------------------------------
@@ -745,8 +706,6 @@ describe.skipIf(!hasDatabase)('domain/inquiries against the database', () => {
       };
     });
 
-    // The note lives on the row (outcome_note), not in an audit log: that is the
-    // only reason the old action wrote contact_attempt_marked_unreachable.
     expect(out.a).toMatchObject({
       outcome: 'unreachable', outcome_note: 'three attempts, no answer', handled_by_id: out.agentId,
     });

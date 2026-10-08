@@ -11,9 +11,6 @@ import type { SearchFilters } from '@/lib/marketplace-types';
 /**
  * "Have us find it for you" (Phase 4 — third-order review §10 / §17 Phase 4).
  *
- * The tenant-facing half of the third intake channel. Saving a search is passive
- * ("tell me when something matching appears"); this is active ("go and look"), and
- * it lands in the call-center queue as a structured brief.
  *
  * WHY THIS IS A FORM AND NOT A CHECKBOX on the saved search. Three of the facts
  * the call center needs to act — how to reach you, when you need to move, and how

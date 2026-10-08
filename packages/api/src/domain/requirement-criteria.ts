@@ -14,19 +14,6 @@
  * `public/inquiries.ts` use them for inline validation and lets
  * `requirement-criteria.test.ts` run without a database.
  *
- * WHY THIS EXISTS AT ALL. §10's instruction is to extract the structured fields
- * the call center needs "at that moment" — at submission — rather than parsing
- * `SavedSearch.filters` on every queue read. That JSON is declared `Json` with no
- * shape enforced anywhere, and the two clients genuinely write DIFFERENT shapes
- * into it:
- *   • portal  — q / property_type[] / min_price / max_price / bedrooms / sub_city_id
- *   • mobile  — text / types[] / priceMin / priceMax / minBeds / subcity
- * A call-center queue that parsed that blob at read time would break silently the
- * next time either client's filter shape moved, with no compile-time signal. So
- * each client maps ITS OWN shape into the shared typed columns at write time, and
- * only the column contract below is shared. This file is the portal half of that;
- * the mobile half lives in marketplace-app/src/services/find-me.ts, deliberately
- * duplicated because marketplace-app cannot import this package (CLAUDE.md).
  *
  * WHAT IS NOT HERE. Move-in window, occupant count and the customer's contact
  * details are not search filters and appear in NO filter shape — they come from
@@ -54,9 +41,6 @@ export type RequirementPropertyType = (typeof PROPERTY_TYPES)[number];
 export type RequirementPurpose = 'sale' | 'rent';
 
 /**
- * The typed requirement, exactly the column set on `property_requests`. Every
- * field is optional: a customer may brief us with as little as "somewhere in Bole
- * under 30k", and refusing a partial brief would defeat the channel's purpose.
  */
 export interface PropertyRequirement {
   purpose: RequirementPurpose | null;
@@ -165,9 +149,6 @@ function fmtDate(d: Date | string | null | undefined): string | null {
 /**
  * One-line human summary of a brief.
  *
- * Used for the queue row and, at match time, for `Lead.message` — so the agent who
- * later opens that lead can see what the customer actually asked for, instead of
- * the bare "Converted from…" string a Path-A lead carries.
  */
 export function describeRequirement(
   req: PropertyRequirement,

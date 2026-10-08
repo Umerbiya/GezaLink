@@ -87,7 +87,7 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
                       </TableCell>
                       <TableCell>
                         <span className="text-sm text-muted-foreground">
-                          {dispute.showing_request.client.full_name}
+                          {dispute.showing_request.customer.full_name}
                         </span>
                       </TableCell>
                       <TableCell>

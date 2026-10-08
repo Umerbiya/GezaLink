@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------------
  * `apps/scheduler` (Phase 9) is the caller and retires `pg_cron`. Phase 3 built
  * the surface ahead of it, because the plan puts `/internal/*` in §3.5 and
- * because the portal's thirteen `/api/cron/*` route handlers are Next-bound:
+ * because the portal's twelve-plus `/api/cron/*` route handlers are Next-bound:
  * they import `NextRequest`/`NextResponse`, and a Node scheduler cannot invoke
  * them once the portal stops being the thing with a public URL.
  *
@@ -91,13 +91,8 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2006,
     load: async () => (await import('@Gezalink/api/cron/notify-saved-searches')).processSavedSearchesCron,
   },
-  /**
-   * 2007, not the portal's 2009 — see COLLIDING_LOCK_IDS below.
-   */
-  'mirror-to-r2': {
-    lockId: 2007,
-    load: async () => (await import('@Gezalink/api/cron/mirror-to-r2')).runMirrorToR2Cron,
-  },
+  // 2007 was `mirror-to-r2` (Supabase → R2 catch-up sweep), deleted in Phase 12.
+  // The id is retired, not reused.
   'media-reconcile': {
     lockId: 2008,
     load: async () => (await import('@Gezalink/api/cron/media-reconcile')).runMediaReconcileCron,
@@ -113,10 +108,10 @@ const CRON_JOBS: Record<string, CronJob> = {
   },
   /**
    * Lock registry — ids in use: 1001 notifications; 2001-2004 listing-lifecycle,
-   * boost-expiry, lease-renewal, fomo-closeout; 2006 notify-saved-searches; 2007
-   * mirror-to-r2; 2008 media-reconcile; 2009 inquiry-expiry; 2010 showing-reminder;
+   * boost-expiry, lease-renewal, fomo-closeout; 2006 notify-saved-searches;
+   * 2008 media-reconcile; 2009 inquiry-expiry; 2010 showing-reminder;
    * 2011 offer-expiry; 2012 reserve-expiry; 2013 requirement-expiry (Phase 2.9).
-   * Retired, do not reuse: 2005 (sla-breach). Next free: 2014.
+   * Retired, do not reuse: 2005 (sla-breach), 2007 (mirror-to-r2). Next free: 2014.
    */
   'requirement-expiry': {
     lockId: 2013,
@@ -148,27 +143,6 @@ const CRON_JOBS: Record<string, CronJob> = {
     load: async () => (await import('@Gezalink/api/cron/notification-retry')).processNotificationRetries,
   },
 };
-
-/**
- * The portal gives `contact-attempt-expiry` and `mirror-to-r2` **the same
- * advisory lock id, 2009** — and `apps/portal/cron-entry.ts` dispatches both on
- * the same five-minute trigger (`*\/5 * * * *`), concurrently, through one
- * `Promise.all`.
- *
- * So on every five-minute tick they contend: one takes the lock, the other gets
- * `pg_try_advisory_lock` = false, returns 429 and **does not run at all**. Which
- * one loses is a race. Both have been firing at roughly half their intended rate
- * since the ids were assigned, with no error anywhere — the 429 is the documented
- * "already running" response.
- *
- * This is a live bug in the portal, not something Phase 3 introduces; it is
- * recorded here because this table is where the ids are collected and the
- * collision becomes visible. `mirror-to-r2` takes the unused 2007 here, and the
- * portal route is corrected to match so the two callers contend on the same lock
- * per job — which is the property that makes running both during the Phase 7/9
- * transition safe. See `docs/api/phase-3-findings.md` §4.
- */
-export const COLLIDING_LOCK_IDS = { portal: 2009, jobs: ['inquiry-expiry', 'mirror-to-r2'] } as const;
 
 export const CRON_JOB_NAMES = Object.keys(CRON_JOBS);
 
@@ -240,8 +214,8 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
      * success. `$transaction` pins one connection for the lock, the job
      * body's call, and the unlock, closing that window outright rather than
      * relying on the pool happening not to reuse the connection mid-job. The
-     * timeout is generous because some jobs (`media-reconcile`,
-     * `mirror-to-r2`) walk R2 listings and can run well past Prisma's 5s
+     * timeout is generous because some jobs (`media-reconcile`)
+     * walk R2 listings and can run well past Prisma's 5s
      * interactive-transaction default.
      *
      * (Investigated as part of Phase 9 after an early version of a

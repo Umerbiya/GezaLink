@@ -1,6 +1,8 @@
 import { getMyProfile } from '@Gezalink/api';
-import { getListing, getCompletedShowings, getEffectiveCommissionRule, getCompanyPaymentAccounts, getAcceptedOffersForListing } from '@Gezalink/api';
+import { getListing, getEffectiveCommissionRule, getCompanyPaymentAccounts } from '@Gezalink/api';
+import { getCloseCandidates } from '@Gezalink/api/actions/agreements';
 import { notFound, redirect } from 'next/navigation';
+import { CloseDealPicker } from '@/components/transactions/CloseDealPicker';
 import { DealClosedForm } from '@/components/transactions/DealClosedForm';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -19,6 +21,13 @@ const NO_BROKER_SOURCES = new Set(['owner_self_listed', 'subcity_admin_sourced']
 // Matches closeListingDeal's allowed closer roles (packages/api/src/transactions.ts).
 const CLOSER_ROLES = ['subcity_admin', 'city_admin', 'local_broker', 'super_admin'];
 
+/**
+ * Closing a deal (stage-3.md Phase 3.5, D10): the **designated closer** — the
+ * assignment cascade's pick, or `super_admin` for support, never an advisor — picks
+ * the accepted offer this deal closes, reads the code off the signed form, and
+ * enters it. `getCloseCandidates` is where that authority is judged against this
+ * listing; `closeListingDeal` judges it again, and the SQL a third time.
+ */
 export default async function CloseDealPage({ params, searchParams }: PageProps) {
   const resolved = await params;
   const { offerId: requestedOfferId } = await searchParams;
@@ -29,9 +38,26 @@ export default async function CloseDealPage({ params, searchParams }: PageProps)
   }
 
   const { data: listing, error } = await getListing(resolved.listingId);
-  const { data: showings } = await getCompletedShowings(resolved.listingId);
-
   if (error || !listing) notFound();
+
+  const candidates = await getCloseCandidates(resolved.listingId);
+  if (candidates.error?.code === 'FORBIDDEN') {
+    return (
+      <div className="mx-auto max-w-xl space-y-4 py-8">
+        <h1 className="text-xl font-semibold">You are not the assigned closer</h1>
+        <p className="text-muted-foreground">
+          Only the closer assigned to this listing can close its deal. If you ran the showing or captured the agreement,
+          your part is done — the closer reads the code off the form and finishes it.
+        </p>
+        <Link href={`/admin/listings/${resolved.listingId}`}>
+          <Button variant="outline">Back to Listing</Button>
+        </Link>
+      </div>
+    );
+  }
+  if (candidates.error || !candidates.data) {
+    return <div className="p-6 text-destructive">Failed to load this listing&apos;s offers: {candidates.error?.message}</div>;
+  }
 
   // A deal closes one accepted offer; the listing is `under_offer` or `reserved`
   // by the time it does (an active listing is closeable too, for a legacy close).
@@ -46,40 +72,21 @@ export default async function CloseDealPage({ params, searchParams }: PageProps)
     );
   }
 
-  // Which accepted offer is this deal closing? Stage 3.5 replaces this with the
-  // full picker; until then: the one in the URL, the only one there is, or a list.
-  const { data: offers } = await getAcceptedOffersForListing(resolved.listingId);
-  const closable = (offers ?? []).filter((o) => !o.backup);
+  // Which accepted offer is this deal closing? The one in the URL, if it can be
+  // closed; otherwise the closer picks.
   const offer = requestedOfferId
-    ? closable.find((o) => o.id === requestedOfferId)
-    : closable.length === 1
-      ? closable[0]
-      : undefined;
+    ? candidates.data.candidates.find((o) => o.offerId === requestedOfferId && o.ready)
+    : undefined;
   if (!offer) {
     return (
       <div className="mx-auto max-w-xl space-y-4 py-8">
         <h1 className="text-xl font-semibold">Which offer is this deal closing?</h1>
-        {closable.length === 0 ? (
-          <p className="text-muted-foreground">
-            This listing has no accepted offer to close. A deal closes an accepted offer.
+        {requestedOfferId ? (
+          <p className="text-sm text-muted-foreground">
+            That offer cannot be closed yet — its signed form has to be photographed first, and a backup offer cannot close.
           </p>
-        ) : (
-          <ul className="space-y-2">
-            {closable.map((o) => (
-              <li key={o.id}>
-                <Link
-                  href={`/admin/listings/${resolved.listingId}/close?offerId=${o.id}`}
-                  className="flex items-center justify-between rounded-md border border-border p-3 hover:bg-muted"
-                >
-                  <span>{o.customerName ?? 'Customer'} — ETB {o.amount}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {o.agreementReady ? 'agreement photographed' : 'agreement not ready'}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        ) : null}
+        <CloseDealPicker listingId={resolved.listingId} data={candidates.data} />
         <Link href={`/admin/listings/${resolved.listingId}`}>
           <Button variant="outline">Back to Listing</Button>
         </Link>
@@ -138,10 +145,14 @@ export default async function CloseDealPage({ params, searchParams }: PageProps)
 
       <DealClosedForm
         listing={listing}
-        completedShowings={showings || []}
+        completedShowings={offer.showings.map((sh) => ({
+          id: sh.id,
+          created_at: sh.completedAt ?? new Date().toISOString(),
+          client: { full_name: offer.customerName },
+        }))}
         commissionRule={commissionRule}
         hasBroker={hasBroker}
-        offerId={offer.id}
+        offerId={offer.offerId}
         paymentAccounts={paymentAccounts ?? []}
       />
     </div>

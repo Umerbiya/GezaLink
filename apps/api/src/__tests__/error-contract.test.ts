@@ -93,10 +93,19 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the clients between them map 56 codes', () => {
+  it('the clients between them map 73 codes', () => {
     // The plan says "~50" and names only partner-app. Pinned so the real number is
     // visible and a new map added to either app has to be wired in above.
-    expect(clientKeys.size).toBe(56);
+    // 56 → 65 in Phase 4.1: marketplace-app gained copy for the workflow-rewrite codes a
+    // customer-side call can now hit (offer_draft_not_found, listing_not_available,
+    // customer_not_registered, not_a_customer, requirement_not_active,
+    // requirement_not_found, customer_name_required, showing_not_cancellable,
+    // sub_city_required). The "every key is producible" test below proves each is raised.
+    // 65 → 73 in Phase 4.2: partner-app gained copy for the codes the executor, agreement and
+    // offer-keyed deal calls now raise (not_executor, already_started, offer_not_accepted,
+    // not_agreement_capturer, agreement_frozen_field, agreement_not_ready, deal_exists,
+    // ambiguous_accepted_offers). `code_not_bound` is raised once the 3-arg photo overload is gone (Stage 5.3).
+    expect(clientKeys.size).toBe(73);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

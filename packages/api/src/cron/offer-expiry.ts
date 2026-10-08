@@ -12,7 +12,7 @@ import { exitGhostOffer, GHOST_EXIT_ATTEMPTS, GHOST_EXIT_DAYS } from '../domain/
 //
 // The single reconciled offer timer. Per-turn, driven by `offers.updated_at`
 // (bumped on every round, so a counter resets the clock and flips direction). The
-// turn is `status_v2` — `submitted` is the PROPERTY side's, `countered` the
+// turn is `status` — `submitted` is the PROPERTY side's, `countered` the
 // CUSTOMER's — and a ghost is `ghost_at IS NOT NULL`, never a status:
 //
 //   0h    push + in-app — already sent by submit_offer / _apply_offer_response.
@@ -72,7 +72,7 @@ interface GhostedRow {
   id: string;
   listing_id: string;
   requirement_id: string | null;
-  status_v2: 'submitted' | 'countered';
+  status: 'submitted' | 'countered';
   listing_title: string;
   property_side: string;
   customer_side: string;
@@ -91,16 +91,15 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
   // party's phone: the property side for `submitted`, the customer for `countered`.
   const smsTargets = await prisma.$queryRaw<SmsTarget[]>`
     SELECT o.id, l.title AS listing_title,
-           CASE WHEN o.status_v2 = 'submitted'
+           CASE WHEN o.status = 'submitted'
                 THEN rp.phone_number
-                ELSE coalesce(cp.phone_number, tp.phone_number) END AS recipient_phone
+                ELSE cp.phone_number END AS recipient_phone
       FROM public.offers o
       JOIN public.listings l ON l.id = o.listing_id
       LEFT JOIN public.profiles rp ON rp.id = coalesce(l.local_broker_id, l.owner_id)
       LEFT JOIN public.customers c ON c.id = o.customer_id
       LEFT JOIN public.profiles cp ON cp.id = c.profile_id
-      LEFT JOIN public.profiles tp ON tp.id = o.tenant_id
-     WHERE o.status_v2 IN ('submitted', 'countered')
+     WHERE o.status IN ('submitted', 'countered')
        AND o.ghost_at IS NULL
        AND o.backup_queued_at IS NULL
        AND o.updated_at <= ${smsCutoff}
@@ -130,7 +129,7 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
   }
 
   // ── Stage 2: 48h → ghost ───────────────────────────────────────────────────
-  // Stamp ghost_at on the idle turn. status_v2 is untouched; the legacy `status`
+  // Stamp ghost_at on the idle turn. status is untouched; the legacy `status`
   // follows from the trigger. The WAITING party is the opposite of whose turn it
   // is: a `submitted` offer (the property side's move) leaves the CUSTOMER waiting.
   const ghosted = await prisma.$queryRaw<GhostedRow[]>`
@@ -139,16 +138,16 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
          SET ghost_at = now()
         FROM public.listings l
        WHERE l.id = o.listing_id
-         AND o.status_v2 IN ('submitted', 'countered')
+         AND o.status IN ('submitted', 'countered')
          AND o.ghost_at IS NULL
          AND o.backup_queued_at IS NULL
          AND o.updated_at <= ${ghostCutoff}
-      RETURNING o.id, o.listing_id, o.requirement_id, o.status_v2, o.customer_id, o.tenant_id
+      RETURNING o.id, o.listing_id, o.requirement_id, o.status, o.customer_id
     )
-    SELECT h.id, h.listing_id, h.requirement_id, h.status_v2::text AS status_v2,
+    SELECT h.id, h.listing_id, h.requirement_id, h.status::text AS status,
            l.title AS listing_title,
            coalesce(l.local_broker_id, l.owner_id)::text AS property_side,
-           coalesce(c.profile_id, h.tenant_id)::text AS customer_side,
+           c.profile_id::text AS customer_side,
            r.current_advisor_id::text AS advisor_id
       FROM hit h
       JOIN public.listings l ON l.id = h.listing_id
@@ -157,7 +156,7 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
   `;
   let ghostNotified = 0;
   for (const g of ghosted) {
-    const propertyIsSilent = g.status_v2 === 'submitted';
+    const propertyIsSilent = g.status === 'submitted';
     const waitingId = propertyIsSilent ? g.customer_side : g.property_side;
     await prisma.$transaction(async (tx) => {
       if (waitingId) {
@@ -212,7 +211,7 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
 
   // ── Stage 3: terminal ghost exit (≥5 days OR ≥3 attempts) → expired ─────────
   const ghostOffers = await prisma.offer.findMany({
-    where: { status_v2: { in: ['submitted', 'countered'] }, ghost_at: { not: null } },
+    where: { status: { in: ['submitted', 'countered'] }, ghost_at: { not: null } },
     select: { id: true, ghost_at: true },
   });
   let ghostExpired = 0;
@@ -242,7 +241,7 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
   // went through ghost and exited above.
   const stale = await prisma.offer.findMany({
     where: {
-      status_v2: { in: ['submitted', 'countered'] },
+      status: { in: ['submitted', 'countered'] },
       backup_queued_at: { not: null },
       updated_at: { lte: ttlCutoff },
     },
@@ -252,7 +251,7 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
   for (const s of stale) {
     try {
       await prisma.$executeRaw`
-        SELECT public._transition_offer(${s.id}::uuid, 'expired'::"OfferStatusV2", NULL::uuid, 'ttl_elapsed'::"OfferCloseReason")`;
+        SELECT public._transition_offer(${s.id}::uuid, 'expired'::"OfferStatus", NULL::uuid, 'ttl_elapsed'::"OfferCloseReason")`;
       ttlExpired += 1;
     } catch (e) {
       console.error(`[cron/offer-sla] ttl expiry failed for offer ${s.id}:`, e);

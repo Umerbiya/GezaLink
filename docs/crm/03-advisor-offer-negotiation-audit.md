@@ -1,3 +1,6 @@
+> **SUPERSEDED (2026-10-08).** This document describes the system *before* the brokerage workflow rewrite (leads, contact attempts, call-center roles, per-listing ownership). It is kept as history and is no longer accurate.
+> The current model is in [`docs/architecture/workflow.md`](../architecture/workflow.md); how the rewrite was carried out is in `docs/new/implementation_plan/`.
+
 # CRM Diagnostic Audit — Advisor Role / Offer-Negotiation Workflow
 
 **Date:** 2026-10-01 (verified against working tree as of this date, not against prior audit claims)

@@ -23,6 +23,7 @@ const KNOWN_STATIC_ROUTES = new Set([
   '/owner/boost',
   '/owner/offers',
   '/offers',
+  '/requests',
 ]);
 
 const KNOWN_DYNAMIC_PREFIXES = ['/listing/', '/appointments/', '/owner/', '/offers/'];

@@ -2,13 +2,6 @@
  * The self-hosted Redis client and the one sliding-window primitive built on it —
  * migration plan §3.6.
  *
- * Replaces `@upstash/redis` + `@upstash/ratelimit`, which were the last two
- * Upstash dependencies in `packages/api`. Two modules consume this:
- * `./ratelimit.ts` (the single global `enforceRatelimit`) and
- * `./public/rate-limit.ts` (eight named limits on the marketplace's auth, upload,
- * search and lead-capture paths). They previously carried two separate Upstash
- * setups and two different failure policies; now there is one client, one
- * algorithm, and one documented policy.
  *
  * ---------------------------------------------------------------------------
  * Why a Lua script and not INCR

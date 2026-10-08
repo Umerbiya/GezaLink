@@ -1,19 +1,6 @@
 /**
  * Phase 2.3's no-database half: the two things that would break silently.
  *
- * 1. **The contact path's error contract.** `recordContactInquiry` replaces
- *    `createContactAttempt`, and the two UI callers
- *    (`listing-contact.tsx`, `offer-thread.tsx`) read `callCenterPhone` /
- *    `companyWhatsapp` / `companyTelegram` and nothing else — so the one
- *    guarantee they rest on is that the action **always resolves with the
- *    channels**, whatever the RPC did. A refactor that started returning
- *    `{ ok: false }`, or throwing, would leave a customer tapping Call with no
- *    number and no error anywhere.
- * 2. **An inquiry's scope is borrowed.** `can('inquiry.handle', { cityId: null })`
- *    is fail-closed, so a phone call with no listing has to reach the matrix
- *    through its CUSTOMER's places or an intake agent is denied the one action
- *    their role exists for. That delegation is the thing most likely to be
- *    "simplified" later by someone who has not read `canReachCustomer`.
  *
  * The SQL side of all of it — the velocity caps, D5's attach-or-create, the
  * compat payload keys — is in `inquiries.db.test.ts`, because those live in
@@ -32,7 +19,7 @@ vi.mock('../system-config-core', () => ({
 }));
 vi.mock('../public/rate-limit', () => ({
   checkRateLimit: (...a: unknown[]) => checkRateLimit(...a),
-  getLeadSubmitLimit: () => ({ key: 'lead-submit', limit: 5, windowMs: 3_600_000 }),
+  getInquirySubmitLimit: () => ({ key: 'inquiry-submit', limit: 5, windowMs: 3_600_000 }),
 }));
 
 import { getContactChannels, recordContactInquiry, submitFindMe } from '../public/inquiries';

@@ -129,7 +129,7 @@ export async function sendEmail(msg: EmailMessage): Promise<{ messageId: string 
 //
 // Plain text first, HTML as a courtesy. Kept here rather than in
 // `notifications.ts`'s template registry because that registry is for domain
-// notifications (a showing, a lead, a payout) written by product, while these
+// notifications (a showing, a requirement, a payout) written by product, while these
 // four are mechanical parts of the auth flow and must not be editable into a
 // state where the code is missing from the body.
 // ---------------------------------------------------------------------------
@@ -165,7 +165,7 @@ export async function sendAuthOtpEmail(
   // and only the 'sign-in' key is verifiable by the endpoint that establishes the
   // session). "Continue signing in" is true whether the user is logging in or
   // signing in in order to choose a new password.
-  const lead =
+  const intro =
     purpose === 'reset'
       ? 'Use this code to reset your password.'
       : purpose === 'verify'
@@ -175,9 +175,9 @@ export async function sendAuthOtpEmail(
   await sendEmail({
     to: email,
     subject,
-    text: `${lead}\n\n${code}\n\nThe code expires in 10 minutes. If you didn't request it, ignore this email — no action is needed.`,
+    text: `${intro}\n\n${code}\n\nThe code expires in 10 minutes. If you didn't request it, ignore this email — no action is needed.`,
     html: wrap(
-      lead,
+      intro,
       codeBlock(code) +
         `<p style="color:#52525b">The code expires in 10 minutes. If you didn't request it, ignore this email — no action is needed.</p>`,
     ),

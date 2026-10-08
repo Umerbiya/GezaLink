@@ -1,19 +1,36 @@
-// Tenant offers / negotiation ("Send Offer"). Mirrors the Supabase `offers` /
-// `offer_events` tables and the RPCs in db/2026-08-01-offers.sql.
+// Customer offers / negotiation ("Send Offer"). Mirrors the `offers` / `offer_events`
+// tables and the v2 RPCs in db/2026-10-03-offers.sql.
 
-export type OfferStatus =
-  | 'awaiting_owner'
-  | 'awaiting_tenant'
+/**
+ * The offer lifecycle (`offers.status_v2`). Whose turn it is follows from the state alone:
+ * `submitted` waits on the property side, `countered` waits on the customer. `draft` is an
+ * offer the customer's advisor prepared that the customer has not confirmed yet — the
+ * property side never sees one.
+ */
+export type OfferState =
+  | 'draft'
+  | 'submitted'
+  | 'countered'
   | 'accepted'
-  | 'declined'
+  | 'rejected'
   | 'withdrawn'
-  | 'auto_declined'
-  // Accepted arrangement collapsed before lease (tenant withdrew after showing,
-  // owner reneged, or no-show) — distinct from `declined`, reopens the listing.
-  | 'fell_through'
-  // An `awaiting_*` offer aged out with no response (offer-expiry TTL cron) —
-  // distinct from `declined`/`withdrawn`: the clock ran out, no terms were rejected.
-  | 'expired';
+  // An open offer aged out with no response (offer-expiry cron) — distinct from
+  // `rejected`/`withdrawn`: the clock ran out, no terms were rejected.
+  | 'expired'
+  // Accepted arrangement collapsed before lease (customer withdrew after showing,
+  // owner reneged, or no-show) — distinct from `rejected`, reopens the listing.
+  | 'fell_through';
+
+/** Why an offer reached a terminal state (`offers.close_reason`); null while open or accepted. */
+export type OfferCloseReason =
+  | 'rejected_by_property'
+  | 'rejected_by_customer'
+  | 'competing_offer_won'
+  | 'listing_unavailable'
+  | 'requirement_closed'
+  | 'customer_withdrew'
+  | 'ghost_exit'
+  | 'ttl_elapsed';
 
 export type OfferActorRole = 'tenant' | 'owner';
 
@@ -48,7 +65,10 @@ export interface MyOffer {
   id: string;
   listingId: string;
   currentAmount: string;
-  status: OfferStatus;
+  state: OfferState;
+  closeReason: OfferCloseReason | null;
+  /** The other side has gone quiet and GezaLink is following up (`ghost_at` is set). */
+  ghost: boolean;
   lastActorRole: OfferActorRole;
   occupantCount: number;
   moveInDate: string;
@@ -57,8 +77,10 @@ export interface MyOffer {
   listingTitle: string;
   listingPrice: string;
   coverUrl?: string;
-  /** Assigned GezaLink advisor (managed listings only); null when owner-direct. */
+  /** The requirement's current advisor; null until one is assigned. */
   advisorName: string | null;
+  advisorPhone: string | null;
+  requirementId: string | null;
 }
 
 /** Row in the owner/broker offers list (across all their listings). Money fields are decimal strings. */
@@ -66,7 +88,9 @@ export interface OwnerOffer {
   id: string;
   listingId: string;
   currentAmount: string;
-  status: OfferStatus;
+  state: OfferState;
+  closeReason: OfferCloseReason | null;
+  ghost: boolean;
   lastActorRole: OfferActorRole;
   occupantCount: number;
   moveInDate: string;
@@ -96,8 +120,10 @@ export interface OfferThread {
   tenantId: string;
   tenantName: string;
   ownerId: string;
-  /** Assigned GezaLink advisor (managed listings only); null when owner-direct. */
+  /** The requirement's current advisor; null until one is assigned. */
   advisorName: string | null;
+  advisorPhone: string | null;
+  requirementId: string | null;
   occupantCount: number;
   moveInDate: string;
   moveInEndDate: string | null;
@@ -106,7 +132,9 @@ export interface OfferThread {
   hasPets: boolean;
   initialAmount: string;
   currentAmount: string;
-  status: OfferStatus;
+  state: OfferState;
+  closeReason: OfferCloseReason | null;
+  ghost: boolean;
   lastActorRole: OfferActorRole;
   /** Which side the signed-in viewer is on. */
   viewerRole: OfferActorRole;
@@ -117,15 +145,3 @@ export interface OfferThread {
 export type OfferContact =
   | { mode: 'call_center'; advisorName: string | null }
   | { mode: 'direct'; name: string; phone: string };
-
-/** A terminal offer no longer accepts actions. */
-export function isOfferClosed(status: OfferStatus): boolean {
-  return (
-    status === 'accepted' ||
-    status === 'declined' ||
-    status === 'withdrawn' ||
-    status === 'auto_declined' ||
-    status === 'fell_through' ||
-    status === 'expired'
-  );
-}

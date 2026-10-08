@@ -47,53 +47,58 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
     await closeRolledBackTx(tx);
   });
 
-  const showing = (opts: { status?: string; statusV2?: string | null; executor?: string | null } = {}) =>
-    id(
+  // A showing that satisfies every CHECK in `status`: scheduled, with an executor, and executed_by set once it started.
+  const showing = async (opts: { status?: string; executor?: string | null } = {}) => {
+    const status = opts.status ?? 'requested';
+    const req = await requirement();
+    const started = ['in_progress', 'completed', 'no_show'].includes(status);
+    return id(
       tx,
-      `INSERT INTO showing_requests (listing_id, client_id, status, status_v2, assigned_rep_id)
-       VALUES ($1, $2, $3::"ShowingStatus", $4::"ShowingStatusV2", $5) RETURNING id`,
-      [fx.listingA, fx.other, opts.status ?? 'requested', opts.statusV2 ?? null, opts.executor ?? null],
+      `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, status, executor_id, executed_by_id, scheduled_at, cancel_reason)
+       VALUES ($1, $2, $3, $4::"ShowingStatus", $5::uuid, $6::uuid, now(),
+               CASE WHEN $4::"ShowingStatus" = 'cancelled' THEN 'customer_cancelled'::"ShowingCancelReason" END)
+       RETURNING id`,
+      [fx.listingA, fx.customer, req, status, opts.executor ?? null, started ? (opts.executor ?? null) : null],
     );
+  };
 
   const requirement = (customer = fx.customer) =>
     id(tx, `INSERT INTO property_requirements (customer_id, city_id) VALUES ($1, $2) RETURNING id`, [customer, fx.city]);
 
-  const offer = (customer: string | null = fx.customer, requirementId: string | null = null) =>
-    id(
+  // requirement_id / customer_id are NOT NULL: an offer always belongs to a requirement.
+  const offer = async (customer: string = fx.customer, requirementId: string | null = null, listing: string = fx.listingA) => {
+    const req = requirementId ?? (await requirement(customer));
+    return id(
       tx,
-      `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount,
-                           customer_id, requirement_id)
-       VALUES ($1, $2, 1, current_date, 10000, 10000, $3, $4) RETURNING id`,
-      [fx.listingA, fx.other, customer, requirementId],
+      `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id)
+       VALUES ($1, 1, current_date, 10000, 10000, $2, $3) RETURNING id`,
+      [listing, customer, req],
     );
+  };
 
   // -------------------------------------------------------------------------
   describe('trg_showing_executor_rules (D6)', () => {
     it('the executor may change while requested/confirmed', async () => {
-      for (const statusV2 of ['requested', 'confirmed', null]) {
+      for (const status of ['requested', 'confirmed']) {
         const r = await attempt(tx, async () => {
-          const s = await showing({ statusV2, status: statusV2 === null ? 'scheduled' : 'requested', executor: rep });
-          await tx.query(`UPDATE showing_requests SET assigned_rep_id = $2 WHERE id = $1`, [s, rep2]);
+          const s = await showing({ status, executor: rep });
+          await tx.query(`UPDATE showing_requests SET executor_id = $2 WHERE id = $1`, [s, rep2]);
         });
-        expect(r, `status_v2=${statusV2}`).toEqual({ ok: true });
+        expect(r, `status=${status}`).toEqual({ ok: true });
       }
     });
 
-    it('is frozen once started or terminal, judged on status_v2 OR the legacy status', async () => {
-      const cases: Array<{ status?: string; statusV2?: string | null }> = [
-        { statusV2: 'in_progress' },
-        { statusV2: 'completed' },
-        { statusV2: 'cancelled' },
-        { statusV2: 'no_show' },
+    it('is frozen once started or terminal', async () => {
+      const cases: Array<{ status: string }> = [
         { status: 'in_progress' },
         { status: 'completed' },
         { status: 'cancelled' },
-        { status: 'bypassed' },
+        { status: 'no_show' },
       ];
       for (const c of cases) {
         const r = await attempt(tx, async () => {
           const s = await showing({ ...c, executor: rep });
-          await tx.query(`UPDATE showing_requests SET assigned_rep_id = $2 WHERE id = $1`, [s, rep2]);
+          await tx.query(`UPDATE showing_requests SET executor_id = $2 WHERE id = $1`, [s, rep2]);
         });
         expect(r, JSON.stringify(c)).toEqual({ ok: false, error: 'executor_frozen' });
       }
@@ -101,9 +106,9 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
 
     it('cannot be changed in the same statement that starts the showing', async () => {
       const r = await attempt(tx, async () => {
-        const s = await showing({ statusV2: 'confirmed', executor: rep });
+        const s = await showing({ status: 'confirmed', executor: rep });
         await sanctioned(tx, 'showing', () =>
-          tx.query(`UPDATE showing_requests SET status_v2 = 'in_progress', assigned_rep_id = $2 WHERE id = $1`, [s, rep2]),
+          tx.query(`UPDATE showing_requests SET status = 'in_progress', executor_id = $2 WHERE id = $1`, [s, rep2]),
         );
       });
       expect(r).toEqual({ ok: false, error: 'executor_frozen' });
@@ -111,9 +116,9 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
 
     it('executed_by_id is stamped on the start, to the executor', async () => {
       const r = await attempt(tx, async () => {
-        const s = await showing({ statusV2: 'confirmed', executor: rep });
+        const s = await showing({ status: 'confirmed', executor: rep });
         await sanctioned(tx, 'showing', () =>
-          tx.query(`UPDATE showing_requests SET status_v2 = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, rep]),
+          tx.query(`UPDATE showing_requests SET status = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, rep]),
         );
       });
       expect(r).toEqual({ ok: true });
@@ -121,16 +126,16 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
 
     it('executed_by_id != executor at the start -> executed_by_mismatch', async () => {
       const r = await attempt(tx, async () => {
-        const s = await showing({ statusV2: 'confirmed', executor: rep });
+        const s = await showing({ status: 'confirmed', executor: rep });
         await sanctioned(tx, 'showing', () =>
-          tx.query(`UPDATE showing_requests SET status_v2 = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, rep2]),
+          tx.query(`UPDATE showing_requests SET status = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, rep2]),
         );
       });
       expect(r).toEqual({ ok: false, error: 'executed_by_mismatch' });
     });
 
-    it('executed_by_id outside the start -> executed_by_mismatch (even with the legacy status started)', async () => {
-      for (const c of [{ statusV2: 'confirmed' }, { statusV2: 'completed' }, { status: 'in_progress' }]) {
+    it('executed_by_id outside the start -> executed_by_mismatch', async () => {
+      for (const c of [{ status: 'requested' }, { status: 'confirmed' }]) {
         const r = await attempt(tx, async () => {
           const s = await showing({ ...c, executor: rep });
           await tx.query(`UPDATE showing_requests SET executed_by_id = $2 WHERE id = $1`, [s, rep]);
@@ -139,28 +144,12 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
       }
     });
 
-    it('the Phase 1.8 backfill flag may stamp a long-started showing, still only to the executor', async () => {
-      const ok = await attempt(tx, async () => {
-        await tx.query(`SELECT set_config('gezalink.backfill', 'on', true)`);
-        const s = await showing({ status: 'completed', executor: rep });
-        await tx.query(`UPDATE showing_requests SET executed_by_id = $2 WHERE id = $1`, [s, rep]);
-      });
-      expect(ok).toEqual({ ok: true });
-
-      const wrong = await attempt(tx, async () => {
-        await tx.query(`SELECT set_config('gezalink.backfill', 'on', true)`);
-        const s = await showing({ status: 'completed', executor: rep });
-        await tx.query(`UPDATE showing_requests SET executed_by_id = $2 WHERE id = $1`, [s, rep2]);
-      });
-      expect(wrong).toEqual({ ok: false, error: 'executed_by_mismatch' });
-    });
-
     it('executed_by_id never changes once set -> executed_by_frozen', async () => {
       for (const to of ['rep2', null] as const) {
         const r = await attempt(tx, async () => {
-          const s = await showing({ statusV2: 'confirmed', executor: rep });
+          const s = await showing({ status: 'confirmed', executor: rep });
           await sanctioned(tx, 'showing', () =>
-            tx.query(`UPDATE showing_requests SET status_v2 = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, rep]),
+            tx.query(`UPDATE showing_requests SET status = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, rep]),
           );
           await tx.query(`UPDATE showing_requests SET executed_by_id = $2 WHERE id = $1`, [s, to === 'rep2' ? rep2 : null]);
         });
@@ -168,22 +157,31 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
       }
     });
 
-    it("the columns still follow their own FK action when the executor's profile is deleted", async () => {
+    it("the columns still follow their own FK action when the executor's profile is deleted (until the visit is scheduled)", async () => {
       const r = await attempt(tx, async () => {
         const gone = await id(tx, `INSERT INTO profiles (id, full_name) VALUES (gen_random_uuid(), 'T Gone') RETURNING id`);
-        const s = await showing({ statusV2: 'confirmed', executor: gone });
-        await sanctioned(tx, 'showing', () =>
-          tx.query(`UPDATE showing_requests SET status_v2 = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, gone]),
-        );
+        const s = await showing({ status: 'requested', executor: gone });
         await tx.query(`DELETE FROM profiles WHERE id = $1`, [gone]);
         const row = await one<{ a: string | null; e: string | null }>(
           tx,
-          `SELECT assigned_rep_id AS a, executed_by_id AS e FROM showing_requests WHERE id = $1`,
+          `SELECT executor_id AS a, executed_by_id AS e FROM showing_requests WHERE id = $1`,
           [s],
         );
         expect(row).toEqual({ a: null, e: null });
       });
       expect(r).toEqual({ ok: true });
+    });
+
+    it('a profile that is the executor of a confirmed / started showing cannot be hard-deleted (ck_showing_scheduled_has_executor)', async () => {
+      // Stage 5.3's CHECKs: SET NULL would leave a confirmed or started showing with no executor. Profiles are
+      // soft-deleted (deleted_at); a hard delete must first hand the showing over via _assign_showing_executor.
+      const r = await attempt(tx, async () => {
+        const gone = await id(tx, `INSERT INTO profiles (id, full_name) VALUES (gen_random_uuid(), 'T Gone') RETURNING id`);
+        await showing({ status: 'confirmed', executor: gone });
+        await tx.query(`DELETE FROM profiles WHERE id = $1`, [gone]);
+      });
+      expect(r.ok).toBe(false);
+      expect(!r.ok && r.error).toContain('ck_showing_scheduled_has_executor');
     });
 
     it('never touches property_requirements', async () => {
@@ -193,13 +191,13 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
         const before = await one(tx, `SELECT to_jsonb(r) AS j FROM property_requirements r WHERE id = $1`, [req]);
         const s = await id(
           tx,
-          `INSERT INTO showing_requests (listing_id, client_id, customer_id, requirement_id, status_v2, assigned_rep_id, created_at)
-           VALUES ($1, $2, $3, $4, 'confirmed', $5, '2000-01-01') RETURNING id`,
-          [fx.listingA, fx.other, fx.customer, req, rep],
+          `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, status, executor_id, scheduled_at, created_at)
+           VALUES ($1, $2, $3, 'confirmed', $4, now(), '2000-01-01') RETURNING id`,
+          [fx.listingA, fx.customer, req, rep],
         );
-        await tx.query(`UPDATE showing_requests SET assigned_rep_id = $2 WHERE id = $1`, [s, rep2]);
+        await tx.query(`UPDATE showing_requests SET executor_id = $2 WHERE id = $1`, [s, rep2]);
         await sanctioned(tx, 'showing', () =>
-          tx.query(`UPDATE showing_requests SET status_v2 = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, rep2]),
+          tx.query(`UPDATE showing_requests SET status = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, rep2]),
         );
         const after = await one(tx, `SELECT to_jsonb(r) AS j FROM property_requirements r WHERE id = $1`, [req]);
         expect(after).toEqual(before);
@@ -220,8 +218,8 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
     it('writes one row per executor change, actor from gezalink.actor', async () => {
       const r = await attempt(tx, async () => {
         await tx.query(`SELECT set_config('gezalink.actor', $1, true)`, [fx.advisor]);
-        const s = await showing({ statusV2: 'requested', executor: rep });
-        await tx.query(`UPDATE showing_requests SET assigned_rep_id = $2 WHERE id = $1`, [s, rep2]);
+        const s = await showing({ status: 'requested', executor: rep });
+        await tx.query(`UPDATE showing_requests SET executor_id = $2 WHERE id = $1`, [s, rep2]);
         await tx.query(`UPDATE showing_requests SET scheduled_at = now() WHERE id = $1`, [s]); // not an executor change
         const { rows } = await auditFor(s);
         expect(rows).toEqual([
@@ -235,13 +233,13 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
       const r = await attempt(tx, async () => {
         await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: fx.other })]);
         const s1 = await showing({ executor: rep });
-        await tx.query(`UPDATE showing_requests SET assigned_rep_id = NULL WHERE id = $1`, [s1]);
+        await tx.query(`UPDATE showing_requests SET executor_id = NULL WHERE id = $1`, [s1]);
         expect((await auditFor(s1)).rows.map((x) => x.actor_id)).toEqual([fx.other]);
 
         await tx.query(`SELECT set_config('request.jwt.claims', '', true)`);
         await tx.query(`SELECT set_config('gezalink.actor', 'not-a-uuid', true)`);
         const s2 = await showing({ executor: rep });
-        await tx.query(`UPDATE showing_requests SET assigned_rep_id = $2 WHERE id = $1`, [s2, rep2]);
+        await tx.query(`UPDATE showing_requests SET executor_id = $2 WHERE id = $1`, [s2, rep2]);
         expect((await auditFor(s2)).rows.map((x) => x.actor_id)).toEqual([null]);
       });
       expect(r).toEqual({ ok: true });
@@ -290,16 +288,16 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
         expect(await lastActivity(req)).toBe('2026-03-01T00:00:00.000Z');
 
         await tx.query(
-          `INSERT INTO showing_requests (listing_id, client_id, customer_id, requirement_id, created_at)
-           VALUES ($1, $2, $3, $4, '2026-04-01T00:00:00Z')`,
-          [fx.listingA, fx.other, fx.customer, req],
+          `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, created_at)
+           VALUES ($1, $2, $3, '2026-04-01T00:00:00Z')`,
+          [fx.listingA, fx.customer, req],
         );
         expect(await lastActivity(req)).toBe('2026-04-01T00:00:00.000Z');
 
         const o = await offer(fx.customer, req);
         await tx.query(
           `INSERT INTO offer_events (offer_id, actor_id, actor_role, type, created_at)
-           VALUES ($1, $2, 'tenant', 'offer', '2026-05-01T00:00:00Z')`,
+           VALUES ($1, $2, 'customer', 'offer', '2026-05-01T00:00:00Z')`,
           [o, fx.other],
         );
         expect(await lastActivity(req)).toBe('2026-05-01T00:00:00.000Z');
@@ -317,8 +315,8 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
           [fx.customer, other],
         );
         await tx.query(`INSERT INTO activities (customer_id, type, body) VALUES ($1, 'note', 'x')`, [fx.customer]);
-        const o = await offer(null);
-        await tx.query(`INSERT INTO offer_events (offer_id, actor_id, actor_role, type) VALUES ($1, $2, 'tenant', 'offer')`, [
+        const o = await offer();
+        await tx.query(`INSERT INTO offer_events (offer_id, actor_id, actor_role, type) VALUES ($1, $2, 'customer', 'offer')`, [
           o,
           fx.other,
         ]);
@@ -345,11 +343,11 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
 
   // -------------------------------------------------------------------------
   describe('trg_agreement_rules (D10)', () => {
-    const agreement = (filledBy: string | null, offerId: string | null = null) =>
+    const agreement = async (filledBy: string | null, offerId: string | null = null) =>
       id(
         tx,
         `INSERT INTO agreements (listing_id, filled_by_id, offer_id, updated_at) VALUES ($1, $2, $3, now()) RETURNING id`,
-        [fx.listingA, filledBy, offerId],
+        [fx.listingA, filledBy, offerId ?? (await offer())],
       );
 
     it('filled_by_id: NULL -> X allowed, same value allowed, X -> Y / X -> NULL rejected', async () => {
@@ -370,22 +368,24 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
       }
     });
 
-    it('offer_id: NULL -> X allowed, X -> Y rejected', async () => {
+    it('offer_id: NOT NULL, the same value allowed, X -> Y rejected', async () => {
       expect(
         await attempt(tx, async () => {
-          const a = await agreement(rep);
-          await tx.query(`UPDATE agreements SET offer_id = $2 WHERE id = $1`, [a, await offer()]);
+          const o = await offer();
+          const a = await agreement(rep, o);
+          await tx.query(`UPDATE agreements SET offer_id = $2, other_terms = 'x' WHERE id = $1`, [a, o]);
         }),
       ).toEqual({ ok: true });
 
+      const nullOffer = await attempt(tx, async () => {
+        const a = await agreement(rep);
+        await tx.query(`UPDATE agreements SET offer_id = NULL WHERE id = $1`, [a]);
+      });
+      expect(nullOffer.ok).toBe(false);
+
       const r = await attempt(tx, async () => {
         const a = await agreement(rep, await offer());
-        const other = await id(
-          tx,
-          `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount)
-           VALUES ($1, $2, 1, current_date, 10000, 10000) RETURNING id`,
-          [fx.listingB, fx.other],
-        );
+        const other = await offer(fx.customer, null, fx.listingB);
         await tx.query(`UPDATE agreements SET offer_id = $2 WHERE id = $1`, [a, other]);
       });
       expect(r).toEqual({ ok: false, error: 'agreement_frozen_field' });
@@ -418,7 +418,7 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
         ['offer', (c) => offer(c)],
         [
           'offer re-pointed by UPDATE',
-          async (c) => tx.query(`UPDATE offers SET customer_id = $2 WHERE id = $1`, [await offer(null), c]),
+          async (c) => tx.query(`UPDATE offers SET customer_id = $2 WHERE id = $1`, [await offer(), c]),
         ],
       ];
       for (const [label, write] of writes) {

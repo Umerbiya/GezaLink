@@ -11,11 +11,10 @@ import { Segmented } from '@/components/ui/segmented';
 import { EmptyState, ErrorState, LoadingScreen } from '@/components/ui/states';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatDate, formatEtb } from '@/lib/format';
+import { offerStatusBadge } from '@/lib/offer-state';
 import { useThemeColors } from '@/providers/theme-provider';
 import { fetchOwnerOffers, type OffersCursor } from '@/services/offers';
-import type { OfferFilterBucket, OfferStatus, OwnerOffer } from '@/types';
-
-type Tone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger' | 'info';
+import type { OfferFilterBucket, OwnerOffer } from '@/types';
 
 const BUCKETS: { value: OfferFilterBucket; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -24,40 +23,8 @@ const BUCKETS: { value: OfferFilterBucket; label: string }[] = [
   { value: 'declined', label: 'Declined' },
 ];
 
-/** Status chip — from the broker's (non-tenant) perspective. `awaiting_owner`
- *  means the ball is in the broker's court, so it reads as an action prompt.
- *
- *  A backup-queued offer is still `accepted` server-side, but a different tenant
- *  signed first and holds the listing's Tier-2 reserve — so it must never read as
- *  a live green "Accepted" (audit B3/A10). */
-function statusBadge(status: OfferStatus, backupQueuedAt: string | null): { label: string; tone: Tone } {
-  if (status === 'accepted' && backupQueuedAt) {
-    return { label: 'Backup — another offer is reserved', tone: 'info' };
-  }
-  switch (status) {
-    case 'awaiting_owner':
-      return { label: 'Action needed', tone: 'warning' };
-    case 'awaiting_tenant':
-      return { label: 'Awaiting tenant', tone: 'neutral' };
-    case 'ghost':
-      return { label: 'Following up', tone: 'warning' };
-    case 'accepted':
-      return { label: 'Accepted', tone: 'success' };
-    case 'declined':
-      return { label: 'Declined', tone: 'neutral' };
-    case 'withdrawn':
-      return { label: 'Withdrawn', tone: 'neutral' };
-    case 'auto_declined':
-      return { label: 'Closed', tone: 'neutral' };
-    case 'fell_through':
-      return { label: 'Fell through', tone: 'neutral' };
-    case 'expired':
-      return { label: 'Expired', tone: 'neutral' };
-  }
-}
-
 function OfferCard({ offer, onPress }: { offer: OwnerOffer; onPress: () => void }) {
-  const badge = statusBadge(offer.status, offer.backupQueuedAt);
+  const badge = offerStatusBadge(offer.state, offer.ghost, offer.closeReason, offer.backupQueuedAt);
   return (
     <Card className="gap-2" onPress={onPress}>
       <View className="flex-row items-start justify-between gap-2">

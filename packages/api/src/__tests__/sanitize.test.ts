@@ -10,8 +10,6 @@ import {
   detectMimeTypeFromBytes,
 } from '../sanitize';
 
-// Security-relevant input sanitization. These run at the trust boundary
-// (public submit/lead flows), so their behavior is worth pinning down.
 
 describe('stripHtml', () => {
   it('removes script blocks and tags', () => {

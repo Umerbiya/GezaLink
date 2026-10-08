@@ -5,7 +5,7 @@
  * six are the same shape: "something changed, refetch" — none of them needs
  * the changed row's payload, so the event body is always `{}` and the topic
  * name is the whole signal. Three of the six are the portal's; this phase's
- * exit criteria are all portal-side (§8: bell badge, leads table,
+ * exit criteria are all portal-side (§8: bell badge, requirements,
  * verifications, reconnect, no cross-user leak). The other three are mobile
  * subscriptions that stay on Supabase Realtime until Phase 8 moves the mobile
  * apps' transport — wiring them to this endpoint now would be dead code

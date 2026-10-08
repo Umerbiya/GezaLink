@@ -12,8 +12,8 @@ import { formatETB } from '@/lib/utils';
 import { Handshake, ArrowUpRight } from 'lucide-react';
 
 /**
- * The advisor's read-only Deal view (Phase 5 —
- * docs/advisor/sep_25_implementationplan.md §2.15, §4 Phase 5). `stage` is
+ * The advisor's read-only Deal view (stage-3.md Phase 3.3; originally Phase 5
+ * of docs/advisor/sep_25_implementationplan.md). `stage` is
  * derived server-side (advisor-deals.ts) from the real DealVerificationStatus
  * + the §10 integrity-hold signal — never the spec's invented "Agreement
  * pending" / "Payment pending" tabs, which have no backing field. No
@@ -121,9 +121,9 @@ function DealCard({ deal }: { deal: AdvisorDealRow }) {
           </p>
         )}
 
-        {deal.leadId && (
-          <Link href={`/admin/advisor/cases/${deal.leadId}`} className="text-xs text-primary hover:underline inline-flex items-center gap-1">
-            Open case <ArrowUpRight className="h-3 w-3" />
+        {deal.requirementId && (
+          <Link href={`/admin/requirements/${deal.requirementId}`} className="text-xs text-primary hover:underline inline-flex items-center gap-1">
+            Open requirement <ArrowUpRight className="h-3 w-3" />
           </Link>
         )}
       </CardContent>

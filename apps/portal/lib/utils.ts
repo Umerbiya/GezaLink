@@ -14,7 +14,7 @@ export function formatETB(price: string | number) {
   }).format(Number(price));
 }
 
-// Public-marketplace price formatters (mobile parity — amount leads, "ETB"
+// Public-marketplace price formatters (mobile parity — amount first, "ETB"
 // trails, "/ month" for rentals). Prefer these over `formatETB` on the
 // tenant-facing `(public)/*` surfaces. `formatEtb` is no-float; `formatEtbCompact`
 // abbreviates for cards/pins. See `@Gezalink/core-sdk/format/price`.

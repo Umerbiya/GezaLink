@@ -3,12 +3,13 @@ import { getDeviceId } from '@/lib/device-id';
 import type { SearchFilters } from '@/types/search';
 
 /**
- * Find-Me-Property submission (Phase 4 of
- * doc/crm_domain_architecture_third_order_review_sep23.md §10 / §17).
+ * Find-Me-Property submission.
  *
  * The customer couldn't find it themselves and is asking us to look. Submits a
- * structured brief through the `create_find_me_request` RPC, which lands in the
- * call-center queue alongside "Call GezaLink" attempts.
+ * structured brief through the `create_find_me_request` RPC, which records the customer
+ * and opens a NEW requirement for it (a find-me is an explicit brief, never merged into an
+ * existing one), then lands in intake's inbox for an advisor to be assigned. The new
+ * requirement is what "My requests" lists.
  *
  * WHY THE MAPPING LIVES HERE and not in a shared package: this app cannot import
  * @Gezalink/api (CLAUDE.md), and more importantly the two clients genuinely store
@@ -22,7 +23,7 @@ import type { SearchFilters } from '@/types/search';
  */
 
 export interface FindMeRequestInput {
-  /** Phone, WhatsApp or Telegram — required, this is how the call center reaches back. */
+  /** Phone, WhatsApp or Telegram — required (`contact_required`), this is how GezaLink reaches back. */
   contact: string;
   name?: string;
   occupantCount?: number;
@@ -35,9 +36,8 @@ export interface FindMeRequestInput {
 
 export interface FindMeRequestResult {
   ok: boolean;
-  propertyRequestId?: string;
-  /** True when this updated the customer's existing open brief instead of adding one. */
-  merged?: boolean;
+  /** The new requirement's id. */
+  requirementId?: string;
   /** Friendly copy when the request was NOT recorded. */
   error?: string;
 }
@@ -45,12 +45,14 @@ export interface FindMeRequestResult {
 /** Server error codes (RAISE messages) → friendly copy, same shape as services/contact.ts. */
 const ERROR_MESSAGES: Record<string, string> = {
   contact_required: 'Add a phone number so our team can reach you.',
+  sub_city_required: 'Choose a sub-city for your search so we know where to look.',
   rate_limited: 'Too many requests. Please wait a bit and try again.',
 };
 
 interface CreateFindMeRpcResult {
-  property_request_id: string;
-  merged: boolean;
+  /** The requirement id under both names: `request_id` is kept for old builds. */
+  requirement_id?: string;
+  request_id?: string;
 }
 
 export async function submitFindMeRequest(
@@ -100,5 +102,5 @@ export async function submitFindMeRequest(
   }
 
   const result = data;
-  return { ok: true, propertyRequestId: result?.property_request_id, merged: result?.merged };
+  return { ok: true, requirementId: result?.requirement_id ?? result?.request_id };
 }

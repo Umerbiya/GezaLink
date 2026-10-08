@@ -12,10 +12,8 @@ export type DispatchResult = {
 /**
  * POSTs one target to `apps/api`'s `/internal/*` surface.
  *
- * No retry: a job that fails now runs again at its next tick, and the two
- * jobs that shared the old `contact-attempt-expiry`/`mirror-to-r2` lock collision
- * (docs/api/phase-3-findings.md §4) or a `429 already_running` are not
- * errors — they are the advisory lock in `apps/api` doing its job. Overlap
+ * No retry: a job that fails now runs again at its next tick, and a
+ * `429 already_running` is not an error — it is the advisory lock in `apps/api` doing its job. Overlap
  * protection lives there, not here (see `docs/api/phase-9-findings.md` §2 for
  * why a second, Redis-backed lock in this process would be redundant).
  */

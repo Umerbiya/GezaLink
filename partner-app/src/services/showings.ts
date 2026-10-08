@@ -6,17 +6,29 @@ import { rpc } from './rpc';
 
 export interface ShowingDetail {
   id: string;
+  /** Legacy status, kept in step with `status_v2` by the server until Stage 5.3. */
   status: string;
+  status_v2?: string | null;
   outcome: ShowingOutcome | null;
+  outcome_v2?: string | null;
   started_at: string | null;
   code_verified: boolean;
   scheduled_at: string | null;
-  lead_id: string | null;
-  lead_ref: string | null;
   listing_id: string | null;
   property_title: string | null;
+  requirement_id: string | null;
+  /**
+   * The requirement's accepted, non-backup offer on this listing — what the agreement and the
+   * deal are keyed by. Null until an offer is accepted.
+   */
+  accepted_offer_id: string | null;
+  /** The customer's first name. */
   tenant_name: string | null;
+  /** Null until the customer's showing code has been verified. */
   tenant_phone: string | null;
+  /** The customer's GezaLink advisor, for coordination. Absent when the caller IS the advisor. */
+  advisor: { id: string; name: string | null; phone: string | null } | null;
+  requirement: { occupants: number | null; move_in_from: string | null; move_in_to: string | null } | null;
 }
 
 export function getShowing(showingId: string) {

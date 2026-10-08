@@ -3,6 +3,10 @@ import { err, appError } from './errors';
 
 import { prisma, AssignmentStatus } from '@Gezalink/database';
 import { getMyProfile } from './profile';
+import { resolveActor } from './domain/actor';
+import { ADVISOR_INACTIVE_WHERE } from './domain/assignment';
+import { intakeSlaMinutes, requirementScopeWhere } from './domain/intake-queues';
+import { INTAKE_STATUSES, OPEN_STATUSES } from './domain/requirements';
 
 export async function getDashboardMetrics() {
   try {
@@ -29,34 +33,34 @@ export async function getDashboardMetrics() {
     }
 
     const listingWhere = subcityIds.length > 0 ? { sub_city_id: { in: subcityIds } } : {};
-    // An advisor is never a sub-city admin, so `assigned_subcity_admin_id` never
-    // matches them — scope an advisor's leads by the case-ownership column instead
-    // (advisor-role plan §0.1).
-    const leadWhere =
-      actor.role === 'advisor'
-        ? { owning_advisor_id: actor.id }
-        : subcityIds.length > 0
-          ? { assigned_subcity_admin_id: actor.id }
-          : {};
     const cityWhereForPayouts = actor.role === 'city_admin' ? { transaction: { listing: { sub_city_id: { in: subcityIds } } } } : {};
+
+    // Requirement counts are scoped by `requirement.read`'s own filter — the one
+    // the oversight list uses — so a tile and the list it links to always agree.
+    // An actor the matrix does not place gets a predicate matching nothing.
+    const { data: reqActor } = await resolveActor();
+    const reqScope = reqActor ? requirementScopeWhere(reqActor) : { id: { in: [] as string[] } };
+    const slaMinutes = await intakeSlaMinutes(prisma);
+    const slaCutoff = new Date(Date.now() - slaMinutes * 60_000);
 
     const [
       activeListings,
-      openLeads,
+      openRequirements,
       pendingVerifications,
       pendingPayouts,
-      slaBreachedLeads,
+      intakeOverSla,
       closedDealsMTD,
       activeDisputes,
-      leaseRenewalsDue
+      leaseRenewalsDue,
+      needsReassignment,
     ] = await Promise.all([
       // Active listings
       prisma.listing.count({
         where: { ...listingWhere, status: 'active' }
       }),
-      // Open leads
-      prisma.lead.count({
-        where: { ...leadWhere, status: { in: ['new', 'unlocked'] } }
+      // Open requirements — every live brief in scope, not just the ones awaiting intake.
+      prisma.propertyRequirement.count({
+        where: { AND: [reqScope, { status: { in: [...OPEN_STATUSES] } }] },
       }),
       // Pending verifications — OwnershipVerification has no sub_city_id column;
       // scope through its listing relation instead.
@@ -67,9 +71,8 @@ export async function getDashboardMetrics() {
       ['city_admin', 'super_admin'].includes(actor.role) ? prisma.payoutRequest.count({
         where: { ...cityWhereForPayouts, status: 'pending' }
       }) : Promise.resolve(0),
-      // SLA breached leads
-      prisma.lead.count({
-        where: { ...leadWhere, sla_breached: true }
+      prisma.propertyRequirement.count({
+        where: { AND: [reqScope, { status: { in: [...INTAKE_STATUSES] }, created_at: { lte: slaCutoff } }] },
       }),
       // Closed deals (MTD)
       ['city_admin', 'super_admin'].includes(actor.role) ? prisma.listingTransaction.count({
@@ -96,19 +99,24 @@ export async function getDashboardMetrics() {
           },
           renewal_status: 'upcoming'
         }
-      })
+      }),
+      // Live briefs whose owner is blocked, revoked or gone — the "Needs reassignment" list's own predicate.
+      prisma.propertyRequirement.count({
+        where: { AND: [reqScope, { status: { in: [...OPEN_STATUSES] } }, ADVISOR_INACTIVE_WHERE] },
+      }),
     ]);
 
     return {
       data: {
         activeListings,
-        openLeads,
+        openRequirements,
         pendingVerifications,
         pendingPayouts,
-        slaBreachedLeads,
+        intakeOverSla,
         closedDealsMTD,
         activeDisputes,
-        leaseRenewalsDue
+        leaseRenewalsDue,
+        needsReassignment,
       },
       error: null
     };
@@ -125,7 +133,8 @@ export async function getDashboardMetrics() {
 export interface CityAdminDashboard {
   cityName: string;
   listingsBySubcity: { sub_city: string; count: number }[];
-  leadsByStage: { stage: string; count: number }[];
+  /** Open requirements in the city, by status. */
+  requirementsByStatus: { status: string; count: number }[];
   dealsClosedThisWeek: number;
   dealsClosedThisMonth: number;
   commissionsPayable: {
@@ -133,7 +142,7 @@ export interface CityAdminDashboard {
     subcity: { count: number; total: string };
   };
   blockedUsers: { id: string; full_name: string; role: string; blocked_at: Date | null; block_reason: string | null }[];
-  alerts: { dealsPendingOverSla: number; showingsTodayNotStarted: number };
+  alerts: { dealsPendingOverSla: number; showingsTodayNotStarted: number; requirementsNeedReassignment: number };
 }
 
 const UNPAID_PAYOUT = ['pending', 'approved', 'payment_submitted'] as const;
@@ -165,11 +174,16 @@ export async function getCityAdminDashboard() {
     const slaCutoff = new Date(now.getTime() - 72 * 60 * 60 * 1000);
 
     const [
-      listingGroups, leadGroups, dealsWeek, dealsMonth, payoutGroups,
+      listingGroups, requirementGroups, dealsWeek, dealsMonth, payoutGroups,
       blockedSubAdmins, blockedBrokers, dealsPendingOverSla, showingsTodayNotStarted,
+      requirementsNeedReassignment,
     ] = await Promise.all([
       prisma.listing.groupBy({ by: ['sub_city_id'], where: { ...listingScope, status: 'active' }, _count: { _all: true } }),
-      prisma.lead.groupBy({ by: ['status'], where: { listing: listingScope }, _count: { _all: true } }),
+      prisma.propertyRequirement.groupBy({
+        by: ['status'],
+        where: { city_id: ca.assigned_city_id, status: { in: [...OPEN_STATUSES] } },
+        _count: { _all: true },
+      }),
       prisma.listingTransaction.count({ where: { listing: listingScope, closed_at: { gte: startOfWeek } } }),
       prisma.listingTransaction.count({ where: { listing: listingScope, closed_at: { gte: startOfMonth } } }),
       prisma.payoutRequest.groupBy({
@@ -192,9 +206,14 @@ export async function getCityAdminDashboard() {
       prisma.showingRequest.count({
         where: {
           listing: listingScope,
-          status: { in: ['requested', 'dispatched', 'scheduled', 'confirmed'] },
+          status: { in: ['requested', 'confirmed'] },
           started_at: null,
           scheduled_at: { gte: startOfDay, lte: endOfDay },
+        },
+      }),
+      prisma.propertyRequirement.count({
+        where: {
+          AND: [{ city_id: ca.assigned_city_id }, { status: { in: [...OPEN_STATUSES] } }, ADVISOR_INACTIVE_WHERE],
         },
       }),
     ]);
@@ -209,7 +228,10 @@ export async function getCityAdminDashboard() {
       listingsBySubcity: listingGroups
         .map((g) => ({ sub_city: nameById.get(g.sub_city_id) ?? '—', count: g._count._all }))
         .sort((a, b) => b.count - a.count),
-      leadsByStage: leadGroups.map((g) => ({ stage: g.status, count: g._count._all })),
+      requirementsByStatus: OPEN_STATUSES.map((status) => ({
+        status,
+        count: requirementGroups.find((g) => g.status === status)?._count._all ?? 0,
+      })),
       dealsClosedThisWeek: dealsWeek,
       dealsClosedThisMonth: dealsMonth,
       commissionsPayable: { broker: payoutFor('broker'), subcity: payoutFor('subcity_admin') },
@@ -217,7 +239,7 @@ export async function getCityAdminDashboard() {
         ...blockedSubAdmins.map((b) => ({ id: b.id, full_name: b.profile.full_name, role: 'subcity_admin', blocked_at: b.blocked_at, block_reason: b.block_reason })),
         ...blockedBrokers.map((b) => ({ id: b.id, full_name: b.profile.full_name, role: 'local_broker', blocked_at: b.blocked_at, block_reason: b.block_reason })),
       ],
-      alerts: { dealsPendingOverSla, showingsTodayNotStarted },
+      alerts: { dealsPendingOverSla, showingsTodayNotStarted, requirementsNeedReassignment },
     };
 
     return { data, error: null };

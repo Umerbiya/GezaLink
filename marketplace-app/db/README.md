@@ -14,12 +14,53 @@ team member runs `prisma migrate resolve --applied ...` and baselines it. That's
 task, not a mobile one — this README doesn't attempt to resolve it, just flags it so the loose
 files below aren't mistaken for the current source of truth (the Prisma migration is).
 
-**The workflow rewrite (2026-10) lives in `packages/database/prisma/migrations/20261002*`,
-not here.** Phases 1.1–2.2 of `docs/new/implementation_plan/` added no
-consumer-callable function or view, so there was nothing for this folder to mirror;
-`2026-10-03-inquiry-ingestion.sql` is the first phase that changes an RPC
-`marketplace-app` actually calls. The Prisma migrations remain the source of truth
-either way — see the note above.
+## Workflow rewrite (2026-10): which files are historical
+
+The brokerage workflow rewrite (`docs/new/implementation_plan/`, described in
+`docs/architecture/workflow.md`) dropped `leads`, `contact_attempts`, `property_requests`,
+`callbacks`, `customer_identities`, `customer_contact_points`, `offer_advisor_actions` and
+`lead_submission_log`, removed the `call_center_agent` / `direct_owner` roles, and re-keyed
+offers, showings, agreements and deals to customer + requirement + offer. Authoritative
+definitions are the Prisma migrations `20261002*` – `20261008*` and the `2026-10-03`
+through `2026-10-08` files in this folder and in `partner-app/db/`.
+
+**Every file dated before `2026-10-03` is historical where it touches those objects.** Do not
+replay them against a current database and do not use them as a starting point for a new
+function body: re-emit from the current definition in `infra/postgres/extracted/functions.sql`
+(the `2026-08-15` `close_broker_deal` regression described above is exactly this mistake).
+They stay here as the record of what ran. These files reference removed tables, columns,
+roles or functions:
+
+- `2026-07-02-a3-lead-rate-limit.sql`
+- `2026-07-02-a5-profiles-pii-lockdown.sql`
+- `2026-07-02-b3-adopt-guest-activity.sql`
+- `2026-07-02-c2-showings-rpc.sql`
+- `2026-07-02-c3-my-applications.sql`
+- `2026-07-02-submit-lead-rpc.sql`
+- `2026-07-05-owner-broker-self-listing.sql`
+- `2026-07-09-contact-attempts.sql`
+- `2026-07-23-my-appointments.sql`
+- `2026-08-01-offers.sql`
+- `2026-08-02-offer-advisor.sql`
+- `2026-08-08-offer-advisor-actions.sql`
+- `2026-08-16-call-center-on-behalf.sql`
+- `2026-08-17-confirm-closing-amount.sql`
+- `2026-08-17-on-behalf-widen-ghost.sql`
+- `2026-08-18-offer-lead-bridge.sql`
+- `2026-08-19-offer-lead-dedup.sql`
+- `2026-08-20-submit-offer-on-behalf.sql`
+- `2026-08-25-respond-offer-widen-ghost.sql`
+- `2026-09-23-advisor-continuity-resolver.sql`
+- `2026-09-23-advisor-resolver-cutover.sql`
+- `2026-09-23-advisor-role.sql`
+- `2026-09-23-customer-identity-continuity.sql`
+- `2026-09-23-customer-identity.sql`
+- `2026-09-23-lead-owning-advisor.sql`
+- `2026-09-23-offer-advisor-assignment.sql`
+- `2026-09-24-find-me-property.sql`
+- `2026-09-25-callbacks.sql`
+- `2026-09-25-contact-attempt-unreachable.sql`
+- `2026-09-25-customer-preferences-and-advisor-override.sql`
 
 ## Index (chronological)
 
@@ -92,4 +133,6 @@ either way — see the note above.
 | `2026-10-03-deals-customer.sql` | Deals, customer side (**Phase 2.8** of `docs/new/implementation_plan/stage-2.md`; mirrors Prisma migration `20261003160000_workflow_deals`). `confirm_closing_amount` — signature unchanged — authorizes through the deal's offer's **customer** (`customers.profile_id`, falling back to `offers.tenant_id`) instead of the offer's `tenant_id` alone. Function body only, idempotent, no schema change. |
 | `2026-10-03-customer-requirements.sql` | My requests (**Phase 2.10** of `docs/new/implementation_plan/stage-2.md`, consumed by **Phase 4.1**; mirrors Prisma migration `20261003180000_workflow_customer_requirements`). Two **new** consumer RPCs behind `src/app/requests/index.tsx`: `get_my_requirements()` (the caller's requirements with status, criteria, areas, the current advisor's card and showing / offer / shortlist counts) and `cancel_my_requirement(p_requirement_id)` (the customer closes their own requirement through `_transition_requirement`, which cascades to its open offers and viewings and tells the advisor). Both resolve the caller through `_actor_customer()`. Idempotent, no schema change. |
 | `2026-10-07-workflow-cutover.sql` | Cutover (**Phase 5.2** of `docs/new/implementation_plan/stage-5.md`; mirrors Prisma migration `20261007120000_workflow_cutover`). Role rows `call_center_agent` → `intake_agent`; tables `call_center_assignments` → `intake_city_assignments` and `call_center_on_behalf_actions` → `on_behalf_actions`; enum `CallCenterActionType` → `OnBehalfActionType` (`offer_decline` → `offer_reject`). Re-creates `respond_offer_on_behalf`, `submit_offer_on_behalf`, `_agreement_capturers`, `notify_overdue_showings`, `owner_create_listing` (also fixes the stale `direct_owner` comparison). |
+| `2026-10-08-workflow-v2-contract.sql` | Contract migration (**Phase 5.3** of `docs/new/implementation_plan/stage-5.md`; mirrors Prisma migration `20261008100000_workflow_v2_contract`). Drops `offers.tenant_id` / `assigned_advisor_id` / `lead_id` and `showing_requests.client_id` / `lead_id` / `assigned_*` / `owner_confirmed`, the legacy `status` / `outcome` columns (the v2 columns take the canonical names; `assigned_rep_id` → `executor_id`), `agreements` / `listing_transactions` / `lister_verification_tasks.lead_id`, the eight legacy tables and enums, and `call_center_agent` / `direct_owner` from `UserRole`. `agreements.offer_id`, `offers.customer_id` / `requirement_id` and `showing_requests.customer_id` / `requirement_id` become NOT NULL; three showing CHECKs. Drops the compat RPCs (`create_contact_attempt`, `close_broker_deal`, the 3-arg `register_agreement_photo`, the lead-keyed payment-accounts / commission-preview) and the lead functions. Re-creates 46 function bodies, the guard triggers and the two offer RLS policies (`_is_my_customer`). RPC output keeps `tenant` / `owner` for `viewer_role` / `actor_role` / `last_actor_role` (`_offer_actor_label`) and the `status_v2` / `outcome_v2` JSON keys on three showing reads, for the shipped 1.1.0 builds. `active_leads` becomes `open_offers`. **Historical SQL files above that name the dropped objects are no longer runnable.** |
+| `2026-10-08-workflow-naming-cleanup.sql` | Last legacy names (**Phase 5.4**; mirrors Prisma migration `20261008110000_workflow_naming_cleanup`). Types `CallCenterActionOutcome` → `OnBehalfActionOutcome`, `CallCenterOnBehalfParty` → `OnBehalfParty`; `OfferActorType.call_center` → `on_behalf` (`get_offer_contact`'s `mode: 'call_center'` output string is untouched — shipped builds read it); drops the orphan `fn_notify_lead_change()`; re-creates `respond_offer_on_behalf`, `_apply_offer_response`, `submit_offer_on_behalf` and rewrites stale comments in four more bodies. Pure renames, no row changes. |
 | `f3-security-audit.sql` | F3: reusable security audit query — safe to re-run periodically or in CI against staging. |

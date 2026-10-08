@@ -41,9 +41,6 @@
  *
  *     blocked_by_admin      not_premium      slot_not_available
  *
- * (Phase 3 listed `profile_not_found` here and not `not_premium`; Stage 2 swapped
- * them — `request_showing`, the last raiser of `not_premium`, was dropped, and
- * the new requirement functions raise `profile_not_found`.)
  *
  * They were not producible through PostgREST either — they are dead keys in the
  * mobile apps, copy for a code that either never shipped or was renamed. The
@@ -160,10 +157,10 @@ const CONFLICT = new Set([
   'offer_not_accepted',
   'agreement_not_ready',
   'code_mismatch',
+  'code_not_bound',
   'agreement_frozen_field',
 ]);
 
-/** 429 — the database's own rate limiting (`create_contact_attempt`, find-me). */
 const RATE_LIMITED = new Set(['rate_limited']);
 
 /**

@@ -1,7 +1,5 @@
 import 'server-only';
 import { prisma } from '@Gezalink/database';
-import { Prisma } from '@Gezalink/database';
-import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
 import { logger } from '../logger';
 import { resolveMediaUrl } from '../media-url';
@@ -86,7 +84,6 @@ export interface PublicListingDetail {
   // Raw owner phone (E.164/local) for a `tel:` dial link on below-threshold
   // listings. Null when direct contact is gated or the owner has no phone.
   direct_phone: string | null;
-  existing_lead_id: string | null; // For State C client-side re-unlock
   has_active_showing: boolean;
 }
 
@@ -123,7 +120,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         user = sessionResult.data.user;
       }
 
-      const [listing, existingLead, existingShowing, videoMedia] = await Promise.all([
+      const [listing, existingShowing, videoMedia] = await Promise.all([
         prisma.listing.findUnique({
           where: { id },
           select: {
@@ -196,18 +193,11 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             }
           }
         }),
-        user ? prisma.lead.findFirst({
-          where: {
-            listing_id: id,
-            authenticated_prospect_id: user.id
-          },
-          select: { id: true, assigned_subcity_admin_id: true }
-        }) : Promise.resolve(null),
         user ? prisma.showingRequest.findFirst({
           where: {
             listing_id: id,
-            client_id: user.id,
-            status: { in: ['requested', 'dispatched', 'confirmed'] }
+            customer: { profile_id: user.id },
+            status: { in: ['requested', 'confirmed'] }
           },
           select: { id: true }
         }) : Promise.resolve(null),
@@ -324,7 +314,6 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         whatsapp_link,
         telegram_link,
         direct_phone,
-        existing_lead_id: existingLead?.id ?? null,
         has_active_showing: !!existingShowing,
       };
     } catch (err: any) {

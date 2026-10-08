@@ -5,10 +5,9 @@ import { clearRevoked, markRevoked } from '@Gezalink/auth/revocation';
 import { prisma, AssignmentStatus, type UserRole } from '@Gezalink/database';
 import { revalidatePath } from 'next/cache';
 
-import { appError, ok, err, type ServerActionResult } from './errors';
+import { ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { requireRecentReauth } from './session-security';
-import { resolveOwningAdvisorId } from './advisor-ownership';
 import { handleAdvisorAssignmentChange } from './domain/assignment';
 
 /**
@@ -73,8 +72,6 @@ async function canManageAssignment(
       });
       return b?.primary_sub_city.city_id === adminCity;
     }
-    // City-scoped finance and call-center staff are provisioned and disciplined
-    // by their City Admin (pr.web-portal §2.3–§2.4).
     if (target.role === 'city_finance') {
       const cf = await prisma.cityFinanceProfile.findUnique({
         where: { id: target.id },
@@ -185,12 +182,10 @@ async function setAssignment(
         // intake_agent has no per-role profile — Profile mirror is enough.
       }
 
-      // Phase 2.5: a revoked advisor's live requirements are handed on (or
-      // paused when nobody is available) in the SAME transaction, so a revoked
-      // advisor can never be left owning briefs. `blocked` and `active` move
-      // nothing — see `handleAdvisorAssignmentChange`. The legacy lead/offer
-      // workload transfer (`reassignAdvisorWorkload`) is unchanged and still
-      // runs from its own button until Stage 3.4 removes it.
+      // A revoked advisor's live requirements are handed on (or paused when nobody is
+      // available) in the SAME transaction, so a revoked advisor can never be left owning
+      // briefs. Offers follow their requirement's advisor. `blocked` and `active` move
+      // nothing — see `handleAdvisorAssignmentChange`.
       if (target.role === 'advisor') {
         await handleAdvisorAssignmentChange(profileId, status, { actorId: actor.id }, tx);
       }
@@ -269,12 +264,11 @@ export interface BlockImpact {
   openOffers: number;
 }
 
-const ACTIVE_SHOWING_STATUSES = ['requested', 'dispatched', 'scheduled', 'confirmed', 'in_progress'] as const;
+const ACTIVE_SHOWING_STATUSES = ['requested', 'confirmed', 'in_progress'] as const;
 
-// A blocked advisor's in-flight work. `ghost` is included deliberately: it is a
-// non-terminal awaiting_* offer that merely went idle, so it is still open work
-// sitting with this advisor, not a closed negotiation.
-const OPEN_OFFER_STATUSES = ['awaiting_owner', 'awaiting_tenant', 'ghost'] as const;
+// A blocked advisor's in-flight work. A ghosted offer is still `submitted` / `countered`
+// (ghost is `ghost_at IS NOT NULL`, not a state), so it is counted: open work, not closed.
+const OPEN_OFFER_STATUSES = ['submitted', 'countered'] as const;
 
 /**
  * Preview the operational impact of blocking a rep (pr.web-portal §2.11). Powers
@@ -309,23 +303,26 @@ export async function getBlockImpact(profileId: string): Promise<ServerActionRes
       sca
         ? prisma.listing.count({ where: { sub_city_id: sca.assigned_sub_city_id, status: 'active', is_high_value: true } })
         : Promise.resolve(0),
-      prisma.showingRequest.count({ where: { assigned_subcity_admin_id: profileId, status: showingStatus } }),
+      prisma.showingRequest.count({ where: { executor_id: profileId, status: showingStatus } }),
       prisma.listingTransaction.count({ where: pendingDealWhere }),
     ]);
   } else if (target.role === 'local_broker') {
     [activeListings, upcomingShowings, pendingDeals] = await Promise.all([
       prisma.listing.count({ where: { local_broker_id: profileId, status: 'active' } }),
-      prisma.showingRequest.count({ where: { assigned_broker_id: profileId, status: showingStatus } }),
+      prisma.showingRequest.count({ where: { executor_id: profileId, status: showingStatus } }),
       prisma.listingTransaction.count({ where: pendingDealWhere }),
     ]);
   } else if (target.role === 'advisor') {
-    // Advisors own no listings and conduct no showings — their in-flight work is
-    // the live negotiations pointed at them. Blocking removes them from the
-    // resolver's candidate pool for NEW offers; these open ones stay theirs, the
-    // same way a blocked broker still conducts their booked showings (§2.3).
-    openOffers = await prisma.offer.count({
-      where: { assigned_advisor_id: profileId, status: { in: [...OPEN_OFFER_STATUSES] } },
-    });
+    // Advisors own no listings; their in-flight work is the open negotiations on the
+    // requirements they own and the showings they are the executor of. Blocking removes
+    // them from the candidate pool for NEW work; these stay theirs, the same way a blocked
+    // broker still conducts their booked showings (§2.3).
+    [openOffers, upcomingShowings] = await Promise.all([
+      prisma.offer.count({
+        where: { requirement: { current_advisor_id: profileId }, status: { in: [...OPEN_OFFER_STATUSES] } },
+      }),
+      prisma.showingRequest.count({ where: { executor_id: profileId, status: showingStatus } }),
+    ]);
   }
 
   return ok({ role: target.role, activeListings, upcomingShowings, pendingDeals, openOffers });
@@ -345,159 +342,14 @@ export async function unblockStaff(profileId: string) {
 }
 
 /**
- * Revoke a staff member's access (terminal; reason + in-session password re-entry
- * required, §6.7). The middleware denies portal entry on the next request.
- *
- * Revocation is the one status change that CANNOT leave in-flight work where it
- * is. A blocked advisor still signs in and works their open cases to a close
- * (§6.3, and what getBlockImpact's panel promises); a revoked one never signs in
- * again, so every offer and lead still pointing at them is stranded with an
- * assignee who can't reach it. So the workload hand-over runs here, after the
- * status write — which is also what makes it correct: the resolver only ever
- * returns `assignment_status = 'active'` profiles, so the person being revoked is
- * already out of its candidate pool by the time we ask it for a replacement.
- *
- * A hand-over failure does not fail the revocation — access removal is the
- * security-critical half and must stand on its own. The caller sees the transfer
- * counts when it worked, and `null` when it didn't (the manual
- * `reassignAdvisorWorkload` action below is then the retry).
+ * Revoke access for good. Sessions are killed in `setAssignment`, and an advisor's live
+ * requirements are handed on in the same transaction (`handleAdvisorAssignmentChange`), so
+ * nothing is left stranded with an assignee who can no longer sign in.
  */
 export async function revokeStaff(profileId: string, reason: string) {
   if (!reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required to revoke access.');
-  const res = await setAssignment(profileId, AssignmentStatus.revoked, reason.trim(), {
+  return setAssignment(profileId, AssignmentStatus.revoked, reason.trim(), {
     requireReauth: true,
     auditNote: `Access revoked: ${reason.trim()}`,
   });
-  if (res.error) return res;
-
-  const transfer = await reassignAdvisorWorkload(profileId);
-  return ok({ ...res.data, workload_transfer: transfer.data });
-}
-
-// ---------------------------------------------------------------------------
-// Advisor workload hand-over (advisor-role plan §10, open decision 2 — inverse)
-// ---------------------------------------------------------------------------
-
-export interface AdvisorWorkloadTransfer {
-  /** Live negotiations moved to a new advisor. */
-  offersReassigned: number;
-  /** Live negotiations left pointing nowhere — no eligible advisor resolved. */
-  offersOrphaned: number;
-  /** Non-terminal cases whose owning advisor was replaced. */
-  leadsReassigned: number;
-  /** Non-terminal cases left unowned — no eligible advisor resolved. */
-  leadsOrphaned: number;
-}
-
-/** A lead is still live work until it converts or is archived. */
-const TERMINAL_LEAD_STATUSES = ['converted', 'archived'] as const;
-
-/** Roles that can be holding advisor-shaped work. `intake_agent` is included
- *  because pre-cutover offers legitimately point at agents (plan §8) — revoking
- *  one strands its offers exactly the same way. */
-const ADVISOR_WORKLOAD_ROLES = new Set<UserRole>(['advisor', 'intake_agent']);
-
-/**
- * Hand every open offer and non-terminal owned lead off a departing advisor to a
- * freshly resolved one.
- *
- * Replacement comes from `resolve_offer_advisor(listing, tenant)` — the same one
- * algorithm that assigns work in the first place (§15: one place to change it),
- * so a hand-over respects the customer-continuity tier, sub-city → city →
- * platform tiering and the least-loaded tiebreak just like an original
- * assignment. Per-row rather than batched: each case resolves against its OWN
- * listing and tenant, which is the entire point — a single bulk reassignment to
- * one successor would ignore geography and pile the whole caseload on one person.
- * The loop is bounded by one advisor's open caseload.
- *
- * Unresolvable rows are set to NULL rather than left pointing at someone who
- * cannot act: NULL is the state every reader already handles (it is what a
- * below-threshold offer looks like), and a super_admin still sees the offer,
- * whereas a stale pointer silently hides it in the wrong person's queue.
- *
- * Idempotent — a second run finds nothing left pointing at `profileId`.
- */
-export async function reassignAdvisorWorkload(
-  profileId: string,
-): Promise<ServerActionResult<AdvisorWorkloadTransfer>> {
-  const { data: actor } = await getMyProfile();
-  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-
-  const target = await prisma.profile.findUnique({
-    where: { id: profileId },
-    select: { id: true, role: true },
-  });
-  if (!target) return err('NOT_FOUND', 'User not found.');
-  if (!ADVISOR_WORKLOAD_ROLES.has(target.role)) {
-    return err('VALIDATION_ERROR', 'This user role does not hold advisor workload.');
-  }
-  if (!(await canManageAssignment(actor, target as TargetProfile))) {
-    return err('FORBIDDEN', 'You are not authorized to manage this user’s access.');
-  }
-
-  try {
-    const [offers, leads] = await Promise.all([
-      prisma.offer.findMany({
-        where: { assigned_advisor_id: profileId, status: { in: [...OPEN_OFFER_STATUSES] } },
-        select: { id: true, listing_id: true, tenant_id: true },
-      }),
-      prisma.lead.findMany({
-        where: { owning_advisor_id: profileId, status: { notIn: [...TERMINAL_LEAD_STATUSES] } },
-        select: { id: true, listing_id: true, authenticated_prospect_id: true },
-      }),
-    ]);
-
-    const transfer: AdvisorWorkloadTransfer = {
-      offersReassigned: 0,
-      offersOrphaned: 0,
-      leadsReassigned: 0,
-      leadsOrphaned: 0,
-    };
-
-    for (const offer of offers) {
-      const successor = await resolveOwningAdvisorId({
-        listingId: offer.listing_id,
-        tenantId: offer.tenant_id,
-      });
-      // Defensive: the departing profile is no longer `active`, so the resolver
-      // cannot return them — but never hand a case back to its own owner.
-      const next = successor && successor !== profileId ? successor : null;
-      await prisma.offer.update({ where: { id: offer.id }, data: { assigned_advisor_id: next } });
-      if (next) transfer.offersReassigned++;
-      else transfer.offersOrphaned++;
-    }
-
-    for (const lead of leads) {
-      const successor = await resolveOwningAdvisorId({
-        listingId: lead.listing_id,
-        tenantId: lead.authenticated_prospect_id,
-      });
-      const next = successor && successor !== profileId ? successor : null;
-      await prisma.lead.update({ where: { id: lead.id }, data: { owning_advisor_id: next } });
-      if (next) transfer.leadsReassigned++;
-      else transfer.leadsOrphaned++;
-    }
-
-    if (offers.length > 0 || leads.length > 0) {
-      await prisma.auditLog.create({
-        data: {
-          action: 'admin_override',
-          entity_type: 'profile',
-          entity_id: profileId,
-          actor_id: actor.id,
-          new_value: { ...transfer },
-          note: `Advisor workload reassigned: ${transfer.offersReassigned} offer(s), ${transfer.leadsReassigned} lead(s) moved; ${transfer.offersOrphaned + transfer.leadsOrphaned} left unassigned`,
-        },
-      });
-    }
-
-    revalidatePath('/admin/users');
-    revalidatePath(`/admin/users/${profileId}`);
-    revalidatePath('/admin/leads');
-    revalidatePath('/admin/call-center/offers');
-    return ok(transfer);
-  } catch (e) {
-    console.error('[reassignAdvisorWorkload]', e);
-    return err('INTERNAL', 'Failed to reassign this advisor’s workload.');
-  }
 }

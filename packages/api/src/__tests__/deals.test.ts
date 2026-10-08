@@ -77,41 +77,22 @@ describe('validateAndConsumeAgreementCode', () => {
       closerRole: 'city_admin',
     });
     const r = await validateAndConsumeAgreementCode(tx, 'city-admin-closer', 'offer1', ' S1 ');
-    expect(r).toEqual({ ok: true, agreementId: 'ag1', codeId: 'c1', boundAtClose: false });
+    expect(r).toEqual({ ok: true, agreementId: 'ag1', codeId: 'c1' });
     expect(updated).toHaveLength(1);
     expect((updated[0] as { data: Record<string, unknown> }).data).toMatchObject({ status: 'consumed_on_deal', agreement_id: 'ag1' });
     expect((updated[0] as { data: Record<string, unknown> }).data).not.toHaveProperty('bound_at');
     expect(created.map((c) => (c as { data: { type: string } }).data.type)).toEqual(['code_consumed']);
   });
 
-  it('compat window: an unbound agreement is bound and consumed at close, only for its own custodian', async () => {
-    const wrong = stubTx({
-      agreement: AGREEMENT,
-      entered: { id: 'c9', status: 'allocated_to_actor', allocated_to_id: 'closer' },
-      bound: null,
-    });
-    expect(await validateAndConsumeAgreementCode(wrong.tx, 'closer', 'offer1', 'S9')).toEqual({ ok: false, reason: 'wrong_owner' });
-
-    const ok = stubTx({
+  it('an agreement with no bound code is code_not_bound (the 3-arg photo overload is gone)', async () => {
+    const { tx, updated, created } = stubTx({
       agreement: AGREEMENT,
       entered: { id: 'c9', status: 'allocated_to_actor', allocated_to_id: 'advisor1' },
       bound: null,
     });
-    const r = await validateAndConsumeAgreementCode(ok.tx, 'closer', 'offer1', 'S9');
-    expect(r).toEqual({ ok: true, agreementId: 'ag1', codeId: 'c9', boundAtClose: true });
-    expect((ok.updated[0] as { data: Record<string, unknown> }).data).toMatchObject({
-      status: 'consumed_on_deal', bound_by_id: 'closer',
-    });
-    expect(ok.created.map((c) => (c as { data: { type: string } }).data.type)).toEqual(['code_bound', 'code_consumed']);
-  });
-
-  it('a serial already bound to ANOTHER agreement cannot be bound at close', async () => {
-    const { tx } = stubTx({
-      agreement: AGREEMENT,
-      entered: { id: 'c9', status: 'bound_to_agreement', allocated_to_id: 'advisor1' },
-      bound: null,
-    });
-    expect(await validateAndConsumeAgreementCode(tx, 'closer', 'offer1', 'S9')).toEqual({ ok: false, reason: 'code_already_consumed' });
+    expect(await validateAndConsumeAgreementCode(tx, 'closer', 'offer1', 'S9')).toEqual({ ok: false, reason: 'code_not_bound' });
+    expect(updated).toEqual([]);
+    expect(created).toEqual([]);
   });
 });
 

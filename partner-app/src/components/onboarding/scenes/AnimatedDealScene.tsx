@@ -58,7 +58,7 @@ function NetworkNode({
   );
 }
 
-/** DEALS — the full broker workflow converging: property + lead connect into
+/** DEALS — the full broker workflow converging: property + offer connect into
  * a confirmed deal, with a growth line and network nodes as the payoff. This
  * is the strongest, most composed page in the sequence. Page 3: "Grow Your
  * Property Business". */
@@ -123,7 +123,7 @@ export function AnimatedDealScene({ active, size }: { active: boolean; size: num
             </LinearGradient>
           </Defs>
 
-          {/* Property + lead converging into the deal. */}
+          {/* Property + offer converging into the deal. */}
           <DrawnPath d="M34,66 Q60,100 96,124" color={colors.brand.primary} progress={connectPct} />
           <DrawnPath d="M186,66 Q160,100 124,124" color={colors.brand.primary} progress={connectPct} />
 
@@ -143,7 +143,7 @@ export function AnimatedDealScene({ active, size }: { active: boolean; size: num
         <Building2 size={16} color={colors.brand.primary} strokeWidth={2} />
       </NodeChip>
 
-      {/* Lead node. */}
+      {/* Offer node. */}
       <NodeChip position={{ top: '24%', right: '6%' }} animatedStyle={leadChip} borderColor={colors.brand.primary}>
         <Smartphone size={16} color={colors.brand.primary} strokeWidth={2} />
       </NodeChip>

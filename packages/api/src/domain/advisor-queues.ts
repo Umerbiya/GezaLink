@@ -1,18 +1,7 @@
 /**
  * The advisor's working views (implementation plan Stage 2, Phase 2.5).
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * `advisor-dashboard.ts` (leads + callbacks + the offer queue, stitched), the
- * lead half of `advisor-availability.ts`, and the advisor half of
- * `offers.ts#getAdvisorOfferQueue`.
  *
- * The old dashboard counted **leads** by status and joined showings and
- * callbacks to them through `lead_id`. There is no lead. An advisor now owns
- * **requirements** (`current_advisor_id`, the only ownership field), and the
- * question the dashboard answers is the one §2.5 asks: *what is each of my
- * briefs waiting for?*
  *
  * ---------------------------------------------------------------------------
  * "Next action" is derived, never stored
@@ -54,10 +43,10 @@
 
 import {
   prisma,
-  type OfferStatusV2,
+  type OfferStatus,
   type RequirementListingStatus,
   type RequirementStatus,
-  type ShowingStatusV2,
+  type ShowingStatus,
 } from '@Gezalink/database';
 
 import { type Db } from './customers';
@@ -103,17 +92,17 @@ export function isNextAction(v: unknown): v is NextAction {
 }
 
 /** Offer statuses that are still a negotiation. */
-const LIVE_OFFER_STATUSES: readonly OfferStatusV2[] = ['draft', 'submitted', 'countered'];
+const LIVE_OFFER_STATUSES: readonly OfferStatus[] = ['draft', 'submitted', 'countered'];
 /** Showing statuses that are still ahead of, or in the middle of, a visit. */
-const LIVE_SHOWING_STATUSES: readonly ShowingStatusV2[] = ['requested', 'confirmed', 'in_progress'];
+const LIVE_SHOWING_STATUSES: readonly ShowingStatus[] = ['requested', 'confirmed', 'in_progress'];
 
 /** What {@link deriveNextAction} reads. Every field is a fact about the children. */
 export interface NextActionFacts {
   status: RequirementStatus;
   /** Earliest open follow-up assigned to the advisor, if any. */
   nextFollowUpDueAt: Date | null;
-  offers: ReadonlyArray<{ status: OfferStatusV2 | null; ghost: boolean }>;
-  showings: ReadonlyArray<{ status: ShowingStatusV2 | null }>;
+  offers: ReadonlyArray<{ status: OfferStatus | null; ghost: boolean }>;
+  showings: ReadonlyArray<{ status: ShowingStatus | null }>;
   /** Any `call` or `message` activity on the requirement, by anyone. */
   hasContact: boolean;
   /** Shortlist rows that are still in play (`suggested` / `interested`). */
@@ -157,6 +146,14 @@ export interface MyRequirementRow {
   status: RequirementStatus;
   customerId: string;
   customerName: string | null;
+  /** The brief, for a one-line summary ("2BR apartment rent · Bole · up to 25,000 ETB"). */
+  criteria: {
+    purpose: string | null;
+    propertyTypes: string[];
+    subCity: string | null;
+    budgetMax: string | null;
+    bedroomsMin: number | null;
+  };
   nextAction: NextAction;
   nextActionLabel: string;
   /** When the follow-up that made it `follow_up_due` is due, so the row can say "overdue 2d". */
@@ -186,10 +183,15 @@ const REQUIREMENT_ROW_SELECT = {
   qualified_at: true,
   last_activity_at: true,
   created_at: true,
+  purpose: true,
+  property_types: true,
+  budget_max: true,
+  bedrooms_min: true,
+  primary_sub_city: { select: { name: true } },
   customer: { select: { full_name: true } },
   listings: { select: { status: true } },
-  offers: { select: { status_v2: true, ghost_at: true } },
-  showings: { select: { status_v2: true } },
+  offers: { select: { status: true, ghost_at: true } },
+  showings: { select: { status: true } },
 } as const;
 
 /**
@@ -240,8 +242,8 @@ async function loadMine(
     const shortlistLive = r.listings.filter(
       (l: { status: RequirementListingStatus }) => l.status === 'suggested' || l.status === 'interested',
     ).length;
-    const offers = r.offers.map((o) => ({ status: o.status_v2, ghost: o.ghost_at !== null }));
-    const showings = r.showings.map((s) => ({ status: s.status_v2 }));
+    const offers = r.offers.map((o) => ({ status: o.status, ghost: o.ghost_at !== null }));
+    const showings = r.showings.map((s) => ({ status: s.status }));
     const nextFollowUpDueAt = nextDue.get(r.id) ?? null;
 
     const nextAction = deriveNextAction(
@@ -261,6 +263,13 @@ async function loadMine(
       status: r.status,
       customerId: r.customer_id,
       customerName: r.customer.full_name,
+      criteria: {
+        purpose: r.purpose,
+        propertyTypes: r.property_types,
+        subCity: r.primary_sub_city?.name ?? null,
+        budgetMax: r.budget_max?.toString() ?? null,
+        bedroomsMin: r.bedrooms_min,
+      },
       nextAction,
       nextActionLabel: NEXT_ACTION_LABELS[nextAction],
       nextFollowUpDueAt,
@@ -282,9 +291,6 @@ function byUrgency(a: MyRequirementRow, b: MyRequirementRow): number {
 }
 
 /**
- * The actor's own live requirements (`new`, `qualifying`, `active`, `paused`),
- * most urgent first, optionally narrowed. Replaces the lead list on the advisor's
- * case screen.
  */
 export async function getMyRequirements(
   actor: Actor,
@@ -311,13 +317,15 @@ export async function getMyRequirements(
 // Dashboard
 // ---------------------------------------------------------------------------
 
-export interface TodaysShowing {
+/** A showing on the advisor's dashboard. `executor` is who will physically run it. */
+export interface DashboardShowing {
   id: string;
-  requirementId: string;
+  requirementId: string | null;
   customerName: string | null;
   listingTitle: string;
   scheduledAt: Date | null;
-  status: ShowingStatusV2 | null;
+  status: ShowingStatus | null;
+  executor: { id: string; name: string } | null;
 }
 
 export interface OfferNeedingAction {
@@ -325,7 +333,7 @@ export interface OfferNeedingAction {
   requirementId: string;
   customerName: string | null;
   listingTitle: string;
-  status: OfferStatusV2 | null;
+  status: OfferStatus | null;
   ghost: boolean;
   /** Why it is here. `draft` is waiting on the customer to confirm it. */
   reason: 'ghost' | 'draft';
@@ -338,7 +346,10 @@ export interface AdvisorDashboardCards {
   /** One count per next action, every key present. */
   byNextAction: Record<NextAction, number>;
   paused: number;
-  showingsToday: number;
+  /** Showings where **I** am the executor, today or already started. */
+  showingsConducting: number;
+  /** Showings on my requirements that someone else will run, today or later. */
+  showingsDelegated: number;
   offersNeedingAction: number;
   /** Open follow-ups due within the due-now window or already overdue. */
   followUpsDue: number;
@@ -348,7 +359,8 @@ export interface AdvisorDashboard {
   cards: AdvisorDashboardCards;
   /** Everything that needs a person, most urgent first — `monitoring` excluded. */
   requirements: MyRequirementRow[];
-  showingsToday: TodaysShowing[];
+  showingsConducting: DashboardShowing[];
+  showingsDelegated: DashboardShowing[];
   offersNeedingAction: OfferNeedingAction[];
 }
 
@@ -360,19 +372,33 @@ function dayBounds(now: Date): { start: Date; end: Date } {
   return { start, end };
 }
 
+const DASHBOARD_SHOWING_SELECT = {
+  id: true,
+  requirement_id: true,
+  scheduled_at: true,
+  status: true,
+  listing: { select: { title: true } },
+  customer: { select: { full_name: true } },
+  executor: { select: { id: true, full_name: true } },
+} as const;
+
 /**
- * The advisor's landing page: my live requirements by next action, today's
- * showings, and the offers that need me.
+ * The advisor's landing page: my live requirements by next action, the showings
+ * I will run and the ones I handed to someone else, and the offers that need me.
  *
  * `requirements` omits `monitoring` ones (and with them every `paused` brief) — a
  * list that includes everything nothing is wrong with buries what is. Live ones
  * are still **counted** in `cards.byNextAction`, paused ones in `cards.paused`,
  * and `getMyRequirements` returns them all.
  *
- * "Today's showings" are showings **on my requirements**. A showing the advisor
- * is the *executor* of, on someone else's brief, is `getMyShowingsToConduct`
- * (Phase 2.6) — different question, different owner, and mixing them would put
- * a cover-advisor assignment in the list of the advisor's own customers.
+ * Two showing lists, because they answer two different questions (D6 — the
+ * advisor can book **and** execute, and owning a brief is not executing a visit):
+ *
+ *  - `showingsConducting` — **executor = me**, on any requirement. Today's, plus
+ *    one already `in_progress`. It does not depend on owning any requirement: a
+ *    cover advisor with an empty caseload still has visits to run.
+ *  - `showingsDelegated` — on **my** requirements, executor someone else, from
+ *    today on. Ownership stays with me, so I still need to see them happen.
  */
 export async function getAdvisorDashboard(
   actor: Actor,
@@ -394,82 +420,100 @@ export async function getAdvisorDashboard(
     if (r.status !== 'paused') byNextAction[r.nextAction] += 1;
   }
 
-  const [showings, offers, followUpsDue] =
+  const conductingQuery = db.showingRequest.findMany({
+    where: {
+      executor_id: actor.id,
+      OR: [
+        { status: 'in_progress' },
+        { status: { in: ['requested', 'confirmed'] }, scheduled_at: { gte: start, lte: end } },
+      ],
+    },
+    orderBy: { scheduled_at: 'asc' },
+    select: DASHBOARD_SHOWING_SELECT,
+  });
+
+  const [conducting, delegated, offers, followUpsDue] = await Promise.all([
+    conductingQuery,
     ids.length === 0
-      ? [[], [], 0]
-      : await Promise.all([
-          db.showingRequest.findMany({
-            where: {
-              requirement_id: { in: ids },
-              status_v2: { in: [...LIVE_SHOWING_STATUSES] },
-              scheduled_at: { gte: start, lte: end },
-            },
-            orderBy: { scheduled_at: 'asc' },
-            select: {
-              id: true,
-              requirement_id: true,
-              scheduled_at: true,
-              status_v2: true,
-              listing: { select: { title: true } },
-            },
-          }),
-          db.offer.findMany({
-            where: {
-              requirement_id: { in: ids },
-              status_v2: { in: [...LIVE_OFFER_STATUSES] },
-              OR: [{ ghost_at: { not: null } }, { status_v2: 'draft' }],
-            },
-            orderBy: { updated_at: 'asc' },
-            select: {
-              id: true,
-              requirement_id: true,
-              status_v2: true,
-              ghost_at: true,
-              updated_at: true,
-              listing: { select: { title: true } },
-            },
-          }),
-          db.followUp.count({
-            where: {
-              assigned_to_id: actor.id,
-              status: 'scheduled',
-              requirement_id: { in: ids },
-              due_at: { lte: new Date(now.getTime() + DUE_NOW_MINUTES * 60_000) },
-            },
-          }),
-        ]);
+      ? Promise.resolve([])
+      : db.showingRequest.findMany({
+          where: {
+            requirement_id: { in: ids },
+            status: { in: [...LIVE_SHOWING_STATUSES] },
+            scheduled_at: { gte: start },
+            OR: [{ executor_id: null }, { executor_id: { not: actor.id } }],
+          },
+          orderBy: { scheduled_at: 'asc' },
+          take: ROW_CAP,
+          select: DASHBOARD_SHOWING_SELECT,
+        }),
+    ids.length === 0
+      ? Promise.resolve([])
+      : db.offer.findMany({
+          where: {
+            requirement_id: { in: ids },
+            status: { in: [...LIVE_OFFER_STATUSES] },
+            OR: [{ ghost_at: { not: null } }, { status: 'draft' }],
+          },
+          orderBy: { updated_at: 'asc' },
+          select: {
+            id: true,
+            requirement_id: true,
+            status: true,
+            ghost_at: true,
+            updated_at: true,
+            listing: { select: { title: true } },
+          },
+        }),
+    ids.length === 0
+      ? Promise.resolve(0)
+      : db.followUp.count({
+          where: {
+            assigned_to_id: actor.id,
+            status: 'scheduled',
+            requirement_id: { in: ids },
+            due_at: { lte: new Date(now.getTime() + DUE_NOW_MINUTES * 60_000) },
+          },
+        }),
+  ]);
 
   const offersNeedingAction: OfferNeedingAction[] = offers.map((o) => ({
     id: o.id,
     requirementId: o.requirement_id as string,
     customerName: nameOf.get(o.requirement_id as string) ?? null,
     listingTitle: o.listing.title,
-    status: o.status_v2,
+    status: o.status,
     ghost: o.ghost_at !== null,
     reason: o.ghost_at !== null ? 'ghost' : 'draft',
     updatedAt: o.updated_at,
   }));
 
-  const showingsToday: TodaysShowing[] = showings.map((s) => ({
+  type ShowingRecord = (typeof conducting)[number];
+  const toShowing = (s: ShowingRecord): DashboardShowing => ({
     id: s.id,
-    requirementId: s.requirement_id as string,
-    customerName: nameOf.get(s.requirement_id as string) ?? null,
+    requirementId: s.requirement_id,
+    customerName: s.customer?.full_name ?? (s.requirement_id ? nameOf.get(s.requirement_id) ?? null : null),
     listingTitle: s.listing.title,
     scheduledAt: s.scheduled_at,
-    status: s.status_v2,
-  }));
+    status: s.status,
+    executor: s.executor ? { id: s.executor.id, name: s.executor.full_name } : null,
+  });
+  const showingsConducting = conducting.map(toShowing);
+  const showingsDelegated = delegated.map(toShowing);
 
   return {
     cards: {
       live: rows.length,
       byNextAction,
       paused: rows.filter((r) => r.status === 'paused').length,
-      showingsToday: showingsToday.length,
+      showingsConducting: showingsConducting.length,
+      showingsDelegated: showingsDelegated.length,
       offersNeedingAction: offersNeedingAction.length,
       followUpsDue,
     },
     requirements: rows.filter((r) => r.nextAction !== 'monitoring').sort(byUrgency),
-    showingsToday,
+    showingsConducting,
+    showingsDelegated,
     offersNeedingAction,
   };
 }

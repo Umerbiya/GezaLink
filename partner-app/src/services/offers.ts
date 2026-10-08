@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/api';
-import type { OfferContact, OfferFilterBucket, OfferStatus, OfferThread, OwnerOffer } from '@/types';
+import type { OfferContact, OfferFilterBucket, OfferState, OfferThread, OwnerOffer } from '@/types';
 import {
   mapOfferThreadRow,
   mapOwnerOfferRow,
@@ -13,8 +13,8 @@ import { rpc, type Result } from './rpc';
 export type { OffersCursor } from './offers-map';
 
 /**
- * Broker offers / negotiation. The partner app talks to Supabase directly, so
- * everything goes through the SECURITY DEFINER offer RPCs (scoped to auth.uid()).
+ * Broker offers / negotiation. Everything goes through `apps/api`'s SECURITY DEFINER offer
+ * RPCs (scoped to auth.uid()). Reads carry the v2 `state` + `close_reason`.
  * On broker-managed listings the server resolves the non-tenant party as
  * coalesce(local_broker_id, owner_id), so the signed-in broker is authorized to
  * list, open, and respond to offers under the 'owner' OfferActorRole.
@@ -74,8 +74,8 @@ export async function respondToOffer(
   offerId: string,
   action: 'accept' | 'decline' | 'counter',
   counterAmount?: string,
-): Promise<Result<{ status: OfferStatus }>> {
-  const res = await rpc<{ status: OfferStatus }>('respond_offer', {
+): Promise<Result<{ state: OfferState }>> {
+  const res = await rpc<{ state: OfferState }>('respond_offer', {
     p_offer_id: offerId,
     p_action: action,
     p_counter_amount: counterAmount ?? null,
@@ -88,13 +88,13 @@ export async function respondToOffer(
  * Report that an *accepted* arrangement fell through before the lease. Distinct
  * from a decline — the listing reopens for new offers. Either party may report it.
  */
-export async function reportFallThrough(offerId: string): Promise<Result<{ status: OfferStatus }>> {
-  const res = await rpc<{ status: OfferStatus }>('report_fall_through', { p_offer_id: offerId });
+export async function reportFallThrough(offerId: string): Promise<Result<{ state: OfferState }>> {
+  const res = await rpc<{ state: OfferState }>('report_fall_through', { p_offer_id: offerId });
   if (!res.error) void notifyOffer(offerId);
   return res;
 }
 
-/** Post-acceptance contact routing (direct tenant phone vs. managed call center). */
+/** Post-acceptance contact routing (direct tenant phone vs. the managed customer's GezaLink advisor). */
 export async function fetchOfferContact(offerId: string): Promise<Result<OfferContact>> {
   const res = await rpc<
     | { mode: 'call_center'; advisor_name: string | null }

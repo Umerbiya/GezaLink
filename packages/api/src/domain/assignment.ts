@@ -2,16 +2,6 @@
  * Advisor assignment — who owns a brief, and what happens when that has to
  * change (implementation plan Stage 2, Phase 2.5).
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * | Gone | Here |
- * |---|---|
- * | `contact-attempts.ts#reassignLeadAdvisor` (a direct `owning_advisor_id` write + an audit row) | `reassignRequirement` (through `_assign_requirement_advisor`) |
- * | `advisor-ownership.ts#listCandidateAdvisors` (city tier only — the empty-picker defect, `docs/crm/03` §4) | `listCandidateAdvisors` (every tier the resolver has) |
- * | `advisor-ownership.ts#resolveOwningAdvisorId` (`resolve_offer_advisor`, which also wrote `Offer.assigned_advisor_id`) | `resolve_requirement_advisor`, called by `domain/requirements.ts#qualifyRequirement` |
- * | `advisor-ownership.ts#ensureCaseAccess` (role list + one ownership check) | `can()` on `requirementScopeOf` |
- * | nothing at all — blocking or revoking an advisor left every live case with them | `handleAdvisorAssignmentChange` |
  *
  * ---------------------------------------------------------------------------
  * `current_advisor_id` has exactly one writer, and it is not this file

@@ -77,7 +77,7 @@ import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { discountPercent, isDiscountActive } from '@/services/listings';
-import { createContactAttempt } from '@/services/contact';
+import { recordContactInquiry } from '@/services/contact';
 import { fetchActiveOfferCounts } from '@/services/api/deals-repo';
 import { fetchSupabaseListingById } from '@/services/api/listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -384,14 +384,14 @@ export default function ListingDetailScreen() {
     });
   };
 
-  // Managed marketplace (pr.md Stage 1–2): high-value listings expose only a
-  // "Call GezaLink" button. Record a ContactAttempt, then launch the dialer to the
-  // call center — the operator (not the app) creates the Lead once the tenant calls.
+  // Managed marketplace: high-value listings expose only a "Call GezaLink" button.
+  // Record an inquiry (which, signed in, also opens or extends the customer's requirement),
+  // then launch the dialer to the call center — intake qualifies it once the customer calls.
   const handleCallGezaLink = async () => {
     if (calling) return;
     setCalling('call');
     try {
-      const res = await createContactAttempt(listing.id);
+      const res = await recordContactInquiry(listing.id);
       trackEvent({ name: 'contact_agent_submitted', listingId: listing.id });
       await Linking.openURL(`tel:${res.callCenterPhone}`).catch(() =>
         Alert.alert(
@@ -408,7 +408,7 @@ export default function ListingDetailScreen() {
     if (calling) return;
     setCalling('whatsapp');
     try {
-      const res = await createContactAttempt(listing.id);
+      const res = await recordContactInquiry(listing.id);
       trackEvent({ name: 'contact_agent_submitted', listingId: listing.id, channel: 'whatsapp' });
       if (res.companyWhatsapp) {
         let waUrl = res.companyWhatsapp;
@@ -426,7 +426,7 @@ export default function ListingDetailScreen() {
     if (calling) return;
     setCalling('telegram');
     try {
-      const res = await createContactAttempt(listing.id);
+      const res = await recordContactInquiry(listing.id);
       trackEvent({ name: 'contact_agent_submitted', listingId: listing.id, channel: 'telegram' });
       if (res.companyTelegram) {
         await openTelegram(res.companyTelegram, linkErrorTitle, linkErrorBody);
@@ -438,14 +438,14 @@ export default function ListingDetailScreen() {
     }
   };
 
-  // "Schedule Viewing" is a managed-marketplace affordance: the call center books the
-  // tour, so we record the attempt and dial the call center just like a direct call —
+  // "Schedule Viewing" is a managed-marketplace affordance: the customer's advisor books the
+  // tour, so we record the inquiry and dial the call center just like a direct call —
   // only the telemetry channel differs so scheduling intent is measurable.
   const handleScheduleViewing = async () => {
     if (calling) return;
     setCalling('schedule');
     try {
-      const res = await createContactAttempt(listing.id);
+      const res = await recordContactInquiry(listing.id);
       trackEvent({ name: 'contact_agent_submitted', listingId: listing.id, channel: 'schedule' });
       await Linking.openURL(`tel:${res.callCenterPhone}`).catch(() =>
         Alert.alert(

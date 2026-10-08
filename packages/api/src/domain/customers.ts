@@ -6,23 +6,6 @@
  * (normalization) and `customer-cases.ts` (the 360 read model) — see "Removals
  * deferred" at the foot of this header for why those three files still exist.
  *
- * ---------------------------------------------------------------------------
- * The three properties that make this different from what it replaces
- * ---------------------------------------------------------------------------
- * 1. **It never fails soft.** `resolveCustomerIdentity` returned `null` on any
- *    error and every caller treated that as "no identity — carry on", so a
- *    broken resolver was indistinguishable from a genuinely unidentified guest
- *    (`workflow_diagnosis.md` §6.5). Every function here raises: a `DomainError`
- *    with a bare wire code, or the SQL core's own `RAISE EXCEPTION`.
- * 2. **One number belongs to one customer** (D7). The key space is in the
- *    database: `uq_customer_contact_kind_value` is unique on `(kind, value)`
- *    ACROSS customers, and WhatsApp is `is_whatsapp` on a phone row rather than
- *    a kind of its own. Nothing here can create the old `phone +2519…` /
- *    `whatsapp +2519…` fork.
- * 3. **Linking a guest's history to a profile needs a VERIFIED contact.**
- *    `adopt_guest_activity` matched on the last nine digits of an unverified
- *    phone (§6.6). `linkCustomerToProfile` wraps `_link_customer_profile`, which
- *    reads `ba_user.phoneNumberVerified` / `emailVerified` and nothing else.
  *
  * ---------------------------------------------------------------------------
  * Where the work happens: SQL core, or here
@@ -83,11 +66,6 @@
  * build with no replacement caller — the same reasoning Phase 2.1 recorded for
  * its own removal list:
  *
- * | File | Live callers | Removed by |
- * |---|---|---|
- * | `customer-identity.ts`, `customer-identity-keys.ts` | `property-requests.ts`, `contact-attempts.ts`, `customer-cases.ts`, `callbacks.ts`, `offers.ts` (Phase 2.3 removed the two `public/*` callers) | 2.4 / 2.5 / 2.7 / Stage 3.4 |
- * | `customer-cases.ts` | six portal pages + four components, through the `index.ts` barrel | Stage 3.4, which replaces those pages |
- * | `contact-attempts.ts#captureCustomerContact / updateCustomerPreferences / matchContactAttempt` | `ContactAttemptDetail.tsx`, `ContactAttemptQueue.tsx`, `LeadQualification.tsx` | Stage 3.2 (Phase 2.3 left these: the components are Stage 3.2's) |
  *
  * `public/adoption-sync.ts` **is** deleted in this phase: its one caller
  * (`apps/portal/lib/sync/orchestrator.ts`) is replaced by the sign-in hook in
@@ -367,7 +345,6 @@ export async function findOrCreateCustomer(
 }
 
 /**
- * `_link_customer_profile` — the replacement for `adopt_guest_activity`.
  *
  * Returns the customer now linked to `profileId`, or `null` when the profile has
  * no verified contact that matches one (which is the normal case for a brand-new
@@ -922,7 +899,7 @@ export interface Customer360Shortlist {
 export interface Customer360Showing {
   id: string;
   listing: { id: string; title: string };
-  /** `status_v2` while the legacy column still exists; see the note below. */
+  /** `status` while the legacy column still exists; see the note below. */
   status: string | null;
   outcome: string | null;
   scheduled_at: Date | null;
@@ -1045,8 +1022,8 @@ const TIMELINE_LIMIT = 100;
  * role sees the requirements in their own cities and `scope_limited: true` when
  * that was not all of them.
  *
- * **Status fields read `status_v2` and fall back to the legacy column.** During
- * expand both exist and only the backfill has populated `status_v2` for historic
+ * **Status fields read `status` and fall back to the legacy column.** During
+ * expand both exist and only the backfill has populated `status` for historic
  * rows; Stage 5.3 drops the legacy one and this coalesce goes with it.
  */
 export async function getCustomer360(customerId: string, actor: Actor, db: Db = prisma): Promise<Customer360> {
@@ -1122,11 +1099,9 @@ export async function getCustomer360(customerId: string, actor: Actor, db: Db = 
             select: {
               id: true,
               status: true,
-              status_v2: true,
               outcome: true,
-              outcome_v2: true,
               scheduled_at: true,
-              assigned_rep: { select: { full_name: true } },
+              executor: { select: { full_name: true } },
               executed_by: { select: { full_name: true } },
               listing: { select: { id: true, title: true } },
             },
@@ -1136,7 +1111,6 @@ export async function getCustomer360(customerId: string, actor: Actor, db: Db = 
             select: {
               id: true,
               status: true,
-              status_v2: true,
               close_reason: true,
               initial_amount: true,
               current_amount: true,
@@ -1253,16 +1227,16 @@ export async function getCustomer360(customerId: string, actor: Actor, db: Db = 
       showings: r.showings.map((s) => ({
         id: s.id,
         listing: s.listing,
-        status: s.status_v2 ?? s.status,
-        outcome: s.outcome_v2 ?? s.outcome,
+        status: s.status ?? s.status,
+        outcome: s.outcome ?? s.outcome,
         scheduled_at: s.scheduled_at,
-        executor_name: s.assigned_rep?.full_name ?? null,
+        executor_name: s.executor?.full_name ?? null,
         executed_by_name: s.executed_by?.full_name ?? null,
       })),
       offers: r.offers.map((o) => ({
         id: o.id,
         listing: o.listing,
-        status: o.status_v2 ?? o.status,
+        status: o.status ?? o.status,
         close_reason: o.close_reason,
         initial_amount: o.initial_amount.toString(),
         current_amount: o.current_amount.toString(),

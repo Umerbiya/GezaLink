@@ -10,7 +10,7 @@
  * decides *before* the connection is even opened which topics a caller may
  * hear about, from the query string alone. A client asking for
  * `requirements:<someone else's id>` must be silently refused, not answered with an
- * empty stream that looks like "no leads yet".
+ * empty stream that looks like "no requirements yet".
  *
  * Every topic below is checked against `identity`, never trusted from the
  * request. Unrecognised topics and topics the caller does not own are dropped
@@ -43,7 +43,7 @@ export async function authorizeTopics(
       continue;
     }
 
-    // Per advisor (Phase 2.9; was `leads:<sub-city admin id>`): the requirements
+    // Per advisor: the requirements
     // whose `current_advisor_id` is this profile. The trigger names the topic after
     // that same profile id, so "is this your own id" is the whole check.
     if (topic === `requirements:${identity.id}`) {

@@ -67,6 +67,16 @@
  *   pnpm backfill:workflow-v2                      # dry run — rolls back, prints the report
  *   pnpm backfill:workflow-v2 -- --apply            # commits, writes the report file
  *   pnpm backfill:workflow-v2 -- --apply --reset-archive
+ *   pnpm backfill:workflow-v2 -- --apply --final   # Stage 5.1: --reset-archive + report-final.md
+ *   pnpm backfill:workflow-v2 -- --apply --report-out=/tmp/r.md   # write the report there instead (the test suite)
+ *
+ * `--final` is the Stage 5.1 delta run. It re-takes the Step 0 snapshot of every legacy
+ * row and every to-be-dropped column (earlier snapshots are kept — the archive is
+ * append-only), records that snapshot's timestamp in the report as "Step 0 snapshot at",
+ * and writes docs/new/implementation_plan/backfill-report-final.md. That timestamp is
+ * the `<STEP_0_TS>` the final gate (`verify-workflow-backfill.sh --final`) compares
+ * `legacy_crm_archive.archived_at` against, so run it immediately before the 5.3 contract
+ * migration.
  *
  * Needs `DIRECT_URL` (preferred) or `DATABASE_URL` pointed at a database that has
  * migration 20261002200000_workflow_legacy_map applied.
@@ -105,11 +115,13 @@ type Tx = Prisma.TransactionClient;
 // CLI
 // ===========================================================================
 
-type Args = { apply: boolean; resetArchive: boolean };
+type Args = { apply: boolean; resetArchive: boolean; final: boolean; reportOut: string | null };
 
 function parseArgs(): Args {
   const argv = process.argv.slice(2);
-  return { apply: argv.includes('--apply'), resetArchive: argv.includes('--reset-archive') };
+  const final = argv.includes('--final');
+  const reportOut = argv.find((a) => a.startsWith('--report-out='))?.slice('--report-out='.length) || null;
+  return { apply: argv.includes('--apply'), resetArchive: final || argv.includes('--reset-archive'), final, reportOut };
 }
 
 // A sentinel thrown to roll back a dry run after every write has run (so the SQL
@@ -127,12 +139,15 @@ class DryRunRollback extends Error {
 type Report = {
   startedAt: string;
   apply: boolean;
+  final: boolean;
+  /** Postgres transaction timestamp = `archived_at` of every snapshot step 0 wrote. */
+  step0At: string | null;
   steps: Record<string, { processed: number; mapped: number; skipped: number; notes: string[] }>;
   warnings: string[];
 };
 
-function newReport(apply: boolean): Report {
-  return { startedAt: new Date().toISOString(), apply, steps: {}, warnings: [] };
+function newReport(apply: boolean, final: boolean): Report {
+  return { startedAt: new Date().toISOString(), apply, final, step0At: null, steps: {}, warnings: [] };
 }
 
 function stepCounters(report: Report, name: string) {
@@ -142,10 +157,11 @@ function stepCounters(report: Report, name: string) {
 
 function renderReport(report: Report): string {
   const lines: string[] = [];
-  lines.push(`# Workflow v2 backfill report`);
+  lines.push(report.final ? `# Workflow v2 backfill report — FINAL (Stage 5.1)` : `# Workflow v2 backfill report`);
   lines.push('');
   lines.push(`- Started: ${report.startedAt}`);
   lines.push(`- Mode: ${report.apply ? 'APPLY (committed)' : 'DRY RUN (rolled back)'}`);
+  if (report.step0At) lines.push(`- Step 0 snapshot at: ${report.step0At}`);
   lines.push('');
   lines.push('| Step | Processed | Mapped | Skipped |');
   lines.push('|---|---|---|---|');
@@ -272,14 +288,32 @@ async function findOrCreateCustomer(
 ): Promise<string | null> {
   const phone = phoneKey(input.phone);
   const email = trimOrNull(input.email)?.toLowerCase() ?? null;
-  const name = trimOrNull(input.name);
   if (!input.profileId && !phone && !email) return null;
+  // A caller that only knows the profile (an offer's tenant, a showing's client)
+  // passes no name, and `_find_or_create_customer` does not copy it from the profile:
+  // the customer would be nameless, and a nameless customer cannot have a requirement
+  // moved to `active` (`customer_name_required`) — which is exactly where the lead-less
+  // offer step (8b) takes it. So fall back to the profile's own name.
+  let name = trimOrNull(input.name);
+  if (!name && input.profileId) {
+    const p = await tx.$queryRaw<{ full_name: string | null }[]>`
+      SELECT full_name FROM profiles WHERE id = ${input.profileId}::uuid`;
+    name = trimOrNull(p[0]?.full_name);
+  }
   const rows = await tx.$queryRaw<{ id: string }[]>`
     SELECT public._find_or_create_customer(
       ${input.profileId ?? null}::uuid, ${phone}, NULL, NULL, ${email}, ${name}, NULL::uuid
     ) AS id
   `;
-  return rows[0]?.id ?? null;
+  const id = rows[0]?.id ?? null;
+  // The customer may already exist without a name (created by an earlier call); only
+  // ever fill a blank, never overwrite one a person typed.
+  if (id && name) {
+    await tx.$executeRaw`
+      UPDATE customers SET full_name = ${name}
+       WHERE id = ${id}::uuid AND nullif(btrim(full_name), '') IS NULL`;
+  }
+  return id;
 }
 
 // Requirement status graph (workflow_transitions, Phase 1.6) — only the edges the
@@ -416,6 +450,13 @@ const LEGACY_TABLES = [
 
 async function step0Archive(tx: Tx, report: Report, force: boolean): Promise<void> {
   const c = stepCounters(report, '0. archive');
+  // `legacy_crm_archive.archived_at` defaults to now(), which is the transaction's start
+  // time — the same value for every snapshot this run writes. Record it as Stage 5.1's
+  // <STEP_0_TS> (as an ISO string with microseconds, so a `>=` against it is exact).
+  const [{ ts }] = await tx.$queryRaw<{ ts: string }[]>`
+    SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS ts
+  `;
+  report.step0At = ts;
   for (const table of LEGACY_TABLES) {
     const rows = await tx.$queryRawUnsafe<Record<string, unknown>[]>(`SELECT * FROM ${table}`);
     for (const row of rows) {
@@ -644,7 +685,10 @@ async function migrateLeadGroups(
     // `owning_advisor_id` (already the end state of that lead's own history) is the
     // best available signal of who currently owns the merged case.
     // `group.leads` is sorted ascending by created_at a few lines up.
-    let finalAdvisor = group.leads[group.leads.length - 1].owning_advisor_id;
+    // A newer lead with no owner of its own must not hide an older lead's owner (that
+    // would hand the requirement to the resolver and log a second "initial" assignment),
+    // so take the most recently created lead that HAS one.
+    let finalAdvisor = [...group.leads].reverse().find((l) => l.owning_advisor_id)?.owning_advisor_id ?? null;
     if (finalAdvisor && !(await isActiveAdvisor(tx, finalAdvisor))) {
       const resolved = await tx.$queryRaw<{ id: string | null }[]>`
         SELECT public.resolve_requirement_advisor(${requirementId}::uuid) AS id
@@ -1080,6 +1124,108 @@ async function migrateOffers(tx: Tx, report: Report, leadRequirement: Map<string
   }
 }
 
+// ---------------------------------------------------------------------------
+// Step 8b — offers with no lead_id get a requirement of their own (Stage 5.1, Option A)
+// ---------------------------------------------------------------------------
+//
+// Step 8 can only wire an offer to a requirement through its lead. An offer made
+// without one (a direct offer, or seed data) would keep `requirement_id` NULL, and
+// Stage 5.3's `ALTER COLUMN requirement_id SET NOT NULL` would then fail. So, for
+// every offer that has a customer but no requirement, derive one from what the offer
+// itself carries: the customer, and the listing's purpose/type/location. Offers of one
+// customer for the same purpose share a requirement ("one demand, many properties").
+//
+// Status: any open (submitted/countered) or accepted offer in the group makes the
+// requirement `active` — it needs an advisor to get there, resolved exactly as for
+// lead groups. A group of only closed offers is `cancelled` ("legacy: …") so the
+// expiry clock does not resurrect it. A fulfilled deal is never inferred here: a
+// deal's requirement is only linked through a lead (step 11).
+//
+// Idempotent without a prior-run marker: it selects offers whose `requirement_id` is
+// still NULL, so it also repairs rows an earlier run of step 8 left unlinked. Each
+// created requirement is mapped (`offers` -> `property_requirements`, relation
+// `requirement`) and noted as derived from a lead-less offer.
+
+async function migrateLeadlessOffers(tx: Tx, report: Report): Promise<void> {
+  const c = stepCounters(report, '8b. lead-less offers -> requirements');
+  const offers = await tx.$queryRaw<
+    { id: string; listing_id: string; customer_id: string; status_v2: string; created_at: Date }[]
+  >`
+    SELECT id, listing_id, customer_id, status_v2::text AS status_v2, created_at
+      FROM offers
+     WHERE requirement_id IS NULL AND customer_id IS NOT NULL
+     ORDER BY created_at ASC
+  `;
+
+  type Item = (typeof offers)[number] & { listing: ListingBrief };
+  const groups = new Map<string, Item[]>();
+  for (const o of offers) {
+    c.processed++;
+    const listing = await listingBrief(tx, o.listing_id);
+    const key = `${o.customer_id}::${listing.purpose ?? 'null'}`;
+    groups.set(key, [...(groups.get(key) ?? []), { ...o, listing }]);
+  }
+
+  for (const items of groups.values()) {
+    const { customer_id: customerId, listing: first } = items[0];
+    const open = items.some((o) => ['submitted', 'countered', 'accepted'].includes(o.status_v2));
+
+    const requirementRows = await tx.$queryRaw<{ id: string }[]>`
+      INSERT INTO property_requirements
+        (customer_id, status, purpose, property_types, city_id, primary_sub_city_id, notes, created_by_id, created_at)
+      VALUES
+        (${customerId}::uuid, 'new', ${first.purpose}::"ListingPurpose",
+         ${[...new Set(items.map((o) => o.listing.property_type))]}::"PropertyType"[],
+         ${first.city_id}::uuid, ${first.sub_city_id}::uuid,
+         ${'Derived from an offer with no lead (Stage 5.1 backfill): ' + items.map((o) => o.listing.title ?? 'listing').join('; ')},
+         NULL, ${items[0].created_at})
+      RETURNING id
+    `;
+    const requirementId = requirementRows[0].id;
+
+    for (const o of items) {
+      await tx.$executeRaw`UPDATE offers SET requirement_id = ${requirementId}::uuid WHERE id = ${o.id}::uuid`;
+      await tx.$executeRaw`
+        INSERT INTO requirement_listings (requirement_id, listing_id, status, source)
+        VALUES (${requirementId}::uuid, ${o.listing_id}::uuid, 'interested', 'offer')
+        ON CONFLICT (requirement_id, listing_id) DO NOTHING
+      `;
+      await mapInsert(
+        tx, 'offers', o.id, 'property_requirements', requirementId, 'requirement',
+        'requirement derived from an offer with no lead_id (Stage 5.1)',
+      );
+      c.mapped++;
+    }
+
+    const resolved = await tx.$queryRaw<{ id: string | null }[]>`
+      SELECT public.resolve_requirement_advisor(${requirementId}::uuid) AS id
+    `;
+    const advisor = resolved[0]?.id ?? null;
+    if (advisor) {
+      await tx.$executeRaw`
+        INSERT INTO requirement_advisor_events
+          (requirement_id, from_advisor_id, to_advisor_id, reason, note, actor_id, created_at)
+        VALUES (${requirementId}::uuid, NULL, ${advisor}::uuid, 'initial_assignment'::"AdvisorChangeReason",
+                'no lead on record — assigned by resolver during backfill', NULL, now())
+      `;
+      await tx.$executeRaw`
+        UPDATE property_requirements SET current_advisor_id = ${advisor}::uuid, updated_at = now()
+         WHERE id = ${requirementId}::uuid
+      `;
+    }
+
+    if (open) {
+      if (advisor) await walkRequirementTo(tx, requirementId, 'active');
+      else report.warnings.push(`requirement ${requirementId}: derived from lead-less offers but no active advisor — left 'new'`);
+    } else {
+      await walkRequirementTo(tx, requirementId, 'cancelled', {
+        reason: 'other',
+        note: 'legacy: only closed offers, no lead',
+      });
+    }
+  }
+}
+
 async function migrateShowings(tx: Tx, report: Report, leadRequirement: Map<string, string>): Promise<void> {
   const c = stepCounters(report, '9. showing_requests');
   const showings = await tx.$queryRaw<
@@ -1395,7 +1541,7 @@ async function resetExpiryClocks(tx: Tx, report: Report): Promise<void> {
 // ===========================================================================
 
 async function run(args: Args): Promise<Report> {
-  const report = newReport(args.apply);
+  const report = newReport(args.apply, args.final);
 
   await prisma.$transaction(
     async (tx: Tx) => {
@@ -1441,6 +1587,7 @@ async function run(args: Args): Promise<Report> {
       await migrateOriginatingInquiries(tx, report, leads, attempts, leadCustomer, leadRequirement);
       await migrateLegacyTimeline(tx, report, leads, leadCustomer, leadRequirement);
       await migrateOffers(tx, report, leadRequirement);
+      await migrateLeadlessOffers(tx, report);
       await migrateShowings(tx, report, leadRequirement);
       await migrateAgreements(tx, report);
       await migrateListingTransactions(tx, report);
@@ -1479,12 +1626,14 @@ async function main(): Promise<void> {
   console.log('\n' + rendered + '\n');
 
   if (args.apply) {
-    const path = join(
-      __dirname,
-      '..',
-      'docs/new/implementation_plan',
-      `backfill-report-${new Date().toISOString().slice(0, 10)}.md`,
-    );
+    const path =
+      args.reportOut ??
+      join(
+        __dirname,
+        '..',
+        'docs/new/implementation_plan',
+        args.final ? 'backfill-report-final.md' : `backfill-report-${new Date().toISOString().slice(0, 10)}.md`,
+      );
     writeFileSync(path, rendered + '\n');
     console.log(`→ report written to ${path}`);
   } else {

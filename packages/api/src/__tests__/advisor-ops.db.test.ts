@@ -907,12 +907,11 @@ describe.skipIf(!hasDatabase)('Phase 2.5 — advisor operations (database)', () 
           tx.showingRequest.create({
             data: {
               listing_id: listingId,
-              client_id: w.ownerId,
               customer_id: mine.customerId,
               requirement_id: mine.requirementId,
-              status_v2: status,
+              status: status,
               scheduled_at: when,
-              assigned_rep_id: executor,
+              executor_id: executor,
             },
             select: { id: true },
           });
@@ -953,13 +952,12 @@ describe.skipIf(!hasDatabase)('Phase 2.5 — advisor operations (database)', () 
         const done = await tx.showingRequest.create({
           data: {
             listing_id: listingId,
-            client_id: w.ownerId,
             customer_id: contacted.customerId,
             requirement_id: contacted.requirementId,
-            status_v2: 'completed',
-            outcome_v2: 'interested',
+            status: 'completed',
+            outcome: 'interested',
             scheduled_at: new Date(),
-            assigned_rep_id: a,
+            executor_id: a,
             executed_by_id: a,
           },
           select: { id: true },

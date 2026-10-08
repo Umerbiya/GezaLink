@@ -139,7 +139,7 @@ export interface UserScopeFilters {
 // and builds the base `where` clause every query in this scope must apply.
 async function buildScopedWhere(actor: { id: string; role: string }, filters?: UserScopeFilters) {
   let cityFilter: string | undefined;
-  let callCenterAgentIds: string[] = [];
+  let intakeAgentIds: string[] = [];
   if (actor.role === 'city_admin') {
     const adminProfile = await (prisma as any).cityAdminProfile.findUnique({
       where: { id: actor.id },
@@ -151,7 +151,7 @@ async function buildScopedWhere(actor: { id: string; role: string }, filters?: U
         where: { city_id: cityFilter },
         select: { profile_id: true },
       });
-      callCenterAgentIds = assignments.map((a: any) => a.profile_id);
+      intakeAgentIds = assignments.map((a: any) => a.profile_id);
     }
   }
 
@@ -166,7 +166,7 @@ async function buildScopedWhere(actor: { id: string; role: string }, filters?: U
         { local_broker: { primary_sub_city: { city_id: cityFilter } } },
         { city_finance: { assigned_city_id: cityFilter } },
         { advisor: { assigned_sub_city: { city_id: cityFilter } } },
-        { id: { in: callCenterAgentIds } },
+        { id: { in: intakeAgentIds } },
         {
           role: {
             notIn: ['subcity_admin', 'local_broker', 'city_finance', 'intake_agent', 'advisor', 'city_admin'],

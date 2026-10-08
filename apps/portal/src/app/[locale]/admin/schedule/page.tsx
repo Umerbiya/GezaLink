@@ -1,13 +1,24 @@
 import Link from 'next/link';
 import { BarChart3 } from 'lucide-react';
 import { getFieldContext, getFieldSchedule, getScheduleReps } from '@Gezalink/api';
+import { getMyShowingsToConduct } from '@Gezalink/api/actions/showings';
+import { getMyAgreementForms } from '@Gezalink/api/actions/agreements';
 
-import { ScheduleMonth } from '@/components/subcity/schedule-month';
+import { MyAgreementFormsPanel } from '@/components/agreements/MyAgreementFormsPanel';
+import { MyShowingsToConduct } from '@/components/schedule/MyShowingsToConduct';
+import { ScheduleMonth } from '@/components/schedule/schedule-month';
 
-export const metadata = { title: 'Schedule | Gezalink Portal' };
+export const metadata = { title: 'My Calendar | Gezalink Portal' };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/**
+ * The field calendar (stage-3.md Phase 3.5): **my** calendar — the four daily
+ * slots, block / unblock personal or company time — for any showing executor
+ * (advisor, SubCity Admin, City Admin), plus the showings I am assigned to
+ * conduct and, for a custodian of numbered Agreement forms, the forms I hold.
+ * City / SubCity oversight of the reps under them is the `?user=` read-only view.
+ */
 export default async function SchedulePage({ searchParams }: { searchParams: { month?: string; user?: string } }) {
   const { month: monthParam, user } = await searchParams;
   const now = new Date();
@@ -18,10 +29,12 @@ export default async function SchedulePage({ searchParams }: { searchParams: { m
   const from = `${y}-${pad(m + 1)}-01`;
   const to = `${y}-${pad(m + 1)}-${pad(new Date(y, m + 1, 0).getDate())}`;
 
-  const [{ data: slots }, { data: ctx }, { data: reps }] = await Promise.all([
+  const [{ data: slots }, { data: ctx }, { data: reps }, { data: mine }, { data: forms }] = await Promise.all([
     getFieldSchedule(from, to, user),
     getFieldContext(),
     getScheduleReps(),
+    user ? Promise.resolve({ data: null, error: null }) : getMyShowingsToConduct(),
+    user ? Promise.resolve({ data: null, error: null }) : getMyAgreementForms(),
   ]);
 
   const selectedRep = user ? (reps ?? []).find((r) => r.id === user) ?? null : null;
@@ -34,7 +47,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: { m
     <div className="mx-auto max-w-2xl space-y-4 pb-8">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground">Showing Schedule</h1>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">{selectedRep ? 'Schedule' : 'My Calendar'}</h1>
           <p className="text-sm text-muted-foreground">
             {selectedRep ? `Viewing ${selectedRep.name}'s calendar.` : 'Tap a day to manage its slots and showings.'}
           </p>
@@ -48,6 +61,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: { m
           </Link>
         )}
       </div>
+      {mine ? <MyShowingsToConduct showings={mine} /> : null}
       <ScheduleMonth
         year={y}
         month={m}
@@ -56,6 +70,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: { m
         reps={reps ?? []}
         selectedRepId={selectedRep ? user ?? null : null}
       />
+      {forms && forms.rows.length > 0 ? <MyAgreementFormsPanel forms={forms} /> : null}
     </div>
   );
 }

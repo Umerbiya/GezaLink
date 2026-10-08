@@ -35,12 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Placeholder build-time env. Real secrets are injected by the deploy
-      # pipeline (Vercel); the Prisma client only *generates* here and the apps
-      # only compile/type-check — neither needs a live Supabase/DB in CI.
-      NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
-      SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
-      SUPABASE_PROJECT_REF: placeholder
+      # pipeline (the deploy host); the Prisma client only *generates* here and the apps
+      # only compile/type-check — neither needs a live DB in CI.
       DATABASE_URL: postgresql://user:pass@localhost:6543/postgres?pgbouncer=true&connection_limit=1
       DIRECT_URL: postgresql://user:pass@localhost:5432/postgres
       CRON_SECRET: ci-placeholder-secret

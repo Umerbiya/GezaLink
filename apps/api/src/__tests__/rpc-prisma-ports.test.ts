@@ -30,6 +30,10 @@ describeDb('RPC → Prisma port parity (needs DATABASE_URL)', () => {
   const ownerId = randomUUID();
   const tenantId = randomUUID();
   const tenant2Id = randomUUID();
+  const customerId = randomUUID();
+  const customer2Id = randomUUID();
+  const requirementId = randomUUID();
+  const requirement2Id = randomUUID();
   const listingAId = randomUUID();
   const listingBId = randomUUID();
   const packageId = randomUUID();
@@ -77,24 +81,36 @@ describeDb('RPC → Prisma port parity (needs DATABASE_URL)', () => {
           },
         ],
       });
+      // Offers belong to a customer and a requirement.
+      await tx.customer.createMany({
+        data: [
+          { id: customerId, full_name: 'RPC port customer 1', profile_id: tenantId },
+          { id: customer2Id, full_name: 'RPC port customer 2', profile_id: tenant2Id },
+        ],
+      });
+      await tx.propertyRequirement.createMany({
+        data: [
+          { id: requirementId, customer_id: customerId, city_id: cityId },
+          { id: requirement2Id, customer_id: customer2Id, city_id: cityId },
+        ],
+      });
       // Two live offers on A (counted), one terminal offer on B (not counted —
-      // `accepted` is outside the `awaiting_owner`/`awaiting_tenant` filter both
-      // the SQL function and the Prisma port apply), proving the port doesn't
-      // just count rows.
+      // `accepted` is outside the `submitted`/`countered` filter both the SQL
+      // function and the Prisma port apply), proving the port doesn't just count rows.
       await tx.offer.createMany({
         data: [
           {
-            listing_id: listingAId, tenant_id: tenantId, occupant_count: 1,
+            listing_id: listingAId, customer_id: customerId, requirement_id: requirementId, occupant_count: 1,
             move_in_date: new Date('2026-11-01'), initial_amount: 900000, current_amount: 900000,
-            status: 'awaiting_owner',
+            status: 'submitted',
           },
           {
-            listing_id: listingAId, tenant_id: tenant2Id, occupant_count: 2,
+            listing_id: listingAId, customer_id: customer2Id, requirement_id: requirement2Id, occupant_count: 2,
             move_in_date: new Date('2026-11-15'), initial_amount: 950000, current_amount: 950000,
-            status: 'awaiting_tenant',
+            status: 'countered',
           },
           {
-            listing_id: listingBId, tenant_id: tenantId, occupant_count: 1,
+            listing_id: listingBId, customer_id: customerId, requirement_id: requirementId, occupant_count: 1,
             move_in_date: new Date('2026-12-01'), initial_amount: 1900000, current_amount: 1900000,
             status: 'accepted',
           },
@@ -116,6 +132,8 @@ describeDb('RPC → Prisma port parity (needs DATABASE_URL)', () => {
       await tx.$executeRawUnsafe(`SET LOCAL ROLE service_role`);
       await tx.offer.deleteMany({ where: { listing_id: { in: [listingAId, listingBId] } } });
       await tx.listing.deleteMany({ where: { id: { in: [listingAId, listingBId] } } });
+      await tx.propertyRequirement.deleteMany({ where: { id: { in: [requirementId, requirement2Id] } } });
+      await tx.customer.deleteMany({ where: { id: { in: [customerId, customer2Id] } } });
       await tx.profile.deleteMany({ where: { id: { in: [ownerId, tenantId, tenant2Id] } } });
       await tx.subCity.deleteMany({ where: { id: subCityId } });
       await tx.city.deleteMany({ where: { id: cityId } });

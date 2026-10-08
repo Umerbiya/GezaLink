@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Calendar, Clock, MapPin, ChevronRight, AlertTriangle } from 'lucide-react';
+import { Calendar, Clock, MapPin, ChevronRight, AlertTriangle, Headset } from 'lucide-react';
 import type { TenantShowing } from '@Gezalink/api/public/showings';
 import {
   type AppointmentFilter,
@@ -44,6 +44,12 @@ function AppointmentRow({ showing }: { showing: TenantShowing }) {
           <span className="flex items-center gap-1">
             <MapPin className="size-3.5" /> {showing.listing.subcity}
           </span>
+          {showing.advisor && (
+            <span className="flex items-center gap-1 text-brand">
+              <Headset className="size-3.5" />
+              {t('advisor', { name: showing.advisor.name.trim().split(/\s+/)[0] })}
+            </span>
+          )}
         </div>
       </div>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />

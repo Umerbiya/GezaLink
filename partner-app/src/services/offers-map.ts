@@ -5,9 +5,10 @@
 
 import type {
   OfferActorRole,
+  OfferCloseReason,
   OfferEvent,
   OfferEventType,
-  OfferStatus,
+  OfferState,
   OfferThread,
   OwnerOffer,
 } from '@/types';
@@ -21,7 +22,11 @@ export interface OwnerOfferRow {
   id: string;
   listing_id: string;
   current_amount: string;
-  status: OfferStatus;
+  /** v2 state. The row also carries a legacy `status`, which is never read. */
+  state: OfferState;
+  close_reason: OfferCloseReason | null;
+  /** `ghost_at` is set: the other side has gone quiet. */
+  ghost: boolean;
   last_actor_role: OfferActorRole;
   occupant_count: number;
   move_in_date: string;
@@ -29,6 +34,8 @@ export interface OwnerOfferRow {
   updated_at: string;
   backup_queued_at: string | null;
   tenant_name: string;
+  advisor_name: string | null;
+  advisor_phone: string | null;
   listing_title: string;
   listing_price: string;
 }
@@ -38,7 +45,9 @@ export function mapOwnerOfferRow(r: OwnerOfferRow): OwnerOffer {
     id: r.id,
     listingId: r.listing_id,
     currentAmount: r.current_amount,
-    status: r.status,
+    state: r.state,
+    closeReason: r.close_reason ?? null,
+    ghost: !!r.ghost,
     lastActorRole: r.last_actor_role,
     occupantCount: r.occupant_count,
     moveInDate: r.move_in_date,
@@ -46,6 +55,8 @@ export function mapOwnerOfferRow(r: OwnerOfferRow): OwnerOffer {
     updatedAt: r.updated_at,
     backupQueuedAt: r.backup_queued_at ?? null,
     tenantName: r.tenant_name,
+    advisorName: r.advisor_name ?? null,
+    advisorPhone: r.advisor_phone ?? null,
     listingTitle: r.listing_title,
     listingPrice: r.listing_price,
   };
@@ -79,6 +90,8 @@ export interface OfferThreadRow {
   tenant_name: string;
   owner_id: string;
   advisor_name: string | null;
+  advisor_phone: string | null;
+  requirement_id: string | null;
   occupant_count: number;
   move_in_date: string;
   move_in_end_date: string | null;
@@ -87,7 +100,9 @@ export interface OfferThreadRow {
   has_pets: boolean;
   initial_amount: string;
   current_amount: string;
-  status: OfferStatus;
+  state: OfferState;
+  close_reason: OfferCloseReason | null;
+  ghost: boolean;
   last_actor_role: OfferActorRole;
   backup_queued_at: string | null;
   viewer_role: OfferActorRole;
@@ -105,6 +120,8 @@ export function mapOfferThreadRow(r: OfferThreadRow): OfferThread {
     tenantName: r.tenant_name,
     ownerId: r.owner_id,
     advisorName: r.advisor_name,
+    advisorPhone: r.advisor_phone ?? null,
+    requirementId: r.requirement_id ?? null,
     occupantCount: r.occupant_count,
     moveInDate: r.move_in_date,
     moveInEndDate: r.move_in_end_date,
@@ -113,7 +130,9 @@ export function mapOfferThreadRow(r: OfferThreadRow): OfferThread {
     hasPets: !!r.has_pets,
     initialAmount: r.initial_amount,
     currentAmount: r.current_amount,
-    status: r.status,
+    state: r.state,
+    closeReason: r.close_reason ?? null,
+    ghost: !!r.ghost,
     lastActorRole: r.last_actor_role,
     backupQueuedAt: r.backup_queued_at ?? null,
     viewerRole: r.viewer_role,

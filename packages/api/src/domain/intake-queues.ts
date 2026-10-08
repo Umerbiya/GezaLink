@@ -1,15 +1,6 @@
 /**
  * The intake inbox and dashboard (implementation plan Stage 2, Phase 2.4).
  *
- * ---------------------------------------------------------------------------
- * Five queues become two kinds of row
- * ---------------------------------------------------------------------------
- * `call-center-inbox.ts` merged five heterogeneous sources — pending contact
- * attempts, pending property requests, the advisor offer queue, the ghost queue
- * and the lister-verification chase — into one projection, capped each source at
- * 100 rows, and sorted the union in application code because no cursor could
- * span five id spaces. Three of the five were platform-wide with no scoping at
- * all, which its own header admits.
  *
  * There are two things in an intake agent's inbox now, and they are both rows of
  * the same workflow:
@@ -22,19 +13,7 @@
  * to the advisor who owns the requirement (Phase 2.5's advisor queues); the
  * lister chase is about the property side and keeps its own queue.
  *
- * ---------------------------------------------------------------------------
- * The SLA is derived, never stored
- * ---------------------------------------------------------------------------
- * `workflow_diagnosis.md` §4: "The SLA is computed from `created_at` plus
- * config. A cron writing a boolean is a second source of truth." So
- * `Lead.sla_due_at` / `sla_breached` / `escalated_at` and `cron/sla-breach.ts`
- * are gone, and `getIntakeSlaState` is a pure function of the row, the clock and
- * `system_configuration.intake_sla_minutes`. Nothing in this module writes.
  *
- * Of `call-center-sla.ts`'s five mechanisms, two are re-homed here — the attempt
- * expiry warning (mechanism 2) and the request aging threshold (mechanism 3),
- * which are what inquiries and requirements inherit. Mechanism 5, the Lead SLA,
- * is deleted rather than moved: it was the stored one.
  *
  * ---------------------------------------------------------------------------
  * Scope is a query filter, never a post-filter
@@ -66,9 +45,6 @@ import { isAwaitingAdvisor, INTAKE_STATUSES } from './requirements';
 export type IntakeSlaState = 'normal' | 'warning' | 'breached';
 
 /**
- * How close to its expiry a guest dial tap has to be before it is flagged.
- * `ATTEMPT_EXPIRY_WARNING_MINUTES` in `call-center-sla.ts`, carried over
- * unchanged — it was declared three times before that module existed.
  */
 export const INQUIRY_EXPIRY_WARNING_MINUTES = 30;
 
@@ -271,10 +247,6 @@ export interface IntakeInboxRow {
 const PAGE_DEFAULT = 30;
 const PAGE_MAX = 100;
 /**
- * Per-kind fetch cap before the merge. Two sources rather than five, but the
- * trade-off `call-center-inbox.ts` made still applies: a keyset cursor spanning
- * two id spaces would have to carry both bounds, for a merge that cannot exceed
- * this many rows.
  */
 const SOURCE_CAP = 250;
 
@@ -614,12 +586,6 @@ export interface IntakeSubCity {
  * The sub-cities an actor can narrow the inbox by: exactly the ones whose rows
  * the scope fragments above would let them see.
  *
- * `getCallCenterSubCities` answered the same question from
- * `intake_city_assignments` for one role. This takes the `Actor`'s own
- * `cityIds`, so it is right for every role the inbox admits without a second
- * table lookup, and an agent filtering by a place they do not serve is never
- * offered the option — an empty queue there would read as "nothing today"
- * rather than as a scoping rule.
  */
 export async function listIntakeSubCities(actor: Actor, db: Db = prisma): Promise<IntakeSubCity[]> {
   assertCouldAct(actor, 'requirement.read');

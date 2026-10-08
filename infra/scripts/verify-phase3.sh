@@ -111,7 +111,7 @@ else
   git -C "$REPO" diff --stat -- "${generated[@]}" | sed 's/^/        /'
 fi
 
-check_eq "registry declares 88 routes" 88 \
+check_eq "registry declares 87 routes" 87 \
   "$(grep -cE "^  [a-z0-9_]+: \{ (method|returns)" "$REPO/apps/api/src/rpc/signatures.generated.ts")"
 
 # ===========================================================================
@@ -182,6 +182,8 @@ printf '\n\033[1mC. The test suite, with a database\033[0m\n'
 # check against the live catalog.
 
 export DATABASE_URL="$APP_URL"
+# cron-workflow.test.ts clones the database, which gezalink_app may not do.
+export SELFHOST_SUPERUSER_URL="$SUPER_URL"
 export REDIS_URL="$REDIS"
 export BETTER_AUTH_SECRET="${BETTER_AUTH_SECRET:-phase3-gate-secret-at-least-32-characters}"
 export CRON_SECRET="${CRON_SECRET:-phase3-gate-cron-secret}"
@@ -287,7 +289,7 @@ if [[ "$up" -eq 1 ]]; then
 
   # The error contract, end to end: the bare RAISE code in both envelope fields.
   attempt="$(body -X POST -H 'content-type: application/json' -d '{"p_device_id":"phase3-gate"}' \
-    "http://127.0.0.1:$PORT/v1/listings/00000000-0000-0000-0000-0000000000ff/contact-attempt")"
+    "http://127.0.0.1:$PORT/v1/listings/00000000-0000-0000-0000-0000000000ff/inquiries")"
   check_eq "a RAISE code round-trips verbatim" \
     '{"data":null,"error":"listing_not_found","message":"listing_not_found"}' "$attempt"
 
@@ -353,7 +355,7 @@ for fn in submit_offer_on_behalf respond_offer_on_behalf; do
   fi
 done
 
-check_eq "exactly six routes are guest-callable" 6 \
+check_eq "exactly five routes are guest-callable" 5 \
   "$(grep -cE "auth: 'public'" "$REPO/packages/api-client/src/generated.ts")"
 
 # ===========================================================================

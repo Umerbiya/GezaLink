@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ROLE_LABELS } from '@/components/users/user-meta';
 import { FileCode, Download, CalendarDays, Activity, Loader2, Filter, X } from 'lucide-react';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,11 +39,14 @@ const ENTITY_TYPES = [
 ];
 
 const ROLES = [
-  'super_admin', 'city_admin', 'city_finance', 'call_center_agent', 'subcity_admin',
-  'local_broker', 'direct_owner', 'tenant',
+  'super_admin', 'city_admin', 'city_finance', 'intake_agent', 'advisor',
+  'subcity_admin', 'local_broker', 'tenant',
 ];
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
+
+// Role enums render as their display label ("Intake Agent"), never the raw value.
+const roleLabel = (role: string) => ROLE_LABELS[role] ?? humanize(role);
 
 interface Filters {
   action: string;
@@ -163,7 +167,7 @@ export function AuditLogTable({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <FilterSelect label="Action" value={filters.action} onChange={(v) => setField('action', v)} options={ACTIONS} />
             <FilterSelect label="Entity type" value={filters.entity_type} onChange={(v) => setField('entity_type', v)} options={ENTITY_TYPES} />
-            <FilterSelect label="Actor role" value={filters.actor_role} onChange={(v) => setField('actor_role', v)} options={ROLES} />
+            <FilterSelect label="Actor role" value={filters.actor_role} onChange={(v) => setField('actor_role', v)} options={ROLES} labelFor={roleLabel} />
             {isSuperAdmin && (
               <div className="space-y-1">
                 <label className="text-xs font-medium text-muted-foreground">City</label>
@@ -231,7 +235,7 @@ export function AuditLogTable({
                       </TableCell>
                       <TableCell>
                         <div className="text-sm font-medium text-foreground">{log.actor?.full_name || 'System'}</div>
-                        <div className="text-xs text-muted-foreground capitalize">{humanize(log.actor?.role || 'Internal')}</div>
+                        <div className="text-xs text-muted-foreground">{log.actor?.role ? roleLabel(log.actor.role) : 'Internal'}</div>
                       </TableCell>
                       <TableCell>
                         <Badge variant="outline" className="bg-muted text-muted-foreground border-border capitalize whitespace-nowrap">
@@ -295,7 +299,7 @@ export function AuditLogTable({
   );
 }
 
-function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: string[] }) {
+function FilterSelect({ label, value, onChange, options, labelFor = humanize }: { label: string; value: string; onChange: (v: string) => void; options: string[]; labelFor?: (o: string) => string }) {
   return (
     <div className="space-y-1">
       <label className="text-xs font-medium text-muted-foreground">{label}</label>
@@ -303,7 +307,7 @@ function FilterSelect({ label, value, onChange, options }: { label: string; valu
         <SelectTrigger className="bg-background border-border"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value={ALL}>All</SelectItem>
-          {options.map((o) => <SelectItem key={o} value={o} className="capitalize">{humanize(o)}</SelectItem>)}
+          {options.map((o) => <SelectItem key={o} value={o} className="capitalize">{labelFor(o)}</SelectItem>)}
         </SelectContent>
       </Select>
     </div>

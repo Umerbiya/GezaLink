@@ -95,9 +95,13 @@ export function IdentityVerificationQueue({ profileId, docs, actorRole }: Identi
               </div>
 
               <div className="flex items-center gap-2">
-                <a href={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${doc.document_url}`} target="_blank" rel="noreferrer">
-                  <Button variant="outline" size="sm" className="border-border text-muted-foreground">View</Button>
-                </a>
+                {doc.document_href ? (
+                  <a href={doc.document_href} target="_blank" rel="noreferrer">
+                    <Button variant="outline" size="sm" className="border-border text-muted-foreground">View</Button>
+                  </a>
+                ) : (
+                  <Button variant="outline" size="sm" className="border-border text-muted-foreground" disabled>View</Button>
+                )}
                 {isAdmin && doc.status === 'pending' && (
                   <>
                     <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-400/10" onClick={() => handleApprove(doc.id)} disabled={isPending}>

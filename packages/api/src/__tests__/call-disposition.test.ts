@@ -38,7 +38,7 @@ describe('disposition vocabulary', () => {
   });
 });
 
-describe('mapping onto the existing CallCenterActionOutcome enum', () => {
+describe('mapping onto the existing OnBehalfActionOutcome enum', () => {
   it('collapses every unreachable disposition to unreachable_documented', () => {
     expect(dispositionToActionOutcome('no_answer')).toBe('unreachable_documented');
     expect(dispositionToActionOutcome('busy')).toBe('unreachable_documented');

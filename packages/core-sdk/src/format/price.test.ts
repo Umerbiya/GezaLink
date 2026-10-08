@@ -8,7 +8,7 @@ import {
 } from './price';
 
 // Parity spec: matches mobile `marketplace-app/src/lib/format.ts` (and its
-// format.test.ts). The amount leads, "ETB" trails, rentals carry "/ month".
+// format.test.ts). The amount comes first, "ETB" trails, rentals carry "/ month".
 
 describe('formatEtb', () => {
   it('appends "/ month" for rentals', () => {

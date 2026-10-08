@@ -12,7 +12,7 @@ import {
 /**
  * A single expanding-ring / notification-dot pulse: scales up while fading
  * out, then instantly resets and repeats. Used for the map pin's location
- * ping and the "new lead" notification dot.
+ * ping and the "new offer" notification dot.
  */
 export function usePulse(enabled: boolean, options?: { minScale?: number; maxScale?: number; duration?: number }) {
   const { minScale = 1, maxScale = 1.6, duration = 1500 } = options ?? {};

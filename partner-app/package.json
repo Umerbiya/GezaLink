@@ -1,7 +1,7 @@
 {
   "name": "gezalink-partner",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "dependencies": {
     "@Gezalink/api-client": "file:../packages/api-client",
     "@better-auth/expo": "^1.7.6",

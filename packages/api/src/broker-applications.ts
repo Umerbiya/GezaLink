@@ -4,6 +4,7 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { appError, err } from './errors';
+import { resolveMediaUrl } from './media-url';
 
 // A `createServiceClient()` helper used to sit here. It was never called by
 // anything in this file — grep confirms zero call sites — so Phase 2 deletes it
@@ -41,18 +42,6 @@ export interface BrokerApplicationItem {
   reviewed_by_id: string | null;
   reviewed_at: Date | null;
   created_at: Date;
-}
-
-/**
- * Resolve a Supabase Storage object key (bucket `media`) to a browser-openable
- * URL. Legacy rows that already stored a full URL are passed through untouched.
- */
-function resolveMediaUrl(key: string | null | undefined): string | null {
-  if (!key) return null;
-  if (/^https?:\/\//i.test(key)) return key;
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!base) return null;
-  return `${base.replace(/\/$/, '')}/storage/v1/object/public/media/${key.replace(/^\/+/, '')}`;
 }
 
 export async function listBrokerApplications(filters?: {

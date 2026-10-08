@@ -5,10 +5,6 @@ import { readGuest, writeGuest, clearGuest, GUEST_KEYS } from '@/lib/guest-stora
 import type { GuestContactInfo } from '@/lib/marketplace-types';
 
 /**
- * Guest contact auto-fill cache (§2.6.3). Populated when a guest submits a lead;
- * re-fills the contact form on later listings. NOT synced — once authed, forms
- * pull from the Profile and ignore this entirely (§2.6.8). Covered by the 90-day
- * TTL and the "Clear my saved info" control (§6.3).
  */
 interface ContactInfoStore {
   info: GuestContactInfo | null;

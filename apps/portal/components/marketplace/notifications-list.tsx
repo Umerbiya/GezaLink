@@ -42,7 +42,9 @@ export function NotificationsList({
   const router = useRouter(); // locale-aware; accepts locale-stripped hrefs
   const recoverSession = useSessionRecovery();
   const recoverRef = useRef(recoverSession);
-  recoverRef.current = recoverSession;
+  useEffect(() => {
+    recoverRef.current = recoverSession;
+  });
   const [items, setItems] = useState<NotificationItem[]>(initialItems);
 
   // A row pressed for delete enters a 5s undo window (rendered inline in place of
@@ -109,24 +111,31 @@ export function NotificationsList({
   }, []);
 
   const open = useCallback(
-    async (n: NotificationItem) => {
-      if (!n.is_read) {
-        setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
-        const res = await markNotificationRead(n.id).catch(() => ({}));
-        // Session expired: sign back in and replay the open (mark + deep-link)
-        // instead of navigating into a route that would just bounce us back.
-        if (recoverRef.current(res, () => void open({ ...n, is_read: false }))) return;
-      }
-      const href = resolveNotificationHref(n.deep_link);
-      if (href) router.push(href);
+    (n: NotificationItem) => {
+      // `run` recurses by its own name, which a useCallback binding cannot do.
+      const run = async (item: NotificationItem): Promise<void> => {
+        if (!item.is_read) {
+          setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, is_read: true } : x)));
+          const res = await markNotificationRead(item.id).catch(() => ({}));
+          // Session expired: sign back in and replay the open (mark + deep-link)
+          // instead of navigating into a route that would just bounce us back.
+          if (recoverRef.current(res, () => void run({ ...item, is_read: false }))) return;
+        }
+        const href = resolveNotificationHref(item.deep_link);
+        if (href) router.push(href);
+      };
+      return run(n);
     },
     [router],
   );
 
-  const markAll = useCallback(async () => {
-    setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    const res = await markAllNotificationsRead(recipientId).catch(() => ({}));
-    recoverRef.current(res, () => void markAll());
+  const markAll = useCallback(() => {
+    const run = async (): Promise<void> => {
+      setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      const res = await markAllNotificationsRead(recipientId).catch(() => ({}));
+      recoverRef.current(res, () => void run());
+    };
+    return run();
   }, [recipientId]);
 
   const hasUnread = items.some((n) => !n.is_read);

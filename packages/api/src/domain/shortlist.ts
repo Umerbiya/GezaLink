@@ -2,21 +2,7 @@
  * The shortlist — what the advisor is putting in front of the customer
  * (implementation plan Stage 2, Phase 2.5).
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * `availability.ts#swapLeadProperty` and `#getSimilarListings`. A `Lead` was
- * pinned to exactly one listing, so "show them something else" meant re-pointing
- * the lead, resetting its status to `qualified`, cancelling its live showings and
- * re-running availability — one property at a time, destructively. A requirement
- * is a *brief*, and the properties that might satisfy it are rows beside it:
- * `requirement_listings`, with a status of their own.
  *
- * | Gone | Here |
- * |---|---|
- * | `getSimilarListings(listingId)` — "like this one", ±20% price | `getMatchingListings(requirementId)` — matches the **brief** |
- * | `swapLeadProperty` — re-point, reset, cancel showings | `suggestListing` — add a row; nothing else moves |
- * | the lead-status reset on a swap | nothing: **a shortlist write never touches requirement status** |
  *
  * ---------------------------------------------------------------------------
  * Rules
@@ -398,24 +384,57 @@ export async function setShortlistStatus(
   });
 }
 
-/** The shortlist, newest first. Read-authorized as `requirement.read`. */
+/** What the shortlist screen shows about a row's listing, including who to ring about it. */
+export interface ShortlistListing {
+  title: string;
+  price: string;
+  listingStatus: string;
+  subCity: string | null;
+  /** The property side: the broker when there is one, else the owner. */
+  lister: { name: string | null; phone: string | null };
+}
+
+/**
+ * The shortlist, newest first. Read-authorized as `requirement.read`.
+ *
+ * The lister's number is the *property* side's, which every staff reader of a
+ * requirement needs to confirm availability — it is not the customer's contact
+ * and is not masked by `customer.read`.
+ */
 export async function getShortlist(
   requirementId: string,
   actor: Actor,
   db: Db = prisma,
-): Promise<Array<ShortlistRow & { title: string; price: string; listingStatus: string }>> {
+): Promise<Array<ShortlistRow & ShortlistListing>> {
   const facts = await requirementFacts(db, requirementId);
   assertCan(actor, 'requirement.read', requirementScopeOf(facts));
 
   const rows = await db.requirementListing.findMany({
     where: { requirement_id: requirementId },
     orderBy: { created_at: 'desc' },
-    select: { ...SHORTLIST_SELECT, listing: { select: { title: true, price: true, status: true } } },
+    select: {
+      ...SHORTLIST_SELECT,
+      listing: {
+        select: {
+          title: true,
+          price: true,
+          status: true,
+          sub_city: { select: { name: true } },
+          owner: { select: { full_name: true, phone_number: true } },
+          local_broker: { select: { profile: { select: { full_name: true, phone_number: true } } } },
+        },
+      },
+    },
   });
-  return rows.map((r) => ({
-    ...toRow(r),
-    title: r.listing.title,
-    price: r.listing.price.toString(),
-    listingStatus: r.listing.status,
-  }));
+  return rows.map((r) => {
+    const lister = r.listing.local_broker?.profile ?? r.listing.owner;
+    return {
+      ...toRow(r),
+      title: r.listing.title,
+      price: r.listing.price.toString(),
+      listingStatus: r.listing.status,
+      subCity: r.listing.sub_city?.name ?? null,
+      lister: { name: lister?.full_name ?? null, phone: lister?.phone_number ?? null },
+    };
+  });
 }

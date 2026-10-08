@@ -1,32 +1,42 @@
-import { getShowingDetail, getMyProfile } from '@Gezalink/api';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import { notFound, redirect } from 'next/navigation';
+import { getShowingWorkspace } from '@Gezalink/api/actions/showings';
+
+import { ShowingExecution } from '@/components/schedule/ShowingExecution';
 import { ShowingDetail } from '@/components/showings/ShowingDetail';
 
+export const metadata = { title: 'Showing | Gezalink Portal' };
+
 interface PageProps {
-  params: { showingId: string };
+  params: Promise<{ showingId: string }>;
 }
 
-export async function generateMetadata() {
-  return { title: `Showing Detail | Gezalink Portal` };
-}
-
+/**
+ * `/admin/showings/[id]` — the oversight view of one showing. When the viewer is the
+ * assigned executor the field controls are right here too (the same component the
+ * phone-width field screen renders), so an advisor or admin who opens a showing they
+ * are running does not have to find a second page. Everyone else reads it, and acts
+ * only through the matrix-gated Manage panel. A showing outside the viewer's scope
+ * is a 404, so an id cannot be probed.
+ */
 export default async function ShowingDetailPage({ params }: PageProps) {
-  const resolved = await params;
-  const { data: actor } = await getMyProfile();
-  if (!actor) redirect('/auth/login');
-  if (!['super_admin', 'city_admin', 'subcity_admin', 'advisor'].includes(actor.role)) {
-    redirect('/admin');
+  const { showingId } = await params;
+  const res = await getShowingWorkspace(showingId);
+  if (res.error?.code === 'NOT_FOUND') notFound();
+  if (res.error?.code === 'FORBIDDEN') redirect('/admin');
+  if (res.error || !res.data) {
+    return <div className="p-6 text-destructive">Failed to load this showing: {res.error?.message}</div>;
   }
-
-  const { data: showing, error } = await getShowingDetail(resolved.showingId);
-
-  if (error || !showing) {
-    notFound();
-  }
+  const showing = res.data;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
-      <ShowingDetail showing={showing} canWrite={actor.role !== 'advisor'} />
+    <div className="mx-auto max-w-3xl space-y-5 py-2 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <Link href="/admin/showings" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="h-4 w-4" /> Showings
+      </Link>
+      {showing.isExecutor ? <ShowingExecution showing={showing} /> : null}
+      <ShowingDetail showing={showing} />
     </div>
   );
 }

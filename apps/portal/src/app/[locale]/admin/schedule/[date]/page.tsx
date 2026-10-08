@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { DailyDetail } from '@/components/subcity/daily-detail';
+import { DailyDetail } from '@/components/schedule/daily-detail';
 
 export const metadata = { title: 'Daily Schedule | Gezalink Portal' };
 

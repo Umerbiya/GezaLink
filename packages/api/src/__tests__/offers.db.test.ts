@@ -5,11 +5,11 @@
  *
  *   submit_offer                 customer + requirement + advisor, Send Offer skips intake
  *   draft_offer / confirm        the advisor drafts, the customer confirms
- *   respond_offer                turn comes from status_v2; accept keeps Tier-1 behaviour
+ *   respond_offer                turn comes from status; accept keeps Tier-1 behaviour
  *   respond_offer_on_behalf      the advisor for the customer; NEVER for the property side (D4)
  *   Scenario G                   an advisor on-behalf counter; a property-side ghost resolved by intake
  *   reads                        legacy `status` and v2 `state` side by side; the advisor follows reassignment
- *   legacy status trigger        status is derived from status_v2 + ghost_at
+ *   legacy status trigger        status is derived from status + ghost_at
  *
  * Needs a database (see db-harness.ts). Every write is rolled back.
  */
@@ -115,8 +115,8 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
   const offer = (o: string) =>
     one<Record<string, unknown>>(
       tx,
-      `SELECT status::text AS status, status_v2::text AS state, close_reason::text AS close_reason,
-              last_actor_role::text AS last_actor_role, current_amount::text AS amount, ghost_at IS NOT NULL AS ghost,
+      `SELECT status::text AS status, status::text AS state, close_reason::text AS close_reason,
+              public._offer_actor_label(last_actor_role) AS last_actor_role, current_amount::text AS amount, ghost_at IS NOT NULL AS ghost,
               customer_id, requirement_id
          FROM offers WHERE id = $1`,
       [o],
@@ -140,7 +140,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         await actAs(tx, w.customerProfile);
         const o = await submit(w.listing);
         const row = await offer(o);
-        expect(row).toMatchObject({ state: 'submitted', status: 'awaiting_owner', last_actor_role: 'tenant', customer_id: w.customer });
+        expect(row).toMatchObject({ state: 'submitted', last_actor_role: 'tenant', customer_id: w.customer });
         const req = await requirement(row.requirement_id as string);
         expect(req.status).toBe('active');
         expect([w.advisor, w.otherAdvisor]).toContain(req.current_advisor_id);
@@ -207,17 +207,17 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
 
         await actAs(tx, w.owner);
         const c1 = (await respond(o, 'counter', 9500)).rows[0].r as Record<string, unknown>;
-        expect(c1).toMatchObject({ status: 'awaiting_tenant', state: 'countered', recipient_id: w.customerProfile });
-        expect(await offer(o)).toMatchObject({ state: 'countered', status: 'awaiting_tenant', amount: '9500.00', last_actor_role: 'owner' });
+        expect(c1).toMatchObject({ state: 'countered', recipient_id: w.customerProfile });
+        expect(await offer(o)).toMatchObject({ state: 'countered', amount: '9500.00', last_actor_role: 'owner' });
         await refuses(() => respond(o, 'accept'), 'not_your_turn');
 
         await actAs(tx, w.customerProfile);
         await respond(o, 'counter', 9800);
-        expect(await offer(o)).toMatchObject({ state: 'submitted', status: 'awaiting_owner', last_actor_role: 'tenant' });
+        expect(await offer(o)).toMatchObject({ state: 'submitted', last_actor_role: 'tenant' });
 
         await actAs(tx, w.owner);
         await respond(o, 'accept');
-        expect(await offer(o)).toMatchObject({ state: 'accepted', status: 'accepted' });
+        expect(await offer(o)).toMatchObject({ state: 'accepted' });
         expect(await listingStatus(w.listing)).toBe('under_offer');
 
         // The advisor followed along but is never told about their own actions.
@@ -244,7 +244,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         await refuses(() => respond(o, 'decline'), 'forbidden');
         await actAs(tx, w.owner);
         await respond(o, 'decline');
-        expect(await offer(o)).toMatchObject({ state: 'rejected', close_reason: 'rejected_by_property', status: 'declined' });
+        expect(await offer(o)).toMatchObject({ state: 'rejected', close_reason: 'rejected_by_property' });
         expect(await requirement(reqId)).toEqual(before);
         await refuses(() => respond(o, 'accept'), 'offer_closed');
       });
@@ -280,7 +280,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
 
         await actAs(tx, advisor);
         const d = (await draft(req, w.listing2, 8000)).rows[0].r;
-        expect(await offer(d)).toMatchObject({ state: 'draft', status: 'awaiting_tenant' });
+        expect(await offer(d)).toMatchObject({ state: 'draft' });
         const n = await notes(d);
         expect(n).toEqual([{ recipient_id: w.customerProfile, template_id: 'offer_draft_ready' }]);
 
@@ -297,7 +297,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
 
         await actAs(tx, w.customerProfile);
         await tx.query(`SELECT confirm_offer_draft($1::uuid)`, [d]);
-        expect(await offer(d)).toMatchObject({ state: 'submitted', status: 'awaiting_owner', last_actor_role: 'tenant' });
+        expect(await offer(d)).toMatchObject({ state: 'submitted', last_actor_role: 'tenant' });
         expect(await notes(d)).toContainEqual({ recipient_id: w.owner, template_id: 'offer_received' });
         await refuses(() => tx.query(`SELECT confirm_offer_draft($1::uuid)`, [d]), 'offer_draft_not_found');
       });
@@ -359,7 +359,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
           `SELECT actor_id, actor_type::text, on_behalf_agent_id, call_record_id FROM offer_events WHERE offer_id = $1 AND type = 'counter' AND on_behalf_agent_id IS NOT NULL`,
           [o],
         );
-        expect(ev).toMatchObject({ actor_id: w.customerProfile, actor_type: 'call_center', on_behalf_agent_id: advisor });
+        expect(ev).toMatchObject({ actor_id: w.customerProfile, actor_type: 'on_behalf', on_behalf_agent_id: advisor });
         const audit = await one<{ action_type: string; on_behalf_of: string; agent_id: string; listing_id: string }>(
           tx, `SELECT action_type::text, on_behalf_of::text, agent_id, listing_id FROM on_behalf_actions WHERE id = $1`, [ev.call_record_id],
         );
@@ -368,10 +368,10 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         // It is now the property side's turn and the owner has gone quiet: it ghosts, then an
         // intake agent in the listing's city answers for the owner.
         await tx.query(`UPDATE offers SET ghost_at = now() WHERE id = $1`, [o]);
-        expect(await offer(o)).toMatchObject({ state: 'submitted', status: 'ghost', ghost: true });
+        expect(await offer(o)).toMatchObject({ state: 'submitted', ghost: true });
         await actAs(tx, w.intake);
         await onBehalf(o, 'owner', 'accept');
-        expect(await offer(o)).toMatchObject({ state: 'accepted', status: 'accepted', ghost: false });
+        expect(await offer(o)).toMatchObject({ state: 'accepted', ghost: false });
         expect(await listingStatus(w.listing)).toBe('under_offer');
       });
       expect(r).toEqual({ ok: true });
@@ -453,7 +453,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         const ev = await one<{ actor_type: string; on_behalf_agent_id: string }>(
           tx, `SELECT actor_type::text, on_behalf_agent_id FROM offer_events WHERE offer_id = $1`, [res.offer_id],
         );
-        expect(ev).toEqual({ actor_type: 'call_center', on_behalf_agent_id: advisor });
+        expect(ev).toEqual({ actor_type: 'on_behalf', on_behalf_agent_id: advisor });
         expect(
           (await one<{ offer_id: string }>(tx, `SELECT offer_id FROM on_behalf_actions WHERE id = $1`, [res.call_record_id])).offer_id,
         ).toBe(res.offer_id);
@@ -473,7 +473,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         await refuses(() => tx.query(`SELECT withdraw_offer($1::uuid)`, [o]), 'forbidden');
         await actAs(tx, w.customerProfile);
         await tx.query(`SELECT withdraw_offer($1::uuid)`, [o]);
-        expect(await offer(o)).toMatchObject({ state: 'withdrawn', close_reason: 'customer_withdrew', status: 'withdrawn' });
+        expect(await offer(o)).toMatchObject({ state: 'withdrawn', close_reason: 'customer_withdrew' });
         await refuses(() => tx.query(`SELECT withdraw_offer($1::uuid)`, [o]), 'offer_closed');
       });
       expect(r).toEqual({ ok: true });
@@ -493,7 +493,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         await actAs(tx, w.customerProfile);
         const res = (await tx.query(`SELECT report_fall_through($1::uuid) AS r`, [o])).rows[0].r as Record<string, unknown>;
         expect(res).toMatchObject({ status: 'fell_through', state: 'fell_through', recipient_id: w.owner });
-        expect(await offer(o)).toMatchObject({ state: 'fell_through', status: 'fell_through' });
+        expect(await offer(o)).toMatchObject({ state: 'fell_through' });
         expect(await listingStatus(w.listing)).toBe('active');
         expect(await notes(o)).toContainEqual({ recipient_id: advisor, template_id: 'offer_fell_through_advisor' });
         await refuses(() => tx.query(`SELECT report_fall_through($1::uuid)`, [o]), 'not_accepted');
@@ -504,17 +504,18 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
 
   // -------------------------------------------------------------------------
   describe('reads', () => {
-    it('get_my_offers / get_offer_thread / owner_list_offers return both the legacy status and the v2 state', async () => {
+    it('get_my_offers / get_offer_thread / owner_list_offers return the v2 state (and no legacy status)', async () => {
       const r = await attempt(tx, async () => {
         await actAs(tx, w.customerProfile);
         const o = await submit(w.listing);
         const advisor = (await requirement((await offer(o)).requirement_id as string)).current_advisor_id as string;
 
         const mine = (await tx.query<{ r: Array<Record<string, unknown>> }>(`SELECT get_my_offers(20, NULL, NULL) AS r`)).rows[0].r;
-        expect(mine.find((x) => x.id === o)).toMatchObject({ status: 'awaiting_owner', state: 'submitted', ghost: false, close_reason: null });
+        expect(mine.find((x) => x.id === o)).toMatchObject({ state: 'submitted', ghost: false, close_reason: null });
+        expect(mine.find((x) => x.id === o)).not.toHaveProperty('status');
 
         const thread = (await tx.query<{ r: Record<string, unknown> }>(`SELECT get_offer_thread($1::uuid) AS r`, [o])).rows[0].r;
-        expect(thread).toMatchObject({ viewer_role: 'tenant', state: 'submitted', status: 'awaiting_owner', tenant_name: 'Abebe Kebede' });
+        expect(thread).toMatchObject({ viewer_role: 'tenant', state: 'submitted', tenant_name: 'Abebe Kebede' });
         expect((thread as { advisor_name: string }).advisor_name).toBeTruthy();
 
         await actAs(tx, w.owner);
@@ -567,42 +568,8 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
   });
 
   // -------------------------------------------------------------------------
-  describe('the legacy status column', () => {
-    it('is derived from status_v2, ghost_at and close_reason on every write', async () => {
-      const r = await attempt(tx, async () => {
-        await actAs(tx, w.customerProfile);
-        const o = await submit(w.listing);
-        const legacy = async () => (await offer(o)).status;
-        expect(await legacy()).toBe('awaiting_owner');
-        await tx.query(`UPDATE offers SET ghost_at = now() WHERE id = $1`, [o]);
-        expect(await legacy()).toBe('ghost');
-        await tx.query(`UPDATE offers SET ghost_at = NULL WHERE id = $1`, [o]);
-        expect(await legacy()).toBe('awaiting_owner');
 
-        // A writer that sets only the legacy column on a v2 row is overridden, not obeyed.
-        await tx.query(`UPDATE offers SET status = 'expired' WHERE id = $1`, [o]);
-        expect(await legacy()).toBe('awaiting_owner');
-
-        await tx.query(`SELECT _transition_offer($1::uuid, 'rejected', $2::uuid, 'competing_offer_won')`, [o, w.superAdmin]);
-        expect(await legacy()).toBe('auto_declined');
-        expect(await one(tx, `SELECT _offer_legacy_status('expired', now(), 'ghost_exit') AS s`)).toEqual({ s: 'expired' });
-      });
-      expect(r).toEqual({ ok: true });
-    });
-
-    it('leaves the legacy column alone while the Phase 1.8 backfill runs', async () => {
-      const r = await attempt(tx, async () => {
-        await actAs(tx, w.customerProfile);
-        const o = await submit(w.listing);
-        await tx.query(`SELECT set_config('gezalink.backfill', 'on', true)`);
-        await tx.query(`UPDATE offers SET status = 'ghost' WHERE id = $1`, [o]);
-        expect((await offer(o)).status).toBe('ghost');
-      });
-      expect(r).toEqual({ ok: true });
-    });
-  });
-
-  describe('the old lead-keyed signature and the helpers', () => {
+  describe('the offer-keyed signature and the helpers', () => {
     it('submit_offer_on_behalf(p_lead_id …) is gone; the core helpers are not callable by a client role', async () => {
       const gone = await one<{ n: string }>(
         tx,

@@ -35,5 +35,9 @@ export default defineConfig({
     globals: false,
     testTimeout: withDatabase ? 30_000 : 5_000,
     hookTimeout: withDatabase ? 30_000 : 10_000,
+    // Some db suites COMMIT fixtures (designated-closer) and others assume a single
+    // active city; run files one at a time when a database is attached so they cannot
+    // interleave.
+    fileParallelism: !withDatabase,
   },
 });

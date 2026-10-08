@@ -2,7 +2,6 @@
  * App-level configuration for GezaLink Partner (broker app).
  */
 export const appConfig = {
-  /** Support / call-center number brokers can reach for escalations. */
   callCenterPhone: '+251960010010',
   /** Support email shown on the About screen. */
   supportEmail: 'support@gezalink.com',

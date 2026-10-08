@@ -2,7 +2,6 @@
 
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
-import { resolveMediaUrl } from '../media-url';
 import { revalidatePath } from 'next/cache';
 
 export type Result<T = void> = { data?: T; error?: string };
@@ -78,55 +77,6 @@ export async function updateTenantProfile(id: string, fullName: string, email?: 
   } catch (err: any) {
     if (err?.code === 'P2002') return { error: 'EMAIL_IN_USE' };
     console.error('updateTenantProfile error:', err);
-    return { error: 'INTERNAL_SERVER_ERROR' };
-  }
-}
-
-export async function getTenantLeads(tenantId: string): Promise<Result<any[]>> {
-  const { user, error } = await assertTenantSession();
-  if (error || !user) return { error };
-  if (user.id !== tenantId) return { error: 'UNAUTHORIZED' };
-
-  try {
-    const leads = await prisma.lead.findMany({
-      where: { authenticated_prospect_id: tenantId },
-      include: {
-        listing: {
-          select: {
-            title: true,
-            price: true,
-            property_type: true,
-            sub_city_id: true,
-            media: {
-              where: { media_type: 'image' }, // cover thumbnail — never a video row
-              select: { watermarked_url: true },
-              orderBy: { created_at: 'asc' },
-              take: 1
-            }
-          }
-        },
-        assigned_subcity_admin: {
-          select: { subcity_phone_number: true, profile: { select: { phone_number: true } } }
-        }
-      },
-      orderBy: { created_at: 'desc' }
-    });
-
-    // Resolve bare object keys to display URLs at the API boundary.
-    const resolved = leads.map((lead) => ({
-      ...lead,
-      listing: {
-        ...lead.listing,
-        media: lead.listing.media.map((m) => ({
-          ...m,
-          watermarked_url: resolveMediaUrl(m.watermarked_url),
-        })),
-      },
-    }));
-
-    return { data: resolved };
-  } catch (err) {
-    console.error('getTenantLeads error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
 }

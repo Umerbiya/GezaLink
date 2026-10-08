@@ -20,9 +20,6 @@ export {
   // Listing intake
   propertyListingSchema,
   unifiedListingIntakeSchema,
-  // Lead ingestion
-  leadIngestionSchema,
-  ethiopianPhoneSchema,
   // Utility
   safeParseBody,
 } from './validators';
@@ -30,7 +27,6 @@ export {
 export type {
   PropertyIntakeDTO,
   UnifiedIntakeDTO,
-  LeadIngestionDTO,
 } from './validators';
 
 // ── Types ───────────────────────────────────────────────────────────────────
@@ -41,7 +37,7 @@ export type { AuthSession } from './types';
 export { formatETB } from './format/money';
 export type { FormatEtbOptions } from './format/money';
 
-// Public-marketplace price formatting (mobile parity — amount-leads, "ETB" trails,
+// Public-marketplace price formatting (mobile parity — amount first, "ETB" trails,
 // "/ month" for rentals). Distinct from the admin-side `formatETB` above.
 export {
   formatEtb,

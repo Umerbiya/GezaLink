@@ -104,13 +104,12 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
     const customer = opts.customer ?? w.customer;
     const s = await id(
       tx,
-      `INSERT INTO showing_requests (listing_id, client_id, customer_id, requirement_id, requested_by_id, status, status_v2,
-                                     assigned_rep_id, verification_code, scheduled_at)
-       VALUES ($1, $2, $3, $4, $5, 'scheduled', $6::"ShowingStatusV2", $7, '123456',
-               date_trunc('day', now()) + interval '3 days 9 hours' + ($8 || ' hours')::interval)
+      `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, requested_by_id, status, executor_id, verification_code, scheduled_at, executed_by_id, cancel_reason)
+       VALUES ($1, $2, $3, $4, $5::"ShowingStatus", $6::uuid, '123456', date_trunc('day', now()) + interval '3 days 9 hours' + ($7 || ' hours')::interval,
+               CASE WHEN $5::"ShowingStatus" IN ('in_progress', 'completed', 'no_show') THEN $6::uuid END,
+               CASE WHEN $5::"ShowingStatus" = 'cancelled' THEN 'customer_cancelled'::"ShowingCancelReason" END)
        RETURNING id`,
-      [w.listing, opts.profile ?? w.customerProfile, customer, customer === w.customer ? w.requirement : null, w.advisor,
-       opts.status ?? 'confirmed', executor, String(opts.offsetHours ?? 0)],
+      [w.listing, customer, customer === w.customer ? w.requirement : null, w.advisor, opts.status ?? 'confirmed', executor, String(opts.offsetHours ?? 0)],
     );
     await tx.query(
       `INSERT INTO calendar_slots (owner_id, slot_type, start_at, end_at, showing_request_id)
@@ -138,7 +137,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
   const showing = (s: string) =>
     one<Record<string, unknown>>(
       tx,
-      `SELECT status, status_v2, outcome, outcome_v2, cancel_reason, executed_by_id, assigned_rep_id, started_at IS NOT NULL AS started
+      `SELECT status, status, outcome, outcome, cancel_reason, executed_by_id, executor_id, started_at IS NOT NULL AS started
          FROM showing_requests WHERE id = $1`,
       [s],
     );
@@ -171,7 +170,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
         expect(started.fresh).toBe(true);
         expect(started.located).toBe(true);
         expect(await showing(s)).toMatchObject({
-          status: 'in_progress', status_v2: 'in_progress', executed_by_id: w.advisor, assigned_rep_id: w.advisor, started: true,
+          status: 'in_progress', executed_by_id: w.advisor, executor_id: w.advisor, started: true,
         });
 
         await refuses(() => verify(s, '000000'), 'code_mismatch');
@@ -180,7 +179,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
         expect(done).toEqual({ ok: true, outcome: 'interested' });
 
         expect(await showing(s)).toMatchObject({
-          status: 'completed', status_v2: 'completed', outcome: 'interested', outcome_v2: 'interested', executed_by_id: w.advisor,
+          status: 'completed', outcome: 'interested', executed_by_id: w.advisor,
         });
         expect(await shortlist()).toBe('interested');
         expect(await requirement()).toEqual({ status: 'active', current_advisor_id: w.advisor });
@@ -232,7 +231,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
           await verify(s, '123456');
           await complete(s, 'interested');
 
-          expect(await showing(s)).toMatchObject({ status_v2: 'completed', executed_by_id: executor });
+          expect(await showing(s)).toMatchObject({ status: 'completed', executed_by_id: executor });
           expect(await requirement()).toEqual({ status: 'active', current_advisor_id: w.advisor });
           expect(await notes(s)).toContainEqual({ recipient_id: w.advisor, template_id: 'showing_outcome' });
         });
@@ -259,7 +258,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
           notes: 'wants to see the kitchen again',
         });
         expect(await shortlist()).toBe('suggested');
-        expect(await showing(s)).toMatchObject({ status_v2: 'completed', outcome_v2: 'needs_follow_up' });
+        expect(await showing(s)).toMatchObject({ status: 'completed', outcome: 'needs_follow_up' });
       });
       expect(r).toEqual({ ok: true });
     });
@@ -340,7 +339,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
         const s = await newShowing(w.advisor, { status: 'requested' });
         await actAs(tx, w.advisor);
         await start(s, 9.03, 38.74);
-        expect(await showing(s)).toMatchObject({ status_v2: 'in_progress', executed_by_id: w.advisor });
+        expect(await showing(s)).toMatchObject({ status: 'in_progress', executed_by_id: w.advisor });
       });
       expect(r).toEqual({ ok: true });
     });
@@ -356,7 +355,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
         await refuses(() => complete(s, 'tenant_did_not_attend'), 'reason_required');
         await complete(s, 'tenant_did_not_attend', 'not at the door after 30 minutes');
 
-        expect(await showing(s)).toMatchObject({ status: 'completed', status_v2: 'no_show', outcome: 'tenant_did_not_attend', outcome_v2: null });
+        expect(await showing(s)).toMatchObject({ status: 'no_show', outcome: null });
         expect(await requirement()).toEqual({ status: 'active', current_advisor_id: w.advisor });
         expect((await one<{ n: number }>(tx, `SELECT count(*)::int AS n FROM calendar_slots WHERE showing_request_id = $1`, [s])).n).toBe(0);
         expect(await shortlist()).toBe('suggested');
@@ -387,7 +386,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
         await complete(s, 'owner_cancelled', 'the owner is away');
 
         expect(await showing(s)).toMatchObject({
-          status: 'cancelled', status_v2: 'cancelled', cancel_reason: 'owner_cancelled', outcome: 'owner_cancelled',
+          status: 'cancelled', cancel_reason: 'owner_cancelled', outcome: null,
         });
         expect((await one<{ n: number }>(tx, `SELECT count(*)::int AS n FROM calendar_slots WHERE showing_request_id = $1`, [s])).n).toBe(0);
         expect((await one<{ v: string | null }>(tx, `SELECT last_verified_at::text AS v FROM listings WHERE id = $1`, [w.listing])).v).toBeNull();
@@ -471,7 +470,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
         const s = await newShowing(w.subAdmin);
         await actAs(tx, w.customerProfile);
         expect((await tx.query(`SELECT cancel_showing($1::uuid) AS r`, [s])).rows[0].r).toEqual({ ok: true });
-        expect(await showing(s)).toMatchObject({ status: 'cancelled', status_v2: 'cancelled', cancel_reason: 'customer_cancelled' });
+        expect(await showing(s)).toMatchObject({ status: 'cancelled', cancel_reason: 'customer_cancelled' });
         expect((await one<{ n: number }>(tx, `SELECT count(*)::int AS n FROM calendar_slots WHERE showing_request_id = $1`, [s])).n).toBe(0);
         const n = await notes(s);
         expect(n).toContainEqual({ recipient_id: w.subAdmin, template_id: 'showing_cancelled' });
@@ -527,7 +526,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
         const r = await attempt(tx, async () => {
           const s = await newShowing(w.advisor);
           await tx.query(`SELECT _cancel_showing($1::uuid, $2::"ShowingCancelReason", $3::uuid, null)`, [s, reason, w.cityAdmin]);
-          expect(await showing(s)).toMatchObject({ status: 'cancelled', status_v2: 'cancelled', cancel_reason: reason });
+          expect(await showing(s)).toMatchObject({ status: 'cancelled', cancel_reason: reason });
         });
         expect(r, reason).toEqual({ ok: true });
       }
@@ -537,7 +536,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
       const r = await attempt(tx, async () => {
         const s = await newShowing(w.advisor);
         await tx.query(`SELECT _cancel_showing($1::uuid, 'bypassed'::"ShowingCancelReason", $2::uuid, 'went direct')`, [s, w.cityAdmin]);
-        expect(await showing(s)).toMatchObject({ status: 'bypassed', status_v2: 'cancelled', cancel_reason: 'bypassed' });
+        expect(await showing(s)).toMatchObject({ status: 'cancelled', cancel_reason: 'bypassed' });
       });
       expect(r).toEqual({ ok: true });
     });
@@ -599,7 +598,7 @@ describeDb('Phase 2.6 showings (needs DATABASE_URL)', () => {
         const rows = (await tx.query(`SELECT get_my_appointments() AS r`)).rows[0].r as Array<Record<string, unknown>>;
         const mine = rows.find((x) => x.server_id === s);
         expect(mine).toMatchObject({
-          status: 'scheduled', status_v2: 'confirmed', cancel_reason: null,
+          status: 'confirmed', cancel_reason: null,
           advisor: { name: 'T Owning Advisor' }, executor_name: 'T SubCity Admin',
         });
 

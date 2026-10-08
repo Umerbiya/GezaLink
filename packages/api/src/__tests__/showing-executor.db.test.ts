@@ -86,11 +86,12 @@ describeDb('Phase 1.7 showing executors (needs DATABASE_URL)', () => {
   const newShowing = (executor: string | null, status = 'confirmed', l = w.listing) =>
     id(
       tx,
-      `INSERT INTO showing_requests (listing_id, client_id, customer_id, requirement_id, status_v2, assigned_rep_id,
-                                     scheduled_at)
-       VALUES ($1, $2, $3, $4, $5::"ShowingStatusV2", $6, date_trunc('day', now()) + interval '3 days 9 hours')
+      `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, status, executor_id, scheduled_at, executed_by_id, cancel_reason)
+       VALUES ($1, $2, $3, $4::"ShowingStatus", $5::uuid, date_trunc('day', now()) + interval '3 days 9 hours',
+               CASE WHEN $4::"ShowingStatus" IN ('in_progress', 'completed', 'no_show') THEN $5::uuid END,
+               CASE WHEN $4::"ShowingStatus" = 'cancelled' THEN 'customer_cancelled'::"ShowingCancelReason" END)
        RETURNING id`,
-      [l, w.owner, w.customer, w.requirement, status, executor],
+      [l, w.customer, w.requirement, status, executor],
     );
 
   const assign = (showing: string, executor: string, actor: string | null = w.advisor, slot: string | null = null) =>
@@ -156,11 +157,11 @@ describeDb('Phase 1.7 showing executors (needs DATABASE_URL)', () => {
 
         const row = await one<Record<string, unknown>>(
           tx,
-          `SELECT s.assigned_rep_id, s.assigned_subcity_admin_id, s.assigned_broker_id, c.owner_id AS slot_owner
+          `SELECT s.executor_id, c.owner_id AS slot_owner
              FROM showing_requests s JOIN calendar_slots c ON c.showing_request_id = s.id WHERE s.id = $1`,
           [s],
         );
-        expect(row).toEqual({ assigned_rep_id: w.advisor, assigned_subcity_admin_id: null, assigned_broker_id: null, slot_owner: w.advisor });
+        expect(row).toEqual({ executor_id: w.advisor, slot_owner: w.advisor });
         expect((await one<{ id: string }>(tx, `SELECT id FROM calendar_slots WHERE showing_request_id = $1`, [s])).id).toBe(slot);
 
         const audit = await one<Record<string, unknown>>(
@@ -182,21 +183,6 @@ describeDb('Phase 1.7 showing executors (needs DATABASE_URL)', () => {
           { recipient_id: w.advisor, template_id: 'showing_executor_assigned' },
           { recipient_id: w.subAdmin, template_id: 'showing_executor_removed' },
         ]);
-      });
-      expect(r).toEqual({ ok: true });
-    });
-
-    it('mirrors a broker executor into the legacy assigned_broker_id (old start_broker_showing reads it)', async () => {
-      const r = await attempt(tx, async () => {
-        const s = await newShowing(w.advisor);
-        await assign(s, w.broker);
-        expect(
-          await one(tx, `SELECT assigned_rep_id, assigned_broker_id, assigned_subcity_admin_id FROM showing_requests WHERE id = $1`, [s]),
-        ).toEqual({ assigned_rep_id: w.broker, assigned_broker_id: w.broker, assigned_subcity_admin_id: null });
-        await assign(s, w.subAdmin);
-        expect(
-          await one(tx, `SELECT assigned_rep_id, assigned_broker_id, assigned_subcity_admin_id FROM showing_requests WHERE id = $1`, [s]),
-        ).toEqual({ assigned_rep_id: w.subAdmin, assigned_broker_id: null, assigned_subcity_admin_id: w.subAdmin });
       });
       expect(r).toEqual({ ok: true });
     });
@@ -224,7 +210,7 @@ describeDb('Phase 1.7 showing executors (needs DATABASE_URL)', () => {
       const raw = await attempt(tx, async () => {
         const s = await newShowing(w.advisor);
         await tx.query(`SELECT _transition_showing($1, 'in_progress', $2)`, [s, w.advisor]);
-        await tx.query(`UPDATE showing_requests SET assigned_rep_id = $2 WHERE id = $1`, [s, w.subAdmin]);
+        await tx.query(`UPDATE showing_requests SET executor_id = $2 WHERE id = $1`, [s, w.subAdmin]);
       });
       expect(raw).toEqual({ ok: false, error: 'executor_frozen' });
     });
@@ -276,7 +262,7 @@ describeDb('Phase 1.7 showing executors (needs DATABASE_URL)', () => {
       const r = await attempt(tx, async () => {
         const s = await newShowing(w.subAdmin);
         await sanctioned(tx, 'showing', () =>
-          tx.query(`UPDATE showing_requests SET status_v2 = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, w.advisor]),
+          tx.query(`UPDATE showing_requests SET status = 'in_progress', executed_by_id = $2 WHERE id = $1`, [s, w.advisor]),
         );
       });
       expect(r).toEqual({ ok: false, error: 'executed_by_mismatch' });

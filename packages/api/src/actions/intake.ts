@@ -24,9 +24,11 @@ import { domainFailure } from '../domain/errors';
 import {
   getIntakeDashboard as getIntakeDashboardDomain,
   getIntakeInbox as getIntakeInboxDomain,
+  listIntakeSubCities as listIntakeSubCitiesDomain,
   type IntakeDashboard,
   type IntakeInboxFilters,
   type IntakeInboxRow,
+  type IntakeSubCity,
 } from '../domain/intake-queues';
 
 export async function getIntakeInbox(
@@ -50,5 +52,16 @@ export async function getIntakeDashboard(): Promise<ServerActionResult<IntakeDas
     return { data: await getIntakeDashboardDomain(actor), error: null };
   } catch (e) {
     return domainFailure(e, 'getIntakeDashboard');
+  }
+}
+
+export async function getIntakeSubCities(): Promise<ServerActionResult<IntakeSubCity[]>> {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  if (!couldAct(actor, 'requirement.read')) return domainFailure(new Error('forbidden'), 'getIntakeSubCities');
+  try {
+    return { data: await listIntakeSubCitiesDomain(actor), error: null };
+  } catch (e) {
+    return domainFailure(e, 'getIntakeSubCities');
   }
 }

@@ -2,25 +2,7 @@
  * Requirement operations — intake's half of the workflow (implementation plan
  * Stage 2, Phase 2.4).
  *
- * A **Requirement** is one customer's one live brief: what they are looking
- * for, who owns them, and how far along they are. It is the entity the rewrite
- * exists for. The model it replaces created a `Lead` per *listing*, so a
- * customer asking about five properties became five Leads, five qualifications
- * and five advisor assignments (`workflow_diagnosis.md` §3.1); here those five
- * are five `requirement_listings` rows on one requirement, and this module is
- * the lifecycle around it.
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * | Gone | Here |
- * |---|---|
- * | `contact-attempts.ts#qualifyLead` (per-Lead qualification + advisor pick) | `qualifyRequirement` |
- * | `contact-attempts.ts#amendLeadQualification` ("amend, don't re-qualify") | `updateRequirementCriteria` |
- * | the qualify-field overwrite split (two actions, two audit rows, one field set) | one `requirement_updated` diff |
- * | `availability.ts#closeLead` + `lead-closure.ts` | `cancelRequirement` + the close-reason contract below |
- * | `property-requests.ts#createFindMeBrief` (staff-filed brief) | `createRequirement` |
- * | nothing at all — there was no way to join two briefs or move one listing | `mergeRequirements`, `moveListingToRequirement` |
  *
  * ---------------------------------------------------------------------------
  * Three rules shape every write below
@@ -87,6 +69,7 @@ import { assertCan, can, type Action, type Actor, type ResourceScope } from './p
 import {
   assertCanReachCustomer,
   customerFacts,
+  maskContactValue,
   type Db,
 } from './customers';
 
@@ -100,25 +83,11 @@ function inTx<T>(db: Db | undefined, fn: (tx: Db) => Promise<T>): Promise<T> {
   return db ? fn(db) : prisma.$transaction((tx) => fn(tx));
 }
 
-// ---------------------------------------------------------------------------
-// Close reasons — the contract `lead-closure.ts` held for Leads
-// ---------------------------------------------------------------------------
 
 /**
  * Reasons an operator may choose when cancelling a requirement by hand.
  *
- * `merged` is **not** here: it is stamped by `mergeRequirements`, and an
- * operator reaching for it would cancel a brief while recording a merge that
- * never happened (`merged_into_id` would stay null, and `ck_req_merged` only
- * constrains the other direction). The same posture `lead-closure.ts` took for
- * `property_unavailable` / `not_interested`.
  *
- * Three of `LeadClosureReason`'s values have no counterpart in
- * `RequirementCloseReason` and are gone with the Lead: `budget_too_low` is now
- * `budget_mismatch` (same meaning, the enum's spelling), `requirements_changed`
- * describes an *amendment* rather than a death — `updateRequirementCriteria` is
- * what that is now — and `property_unavailable` / `not_interested` were
- * per-listing facts, which belong to the shortlist row, not to the brief.
  */
 export const OPERATOR_CLOSE_REASONS = [
   'found_elsewhere',
@@ -838,6 +807,41 @@ export async function cancelRequirement(
 }
 
 // ---------------------------------------------------------------------------
+// pause / resume
+// ---------------------------------------------------------------------------
+
+/**
+ * "The customer asked us to wait" — `active → paused`. The owning advisor's call
+ * (`requirement.pause`); intake and the oversight roles have no cell for it.
+ * A paused brief still owns its advisor, shortlist and live work; it only drops
+ * out of the "needs action" buckets.
+ */
+export async function pauseRequirement(requirementId: string, actor: Actor, db?: Db): Promise<{ id: string }> {
+  return inTx(db, async (tx) => {
+    const facts = await requirementFacts(tx, requirementId);
+    assertCanRequirement(actor, 'requirement.pause', facts);
+    if (facts.status !== 'active') {
+      throw new DomainError('illegal_transition', { detail: `requirement ${facts.id}: ${facts.status} -> paused` });
+    }
+    await transitionRequirement(tx, requirementId, 'paused', actor.id);
+    return { id: requirementId };
+  });
+}
+
+/** `paused → active`. The SQL core re-checks the activation preconditions. */
+export async function resumeRequirement(requirementId: string, actor: Actor, db?: Db): Promise<{ id: string }> {
+  return inTx(db, async (tx) => {
+    const facts = await requirementFacts(tx, requirementId);
+    assertCanRequirement(actor, 'requirement.resume', facts);
+    if (facts.status !== 'paused') {
+      throw new DomainError('illegal_transition', { detail: `requirement ${facts.id}: ${facts.status} -> active` });
+    }
+    await transitionRequirement(tx, requirementId, 'active', actor.id);
+    return { id: requirementId };
+  });
+}
+
+// ---------------------------------------------------------------------------
 // merge
 // ---------------------------------------------------------------------------
 
@@ -1092,4 +1096,230 @@ export async function moveListingToRequirement(
       deduped: Boolean(existing),
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Read model: one requirement
+// ---------------------------------------------------------------------------
+
+export interface RequirementDetailContact {
+  kind: string;
+  /** Masked unless the actor may read this customer. */
+  value: string;
+  masked: boolean;
+  isWhatsapp: boolean;
+  isPrimary: boolean;
+}
+
+export interface RequirementDetail {
+  id: string;
+  status: RequirementStatus;
+  createdAt: Date;
+  qualifiedAt: Date | null;
+  awaitingAdvisor: boolean;
+  city: { id: string; name: string };
+  customer: {
+    id: string;
+    fullName: string | null;
+    preferredLanguage: string | null;
+    preferredChannel: string | null;
+    contacts: RequirementDetailContact[];
+  };
+  criteria: {
+    purpose: ListingPurpose | null;
+    propertyTypes: string[];
+    subCityId: string | null;
+    subCity: string | null;
+    budgetMin: string | null;
+    budgetMax: string | null;
+    bedroomsMin: number | null;
+    bathroomsMin: number | null;
+    areaMin: number | null;
+    areaMax: number | null;
+    moveInFrom: string | null;
+    moveInTo: string | null;
+    occupantCount: number | null;
+    notes: string | null;
+  };
+  currentAdvisor: { id: string; fullName: string | null } | null;
+  closed: { at: Date; reason: RequirementCloseReason | null; note: string | null } | null;
+  /** The listings already on the shortlist — what the brief was seeded from. */
+  shortlist: Array<{ listingId: string; title: string; status: RequirementListingStatus }>;
+  /**
+   * What THIS actor may do to it, decided by the one matrix on the row's own
+   * scope. The screen renders from these rather than from the role, so a button
+   * is shown exactly when the action will be accepted.
+   *
+   * `qualify` is the one flag that is **more** than the matrix cell. The matrix
+   * grants `requirement.qualify` to intake by scope alone (it is not
+   * status-qualified the way `update_criteria` and `cancel` are, because
+   * `qualifyRequirement` is also how an unassigned brief is retried), so asking
+   * the cell about an `active` requirement says yes. The workflow's rule — "once
+   * it is active, intake sees it read-only" — is a statement about the status, so
+   * the flag is the cell AND `new`/`qualifying`: it means "show the Qualify
+   * panel", which is what the screen needs from it.
+   */
+  can: {
+    updateCriteria: boolean;
+    qualify: boolean;
+    assign: boolean;
+    cancel: boolean;
+    pause: boolean;
+    resume: boolean;
+    logActivity: boolean;
+    reassign: boolean;
+    shortlist: boolean;
+    bookShowing: boolean;
+    assignExecutor: boolean;
+    rescheduleShowing: boolean;
+    cancelShowing: boolean;
+    draftOffer: boolean;
+    submitOffer: boolean;
+    respondForCustomer: boolean;
+    scheduleFollowUp: boolean;
+    merge: boolean;
+    moveListing: boolean;
+    resolveListerTask: boolean;
+  };
+}
+
+/**
+ * One requirement, for the workspace header and the qualify panel.
+ *
+ * Authorized as `requirement.read` on the row's scope. Contacts are masked by
+ * `customer.read` on the same scope — an advisor browsing a requirement that is
+ * not theirs sees a masked number, an intake agent in the city sees the number
+ * they have to dial.
+ *
+ * A merged requirement (`merged_into_id`) is returned as is, with its closed
+ * state: an old link should explain itself rather than 404.
+ */
+export async function getRequirementDetail(
+  requirementId: string,
+  actor: Actor,
+  db: Db = prisma,
+): Promise<RequirementDetail> {
+  const facts = await requirementFacts(db, requirementId);
+  assertCanRequirement(actor, 'requirement.read', facts);
+  const scope = requirementScopeOf(facts);
+
+  const row = await db.propertyRequirement.findUniqueOrThrow({
+    where: { id: requirementId },
+    select: {
+      id: true,
+      status: true,
+      created_at: true,
+      qualified_at: true,
+      purpose: true,
+      property_types: true,
+      primary_sub_city_id: true,
+      primary_sub_city: { select: { name: true } },
+      budget_min: true,
+      budget_max: true,
+      bedrooms_min: true,
+      bathrooms_min: true,
+      area_min: true,
+      area_max: true,
+      move_in_from: true,
+      move_in_to: true,
+      occupant_count: true,
+      notes: true,
+      closed_at: true,
+      close_reason: true,
+      close_note: true,
+      city: { select: { id: true, name: true } },
+      current_advisor: { select: { id: true, full_name: true } },
+      customer: {
+        select: {
+          id: true,
+          full_name: true,
+          preferred_language: true,
+          preferred_channel: true,
+          contacts: {
+            orderBy: [{ is_primary: 'desc' }, { created_at: 'asc' }],
+            select: { kind: true, value: true, is_whatsapp: true, is_primary: true },
+          },
+        },
+      },
+      listings: {
+        orderBy: { created_at: 'desc' },
+        take: 10,
+        select: { status: true, listing: { select: { id: true, title: true } } },
+      },
+    },
+  });
+
+  const open = can(actor, 'customer.read', scope);
+  const isoDate = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+
+  return {
+    id: row.id,
+    status: row.status,
+    createdAt: row.created_at,
+    qualifiedAt: row.qualified_at,
+    awaitingAdvisor: isAwaitingAdvisor({
+      status: row.status,
+      qualifiedAt: row.qualified_at,
+      currentAdvisorId: row.current_advisor?.id ?? null,
+    }),
+    city: row.city,
+    customer: {
+      id: row.customer.id,
+      fullName: row.customer.full_name,
+      preferredLanguage: row.customer.preferred_language,
+      preferredChannel: row.customer.preferred_channel,
+      contacts: row.customer.contacts.map((c) => ({
+        kind: c.kind,
+        value: open ? c.value : maskContactValue(c.kind, c.value),
+        masked: !open,
+        isWhatsapp: c.is_whatsapp,
+        isPrimary: c.is_primary,
+      })),
+    },
+    criteria: {
+      purpose: row.purpose,
+      propertyTypes: row.property_types,
+      subCityId: row.primary_sub_city_id,
+      subCity: row.primary_sub_city?.name ?? null,
+      budgetMin: row.budget_min?.toString() ?? null,
+      budgetMax: row.budget_max?.toString() ?? null,
+      bedroomsMin: row.bedrooms_min,
+      bathroomsMin: row.bathrooms_min,
+      areaMin: row.area_min,
+      areaMax: row.area_max,
+      moveInFrom: isoDate(row.move_in_from),
+      moveInTo: isoDate(row.move_in_to),
+      occupantCount: row.occupant_count,
+      notes: row.notes,
+    },
+    currentAdvisor: row.current_advisor
+      ? { id: row.current_advisor.id, fullName: row.current_advisor.full_name }
+      : null,
+    closed: row.closed_at
+      ? { at: row.closed_at, reason: row.close_reason, note: row.close_note }
+      : null,
+    shortlist: row.listings.map((l) => ({ listingId: l.listing.id, title: l.listing.title, status: l.status })),
+    can: {
+      updateCriteria: can(actor, 'requirement.update_criteria', scope),
+      qualify: can(actor, 'requirement.qualify', scope) && INTAKE_STATUSES.includes(row.status),
+      assign: can(actor, 'requirement.assign', scope),
+      cancel: can(actor, 'requirement.cancel', scope),
+      pause: can(actor, 'requirement.pause', scope) && row.status === 'active',
+      resume: can(actor, 'requirement.resume', scope) && row.status === 'paused',
+      logActivity: can(actor, 'activity.log', scope),
+      reassign: can(actor, 'requirement.reassign', scope),
+      shortlist: can(actor, 'shortlist.write', scope),
+      bookShowing: can(actor, 'showing.book', scope),
+      assignExecutor: can(actor, 'showing.assign_executor', scope),
+      rescheduleShowing: can(actor, 'showing.reschedule', scope),
+      cancelShowing: can(actor, 'showing.cancel', scope),
+      draftOffer: can(actor, 'offer.draft', scope),
+      submitOffer: can(actor, 'offer.submit', scope),
+      respondForCustomer: can(actor, 'offer.customer_side_respond', scope),
+      scheduleFollowUp: can(actor, 'follow_up.schedule', scope),
+      merge: can(actor, 'requirement.merge', scope),
+      moveListing: can(actor, 'requirement.move_listing', scope),
+      resolveListerTask: can(actor, 'lister_task.resolve', scope),
+    },
+  };
 }

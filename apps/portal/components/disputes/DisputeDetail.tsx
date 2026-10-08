@@ -128,7 +128,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
                   </div>
                   <div className="bg-background p-3 rounded-md border border-border">
                     <div className="text-xs text-muted-foreground">Tenant (Client)</div>
-                    <div className="text-sm text-muted-foreground">{dispute.showing_request.client.full_name}</div>
+                    <div className="text-sm text-muted-foreground">{dispute.showing_request.customer.full_name}</div>
                   </div>
                   <div className="bg-background p-3 rounded-md border border-border">
                     <div className="text-xs text-muted-foreground">Listing Local Broker</div>

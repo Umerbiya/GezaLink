@@ -46,7 +46,8 @@ function whenLabel(
  */
 export function NextViewingBanner() {
   const t = useTranslations('common');
-  const [viewing, setViewing] = useState<TenantShowing | null>(null);
+  // `now` is captured with the viewing (when it was fetched) so render stays pure.
+  const [found, setFound] = useState<{ viewing: TenantShowing; now: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,7 +56,7 @@ export function NextViewingBanner() {
         if (cancelled || res.error || !res.data) return;
         const now = Date.now();
         const next = nextViewing(res.data, now);
-        if (next && new Date(next.scheduled_at as string).getTime() - now < DAY_MS) setViewing(next);
+        if (next && new Date(next.scheduled_at as string).getTime() - now < DAY_MS) setFound({ viewing: next, now });
       })
       .catch(() => {});
     return () => {
@@ -63,7 +64,8 @@ export function NextViewingBanner() {
     };
   }, []);
 
-  if (!viewing) return null;
+  if (!found) return null;
+  const { viewing, now } = found;
 
   return (
     <Link
@@ -75,7 +77,7 @@ export function NextViewingBanner() {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[11px] font-bold uppercase tracking-wider text-brand">
-          {whenLabel(t, viewing.scheduled_at as string, Date.now())}
+          {whenLabel(t, viewing.scheduled_at as string, now)}
         </span>
         <span className="mt-0.5 block truncate text-sm font-semibold text-foreground">
           {viewing.listing.title}

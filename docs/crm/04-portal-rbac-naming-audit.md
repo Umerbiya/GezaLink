@@ -1,3 +1,6 @@
+> **SUPERSEDED (2026-10-08).** This document describes the system *before* the brokerage workflow rewrite (leads, contact attempts, call-center roles, per-listing ownership). It is kept as history and is no longer accurate.
+> The current model is in [`docs/architecture/workflow.md`](../architecture/workflow.md); how the rewrite was carried out is in `docs/new/implementation_plan/`.
+
 # CRM Diagnostic Audit — Portal Role / Routing / RBAC Naming
 
 **Date:** 2026-10-01

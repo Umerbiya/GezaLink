@@ -1,9 +1,4 @@
 /**
- * §10 commission-integrity hold (Phase 5, finance.ts). Client-safe, no
- * 'use server' — same posture as call-center-sla.ts — so it can be imported
- * from both finance.ts (the gate on verifyDeal) and advisor-deals.ts (the
- * read-only advisor Deal view, docs/advisor/sep_25_implementationplan.md
- * Phase 5 §2.15) without either re-deriving the rule by hand.
  */
 import type { Prisma } from '@Gezalink/database';
 import Decimal from 'decimal.js';

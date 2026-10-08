@@ -75,7 +75,7 @@ export default function LegalScreen() {
               <Para>
                 Gezalink operates a technology platform that connects prospective tenants and buyers
                 with property owners, local brokers, and SubCity offices across Ethiopia, and, for
-                qualifying high-value listings, provides a managed call-center handoff. Gezalink is
+                qualifying high-value listings, provides a managed advisor handoff. Gezalink is
                 an intermediary only: it is not a party to, and assumes no responsibility for, any
                 rental, sale, or other agreement formed between users, is not a licensed real-estate
                 broker of record, and makes no representation or warranty regarding any listing,

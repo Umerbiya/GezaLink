@@ -1,7 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { CheckCircle2, FileSignature, Ghost, Handshake, HelpCircle, MapPin, PlayCircle, RotateCcw, XCircle } from 'lucide-react-native';
+import { CheckCircle2, FileSignature, Ghost, Handshake, HelpCircle, MapPin, Phone, PlayCircle, RotateCcw, XCircle } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
-import { Alert, TextInput, View } from 'react-native';
+import { Alert, Linking, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -9,8 +9,10 @@ import { Header } from '@/components/ui/header';
 import { Screen } from '@/components/ui/screen';
 import { LoadingScreen } from '@/components/ui/states';
 import { Body, Caption, Heading } from '@/components/ui/typography';
-import { formatTime } from '@/lib/format';
+import { formatDate, formatTime } from '@/lib/format';
 import { OUTCOME_LABEL } from '@/lib/labels';
+import { isShowingFinished, ledToAgreement, showingStateLabel, toShowingState } from '@/lib/showing-state';
+import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 import { completeShowing, getShowing, startShowing, verifyShowingCode, type ShowingDetail } from '@/services/showings';
 import type { ShowingOutcome } from '@/types';
@@ -27,6 +29,7 @@ export default function ShowingExecution() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeColors();
+  const { broker } = useAuth();
   const [showing, setShowing] = useState<ShowingDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -81,18 +84,31 @@ export default function ShowingExecution() {
     setBusy(false);
     if (res.error) return Alert.alert('Could not complete', res.error);
 
-    // Interested → the lead is now `negotiating` (Stage 8). Negotiation happens
-    // manually off-platform; once terms are agreed the broker closes the deal.
-    if (outcome === 'interested' && showing?.lead_id) {
-      const leadId = showing.lead_id;
-      return Alert.alert(
+    // Interested: the agreement and the deal both start from an ACCEPTED OFFER (D10), not from the
+    // showing. Re-read the showing so an offer accepted while it ran is picked up.
+    if (outcome === 'interested') {
+      const fresh = await getShowing(id);
+      const offerId = fresh.data?.accepted_offer_id ?? null;
+      if (fresh.data) setShowing(fresh.data);
+      if (offerId) {
+        return Alert.alert(
+          'Tenant is interested',
+          'An offer is already accepted. Fill the agreement on-site, then the listing’s Premium Broker closes the deal with the same code.',
+          [
+            { text: 'Later', style: 'cancel', onPress: () => router.back() },
+            {
+              text: 'Fill Agreement',
+              onPress: () =>
+                router.replace({ pathname: '/agreement/[offerId]', params: { offerId, showingRequestId: id } }),
+            },
+          ],
+        );
+      }
+      Alert.alert(
         'Tenant is interested',
-        'Once you agree on the price and terms with both parties, close the deal to record it and start your commission.',
-        [
-          { text: 'Later', style: 'cancel', onPress: () => router.back() },
-          { text: 'Close Deal', onPress: () => router.replace({ pathname: '/close-deal/[leadId]', params: { leadId } }) },
-        ],
+        'The agreement and the deal start from an accepted offer. Once the tenant’s offer is accepted, open it to continue.',
       );
+      return router.back();
     }
 
     Alert.alert('Showing completed', `Outcome: ${OUTCOME_LABEL[outcome]}`);
@@ -111,8 +127,11 @@ export default function ShowingExecution() {
     );
   }
 
-  const done = showing.status === 'completed' || showing.status === 'cancelled';
-  const inProgress = showing.status === 'in_progress';
+  const state = toShowingState(showing.status_v2, showing.status);
+  const done = isShowingFinished(state);
+  const inProgress = state === 'in_progress';
+  const outcome = showing.outcome_v2 ?? showing.outcome;
+  const offerId = showing.accepted_offer_id;
 
   return (
     <Screen edges="none">
@@ -121,16 +140,54 @@ export default function ShowingExecution() {
         <Card className="gap-1">
           <Caption className="font-semibold uppercase tracking-wider text-ink-muted">Property</Caption>
           <Heading level="h3">{showing.property_title ?? '—'}</Heading>
-          {showing.lead_ref ? <Caption>Lead {showing.lead_ref}</Caption> : null}
           {showing.tenant_name ? <Caption>Tenant · {showing.tenant_name}</Caption> : null}
+          {showing.requirement ? (
+            <Caption>
+              {showing.requirement.occupants ? `${showing.requirement.occupants} occupant${showing.requirement.occupants === 1 ? '' : 's'}` : null}
+              {showing.requirement.occupants && showing.requirement.move_in_from ? ' · ' : null}
+              {showing.requirement.move_in_from ? `Move-in ${formatDate(showing.requirement.move_in_from)}` : null}
+            </Caption>
+          ) : null}
+          {/* The phone is released only after the tenant's code is verified (anti-leakage). */}
+          {showing.tenant_phone ? (
+            <Button
+              label={`Call ${showing.tenant_name ?? 'tenant'}`}
+              variant="secondary"
+              size="sm"
+              className="mt-2"
+              leftIcon={<Phone size={16} color={colors.brand.dark} strokeWidth={2} />}
+              onPress={() => Linking.openURL(`tel:${showing.tenant_phone}`).catch(() => {})}
+            />
+          ) : null}
         </Card>
+
+        {/* The customer's GezaLink advisor — for coordination. Absent when you ARE the advisor. */}
+        {showing.advisor?.name ? (
+          <Card className="flex-row items-center justify-between gap-3">
+            <View className="flex-1">
+              <Caption className="font-semibold uppercase tracking-wider text-ink-muted">Customer&apos;s advisor</Caption>
+              <Body className="font-semibold" numberOfLines={1}>
+                {showing.advisor.name}
+              </Body>
+            </View>
+            {showing.advisor.phone ? (
+              <Button
+                label="Call"
+                variant="secondary"
+                size="sm"
+                leftIcon={<Phone size={16} color={colors.brand.dark} strokeWidth={2} />}
+                onPress={() => Linking.openURL(`tel:${showing.advisor?.phone}`).catch(() => {})}
+              />
+            ) : null}
+          </Card>
+        ) : null}
 
         {done ? (
           <Card className="items-center gap-2 py-8">
             <CheckCircle2 size={40} color={colors.slot.done} strokeWidth={2} />
-            <Heading level="h3">Showing {showing.status === 'cancelled' ? 'Cancelled' : 'Completed'}</Heading>
-            {showing.outcome ? <Caption>Outcome: {OUTCOME_LABEL[showing.outcome]}</Caption> : null}
-            {showing.outcome === 'interested' && showing.listing_id ? (
+            <Heading level="h3">{state === 'no_show' ? 'Recorded as a no-show' : `Showing ${showingStateLabel(state)}`}</Heading>
+            {outcome ? <Caption>Outcome: {OUTCOME_LABEL[outcome] ?? outcome}</Caption> : null}
+            {ledToAgreement(state, outcome) && offerId ? (
               <Button
                 label="Fill Agreement"
                 variant="secondary"
@@ -138,21 +195,24 @@ export default function ShowingExecution() {
                 className="mt-3 w-full"
                 leftIcon={<FileSignature size={18} color={colors.brand.primary} strokeWidth={2} />}
                 onPress={() =>
-                  router.push({
-                    pathname: '/agreement/[listingId]',
-                    params: { listingId: showing.listing_id!, showingRequestId: showing.id, leadId: showing.lead_id ?? '' },
-                  })
+                  router.push({ pathname: '/agreement/[offerId]', params: { offerId, showingRequestId: showing.id } })
                 }
               />
             ) : null}
-            {showing.outcome === 'interested' && showing.lead_id ? (
+            {ledToAgreement(state, outcome) && offerId && broker?.tier === 'premium' ? (
               <Button
                 label="Close Deal"
                 size="lg"
                 className="mt-3 w-full"
                 leftIcon={<Handshake size={18} color={colors.white} strokeWidth={2} />}
-                onPress={() => router.push({ pathname: '/close-deal/[leadId]', params: { leadId: showing.lead_id! } })}
+                onPress={() => router.push({ pathname: '/close-deal/[offerId]', params: { offerId } })}
               />
+            ) : null}
+            {ledToAgreement(state, outcome) && !offerId ? (
+              <Caption className="px-4 text-center text-ink-muted">
+                The agreement and the deal start from an accepted offer. Once the tenant&apos;s offer is accepted,
+                open it from the Offers tab.
+              </Caption>
             ) : null}
           </Card>
         ) : !inProgress ? (
@@ -236,7 +296,7 @@ export default function ShowingExecution() {
                   <View className="gap-3 rounded-field border border-danger/30 bg-danger-bg p-3">
                     <Caption className="font-semibold text-danger">Record a no-show</Caption>
                     <Body muted className="text-[13px]">
-                      A reason is required. This is logged and the Call Center is notified to re-engage the tenant.
+                      A reason is required. This is logged and the tenant’s advisor is notified to follow up with them.
                     </Body>
                     <TextInput
                       value={noShowReason}

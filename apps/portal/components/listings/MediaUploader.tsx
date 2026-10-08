@@ -6,6 +6,7 @@ import {
   setPrimaryMedia, deleteMedia, reorderMedia,
 } from '@Gezalink/api';
 import { ImagePlus, X, Star, Loader2, GripVertical, AlertCircle } from 'lucide-react';
+import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Button } from '@/components/ui/button';
 
 export interface MediaItem {
@@ -23,11 +24,6 @@ interface MediaUploaderProps {
   onMediaChange: (media: MediaItem[]) => void;
 }
 
-const NEXT_PUBLIC_SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-
-function getPublicUrl(storagePath: string) {
-  return `${NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${storagePath}`;
-}
 
 export function MediaUploader({ listingId, media, onMediaChange }: MediaUploaderProps) {
   const [uploading, setUploading] = useState(false);
@@ -173,7 +169,7 @@ export function MediaUploader({ listingId, media, onMediaChange }: MediaUploader
               } ${dragIndex === index ? 'opacity-50' : ''}`}
           >
             <img
-              src={m.watermarked_url || getPublicUrl(m.storage_url)}
+              src={m.watermarked_url || resolveMediaUrl(m.storage_url) || undefined}
               alt="Listing Media"
               className="w-full h-32 object-cover"
             />

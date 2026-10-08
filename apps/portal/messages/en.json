@@ -282,7 +282,6 @@
   },
   "account": {
     "title": "My Account",
-    "leads": "My Leads",
     "showings": "My Showings",
     "settings": "Settings",
     "signOut": "Sign Out",
@@ -318,7 +317,9 @@
     "identityVerified": "Verified",
     "identityUnverified": "Unverified",
     "emailNotSet": "No email added",
-    "accountLabel": "Account"
+    "accountLabel": "Account",
+    "navRequests": "My requests",
+    "cardRequestsBody": "What you are looking for, and where your advisor has got to."
   },
   "profileForm": {
     "fullName": "Full name",
@@ -471,7 +472,9 @@
       "withdrawn": "Withdrawn",
       "closed": "Closed",
       "fellThrough": "Fell through",
-      "expired": "Expired"
+      "expired": "Expired",
+      "toConfirm": "To confirm",
+      "followingUp": "We are following up"
     },
     "sheet": {
       "title": "Send an offer",
@@ -544,7 +547,20 @@
       "declineConfirm": "Decline this offer? This ends the negotiation.",
       "acceptConfirm": "Accept {amount} ETB?",
       "withdraw": "Withdraw offer",
-      "withdrawConfirm": "Withdraw your pending offer?"
+      "withdrawConfirm": "Withdraw your pending offer?",
+      "advisorDrafted": "{name} prepared this offer for you.",
+      "advisorFollowingUp": "{name} is following up with the owner.",
+      "advisorHere": "{name} is here to help.",
+      "closedTitle": "This offer was closed",
+      "closeReason": {
+        "competing_offer_won": "Another offer on this property was accepted.",
+        "listing_unavailable": "This property is no longer available.",
+        "requirement_closed": "The property request this offer belonged to was closed, so the offer was closed too."
+      },
+      "draftPrompt": "{name} prepared an offer of {amount} ETB for you. Confirm it to send it to the owner.",
+      "draftConfirm": "Confirm and send",
+      "draftDecline": "Decline",
+      "draftDeclineConfirm": "Decline this offer? Your advisor will be told."
     },
     "event": {
       "you": "You",
@@ -602,14 +618,6 @@
         "label": "Requested",
         "description": "We’ve received your viewing request and are assigning a GezaLink rep."
       },
-      "dispatched": {
-        "label": "Dispatched",
-        "description": "A GezaLink rep has been assigned and is arranging your viewing."
-      },
-      "scheduled": {
-        "label": "Scheduled",
-        "description": "A viewing slot has been set. We’ll confirm the final details shortly."
-      },
       "confirmed": {
         "label": "Confirmed",
         "description": "Your viewing is confirmed. Please arrive on time and bring a valid ID."
@@ -623,10 +631,6 @@
         "description": "This viewing is complete. We hope it was helpful."
       },
       "cancelled": {
-        "label": "Cancelled",
-        "description": "This viewing was cancelled."
-      },
-      "bypassed": {
         "label": "Cancelled",
         "description": "This viewing was cancelled."
       },
@@ -652,8 +656,12 @@
       "cancelling": "Cancelling…",
       "cancelConfirm": "Cancel this viewing? This can’t be undone.",
       "cancelError": "Couldn’t cancel this viewing. Please try again.",
-      "needHelp": "Need help? Call the call center"
-    }
+      "needHelp": "Need help? Call the call center",
+      "advisor": "Your advisor",
+      "ledBy": "Led by",
+      "callAdvisor": "Call {name}"
+    },
+    "advisor": "Your advisor: {name}"
   },
   "notificationsCenter": {
     "metaTitle": "Notifications · GezaLink",
@@ -739,7 +747,9 @@
     "breadcrumb": "Breadcrumb",
     "playVideoTour": "Play video tour",
     "viewPhoto": "View photo {index}",
-    "viewVideo": "View video"
+    "viewVideo": "View video",
+    "loadMore": "Load more",
+    "loadMoreError": "Could not load more listings."
   },
   "savedSearches": {
     "title": "Saved Searches",
@@ -766,5 +776,67 @@
     "done": "Done",
     "close": "Close",
     "privacy": "We only use your contact details to reach you about this request."
+  },
+  "requests": {
+    "metaTitle": "My property requests",
+    "title": "My property requests",
+    "subtitle": "What you are looking for, and how it is going.",
+    "sentAgo": "Sent {when}",
+    "status": {
+      "new": "Received",
+      "qualifying": "Being reviewed",
+      "active": "Searching",
+      "paused": "Paused",
+      "fulfilled": "Found a home",
+      "cancelled": "Cancelled",
+      "expired": "Expired"
+    },
+    "statusBody": {
+      "new": "We have your request. An advisor will pick it up shortly.",
+      "qualifying": "An advisor is getting in touch to understand what you need.",
+      "active": "Your advisor is shortlisting properties and arranging viewings.",
+      "paused": "Your request is on hold. Your advisor will be in touch."
+    },
+    "closeReason": {
+      "found_elsewhere": "You found a place elsewhere.",
+      "budget_mismatch": "Closed because the budget did not match the market.",
+      "no_longer_looking": "You are no longer looking.",
+      "could_not_contact": "We could not reach you.",
+      "customer_cancelled": "You cancelled this request.",
+      "merged": "Merged into another request.",
+      "other": "This request is closed."
+    },
+    "type": {
+      "house": "house",
+      "apartment": "apartment",
+      "condo": "condo",
+      "commercial": "commercial space",
+      "land": "land",
+      "any": "property"
+    },
+    "summary": {
+      "what": "{purpose, select, rent {{type} for rent} sale {{type} for sale} other {{type}}}",
+      "beds": "{count, plural, one {# bedroom} other {# bedrooms}}",
+      "budgetRange": "{min} – {max} ETB",
+      "budgetMax": "up to {max} ETB",
+      "budgetMin": "from {min} ETB",
+      "none": "Property request"
+    },
+    "advisorTitle": "Your advisor: {name}",
+    "advisorBody": "Your advisor handles your search, viewings and offers.",
+    "callAdvisor": "Call {name}",
+    "noAdvisorYet": "An advisor has not been assigned yet.",
+    "showings": "Viewings: {open} open of {total}",
+    "offers": "Offers: {open} open of {total}",
+    "shortlisted": "{count, plural, one {# shortlisted property} other {# shortlisted properties}}",
+    "cancel": "Cancel request",
+    "cancelling": "Cancelling…",
+    "cancelConfirm": "Cancel this request? Your open viewings and offers will be closed.",
+    "errorTitle": "We could not load your requests",
+    "errorBody": "Check your connection and try again.",
+    "retry": "Try again",
+    "emptyTitle": "No requests yet",
+    "emptyBody": "Tell us what you are looking for and an advisor will take it from there.",
+    "browse": "Browse properties"
   }
 }

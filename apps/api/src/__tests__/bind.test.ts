@@ -9,10 +9,6 @@
  *     POST /v1/listings/<id>/contact-attempt  {"p_device_id":"dev-1"}
  *       → 422 invalid_input
  *
- * because `create_contact_attempt(p_listing_id, p_contact DEFAULT NULL,
- * p_device_id DEFAULT NULL)` supplies the 1st and 3rd and omits the 2nd. Named
- * notation — which is what PostgREST used — expresses that exactly, and the gap
- * rule disappeared along with the error class it needed.
  *
  * So the assertions below are mostly about *absence*: that an argument the caller
  * did not send does not appear in the bound map at all, which is the only way a
@@ -28,12 +24,12 @@ const LISTING = '00000000-0000-0000-0000-0000000000aa';
 
 describe('bindArgs / absent is not null', () => {
   it('omits an unsupplied optional argument entirely', () => {
-    const bound = bindArgs(RPCS.create_contact_attempt, { id: LISTING }, { p_device_id: 'dev-1' });
+    const bound = bindArgs(RPCS.create_inquiry, { id: LISTING }, { p_device_id: 'dev-1' });
 
     expect(Object.keys(bound)).toEqual(['p_listing_id', 'p_device_id']);
-    // The one that matters: `p_contact` sits *between* them in the declaration and
-    // is simply not mentioned, so the function's own DEFAULT applies.
-    expect('p_contact' in bound).toBe(false);
+    // The one that matters: `p_ip` is declared after them and is simply not mentioned, so
+    // the function's own DEFAULT applies.
+    expect('p_ip' in bound).toBe(false);
   });
 
   it('binds an explicit null as null', () => {

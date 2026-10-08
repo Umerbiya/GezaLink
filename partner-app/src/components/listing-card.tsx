@@ -38,8 +38,8 @@ export function ListingCard({
         ? 'Tap to see reason'
         : listing.status === 'closed'
           ? 'Contact your SubCity Admin'
-          : listing.active_leads > 0
-            ? `${listing.active_leads} active lead${listing.active_leads === 1 ? '' : 's'}`
+          : listing.open_offers > 0
+            ? `${listing.open_offers} open offer${listing.open_offers === 1 ? '' : 's'}`
             : null;
 
   const renewalText =
@@ -74,7 +74,7 @@ export function ListingCard({
           {listing.is_boosted ? <Rocket size={13} color={colors.brand.primary} strokeWidth={2.2} /> : null}
           {sub ? (
             <View className="flex-1 flex-row items-center gap-1">
-              {listing.active_leads > 0 && listing.status === 'active' ? (
+              {listing.open_offers > 0 && listing.status === 'active' ? (
                 <Users size={11} color={colors.ink.muted} strokeWidth={2} />
               ) : null}
               <Caption numberOfLines={1} className="flex-1">

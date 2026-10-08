@@ -51,12 +51,12 @@ function UserTabsInner({ actorRole }: { actorRole?: string }) {
       allowedRoles: ['super_admin', 'city_admin'],
     },
     {
-      // Label matches ROLE_LABELS.call_center_agent in user-meta.tsx — the tab and
+      // Label matches ROLE_LABELS.intake_agent in user-meta.tsx — the tab and
       // the badge on the rows it lists must not read as two different roles.
       name: 'Intake Agents',
-      href: '/admin/users/administrative?role=call_center_agent',
+      href: '/admin/users/administrative?role=intake_agent',
       icon: Headphones,
-      isActive: currentGroup === 'administrative' && currentRole === 'call_center_agent',
+      isActive: currentGroup === 'administrative' && currentRole === 'intake_agent',
       allowedRoles: ['super_admin', 'city_admin'],
     },
     {

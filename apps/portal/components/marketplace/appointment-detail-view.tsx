@@ -13,6 +13,8 @@ import {
   Send,
   ChevronRight,
   Check,
+  Headset,
+  UserCheck,
 } from 'lucide-react';
 import { cancelShowing, type TenantShowing } from '@Gezalink/api/public/showings';
 import type { ContactChannels } from '@Gezalink/api/public/inquiries';
@@ -95,9 +97,6 @@ function DetailRow({ icon: Icon, label, value }: { icon: typeof Calendar; label:
 }
 
 /**
- * Appointment (property viewing) detail — web mirror of mobile `appointments/[id].tsx`:
- * status hero, 5-stage stepper, listing summary, viewing details, cancel (when allowed),
- * and reschedule-via-call-center channels for an expired viewing.
  */
 export function AppointmentDetailView({
   showing,
@@ -249,6 +248,20 @@ export function AppointmentDetailView({
         <DetailRow icon={Clock} label={t('detail.time')} value={formatViewingTime(showing.scheduled_at)} />
         <div className="h-px bg-border" />
         <DetailRow icon={Tag} label={t('detail.type')} value={t('detail.propertyViewing')} />
+        {showing.advisor && (
+          <>
+            <div className="h-px bg-border" />
+            <DetailRow icon={Headset} label={t('detail.advisor')} value={showing.advisor.name} />
+          </>
+        )}
+        {/* The person who will walk you through it — often the advisor, but a cover
+            advisor or a field representative can run the visit instead. */}
+        {showing.executor_name && showing.executor_name !== showing.advisor?.name && (
+          <>
+            <div className="h-px bg-border" />
+            <DetailRow icon={UserCheck} label={t('detail.ledBy')} value={showing.executor_name} />
+          </>
+        )}
       </div>
 
       {/* Actions */}
@@ -270,6 +283,14 @@ export function AppointmentDetailView({
           >
             {cancelling ? t('detail.cancelling') : t('detail.cancelViewing')}
           </Button>
+        )}
+        {showing.advisor?.phone && (
+          <a
+            href={`tel:${showing.advisor.phone}`}
+            className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-full gap-2')}
+          >
+            <Phone className="size-4" /> {t('detail.callAdvisor', { name: showing.advisor.name.trim().split(/\s+/)[0] })}
+          </a>
         )}
         {channels.callCenterPhone && (
           <a

@@ -131,9 +131,8 @@ export async function closeListingDeal(input: {
     const offer = await prisma.offer.findUnique({
       where: { id: input.offerId },
       select: {
-        id: true, listing_id: true, status_v2: true, backup_queued_at: true, current_amount: true,
-        tenant: { select: { id: true, phone_number: true } },
-        customer: { select: { profile_id: true } },
+        id: true, listing_id: true, status: true, backup_queued_at: true, current_amount: true,
+        customer: { select: { profile_id: true, profile: { select: { phone_number: true } } } },
       },
     });
     if (!offer) return err('NOT_FOUND', 'Offer not found');
@@ -165,7 +164,7 @@ export async function closeListingDeal(input: {
 
     // The offer must be the accepted, non-backup one (§6: a Tier-2 reserve
     // suspends rivals, so a backup-queued offer is not what closes).
-    if (offer.status_v2 !== 'accepted' || offer.backup_queued_at) {
+    if (offer.status !== 'accepted' || offer.backup_queued_at) {
       return { data: null, error: domainAppError('offer_not_accepted', 'This offer is not an accepted offer on its listing.') };
     }
 
@@ -399,7 +398,6 @@ export async function closeListingDeal(input: {
             offer_id: linkedOffer.id,
             accepted_offer_amount: linkedOffer.current_amount.toFixed(2),
             agreement_id: codeResult.agreementId,
-            agreement_code_bound_at_close: codeResult.boundAtClose,
             closing_price: closingPriceDec.toFixed(2),
             listing_source: listingSource,
             new_status: newStatus,
@@ -443,9 +441,9 @@ export async function closeListingDeal(input: {
     if (isPremiumClose) {
       const amount = closingPriceDec.toFixed(2);
       const vars = { listing_title: listing.title, amount };
-      const phone = linkedOffer.tenant.phone_number ?? input.buyerPhone ?? null;
+      const phone = linkedOffer.customer.profile?.phone_number ?? input.buyerPhone ?? null;
       // The offer's customer, by their registered profile.
-      const tenantId = linkedOffer.customer?.profile_id ?? linkedOffer.tenant.id;
+      const tenantId = linkedOffer.customer.profile_id;
       try {
         if (phone) {
           await dispatchNotification({

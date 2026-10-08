@@ -133,7 +133,7 @@ async function getPublicOfferCountsPorted(
 
   const grouped = await prisma.offer.groupBy({
     by: ['listing_id'],
-    where: { listing_id: { in: listingIds }, status: { in: ['awaiting_owner', 'awaiting_tenant'] } },
+    where: { listing_id: { in: listingIds }, status: { in: ['submitted', 'countered'] } },
     _count: { _all: true },
   });
 

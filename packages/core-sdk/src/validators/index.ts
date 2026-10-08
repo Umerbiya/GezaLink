@@ -47,11 +47,3 @@ export type {
   UnifiedIntakeDTO,
   MapVisibilityDTO,
 } from './listing-input';
-
-// ── Lead Ingestion Schema ───────────────────────────────────────────────────
-export {
-  leadIngestionSchema,
-  ethiopianPhoneSchema,
-} from './lead-ingestion';
-
-export type { LeadIngestionDTO } from './lead-ingestion';

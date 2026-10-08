@@ -5,8 +5,10 @@ import {
   friendlyOfferError,
   isDecimalAmount,
   isOfferClosed,
+  isOfferDraft,
+  offerTurn,
   offerInputSchema,
-  type OfferStatus,
+  type OfferState,
 } from '../public/offers-core';
 
 describe('friendlyOfferError', () => {
@@ -46,21 +48,14 @@ describe('isDecimalAmount (no-float money guard)', () => {
 });
 
 describe('isOfferClosed (terminal-state guard)', () => {
-  const terminal: OfferStatus[] = [
-    'accepted',
-    'declined',
-    'withdrawn',
-    'auto_declined',
-    'fell_through',
-    'expired',
-  ];
-  const active: OfferStatus[] = ['awaiting_owner', 'awaiting_tenant'];
+  const terminal: OfferState[] = ['accepted', 'rejected', 'withdrawn', 'fell_through', 'expired'];
+  const active: OfferState[] = ['draft', 'submitted', 'countered'];
 
-  it('reports every terminal status as closed', () => {
+  it('reports every closed state as closed', () => {
     for (const s of terminal) expect(isOfferClosed(s)).toBe(true);
   });
 
-  it('reports awaiting_* statuses as open', () => {
+  it('reports a live negotiation as open', () => {
     for (const s of active) expect(isOfferClosed(s)).toBe(false);
   });
 });
@@ -114,5 +109,34 @@ describe('offerInputSchema', () => {
 describe('constants', () => {
   it('keeps the keyset page size aligned with the mobile RPC default (20)', () => {
     expect(OFFERS_PAGE_SIZE).toBe(20);
+  });
+});
+
+describe('draft vs counter (Phase 3.7)', () => {
+  // The legacy `status` cannot tell these apart: both derive to `awaiting_tenant`.
+  const draft = { state: 'draft' } as const;
+  const counter = { state: 'countered' } as const;
+
+  it('tells an advisor-prepared draft from an owner counter', () => {
+    expect(isOfferDraft(draft)).toBe(true);
+    expect(isOfferDraft(counter)).toBe(false);
+    expect(isOfferDraft({ state: null })).toBe(false);
+  });
+
+  it('gives a draft and a counter to the customer, and a submitted offer to the property side', () => {
+    expect(offerTurn(draft)).toBe('tenant');
+    expect(offerTurn(counter)).toBe('tenant');
+    expect(offerTurn({ state: 'submitted' })).toBe('owner');
+  });
+
+  it('says nobody’s turn once an offer is over', () => {
+    for (const state of ['accepted', 'rejected', 'withdrawn', 'expired', 'fell_through'] as const) {
+      expect(offerTurn({ state })).toBeNull();
+    }
+  });
+
+  it('maps the two draft RPC codes to copy rather than the generic error', () => {
+    expect(friendlyOfferError('offer_draft_not_found')).not.toBe(friendlyOfferError('nope'));
+    expect(friendlyOfferError('listing_not_available')).not.toBe(friendlyOfferError('nope'));
   });
 });

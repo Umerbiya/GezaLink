@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { getMyProfile, getScheduleReport } from '@Gezalink/api';
 
-import { ScheduleReportView } from '@/components/subcity/schedule-report';
+import { ScheduleReportView } from '@/components/schedule/schedule-report';
 
 export const metadata = { title: 'Schedule Report | Gezalink Portal' };
 

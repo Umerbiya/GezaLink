@@ -1,38 +1,22 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { normalizeStoredDraft, type LocalAgreementDraft } from '@/lib/agreement-payload';
+
+export type { LocalAgreementDraft } from '@/lib/agreement-payload';
+
 /**
  * Local-first Agreement draft storage (§9, Phase 2, Objective 3). Sub-city
  * admins/brokers fill Agreements in low-signal areas — every draft is written
  * here FIRST (instant, offline-safe), then a background sync pushes it to the
  * server via save_agreement_draft (idempotent on client_draft_id, so a retried
  * sync never duplicates).
+ *
+ * Drafts are keyed by the ACCEPTED OFFER they capture (D10). Drafts written by a build before
+ * Phase 4.2 carry a lead and a listing instead; `normalizeStoredDraft` renames those keys on
+ * read and the server maps them during the compatibility window.
  */
 
 const STORAGE_KEY = 'gzp_agreement_drafts';
-
-export interface LocalAgreementDraft {
-  clientDraftId: string;
-  listingId: string;
-  showingRequestId?: string | null;
-  leadId?: string | null;
-  ownerName?: string | null;
-  ownerPhone?: string | null;
-  tenantName?: string | null;
-  tenantPhone?: string | null;
-  agreedAmount?: string | null;
-  leasePeriodMonths?: number | null;
-  otherTerms?: string | null;
-  /** Device-reported — captured once, at fill time, never overwritten by sync. */
-  deviceFilledAt: string; // ISO
-  fillLat?: number | null;
-  fillLng?: number | null;
-  /** Set once the server has accepted this draft at least once. */
-  serverId?: string | null;
-  serverStatus?: string | null;
-  /** True while local edits haven't yet round-tripped to the server. */
-  pendingSync: boolean;
-  updatedAt: string; // ISO — local edit time
-}
 
 function uuidv4(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -45,7 +29,9 @@ function uuidv4(): string {
 async function readAll(): Promise<Record<string, LocalAgreementDraft>> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, Record<string, unknown>>;
+    return Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, normalizeStoredDraft(v)]));
   } catch {
     return {};
   }
@@ -73,10 +59,10 @@ export async function listPendingDrafts(): Promise<LocalAgreementDraft[]> {
   return (await listLocalDrafts()).filter((d) => d.pendingSync);
 }
 
-/** Find the most recent local draft for a listing (used to resume an in-progress fill). */
-export async function getLocalDraftForListing(listingId: string): Promise<LocalAgreementDraft | null> {
+/** The most recent local draft for an offer (used to resume an in-progress fill). */
+export async function getLocalDraftForOffer(offerId: string): Promise<LocalAgreementDraft | null> {
   const all = await listLocalDrafts();
-  return all.find((d) => d.listingId === listingId) ?? null;
+  return all.find((d) => d.offerId === offerId) ?? null;
 }
 
 export async function saveLocalDraft(draft: Omit<LocalAgreementDraft, 'pendingSync' | 'updatedAt'>): Promise<LocalAgreementDraft> {

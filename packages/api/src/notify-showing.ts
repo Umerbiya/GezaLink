@@ -37,7 +37,7 @@ export type NotifyShowingStartedResult = {
  * (rather than erroring) once the showing has moved past `in_progress`.
  *
  * `callerId` must be the session id of whoever is asking — checked against
- * `assigned_rep_id`/`assigned_broker_id`, exactly as the Edge Function checked
+ * `executor_id`/`assigned_broker_id`, exactly as the Edge Function checked
  * the caller's JWT `sub`.
  */
 export async function notifyShowingStarted(
@@ -49,17 +49,15 @@ export async function notifyShowingStarted(
     select: {
       id: true,
       status: true,
-      client_id: true,
-      assigned_rep_id: true,
-      assigned_broker_id: true,
+      executor_id: true,
       verification_code: true,
       listing: { select: { title: true } },
-      lead: { select: { prospect_contact: true } },
+      customer: { select: { profile_id: true } },
     },
   });
   if (!sr) return { error: 'not_found' };
 
-  if (sr.assigned_rep_id !== callerId && sr.assigned_broker_id !== callerId) {
+  if (sr.executor_id !== callerId) {
     return { error: 'forbidden' };
   }
   if (sr.status !== 'in_progress') {
@@ -81,16 +79,14 @@ export async function notifyShowingStarted(
   let smsFailed = false;
   let pushSent = false;
 
-  if (sr.client_id) {
-    // Resolve tenant phone: lead.prospect_contact → profile.phone_number.
-    let tenantPhone: string | null = sr.lead?.prospect_contact ?? null;
-    if (!tenantPhone) {
-      const profile = await prisma.profile.findUnique({
-        where: { id: sr.client_id },
-        select: { phone_number: true },
-      });
-      tenantPhone = profile?.phone_number ?? null;
-    }
+  const clientProfileId = sr.customer.profile_id;
+  if (clientProfileId) {
+    // Resolve tenant phone: the customer's profile.
+    const profile = await prisma.profile.findUnique({
+      where: { id: clientProfileId },
+      select: { phone_number: true },
+    });
+    const tenantPhone: string | null = profile?.phone_number ?? null;
 
     if (tenantPhone) {
       try {
@@ -134,7 +130,7 @@ export async function notifyShowingStarted(
     // every other push call site in this package, none of which get a delivery
     // guarantee either.
     await sendExpoPush(
-      [sr.client_id],
+      [clientProfileId],
       { title: pushTitle, body: pushBody, data: { deepLink: '/applications', template: 'showing_started', showing_id: showingId } },
       { category: 'showings' },
     );

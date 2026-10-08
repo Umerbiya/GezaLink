@@ -5,16 +5,33 @@
 
 export type AppointmentStatus = 'upcoming' | 'completed' | 'cancelled';
 
-/** Raw `showing_requests.status` value from the server — drives the stage stepper. */
+/**
+ * The showing's v2 lifecycle (`showing_requests.status_v2`) — drives the stage stepper.
+ * The old `dispatched` / `scheduled` stages collapsed into `confirmed`; `bypassed` became
+ * `cancelled` with a `cancel_reason`; a customer who did not attend is `no_show`.
+ */
 export type AppointmentRawStatus =
   | 'requested'
-  | 'dispatched'
-  | 'scheduled' // a viewing slot has been assigned on the rep's calendar
   | 'confirmed'
-  | 'in_progress' // the rep pressed "Start Showing" and is on-site
+  | 'in_progress' // the executor pressed "Start Showing" and is on-site
   | 'completed'
   | 'cancelled'
+  | 'no_show';
+
+/** Why a showing was cancelled (`showing_requests.cancel_reason`). */
+export type AppointmentCancelReason =
+  | 'customer_cancelled'
+  | 'owner_cancelled'
+  | 'executor_unavailable'
+  | 'listing_unavailable'
+  | 'requirement_closed'
   | 'bypassed';
+
+/** The customer's advisor — the requirement's current advisor. */
+export interface AppointmentAdvisor {
+  name: string | null;
+  phone: string | null;
+}
 
 export type AppointmentType = 'property_viewing';
 
@@ -37,6 +54,12 @@ export interface Appointment {
   clientConfirmed: boolean;
   /** Whether the owner/agent confirmed the viewing. */
   ownerConfirmed: boolean;
+  /** Set when `rawStatus` is `cancelled`; null otherwise. */
+  cancelReason: AppointmentCancelReason | null;
+  /** The customer's advisor for this viewing's requirement; null until one is assigned. */
+  advisor: AppointmentAdvisor | null;
+  /** Who is assigned to show the property (the advisor, a broker, a sub-city admin…). */
+  executorName: string | null;
   /** Server-side showing_request.id if synced. */
   serverId: string;
   /** Listing price, ETB (monthly or sale — see `priceUnit`). */

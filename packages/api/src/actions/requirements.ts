@@ -34,10 +34,17 @@ import { assertActiveAssignment } from '../session-security';
 import { couldAct, resolveActor } from '../domain';
 import { domainFailure } from '../domain/errors';
 import {
+  listAssignmentCandidates as listAssignmentCandidatesDomain,
+  type CandidateAdvisor,
+} from '../domain/assignment';
+import {
   cancelRequirement as cancelRequirementDomain,
+  getRequirementDetail as getRequirementDetailDomain,
   createRequirement as createRequirementDomain,
   mergeRequirements as mergeRequirementsDomain,
   moveListingToRequirement as moveListingToRequirementDomain,
+  pauseRequirement as pauseRequirementDomain,
+  resumeRequirement as resumeRequirementDomain,
   qualifyRequirement as qualifyRequirementDomain,
   startQualifying as startQualifyingDomain,
   updateRequirementCriteria as updateRequirementCriteriaDomain,
@@ -47,19 +54,48 @@ import {
   type QualifyRequirementInput,
   type QualifyRequirementResult,
   type RequirementCriteriaInput,
+  type RequirementDetail,
   type UpdateRequirementCriteriaResult,
 } from '../domain/requirements';
 
-/**
- * Pages a requirement write can change. Stage 3.2/3.3 replace these with
- * `/admin/intake` and `/admin/requirements`; until then the call-center and
- * advisor surfaces are what render them.
- */
+/** Pages a requirement write can change. */
 function revalidateRequirement(requirementId: string, customerId?: string | null): void {
   revalidatePath('/admin/intake');
-  revalidatePath('/admin/call-center');
+  revalidatePath('/admin/requirements');
   revalidatePath(`/admin/requirements/${requirementId}`);
   if (customerId) revalidatePath(`/admin/customers/${customerId}`);
+}
+
+export async function getRequirementDetail(requirementId: string): Promise<ServerActionResult<RequirementDetail>> {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  // Pre-flight only: the decision needs the row's city / advisor / status, which
+  // the domain function loads and then asks `can()` about.
+  if (!couldAct(actor, 'requirement.read')) return domainFailure(new Error('forbidden'), 'getRequirementDetail');
+  try {
+    return { data: await getRequirementDetailDomain(requirementId, actor), error: null };
+  } catch (e) {
+    return domainFailure(e, 'getRequirementDetail');
+  }
+}
+
+/**
+ * The advisor picker for the actor who is qualifying (intake), not reassigning —
+ * `getCandidateAdvisors` is gated on `requirement.reassign`, which intake only
+ * holds once the current advisor is blocked or revoked. See
+ * `domain/assignment.ts#listAssignmentCandidates`.
+ */
+export async function getAssignmentCandidates(
+  requirementId: string,
+): Promise<ServerActionResult<{ candidates: CandidateAdvisor[]; suggestedAdvisorId: string | null }>> {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  if (!couldAct(actor, 'requirement.assign')) return domainFailure(new Error('forbidden'), 'getAssignmentCandidates');
+  try {
+    return { data: await listAssignmentCandidatesDomain(requirementId, actor), error: null };
+  } catch (e) {
+    return domainFailure(e, 'getAssignmentCandidates');
+  }
 }
 
 export async function createRequirement(
@@ -213,5 +249,37 @@ export async function moveListingToRequirement(
     return { data, error: null };
   } catch (e) {
     return domainFailure(e, 'moveListingToRequirement');
+  }
+}
+
+export async function pauseRequirement(requirementId: string): Promise<ServerActionResult<{ id: string }>> {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+  if (!couldAct(actor, 'requirement.pause')) return domainFailure(new Error('forbidden'), 'pauseRequirement');
+  try {
+    const data = await pauseRequirementDomain(requirementId, actor);
+    revalidateRequirement(requirementId);
+    revalidatePath('/admin/advisor');
+    return { data, error: null };
+  } catch (e) {
+    return domainFailure(e, 'pauseRequirement');
+  }
+}
+
+export async function resumeRequirement(requirementId: string): Promise<ServerActionResult<{ id: string }>> {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  const active = await assertActiveAssignment();
+  if (active.error) return { data: null, error: active.error };
+  if (!couldAct(actor, 'requirement.resume')) return domainFailure(new Error('forbidden'), 'resumeRequirement');
+  try {
+    const data = await resumeRequirementDomain(requirementId, actor);
+    revalidateRequirement(requirementId);
+    revalidatePath('/admin/advisor');
+    return { data, error: null };
+  } catch (e) {
+    return domainFailure(e, 'resumeRequirement');
   }
 }

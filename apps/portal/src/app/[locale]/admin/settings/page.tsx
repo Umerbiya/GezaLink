@@ -17,7 +17,7 @@ export const metadata = {
  *
  * Every portal role lands here. It surfaces (a) the Account section common to
  * everyone, and (b) the *operational* settings relevant to the caller's role:
- * a SubCity Admin's lead-routing + payout bank details, a Super Admin's platform
+ * a SubCity Admin's contact-routing + payout bank details, a Super Admin's platform
  * financial config / commission / payment accounts, etc. Operational settings
  * keep living in their own RBAC-protected routes — this hub just routes each
  * role to the ones they own instead of dead-ending non-subcity roles.
@@ -39,8 +39,8 @@ const HUB_ENTRIES: HubEntry[] = [
     roles: 'all',
   },
   {
-    title: 'Lead Routing & Payout',
-    description: 'The phone tenant leads route to, and your payout bank details (account name & number).',
+    title: 'Contact Routing & Payout',
+    description: 'The phone customers are routed to, and your payout bank details (account name & number).',
     href: '/admin/settings/profile',
     icon: Landmark,
     roles: ['subcity_admin'],

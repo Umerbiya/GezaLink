@@ -1,17 +1,5 @@
 /**
- * The two workflow reports (implementation plan Stage 3, Phase 3.6): the
- * **requirements funnel** that replaces `getLeadsFunnelReport`, and the **intake
- * performance** report that replaces `getCallCenterReport`.
  *
- * ---------------------------------------------------------------------------
- * What changed in the question
- * ---------------------------------------------------------------------------
- * The lead funnel counted *rows of five different tables* (contact attempts,
- * leads, showings, transactions) as if they were one cohort, so a step could
- * exceed the one before it. This one is a **cohort**: the requirements created in
- * the range, and every later step is "of those, how many also …". Each step
- * narrows the one before, so the funnel is monotone by construction and a
- * conversion above 100% cannot be printed.
  *
  * | Step | Of the cohort, those that … |
  * |---|---|
@@ -149,13 +137,13 @@ export function funnelConditions(): Record<FunnelStepKey, Prisma.PropertyRequire
     OR: [{ current_advisor_id: { not: null } }, { advisor_events: { some: {} } }],
   };
   const showing: Prisma.PropertyRequirementWhereInput = {
-    showings: { some: { status_v2: { not: 'cancelled' } } },
+    showings: { some: { status: { not: 'cancelled' } } },
   };
   const offer: Prisma.PropertyRequirementWhereInput = {
-    offers: { some: { status_v2: { notIn: ['draft'] } } },
+    offers: { some: { status: { notIn: ['draft'] } } },
   };
   const accepted: Prisma.PropertyRequirementWhereInput = {
-    OR: [{ offers: { some: { status_v2: { in: ['accepted', 'fell_through'] } } } }, { status: 'fulfilled' }],
+    OR: [{ offers: { some: { status: { in: ['accepted', 'fell_through'] } } } }, { status: 'fulfilled' }],
   };
   const fulfilled: Prisma.PropertyRequirementWhereInput = { status: 'fulfilled' };
   return { created: {}, qualified, active, showing, offer, accepted, fulfilled };

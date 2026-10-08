@@ -30,7 +30,6 @@ export {
   DisputeResolution,
   RenewalStatus,
   LedgerEntryType,
-  LeadStatus,
   AuditAction,
   PaymentChannel,
   PaymentStatus,

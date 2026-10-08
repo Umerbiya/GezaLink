@@ -3,13 +3,6 @@
 import { prisma, type Prisma } from '@Gezalink/database';
 import { appError } from './errors';
 import { getMyProfile } from './profile';
-import {
-  attemptExpiryWarningCutoff,
-  requestAgingCutoff,
-  offerWarningCutoff,
-  offerBreachCutoff,
-  callbackWarningCutoff,
-} from './call-center-sla';
 
 /**
  * Platform reports (pr.web-portal §1.7). All list reports are cursor-paginated
@@ -249,22 +242,48 @@ export interface LeakageReportRow {
   status: string;
   sub_city: string;
   city: string;
+  /** Showings that actually happened (or were under way) on the listing. */
   showings: number;
+  /** Offers that reached the property side and were not abandoned (submitted, countered, accepted). */
+  offers: number;
+  /** Requirements with the listing on their shortlist — the demand the platform had brought. */
+  requirements: number;
   marked_at: Date;
 }
 
+const LEAK_SHOWING_V2 = ['completed', 'in_progress', 'confirmed'] as const;
+const LEAK_SHOWING_LEGACY = ['completed', 'confirmed', 'in_progress'] as const;
+const LEAK_OFFER = ['submitted', 'countered', 'accepted'] as const;
+
 /**
- * Listings marked Rented/Sold Outside Platform that ALSO had a completed showing —
- * the strongest bypass signal (§1.7, §1.1 critical alert).
+ * Listings marked Rented/Sold Outside Platform that the platform had already done
+ * real work on — the strongest bypass signal (§1.7, §1.1 critical alert).
+ *
+ * "Real work" used to mean one thing: a completed showing. In the requirement
+ * model the same leakage shows up earlier and in more places, so a listing now
+ * qualifies if **any** of these is true: a showing was held or under way, an offer
+ * was live or accepted, or a requirement had marked it **interested** (a customer
+ * the platform had matched and who then went round it). Showings are read from
+ * `status` and the legacy `status` alike, because rows written before the
+ * rewrite carry only the latter.
  */
 export async function getLeakageReport(filters?: { cursor?: string }): Promise<ReportResult<LeakageReportRow>> {
   const scope = await resolveScope();
   if (scope.error) return { data: null, nextCursor: null, error: scope.error };
   if (scope.noResults) return { data: [], nextCursor: null, error: null };
 
+  const showingHeld: Prisma.ShowingRequestWhereInput = {
+    OR: [{ status: { in: [...LEAK_SHOWING_V2] } }, { status: { in: [...LEAK_SHOWING_LEGACY] } }],
+  };
+  const offerLive: Prisma.OfferWhereInput = { status: { in: [...LEAK_OFFER] } };
+
   const where: Prisma.ListingWhereInput = {
     status: { in: ['rented_outside_platform', 'sold_outside_platform'] },
-    showing_requests: { some: { status: { in: ['completed', 'confirmed', 'in_progress'] } } },
+    OR: [
+      { showing_requests: { some: showingHeld } },
+      { offers: { some: offerLive } },
+      { requirement_listings: { some: { status: 'interested' } } },
+    ],
     ...(scope.cityId ? { sub_city: { city_id: scope.cityId } } : {}),
   };
 
@@ -276,7 +295,13 @@ export async function getLeakageReport(filters?: { cursor?: string }): Promise<R
     select: {
       id: true, title: true, status: true, updated_at: true,
       sub_city: { select: { name: true, city: { select: { name: true } } } },
-      _count: { select: { showing_requests: true } },
+      _count: {
+        select: {
+          showing_requests: { where: showingHeld },
+          offers: { where: offerLive },
+          requirement_listings: { where: { status: 'interested' } },
+        },
+      },
     },
   });
 
@@ -287,6 +312,8 @@ export async function getLeakageReport(filters?: { cursor?: string }): Promise<R
     sub_city: l.sub_city.name,
     city: l.sub_city.city.name,
     showings: l._count.showing_requests,
+    offers: l._count.offers,
+    requirements: l._count.requirement_listings,
     marked_at: l.updated_at,
   }));
 
@@ -299,344 +326,6 @@ function endOfDay(iso: string): Date {
   return d;
 }
 
-/** Resolve the effective city filter: City Admin is pinned to their city; Super Admin may pass one. */
-function effectiveCity(scopeCityId: string | null, filterCityId?: string): string | null {
-  return scopeCityId ?? filterCityId ?? null;
-}
-
-function dateRange(from?: string, to?: string): { gte?: Date; lte?: Date } | undefined {
-  if (!from && !to) return undefined;
-  return { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: endOfDay(to) } : {}) };
-}
-
-// ── Leads funnel (§1.7) ──────────────────────────────────────────────────────
-
-export interface FunnelStep {
-  label: string;
-  count: number;
-  /** Conversion % from the previous step (0–100), null for the first step. */
-  conversionFromPrev: number | null;
-}
-
-export async function getLeadsFunnelReport(filters?: {
-  city_id?: string;
-  date_from?: string;
-  date_to?: string;
-}): Promise<{ data: FunnelStep[] | null; error: ReturnType<typeof appError> | null }> {
-  const scope = await resolveScope();
-  if (scope.error) return { data: null, error: scope.error };
-  if (scope.noResults) return { data: [], error: null };
-  const cityId = effectiveCity(scope.cityId, filters?.city_id);
-  const listingScope = cityId ? { sub_city: { city_id: cityId } } : {};
-  const created = dateRange(filters?.date_from, filters?.date_to);
-  const withCreated = created ? { created_at: created } : {};
-
-  const [attempts, leads, qualified, withShowing, interested, closed, verified] = await Promise.all([
-    prisma.contactAttempt.count({ where: { listing: listingScope, ...withCreated } }),
-    prisma.lead.count({ where: { listing: listingScope, ...withCreated } }),
-    prisma.lead.count({ where: { listing: listingScope, ...withCreated, status: { in: ['qualified', 'availability_confirmed', 'showing_scheduled', 'negotiating', 'converted'] } } }),
-    prisma.lead.count({ where: { listing: listingScope, ...withCreated, showing_requests: { some: {} } } }),
-    prisma.showingRequest.count({ where: { listing: listingScope, outcome: 'interested' } }),
-    // Negotiation (Stage 8) is manual/off-platform — "Agreement" is no longer a
-    // tracked lead status. A closed ListingTransaction (Stage 9) is the real
-    // signal that terms were agreed and the deal was recorded.
-    prisma.listingTransaction.count({ where: { listing: listingScope, ...(created ? { closed_at: created } : {}) } }),
-    prisma.listingTransaction.count({ where: { listing: listingScope, verification_status: 'verified' } }),
-  ]);
-
-  const raw: [string, number][] = [
-    ['Contact attempts', attempts],
-    ['Leads', leads],
-    ['Qualified', qualified],
-    ['Showing', withShowing],
-    ['Interested', interested],
-    ['Closed', closed],
-    ['Verified', verified],
-  ];
-
-  const data: FunnelStep[] = raw.map(([label, count], i) => {
-    const prev = i > 0 ? raw[i - 1][1] : null;
-    return {
-      label,
-      count,
-      conversionFromPrev: prev && prev > 0 ? Math.round((count / prev) * 1000) / 10 : i === 0 ? null : 0,
-    };
-  });
-
-  return { data, error: null };
-}
-
-// ── Call-center performance (§1.7, extended Phase 7) ─────────────────────────
-//
-// Phase 7 of docs/callcenter/sep_25_implementationplan.md §5 — this report
-// measured ContactAttempt and nothing else: find-me briefs, offers, ghost/
-// lister chases and callbacks all contributed zero, so an agent who spent a
-// shift on find-me work read as idle. This extends it to every channel and
-// adds the two items the plan calls the highest-value additions: the
-// closure-reason mix (LeadClosureReason was written and read by no report —
-// see the column's own comment in schema.prisma) and per-queue SLA
-// performance through the Phase 5 vocabulary (call-center-sla.ts).
-
-export interface CallCenterReport {
-  // `unreachable` (Phase 2 of docs/callcenter/sep_25_implementationplan.md
-  // §2.8) gets its own line rather than folding into `expired`: it is an agent
-  // giving up after dialling, not the cron sweeping a row nobody tried — the
-  // two must stay distinguishable here or the report re-creates the exact
-  // ambiguity `ContactAttemptStatus.unreachable` exists to remove.
-  totals: { received: number; converted: number; expired: number; unreachable: number };
-  avgTimeToConvertMinutes: number | null;
-  perAgent: { agentId: string; agentName: string; converted: number; avgMinutes: number | null }[];
-  /** True when the viewer is a `call_center_agent`: `perAgent` above then
-   *  holds only their own row. §5 Phase 7 item 3 — agents get their own
-   *  numbers; team comparisons stay `city_admin`+. */
-  selfScoped: boolean;
-  findMe: { received: number; matched: number; closed: number };
-  callbacks: { scheduled: number; completed: number; missed: number; cancelled: number };
-  /** `qualified` = leads that reached `qualified` or further (mirrors the
-   *  Qualified step of getLeadsFunnelReport), out of leads created in range. */
-  leads: { total: number; qualified: number };
-  closureReasons: { reason: string; count: number }[];
-  advisorHandoffs: { advisorId: string; advisorName: string; count: number }[];
-  /** Current backlog, NOT date-range scoped — "right now", same posture the
-   *  hub banner's SLA tiles take (call-center-hub.ts). */
-  slaSnapshot: { kind: 'attempts' | 'findMe' | 'offers' | 'listerChase' | 'callbacks'; normal: number; warning: number; breached: number }[];
-}
-
-// NOT exported: this file has 'use server' at the top, and a 'use server' file
-// may only export async functions — a plain const export breaks the build
-// ("A 'use server' file can only export async functions, found object").
-const EMPTY_CALL_CENTER_REPORT: CallCenterReport = {
-  totals: { received: 0, converted: 0, expired: 0, unreachable: 0 },
-  avgTimeToConvertMinutes: null,
-  perAgent: [],
-  selfScoped: false,
-  findMe: { received: 0, matched: 0, closed: 0 },
-  callbacks: { scheduled: 0, completed: 0, missed: 0, cancelled: 0 },
-  leads: { total: 0, qualified: 0 },
-  closureReasons: [],
-  advisorHandoffs: [],
-  slaSnapshot: [],
-};
-
-/** Mirrors the Qualified step of getLeadsFunnelReport above. */
-const QUALIFIED_STATUSES = ['qualified', 'availability_confirmed', 'showing_scheduled', 'negotiating', 'converted'] as const;
-
-/**
- * Scope for the call-center report specifically — the only report that
- * admits `call_center_agent` (§5 Phase 7 item 3). Kept separate from
- * `resolveScope()` above, which every other report on this page still uses
- * unchanged and which must stay admin-only.
- */
-async function resolveCallCenterReportScope(): Promise<
-  | { cityIds: string[] | null; selfOnly: boolean; actorId: string; error: null }
-  | { cityIds: null; selfOnly: false; actorId: null; error: ReturnType<typeof appError> }
-> {
-  const { data: actor } = await getMyProfile();
-  if (!actor || !['super_admin', 'city_admin', 'call_center_agent'].includes(actor.role)) {
-    return { cityIds: null, selfOnly: false, actorId: null, error: appError('UNAUTHORIZED', 'Reports are restricted to admins and call center agents.') };
-  }
-  if (actor.role === 'city_admin') {
-    const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
-    // No assigned city → `in: []` below matches nothing, same net effect as
-    // the noResults short-circuit resolveScope() uses.
-    return { cityIds: ca?.assigned_city_id ? [ca.assigned_city_id] : [], selfOnly: false, actorId: actor.id, error: null };
-  }
-  if (actor.role === 'call_center_agent') {
-    const rows = await prisma.callCenterAssignment.findMany({ where: { profile_id: actor.id }, select: { city_id: true } });
-    return { cityIds: rows.map((r) => r.city_id), selfOnly: true, actorId: actor.id, error: null };
-  }
-  return { cityIds: null, selfOnly: false, actorId: actor.id, error: null }; // super_admin — platform-wide
-}
-
-export async function getCallCenterReport(filters?: {
-  city_id?: string;
-  date_from?: string;
-  date_to?: string;
-}): Promise<{ data: CallCenterReport | null; error: ReturnType<typeof appError> | null }> {
-  const scope = await resolveCallCenterReportScope();
-  if (scope.error) return { data: null, error: scope.error };
-
-  // city_admin/call_center_agent are pinned to their own scope; a super_admin
-  // may additionally pass a single city filter (unchanged from before).
-  const cityIds = scope.cityIds !== null ? scope.cityIds : filters?.city_id ? [filters.city_id] : null;
-  const { selfOnly, actorId } = scope;
-
-  const listingScope = cityIds ? { sub_city: { city_id: { in: cityIds } } } : {};
-  // Find-me briefs carry their own denormalized city_id but may be null
-  // (pre-scoping rows) — same OR the hub banner's requestScope uses.
-  const requestScope = cityIds ? { OR: [{ city_id: { in: cityIds } }, { city_id: null }] } : {};
-  const leadScope = cityIds ? { city_id: { in: cityIds } } : {};
-  const created = dateRange(filters?.date_from, filters?.date_to);
-  const withCreated = created ? { created_at: created } : {};
-  const baseWhere = { listing: listingScope, ...withCreated };
-
-  // Callbacks have no city column (Callback is ASSIGNED, not pooled — see the
-  // model's own comment) — scoped by the agents assigned to this scope's
-  // cities instead, or by the actor alone when self-scoped.
-  const callbackAgentIds = selfOnly
-    ? [actorId]
-    : cityIds
-      ? [...new Set((await prisma.callCenterAssignment.findMany({ where: { city_id: { in: cityIds } }, select: { profile_id: true } })).map((a) => a.profile_id))]
-      : null;
-  const callbackScope = callbackAgentIds ? { assigned_to_id: { in: callbackAgentIds } } : {};
-
-  const [
-    received, converted, expired, unreachable, convertedRows,
-    findMeReceived, findMeMatched, findMeClosed,
-    cbScheduled, cbCompleted, cbMissed, cbCancelled,
-    leadsTotal, leadsQualified,
-    closureRows, advisorHandoffRows,
-  ] = await Promise.all([
-    prisma.contactAttempt.count({ where: baseWhere }),
-    prisma.contactAttempt.count({ where: { ...baseWhere, status: 'converted' } }),
-    prisma.contactAttempt.count({ where: { ...baseWhere, status: 'expired' } }),
-    prisma.contactAttempt.count({ where: { ...baseWhere, status: 'unreachable' } }),
-    // Bounded fetch to compute time-to-convert + per-agent breakdown in JS
-    // (Prisma can't aggregate a timestamp difference). Reports are run rarely.
-    prisma.contactAttempt.findMany({
-      where: { ...baseWhere, status: 'converted', converted_at: { not: null }, converted_by_id: { not: null } },
-      select: { converted_by_id: true, created_at: true, converted_at: true },
-      take: 5000,
-    }),
-    prisma.propertyRequest.count({ where: { ...requestScope, ...withCreated } }),
-    prisma.propertyRequest.count({ where: { ...requestScope, status: 'matched', ...(created ? { matched_at: created } : {}) } }),
-    prisma.propertyRequest.count({ where: { ...requestScope, status: 'closed', ...(created ? { closed_at: created } : {}) } }),
-    prisma.callback.count({ where: { ...callbackScope, ...withCreated } }),
-    prisma.callback.count({ where: { ...callbackScope, status: 'completed', ...(created ? { completed_at: created } : {}) } }),
-    prisma.callback.count({ where: { ...callbackScope, status: 'missed', ...(created ? { updated_at: created } : {}) } }),
-    prisma.callback.count({ where: { ...callbackScope, status: 'cancelled', ...(created ? { updated_at: created } : {}) } }),
-    prisma.lead.count({ where: { ...leadScope, ...withCreated } }),
-    prisma.lead.count({ where: { ...leadScope, ...withCreated, status: { in: [...QUALIFIED_STATUSES] } } }),
-    // The only reason closure_reason exists is to be aggregated (schema.prisma's
-    // own comment on the column) — this is that aggregation, closed in range.
-    prisma.lead.groupBy({
-      by: ['closure_reason'],
-      where: { ...leadScope, closure_reason: { not: null }, ...(created ? { closed_at: created } : {}) },
-      _count: { _all: true },
-    }),
-    prisma.lead.groupBy({
-      by: ['owning_advisor_id'],
-      where: { ...leadScope, owning_advisor_id: { not: null }, ...withCreated },
-      _count: { _all: true },
-    }),
-  ]);
-
-  const agentStats = new Map<string, { total: number; sumMinutes: number }>();
-  let sumAllMinutes = 0;
-  for (const r of convertedRows) {
-    const minutes = (r.converted_at!.getTime() - r.created_at.getTime()) / 60_000;
-    sumAllMinutes += minutes;
-    const key = r.converted_by_id!;
-    const cur = agentStats.get(key) ?? { total: 0, sumMinutes: 0 };
-    cur.total += 1;
-    cur.sumMinutes += minutes;
-    agentStats.set(key, cur);
-  }
-
-  const agentIds = selfOnly ? [actorId] : [...agentStats.keys()];
-  const advisorIds = advisorHandoffRows.map((r) => r.owning_advisor_id!).filter(Boolean);
-  const profiles = await prisma.profile.findMany({ where: { id: { in: [...new Set([...agentIds, ...advisorIds])] } }, select: { id: true, full_name: true } });
-  const nameById = new Map(profiles.map((p) => [p.id, p.full_name]));
-
-  const perAgent = agentIds
-    .filter((id) => agentStats.has(id))
-    .map((id) => {
-      const s = agentStats.get(id)!;
-      return {
-        agentId: id,
-        agentName: nameById.get(id) ?? 'Unknown',
-        converted: s.total,
-        avgMinutes: s.total > 0 ? Math.round(s.sumMinutes / s.total) : null,
-      };
-    })
-    .sort((a, b) => b.converted - a.converted);
-
-  const closureReasons = closureRows
-    .map((r) => ({ reason: r.closure_reason as string, count: r._count._all }))
-    .sort((a, b) => b.count - a.count);
-
-  const advisorHandoffs = advisorHandoffRows
-    .map((r) => ({ advisorId: r.owning_advisor_id!, advisorName: nameById.get(r.owning_advisor_id!) ?? 'Unknown', count: r._count._all }))
-    .sort((a, b) => b.count - a.count);
-
-  const slaSnapshot = await buildCallCenterSlaSnapshot({ listingScope, requestScope, callbackScope });
-
-  return {
-    data: {
-      totals: { received, converted, expired, unreachable },
-      avgTimeToConvertMinutes: convertedRows.length > 0 ? Math.round(sumAllMinutes / convertedRows.length) : null,
-      perAgent,
-      selfScoped: selfOnly,
-      findMe: { received: findMeReceived, matched: findMeMatched, closed: findMeClosed },
-      callbacks: { scheduled: cbScheduled, completed: cbCompleted, missed: cbMissed, cancelled: cbCancelled },
-      leads: { total: leadsTotal, qualified: leadsQualified },
-      closureReasons,
-      advisorHandoffs,
-      slaSnapshot,
-    },
-    error: null,
-  };
-}
-
-/**
- * Current-backlog SLA snapshot per queue, through the Phase 5 vocabulary
- * (call-center-sla.ts) — counts only, mirroring how call-center-hub.ts's own
- * SLA tiles are computed (cheap Prisma predicates, never a full-row fetch).
- * Offers reuse the same OFFER_WARNING_HOURS/OFFER_BREACH_HOURS cutoffs
- * offers.ts's computeOfferPriority derives its bucket from — this counts
- * rather than scores, so it does not need that function's buyer-fit/momentum
- * inputs.
- */
-async function buildCallCenterSlaSnapshot(scope: {
-  listingScope: Prisma.ContactAttemptWhereInput['listing'];
-  requestScope: Prisma.PropertyRequestWhereInput;
-  callbackScope: Prisma.CallbackWhereInput;
-}): Promise<CallCenterReport['slaSnapshot']> {
-  const now = new Date();
-  const expiringBy = attemptExpiryWarningCutoff(now);
-  const agingBefore = requestAgingCutoff(now);
-  const offerWarnBefore = offerWarningCutoff(now);
-  const offerBreachBefore = offerBreachCutoff(now);
-  const callbackWarnBy = callbackWarningCutoff(now);
-  const listerListingScope = { listing: scope.listingScope ?? {} };
-  const offerListingScope = { listing: scope.listingScope ?? {} };
-
-  const [
-    attemptsOpen, attemptsWarning,
-    findMeOpen, findMeWarning,
-    offersOpen, offersWarning, offersBreached,
-    listerOpen, listerBreached, listerWarning,
-    callbacksOpen, callbacksWarning, callbacksBreached,
-  ] = await Promise.all([
-    prisma.contactAttempt.count({ where: { status: 'pending', expires_at: { gt: now }, listing: scope.listingScope } }),
-    prisma.contactAttempt.count({ where: { status: 'pending', expires_at: { gt: now, lte: expiringBy }, listing: scope.listingScope } }),
-    prisma.propertyRequest.count({ where: { status: 'pending', ...scope.requestScope } }),
-    prisma.propertyRequest.count({ where: { status: 'pending', created_at: { lt: agingBefore }, ...scope.requestScope } }),
-    prisma.offer.count({ where: { status: { in: ['awaiting_owner', 'awaiting_tenant'] }, backup_queued_at: null, ...offerListingScope } }),
-    prisma.offer.count({ where: { status: 'awaiting_owner', updated_at: { lte: offerWarnBefore, gt: offerBreachBefore }, ...offerListingScope } }),
-    prisma.offer.count({ where: { status: 'awaiting_owner', updated_at: { lte: offerBreachBefore }, ...offerListingScope } }),
-    prisma.listerVerificationTask.count({ where: { status: 'open', ...listerListingScope } }),
-    prisma.listerVerificationTask.count({ where: { status: 'open', sla_due_at: { lt: now }, ...listerListingScope } }),
-    prisma.listerVerificationTask.count({ where: { status: 'open', sla_due_at: { gte: now }, attempt_count: { gt: 0 }, ...listerListingScope } }),
-    prisma.callback.count({ where: { status: 'scheduled', ...scope.callbackScope } }),
-    prisma.callback.count({ where: { status: 'scheduled', due_at: { gte: now, lte: callbackWarnBy }, ...scope.callbackScope } }),
-    prisma.callback.count({ where: { status: 'scheduled', due_at: { lt: now }, ...scope.callbackScope } }),
-  ]);
-
-  return [
-    { kind: 'attempts', normal: attemptsOpen - attemptsWarning, warning: attemptsWarning, breached: 0 },
-    { kind: 'findMe', normal: findMeOpen - findMeWarning, warning: findMeWarning, breached: 0 },
-    { kind: 'offers', normal: offersOpen - offersWarning - offersBreached, warning: offersWarning, breached: offersBreached },
-    { kind: 'listerChase', normal: listerOpen - listerWarning - listerBreached, warning: listerWarning, breached: listerBreached },
-    { kind: 'callbacks', normal: callbacksOpen - callbacksWarning - callbacksBreached, warning: callbacksWarning, breached: callbacksBreached },
-  ];
-}
-
-// ── Blocked-fallback impact report (pr.web-portal §4.5, §2.11) ─────────────────
-// P10 records each scheduled showing in the audit log with new_value.is_fallback
-// + a "fallback: <reason>" note when the primary rep (Premium broker) was
-// unavailable and the chain fell back (SubCity → City → escalate). This report
-// aggregates those fallback assignments by city + reason over a date range.
 
 export interface FallbackReportRow {
   city: string;

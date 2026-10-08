@@ -611,7 +611,7 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
       },
     };
     const ENUM: Record<string, string> = {
-      requirement: 'RequirementStatus', offer: 'OfferStatusV2', showing: 'ShowingStatusV2', customer: 'CustomerStatus',
+      requirement: 'RequirementStatus', offer: 'OfferStatus', showing: 'ShowingStatus', customer: 'CustomerStatus',
     };
     const TERMINAL = ['fulfilled', 'cancelled', 'expired'];
 
@@ -626,21 +626,25 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
           [fx.customer, fx.city, s, fx.advisor, TERMINAL.includes(s), s === 'cancelled' ? 'customer_cancelled' : null,
            s === 'fulfilled' ? fx.dealA : null],
         ),
-      offer: (s) =>
-        id(
+      offer: async (s) => {
+        const req = await id(tx, `INSERT INTO property_requirements (customer_id, city_id) VALUES ($1, $2) RETURNING id`, [fx.customer, fx.city]);
+        return id(
           tx,
-          `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount,
-                               customer_id, status_v2)
-           VALUES ($1, $2, 1, current_date, 10000, 10000, $3, $4::"OfferStatusV2") RETURNING id`,
-          [fx.listingA, fx.other, fx.customer, s],
-        ),
-      showing: (s) =>
-        id(
+          `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status)
+           VALUES ($1, 1, current_date, 10000, 10000, $2, $3, $4::"OfferStatus") RETURNING id`,
+          [fx.listingA, fx.customer, req, s],
+        );
+      },
+      // Satisfies every showing CHECK whatever the state.
+      showing: async (s) => {
+        const req = await id(tx, `INSERT INTO property_requirements (customer_id, city_id) VALUES ($1, $2) RETURNING id`, [fx.customer, fx.city]);
+        return id(
           tx,
-          `INSERT INTO showing_requests (listing_id, client_id, status_v2, assigned_rep_id)
-           VALUES ($1, $2, $3::"ShowingStatusV2", $4) RETURNING id`,
-          [fx.listingA, fx.other, s, fx.advisor],
-        ),
+          `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, status, executor_id, executed_by_id, scheduled_at, cancel_reason)
+           VALUES ($1, $2, $3, $4::"ShowingStatus", $5, $5, now(), 'customer_cancelled') RETURNING id`,
+          [fx.listingA, fx.customer, req, s, fx.advisor],
+        );
+      },
       customer: (s) =>
         id(
           tx,
@@ -654,12 +658,12 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
           rowId, to, fx.advisor, to === 'cancelled' ? 'customer_cancelled' : null, to === 'fulfilled' ? fx.dealB : null,
         ]),
       offer: (rowId, to) =>
-        tx.query(`SELECT _transition_offer($1, $2::"OfferStatusV2", $3, $4::"OfferCloseReason")`, [
+        tx.query(`SELECT _transition_offer($1, $2::"OfferStatus", $3, $4::"OfferCloseReason")`, [
           rowId, to, fx.advisor,
           { rejected: 'rejected_by_property', withdrawn: 'customer_withdrew', expired: 'ttl_elapsed' }[to] ?? null,
         ]),
       showing: (rowId, to) =>
-        tx.query(`SELECT _transition_showing($1, $2::"ShowingStatusV2", $3, $4::"ShowingCancelReason")`, [
+        tx.query(`SELECT _transition_showing($1, $2::"ShowingStatus", $3, $4::"ShowingCancelReason")`, [
           rowId, to, fx.advisor, to === 'cancelled' ? 'customer_cancelled' : null,
         ]),
       customer: (rowId, to) =>
@@ -739,10 +743,9 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
         const theirs = await newRequirement({ advisor: fx.advisor, status: 'active' });
         const offer = await id(
           tx,
-          `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount,
-                               customer_id, requirement_id, status_v2)
-           VALUES ($1, $2, 1, current_date, 10000, 10000, $3, $4, 'accepted') RETURNING id`,
-          [fx.listingA, fx.other, fx.customer, theirs],
+          `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status)
+           VALUES ($1, 1, current_date, 10000, 10000, $2, $3, 'accepted') RETURNING id`,
+          [fx.listingA, fx.customer, theirs],
         );
         await tx.query(`UPDATE listing_transactions SET offer_id = $2 WHERE id = $1`, [fx.dealA, offer]);
         await tx.query(`SELECT _transition_requirement($1, 'fulfilled', $2, NULL, NULL, $3)`, [mine, fx.advisor, fx.dealA]);
@@ -793,12 +796,13 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
         await tx.query(`SELECT _transition_showing($1, 'cancelled', $2)`, [s, fx.advisor]);
       });
       expect(showingNoReason).toEqual({ ok: false, error: 'cancel_reason_required' });
+      // `executor_required` is now also a table CHECK: a confirmed showing cannot lose its executor.
       const noExecutor = await attempt(tx, async () => {
         const s = await insert.showing('confirmed');
-        await tx.query(`UPDATE showing_requests SET assigned_rep_id = NULL WHERE id = $1`, [s]);
-        await tx.query(`SELECT _transition_showing($1, 'in_progress', $2)`, [s, fx.advisor]);
+        await tx.query(`UPDATE showing_requests SET executor_id = NULL WHERE id = $1`, [s]);
       });
-      expect(noExecutor).toEqual({ ok: false, error: 'executor_required' });
+      expect(noExecutor.ok).toBe(false);
+      expect(!noExecutor.ok && noExecutor.error).toContain('ck_showing_scheduled_has_executor');
 
       const started = await attempt(tx, async () => {
         const s = await insert.showing('confirmed');
@@ -872,17 +876,16 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
     const offer = (req: string, status: string, l = fx.listingA, customer = fx.customer) =>
       id(
         tx,
-        `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount,
-                             customer_id, requirement_id, status_v2)
-         VALUES ($1, $2, 1, current_date, 10000, 10000, $3, $4, $5::"OfferStatusV2") RETURNING id`,
-        [l, fx.other, customer, req, status],
+        `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status)
+         VALUES ($1, 1, current_date, 10000, 10000, $2, $3, $4::"OfferStatus") RETURNING id`,
+        [l, customer, req, status],
       );
     const showing = (req: string, status: string) =>
       id(
         tx,
-        `INSERT INTO showing_requests (listing_id, client_id, customer_id, requirement_id, status_v2, assigned_rep_id)
-         VALUES ($1, $2, $3, $4, $5::"ShowingStatusV2", $6) RETURNING id`,
-        [fx.listingA, fx.other, fx.customer, req, status, fx.advisor],
+        `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, status, executor_id, executed_by_id, scheduled_at)
+         VALUES ($1, $2, $3, $4::"ShowingStatus", $5::uuid, CASE WHEN $4::"ShowingStatus" IN ('in_progress', 'completed', 'no_show') THEN $5::uuid END, now() + interval '1 day') RETURNING id`,
+        [fx.listingA, fx.customer, req, status, fx.advisor],
       );
 
     it('cancel: open offers withdrawn, unstarted showings cancelled with their slot, follow-ups cancelled, customer untouched', async () => {
@@ -903,11 +906,11 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
         );
         await tx.query(`SELECT _transition_requirement($1, 'cancelled', $2, 'found_elsewhere')`, [req, fx.advisor]);
 
-        const offers = await tx.query(`SELECT status_v2::text AS s, close_reason::text AS r FROM offers WHERE id IN ($1, $2)`, [o1, o2]);
+        const offers = await tx.query(`SELECT status::text AS s, close_reason::text AS r FROM offers WHERE id IN ($1, $2)`, [o1, o2]);
         expect(offers.rows).toEqual([{ s: 'withdrawn', r: 'requirement_closed' }, { s: 'withdrawn', r: 'requirement_closed' }]);
         const sh = await one<Record<string, unknown>>(
           tx,
-          `SELECT status_v2::text AS s, cancel_reason::text AS r,
+          `SELECT status::text AS s, cancel_reason::text AS r,
                   (SELECT count(*)::int FROM calendar_slots WHERE showing_request_id = $1) AS slots
              FROM showing_requests WHERE id = $1`,
           [s1],
@@ -956,7 +959,7 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
         await tx.query(`UPDATE listing_transactions SET offer_id = $2 WHERE id = $1`, [fx.dealA, won]);
         await tx.query(`SELECT _transition_requirement($1, 'fulfilled', $2, NULL, NULL, $3)`, [req, fx.advisor, fx.dealA]);
 
-        const { rows } = await tx.query(`SELECT id, status_v2::text AS s FROM offers WHERE id IN ($1, $2) ORDER BY id = $1 DESC`, [won, lost]);
+        const { rows } = await tx.query(`SELECT id, status::text AS s FROM offers WHERE id IN ($1, $2) ORDER BY id = $1 DESC`, [won, lost]);
         expect(rows).toEqual([{ id: won, s: 'accepted' }, { id: lost, s: 'fell_through' }]);
         expect((await one<{ s: string }>(tx, `SELECT status::text AS s FROM listings WHERE id = $1`, [fx.listingB])).s).toBe('active');
         const req1 = await one<{ s: string; d: string }>(tx, `SELECT status::text AS s, fulfilled_deal_id AS d FROM property_requirements WHERE id = $1`, [req]);
@@ -972,7 +975,7 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
         await tx.query(`SELECT set_config('gezalink.backfill', 'on', true)`);
         await tx.query(`SELECT _transition_requirement($1, 'cancelled', $2, 'customer_cancelled')`, [req, fx.advisor]);
         await tx.query(`SELECT set_config('gezalink.backfill', '', true)`);
-        expect((await one<{ s: string }>(tx, `SELECT status_v2::text AS s FROM offers WHERE id = $1`, [o])).s).toBe('submitted');
+        expect((await one<{ s: string }>(tx, `SELECT status::text AS s FROM offers WHERE id = $1`, [o])).s).toBe('submitted');
       });
       expect(r).toEqual({ ok: true });
     });

@@ -19,11 +19,13 @@ import { useRouter } from '@/i18n/navigation';
  * desktop rail card and a fixed mobile bottom bar in one of two modes:
  *
  *  • DIRECT (`showDirectContact` — below-threshold listing): the owner's WhatsApp /
- *    Call / Telegram affordances are shown immediately. No lead, no gating.
+ *    Call / Telegram affordances are shown immediately. No inquiry, no gating.
  *  • MANAGED (high-value listing): contact routes through GezaLink. Tapping
- *    "Talk to GezaLink" signs the tenant in, records a ContactAttempt (NOT a Lead —
- *    the call center creates the Lead once the customer actually reaches them), then
- *    reveals the call-center / company channels. This protects owners from bypass.
+ *    "Talk to GezaLink" signs the customer in, records an Inquiry
+ *    (`recordContactInquiry` → `create_inquiry`, which also finds-or-creates their
+ *    Customer and Requirement), then reveals the company channels. There is no
+ *    "schedule a viewing" action here: showings are booked by the advisor (D2).
+ *    This protects owners from bypass.
  */
 
 const WA = '#25D366';
@@ -100,8 +102,6 @@ export function ListingContact({
   const toggleFav = useFavoritesStore((s) => s.toggle);
   const saved = hydrated && isFav;
 
-  // DIRECT mode channels are known up-front. MANAGED mode channels are only
-  // revealed after a ContactAttempt is recorded.
   const channels: Channels | null = showDirectContact
     ? {
         wa: whatsappLink,

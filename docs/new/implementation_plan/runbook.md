@@ -1707,3 +1707,237 @@ docker run --rm --network host -v "$PWD":/w postgres:17 \
 (cd packages/database && pnpm exec prisma migrate resolve --applied 20261007120000_workflow_cutover)
 # then deploy portal + apps/api from this branch, resume the scheduler
 ```
+
+
+---
+
+## Phase 5.3: Contract migration (2026-10-08)
+
+Migration `packages/database/prisma/migrations/20261008100000_workflow_v2_contract/` (mirror:
+`marketplace-app/db/2026-10-08-workflow-v2-contract.sql`). Applied to the **replica only**. **Not applied to production.**
+
+### What it does (one transaction, `psql --single-transaction`)
+
+| Step | Result |
+|---|---|
+| 0. Preflight | Refuses to run on: a retired role still in use; an offer/showing without customer, requirement or state; an agreement without an offer; a lead-only lister task; a post-Stage-2 deal without an offer; rows that would violate the three new showing CHECKs; **any legacy row or dropped column with no `legacy_crm_archive` snapshot**. A photographed agreement with no bound code is a `WARNING` (see caveats). |
+| 1. `OfferActorRole` | `tenant` → `customer`, `owner` → `property` (label rename, no row rewrite). New helpers `_offer_actor_role(text)` / `_offer_actor_label(enum)` and `_is_my_customer(uuid)` (RLS cannot read `customers`). |
+| 2. Functions dropped | `create_contact_attempt`, `close_broker_deal`, 3-arg `register_agreement_photo`, `list_deal_payment_accounts`, `get_deal_commission_preview`, `get_my_applications`, `_attach_or_create_offer_lead`, `resolve_offer_advisor`, `adopt_guest_activity`, `expire_contact_attempts`, `_require_call_center_agent`, `fn_offer_legacy_status` (+ its trigger), `_offer_legacy_status`. The plan listed 7 + 2; the other four read `leads` and could not survive the drop. |
+| 3. `offers` | Dropped `tenant_id`, `assigned_advisor_id`, `lead_id`, legacy `status`; `status_v2` → `status` (type `OfferStatusV2` → `OfferStatus`); `customer_id` / `requirement_id` / `status` NOT NULL, default `submitted`. Indexes re-created on `(listing_id, status)` and `(customer_id, status)`. |
+| 4. `showing_requests` | Dropped `client_id`, `lead_id`, `assigned_subcity_admin_id`, `assigned_broker_id`, `owner_confirmed`, legacy `status`/`outcome`; `status_v2`/`outcome_v2` renamed; `assigned_rep_id` → `executor_id` (`fk_showing_executor`); `customer_id`/`requirement_id`/`status` NOT NULL; CHECKs `ck_showing_scheduled_has_executor`, `ck_showing_cancel_reason`, `ck_showing_executed_by`. |
+| 5. Other tables | `lead_id` dropped from `agreements`, `listing_transactions`, `lister_verification_tasks`; `agreements.offer_id` NOT NULL; `ck_deal_offer_required` validated. |
+| 6. Tables, enums | Eight legacy tables and eight legacy enums dropped. `legacy_record_map` and `legacy_crm_archive` kept. `UserRole` rebuilt without `call_center_agent` / `direct_owner` (label list read from the live enum, so a database with a different order or the older labels rebuilds in its own order). |
+| 7. Guards and policies | `trg_offer_transition_guard` / `trg_showing_transition_guard` re-created on `status`; `offers_participant_select` / `offer_events_participant_select` re-pointed at `customers.profile_id`. |
+| 8. Function bodies | 46 functions re-created from the replica's own `pg_get_functiondef` with the renames applied and per-function patches (customer-profile lookups for `tenant_id` / `client_id`, no legacy status writes, `code_not_bound`). A post-check scans **every** function body for a dropped identifier. |
+
+`audit_logs` was not touched; the legacy `AuditAction` values stay in the enum, marked deprecated in `schema.prisma`.
+
+### Deviations from the plan text
+
+1. **RPC output keeps `tenant` / `owner`** for `viewer_role`, `actor_role`, `last_actor_role` (via `_offer_actor_label`). The plan says output changes in the same release, but the 1.1.0 builds that are the forced-update floor compare exactly those strings (`marketplace-app/src/types/offer.ts`, `partner-app/src/types/index.ts`); emitting `customer` / `property` would break every shipped build. Direct Prisma readers (portal domain layer, notifications) use the new labels. Remove `_offer_actor_label` at the next floor raise.
+2. **`status_v2` / `outcome_v2` JSON keys stay** in `get_my_appointments`, `get_broker_showing` and `list_broker_slots` (aliases of the canonical column) — 1.1.0 reads them first and falls back to the legacy `status`. The legacy `status` / `owner_confirmed` / `lead_id` / `lead_ref` keys are gone. These are the **allowed exceptions for the 5.4 sweep** in `infra/postgres/extracted/functions.sql`, together with `save_agreement_draft`'s `lead_id` payload alias (offline drafts queued by an old build; resolved through `legacy_record_map`).
+3. **`active_leads` → `open_offers`** on the broker listing card (`get_broker_listing`, `list_broker_listings`): the count of `submitted` / `countered` offers (stage-4.md deviation 10). partner-app updated; 1.1.0 builds hide the line when the key is absent.
+4. **`code_not_bound` is now raised** by `close_broker_deal_v2` and `validateAndConsumeAgreementCode` (the compat bind-at-close branch is gone with the 3-arg photo overload). Mapped to 409 in `apps/api/src/errors.ts`; copy added to partner-app; `no_agreement_for_actor` (only the removed close path raised it) removed from the partner-app copy map.
+5. **`customer_not_registered` is kept** in `draft_offer` / `submit_offer_on_behalf`. It was justified by `offers.tenant_id` NOT NULL, which is gone, but opening offers for phone-only customers touches contact exchange and tenant confirmation, so it is now a deliberate rule, not a constraint. Revisit when that is designed.
+6. **Dropped functions beyond the plan list** (above, step 2) and the `apps/api` routes for them (87 routes now, 5 public; was 91 / 6). `apps/api/src/rpc/legacy.ts` and the `legacy_rpc_call` log line are deleted — nothing is legacy any more.
+
+### Code changed with it
+
+`schema.prisma` (models, enums, relations; `prisma migrate diff` against the migrated replica shows only the pre-existing FK-name drift); `packages/api` (deleted the dead lead / contact-attempt / callback / availability / customer-case / customer-identity / scheduling / ghost-offers / advisor-ownership modules and their tests; `lister-verification.ts`, `role-assignment.ts` (block/revoke only), `system-config.ts` (`CallCenterWorkingHours` → `IntakeWorkingHours`) and `listing-offers.ts` kept and moved to the requirement / customer model; the portal's public offer helpers are `state`-only); `apps/api` (compat routes, `legacy.ts`, pinned counts, regenerated `signatures.generated.ts` / `generated.ts` / `openapi.json`); `infra/postgres/extracted/functions.sql` + `functions-index.txt` spliced from the replica (the other extracted files are the **production** snapshot and are refreshed by `extract-live-sql.sh` against production after the real apply); `verify-phase3.sh` counts (87 / 5).
+
+### Rehearsal and verification (replica `:55433`)
+
+| Step | Result |
+|---|---|
+| Dry run in a rolled-back transaction | clean, post-checks pass; the post-check regex was confirmed to match 52 function bodies before the migration |
+| Applied with `psql --single-transaction -v ON_ERROR_STOP=1`, then `prisma migrate resolve --applied` (`DIRECT_URL` and `DATABASE_URL` set inline to the replica) | recorded |
+| One bug found by the suite and fixed in the generator (`start_broker_showing` used `c.profile_id` without joining `customers`); the corrected function section was re-applied | the migration file was regenerated; only the function section was re-run on the replica |
+| `pnpm type-check` | 9/9 |
+| `@Gezalink/api`, replica attached | 51 files passed, 9 skipped (R2); **3,647 passed** |
+| `@Gezalink/api-server` | 291 passed (the 200-way `claim-isolation` flakes under turbo's parallel load and passes alone, as in 5.2) |
+| `@Gezalink/api-client` (+ `type-check:rn`), core-sdk, auth, scheduler, portal vitest | 22 / 72 / 19 / 4 / 163 passed |
+| `marketplace-app` / `partner-app`: `tsc`, `eslint`, tests | clean; 156 / 53 passed |
+
+Test fixtures that inserted legacy columns were rewritten to the new shape (offers need a requirement; started showings need an executor, a schedule and `executed_by_id`). Tests that only covered the removed compat behaviour were replaced by assertions that it is gone.
+
+### Production apply, when approved (maintenance window, after 5.1 and 5.2, scheduler paused)
+
+```bash
+set -a && . apps/portal/.env && set +a
+# 5.1 must have just run: scripts/backfill-workflow-v2.ts --apply --final  (the preflight refuses without its snapshots)
+docker run --rm --network host -v "$PWD":/w postgres:17 \
+  psql "$DIRECT_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
+  -f /w/packages/database/prisma/migrations/20261008100000_workflow_v2_contract/migration.sql
+(cd packages/database && pnpm exec prisma migrate resolve --applied 20261008100000_workflow_v2_contract)
+infra/scripts/extract-live-sql.sh && infra/scripts/verify-schema-drift.sh
+pnpm db:generate && pnpm generate:api && git diff --stat   # expect: nothing
+# then deploy portal + apps/api from this branch together, resume the scheduler
+```
+
+Gate before running: 7 days of zero legacy RPC calls (Stage 4.3 record above is still blank), and `select count(*) from agreements a where a.status='photo_uploaded' and a.transaction_id is null and not exists (select 1 from agreement_codes c where c.agreement_id=a.id)` should be 0 (otherwise those agreements answer `code_not_bound` at close and must be re-photographed with a serial).
+
+### Caveats and follow-ups
+
+- **Hard-deleting a profile that is the executor of a confirmed / started showing now fails** (`ON DELETE SET NULL` would violate `ck_showing_scheduled_has_executor` / `ck_showing_executed_by`). Profiles are soft-deleted in the app; a hard delete must first hand the showing on with `_assign_showing_executor`. This is the plan's own constraint; the integrity test documents it.
+- `trg_audit_legacy_actions` is still **disabled** on the replica (the Stage 2 note enables it once no legacy writer is reachable — that is now true; enable it with the production apply).
+- Left for 5.4 / 5.5: remaining legacy i18n keys, the stale `packages/database/prisma/seed.js` / `run-seed.js` (already broken before this phase; `seed.ts` is the live one), `statusV2` (camel) field names inside `domain/offers.ts`, the historical `verify-phase1/2.sh` assertions on `create_contact_attempt` / `adopt_guest_activity`, `CallCenterOnBehalfParty` / `CallCenterActionOutcome` enum names, the `docs/` supersede headers, and the grep-sweep output.
+- The pre-existing `react-hooks` lint errors in `apps/portal` (notifications list, next-viewing banner) are unrelated and untouched.
+
+
+---
+
+## Phase 5.4: Code deletion sweep (2026-10-08)
+
+Migration `packages/database/prisma/migrations/20261008110000_workflow_naming_cleanup/` (mirror:
+`marketplace-app/db/2026-10-08-workflow-naming-cleanup.sql`). Applied to the **replica only**; **not applied to production**
+(apply it right after `20261008100000_workflow_v2_contract`, same window; both are pure-rename / drop steps).
+
+### What changed
+
+| Item | Result |
+|---|---|
+| Files named by the plan | `packages/api/src/leads.ts`, `apps/portal/components/call-center/`, `components/leads/` and the legacy cron routes were already gone (Stages 2–3 / 5.3). Also removed this phase: `packages/api` exports `./lead-closure`, `./callback-reason`, `./public/submit-property` (pointed at deleted files); `scripts/backfill-customer-identity.ts`; `core-sdk` `lead-ingestion` validator + exports (no consumer); `ui-web/src/portal/{Sidebar,TopBar}` (no consumer, listed `/portal/leads`); stale `prisma/{seed.js,run-seed.js,supabase_only.sql}` and `phase1_migration.sql` (unreferenced; `prisma.config.ts` seeds from `run-seed.ts`). |
+| Database names | `CallCenterActionOutcome` → `OnBehalfActionOutcome`, `CallCenterOnBehalfParty` → `OnBehalfParty`, `OfferActorType.call_center` → `on_behalf`; orphan `fn_notify_lead_change()` dropped; 7 function bodies re-created (3 for the renames, 4 for stale comments). Code and `schema.prisma` follow. |
+| Renames in code | `callCenterAgentIds` → `intakeAgentIds`, `getLeadSubmitLimit` → `getInquirySubmitLimit` (key `inquiry-submit`), `CallCenterWorkingHours` → `IntakeWorkingHours` (5.3), partner-app onboarding "lead" scene → "offer" scene, `AuditLogTable` / `user-meta` no longer list `call_center_agent`. Portal listing detail counts inquiries, not contact attempts. |
+| Comments | Comment paragraphs that only described the replaced model ("Replaces `X`…", old→new tables) were removed from ~75 source files; provenance lives in git and `docs/new/`. |
+| i18n | Portal catalogs: dropped `account.leads` and the retired showing stages (`dispatched`, `scheduled`, `bypassed`). Marketplace / partner catalogs had no lead / call-request / case keys left except partner `onboarding.badge.newLead` → `newOffer`. **See "Incident" below.** |
+| Seed | `prisma/seed.ts` already carried no leads or contact attempts. Added an opt-in `SEED_DEV_FIXTURES=1` block: an `intake_agent` + city assignment, an `advisor` + `AdvisorProfile`, one customer and an active requirement owned by that advisor. Idempotent; run twice on the replica, then removed. Not part of a production seed. |
+| Realtime | `apps/api/src/realtime/authorize.ts` already allows only `requirements:<id>`, `notifications:<id>`, `verifications:all`. The `leads:<id>` trigger function is dropped (above); comments and test names updated. The `notifications:` / `verifications:` triggers are not on the replica (it predates `20260929120000_realtime_notify_triggers`), so they could not be inspected there. |
+| Dead code | `tsc --noUnusedLocals` on `packages/api`: removed the unused imports in `domain/activities.ts`, `public/listing-detail.ts`, `role-assignment.ts`; removed `DEFAULT_INTAKE_SLA_MINUTES_SETTING`. `ts-prune` is noise on this package (everything is a barrel or a subpath export), so only that one export was confidently unused. |
+| Tests | Obsolete suites were deleted in 5.3 (`lead-closure`, `callback-reason`, `call-center-sla`, `customer-identity*`, advisor workload / case access / offer detail). This phase only renamed titles and trimmed comment blocks. |
+
+### The sweep
+
+`infra/scripts/verify-legacy-sweep.sh` is the plan's pattern over tracked and new source (`packages`, `apps`, `marketplace-app/src`, `partner-app/src`, `infra/postgres/extracted`), minus the exceptions below. **Output: empty (exit 0).**
+
+```
+$ infra/scripts/verify-legacy-sweep.sh
+$ echo $?   # 0 lines printed
+```
+
+Exceptions, each deliberate (also written at the top of the script):
+
+1. **Legacy-URL machinery (Stage 3.1):** `next.config.ts` redirects, `notification-link`, `route-rules`, `admin/legacy/[table]/[id]`, `legacy-record*.ts`.
+2. **Deprecated `AuditAction` values** and what renders / filters them: the `schema.prisma` enum, `AuditLogTable`, `UserDetail` labels.
+3. **Mobile 1.1.0 compatibility** (5.3 deviations): `status_v2` / `outcome_v2` / `showing_*_v2` JSON keys and their readers in both apps; the `contact_attempt_id` and `property_request_id` response keys; the offline-draft `lead_id` alias in `agreement-payload` / `agreement-draft-store`.
+4. **Contact-channel config and OAuth:** `callCenterPhone` / `callCenterWhatsApp` / `callCenterTelegram` (the company number users dial), the `system_configuration` columns `call_center_phone`, `call_center_working_hours`, `contact_attempt_ttl_hours` (column renames were out of scope; `call_center_phone` is also an RPC output key), and every OAuth / React `callback`.
+5. **Tests that assert something is gone** (they must name it): sidebar-nav, marketplace messages, registry, the "is gone" cases in the inquiries / deals / showings DB suites, the legacy-audit-action trigger test, `offers.test` (no `assigned_advisor`), and the compat-key tests.
+6. **`legacy_record_map` source-table strings** and the compat output keys in the extracted `functions.sql`.
+
+The extracted `live-schema.sql`, `indexes.sql`, `policies.sql`, `grants-*`, `rls-tables.txt`, `table-rowcounts.txt`, `accepted-drift.sql` and `triggers.sql` are the **production** snapshot and still name the legacy tables. They are excluded from the sweep until `infra/scripts/extract-live-sql.sh` is re-run against production after the real apply (5.3 post-migration step); only `functions.sql` / `functions-index.txt` come from the replica.
+
+### Incident (data loss, partly reconstructed) — read this
+
+While removing the `leads` key I ran `git checkout apps/portal/messages/{en,am}.json` to undo a noisy reformat. Those two files carried **uncommitted** Stage 3 edits, and the checkout discarded them. No editor history, build output or snapshot held a copy. I rebuilt what the code proves was missing: the 43 static keys that components request but the catalogs no longer had (`requests.*`, `appointments.advisor` / `detail.*`, `offers.thread.*`, `offers.status.*`, `account.navRequests` / `cardRequestsBody`, `common.loadMore*`), written to match how each component uses them (ICU params checked against call sites). **Limits:** (a) wording is mine, not the original; (b) in `am.json` those keys carry the **English text** as a placeholder, because I would not invent Amharic UI copy; (c) any key whose *value* was edited (rather than added) cannot be detected from code and is not restored. If you have the files in an editor's undo buffer or another clone, prefer them; otherwise `am.json` needs a translator pass on the keys listed above. Rule recorded in memory: never `git checkout` / `git restore` a path in this repo without `git diff` first — the working tree holds weeks of uncommitted work.
+
+### Validation (replica `:55433`)
+
+| Step | Result |
+|---|---|
+| `pnpm type-check` | 9/9 |
+| `@Gezalink/api` | 3,642 passed, 9 skipped (R2). The one failure per full run is `requirements.db.test.ts`, which passes 24/24 alone and flakes under parallel load |
+| `@Gezalink/api-server` | 291 passed alone (`claim-isolation` flakes when other suites run beside it, as in 5.2 / 5.3) |
+| `api-client` (+ `type-check:rn`), `core-sdk`, `auth`, `scheduler`, portal vitest | 22 / 72 / 19 / 4 / 163 passed |
+| `partner-app` / `marketplace-app` | `tsc` clean, `eslint` clean, 53 / 156 tests pass |
+| `pnpm lint` | **not green, pre-existing:** `@Gezalink/auth` has no ESLint config file (ESLint 9 migration) and `apps/portal` has 4 `react-hooks` errors in `notifications-list` / `next-viewing-banner` / one more; neither area is touched by 5.4 |
+| A replica fault found on the way | my seed validation left the seed's super-admin profile (`…0001`) on the replica, which `sql-core.db.test` assumes absent; deleted it. The seed's `Addis Ababa` / `Bole` rows may also be mine; they are harmless to the suites |
+
+
+---
+
+## Phase 5.5: Documentation cleanup (2026-10-08)
+
+Documentation only. No migration, no code, nothing to apply to production.
+
+| Plan task | Done as |
+|---|---|
+| `CLAUDE.md` | Role hierarchy now `intake_agent` / `advisor` (no `call_center_agent`, no `direct_owner`), with the relational-authority rule. New section "Brokerage workflow domain" (the entity chain, never write a status directly, SQL core + guard triggers, one owner per concept, composite FKs, the permission-matrix rule, legacy provenance and the sweep script). `@Gezalink/api` export description now names `domain/*`, `actions/*`, `public/*`. Lead / call-center references removed. `marketplace-app/CLAUDE.md` role table and the "lead capture" section updated to the inquiry model. |
+| `docs/architecture/workflow.md` | New, canonical. Sections: model, entities, state machines and the guard mechanism, where writes live, roles and the full permission matrix, flows (entry, delegation, offers, agreement capture vs finalize, deal and finance), jobs and derived SLA, surfaces, provenance, invariants (each with its enforcer), rules for changing the system, known limits. Facts were checked against `schema.prisma`, `permissions.ts`, the scheduler table, `route-rules.ts`, `http-map.ts`, `realtime/authorize.ts` and the migrations rather than copied from the plan. |
+| Superseded headers | Added to all twelve files: `docs/crm/01–04`, the third-order review, `advisor-role-implementation-plan.md`, `advisor/sep_25_implementationplan.md`, `callcenter/sep_25_implementationplan.md`, `call_center_audit_sep_22.md`, `managed-offer-audit.md`, `managed-offer-p0a-handoff.md`, `managed-offer-todo.md`. Text below the header is untouched. |
+| `db/` READMEs | Every 2026-10 file was already indexed by the phase that added it. Added a "which files are historical" section to both READMEs: the rule (files dated before 2026-10-03 are historical wherever they touch removed objects; re-emit from `functions.sql`, never replay) and the explicit list (30 marketplace, 18 partner). The stale "workflow rewrite lives in `20261002*`" paragraph in the marketplace README was replaced by it. |
+| Plan status lines | README: IN PROGRESS, with what is outstanding. `stage-5.md`: IN PROGRESS; 5.1 marked NOT RUN, 5.5 DONE. |
+| Memory index | Updated `workflow-rewrite-stage5-status`; `advisor-module-plan-status` marked superseded. |
+
+### Deviations
+
+1. **Stage 5 is not "complete".** 5.1 (the final production backfill) has not run and `backfill-report-final.md` does not exist; the README status says so rather than claiming a finished rewrite.
+2. **`infra/scripts/verify-legacy-sweep.sh` exit code.** It exited 1 when clean (the last `grep -v` found nothing to print), contradicting the "exit 0" recorded under 5.4. It now captures the output and exits 1 only when something matches. Output and the exception list are unchanged.
+3. **`workflow.md` still contains two retired-looking strings**, both real current names: the config column `contact_attempt_ttl_hours` and the `status_v2` / `outcome_v2` JSON keys that the shipped 1.1.0 mobile builds read (§12 lists the latter as a known limit to remove at the next floor raise). The doc is otherwise free of removed concepts.
+4. Section numbers in `workflow.md` are cited from `CLAUDE.md` (§5, §5.3); renumbering the doc needs those updated.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `infra/scripts/verify-legacy-sweep.sh` | empty output, exit 0 |
+| Retired-term grep over `docs/architecture/workflow.md` | the two hits in deviation 3 |
+| Files and tests the doc names (`permissions.ts`, `route-rules.ts`, `authorize.ts`, the msisdn fixture, `actions-permissions.test.ts`, `permissions-doc-parity.test.ts`, the sweep script) | all exist |
+| Trigger and function names in the doc (`trg_*_transition_guard`, `get_legacy_record`, `_executor_candidates`, …) | checked against the migrations / `functions.sql` |
+
+---
+
+## Phase 6.1: Automated test completion (2026-10-08)
+
+Run against the self-hosted replica (`:55433`, post-5.3 schema), `DATABASE_URL` attached.
+
+| Command | Result |
+|---|---|
+| `pnpm type-check` | green (9/9) |
+| `pnpm lint` | green (5/5; 0 errors) |
+| `pnpm test` (now `turbo run test --concurrency=1 && pnpm test:scripts`) | green: `@Gezalink/api` 3643 passed / 9 skipped (`storage-r2`, needs R2 credentials), `apps/api` 303, `core-sdk` 72, `api-client` 22, `portal` 163, `auth` 19, `scheduler` 4, scripts 8 |
+| `infra/scripts/verify-phase3.sh` | **OPEN**, twice in a row (0 skipped for want of a database) |
+| `marketplace-app`: tsc, eslint, jest | clean / 0 errors (1 warning) / 156 passed |
+| `partner-app`: tsc, eslint, node:test | clean / clean / 53 passed |
+| `infra/scripts/verify-schema-drift.sh` | **CLOSED, not re-baselined.** Part A fails on table/RLS counts because `table-rowcounts.txt` and `rls-tables.txt` are still the production snapshot (the rule recorded under 5.4); B/C fail on the same snapshot plus the 24-vs-80 migration-history comparison. Function signatures (A) are identical. Goes green only after `extract-live-sql.sh` runs against production after the real apply. |
+
+### Suite map (plan table → file that actually holds it)
+
+The plan's file names were not all used. Nothing below was left without coverage; the genuinely missing suites were written (marked NEW).
+
+| Plan suite | Where |
+|---|---|
+| transitions (unit) | the transition tables live in SQL (`workflow_transitions`); covered by `transition-guards.db.test.ts` and `sql-core.db.test.ts` (every edge through `_transition_*`), plus the preconditions/planners in `requirements-core`, `offers-core`, `deals`, `showings`, `customers` unit suites. No TypeScript copy of the tables exists, so no `transitions.test.ts` |
+| action gate lint | `actions-permissions.test.ts` |
+| requirement ownership | `advisor-ops.db.test.ts` (reassignment, follow-ups move, old advisor denied, revoke → reassign/pause) |
+| cascades | `lifecycle-cascades.db.test.ts` |
+| crons | **NEW** `apps/api/src/__tests__/cron-workflow.test.ts`; `requirement-expiry` rule also in `lifecycle-cascades`, `inquiry-expiry` in `inquiries.db` |
+| migration | **NEW** `scripts/__tests__/backfill-workflow-v2.test.ts` + `fixtures/legacy-crm.sql` |
+
+### Defects found by the new tests (all fixed)
+
+1. **`offer-expiry` cron 500'd on every run** since 5.3: `packages/api/src/cron/offer-expiry.ts` still joined `offers.tenant_id` (dropped). It runs hourly in production.
+2. **Backfill step 8b crashed** (`customer_name_required`) for a lead-less offer whose customer was created from a profile: `_find_or_create_customer` does not copy the profile name. `findOrCreateCustomer` now falls back to the profile's name and fills a blank name.
+3. **Backfill wrote a bogus second `initial_assignment`** when the newest lead in a group had no advisor but an older one did. The group owner is now the latest lead that has one.
+4. `packages/auth` had no ESLint config (so `pnpm lint` could never pass); four React-compiler errors in `next-viewing-banner.tsx` and `notifications-list.tsx`.
+
+Both 2 and 3 matter for the real 5.1 run, which has not happened.
+
+### Test infrastructure notes
+
+- `cron-workflow.test.ts` runs the whole file against a throwaway **clone** of the database (the crons write through the global Prisma client). It needs a CREATEDB role: `SELFHOST_SUPERUSER_URL` (exported by `verify-phase3.sh`) or `DATABASE_URL` itself. The clone is dropped by a detached process after the worker exits.
+- `backfill-workflow-v2.test.ts` clones `BACKFILL_TEMPLATE_DB` (default `rehearsal_pre`, the schema-only pre-contract database) and skips if it is absent. Run `pnpm test:scripts`. The script gained `--report-out=<path>`.
+- DB-attached runs are serialized (`fileParallelism: false` in `packages/api` and `apps/api`; `--concurrency=1` in root `test`). Before this, `claim-isolation` and `requirements.db` failed intermittently under parallel load; every one passed on its own.
+- **Open:** an interrupted run left committed rows on the replica `gezalink` database: 7 cities named `T closer …` and their children from `designated-closer.db.test.ts`. They are harmless to the tests but pollute the replica; a cleanup was not run (the attempt was refused), so remove them by hand if wanted.
+
+## Production apply of Stage 5 (2026-10-08)
+
+**Gate bypassed:** the Stage 4.3 seven-day zero-legacy-RPC wait was waived by the owner on 2026-10-08. Reason: pre-production, zero live users, test data only. Recorded here because the 4.3 record table was not filled in.
+
+- Applied to the Supabase production database by hand (`psql --single-transaction -v ON_ERROR_STOP=1` + `prisma migrate resolve --applied`), never `migrate deploy`. Backups: `~/gezalink-backups/20261002T045652Z` (pre-rewrite), `20261008T120719Z` (pre-apply), `post-stage5-20261008T131835Z` (final, sha256 `9e7e77ac…bc0a3`).
+- Auth users moved to Better Auth with `migrate-auth-users.ts` (UUIDs and bcrypt hashes preserved). The REST-API migrations were applied too.
+- **P1001 incidents:** `prisma migrate resolve` failed with P1001 against the Supabase pooler several times (first at `20261003140000_workflow_showings`). The SQL had already applied each time (symptom on re-run: "already exists"). Fixed by re-running `resolve --applied` with retries, not by re-running the SQL. A duplicate `_prisma_migrations` row was deleted by hand beforehand.
+- Backfill `--apply --final` run: 6 leads and 27 contact attempts became 3 customers, 6 requirements, 28 inquiries. Report: `backfill-report-final.md`. Legacy tables dropped; `legacy_record_map` and `legacy_crm_archive` kept.
+- `trg_audit_legacy_actions` enabled on production. `extract-live-sql.sh` re-run; `accepted-drift.sql` re-baselined (the new drift is a strict subset of the old; nothing new). `verify-schema-drift.sh` against the restored dump (`gezalink_post5`): **Gate OPEN**.
+- Still to do by the owner: deploy portal and `apps/api` from this branch together; shred `~/gezalink-cutover/*.csv` after logins are verified.
+
+## Phase 6.2 (started 2026-10-08)
+
+The post-Stage-5 dump is restored on the replica as database `gezalink_post5` (`pg_restore --no-owner --no-privileges`, 142 ignored errors, all Supabase-only schemas `cron`/`vault`/`auth`; restore drops grants, so check privileges on production, not on this copy).
+
+Done so far (SQL checks, 6.2 tasks 2, 6 and 7):
+- `enum_range("UserRole")` has no `call_center_agent`; `_require_scheduler` is gone (count 0).
+- The `SECURITY DEFINER` wrappers with no inline check (`mark_agreement_*_signed`, `register_agreement_photo`) delegate to `_mark_agreement_signed` / `_register_agreement_photo`, which carry the check. `resolve_requirement_advisor`, `list_cities`, `list_sub_cities`, `get_boost_options`, `get_public_offer_counts` are public reads by design.
+- **Finding F1:** on production, `anon`/`authenticated` can still EXECUTE seven `_*` functions: `_broker_tier`, `_is_my_customer`, `_offer_actor_label`, `_offer_actor_role`, `_require_broker`, `_slot_bounds`, `_slot_index`. Six are pure or `auth.uid()`-scoped. `_broker_tier` is `SECURITY DEFINER` and returns the tier of any broker id to an anonymous caller (low-grade information disclosure). Proposed fix is `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated` on all seven after checking none is called through PostgREST or an RLS policy. **Not applied; needs the owner's decision.**
+- `rg` for the retired showing/agreement symbols finds only comments, tests that assert their absence, and the `tenant_phone = coalesce(…)` agreement-edit payload in the contract migration (an update of the agreement's own column, not an auth check).
+
+Not done yet: `scripts/audit/authz-matrix.ts` (task 1), two-customer route isolation (3), guest-to-user linking (4), anti-leakage (5), executor and agreement authority matrices (6, 6b).

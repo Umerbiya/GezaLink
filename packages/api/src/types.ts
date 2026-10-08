@@ -7,12 +7,8 @@
  * Once the environment is upgraded to Node 20+ and `prisma generate` is run,
  * these can be replaced with: import { UserRole } from '@Gezalink/database'
  *
- * `direct_owner` was dropped from the Postgres enum itself in Phase 12 §15.3
- * (docs/api/migration-to-rest-api.md) — zero live rows ever used it, every
- * write site already normalized it to `tenant` + `is_owner`. Removed here too
- * so this union stays assignable to the real `UserRole`. A "Property owner" is
- * created as `tenant` plus `CreateUserInput.is_owner`; the role picker no longer
- * offers it as a role of its own.
+ * There is no separate owner role: a "Property owner" is `tenant` plus
+ * `CreateUserInput.is_owner`, so this union stays assignable to the real `UserRole`.
  */
 export type PortalRole =
   | 'tenant'
@@ -36,9 +32,8 @@ export const PORTAL_ROLES: PortalRole[] = [
 ];
 
 /**
- * What the admin "create/change role" picker may submit. This used to add a
- * `direct_owner` convenience value; ownership is now the separate `is_owner`
- * flag, so it is the same set as `PortalRole`. The alias stays so call sites
+ * What the admin "create/change role" picker may submit. Ownership is the
+ * separate `is_owner` flag, so it is the same set as `PortalRole`. The alias stays so call sites
  * keep naming what the value is for.
  */
 export type AdminRolePickerValue = PortalRole;
@@ -59,8 +54,7 @@ export const PORTAL_STAFF_ROLES: PortalRole[] = [
   'super_admin',
   'city_admin',
   'city_finance',
-  // `intake_agent` replaced `call_center_agent` (Stage 5.2 renamed the rows). Kept
-  // identical to PORTAL_ROLES in apps/portal/lib/route-rules.ts: a role admitted
+  // Kept identical to PORTAL_ROLES in apps/portal/lib/route-rules.ts: a role admitted
   // here but not there would pass sign-in and then be bounced by the proxy.
   'intake_agent',
   // Advisors work their offer queue in the portal (the §4 resolver cutover is

@@ -12,6 +12,7 @@ import {
   matchesAppointmentFilter,
   type AppointmentFilter,
 } from '@/lib/appointment-status';
+import { toAppointmentBucket, toAppointmentRawStatus } from '@/lib/appointment-state';
 import { useErrorRetry } from '@/hooks/use-error-retry';
 import { classifyError, type AppErrorKind } from '@/lib/errors';
 import { captureError } from '@/lib/telemetry';
@@ -19,7 +20,7 @@ import { useAuth } from '@/providers/auth-provider';
 import { useNetwork, useOnReconnect } from '@/providers/network-provider';
 import { fetchServerAppointments, type ServerAppointment } from '@/services/api/appointments-repo';
 import { serverCancelShowing } from '@/services/api/showings-repo';
-import type { Appointment, AppointmentRawStatus, AppointmentStatus } from '@/types/appointment';
+import type { Appointment } from '@/types/appointment';
 
 interface AppointmentsContextValue {
   appointments: Appointment[];
@@ -46,33 +47,10 @@ const AppointmentsContext = createContext<AppointmentsContextValue | null>(null)
 const FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=70';
 
-const RAW_STATUSES: readonly AppointmentRawStatus[] = [
-  'requested', 'dispatched', 'scheduled', 'confirmed', 'in_progress', 'completed', 'cancelled', 'bypassed',
-];
-
-function toRawStatus(status: string): AppointmentRawStatus {
-  return (RAW_STATUSES as readonly string[]).includes(status)
-    ? (status as AppointmentRawStatus)
-    : 'requested';
-}
-
-function mapShowingStatusToAppointment(status: AppointmentRawStatus): AppointmentStatus {
-  switch (status) {
-    case 'completed':
-      return 'completed';
-    case 'cancelled':
-    case 'bypassed':
-      return 'cancelled';
-    // requested / dispatched / scheduled / confirmed / in_progress are all still ahead.
-    default:
-      return 'upcoming';
-  }
-}
-
 /** Maps a server appointment (a scheduled showing) to the app's Appointment model. */
 function toAppointment(s: ServerAppointment): Appointment | null {
   if (!s.scheduledAt || !s.serverId) return null;
-  const rawStatus = toRawStatus(s.status);
+  const rawStatus = toAppointmentRawStatus(s.statusV2, s.status);
   return {
     id: s.serverId,
     listingId: s.listingId,
@@ -82,10 +60,13 @@ function toAppointment(s: ServerAppointment): Appointment | null {
     city: s.city,
     scheduledAt: Date.parse(s.scheduledAt),
     type: 'property_viewing',
-    status: mapShowingStatusToAppointment(rawStatus),
+    status: toAppointmentBucket(rawStatus),
     rawStatus,
     clientConfirmed: s.clientConfirmed,
     ownerConfirmed: s.ownerConfirmed,
+    cancelReason: s.cancelReason,
+    advisor: s.advisor,
+    executorName: s.executorName,
     serverId: s.serverId,
     price: s.price,
     purpose: s.purpose,
@@ -185,7 +166,11 @@ export function AppointmentsProvider({ children }: { children: ReactNode }) {
   const cancelAppointment = useCallback(async (id: string) => {
     await serverCancelShowing(id);
     setAppointments((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, status: 'cancelled', rawStatus: 'cancelled' } : a)),
+      prev.map((a) =>
+        a.id === id
+          ? { ...a, status: 'cancelled', rawStatus: 'cancelled', cancelReason: 'customer_cancelled' }
+          : a,
+      ),
     );
   }, []);
 

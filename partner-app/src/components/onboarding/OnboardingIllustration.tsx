@@ -3,12 +3,12 @@ import { View } from 'react-native';
 
 import type { OnboardingSlideConfig } from '@/components/onboarding/onboarding-data';
 import { AnimatedDealScene } from '@/components/onboarding/scenes/AnimatedDealScene';
-import { AnimatedLeadScene } from '@/components/onboarding/scenes/AnimatedLeadScene';
+import { AnimatedOfferScene } from '@/components/onboarding/scenes/AnimatedOfferScene';
 import { AnimatedPropertyScene } from '@/components/onboarding/scenes/AnimatedPropertyScene';
 
 const SCENES: Record<OnboardingSlideConfig['id'], React.ComponentType<{ active: boolean; size: number }>> = {
   property: AnimatedPropertyScene,
-  leads: AnimatedLeadScene,
+  offers: AnimatedOfferScene,
   deals: AnimatedDealScene,
 };
 

@@ -26,6 +26,7 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
 import { OUTCOME_LABEL, SLOT_LABEL } from '@/lib/labels';
 import { whatsappUrl } from '@/lib/phone';
+import { isShowingFinished, toShowingState } from '@/lib/showing-state';
 import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 import { blockSlot, listSlots, notifyOverdueShowings, rescheduleShowing, unblockSlot } from '@/services/schedule';
@@ -100,7 +101,8 @@ export default function DailyDetail() {
     if (isToday) {
       const hasOverdue = data.some((s) => {
         if (s.slot_type !== 'showing_scheduled') return false;
-        if (s.showing_status === 'completed' || s.showing_status === 'cancelled' || s.showing_status === 'in_progress') return false;
+        const st = toShowingState(s.showing_status_v2, s.showing_status);
+        if (isShowingFinished(st) || st === 'in_progress') return false;
         const [h] = (s.end_at?.slice(11, 16) ?? '').split(':').map(Number);
         if (isNaN(h)) return false;
         const end = new Date(s.end_at);
@@ -249,13 +251,16 @@ function SlotCard({
   const ro = readOnly || slotPassed;
   const color = dotColor(colors, slot.slot_type);
   const statusLabel =
-    slot.slot_type === 'completed' && slot.showing_outcome
-      ? OUTCOME_LABEL[slot.showing_outcome] ?? SLOT_LABEL.completed
+    slot.slot_type === 'completed' && (slot.showing_outcome_v2 ?? slot.showing_outcome)
+      ? OUTCOME_LABEL[(slot.showing_outcome_v2 ?? slot.showing_outcome)!] ?? SLOT_LABEL.completed
       : SLOT_LABEL[slot.slot_type];
 
   // For showing_scheduled slots we always want to surface action buttons —
   // the only hard exception is a cancelled showing (nothing actionable).
-  const showingCancelled = slot.slot_type === 'showing_scheduled' && slot.showing_status === 'cancelled';
+  // Cancelled, or the customer did not come: the showing is over and nothing is actionable.
+  const showingState = toShowingState(slot.showing_status_v2, slot.showing_status);
+  const showingCancelled =
+    slot.slot_type === 'showing_scheduled' && (showingState === 'cancelled' || showingState === 'no_show');
   // Slot time has passed on today AND showing is still actionable.
   const isOverdue = slot.slot_type === 'showing_scheduled' && !showingCancelled && slotPassed && !readOnly;
   // Past day with an unstarted (or unfinished) showing.
@@ -326,7 +331,6 @@ function SlotCard({
         <View className="gap-3 rounded-field bg-neutral-bg p-3">
           <View className="gap-1">
             <Row label="Property" value={slot.property_title ?? '—'} />
-            {slot.lead_ref ? <Row label="Lead Ref" value={slot.lead_ref} /> : null}
             <Row label="Tenant" value={slot.tenant_name ?? '—'} />
           </View>
           {slot.tenant_phone ? (
@@ -354,7 +358,9 @@ function SlotCard({
           ) : null}
 
           {showingCancelled ? (
-            <Caption className="text-ink-muted">This showing was cancelled.</Caption>
+            <Caption className="text-ink-muted">
+              {showingState === 'no_show' ? 'The customer did not attend this showing.' : 'This showing was cancelled.'}
+            </Caption>
           ) : isOverdue ? (
             // Today's slot time has passed — tenant may be running late.
             // Both Start (if tenant arrives) and Reschedule are available.

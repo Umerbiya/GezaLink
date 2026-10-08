@@ -73,7 +73,7 @@ done
 if [[ -n "${NEXT_PUBLIC_MEDIA_CDN_BASE:-}" ]]; then
   pass "NEXT_PUBLIC_MEDIA_CDN_BASE is set: $NEXT_PUBLIC_MEDIA_CDN_BASE"
 else
-  fail "NEXT_PUBLIC_MEDIA_CDN_BASE is not set — reads would fall back to Supabase"
+  fail "NEXT_PUBLIC_MEDIA_CDN_BASE is not set — media URLs would resolve to bare keys"
 fi
 
 # The private bucket. Not a hard failure of the *code* — every document path fails
@@ -184,23 +184,20 @@ code_only() {
 storage_calls="$(grep -rn "\.storage\.from(\|createSignedUploadUrl(\|createSignedUrl(" \
   --include='*.ts' --include='*.tsx' "$REPO/packages/api/src" "$REPO/apps/portal" 2>/dev/null |
   grep -v node_modules |
-  grep -vE "storage/mirror\.ts" |
   code_only || true)"
 
 if [[ -z "$storage_calls" ]]; then
-  pass "no Supabase Storage call outside storage/mirror.ts"
+  pass "no Supabase Storage call anywhere (Phase 12 removed storage/mirror.ts)"
 else
   fail "Supabase Storage is still called:"
   printf '%s\n' "$storage_calls" | sed "s|$REPO/||" | sed 's/^/        /'
 fi
 
-# mirror.ts is the one allowed exception: the catch-up sweep for mobile builds that
-# have not taken the Phase 8 forced update. Asserted present so its removal in
-# Phase 12 is a deliberate edit to this gate.
-if grep -q "mirrorSupabaseObjectToR2" "$REPO/packages/api/src/storage/mirror.ts" 2>/dev/null; then
-  pass "storage/mirror.ts retained as the pre-Phase-8 mobile backstop"
+# Phase 12 deleted storage/mirror.ts, the catch-up sweep for pre-forced-update mobile builds.
+if [[ ! -e "$REPO/packages/api/src/storage/mirror.ts" ]]; then
+  pass "storage/mirror.ts removed (Phase 12)"
 else
-  warn "storage/mirror.ts no longer has the catch-up sweep — intended only in Phase 12"
+  fail "storage/mirror.ts is back — Phase 12 deleted it"
 fi
 
 # The dual-write helpers must be gone: R2 is the store, so a "mirror" write would be

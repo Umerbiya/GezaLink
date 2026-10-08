@@ -1,7 +1,7 @@
 -- ---------------------------------------------------------------------------
 -- ACCEPTED DRIFT BASELINE — live database vs. prisma/schema.prisma.
 --
--- Generated 2026-09-28 from:
+-- Re-baselined 2026-10-08 after Stage 5 (generated from:
 --   cd packages/database && pnpm exec prisma migrate diff \
 --     --from-config-datasource --to-schema prisma/schema.prisma --script
 -- (minus Prisma's "Loaded Prisma config" banner, which it prints on stdout).
@@ -34,9 +34,6 @@ ALTER TABLE "advisor_profiles" DROP CONSTRAINT "fk_advisor_profile_blocked_by";
 ALTER TABLE "advisor_profiles" DROP CONSTRAINT "fk_advisor_profile_id";
 
 -- DropForeignKey
-ALTER TABLE "lister_verification_tasks" DROP CONSTRAINT "fk_lister_verification_lead";
-
--- DropForeignKey
 ALTER TABLE "lister_verification_tasks" DROP CONSTRAINT "fk_lister_verification_offer";
 
 -- DropForeignKey
@@ -52,22 +49,10 @@ ALTER TABLE "listing_reports" DROP CONSTRAINT "listing_reports_reporter_id_fkey"
 ALTER TABLE "listing_reports" DROP CONSTRAINT "listing_reports_reviewed_by_id_fkey";
 
 -- DropForeignKey
-ALTER TABLE "offer_advisor_actions" DROP CONSTRAINT "offer_advisor_actions_advisor_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "offer_advisor_actions" DROP CONSTRAINT "offer_advisor_actions_offer_id_fkey";
-
--- DropForeignKey
 ALTER TABLE "offer_events" DROP CONSTRAINT "offer_events_offer_id_fkey";
 
 -- DropForeignKey
-ALTER TABLE "offers" DROP CONSTRAINT "fk_offer_advisor";
-
--- DropForeignKey
 ALTER TABLE "offers" DROP CONSTRAINT "offers_listing_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "offers" DROP CONSTRAINT "offers_tenant_id_fkey";
 
 -- DropIndex
 DROP INDEX "listing_reports_created_at_idx";
@@ -94,19 +79,8 @@ ALTER TABLE "advisor_profiles" ADD CONSTRAINT "advisor_profiles_assigned_sub_cit
 ALTER TABLE "offers" ADD CONSTRAINT "fk_offer_listing" FOREIGN KEY ("listing_id") REFERENCES "listings"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "offers" ADD CONSTRAINT "fk_offer_tenant" FOREIGN KEY ("tenant_id") REFERENCES "profiles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "offers" ADD CONSTRAINT "fk_offer_advisor" FOREIGN KEY ("assigned_advisor_id") REFERENCES "profiles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "offer_events" ADD CONSTRAINT "fk_offer_event_offer" FOREIGN KEY ("offer_id") REFERENCES "offers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "offer_advisor_actions" ADD CONSTRAINT "fk_offer_advisor_action_offer" FOREIGN KEY ("offer_id") REFERENCES "offers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "offer_advisor_actions" ADD CONSTRAINT "fk_offer_advisor_action_advisor" FOREIGN KEY ("advisor_id") REFERENCES "profiles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "listing_reports" ADD CONSTRAINT "listing_reports_listing_id_fkey" FOREIGN KEY ("listing_id") REFERENCES "listings"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+

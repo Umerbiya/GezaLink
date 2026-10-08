@@ -101,7 +101,7 @@ export function MyOffersList({
   return (
     <div className="mt-6 space-y-3">
       {items.map((offer) => {
-        const pill = myOfferStatusPill(offer.status);
+        const pill = myOfferStatusPill(offer);
         const advisor = offer.advisorName?.trim().split(/\s+/)[0];
         return (
           <Link

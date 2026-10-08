@@ -27,8 +27,8 @@
  *
  * Appendix A also lists two functions **no mobile app calls**:
  * `submit_offer_on_behalf` and `respond_offer_on_behalf`. Those are portal-side
- * (`packages/api/src/public/offers.ts`, called by a call-center agent acting for
- * a tenant) and reach Postgres in-process through `packages/api/src/rpc.ts`.
+ * (`packages/api/src/public/offers.ts`, called by staff acting for
+ * a customer) and reach Postgres in-process through `packages/api/src/rpc.ts`.
  * Exposing them over the mobile REST surface would put "act as another user"
  * on an endpoint two consumer apps can reach, so they are deliberately **not**
  * here. See `docs/api/phase-3-findings.md` §1.
@@ -44,7 +44,7 @@
  *
  * `auth: 'required'` is therefore the default for every entry, and `'public'`
  * appears only where a guest call is a real product flow — reference data, the
- * public "N people negotiating" badge, and the two guest lead-capture paths that
+ * public "N people negotiating" badge, and the two guest contact paths (inquiry, find-me) that
  * take a `p_device_id` precisely because there is no `auth.uid()` yet.
  * `registry.test.ts` pins that allow-list, so adding a sixth public route means
  * changing a test that says out loud why.
@@ -345,29 +345,28 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
     params: { p_payout_id: 'id' },
     summary: 'One deal by payout id.',
   },
-  list_deal_payment_accounts: {
-    // Keyed by lead, not payout — kept on its own /leads prefix so two routes do
-    // not put differently-named parameters at the same position in the tree.
-    method: 'GET', path: '/broker/leads/:id/payment-accounts', auth: 'required', app: 'partner',
-    params: { p_lead_id: 'id' },
-    summary: 'Bank accounts available for a deal.',
-  },
-  get_deal_commission_preview: {
-    method: 'POST', path: '/broker/leads/:id/commission-preview', auth: 'required', app: 'partner',
-    params: { p_lead_id: 'id' },
-    summary: 'Commission split preview for a closing price.',
-  },
-  close_broker_deal: {
-    method: 'POST', path: '/broker/leads/:id/close', auth: 'required', app: 'partner',
-    params: { p_lead_id: 'id' },
-    summary: 'Close a deal and create the payout.',
-  },
-  // Stage 2 (D10): closes against an accepted offer, not a lead. The lead-keyed
-  // route above stays until Stage 5.3 so installed partner-app builds keep working.
+  // Closes against an accepted offer (D10).
   close_broker_deal_v2: {
     method: 'POST', path: '/broker/offers/:id/close', auth: 'required', app: 'partner',
     params: { p_offer_id: 'id' },
     summary: 'Close a deal against an accepted offer and create the payout.',
+  },
+  // Phase 4.2: the two reads the close-deal screen makes while the broker types, keyed by the
+  // same offer and the offer's agreement state.
+  list_deal_payment_accounts_v2: {
+    method: 'GET', path: '/broker/offers/:id/payment-accounts', auth: 'required', app: 'partner',
+    params: { p_offer_id: 'id' },
+    summary: 'Bank accounts available for a deal, keyed by the accepted offer.',
+  },
+  get_deal_commission_preview_v2: {
+    method: 'POST', path: '/broker/offers/:id/commission-preview', auth: 'required', app: 'partner',
+    params: { p_offer_id: 'id' },
+    summary: 'Commission preview for a closing price, keyed by the accepted offer.',
+  },
+  get_offer_agreement: {
+    method: 'GET', path: '/broker/offers/:id/agreement', auth: 'required', app: 'partner',
+    params: { p_offer_id: 'id' },
+    summary: "An accepted offer's agreement state for a capturer or the closer (never the serial).",
   },
 
   // ── Broker agreements ─────────────────────────────────────────────────────
@@ -540,19 +539,14 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
     summary: 'Report a listing.',
   },
 
-  // ── Guest lead capture (the p_device_id paths) ────────────────────────────
+  // ── Guest contact capture (the p_device_id paths) ────────────────────────────
   create_inquiry: {
-    // Replaces `create_contact_attempt` for managed listings. `p_ip` is the
-    // server's `req.ip`, not a client field (see `serverBound`).
+    // The one contact-property entry point.
+    // `p_ip` is the server's `req.ip`, not a client field (see `serverBound`).
     method: 'POST', path: '/listings/:id/inquiries', auth: 'public', app: 'marketplace',
     params: { p_listing_id: 'id' },
     serverBound: { p_ip: 'ip' },
     summary: 'Record a contact-property inquiry on a managed listing.',
-  },
-  create_contact_attempt: {
-    method: 'POST', path: '/listings/:id/contact-attempt', auth: 'public', app: 'marketplace',
-    params: { p_listing_id: 'id' },
-    summary: 'Record a call-center contact attempt on a high-value listing.',
   },
   create_find_me_request: {
     method: 'POST', path: '/find-me', auth: 'public', app: 'marketplace',
@@ -571,6 +565,5 @@ export const PUBLIC_RPCS = [
   'list_sub_cities',
   'get_public_offer_counts',
   'create_inquiry',
-  'create_contact_attempt',
   'create_find_me_request',
 ] as const;

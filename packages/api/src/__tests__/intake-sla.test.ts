@@ -1,23 +1,9 @@
 /**
- * The derived intake SLA (Phase 2.4), replacing `call-center-sla.test.ts`'s
- * mechanisms 2, 3 and 5.
  *
- * This file exists because the SLA is now **derived at read time** rather than
- * stored. `workflow_diagnosis.md` §4 removed `Lead.sla_due_at` /
- * `sla_breached` / `escalated_at` and `cron/sla-breach.ts` on the grounds that
- * "a cron writing a boolean is a second source of truth" — which means the
- * correctness of every "overdue" badge in the product now rests on one pure
- * function, and on nothing else. There is no row to inspect afterwards and no
- * cron log to compare against.
  *
  * So the boundaries are asserted exactly, with an injected clock. A test that
  * slept would be asserting the machine's timer, not the rule.
  *
- * `call-center-sla.ts` is NOT deleted by this phase: `offers.ts`,
- * `reports.ts`, `advisor-dashboard.ts`, `advisor-availability.ts` and the five
- * `call-center-*.ts` modules still import its other four mechanisms, and
- * `call-center-sla.test.ts` still covers them. Stage 3.2 removes the module
- * with its last caller.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -33,11 +19,8 @@ const NOW = new Date('2026-10-03T12:00:00.000Z');
 const minutesBefore = (n: number) => new Date(NOW.getTime() - n * 60_000);
 const minutesAfter = (n: number) => new Date(NOW.getTime() + n * 60_000);
 
-describe('constants carried over from call-center-sla.ts', () => {
+describe('the intake SLA constants', () => {
   it('keeps the attempt expiry warning at 30 minutes', () => {
-    // ATTEMPT_EXPIRY_WARNING_MINUTES. It was declared three separate times
-    // before call-center-sla.ts collected it; changing it here changes what
-    // every agent sees, so it is pinned.
     expect(INQUIRY_EXPIRY_WARNING_MINUTES).toBe(30);
   });
 

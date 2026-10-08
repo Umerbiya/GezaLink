@@ -15,12 +15,6 @@ import { AlertTriangle, ArrowLeft, ChevronRight, ExternalLink, FileText, Loader2
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
 
-/** Supporting documents live in the public `media` bucket (same as listing photos). */
-function docUrl(storageKey: string) {
-  if (/^https?:\/\//.test(storageKey)) return storageKey;
-  return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${storageKey}`;
-}
-
 export function VerificationDetailView({ deal, canVerify, isSuperAdmin, canApproveVariance }: { deal: VerificationDetail; canVerify: boolean; isSuperAdmin: boolean; canApproveVariance: boolean }) {
   const router = useRouter();
   const [reauthOpen, setReauthOpen] = useState(false);
@@ -149,7 +143,7 @@ export function VerificationDetailView({ deal, canVerify, isSuperAdmin, canAppro
                 deal.documents.map((d) => (
                   <a
                     key={d.id}
-                    href={docUrl(d.storage_url)}
+                    href={d.href ?? undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm hover:bg-muted/40 transition-colors"

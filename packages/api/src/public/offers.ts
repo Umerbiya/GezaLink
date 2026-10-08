@@ -16,11 +16,12 @@ import {
   type MyOffer,
   type OccupantType,
   type OfferActorRole,
+  type OfferCloseReason,
   type OfferContact,
   type OfferEventType,
   type OfferInput,
   type OfferResult,
-  type OfferStatus,
+  type OfferState,
   type OfferThread,
   type OffersCursor,
   type OffersPage,
@@ -101,13 +102,13 @@ export async function submitOffer(input: OfferInput): Promise<OfferResult<{ offe
   });
 }
 
-/** Accept / decline / counter — by whichever party's turn it is. Returns new status. */
+/** Accept / decline / counter — by whichever party's turn it is. Returns the new state. */
 export async function respondToOffer(
   offerId: string,
   action: 'accept' | 'decline' | 'counter',
   /** ETB counter amount as a decimal string (no-float rule); required for 'counter'. */
   counterAmount?: string,
-): Promise<OfferResult<{ status: OfferStatus }>> {
+): Promise<OfferResult<{ state: OfferState }>> {
   if (!z.string().uuid().safeParse(offerId).success) {
     return { error: OFFER_ERROR_MESSAGES.offer_not_found, code: 'offer_not_found' };
   }
@@ -118,7 +119,7 @@ export async function respondToOffer(
   const { data: { user } } = await getServerSession();
   if (!user) return { error: OFFER_ERROR_MESSAGES.unauthenticated, code: 'unauthenticated' };
 
-  const { data, error } = await callRpc<{ status: OfferStatus }>('respond_offer', [
+  const { data, error } = await callRpc<{ state: OfferState }>('respond_offer', [
     { value: offerId, cast: 'uuid' },
     action,
     { value: counterAmount ?? null, cast: 'numeric' },
@@ -126,7 +127,7 @@ export async function respondToOffer(
   if (error) return rpcError(error);
 
   void notifyOffer(offerId);
-  return { data: { status: (data as { status: OfferStatus }).status } };
+  return { data: { state: (data as { state: OfferState }).state } };
 }
 
 /** Tenant withdraws a still-pending offer. */
@@ -142,6 +143,36 @@ export async function withdrawOffer(offerId: string): Promise<OfferResult<true>>
 
   void notifyOffer(offerId);
   return { data: true };
+}
+
+/**
+ * Confirm an advisor-prepared draft: it becomes a submitted offer, the property
+ * side is told, and the advisor is told it was confirmed. `offer_draft_not_found`
+ * covers somebody else's draft, a missing one and one that is no longer a draft —
+ * deliberately one answer, so nothing leaks about an offer that is not yours.
+ */
+export async function confirmOfferDraft(offerId: string): Promise<OfferResult<true>> {
+  if (!z.string().uuid().safeParse(offerId).success) {
+    return { error: OFFER_ERROR_MESSAGES.offer_draft_not_found, code: 'offer_draft_not_found' };
+  }
+  const { data: { user } } = await getServerSession();
+  if (!user) return { error: OFFER_ERROR_MESSAGES.unauthenticated, code: 'unauthenticated' };
+
+  const { error } = await callRpc<unknown>('confirm_offer_draft', [{ value: offerId, cast: 'uuid' }]);
+  if (error) return rpcError(error);
+
+  void notifyOffer(offerId);
+  logger.info({ action: 'confirmOfferDraft', success: true });
+  return { data: true };
+}
+
+/**
+ * Decline an advisor-prepared draft. There is no separate "decline draft" function:
+ * `withdraw_offer` accepts a draft and closes it `customer_withdrew`, and — since
+ * the property side never saw a draft — notifies only the advisor.
+ */
+export async function declineOfferDraft(offerId: string): Promise<OfferResult<true>> {
+  return withdrawOffer(offerId);
 }
 
 /**
@@ -168,7 +199,9 @@ interface MyOfferRow {
   id: string;
   listing_id: string;
   current_amount: string;
-  status: OfferStatus;
+  state: OfferState;
+  close_reason: OfferCloseReason | null;
+  ghost: boolean;
   last_actor_role: OfferActorRole;
   occupant_count: number;
   move_in_date: string;
@@ -177,6 +210,7 @@ interface MyOfferRow {
   listing_title: string;
   listing_price: string;
   advisor_name: string | null;
+  requirement_id: string | null;
   cover_url: string | null;
 }
 
@@ -199,7 +233,9 @@ export async function getMyOffers(cursor?: OffersCursor | null): Promise<OfferRe
     id: r.id,
     listingId: r.listing_id,
     currentAmount: r.current_amount,
-    status: r.status,
+    state: r.state,
+    closeReason: r.close_reason ?? null,
+    ghost: !!r.ghost,
     lastActorRole: r.last_actor_role,
     occupantCount: r.occupant_count,
     moveInDate: r.move_in_date,
@@ -208,6 +244,7 @@ export async function getMyOffers(cursor?: OffersCursor | null): Promise<OfferRe
     listingTitle: r.listing_title,
     listingPrice: r.listing_price,
     advisorName: r.advisor_name,
+    requirementId: r.requirement_id ?? null,
     coverUrl: resolveMediaUrl(r.cover_url) ?? null,
   }));
   const nextCursor =
@@ -234,6 +271,8 @@ interface OfferThreadRow {
   tenant_name: string;
   owner_id: string;
   advisor_name: string | null;
+  advisor_phone: string | null;
+  requirement_id: string | null;
   occupant_count: number;
   move_in_date: string;
   move_in_end_date: string | null;
@@ -242,7 +281,9 @@ interface OfferThreadRow {
   has_pets: boolean;
   initial_amount: string;
   current_amount: string;
-  status: OfferStatus;
+  state: OfferState;
+  close_reason: OfferCloseReason | null;
+  ghost: boolean;
   last_actor_role: OfferActorRole;
   viewer_role: OfferActorRole;
   events: OfferEventRow[];
@@ -274,6 +315,8 @@ export async function getOfferThread(offerId: string): Promise<OfferResult<Offer
       tenantName: r.tenant_name,
       ownerId: r.owner_id,
       advisorName: r.advisor_name,
+      advisorPhone: r.advisor_phone ?? null,
+      requirementId: r.requirement_id ?? null,
       occupantCount: r.occupant_count,
       moveInDate: r.move_in_date,
       moveInEndDate: r.move_in_end_date,
@@ -282,7 +325,9 @@ export async function getOfferThread(offerId: string): Promise<OfferResult<Offer
       hasPets: !!r.has_pets,
       initialAmount: r.initial_amount,
       currentAmount: r.current_amount,
-      status: r.status,
+      state: r.state,
+      closeReason: r.close_reason ?? null,
+      ghost: !!r.ghost,
       lastActorRole: r.last_actor_role,
       viewerRole: r.viewer_role,
       events: (r.events ?? []).map((e) => ({

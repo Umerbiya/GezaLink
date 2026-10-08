@@ -45,10 +45,9 @@ export async function notifyOfferParties(offerId: string): Promise<void> {
       select: {
         id: true,
         listing_id: true,
-        tenant_id: true,
         current_amount: true,
         listing: { select: { owner_id: true, local_broker_id: true, title: true, is_single_unit: true } },
-        tenant: { select: { full_name: true } },
+        customer: { select: { full_name: true, profile_id: true } },
       },
     });
     if (!offer) return;
@@ -66,14 +65,16 @@ export async function notifyOfferParties(offerId: string): Promise<void> {
     const responderId = brokerId ?? ownerId;
     const listingTitle = offer.listing.title ?? 'the property';
     const isSingleUnit = offer.listing.is_single_unit;
-    const tenantName = offer.tenant.full_name ?? 'A tenant';
+    const tenantName = offer.customer.full_name ?? 'A tenant';
 
-    const actorRole = lastEvent?.actor_role ?? 'tenant';
+    const actorRole = lastEvent?.actor_role ?? 'customer';
     const eventType = lastEvent?.type ?? 'offer';
     const amount = lastEvent?.amount ?? offer.current_amount;
 
-    const recipientId = actorRole === 'tenant' ? responderId : offer.tenant_id;
-    const actorLabel = actorRole === 'tenant' ? tenantName : 'The owner';
+    // A customer with no account has nobody to push to.
+    const recipientId = actorRole === 'customer' ? responderId : offer.customer.profile_id;
+    if (!recipientId) return;
+    const actorLabel = actorRole === 'customer' ? tenantName : 'The owner';
 
     let title = 'Offer update';
     let body = '';
@@ -118,12 +119,13 @@ export async function notifyOfferParties(offerId: string): Promise<void> {
     // each auto-declined tenant so they learn the listing is gone.
     if (eventType === 'accept' && isSingleUnit) {
       const closed = await prisma.offer.findMany({
-        where: { listing_id: offer.listing_id, status: 'auto_declined', id: { not: offerId } },
-        select: { id: true, tenant_id: true },
+        where: { listing_id: offer.listing_id, status: 'rejected', close_reason: 'competing_offer_won', id: { not: offerId } },
+        select: { id: true, customer: { select: { profile_id: true } } },
       });
       for (const row of closed) {
+        if (!row.customer.profile_id) continue;
         await sendExpoPush(
-          [row.tenant_id],
+          [row.customer.profile_id],
           {
             title: 'Offer closed',
             body: `"${listingTitle}" is no longer available — another offer was accepted.`,

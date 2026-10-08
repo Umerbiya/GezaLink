@@ -16,7 +16,7 @@ interface FloatingCardProps {
 
 /**
  * A small "floating UI" layer used across all three onboarding scenes —
- * listing cards, lead notifications, deal confirmations, badges. Keeps the
+ * listing cards, offer notifications, deal confirmations, badges. Keeps the
  * elevated-card look (rounded, bordered, soft shadow) consistent everywhere.
  */
 export function FloatingCard({ position, animatedStyle, children, compact }: FloatingCardProps) {
@@ -67,8 +67,8 @@ export function CardSubLabel({ children, color }: { children: React.ReactNode; c
   );
 }
 
-/** A small round icon "node" — used for the customer/property/lead avatars
- * that the connector lines in the Lead and Deal scenes link together. */
+/** A small round icon "node" — used for the customer/property/offer avatars
+ * that the connector lines in the Offer and Deal scenes link together. */
 export function NodeChip({
   position,
   animatedStyle,

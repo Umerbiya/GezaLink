@@ -10,9 +10,9 @@ const REPORTS = [
   { href: '/admin/reports/listings', title: 'Listings report', desc: 'Source, status, days-on-platform, high-value.', icon: Building2 },
   { href: '/admin/reports/deals', title: 'Deals report', desc: 'Closing price, commission, verification status.', icon: Receipt },
   { href: '/admin/reports/commissions', title: 'Commissions report', desc: 'Payouts by recipient, status and aging.', icon: HandCoins },
-  { href: '/admin/reports/leakage', title: 'Leakage indicators', desc: 'Rented/sold outside platform after a showing.', icon: ShieldAlert },
-  { href: '/admin/reports/leads-funnel', title: 'Leads funnel', desc: 'Contact attempt → lead → qualified → showing → verified.', icon: Filter },
-  { href: '/admin/reports/call-center', title: 'Call center performance', desc: 'Attempts received/converted/expired, per-agent.', icon: PhoneCall },
+  { href: '/admin/reports/leakage', title: 'Leakage indicators', desc: 'Rented/sold outside platform after a showing, offer or shortlist.', icon: ShieldAlert },
+  { href: '/admin/reports/requirements', title: 'Requirements funnel', desc: 'Created → qualified → active → showing → offer → accepted → fulfilled, plus where the rest left.', icon: Filter },
+  { href: '/admin/reports/intake', title: 'Intake performance', desc: 'Inquiries handled, time to handle, unreachable and qualification rates, per agent.', icon: PhoneCall },
   { href: '/admin/reports/fallback', title: 'Blocked-fallback impact', desc: 'Showings that fell back from the primary rep, by city + reason.', icon: ShieldAlert },
 ];
 

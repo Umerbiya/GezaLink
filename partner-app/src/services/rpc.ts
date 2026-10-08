@@ -45,11 +45,21 @@ const MESSAGES: Record<string, string> = {
   code_voided: 'This Agreement code has been voided.',
   code_already_consumed: 'This Agreement code has already been used on another deal.',
   wrong_owner: 'This Agreement code is not allocated to you.',
-  no_agreement_for_actor: 'No completed Agreement (signed + photographed) found for this listing under your account.',
+  code_not_bound: 'This agreement has no Agreement code bound to it. Re-take the photo and enter the code printed on the form.',
   invalid_state: 'This Agreement is not at the right stage for that action.',
+  // Workflow rewrite (Stage 2): execution is an assignment, and the agreement / deal are keyed
+  // by an accepted offer.
+  not_executor: 'This showing is assigned to someone else.',
+  already_started: 'This showing has already started, so it can no longer be rescheduled.',
+  offer_not_accepted: 'This can only be done on an accepted offer that is not a backup.',
+  not_agreement_capturer: "You can't fill or sign the agreement for this offer.",
+  agreement_frozen_field: 'This agreement belongs to a different offer and cannot be changed.',
+  agreement_not_ready: 'The agreement for this offer is not ready. It must be signed by both parties and photographed first.',
+  deal_exists: 'A deal has already been closed for this offer.',
+  ambiguous_accepted_offers: 'More than one offer was accepted for this request. Open the offer you mean from the Offers tab.',
 };
 
-const NETWORK_ERROR_MESSAGE = 'No internet connection. Check your network and try again.';
+export const NETWORK_ERROR_MESSAGE = 'No internet connection. Check your network and try again.';
 
 /** Matches platform-level fetch/DNS failures so we never show a raw Java/JS exception. */
 function isNetworkError(message: string): boolean {
@@ -64,7 +74,16 @@ function isNetworkError(message: string): boolean {
   );
 }
 
-export async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<Result<T>> {
+/**
+ * `overrides` is consulted before the shared map. A code can mean different things to different
+ * calls — `code_mismatch` is the showing OTP in `verify_broker_showing_code` and the agreement
+ * serial in `close_broker_deal_v2` — and one string cannot say both.
+ */
+export async function rpc<T>(
+  fn: string,
+  args?: Record<string, unknown>,
+  overrides?: Record<string, string>,
+): Promise<Result<T>> {
   try {
     // `fn` is a plain string here (mirrors the old `supabase.rpc(fn, args)`
     // signature every call site already relies on) while `apiClient.call` is
@@ -76,7 +95,10 @@ export async function rpc<T>(fn: string, args?: Record<string, unknown>): Promis
     const { data, error } = await apiClient.call<T>(fn as never, (args ?? {}) as never);
     if (error) {
       const message = error.message ?? 'Something went wrong.';
-      return { data: null, error: MESSAGES[message] ?? (isNetworkError(message) ? NETWORK_ERROR_MESSAGE : message) };
+      return {
+        data: null,
+        error: overrides?.[message] ?? MESSAGES[message] ?? (isNetworkError(message) ? NETWORK_ERROR_MESSAGE : message),
+      };
     }
     return { data: data as T, error: null };
   } catch (e) {

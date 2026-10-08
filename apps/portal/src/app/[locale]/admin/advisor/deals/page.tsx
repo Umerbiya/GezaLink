@@ -9,11 +9,6 @@ export const metadata = { title: 'Deals | Gezalink Portal' };
 const DEALS_ROLES = ['super_admin', 'advisor', 'city_admin', 'subcity_admin'];
 
 /**
- * docs/advisor/sep_25_implementationplan.md Phase 5, §2.15 / §4 Phase 5.
- * Read-only — commission and agreement-code integrity depend on the closer
- * having physically attended (transactions.ts), so an advisor never closes or
- * edits a deal here, only watches theirs progress. No separate Agreements
- * route (§2.16): agreement status is a field on each deal's card.
  */
 export default async function AdvisorDealsPage() {
   const { data: actor } = await getMyProfile();
@@ -29,7 +24,7 @@ export default async function AdvisorDealsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Deals</h1>
         <p className="text-sm text-muted-foreground">
-          {actor.role === 'advisor' ? 'Deals closed on your cases — read-only.' : "Your advisors' closed deals — read-only oversight."}
+          {actor.role === 'advisor' ? 'Deals closed on your requirements — read-only.' : "Your advisors' closed deals — read-only oversight."}
         </p>
       </div>
       <AdvisorDealsView deals={deals} />

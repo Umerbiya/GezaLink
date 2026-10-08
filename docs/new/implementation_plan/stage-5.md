@@ -1,6 +1,6 @@
 # Stage 5: Cutover, Contract, Legacy Removal
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS. 5.2–5.5 are implemented on the branch and rehearsed on the replica; 5.1 (final backfill against production) has not been run, and nothing here is applied to production.
 **Gate:** Stages 2 and 3 are deployed to production. Stage 4's forced-update floor is live, with 7 days of zero legacy RPC calls recorded in `runbook.md`.
 **Goal:** Exactly one architecture remains. Old tables, enums, columns, functions, code, tests and docs are gone, and the new constraints are tightened to their final form.
 
@@ -9,6 +9,8 @@ Every production step here needs the user's explicit go-ahead. Rehearse every st
 ---
 
 ## Phase 5.1: Final backfill and validation
+
+**Status:** NOT RUN. It needs production access and runs immediately before the 5.3 apply; the 5.3 preflight refuses to run without its `--final` archive snapshots. `backfill-report-final.md` does not exist yet.
 
 ### Tasks
 1. Re-run `scripts/backfill-workflow-v2.ts` against production. It is idempotent, and picks up anything old mobile builds wrote through compat wrappers during the window: contact attempts → inquiries, lead-keyed agreement drafts. Step 0 re-takes the `legacy_crm_archive` snapshot **immediately before** the contract migration, so the archive holds the final state of every row and column about to be dropped. Earlier snapshots are kept.
@@ -65,6 +67,8 @@ All checks are 0 and the report is committed.
 ---
 
 ## Phase 5.3: Contract migration
+
+**Status:** IMPLEMENTED on branch and rehearsed on the replica; NOT applied to production (needs the user's go-ahead, after 5.1). Deviations and the apply procedure: `runbook.md` § Phase 5.3.
 
 ### Objective
 Drop every legacy structure and tighten the constraints that were nullable during expand.
@@ -169,6 +173,8 @@ DROP TYPE "LeadStatus", "LeadSource", "LeadClosureReason", "ContactAttemptStatus
 
 ## Phase 5.4: Code deletion sweep
 
+**Status:** IMPLEMENTED on branch; migration applied to the replica only. Result, exceptions and the clean sweep: `runbook.md` § Phase 5.4.
+
 ### Objective
 Zero legacy identifiers outside `docs/new/` and migration history.
 
@@ -209,6 +215,8 @@ Zero legacy identifiers outside `docs/new/` and migration history.
 ---
 
 ## Phase 5.5: Documentation cleanup
+
+**Status:** DONE 2026-10-08. Record and the three deviations: `runbook.md` § Phase 5.5.
 
 ### Tasks
 1. **Update `CLAUDE.md`:**

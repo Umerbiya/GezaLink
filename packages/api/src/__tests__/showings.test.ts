@@ -150,12 +150,12 @@ describe('visibilityWhere narrows by role', () => {
   });
 
   it('gives a SubCity Admin their sub-city plus what they conduct, and an advisor their requirements plus what they conduct', () => {
-    expect(visibilityWhere(subAdmin)).toEqual({ OR: [{ sub_city_id: { in: ['s1'] } }, { assigned_rep_id: 'sa' }] });
-    expect(visibilityWhere(advisor)).toEqual({ OR: [{ requirement: { current_advisor_id: 'adv' } }, { assigned_rep_id: 'adv' }] });
+    expect(visibilityWhere(subAdmin)).toEqual({ OR: [{ sub_city_id: { in: ['s1'] } }, { executor_id: 'sa' }] });
+    expect(visibilityWhere(advisor)).toEqual({ OR: [{ requirement: { current_advisor_id: 'adv' } }, { executor_id: 'adv' }] });
   });
 
   it('gives a broker only what they conduct', () => {
-    expect(visibilityWhere(broker)).toEqual({ assigned_rep_id: 'br' });
+    expect(visibilityWhere(broker)).toEqual({ executor_id: 'br' });
   });
 });
 
@@ -181,12 +181,11 @@ function stubDb(f: ShowingFacts, extra: Record<string, unknown> = {}) {
     showingRequest: {
       findUnique: vi.fn(async () => ({
         id: f.id,
-        status_v2: f.status,
+        status: f.status,
         listing_id: f.listingId,
         customer_id: f.customerId,
-        client_id: f.customerProfileId,
         requirement_id: f.requirementId,
-        assigned_rep_id: f.executorId,
+        executor_id: f.executorId,
         scheduled_at: f.scheduledAt,
         code_verified_at: f.codeVerified ? new Date() : null,
         listing: {
@@ -196,11 +195,10 @@ function stubDb(f: ShowingFacts, extra: Record<string, unknown> = {}) {
           owner_id: f.listingResponderId,
           sub_city: { city_id: f.cityId },
         },
-        customer: { profile_id: f.customerProfileId },
         requirement: { status: f.requirementStatus, current_advisor_id: f.currentAdvisorId },
         verification_code: '123456',
-        client: { phone_number: '+251911000001', full_name: 'Abebe Kebede' },
-        assigned_rep: { phone_number: '+251911000002' },
+        customer: { profile_id: f.customerProfileId, full_name: 'Abebe Kebede', profile: { phone_number: '+251911000001' } },
+        executor: { phone_number: '+251911000002' },
       })),
     },
     $executeRaw: executeRaw,
@@ -416,14 +414,11 @@ describe('bookShowing', () => {
     expect(r.when).toContain('09:00–12:00');
     expect(created[0]).toMatchObject({
       listing_id: 'l1',
-      client_id: 'cust',
       customer_id: 'cu1',
       requirement_id: 'r1',
       requested_by_id: 'adv',
-      assigned_rep_id: 'sa',
-      assigned_subcity_admin_id: 'sa', // legacy role FK kept in step (Phase 1.7 deviation 11)
-      status: 'scheduled',
-      status_v2: 'confirmed',
+      executor_id: 'sa',
+      status: 'confirmed',
     });
     expect(String(created[0].verification_code)).toMatch(/^\d{6}$/);
     expect(raw.calendarSlot.create).toHaveBeenCalledWith({
@@ -460,11 +455,13 @@ describe('bookShowing', () => {
     expect(selfCalls[0][0].data.map((n) => n.recipient_id)).toEqual(['cust']);
   });
 
-  it('a broker executor is mirrored into the legacy assigned_broker_id', async () => {
+  it('the executor is the only assignee column (no legacy role FKs, no client_id)', async () => {
     const { db, created } = bookDb();
     await bookShowing('r1', 'l1', 'br', FUTURE_KEY, advisor, db);
-    expect(created[0]).toMatchObject({ assigned_rep_id: 'br', assigned_broker_id: 'br' });
-    expect(created[0]).not.toHaveProperty('assigned_subcity_admin_id');
+    expect(created[0]).toMatchObject({ executor_id: 'br' });
+    for (const gone of ['assigned_broker_id', 'assigned_subcity_admin_id', 'client_id']) {
+      expect(created[0]).not.toHaveProperty(gone);
+    }
   });
 
   it('only the owning advisor or intake in scope may book', async () => {

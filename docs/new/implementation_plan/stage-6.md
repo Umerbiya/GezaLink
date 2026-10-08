@@ -1,6 +1,6 @@
 # Stage 6: Final Audit and End-to-End Verification
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS. 6.1 done 2026-10-08 (`runbook.md` § Phase 6.1); 6.2–6.5 not started. Blocked on the post-Stage-5 production dump for the real-stack phases.
 **Gate:** Stage 5 complete.
 **Goal:** Prove the README §5 acceptance criteria against the real stack. "TypeScript compiles" and "pages return 200" are explicitly not evidence (target §35).
 
@@ -16,6 +16,8 @@ Record every result, with command output or a screenshot reference, in `docs/new
 ---
 
 ## Phase 6.1: Automated test completion
+
+**Status:** DONE 2026-10-08 on the replica, except `verify-schema-drift.sh`, which stays closed until `extract-live-sql.sh` is re-run against production (see `runbook.md`). Suite-to-file map and the four defects it found are recorded there.
 
 ### Required suites (all green)
 

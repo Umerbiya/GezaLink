@@ -344,7 +344,7 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
                       </>
                     )}
 
-                    {l.status === 'active' && actorRole === 'subcity_admin' && (
+                    {['active', 'under_offer', 'reserved'].includes(l.status) && (actorRole === 'subcity_admin' || actorRole === 'city_admin' || actorRole === 'super_admin') && (
                       <DropdownMenuItem
                         onClick={() => router.push(`/admin/listings/${l.id}/close`)}
                         className="text-amber-600 focus:bg-amber-500/10 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 [&_svg]:text-amber-600 dark:[&_svg]:text-amber-400"
@@ -568,7 +568,7 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
           </DialogHeader>
 
           <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-600 dark:text-amber-400">
-            If this listing has any leads, showings, offers, a transaction, a lease, or an ownership-verification
+            If this listing has any shortlists, inquiries, showings, offers, a transaction, a lease, or an ownership-verification
             submission, it is <span className="font-medium">closed and archived</span> (soft-deleted) instead of
             permanently removed. Otherwise it&apos;s deleted outright and its photos are removed from storage.
           </div>

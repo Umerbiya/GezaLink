@@ -42,7 +42,7 @@ async function main() {
   // 2. SUPER ADMIN PROFILE — idempotent via upsert
   //
   // In production: this profile's `id` must match the Supabase Auth user UUID
-  // created separately in the Supabase dashboard or via the admin API.
+  // created separately through Better Auth (see scripts/migrate-auth-users.ts).
   // The phone_number here is a placeholder — update it before seeding production.
   // --------------------------------------------------------------------------
   console.log('👤 Seeding Super Admin profile...');
@@ -97,16 +97,71 @@ async function main() {
   console.log(`  company_commission_percentage = ${config.company_commission_percentage}`);
 
   // --------------------------------------------------------------------------
-  // 4. SUMMARY
+  // 4. DEV FIXTURES — opt-in (SEED_DEV_FIXTURES=1), never part of a production seed.
+  //
+  // One staff member per workflow role that matters locally, and one customer with a live
+  // requirement owned by the advisor, so the intake inbox and the advisor dashboard are not
+  // empty. Deterministic ids + upserts: re-running changes nothing.
+  // --------------------------------------------------------------------------
+  if (process.env.SEED_DEV_FIXTURES === '1') {
+    console.log('🧪 Seeding dev fixtures...');
+    const intakeId = '00000000-0000-0000-0000-0000000000a1';
+    const advisorId = '00000000-0000-0000-0000-0000000000a2';
+    const customerId = '00000000-0000-0000-0000-0000000000c1';
+    const requirementId = '00000000-0000-0000-0000-0000000000d1';
+
+    await prisma.profile.upsert({
+      where: { id: intakeId },
+      update: {},
+      create: { id: intakeId, full_name: 'Dev Intake Agent', phone_number: '+251000000011', role: UserRole.intake_agent },
+    });
+    await prisma.intakeCityAssignment.upsert({
+      where: { profile_id_city_id: { profile_id: intakeId, city_id: addis.id } },
+      update: {},
+      create: { profile_id: intakeId, city_id: addis.id },
+    });
+
+    await prisma.profile.upsert({
+      where: { id: advisorId },
+      update: {},
+      create: { id: advisorId, full_name: 'Dev Advisor', phone_number: '+251000000012', role: UserRole.advisor },
+    });
+    await prisma.advisorProfile.upsert({
+      where: { id: advisorId },
+      update: {},
+      create: { id: advisorId, assigned_sub_city_id: bole.id },
+    });
+
+    await prisma.customer.upsert({
+      where: { id: customerId },
+      update: {},
+      create: { id: customerId, full_name: 'Dev Customer' },
+    });
+    await prisma.propertyRequirement.upsert({
+      where: { id: requirementId },
+      update: {},
+      create: {
+        id: requirementId,
+        customer_id: customerId,
+        city_id: addis.id,
+        status: 'active',
+        purpose: 'rent',
+        current_advisor_id: advisorId,
+      },
+    });
+    console.log('✓ Dev fixtures: intake agent, advisor, customer + active requirement');
+  }
+
+  // --------------------------------------------------------------------------
+  // 5. SUMMARY
   // --------------------------------------------------------------------------
   console.log('');
   console.log('✅ Database Seed Completed Successfully!');
   console.log('');
   console.log('Next steps for production:');
-  console.log('  1. Create the Super Admin Supabase Auth user (UUID must match ' + superAdminId + ')');
+  console.log('  1. Create the Super Admin Better Auth user (UUID must match ' + superAdminId + ')');
   console.log('  2. Update phone_number on the super_admin profile via portal or SQL');
-  console.log('  3. Run prisma/supabase_only.sql in the Supabase SQL Editor');
-  console.log('  4. Create City Admin + SubCity Admin users via the portal invite flow');
+  console.log('  3. Create City Admin + SubCity Admin users via the portal invite flow');
 }
 
 main()

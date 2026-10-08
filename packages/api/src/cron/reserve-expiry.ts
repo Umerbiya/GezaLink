@@ -12,8 +12,6 @@ import { prisma, Prisma } from '@Gezalink/database';
 // that deadline passes with NO ListingTransaction yet, the reservation lapsed —
 // reopen the listing and revive its suspended backup-offer queue.
 //
-// A one-time call-center extension (extendReservation, listings.ts) can push the
-// deadline out once; this cron only fires after the (possibly extended) deadline.
 //
 // Reopen = back to `active` (matching report_fall_through's clean reopen), clear
 // the reserve fields, then send ONE consolidated notification per backup tenant
@@ -70,7 +68,7 @@ export async function runReserveExpiryCron(): Promise<ReserveExpiryResult> {
 
       const backups = await tx.offer.findMany({
         where: { listing_id: id, backup_queued_at: { not: null } },
-        select: { id: true, tenant_id: true },
+        select: { id: true, customer: { select: { profile_id: true } } },
       });
       if (backups.length > 0) {
         await tx.offer.updateMany({
@@ -80,8 +78,8 @@ export async function runReserveExpiryCron(): Promise<ReserveExpiryResult> {
         // Consolidated: one notification per backup tenant (each holds ≤1 offer
         // per listing), not one per offer round.
         await tx.inAppNotification.createMany({
-          data: backups.map((b) => ({
-            recipient_id: b.tenant_id,
+          data: backups.filter((b) => b.customer.profile_id).map((b) => ({
+            recipient_id: b.customer.profile_id as string,
             template_id: 'reservation_lapsed',
             payload: { offer_id: b.id, listing_id: id } as Prisma.InputJsonValue,
             title: 'Listing available again',

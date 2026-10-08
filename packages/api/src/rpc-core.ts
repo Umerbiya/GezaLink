@@ -70,7 +70,7 @@
  * is the only mode that reproduces what PostgREST did. **Positional binding cannot
  * skip an argument:** to leave out the 2nd of 3 you must pass something for it, and
  * in Postgres `NULL` is not the same as absent. A guest calling
- * `create_contact_attempt(p_listing_id, p_contact DEFAULT NULL, p_device_id
+ * `create_inquiry(p_listing_id, p_device_id DEFAULT NULL, p_ip
  * DEFAULT NULL)` supplies the 1st and 3rd — impossible positionally, exact in
  * named notation. `owner_create_listing` makes the same point 29 arguments wide,
  * with defaults like `p_construction_status DEFAULT 'ready_to_move'` and

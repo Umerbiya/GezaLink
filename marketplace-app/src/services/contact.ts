@@ -2,21 +2,21 @@ import { apiClient } from '@/lib/api';
 import { appConfig } from '@/config/app-config';
 import { getDeviceId } from '@/lib/device-id';
 
-/** Result of recording a "Call GezaLink" contact attempt. */
-export interface ContactAttemptResult {
-  /** Always true — the tenant should be able to place the call even if logging failed. */
+/** Result of recording a "Talk to GezaLink" contact inquiry. */
+export interface InquiryResult {
+  /** Always true — the customer should be able to place the call even if logging failed. */
   ok: boolean;
-  contactAttemptId?: string;
+  inquiryId?: string;
   /** Number the client should dial (server value, or the local fallback). */
   callCenterPhone: string;
   companyWhatsapp?: string;
   companyTelegram?: string;
-  /** Present when the attempt was NOT recorded server-side (offline / rejected). */
+  /** Present when the inquiry was NOT recorded server-side (offline / rejected). */
   error?: string;
 }
 
-interface CreateContactAttemptRpcResult {
-  contact_attempt_id: string;
+interface CreateInquiryRpcResult {
+  inquiry_id: string;
   call_center_phone: string | null;
   company_whatsapp: string | null;
   company_telegram: string | null;
@@ -30,14 +30,18 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 /**
- * Records a managed-marketplace ContactAttempt for a high-value listing via the
- * `create_contact_attempt` RPC (pr.md Stage 2), then returns the call-center number
- * to dial. No Lead/Showing is created here — the call center does that once the
- * customer actually calls. Degrades gracefully: on any failure the tenant can still
- * dial the fallback number so a network hiccup never blocks the call.
+ * Records a contact inquiry for a managed (high-value) listing via the `create_inquiry`
+ * RPC, then returns the channels to reach GezaLink on. For a signed-in customer the server
+ * also finds-or-creates their requirement and shortlists the listing on it, so the request
+ * shows up under "My requests"; a guest tap just leaves an open inquiry for intake. Nothing
+ * is booked here — the customer's advisor does that once they are in touch.
+ *
+ * Degrades gracefully: on any failure the customer can still dial the fallback number, so a
+ * network hiccup never blocks the call. The client IP the per-IP velocity guard counts is
+ * filled in by `apps/api`; this app never sends it.
  */
-export async function createContactAttempt(listingId: string): Promise<ContactAttemptResult> {
-  const { data, error } = await apiClient.call<CreateContactAttemptRpcResult>('create_contact_attempt', {
+export async function recordContactInquiry(listingId: string): Promise<InquiryResult> {
+  const { data, error } = await apiClient.call<CreateInquiryRpcResult>('create_inquiry', {
     p_listing_id: listingId,
     p_device_id: await getDeviceId(),
   });
@@ -53,7 +57,7 @@ export async function createContactAttempt(listingId: string): Promise<ContactAt
   const result = data;
   return {
     ok: true,
-    contactAttemptId: result?.contact_attempt_id,
+    inquiryId: result?.inquiry_id,
     callCenterPhone: result?.call_center_phone ?? appConfig.callCenterPhone,
     companyWhatsapp: result?.company_whatsapp ?? undefined,
     companyTelegram: result?.company_telegram ?? undefined,

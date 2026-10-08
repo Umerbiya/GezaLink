@@ -10,15 +10,33 @@ import { z } from 'zod';
  * share code, so keep these in sync with the mobile source of truth.
  */
 
-export type OfferStatus =
-  | 'awaiting_owner'
-  | 'awaiting_tenant'
+/** The offer lifecycle (`offers.status`; the RPCs call it `state`). Ghost is a flag, not a state. */
+export type OfferState =
+  | 'draft'
+  | 'submitted'
+  | 'countered'
   | 'accepted'
-  | 'declined'
+  | 'rejected'
   | 'withdrawn'
-  | 'auto_declined'
-  | 'fell_through'
-  | 'expired';
+  | 'expired'
+  | 'fell_through';
+
+/** Why a closed offer closed (`offers.close_reason`); null while it is live. */
+export type OfferCloseReason =
+  | 'rejected_by_property'
+  | 'rejected_by_customer'
+  | 'competing_offer_won'
+  | 'listing_unavailable'
+  | 'requirement_closed'
+  | 'customer_withdrew'
+  | 'ghost_exit'
+  | 'ttl_elapsed';
+
+/** The customer's advisor, as the offer reads carry them. */
+export interface AdvisorCard {
+  name: string;
+  phone: string | null;
+}
 
 export type OfferActorRole = 'tenant' | 'owner';
 
@@ -50,7 +68,9 @@ export interface MyOffer {
   id: string;
   listingId: string;
   currentAmount: string;
-  status: OfferStatus;
+  state: OfferState;
+  closeReason: OfferCloseReason | null;
+  ghost: boolean;
   lastActorRole: OfferActorRole;
   occupantCount: number;
   moveInDate: string;
@@ -60,6 +80,7 @@ export interface MyOffer {
   listingPrice: string;
   coverUrl: string | null;
   advisorName: string | null;
+  requirementId: string | null;
 }
 
 export interface OfferEvent {
@@ -80,6 +101,8 @@ export interface OfferThread {
   tenantName: string;
   ownerId: string;
   advisorName: string | null;
+  advisorPhone: string | null;
+  requirementId: string | null;
   occupantCount: number;
   moveInDate: string;
   moveInEndDate: string | null;
@@ -88,7 +111,9 @@ export interface OfferThread {
   hasPets: boolean;
   initialAmount: string;
   currentAmount: string;
-  status: OfferStatus;
+  state: OfferState;
+  closeReason: OfferCloseReason | null;
+  ghost: boolean;
   lastActorRole: OfferActorRole;
   viewerRole: OfferActorRole;
   events: OfferEvent[];
@@ -120,16 +145,30 @@ export interface OffersPage {
 
 export const OFFERS_PAGE_SIZE = 20;
 
-/** A terminal offer no longer accepts actions. */
-export function isOfferClosed(status: OfferStatus): boolean {
-  return (
-    status === 'accepted' ||
-    status === 'declined' ||
-    status === 'withdrawn' ||
-    status === 'auto_declined' ||
-    status === 'fell_through' ||
-    status === 'expired'
-  );
+/** A closed offer no longer accepts actions (accepted is settled: the next step is the agreement). */
+export function isOfferClosed(state: OfferState): boolean {
+  return state !== 'draft' && state !== 'submitted' && state !== 'countered';
+}
+
+/** An advisor-prepared offer the customer has not yet confirmed. */
+export function isOfferDraft(offer: { state: OfferState | null }): boolean {
+  return offer.state === 'draft';
+}
+
+/**
+ * Whose move it is. `submitted` is the property side's, `countered` the customer's, a draft
+ * the customer's to confirm.
+ */
+export function offerTurn(offer: { state: OfferState | null }): 'tenant' | 'owner' | null {
+  switch (offer.state) {
+    case 'draft':
+    case 'countered':
+      return 'tenant';
+    case 'submitted':
+      return 'owner';
+    default:
+      return null;
+  }
 }
 
 // ── Friendly error map (ported from mobile `offers-repo.ts:23-44`) ────────────
@@ -148,6 +187,10 @@ export const OFFER_ERROR_MESSAGES: Record<string, string> = {
   offer_closed: 'This negotiation is already closed.',
   not_your_turn: "It's the other party's turn to respond.",
   not_accepted: 'This can only be done on an accepted offer.',
+  offer_draft_not_found: 'This offer is no longer waiting for your confirmation.',
+  listing_not_available: 'This listing is no longer available, so the offer cannot be sent.',
+  requirement_not_found: 'We could not find that request.',
+  requirement_not_active: 'This request is already closed.',
   counter_limit_reached:
     'This negotiation has reached its counter-offer limit. Accept or decline to continue.',
 };

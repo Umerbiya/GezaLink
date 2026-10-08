@@ -57,10 +57,6 @@ export type AuthTransports = {
   /** `@Gezalink/api/email` → `sendVerifyEmailLink`. */
   sendVerifyEmailLink: (email: string, url: string) => Promise<void>;
   /**
-   * `@Gezalink/api/domain/customers` → `linkCustomerToProfile`
-   * (workflow rewrite, Phase 2.2). Called after every sign-in, sign-up and phone
-   * verification, which is what replaces `adopt_guest_activity` and the portal's
-   * `runHistoricalAdoptionSync`.
    *
    * Injected like the other four because this package must not depend on
    * `@Gezalink/api` (which depends on it). **Best effort:** the implementation

@@ -19,7 +19,7 @@
  * One Postgres channel, the topic travels in the payload
  * ---------------------------------------------------------------------------
  * A channel name is a plain identifier, not a bind parameter — `LISTEN
- * "leads:<uuid>"` cannot be parameterised per row, and one `LISTEN` per online
+ * "requirements:<uuid>"` cannot be parameterised per row, and one `LISTEN` per online
  * user does not scale. `packages/database/prisma/migrations/
  * 20260929120000_realtime_notify_triggers` instead has every trigger notify
  * ONE fixed channel, `gezalink_realtime`, with a JSON payload naming the

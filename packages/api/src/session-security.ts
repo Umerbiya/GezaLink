@@ -39,16 +39,9 @@ const SUDO_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
  * already signs the session cookie and the cookie cache the middleware
  * authorizes `/admin/*` from, so the sudo cookie is no longer trusting a key
  * whose job was API authentication.
- *
- * `SUPABASE_SERVICE_ROLE_KEY` is still accepted as a fallback, and that is a
- * deliberate, temporary compatibility shim rather than an oversight: without it,
- * deploying Phase 2 would invalidate every outstanding sudo cookie the moment the
- * env var changed, and a city_finance user mid-payout would get "your
- * confirmation has expired" instead of completing the action. Remove it in Phase
- * 12 with the rest of the Supabase residue.
  */
 function sudoSecret(): string {
-  const s = process.env.BETTER_AUTH_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const s = process.env.BETTER_AUTH_SECRET;
   if (!s) {
     throw new Error('[session-security] BETTER_AUTH_SECRET is required to sign sudo cookies.');
   }

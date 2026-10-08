@@ -6,6 +6,7 @@ import { Bell, Check, CheckCheck, X, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getInAppNotifications, markInAppNotificationsRead, markSingleRead } from '@Gezalink/api';
 import { useRealtimeTopics } from '@/hooks/use-realtime-topics';
+import { resolveStaffNotificationHref } from '@/lib/notification-link';
 
 type InAppNotification = {
   id: string;
@@ -117,9 +118,10 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
           prev.map((notif) => (notif.id === n.id ? { ...notif, is_read: true } : notif)),
         );
       }
-      if (n.deep_link) {
+      const href = resolveStaffNotificationHref(n.deep_link, n.template_id);
+      if (href) {
         setIsOpen(false);
-        router.push(n.deep_link);
+        router.push(href);
       }
     });
   };
@@ -251,7 +253,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
                         <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
                           {notif.body}
                         </p>
-                        {notif.deep_link && (
+                        {resolveStaffNotificationHref(notif.deep_link, notif.template_id) && (
                           <p className="text-[10px] text-indigo-400 mt-1 group-hover:underline">
                             View details →
                           </p>

@@ -6,6 +6,13 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import Decimal from 'decimal.js';
 
+/** The ledger credits a profile, so a refund to a customer with no account cannot be recorded. */
+function customerProfileOf(d: { showing_request: { customer: { profile_id: string | null } } }): string {
+  const id = d.showing_request.customer.profile_id;
+  if (!id) throw new Error('The customer has no account to credit');
+  return id;
+}
+
 export async function getDisputes(filters?: { status?: string }) {
   try {
     const { data: actor } = await getMyProfile();
@@ -34,7 +41,7 @@ export async function getDisputes(filters?: { status?: string }) {
           select: {
             id: true,
             status: true,
-            client: { select: { full_name: true } },
+            customer: { select: { full_name: true } },
             listing: { select: { title: true } }
           }
         }
@@ -66,7 +73,7 @@ export async function getDisputeDetail(disputeId: string) {
       include: {
         showing_request: {
           include: {
-            client: true,
+            customer: true,
             listing: { include: { sub_city: true, local_broker: true } }
           }
         }
@@ -220,7 +227,7 @@ export async function resolveDispute(disputeId: string, resolution: string, note
     }
 
     await prisma.$transaction(async (tx) => {
-      const dispute = await tx.dispute.findUnique({ where: { id: disputeId }, include: { showing_request: { include: { listing: true, client: true } } } });
+      const dispute = await tx.dispute.findUnique({ where: { id: disputeId }, include: { showing_request: { include: { listing: true, customer: true } } } });
       if (!dispute) throw new Error('Dispute not found');
 
       if (actor.role === 'subcity_admin') {
@@ -262,7 +269,7 @@ export async function resolveDispute(disputeId: string, resolution: string, note
         await tx.transactionLedgerEntry.create({
           data: {
             transaction_id: dispute.showing_request.listing_transaction_id || undefined,
-            recipient_id: dispute.showing_request.client_id,
+            recipient_id: customerProfileOf(dispute),
             amount: dispute.frozen_amount,
             entry_type: 'dispute_release',
             note: `Refund to tenant. Dispute ID: ${dispute.id}`,
@@ -283,7 +290,7 @@ export async function resolveDispute(disputeId: string, resolution: string, note
           await tx.transactionLedgerEntry.create({
             data: {
               transaction_id: dispute.showing_request.listing_transaction_id || undefined,
-              recipient_id: dispute.showing_request.client_id,
+              recipient_id: customerProfileOf(dispute),
               amount: splits.tenant,
               entry_type: 'dispute_release',
               note: `Split refund to tenant. Dispute ID: ${dispute.id}`,

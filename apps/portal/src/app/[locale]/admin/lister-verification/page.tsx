@@ -5,10 +5,6 @@ import { ListerVerificationPanel } from '@/components/lister-verification/Lister
 export const metadata = { title: 'Lister Verification | Gezalink Portal' };
 
 /**
- * The property-side chase queue, moved out of `/admin/call-center` (stage-3.md
- * Phase 3.1/3.2). Intake chases listers across their cities; an advisor sees only
- * the tasks on their own requirements — that row scoping is
- * `getListerVerificationQueue`'s, not this page's.
  */
 const ROLES = ['super_admin', 'intake_agent', 'advisor'];
 

@@ -2,47 +2,12 @@
  * Activities — the one record of "what happened" (implementation plan Stage 2,
  * Phase 2.5).
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * `call-center-interactions.ts` answered "everything that happened" by unioning
- * five tables that each happened to carry a different subset of the foreign keys
- * — `ContactAttempt`, `OnBehalfAction`, `OfferAdvisorAction`,
- * `Callback`, and `AuditLog` rows standing in for lister-chase attempts. Its own
- * header records why: there was no activity table, so there was nowhere for a
- * dial to go, and `audit_logs.entity_id` is an untyped pointer that cannot be
- * filtered by customer at all.
  *
  * `activities` (Phase 1.4) is that table. One row per contact, with every
  * context as a real column, so the timeline is one indexed read per scope
  * instead of five capped reads merged in application code.
  *
- * | Gone | Here |
- * |---|---|
- * | `call-center-interactions.ts#getCallCenterInteractions` (5-source union) | `getActivityTimeline` |
- * | `offers.ts#recordAdvisorAction('owner_outreach_logged' \| 'note')` | `logActivity({ type: 'owner_outreach' \| 'note', offerId })` |
- * | `offers.ts#recordAdvisorAction('owner_nudged')` | `nudgePropertySide` |
- * | `offers.ts#getOfferAdvisorActions` | `getActivityTimeline({ kind: 'offer' })` |
- * | `availability.ts#logListerCall`'s audit-row-as-record | `logActivity({ type: 'call', listingId })` (see `listing-availability.ts`) |
  *
- * ---------------------------------------------------------------------------
- * Three rules
- * ---------------------------------------------------------------------------
- * 1. **The call vocabulary stays in `call-disposition.ts`.** §2.5: "Call rules
- *    come from `call-disposition.ts#validateCallLog`, which is kept." That
- *    module is already pure (no `'use server'`), is already type-bound to the
- *    `CallDisposition` enum, and is already what the dial bar renders from. A
- *    second copy here is exactly the client/server drift its own header rejects.
- * 2. **No audit row.** `activities` *is* the log. The old `callback_*` /
- *    `availability_verified` audit rows existed because the fact had nowhere
- *    else to live (`call-center-interactions.ts`'s header says so for the
- *    lister chase, and `callback_scheduled`'s schema comment admits the rows
- *    "are not the only record"). Writing both would make "how many owners never
- *    pick up" a question with two answers.
- * 3. **An activity never changes a status.** It is the narrative beside the
- *    workflow, not part of it. `trg_requirement_touch_activity` (Phase 1.6)
- *    bumps `property_requirements.last_activity_at` from the insert, which is
- *    the only state an activity moves — and the database does it, not this file.
  */
 
 import {
@@ -54,7 +19,7 @@ import {
 
 import { isCallDisposition, validateCallLog } from '../call-disposition';
 import { DomainError } from './errors';
-import { assertCan, can, type Action, type Actor, type ResourceScope } from './permissions';
+import { assertCan, type Action, type Actor } from './permissions';
 import { assertCanReachCustomer, customerFacts, type Db } from './customers';
 import { assertCanReachInquiry, inquiryFacts } from './inquiries';
 import {
@@ -376,11 +341,6 @@ const TIMELINE_MAX = 300;
  * the write row would hide oversight behind a grant it never needed. `self`
  * needs no resource check at all — it is this actor's own rows.
  *
- * The offer scope resolves through the offer's **requirement**, not through
- * `offers.assigned_advisor_id`. That column is half of
- * `workflow_diagnosis.md` §6.3's "two advisor fields that can disagree"; the
- * requirement's `current_advisor_id` is the one owner field, so a reassignment
- * moves the offer's advisor surface with it and nothing has to be kept in step.
  */
 export async function getActivityTimeline(
   scope: ActivityTimelineScope,

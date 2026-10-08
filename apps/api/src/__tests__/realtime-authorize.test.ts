@@ -32,7 +32,7 @@ describe('authorizeTopics / deny-by-default', () => {
     expect(allowed).toEqual([]);
   });
 
-  it('a caller may subscribe to their own notifications and leads topics', async () => {
+  it('a caller may subscribe to their own notifications and requirements topics', async () => {
     const id = randomUUID();
     const allowed = await authorizeTopics({ id }, [`notifications:${id}`, `requirements:${id}`]);
     expect(allowed.sort()).toEqual([`requirements:${id}`, `notifications:${id}`].sort());
@@ -45,7 +45,7 @@ describe('authorizeTopics / deny-by-default', () => {
     expect(allowed).toEqual([]);
   });
 
-  it('a caller cannot subscribe to another admin\'s leads topic', async () => {
+  it('a caller cannot subscribe to another advisor\'s requirements topic', async () => {
     const me = randomUUID();
     const someoneElse = randomUUID();
     const allowed = await authorizeTopics({ id: me }, [`requirements:${someoneElse}`]);

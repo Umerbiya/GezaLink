@@ -3,8 +3,8 @@
  * (docs/new/implementation_plan/stage-1.md §Phase 1.6).
  *
  * The claim under test: "no module mutates status directly" is a database fact.
- * A status change on property_requirements / offers.status_v2 /
- * showing_requests.status_v2 / customers succeeds only when
+ * A status change on property_requirements / offers.status /
+ * showing_requests.status / customers succeeds only when
  *   (1) (OLD, NEW) is an edge of that entity's transition table, AND
  *   (2) gezalink.transition names the entity — which only the sanctioned
  *       `_transition_*` functions set (Phase 1.7).
@@ -68,8 +68,8 @@ type Entity = 'requirement' | 'offer' | 'showing' | 'customer';
 
 const ENUM_OF: Record<Entity, string> = {
   requirement: 'RequirementStatus',
-  offer: 'OfferStatusV2',
-  showing: 'ShowingStatusV2',
+  offer: 'OfferStatus',
+  showing: 'ShowingStatus',
   customer: 'CustomerStatus',
 };
 
@@ -122,21 +122,25 @@ describeDb('Phase 1.6 transition guards (needs DATABASE_URL)', () => {
           status === 'fulfilled' ? fx.dealA : null,
         ],
       ),
-    offer: (status) =>
-      id(
+    offer: async (status) => {
+      const req = await id(tx, `INSERT INTO property_requirements (customer_id, city_id) VALUES ($1, $2) RETURNING id`, [fx.customer, fx.city]);
+      return id(
         tx,
-        `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount,
-                             customer_id, status_v2)
-         VALUES ($1, $2, 1, current_date, 10000, 10000, $3, $4::"OfferStatusV2") RETURNING id`,
-        [fx.listingA, fx.other, fx.customer, status],
-      ),
-    showing: (status) =>
-      id(
+        `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status)
+         VALUES ($1, 1, current_date, 10000, 10000, $2, $3, $4::"OfferStatus") RETURNING id`,
+        [fx.listingA, fx.customer, req, status],
+      );
+    },
+    // Every showing CHECK is satisfied whatever the state: executor + schedule + executed_by + a cancel reason.
+    showing: async (status) => {
+      const req = await id(tx, `INSERT INTO property_requirements (customer_id, city_id) VALUES ($1, $2) RETURNING id`, [fx.customer, fx.city]);
+      return id(
         tx,
-        `INSERT INTO showing_requests (listing_id, client_id, status_v2)
-         VALUES ($1, $2, $3::"ShowingStatusV2") RETURNING id`,
-        [fx.listingA, fx.other, status],
-      ),
+        `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, status, executor_id, executed_by_id, scheduled_at, cancel_reason)
+         VALUES ($1, $2, $3, $4::"ShowingStatus", $5, $5, now(), 'customer_cancelled') RETURNING id`,
+        [fx.listingA, fx.customer, req, status, fx.advisor],
+      );
+    },
     customer: (status) =>
       id(
         tx,
@@ -166,9 +170,9 @@ describeDb('Phase 1.6 transition guards (needs DATABASE_URL)', () => {
         ],
       ),
     offer: (rowId, to) =>
-      tx.query(`UPDATE offers SET status_v2 = $2::"OfferStatusV2" WHERE id = $1`, [rowId, to]),
+      tx.query(`UPDATE offers SET status = $2::"OfferStatus" WHERE id = $1`, [rowId, to]),
     showing: (rowId, to) =>
-      tx.query(`UPDATE showing_requests SET status_v2 = $2::"ShowingStatusV2" WHERE id = $1`, [rowId, to]),
+      tx.query(`UPDATE showing_requests SET status = $2::"ShowingStatus" WHERE id = $1`, [rowId, to]),
     customer: (rowId, to) =>
       tx.query(
         `UPDATE customers SET status = $2::"CustomerStatus",
@@ -247,72 +251,6 @@ describeDb('Phase 1.6 transition guards (needs DATABASE_URL)', () => {
       await updateTo.requirement(rowId, 'active');
     });
     expect(r).toEqual({ ok: false, error: 'illegal_transition' });
-  });
-
-  describe('expand-phase twins (offers.status_v2, showing_requests.status_v2)', () => {
-    for (const entity of ['offer', 'showing'] as const) {
-      const table = entity === 'offer' ? 'offers' : 'showing_requests';
-      const type = entity === 'offer' ? 'OfferStatusV2' : 'ShowingStatusV2';
-      const first = entity === 'offer' ? 'rejected' : 'completed';
-
-      const legacyRow = () =>
-        entity === 'offer'
-          ? id(
-              tx,
-              `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount)
-               VALUES ($1, $2, 1, current_date, 10000, 10000) RETURNING id`,
-              [fx.listingA, fx.other],
-            )
-          : id(tx, `INSERT INTO showing_requests (listing_id, client_id) VALUES ($1, $2) RETURNING id`, [
-              fx.listingA,
-              fx.other,
-            ]);
-
-      it(`${entity}: NULL -> any status is allowed through the sanctioned path (backfill)`, async () => {
-        const r = await attempt(tx, async () => {
-          const rowId = await legacyRow();
-          await sanctioned(tx, entity, () =>
-            tx.query(`UPDATE ${table} SET status_v2 = $2::"${type}" WHERE id = $1`, [rowId, first]),
-          );
-        });
-        expect(r).toEqual({ ok: true });
-      });
-
-      it(`${entity}: NULL -> status without the variable raises illegal_transition`, async () => {
-        const r = await attempt(tx, async () => {
-          const rowId = await legacyRow();
-          await tx.query(`UPDATE ${table} SET status_v2 = $2::"${type}" WHERE id = $1`, [rowId, first]);
-        });
-        expect(r).toEqual({ ok: false, error: 'illegal_transition' });
-      });
-
-      it(`${entity}: un-setting status_v2 raises illegal_transition even when sanctioned`, async () => {
-        const r = await attempt(tx, async () => {
-          const rowId = await insertRow[entity](entity === 'offer' ? 'submitted' : 'requested');
-          await sanctioned(tx, entity, () => tx.query(`UPDATE ${table} SET status_v2 = NULL WHERE id = $1`, [rowId]));
-        });
-        expect(r).toEqual({ ok: false, error: 'illegal_transition' });
-      });
-    }
-
-    it('the LEGACY status columns stay unguarded, so old code keeps working during expand', async () => {
-      const r = await attempt(tx, async () => {
-        const offer = await id(
-          tx,
-          `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount)
-           VALUES ($1, $2, 1, current_date, 10000, 10000) RETURNING id`,
-          [fx.listingA, fx.other],
-        );
-        await tx.query(`UPDATE offers SET status = 'declined' WHERE id = $1`, [offer]);
-        const showing = await id(
-          tx,
-          `INSERT INTO showing_requests (listing_id, client_id) VALUES ($1, $2) RETURNING id`,
-          [fx.listingA, fx.other],
-        );
-        await tx.query(`UPDATE showing_requests SET status = 'cancelled' WHERE id = $1`, [showing]);
-      });
-      expect(r).toEqual({ ok: true });
-    });
   });
 });
 

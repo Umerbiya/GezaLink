@@ -2,18 +2,21 @@ import { apiClient } from '@/lib/api';
 import { resolveMediaUrl } from '@/lib/media-url';
 import type {
   MyOffer,
+  OfferCloseReason,
   OfferContact,
   OfferEvent,
   OfferInput,
-  OfferStatus,
+  OfferState,
   OfferThread,
   OwnerOffer,
 } from '@/types/offer';
 
 /**
- * Tenant offers / negotiation write- and read-path via the SECURITY DEFINER
- * RPCs in db/2026-08-01-offers.sql (scoped to auth.uid()), now called through
- * `apiClient` instead of `supabase.rpc`. After every mutating RPC we hit
+ * Customer offers / negotiation write- and read-path via the SECURITY DEFINER
+ * RPCs in db/2026-10-03-offers.sql (scoped to auth.uid()), called through
+ * `apiClient`. Rows carry the v2 `state` + `close_reason` (+ a derived `ghost`
+ * flag); the legacy `status` string the same RPCs still return for installed old
+ * builds is deliberately not read here. After every mutating RPC we hit
  * `POST /v1/offers/:id/notify` (`apps/api/src/routes/v1/offers.ts`) so the
  * counterparty gets an Expo push; the in-app notification row is already
  * written by the RPC, so this is best-effort and never blocks the action.
@@ -35,7 +38,25 @@ const ERROR_MESSAGES: Record<string, string> = {
   not_your_turn: "It's the other party's turn to respond.",
   not_accepted: 'This can only be done on an accepted offer.',
   counter_limit_reached: 'This negotiation has reached its counter-offer limit. Accept or decline to continue.',
+  // Advisor-drafted offers: gone, already confirmed, or not yours all read the same on purpose.
+  offer_draft_not_found: 'This draft is no longer available. It may already have been confirmed or withdrawn.',
+  listing_not_available: 'This listing is no longer available, so the offer can’t be sent.',
+  customer_not_registered: 'Create an account to send an offer.',
+  not_a_customer: 'Create an account to continue.',
+  requirement_not_active: 'This request is already closed.',
+  requirement_not_found: 'This request no longer exists.',
+  contact_required: 'Add a phone number so our team can reach you.',
+  customer_name_required: 'Add your name in your profile so our team knows who to ask for, then try again.',
+  showing_not_cancellable: 'This viewing has already started and can no longer be cancelled.',
+  not_found: 'This item no longer exists.',
 };
+
+/**
+ * Codes added by the workflow rewrite that a customer-side offer or showing call can hit.
+ * (The executor / agreement / deal codes from the same change are raised only by partner-app
+ * RPCs, so they have no copy here.) Exported so the test can pin the set.
+ */
+export const OFFER_ERROR_MESSAGES = ERROR_MESSAGES;
 
 export function friendlyOfferError(err: unknown): string {
   const message =
@@ -72,24 +93,34 @@ export async function submitOffer(input: OfferInput): Promise<string> {
   return offerId;
 }
 
-/** Accept / decline / counter — by whichever party's turn it is. Returns new status. */
+/**
+ * The customer confirms an offer their advisor drafted. Only now does it become `submitted`
+ * and reach the owner — until then the property side has never seen it.
+ */
+export async function confirmOfferDraft(offerId: string): Promise<void> {
+  const { error } = await apiClient.call('confirm_offer_draft', { p_offer_id: offerId });
+  if (error) throw error;
+  void notifyOffer(offerId);
+}
+
+/** Accept / decline / counter — by whichever party's turn it is. Returns the new state. */
 export async function respondToOffer(
   offerId: string,
   action: 'accept' | 'decline' | 'counter',
   /** ETB counter amount as a decimal string (no-float rule); the server coerces it to numeric. */
   counterAmount?: string,
-): Promise<OfferStatus> {
-  const { data, error } = await apiClient.call<{ status: OfferStatus }>('respond_offer', {
+): Promise<OfferState> {
+  const { data, error } = await apiClient.call<{ state: OfferState }>('respond_offer', {
     p_offer_id: offerId,
     p_action: action,
     p_counter_amount: counterAmount ?? null,
   });
   if (error) throw error;
   void notifyOffer(offerId);
-  return (data as { status: OfferStatus }).status;
+  return (data as { state: OfferState }).state;
 }
 
-/** Tenant withdraws a still-pending offer. */
+/** Customer withdraws a pending offer — or declines an advisor's draft (the same transition). */
 export async function withdrawOffer(offerId: string): Promise<void> {
   const { error } = await apiClient.call('withdraw_offer', { p_offer_id: offerId });
   if (error) throw error;
@@ -136,7 +167,9 @@ interface MyOfferRow {
   id: string;
   listing_id: string;
   current_amount: string;
-  status: OfferStatus;
+  state: OfferState;
+  close_reason: OfferCloseReason | null;
+  ghost: boolean;
   last_actor_role: 'tenant' | 'owner';
   occupant_count: number;
   move_in_date: string;
@@ -145,6 +178,8 @@ interface MyOfferRow {
   listing_title: string;
   listing_price: string;
   advisor_name: string | null;
+  advisor_phone: string | null;
+  requirement_id: string | null;
   cover_url: string | null;
 }
 
@@ -159,7 +194,9 @@ export async function fetchMyOffers(cursor?: OffersCursor | null): Promise<Offer
     id: r.id,
     listingId: r.listing_id,
     currentAmount: r.current_amount,
-    status: r.status,
+    state: r.state,
+    closeReason: r.close_reason ?? null,
+    ghost: !!r.ghost,
     lastActorRole: r.last_actor_role,
     occupantCount: r.occupant_count,
     moveInDate: r.move_in_date,
@@ -168,6 +205,8 @@ export async function fetchMyOffers(cursor?: OffersCursor | null): Promise<Offer
     listingTitle: r.listing_title,
     listingPrice: r.listing_price,
     advisorName: r.advisor_name,
+    advisorPhone: r.advisor_phone ?? null,
+    requirementId: r.requirement_id ?? null,
     coverUrl: r.cover_url ? (resolveMediaUrl(r.cover_url) ?? undefined) : undefined,
   }));
   return { items, nextCursor: nextCursor(items) };
@@ -177,7 +216,9 @@ interface OwnerOfferRow {
   id: string;
   listing_id: string;
   current_amount: string;
-  status: OfferStatus;
+  state: OfferState;
+  close_reason: OfferCloseReason | null;
+  ghost: boolean;
   last_actor_role: 'tenant' | 'owner';
   occupant_count: number;
   move_in_date: string;
@@ -199,7 +240,9 @@ export async function fetchOwnerOffers(cursor?: OffersCursor | null): Promise<Of
     id: r.id,
     listingId: r.listing_id,
     currentAmount: r.current_amount,
-    status: r.status,
+    state: r.state,
+    closeReason: r.close_reason ?? null,
+    ghost: !!r.ghost,
     lastActorRole: r.last_actor_role,
     occupantCount: r.occupant_count,
     moveInDate: r.move_in_date,
@@ -230,6 +273,8 @@ interface OfferThreadRow {
   tenant_name: string;
   owner_id: string;
   advisor_name: string | null;
+  advisor_phone: string | null;
+  requirement_id: string | null;
   occupant_count: number;
   move_in_date: string;
   move_in_end_date: string | null;
@@ -238,7 +283,9 @@ interface OfferThreadRow {
   has_pets: boolean;
   initial_amount: string;
   current_amount: string;
-  status: OfferStatus;
+  state: OfferState;
+  close_reason: OfferCloseReason | null;
+  ghost: boolean;
   last_actor_role: 'tenant' | 'owner';
   viewer_role: 'tenant' | 'owner';
   events: OfferEventRow[];
@@ -258,6 +305,8 @@ export async function fetchOfferThread(offerId: string): Promise<OfferThread> {
     tenantName: r.tenant_name,
     ownerId: r.owner_id,
     advisorName: r.advisor_name,
+    advisorPhone: r.advisor_phone ?? null,
+    requirementId: r.requirement_id ?? null,
     occupantCount: r.occupant_count,
     moveInDate: r.move_in_date,
     moveInEndDate: r.move_in_end_date,
@@ -266,7 +315,9 @@ export async function fetchOfferThread(offerId: string): Promise<OfferThread> {
     hasPets: !!r.has_pets,
     initialAmount: r.initial_amount,
     currentAmount: r.current_amount,
-    status: r.status,
+    state: r.state,
+    closeReason: r.close_reason ?? null,
+    ghost: !!r.ghost,
     lastActorRole: r.last_actor_role,
     viewerRole: r.viewer_role,
     events: (r.events ?? []).map((e) => ({

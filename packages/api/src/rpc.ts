@@ -56,7 +56,7 @@ type CallRpcOptions = RpcCallOptions & {
   /**
    * Run as `anon` with no `sub` claim. For the handful of functions that are
    * legitimately callable by a guest (`get_public_offer_counts`,
-   * `create_contact_attempt`). Defaults to false — requiring a session is the
+   * `create_inquiry`). Defaults to false — requiring a session is the
    * safe default, and a missing session then fails closed.
    */
   allowAnonymous?: boolean;

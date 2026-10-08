@@ -193,8 +193,6 @@ describe.skipIf(!hasDatabase)('domain/customers against the database', () => {
       return { guest, unverified, verified, verifiedAt: contact.verified_at, adopted };
     });
 
-    // The whole point of replacing `adopt_guest_activity`: an unverified claim
-    // links nothing at all (diagnosis §6.6).
     expect(out.unverified).toBeNull();
     expect(out.verified).toBe(out.guest);
     expect(out.verifiedAt).not.toBeNull();
@@ -352,12 +350,11 @@ describe.skipIf(!hasDatabase)('domain/customers against the database', () => {
         INSERT INTO follow_ups (customer_id, requirement_id, reason, due_at, assigned_to_id)
         VALUES (${source}::uuid, ${req}::uuid, 'missed_call', now() + interval '1 day', ${actor.id}::uuid)`;
       await tx.$executeRaw`
-        INSERT INTO offers (listing_id, tenant_id, customer_id, requirement_id, occupant_count, move_in_date,
-                            initial_amount, current_amount)
-        VALUES (${listingId}::uuid, ${ownerId}::uuid, ${source}::uuid, ${req}::uuid, 2, current_date, 9000, 9000)`;
+        INSERT INTO offers (listing_id, customer_id, requirement_id, occupant_count, move_in_date, initial_amount, current_amount)
+        VALUES (${listingId}::uuid, ${source}::uuid, ${req}::uuid, 2, current_date, 9000, 9000)`;
       await tx.$executeRaw`
-        INSERT INTO showing_requests (listing_id, client_id, customer_id, requirement_id)
-        VALUES (${listingId}::uuid, ${ownerId}::uuid, ${source}::uuid, ${req}::uuid)`;
+        INSERT INTO showing_requests (listing_id, customer_id, requirement_id)
+        VALUES (${listingId}::uuid, ${source}::uuid, ${req}::uuid)`;
 
       // Target: the guest who signed up with an e-mail and a SECOND phone — the
       // shape D7 names as the reason merge exists at all ("an email-only guest
@@ -538,12 +535,11 @@ describe.skipIf(!hasDatabase)('domain/customers against the database', () => {
         INSERT INTO requirement_listings (requirement_id, listing_id, status, source, added_by_id)
         VALUES (${here}::uuid, ${listingId}::uuid, 'interested', 'inquiry', ${actor.id}::uuid)`;
       await tx.$executeRaw`
-        INSERT INTO offers (listing_id, tenant_id, customer_id, requirement_id, occupant_count, move_in_date,
-                            initial_amount, current_amount, status_v2)
-        VALUES (${listingId}::uuid, ${ownerId}::uuid, ${id}::uuid, ${here}::uuid, 2, current_date, 9000, 9500, NULL)`;
+        INSERT INTO offers (listing_id, customer_id, requirement_id, occupant_count, move_in_date, initial_amount, current_amount, status)
+        VALUES (${listingId}::uuid, ${id}::uuid, ${here}::uuid, 2, current_date, 9000, 9500, 'submitted')`;
       await tx.$executeRaw`
-        INSERT INTO showing_requests (listing_id, client_id, customer_id, requirement_id, assigned_rep_id)
-        VALUES (${listingId}::uuid, ${ownerId}::uuid, ${id}::uuid, ${here}::uuid, ${actor.id}::uuid)`;
+        INSERT INTO showing_requests (listing_id, customer_id, requirement_id, executor_id)
+        VALUES (${listingId}::uuid, ${id}::uuid, ${here}::uuid, ${actor.id}::uuid)`;
       await tx.$executeRaw`
         INSERT INTO activities (customer_id, requirement_id, type, direction, disposition, actor_id)
         VALUES (${id}::uuid, ${here}::uuid, 'call', 'inbound', 'connected', ${actor.id}::uuid)`;

@@ -19,11 +19,8 @@
  * 2. The serial the closer enters must be a live code (`unknown_code`,
  *    `code_voided`, `code_already_consumed`) and must be the agreement's BOUND code
  *    (`code_mismatch`). The code moves `bound_to_agreement -> consumed_on_deal`.
- * 3. Compatibility window: an agreement photographed through the 3-arg photo call
- *    has no bound code. The close binds it and consumes it in one step, but only if
- *    the code is allocated to the agreement's `filled_by_id` (`wrong_owner`).
- *    `code_not_bound` stays reserved until 5.3 removes that overload (stage-2.md
- *    §2.8 deviation 1).
+ * 3. A photographed agreement always carries a bound code (the 3-arg photo overload is
+ *    gone); one without is `code_not_bound`.
  *
  * This runs inside the caller's `$transaction`, so consuming the code and creating
  * the `ListingTransaction` commit or roll back together.
@@ -43,12 +40,12 @@ export type AgreementCodeRejectReason =
   | 'unknown_code'
   | 'code_voided'
   | 'code_already_consumed'
-  | 'wrong_owner'
+  | 'code_not_bound'
   | 'agreement_not_ready'
   | 'code_mismatch';
 
 export type ConsumeAgreementCodeResult =
-  | { ok: true; agreementId: string; codeId: string; boundAtClose: boolean }
+  | { ok: true; agreementId: string; codeId: string }
   | { ok: false; reason: AgreementCodeRejectReason };
 
 interface CodeRow {
@@ -96,23 +93,8 @@ export async function validateAndConsumeAgreementCode(
   if (!closer) return { ok: false, reason: 'agreement_not_ready' };
   const now = new Date();
 
-  let boundAtClose = false;
-  if (bound) {
-    if (bound.id !== entered.id) return { ok: false, reason: 'code_mismatch' };
-  } else {
-    // Compatibility window: bind at close, only to the form's own custodian.
-    if (!agreement.filled_by_id || entered.allocated_to_id !== agreement.filled_by_id) {
-      return { ok: false, reason: 'wrong_owner' };
-    }
-    if (entered.status === 'bound_to_agreement') {
-      // Bound to some OTHER agreement (this one has no code of its own).
-      return { ok: false, reason: 'code_already_consumed' };
-    }
-    boundAtClose = true;
-    await tx.agreementEvent.create({
-      data: { agreement_id: agreement.id, actor_id: closerId, actor_role: closer.role, type: 'code_bound', occurred_at: now },
-    });
-  }
+  if (!bound) return { ok: false, reason: 'code_not_bound' };
+  if (bound.id !== entered.id) return { ok: false, reason: 'code_mismatch' };
 
   await tx.agreementCode.update({
     where: { id: entered.id },
@@ -120,14 +102,13 @@ export async function validateAndConsumeAgreementCode(
       status: 'consumed_on_deal',
       agreement_id: agreement.id,
       consumed_at: now,
-      ...(boundAtClose ? { bound_at: now, bound_by_id: closerId } : {}),
     },
   });
   await tx.agreementEvent.create({
     data: { agreement_id: agreement.id, actor_id: closerId, actor_role: closer.role, type: 'code_consumed', occurred_at: now },
   });
 
-  return { ok: true, agreementId: agreement.id, codeId: entered.id, boundAtClose };
+  return { ok: true, agreementId: agreement.id, codeId: entered.id };
 }
 
 export interface FulfillResult {

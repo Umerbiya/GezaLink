@@ -89,7 +89,7 @@ export interface BrokerListing {
   cover_url: string | null;
   images: string[];
   video: ListingVideo | null;
-  active_leads: number;
+  open_offers: number;
   rejection_reason: string | null;
   suspended: boolean;
   is_negotiable: boolean;
@@ -257,12 +257,17 @@ export interface CalendarSlot {
   end_at: string;
   note: string | null;
   showing_request_id: string | null;
+  /** Legacy showing status — kept by the server in step with `showing_status_v2` until Stage 5.3. */
   showing_status: string | null;
   showing_outcome: string | null;
-  lead_ref: string | null;
+  /** v2 showing status / outcome (`requested`, `confirmed`, `in_progress`, `completed`, `cancelled`, `no_show`). */
+  showing_status_v2?: string | null;
+  showing_outcome_v2?: string | null;
   listing_id: string | null;
   property_title: string | null;
+  /** The customer's first name. */
   tenant_name: string | null;
+  /** Null until the customer has verified the showing code (anti-leakage). */
   tenant_phone: string | null;
 }
 
@@ -303,23 +308,31 @@ export interface NotificationPrefs {
 }
 
 // ── Offers / negotiation ─────────────────────────────────────────────────────
-// The broker is the non-tenant party on their managed listings (the server
-// resolves it as coalesce(local_broker_id, owner_id) and the broker acts under
-// the 'owner' OfferActorRole). Mirrors the offers/offer_events tables and the
-// RPCs in marketplace-app/db (2026-08-01-offers.sql onward).
+// The broker is the property side of an offer on their listings (the server resolves it as
+// coalesce(local_broker_id, owner_id) and the broker acts under the 'owner' OfferActorRole).
+// The server speaks the v2 vocabulary: `state` + `close_reason`, with "ghost" a derived flag
+// (`ghost_at`), not a state. The legacy `status` string is never read here.
 
-export type OfferStatus =
-  | 'awaiting_owner'
-  | 'awaiting_tenant'
+export type OfferState =
+  | 'draft'
+  | 'submitted'
+  | 'countered'
   | 'accepted'
-  | 'declined'
+  | 'rejected'
   | 'withdrawn'
-  | 'auto_declined'
-  | 'fell_through'
-  /** §4 ghost ladder: an `awaiting_*` offer idle ≥48h. Non-terminal — the call
-   *  center works it from a ghost queue; the waiting party sees "following up". */
-  | 'ghost'
-  | 'expired';
+  | 'expired'
+  | 'fell_through';
+
+/** Why an offer reached a terminal state (`offers.close_reason`); null while open or accepted. */
+export type OfferCloseReason =
+  | 'rejected_by_property'
+  | 'rejected_by_customer'
+  | 'competing_offer_won'
+  | 'listing_unavailable'
+  | 'requirement_closed'
+  | 'customer_withdrew'
+  | 'ghost_exit'
+  | 'ttl_elapsed';
 
 export type OfferActorRole = 'tenant' | 'owner';
 
@@ -339,7 +352,10 @@ export interface OwnerOffer {
   id: string;
   listingId: string;
   currentAmount: string;
-  status: OfferStatus;
+  state: OfferState;
+  closeReason: OfferCloseReason | null;
+  /** The other side has gone quiet and GezaLink is following up (`ghost_at` is set). */
+  ghost: boolean;
   lastActorRole: OfferActorRole;
   occupantCount: number;
   moveInDate: string;
@@ -350,6 +366,9 @@ export interface OwnerOffer {
    *  SLA is suspended — it must never render as a plain live "Accepted" (B3/A10). */
   backupQueuedAt: string | null;
   tenantName: string;
+  /** The customer's current advisor, for coordination. The broker never becomes the advisor. */
+  advisorName: string | null;
+  advisorPhone: string | null;
   listingTitle: string;
   listingPrice: string;
 }
@@ -374,6 +393,8 @@ export interface OfferThread {
   tenantName: string;
   ownerId: string;
   advisorName: string | null;
+  advisorPhone: string | null;
+  requirementId: string | null;
   occupantCount: number;
   moveInDate: string;
   moveInEndDate: string | null;
@@ -382,7 +403,9 @@ export interface OfferThread {
   hasPets: boolean;
   initialAmount: string;
   currentAmount: string;
-  status: OfferStatus;
+  state: OfferState;
+  closeReason: OfferCloseReason | null;
+  ghost: boolean;
   lastActorRole: OfferActorRole;
   /** See OwnerOffer.backupQueuedAt — another tenant currently holds the reserve. */
   backupQueuedAt: string | null;
@@ -396,42 +419,10 @@ export type OfferContact =
   | { mode: 'call_center'; advisorName: string | null }
   | { mode: 'direct'; name: string; phone: string };
 
-/** A terminal offer no longer accepts actions. */
-export function isOfferClosed(status: OfferStatus): boolean {
-  return (
-    status === 'accepted' ||
-    status === 'declined' ||
-    status === 'withdrawn' ||
-    status === 'auto_declined' ||
-    status === 'fell_through' ||
-    status === 'expired'
-  );
-}
-
 /**
  * Filter tabs on the broker's Offers list, ordered by where an offer sits in the
- * negotiation lifecycle (mirrors the Deals tab's All/Pending/Active/Paid shape).
- * `pending` = still under negotiation (either party's turn, incl. `ghost` idle
- * offers). `declined` is a catch-all "closed, not accepted" bucket — including
- * `fell_through`, since that offer never resulted in a live deal even though it
- * passed through `accepted` first.
+ * negotiation lifecycle (mirrors the Deals tab's All/Pending/Active/Paid shape). The
+ * state → bucket mapping lives in `lib/offer-state.ts`.
  */
 export type OfferBucket = 'pending' | 'accepted' | 'declined';
 export type OfferFilterBucket = 'all' | OfferBucket;
-
-export function offerBucket(status: OfferStatus): OfferBucket {
-  switch (status) {
-    case 'awaiting_owner':
-    case 'awaiting_tenant':
-    case 'ghost':
-      return 'pending';
-    case 'accepted':
-      return 'accepted';
-    case 'declined':
-    case 'withdrawn':
-    case 'auto_declined':
-    case 'fell_through':
-    case 'expired':
-      return 'declined';
-  }
-}

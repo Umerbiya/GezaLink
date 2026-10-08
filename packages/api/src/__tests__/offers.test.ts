@@ -62,8 +62,7 @@ const offerRow = (over: Record<string, unknown> = {}) => ({
   listing_id: 'l1',
   requirement_id: 'r1',
   customer_id: 'cu1',
-  status: 'awaiting_owner',
-  status_v2: 'submitted',
+  status: 'submitted',
   ghost_at: null,
   listing: { owner_id: 'owner', local_broker_id: null, sub_city_id: 's1', sub_city: { city_id: 'c1' } },
   customer: { profile_id: 'cust' },
@@ -89,7 +88,7 @@ function stubDb(row: ReturnType<typeof offerRow> | null, opts: { attempts?: numb
       update: spy('listing.update', {}),
       findUnique: vi.fn(async () => ({ purpose: 'rent' })),
     },
-    $queryRaw: vi.fn(async () => { calls.push('queryRaw'); return [opts.ghostRow ?? { status_v2: 'submitted', ghost_at: new Date() }]; }),
+    $queryRaw: vi.fn(async () => { calls.push('queryRaw'); return [opts.ghostRow ?? { status: 'submitted', ghost_at: new Date() }]; }),
     $executeRaw: vi.fn(async (..._a: unknown[]) => { calls.push('executeRaw'); return 1; }),
     $transaction: vi.fn(),
   };
@@ -122,11 +121,11 @@ describe('vocabularies', () => {
 
 describe('queue filters and scope', () => {
   it('treats a ghost as ghost_at, so the two waiting filters exclude it', () => {
-    expect(offerFilterWhere('awaiting_property')).toEqual({ status_v2: 'submitted', ghost_at: null });
-    expect(offerFilterWhere('awaiting_customer')).toEqual({ status_v2: { in: ['draft', 'countered'] }, ghost_at: null });
-    expect(offerFilterWhere('ghost')).toEqual({ status_v2: { in: ['submitted', 'countered'] }, ghost_at: { not: null } });
-    expect(offerFilterWhere('accepted')).toEqual({ status_v2: 'accepted' });
-    expect(offerFilterWhere('closed')).toEqual({ status_v2: { in: ['rejected', 'withdrawn', 'expired', 'fell_through'] } });
+    expect(offerFilterWhere('awaiting_property')).toEqual({ status: 'submitted', ghost_at: null });
+    expect(offerFilterWhere('awaiting_customer')).toEqual({ status: { in: ['draft', 'countered'] }, ghost_at: null });
+    expect(offerFilterWhere('ghost')).toEqual({ status: { in: ['submitted', 'countered'] }, ghost_at: { not: null } });
+    expect(offerFilterWhere('accepted')).toEqual({ status: 'accepted' });
+    expect(offerFilterWhere('closed')).toEqual({ status: { in: ['rejected', 'withdrawn', 'expired', 'fell_through'] } });
   });
 
   it('scopes an advisor by REQUIREMENT, never by offers.assigned_advisor_id', () => {
@@ -136,7 +135,7 @@ describe('queue filters and scope', () => {
 
   it('gives intake only the property-side ghosts in its cities', () => {
     expect(offerScopeWhere(intake)).toEqual({
-      status_v2: 'submitted',
+      status: 'submitted',
       ghost_at: { not: null },
       listing: { sub_city: { city_id: { in: ['c1'] } } },
     });
@@ -171,7 +170,7 @@ describe('queue filters and scope', () => {
 describe('offer predicates', () => {
   const f = (over: Partial<OfferFacts> = {}): OfferFacts => ({
     id: 'o1', listingId: 'l1', requirementId: 'r1', customerId: 'cu1', customerProfileId: 'cust',
-    statusV2: 'submitted', legacyStatus: 'awaiting_owner', ghostAt: null, listingResponderId: 'owner',
+    statusV2: 'submitted', ghostAt: null, listingResponderId: 'owner',
     cityId: 'c1', subCityId: 's1', currentAdvisorId: 'adv', requirementStatus: 'active', ...over,
   });
 
@@ -183,12 +182,7 @@ describe('offer predicates', () => {
     }
   });
 
-  it('falls back to the legacy column only for a row with no status_v2', () => {
-    expect(offerIsLive(f({ statusV2: null, legacyStatus: 'ghost' }))).toBe(true);
-    expect(offerIsLive(f({ statusV2: null, legacyStatus: 'accepted' }))).toBe(false);
-  });
-
-  it('takes the turn from status_v2 alone', () => {
+  it('takes the turn from status alone', () => {
     expect(propertySideTurn(f({ statusV2: 'submitted' }))).toBe(true);
     expect(propertySideTurn(f({ statusV2: 'countered' }))).toBe(false);
   });
@@ -309,9 +303,9 @@ describe('the ghost ladder', () => {
   });
 
   it('does not flag the listing when it was the CUSTOMER who went quiet', async () => {
-    const { db, raw } = stubDb(offerRow({ ...ghost, status_v2: 'countered' }), {
+    const { db, raw } = stubDb(offerRow({ ...ghost, status: 'countered' }), {
       attempts: 3,
-      ghostRow: { status_v2: 'countered', ghost_at: new Date() },
+      ghostRow: { status: 'countered', ghost_at: new Date() },
     });
     const res = await logGhostCallAttempt('o1', call, undefined, advisor, db);
     expect(res.expired).toBe(true);
@@ -341,9 +335,9 @@ describe('the ghost ladder', () => {
 
   it('exitGhostOffer is a no-op when a party answered mid-sweep', async () => {
     for (const row of [
-      { status_v2: 'accepted', ghost_at: null },
-      { status_v2: 'submitted', ghost_at: null },
-      { status_v2: 'draft', ghost_at: new Date() },
+      { status: 'accepted', ghost_at: null },
+      { status: 'submitted', ghost_at: null },
+      { status: 'draft', ghost_at: new Date() },
     ]) {
       const { db, raw } = stubDb(offerRow(), { ghostRow: row });
       expect(await exitGhostOffer(db, 'o1', { actorId: null, why: 'cron' })).toEqual({ expired: false });

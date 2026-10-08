@@ -282,7 +282,6 @@
   },
   "account": {
     "title": "የእኔ አካውንት",
-    "leads": "የእኔ ጥያቄዎች",
     "showings": "የእኔ ጉብኝቶች",
     "settings": "ቅንብሮች",
     "signOut": "ውጣ",
@@ -318,7 +317,9 @@
     "identityVerified": "የተረጋገጠ",
     "identityUnverified": "ያልተረጋገጠ",
     "emailNotSet": "ኢሜይል አልተጨመረም",
-    "accountLabel": "አካውንት"
+    "accountLabel": "አካውንት",
+    "navRequests": "My requests",
+    "cardRequestsBody": "What you are looking for, and where your advisor has got to."
   },
   "profileForm": {
     "fullName": "ሙሉ ስም",
@@ -471,7 +472,9 @@
       "withdrawn": "ተነስቷል",
       "closed": "ተዘግቷል",
       "fellThrough": "ሳይሳካ ቀርቷል",
-      "expired": "ጊዜው አልፏል"
+      "expired": "ጊዜው አልፏል",
+      "toConfirm": "To confirm",
+      "followingUp": "We are following up"
     },
     "sheet": {
       "title": "ጥያቄ ይላኩ",
@@ -544,7 +547,20 @@
       "declineConfirm": "ይህን ጥያቄ አይቀበሉም? ይህ ድርድሩን ያበቃል።",
       "acceptConfirm": "{amount} ብር ይቀበላሉ?",
       "withdraw": "ጥያቄውን አንሳ",
-      "withdrawConfirm": "በመጠባበቅ ላይ ያለውን ጥያቄዎን ያነሳሉ?"
+      "withdrawConfirm": "በመጠባበቅ ላይ ያለውን ጥያቄዎን ያነሳሉ?",
+      "advisorDrafted": "{name} prepared this offer for you.",
+      "advisorFollowingUp": "{name} is following up with the owner.",
+      "advisorHere": "{name} is here to help.",
+      "closedTitle": "This offer was closed",
+      "closeReason": {
+        "competing_offer_won": "Another offer on this property was accepted.",
+        "listing_unavailable": "This property is no longer available.",
+        "requirement_closed": "The property request this offer belonged to was closed, so the offer was closed too."
+      },
+      "draftPrompt": "{name} prepared an offer of {amount} ETB for you. Confirm it to send it to the owner.",
+      "draftConfirm": "Confirm and send",
+      "draftDecline": "Decline",
+      "draftDeclineConfirm": "Decline this offer? Your advisor will be told."
     },
     "event": {
       "you": "እርስዎ",
@@ -602,14 +618,6 @@
         "label": "ተጠይቋል",
         "description": "የጉብኝት ጥያቄዎ ደርሶናል፤ የGezaLink ወኪል በመመደብ ላይ ነን።"
       },
-      "dispatched": {
-        "label": "ወኪል ተመድቧል",
-        "description": "የGezaLink ወኪል ተመድቦ ጉብኝትዎን በማዘጋጀት ላይ ነው።"
-      },
-      "scheduled": {
-        "label": "ጊዜ ተይዟል",
-        "description": "የጉብኝት ጊዜ ተይዟል። የመጨረሻውን ዝርዝር በቅርቡ እናረጋግጣለን።"
-      },
       "confirmed": {
         "label": "ተረጋግጧል",
         "description": "ጉብኝትዎ ተረጋግጧል። እባክዎ በሰዓቱ ይድረሱ እና ትክክለኛ መታወቂያ ይያዙ።"
@@ -623,10 +631,6 @@
         "description": "ይህ ጉብኝት ተጠናቅቋል። ጠቃሚ ሆኖልዎ እንደሆነ ተስፋ እናደርጋለን።"
       },
       "cancelled": {
-        "label": "ተሰርዟል",
-        "description": "ይህ ጉብኝት ተሰርዟል።"
-      },
-      "bypassed": {
         "label": "ተሰርዟል",
         "description": "ይህ ጉብኝት ተሰርዟል።"
       },
@@ -652,8 +656,12 @@
       "cancelling": "በመሰረዝ ላይ…",
       "cancelConfirm": "ይህን ጉብኝት ይሰርዛሉ? ይህ መመለስ አይቻልም።",
       "cancelError": "ይህን ጉብኝት መሰረዝ አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
-      "needHelp": "እገዛ ይፈልጋሉ? ጥሪ ማዕከሉን ይደውሉ"
-    }
+      "needHelp": "እገዛ ይፈልጋሉ? ጥሪ ማዕከሉን ይደውሉ",
+      "advisor": "Your advisor",
+      "ledBy": "Led by",
+      "callAdvisor": "Call {name}"
+    },
+    "advisor": "Your advisor: {name}"
   },
   "notificationsCenter": {
     "metaTitle": "ማሳወቂያዎች · GezaLink",
@@ -739,7 +747,9 @@
     "breadcrumb": "የመንገድ ዱካ",
     "playVideoTour": "የቪዲዮ ጉብኝት አጫውት",
     "viewPhoto": "ፎቶ {index}ን ይመልከቱ",
-    "viewVideo": "ቪዲዮውን ይመልከቱ"
+    "viewVideo": "ቪዲዮውን ይመልከቱ",
+    "loadMore": "Load more",
+    "loadMoreError": "Could not load more listings."
   },
   "savedSearches": {
     "title": "የተቀመጡ ፍለጋዎች",
@@ -766,5 +776,67 @@
     "done": "ተጠናቋል",
     "close": "ዝጋ",
     "privacy": "የመገኛ መረጃዎን የምንጠቀመው ስለዚህ ጥያቄ ለማግኘት ብቻ ነው።"
+  },
+  "requests": {
+    "metaTitle": "My property requests",
+    "title": "My property requests",
+    "subtitle": "What you are looking for, and how it is going.",
+    "sentAgo": "Sent {when}",
+    "status": {
+      "new": "Received",
+      "qualifying": "Being reviewed",
+      "active": "Searching",
+      "paused": "Paused",
+      "fulfilled": "Found a home",
+      "cancelled": "Cancelled",
+      "expired": "Expired"
+    },
+    "statusBody": {
+      "new": "We have your request. An advisor will pick it up shortly.",
+      "qualifying": "An advisor is getting in touch to understand what you need.",
+      "active": "Your advisor is shortlisting properties and arranging viewings.",
+      "paused": "Your request is on hold. Your advisor will be in touch."
+    },
+    "closeReason": {
+      "found_elsewhere": "You found a place elsewhere.",
+      "budget_mismatch": "Closed because the budget did not match the market.",
+      "no_longer_looking": "You are no longer looking.",
+      "could_not_contact": "We could not reach you.",
+      "customer_cancelled": "You cancelled this request.",
+      "merged": "Merged into another request.",
+      "other": "This request is closed."
+    },
+    "type": {
+      "house": "house",
+      "apartment": "apartment",
+      "condo": "condo",
+      "commercial": "commercial space",
+      "land": "land",
+      "any": "property"
+    },
+    "summary": {
+      "what": "{purpose, select, rent {{type} for rent} sale {{type} for sale} other {{type}}}",
+      "beds": "{count, plural, one {# bedroom} other {# bedrooms}}",
+      "budgetRange": "{min} – {max} ETB",
+      "budgetMax": "up to {max} ETB",
+      "budgetMin": "from {min} ETB",
+      "none": "Property request"
+    },
+    "advisorTitle": "Your advisor: {name}",
+    "advisorBody": "Your advisor handles your search, viewings and offers.",
+    "callAdvisor": "Call {name}",
+    "noAdvisorYet": "An advisor has not been assigned yet.",
+    "showings": "Viewings: {open} open of {total}",
+    "offers": "Offers: {open} open of {total}",
+    "shortlisted": "{count, plural, one {# shortlisted property} other {# shortlisted properties}}",
+    "cancel": "Cancel request",
+    "cancelling": "Cancelling…",
+    "cancelConfirm": "Cancel this request? Your open viewings and offers will be closed.",
+    "errorTitle": "We could not load your requests",
+    "errorBody": "Check your connection and try again.",
+    "retry": "Try again",
+    "emptyTitle": "No requests yet",
+    "emptyBody": "Tell us what you are looking for and an advisor will take it from there.",
+    "browse": "Browse properties"
   }
 }

@@ -28,7 +28,7 @@ export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps)
   const [antiLeakage, setAntiLeakage] = useState(initialConfig.anti_leakage_threshold_etb);
   const [companyCommission, setCompanyCommission] = useState(initialConfig.company_commission_percentage);
   const [boostCap, setBoostCap] = useState(String(initialConfig.boost_cap_per_subcity));
-  const [callCenterPhone, setCallCenterPhone] = useState(initialConfig.call_center_phone ?? '');
+  const [companyPhone, setCompanyPhone] = useState(initialConfig.call_center_phone ?? '');
   const [companyWhatsapp, setCompanyWhatsapp] = useState(initialConfig.company_whatsapp ?? '');
   const [companyTelegram, setCompanyTelegram] = useState(initialConfig.company_telegram ?? '');
 
@@ -45,7 +45,7 @@ export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps)
 
     try {
       const { error } = await updateSystemConfig({
-        call_center_phone: callCenterPhone.trim() || null,
+        call_center_phone: companyPhone.trim() || null,
         company_whatsapp: companyWhatsapp.trim() || null,
         company_telegram: companyTelegram.trim() || null,
         // Financial settings are super_admin-only; the action ignores them for
@@ -85,8 +85,8 @@ export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps)
             type="tel"
             inputMode="tel"
             placeholder="+251960010010"
-            value={callCenterPhone}
-            onChange={(e) => setCallCenterPhone(e.target.value)}
+            value={companyPhone}
+            onChange={(e) => setCompanyPhone(e.target.value)}
             className="bg-background border-border text-foreground focus-visible:ring-indigo-500"
           />
           <p className="text-xs text-muted-foreground">

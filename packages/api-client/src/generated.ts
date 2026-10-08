@@ -6,7 +6,7 @@
 //
 //   pnpm --filter @Gezalink/api-server generate:client
 //
-// 88 routes. Argument types come from the catalog and therefore cannot
+// 87 routes. Argument types come from the catalog and therefore cannot
 // drift from the database. **Return types are not generated** — every function
 // builds its own JSON in its body and the catalog does not describe that shape, so
 // each call site names its own type (see ./index.ts).
@@ -35,12 +35,10 @@ export const ROUTES = {
   cancel_my_requirement: { method: 'POST', path: '/requirements/:id/cancel', auth: 'required', source: 'body', pathBound: { p_requirement_id: 'id' }, arrayArgs: [] },
   cancel_showing: { method: 'POST', path: '/showings/:id/cancel', auth: 'required', source: 'body', pathBound: { p_showing_id: 'id' }, arrayArgs: [] },
   clear_broker_deal: { method: 'POST', path: '/broker/listings/:id/clear-deal', auth: 'required', source: 'body', pathBound: { p_id: 'id' }, arrayArgs: [] },
-  close_broker_deal: { method: 'POST', path: '/broker/leads/:id/close', auth: 'required', source: 'body', pathBound: { p_lead_id: 'id' }, arrayArgs: [] },
   close_broker_deal_v2: { method: 'POST', path: '/broker/offers/:id/close', auth: 'required', source: 'body', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   complete_broker_showing: { method: 'POST', path: '/broker/showings/:showingId/complete', auth: 'required', source: 'body', pathBound: { p_showing_id: 'showingId' }, arrayArgs: [] },
   confirm_offer_draft: { method: 'POST', path: '/offers/:id/confirm', auth: 'required', source: 'body', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   confirm_showing: { method: 'POST', path: '/showings/:id/confirm', auth: 'required', source: 'body', pathBound: { p_showing_id: 'id' }, arrayArgs: [] },
-  create_contact_attempt: { method: 'POST', path: '/listings/:id/contact-attempt', auth: 'public', source: 'body', pathBound: { p_listing_id: 'id' }, arrayArgs: [] },
   create_find_me_request: { method: 'POST', path: '/find-me', auth: 'public', source: 'body', pathBound: {}, arrayArgs: ['p_property_types'] },
   create_inquiry: { method: 'POST', path: '/listings/:id/inquiries', auth: 'public', source: 'body', pathBound: { p_listing_id: 'id' }, arrayArgs: [] },
   delete_broker_listing: { method: 'DELETE', path: '/broker/listings/:id', auth: 'required', source: 'query', pathBound: { p_id: 'id' }, arrayArgs: [] },
@@ -53,7 +51,7 @@ export const ROUTES = {
   get_broker_notifications: { method: 'GET', path: '/broker/notifications', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   get_broker_showing: { method: 'GET', path: '/broker/showings/:showingId', auth: 'required', source: 'query', pathBound: { p_showing_id: 'showingId' }, arrayArgs: [] },
   get_broker_status: { method: 'GET', path: '/broker/status', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
-  get_deal_commission_preview: { method: 'POST', path: '/broker/leads/:id/commission-preview', auth: 'required', source: 'body', pathBound: { p_lead_id: 'id' }, arrayArgs: [] },
+  get_deal_commission_preview_v2: { method: 'POST', path: '/broker/offers/:id/commission-preview', auth: 'required', source: 'body', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   get_my_appointments: { method: 'GET', path: '/showings', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   get_my_avatar_url: { method: 'GET', path: '/profile/avatar', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   get_my_boost_requests: { method: 'GET', path: '/boost/requests', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
@@ -63,6 +61,7 @@ export const ROUTES = {
   get_my_offers: { method: 'GET', path: '/offers', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   get_my_requirements: { method: 'GET', path: '/requirements', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   get_notification_prefs: { method: 'GET', path: '/profile/notification-prefs', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
+  get_offer_agreement: { method: 'GET', path: '/broker/offers/:id/agreement', auth: 'required', source: 'query', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   get_offer_contact: { method: 'GET', path: '/offers/:id/contact', auth: 'required', source: 'query', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   get_offer_thread: { method: 'GET', path: '/offers/:id/thread', auth: 'required', source: 'query', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   get_public_offer_counts: { method: 'GET', path: '/listings/offer-counts', auth: 'public', source: 'query', pathBound: {}, arrayArgs: ['p_listing_ids'] },
@@ -70,7 +69,7 @@ export const ROUTES = {
   list_broker_listings: { method: 'GET', path: '/broker/listings', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   list_broker_slots: { method: 'GET', path: '/broker/slots', auth: 'required', source: 'query', pathBound: {}, arrayArgs: [] },
   list_cities: { method: 'GET', path: '/geography/cities', auth: 'public', source: 'query', pathBound: {}, arrayArgs: [] },
-  list_deal_payment_accounts: { method: 'GET', path: '/broker/leads/:id/payment-accounts', auth: 'required', source: 'query', pathBound: { p_lead_id: 'id' }, arrayArgs: [] },
+  list_deal_payment_accounts_v2: { method: 'GET', path: '/broker/offers/:id/payment-accounts', auth: 'required', source: 'query', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   list_sub_cities: { method: 'GET', path: '/geography/sub-cities/active', auth: 'public', source: 'query', pathBound: {}, arrayArgs: [] },
   mark_agreement_owner_signed: { method: 'POST', path: '/broker/agreements/:id/owner-signed', auth: 'required', source: 'body', pathBound: { p_agreement_id: 'id' }, arrayArgs: [] },
   mark_agreement_tenant_signed: { method: 'POST', path: '/broker/agreements/:id/tenant-signed', auth: 'required', source: 'body', pathBound: { p_agreement_id: 'id' }, arrayArgs: [] },
@@ -161,12 +160,6 @@ export type ClearBrokerDealArgs = {
   p_id: string | null;
 };
 
-/** `POST /broker/leads/:id/close` — Close a deal and create the payout. */
-export type CloseBrokerDealArgs = {
-  p_lead_id: string | null;
-  p_payload: unknown | null;
-};
-
 /** `POST /broker/offers/:id/close` — Close a deal against an accepted offer and create the payout. */
 export type CloseBrokerDealV2Args = {
   p_offer_id: string | null;
@@ -188,13 +181,6 @@ export type ConfirmOfferDraftArgs = {
 /** `POST /showings/:id/confirm` — Confirm a requested showing. */
 export type ConfirmShowingArgs = {
   p_showing_id: string | null;
-};
-
-/** `POST /listings/:id/contact-attempt` — Record a call-center contact attempt on a high-value listing. */
-export type CreateContactAttemptArgs = {
-  p_listing_id: string | null;
-  p_contact?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
-  p_device_id?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
 };
 
 /** `POST /find-me` — Submit a "find me a place" request. */
@@ -265,9 +251,9 @@ export type GetBrokerShowingArgs = {
 /** `GET /broker/status` — Whether the caller is an approved broker. Takes no arguments. */
 export type GetBrokerStatusArgs = Record<never, never>;
 
-/** `POST /broker/leads/:id/commission-preview` — Commission split preview for a closing price. */
-export type GetDealCommissionPreviewArgs = {
-  p_lead_id: string | null;
+/** `POST /broker/offers/:id/commission-preview` — Commission preview for a closing price, keyed by the accepted offer. */
+export type GetDealCommissionPreviewV2Args = {
+  p_offer_id: string | null;
   p_closing_price: string | number | null;
   p_contract_type: string | null;
 };
@@ -303,6 +289,11 @@ export type GetMyRequirementsArgs = Record<never, never>;
 /** `GET /profile/notification-prefs` — The caller's notification channel preferences. Takes no arguments. */
 export type GetNotificationPrefsArgs = Record<never, never>;
 
+/** `GET /broker/offers/:id/agreement` — An accepted offer's agreement state for a capturer or the closer (never the serial). */
+export type GetOfferAgreementArgs = {
+  p_offer_id: string | null;
+};
+
 /** `GET /offers/:id/contact` — The counterparty's contact details on an accepted offer. */
 export type GetOfferContactArgs = {
   p_offer_id: string | null;
@@ -337,9 +328,9 @@ export type ListBrokerSlotsArgs = {
 /** `GET /geography/cities` — Active cities, alphabetical. Takes no arguments. */
 export type ListCitiesArgs = Record<never, never>;
 
-/** `GET /broker/leads/:id/payment-accounts` — Bank accounts available for a deal. */
-export type ListDealPaymentAccountsArgs = {
-  p_lead_id: string | null;
+/** `GET /broker/offers/:id/payment-accounts` — Bank accounts available for a deal, keyed by the accepted offer. */
+export type ListDealPaymentAccountsV2Args = {
+  p_offer_id: string | null;
 };
 
 /** `GET /geography/sub-cities/active` — Active sub-cities with their parent city name. Takes no arguments. */
@@ -525,7 +516,7 @@ export type RegisterAgreementPhotoArgs = {
   p_agreement_id: string | null;
   p_storage_path: string | null;
   p_file_hash: string | null;
-  p_code_serial?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
+  p_code_serial: string | null;
 };
 
 /** `POST /notifications/push-token` — Register an Expo push token for this device. */
@@ -664,12 +655,10 @@ export type RpcArgs = {
   cancel_my_requirement: CancelMyRequirementArgs;
   cancel_showing: CancelShowingArgs;
   clear_broker_deal: ClearBrokerDealArgs;
-  close_broker_deal: CloseBrokerDealArgs;
   close_broker_deal_v2: CloseBrokerDealV2Args;
   complete_broker_showing: CompleteBrokerShowingArgs;
   confirm_offer_draft: ConfirmOfferDraftArgs;
   confirm_showing: ConfirmShowingArgs;
-  create_contact_attempt: CreateContactAttemptArgs;
   create_find_me_request: CreateFindMeRequestArgs;
   create_inquiry: CreateInquiryArgs;
   delete_broker_listing: DeleteBrokerListingArgs;
@@ -682,7 +671,7 @@ export type RpcArgs = {
   get_broker_notifications: GetBrokerNotificationsArgs;
   get_broker_showing: GetBrokerShowingArgs;
   get_broker_status: GetBrokerStatusArgs;
-  get_deal_commission_preview: GetDealCommissionPreviewArgs;
+  get_deal_commission_preview_v2: GetDealCommissionPreviewV2Args;
   get_my_appointments: GetMyAppointmentsArgs;
   get_my_avatar_url: GetMyAvatarUrlArgs;
   get_my_boost_requests: GetMyBoostRequestsArgs;
@@ -692,6 +681,7 @@ export type RpcArgs = {
   get_my_offers: GetMyOffersArgs;
   get_my_requirements: GetMyRequirementsArgs;
   get_notification_prefs: GetNotificationPrefsArgs;
+  get_offer_agreement: GetOfferAgreementArgs;
   get_offer_contact: GetOfferContactArgs;
   get_offer_thread: GetOfferThreadArgs;
   get_public_offer_counts: GetPublicOfferCountsArgs;
@@ -699,7 +689,7 @@ export type RpcArgs = {
   list_broker_listings: ListBrokerListingsArgs;
   list_broker_slots: ListBrokerSlotsArgs;
   list_cities: ListCitiesArgs;
-  list_deal_payment_accounts: ListDealPaymentAccountsArgs;
+  list_deal_payment_accounts_v2: ListDealPaymentAccountsV2Args;
   list_sub_cities: ListSubCitiesArgs;
   mark_agreement_owner_signed: MarkAgreementOwnerSignedArgs;
   mark_agreement_tenant_signed: MarkAgreementTenantSignedArgs;

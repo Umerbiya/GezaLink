@@ -1,0 +1,46 @@
+name: Partner CI
+
+# Mirrors mobile-ci.yml for partner-app, which had no CI before Phase 4.2 of
+# docs/new/implementation_plan/stage-4.md ("a rewrite of this size should not ship untested").
+# partner-app depends on ../packages/api-client (a file: link), so a change there can break
+# it too: it is path-filtered in alongside partner-app itself.
+
+on:
+  push:
+    branches: [main]
+    paths: ['partner-app/**', 'packages/api-client/**', '.github/workflows/partner-ci.yml']
+  pull_request:
+    paths: ['partner-app/**', 'packages/api-client/**', '.github/workflows/partner-ci.yml']
+
+jobs:
+  quality:
+    name: Type-check, lint & test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: partner-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: partner-app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # A bundle smoke test: catches an import that resolves in tsc but not under Metro.
+      # Public env vars aren't needed to bundle.
+      - name: Bundle smoke test
+        run: npx expo export --platform android --output-dir .expo-export
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npx eslint .
+
+      - name: Unit tests
+        run: npm test

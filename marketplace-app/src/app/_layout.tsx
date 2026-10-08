@@ -114,6 +114,7 @@ function RootStack() {
         <Stack.Screen name="listing/[id]" />
         <Stack.Screen name="offers/index" />
         <Stack.Screen name="offers/[id]" />
+        <Stack.Screen name="requests/index" />
         <Stack.Screen name="map" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="saved-searches" />

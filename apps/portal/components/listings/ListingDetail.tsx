@@ -105,7 +105,7 @@ interface ListingDetailProps {
     local_broker: { profile: { full_name: string; phone_number: string }; tier: string } | null;
     media: Array<{ id: string; storage_url: string; watermarked_url: string | null; is_primary: boolean }>;
     boost_records: Array<{ id: string; expires_at: Date | null; created_at: Date }>;
-    _count: { requirement_listings: number; inquiries: number; contact_attempts: number; showing_requests: number; lease_contracts: number; user_favorites: number };
+    _count: { requirement_listings: number; inquiries: number; showing_requests: number; lease_contracts: number; user_favorites: number };
     transaction: { id: string; closing_price: string; closed_at: Date } | null;
     auditLogs: Array<{ id: string; action: string; note: string | null; created_at: Date }>;
   };
@@ -173,9 +173,6 @@ export function ListingDetail({ listing, video, actorId, actorRole }: ListingDet
     });
   };
 
-  // §6/§11 (Phase 4) — one-time call-center extension of a reservation's 72h TTL.
-  // On-behalf action: a verbal-consent note is mandatory (recorded in the same
-  // on_behalf_actions trail as offer on-behalf responses).
   const handleExtend = () => {
     if (!extendConsent.trim()) {
       setActionError('A verbal-consent note is required to extend on the tenant’s behalf.');
@@ -666,8 +663,8 @@ export function ListingDetail({ listing, video, actorId, actorRole }: ListingDet
                 </div>
                 <div className="rounded-lg border border-border bg-muted/30 p-4">
                   <MessageSquare className="h-4 w-4 text-muted-foreground mb-2" />
-                  <p className="text-xl font-bold text-foreground">{listing._count.contact_attempts}</p>
-                  <p className="text-xs text-muted-foreground">Contact attempts</p>
+                  <p className="text-xl font-bold text-foreground">{listing._count.inquiries}</p>
+                  <p className="text-xs text-muted-foreground">Inquiries</p>
                 </div>
                 <div className="rounded-lg border border-border bg-muted/30 p-4">
                   <CalendarDays className="h-4 w-4 text-muted-foreground mb-2" />

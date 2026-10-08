@@ -1,237 +1,150 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { cancelShowing, flagBypass, type ShowingDetailItem } from '@Gezalink/api';
+import type { ShowingWorkspace } from '@Gezalink/api/domain/showings';
+import { ShieldAlert } from 'lucide-react';
+
+import { requirementHref } from '@/components/advisor/advisor-meta';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { BookShowingStep } from './BookShowingStep';
+import { CancelShowingDialog } from './CancelShowingDialog';
+import { FlagBypassDialog } from './FlagBypassDialog';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-} from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
-import { ArrowLeft, User, Phone, MapPin, Building2, ShieldAlert, XCircle, Loader2 } from 'lucide-react';
-import { ShowingStatusBadge } from '@/components/showings/showing-meta';
+  formatShowingWhen,
+  SHOWING_CANCEL_REASON_LABELS,
+  SHOWING_OUTCOME_LABELS,
+  ShowingStatusBadge,
+} from './showing-meta';
+import type { BookMode } from './BookShowingView';
 
-const CLOSED_STATUSES = ['completed', 'cancelled'];
+const BEFORE_START = ['requested', 'confirmed'];
 
-export function ShowingDetail({ showing, canWrite = true }: { showing: ShowingDetailItem; canWrite?: boolean }) {
-  const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const [cancelReason, setCancelReason] = useState('');
-  const [bypassOpen, setBypassOpen] = useState(false);
-  const [bypassReason, setBypassReason] = useState('');
+type Flow = { mode: BookMode; title: string } | null;
 
-  const handleCancel = () => {
-    setError(null);
-    startTransition(async () => {
-      const res = await cancelShowing(showing.id, cancelReason.trim() || undefined);
-      if (res?.error) { setError(res.error.message); return; }
-      setCancelOpen(false);
-      setCancelReason('');
-    });
-  };
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-border py-2 text-sm last:border-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium text-foreground">{children}</dd>
+    </div>
+  );
+}
 
-  const handleBypass = () => {
-    if (!bypassReason.trim()) return;
-    setError(null);
-    startTransition(async () => {
-      const res = await flagBypass(showing.id, bypassReason.trim());
-      if (res?.error) { setError(res.error.message); return; }
-      setBypassOpen(false);
-      setBypassReason('');
-    });
-  };
+/**
+ * One showing, read-only (stage-3.md Phase 3.5). The executor's controls — start,
+ * code, outcome, no-show — are not here: they are the field screen
+ * (`ShowingExecution`), shown only when the viewer *is* the assigned executor. This
+ * page is the oversight view, and what it offers beyond reading is what the matrix
+ * grants this viewer against this showing (`workspace.can`): change the executor or
+ * reschedule before the visit starts, cancel, and flag a suspected bypass.
+ *
+ * `super_admin` can cancel or reassign — never run the visit — which is why
+ * `isExecutor` is the matrix's answer rather than a role check.
+ */
+export function ShowingDetail({ showing }: { showing: ShowingWorkspace }) {
+  const [flow, setFlow] = useState<Flow>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [flagging, setFlagging] = useState(false);
+
+  const status = showing.status;
+  const beforeStart = !!status && BEFORE_START.includes(status);
+  const canMove = beforeStart && !!showing.requirementId && !!showing.executor;
+  const executorId = showing.executor?.id ?? null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link href="/admin/showings">
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Showing Management</h1>
-          <p className="text-sm text-muted-foreground">Track and advance the showing lifecycle.</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="md:col-span-2 space-y-6">
-          <Card className="bg-card border-border shadow-none">
-            <CardHeader className="border-b border-border pb-4">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-lg font-medium text-foreground">Oversight</CardTitle>
-                <ShowingStatusBadge status={showing.status} />
-              </div>
-            </CardHeader>
-            <CardContent className="pt-6 space-y-6">
-
-              <p className="text-sm text-muted-foreground bg-muted/40 border border-border/60 rounded px-3 py-2">
-                Scheduling and execution (Start Showing, code verification, completion) happen in the
-                availability calendar and the field app. This screen is read-only oversight
-                {canWrite ? ' — only exception handling is available here.' : '.'}
-              </p>
-
-              {error && <p className="text-sm text-destructive">{error}</p>}
-
-              {canWrite && (
-                <div className="flex flex-col gap-3 pt-2">
-                  <p className="text-sm font-medium text-destructive">Exception Handling</p>
-                  <div className="flex gap-3">
-                    <Button
-                      onClick={() => setCancelOpen(true)}
-                      disabled={isPending || CLOSED_STATUSES.includes(showing.status)}
-                      variant="outline"
-                      className="text-muted-foreground"
-                    >
-                      <XCircle className="h-4 w-4" /> Cancel Showing
-                    </Button>
-                    <Button
-                      onClick={() => setBypassOpen(true)}
-                      disabled={isPending || CLOSED_STATUSES.includes(showing.status) || showing.is_suspicious_bypass}
-                      variant="outline"
-                      className="border-destructive/30 text-destructive hover:bg-destructive/10"
-                    >
-                      <ShieldAlert className="h-4 w-4" /> Flag Suspicious Bypass
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card className="bg-card border-border shadow-none">
-            <CardContent className="pt-6 space-y-4">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Client Details</p>
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center">
-                    <User className="h-5 w-5 text-muted-foreground" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{showing.client.full_name}</p>
-                    <div className="flex items-center gap-1.5 mt-0.5 text-xs text-muted-foreground">
-                      <Phone className="h-3 w-3" />
-                      {showing.client.phone_number}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-border">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Owner Details</p>
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center">
-                    <User className="h-5 w-5 text-muted-foreground" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{showing.listing.owner.full_name}</p>
-                    <div className="flex items-center gap-1.5 mt-0.5 text-xs text-muted-foreground">
-                      <Phone className="h-3 w-3" />
-                      {showing.listing.owner.phone_number}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-            </CardContent>
-          </Card>
-
-          <Card className="bg-card border-border shadow-none">
-            <CardContent className="pt-6 space-y-4">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Target Property</p>
-                <div className="flex items-start gap-3">
-                  <Building2 className="h-4 w-4 text-muted-foreground mt-0.5" />
-                  <div>
-                    <Link href={`/admin/listings/${showing.listing_id}/edit`} className="text-sm text-primary hover:underline">
-                      {showing.listing.title}
-                    </Link>
-                    <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                      <MapPin className="h-3 w-3" />
-                      {showing.listing.sub_city.name}, {showing.listing.sub_city.city.name}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-border">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Timestamps</p>
-                <div className="space-y-2 text-xs text-muted-foreground">
-                  <p>Created: {new Date(showing.created_at).toLocaleString()}</p>
-                  <p>Last Client Interaction: {showing.last_client_interaction_at ? new Date(showing.last_client_interaction_at).toLocaleString() : 'None'}</p>
-                </div>
-              </div>
-
-              {showing.bypass_note && (
-                <div className="pt-4 border-t border-border">
-                  <p className="text-xs font-medium text-destructive flex items-center gap-1 mb-1">
-                    <ShieldAlert className="h-3.5 w-3.5" /> Bypass Note
-                  </p>
-                  <p className="text-xs text-muted-foreground bg-destructive/5 p-2 rounded border border-destructive/10">
-                    {showing.bypass_note}
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Cancel confirmation */}
-      <Dialog open={cancelOpen} onOpenChange={(o) => { if (!isPending) setCancelOpen(o); }}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <XCircle className="h-4 w-4" /> Cancel showing
-            </DialogTitle>
-            <DialogDescription>
-              Cancels the appointment with <span className="font-medium text-foreground">{showing.client.full_name}</span> for{' '}
-              <span className="font-medium text-foreground">{showing.listing.title}</span>. The assigned rep&rsquo;s calendar slot is freed.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground">Reason (optional)</label>
-            <Textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} rows={3} />
+    <div className="space-y-5">
+      <Card className="shadow-none">
+        <CardHeader className="border-b border-border pb-4">
+          <div className="flex items-center justify-between gap-3">
+            <CardTitle className="text-lg font-medium">Showing</CardTitle>
+            {status ? <ShowingStatusBadge status={status} /> : null}
           </div>
-          <DialogFooter className="gap-2">
-            <Button variant="ghost" onClick={() => setCancelOpen(false)} disabled={isPending}>Back</Button>
-            <Button variant="destructive" onClick={handleCancel} disabled={isPending}>
-              {isPending && <Loader2 className="h-4 w-4 animate-spin" />} Cancel showing
-            </Button>
-          </DialogFooter>
+        </CardHeader>
+        <CardContent className="pt-4">
+          <dl>
+            <Row label="Listing">
+              <Link href={`/admin/listings/${showing.listing.id}`} className="text-primary hover:underline">{showing.listing.title}</Link>
+            </Row>
+            <Row label="Customer">
+              {showing.requirementId ? (
+                <Link href={requirementHref(showing.requirementId, 'showings')} className="text-primary hover:underline">
+                  {showing.customer?.name || 'Customer'}
+                </Link>
+              ) : (
+                showing.customer?.name || 'Customer'
+              )}
+            </Row>
+            <Row label="Advisor">{showing.advisor?.name ?? '—'}</Row>
+            <Row label="When">{formatShowingWhen(showing.scheduledAt)}</Row>
+            <Row label="Executor">{showing.executor?.name ?? '—'}{showing.isExecutor ? <Badge variant="outline" className="ml-1.5">You</Badge> : null}</Row>
+            <Row label="Executed by">{showing.executedBy?.name ?? '—'}</Row>
+            {showing.startedAt ? <Row label="Started">{new Date(showing.startedAt).toLocaleString()}</Row> : null}
+            {showing.outcome ? <Row label="Outcome">{SHOWING_OUTCOME_LABELS[showing.outcome] ?? showing.outcome}</Row> : null}
+            {showing.cancelReason ? <Row label="Cancelled because">{SHOWING_CANCEL_REASON_LABELS[showing.cancelReason] ?? showing.cancelReason}</Row> : null}
+            {showing.suspiciousLocation ? <Row label="Location"><span className="text-amber-600">Not verified at start</span></Row> : null}
+          </dl>
+          {showing.bypassFlagged ? (
+            <p className="mt-3 flex items-center gap-1.5 text-sm text-destructive">
+              <ShieldAlert className="h-4 w-4" /> A suspected bypass has been flagged on this showing.
+            </p>
+          ) : null}
+          {!showing.isExecutor ? (
+            <p className="mt-4 rounded border border-border/60 bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+              Only the assigned executor can start, verify or complete a showing — from{' '}
+              <Link href={`/admin/schedule/showings/${showing.id}`} className="font-medium text-primary hover:underline">the field screen</Link>.
+              This page is oversight.
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      {(canMove && (showing.can.assignExecutor || showing.can.reschedule)) || showing.can.cancel || (showing.can.flagBypass && !showing.bypassFlagged) ? (
+        <Card className="shadow-none">
+          <CardHeader className="pb-2"><CardTitle className="text-base">Manage</CardTitle></CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            {canMove && showing.can.assignExecutor && (
+              <Button variant="outline" onClick={() => setFlow({ mode: { kind: 'executor', showingId: showing.id, currentSlotKey: null }, title: 'Change executor' })}>
+                Change executor
+              </Button>
+            )}
+            {canMove && showing.can.reschedule && (
+              <Button variant="outline" onClick={() => setFlow({ mode: { kind: 'reschedule', showingId: showing.id, currentSlotKey: null }, title: 'Reschedule' })}>
+                Reschedule
+              </Button>
+            )}
+            {beforeStart && showing.can.cancel && (
+              <Button variant="outline" className="text-destructive" onClick={() => setCancelling(true)}>Cancel showing</Button>
+            )}
+            {showing.can.flagBypass && !showing.bypassFlagged && (
+              <Button variant="outline" className="border-destructive/30 text-destructive hover:bg-destructive/10" onClick={() => setFlagging(true)}>
+                <ShieldAlert className="h-4 w-4" /> Flag suspected bypass
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Dialog open={flow !== null} onOpenChange={(o) => { if (!o) setFlow(null); }}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto border-border bg-background text-foreground">
+          <DialogHeader><DialogTitle>{flow?.title}</DialogTitle></DialogHeader>
+          {flow && showing.requirementId && (
+            <BookShowingStep
+              key={flow.mode.kind}
+              mode={flow.mode}
+              requirementId={showing.requirementId}
+              listingId={showing.listing.id}
+              currentExecutorId={executorId}
+              onDone={() => setFlow(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
-
-      {/* Flag bypass */}
-      <Dialog open={bypassOpen} onOpenChange={(o) => { if (!isPending) setBypassOpen(o); }}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <ShieldAlert className="h-4 w-4" /> Flag suspicious bypass
-            </DialogTitle>
-            <DialogDescription>
-              Marks this showing as a suspected off-platform deal. High-value listings freeze the
-              platform&rsquo;s commission share and open a dispute automatically.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground">Reason (required)</label>
-            <Textarea value={bypassReason} onChange={(e) => setBypassReason(e.target.value)} rows={3} placeholder="What suggests the parties bypassed the platform?" />
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="ghost" onClick={() => setBypassOpen(false)} disabled={isPending}>Back</Button>
-            <Button variant="destructive" onClick={handleBypass} disabled={isPending || !bypassReason.trim()}>
-              {isPending && <Loader2 className="h-4 w-4 animate-spin" />} Flag bypass
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {cancelling && <CancelShowingDialog showingId={showing.id} open onOpenChange={(o) => { if (!o) setCancelling(false); }} />}
+      {flagging && <FlagBypassDialog showingId={showing.id} open onOpenChange={(o) => { if (!o) setFlagging(false); }} />}
     </div>
   );
 }

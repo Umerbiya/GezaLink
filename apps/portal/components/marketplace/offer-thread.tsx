@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { CalendarDays, Check, Headset, PawPrint, Phone, Users, X } from 'lucide-react';
 import {
+  confirmOfferDraft,
+  declineOfferDraft,
   getOfferContact,
   getOfferThread,
   reportFallThrough,
@@ -11,6 +13,7 @@ import {
   withdrawOffer,
 } from '@Gezalink/api/public/offers';
 import { recordContactInquiry } from '@Gezalink/api/public/inquiries';
+import { isOfferDraft, offerTurn } from '@Gezalink/api/public/offers-core';
 import type {
   OccupantType,
   OfferContact,
@@ -75,38 +78,44 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
 
   // Contact routing unlocks once accepted (O7).
   useEffect(() => {
-    if (thread.status === 'accepted' && !contact) {
+    if (thread.state === 'accepted' && !contact) {
       getOfferContact(thread.id)
         .then((res) => {
           if (res.data) setContact(res.data);
         })
         .catch(() => {});
     }
-  }, [thread.status, thread.id, contact]);
+  }, [thread.state, thread.id, contact]);
 
-  const isMyTurn =
-    (thread.status === 'awaiting_owner' && thread.viewerRole === 'owner') ||
-    (thread.status === 'awaiting_tenant' && thread.viewerRole === 'tenant');
-  const canWithdraw = thread.viewerRole === 'tenant' && thread.status === 'awaiting_owner';
+  // Whose move it is comes from `state`: a draft and an owner counter are both the customer's
+  // to act on, but only the counter has Accept / Decline / Counter — the draft has Confirm / Decline.
+  const isDraft = isOfferDraft(thread);
+  const turn = offerTurn(thread);
+  const isMyTurn = !isDraft && turn === thread.viewerRole;
+  const canConfirmDraft = isDraft && thread.viewerRole === 'tenant';
+  const canWithdraw = thread.viewerRole === 'tenant' && turn === 'owner';
 
-  // Managed (high-value) listings give the buyer a named advisor. Show it during
-  // the live negotiation so the buyer never sees a passive "waiting" void.
-  const showAdvisor =
-    thread.isHighValue &&
-    thread.viewerRole === 'tenant' &&
-    (thread.status === 'awaiting_owner' || thread.status === 'awaiting_tenant');
+  // The customer's advisor (the requirement's current advisor), shown whenever the
+  // customer has one — not only while a negotiation is live. A draft is the advisor's
+  // own work, so it is called out by name.
   const advisorFirstName = thread.advisorName?.trim().split(/\s+/)[0] ?? t('thread.advisorDefault');
-  const advisorSubtitle =
-    thread.status === 'awaiting_owner'
-      ? t('thread.advisorWaitingOwner', { name: advisorFirstName })
-      : t('thread.advisorReview', { name: advisorFirstName });
+  const showAdvisor = thread.viewerRole === 'tenant' && !!thread.advisorName?.trim();
+  const advisorSubtitle = isDraft
+    ? t('thread.advisorDrafted', { name: advisorFirstName })
+    : thread.state === 'submitted'
+      ? thread.ghost
+        ? t('thread.advisorFollowingUp', { name: advisorFirstName })
+        : t('thread.advisorWaitingOwner', { name: advisorFirstName })
+      : thread.state === 'countered'
+        ? t('thread.advisorReview', { name: advisorFirstName })
+        : t('thread.advisorHere', { name: advisorFirstName });
 
   // Local gate only — the amount sent to the RPC stays the raw digit string; the
   // server re-validates against the listing price.
   const minOffer = Math.round(Number(thread.listingPrice) * MIN_OFFER_FRACTION);
   const counterValid = Number(counterText) >= minOffer;
 
-  const pill = threadStatusPill(thread.status, isMyTurn);
+  const pill = threadStatusPill(thread, isMyTurn);
 
   // Composed summary lines — built from whole messages, never by concatenating
   // translated fragments (word order differs between en and am).
@@ -151,7 +160,7 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
     if (contact.mode === 'direct') {
       window.location.href = `tel:${contact.phone}`;
     } else {
-      // Managed listing — route through the call center (records a ContactAttempt).
+      // Managed listing — route through GezaLink (records an Inquiry).
       const res = await recordContactInquiry(thread.listingId);
       if (res.callCenterPhone) window.location.href = `tel:${res.callCenterPhone}`;
     }
@@ -196,15 +205,23 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-primary-foreground">
               <Headset className="size-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold">{t('thread.advisorTitle', { name: advisorFirstName })}</p>
               <p className="mt-0.5 text-sm text-muted-foreground">{advisorSubtitle}</p>
+              {thread.advisorPhone && (
+                <a
+                  href={`tel:${thread.advisorPhone}`}
+                  className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline"
+                >
+                  <Phone className="size-3.5" /> {t('thread.callAdvisor')}
+                </a>
+              )}
             </div>
           </div>
         )}
 
         {/* Contact card (after acceptance, O7) */}
-        {thread.status === 'accepted' && (
+        {thread.state === 'accepted' && (
           <div className="space-y-3 rounded-2xl border border-brand bg-brand-light p-4">
             <div className="flex items-center gap-2">
               <Check className="size-4 text-brand" strokeWidth={2.5} />
@@ -258,7 +275,7 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
         )}
 
         {/* Fall-through notice (terminal) */}
-        {thread.status === 'fell_through' && (
+        {thread.state === 'fell_through' && (
           <div className="space-y-2 rounded-2xl border border-border bg-card p-4">
             <p className="font-semibold">{t('thread.fellThroughTitle')}</p>
             <p className="text-sm text-muted-foreground">
@@ -270,12 +287,22 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
         )}
 
         {/* Expiry notice (terminal) */}
-        {thread.status === 'expired' && (
+        {thread.state === 'expired' && (
           <div className="space-y-2 rounded-2xl border border-border bg-card p-4">
             <p className="font-semibold">{t('thread.expiredTitle')}</p>
             <p className="text-sm text-muted-foreground">{t('thread.expiredBody')}</p>
           </div>
         )}
+
+        {/* Closed because the situation changed, not because anyone said no. */}
+        {thread.state === 'rejected' &&
+          thread.closeReason &&
+          ['competing_offer_won', 'listing_unavailable', 'requirement_closed'].includes(thread.closeReason) && (
+            <div className="space-y-2 rounded-2xl border border-border bg-card p-4">
+              <p className="font-semibold">{t('thread.closedTitle')}</p>
+              <p className="text-sm text-muted-foreground">{t(`thread.closeReason.${thread.closeReason}`)}</p>
+            </div>
+          )}
 
         {/* Timeline (O5) */}
         <div className="space-y-3">
@@ -295,7 +322,7 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
       </div>
 
       {/* Action bar (O4) */}
-      {(isMyTurn || canWithdraw) && (
+      {(isMyTurn || canWithdraw || canConfirmDraft) && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 py-3 backdrop-blur">
           <div className="mx-auto max-w-2xl">
             {error && <p className="mb-2 text-center text-sm text-destructive">{error}</p>}
@@ -331,6 +358,33 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
                     onClick={() => void runAction(() => respondToOffer(thread.id, 'counter', counterText))}
                   >
                     {t('thread.sendCounter')}
+                  </Button>
+                </div>
+              </div>
+            ) : canConfirmDraft ? (
+              <div className="space-y-2.5">
+                <p className="text-center text-sm text-muted-foreground">
+                  {t('thread.draftPrompt', { name: advisorFirstName, amount: groupThousands(thread.currentAmount) })}
+                </p>
+                <div className="flex gap-3">
+                  <Button
+                    variant="outline"
+                    className="h-11 flex-1"
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm(t('thread.draftDeclineConfirm'))) {
+                        void runAction(() => declineOfferDraft(thread.id));
+                      }
+                    }}
+                  >
+                    {t('thread.draftDecline')}
+                  </Button>
+                  <Button
+                    className="h-11 flex-1"
+                    disabled={busy}
+                    onClick={() => void runAction(() => confirmOfferDraft(thread.id))}
+                  >
+                    {t('thread.draftConfirm')}
                   </Button>
                 </div>
               </div>

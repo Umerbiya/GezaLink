@@ -11,21 +11,26 @@ import {
   Phone,
   Send,
   Tag,
+  User,
 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AdvisorCard } from '@/components/advisor-card';
 import { Button } from '@/components/ui/button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
 import {
-  appointmentDisplayStage,
   appointmentStageIndex,
   appointmentStageOrder,
+  cancelReasonKey,
+  isCancelledStage,
+} from '@/lib/appointment-state';
+import {
+  appointmentDisplayStage,
   appointmentStages,
   isAppointmentExpired,
-  isCancelledStage,
 } from '@/lib/appointment-status';
 import { cn } from '@/lib/cn';
 import { formatAppointmentDateLong, formatAppointmentTime } from '@/lib/date';
@@ -60,7 +65,7 @@ function DetailRow({
   );
 }
 
-/** Horizontal progress stepper across requested → dispatched → scheduled → confirmed → completed. */
+/** Horizontal progress stepper across requested → confirmed → completed. */
 function StageStepper({ current }: { current: AppointmentRawStatus }) {
   const colors = useThemeColors();
   const { t } = useTranslation();
@@ -151,9 +156,14 @@ export default function AppointmentDetailScreen() {
         onPress: () => {
           setCancelling(true);
           cancelAppointment(appointment.id)
-            .catch(() =>
-              Alert.alert(t('appointments.cancelFailed'), t('appointments.cancelFailedBody')),
-            )
+            .catch((err: unknown) => {
+              const notCancellable =
+                err instanceof Object && 'message' in err && err.message === 'showing_not_cancellable';
+              Alert.alert(
+                t('appointments.cancelFailed'),
+                t(notCancellable ? 'appointments.cancelNotAllowedBody' : 'appointments.cancelFailedBody'),
+              );
+            })
             .finally(() => setCancelling(false));
         },
       },
@@ -200,14 +210,16 @@ export default function AppointmentDetailScreen() {
   const expired = isAppointmentExpired(appointment);
   const stage = appointmentDisplayStage(appointment);
   const stageLabel = t(stage.labelKey);
-  const stageDescription = t(stage.descriptionKey);
+  // A cancelled viewing says why when the server recorded a reason the customer should know.
+  const reasonKey = appointment.rawStatus === 'cancelled' ? cancelReasonKey(appointment.cancelReason) : null;
+  const stageDescription = t(reasonKey ?? stage.descriptionKey);
   const StageIcon = stage.icon;
   const cancelled = isCancelledStage(appointment.rawStatus);
   const completed = appointment.rawStatus === 'completed';
-  // Once the agent has started the viewing (or it's finished/cancelled/expired), there's
-  // nothing left to cancel — an expired viewing is rescheduled via the call center instead.
+  // Only before the visit starts (the server refuses once it is under way) — an expired
+  // viewing is rescheduled with the advisor / call center instead.
   const canCancel =
-    !cancelled && !completed && !expired && appointment.rawStatus !== 'in_progress';
+    (appointment.rawStatus === 'requested' || appointment.rawStatus === 'confirmed') && !expired;
   const priceUnit = appointment.purpose === 'sale' ? 'sale' : 'month';
 
   const heroBgClass =
@@ -323,6 +335,16 @@ export default function AppointmentDetailScreen() {
           <ChevronRight size={18} color={colors.ink.muted} strokeWidth={2} />
         </Pressable>
 
+        {/* The customer's advisor — the requirement's current advisor, so a reassignment shows here. */}
+        {appointment.advisor ? (
+          <AdvisorCard
+            name={appointment.advisor.name}
+            phone={appointment.advisor.phone}
+            subtitle={t('appointments.advisorSubtitle')}
+            showTrustFooter={false}
+          />
+        ) : null}
+
         {/* Viewing details */}
         <View className="rounded-card border border-card-border bg-card-bg px-4">
           <DetailRow icon={Calendar} label={t('appointments.date')} value={formatAppointmentDateLong(appointment.scheduledAt)} />
@@ -330,6 +352,12 @@ export default function AppointmentDetailScreen() {
           <DetailRow icon={Clock} label={t('appointments.time')} value={formatAppointmentTime(appointment.scheduledAt)} />
           <View className="h-px bg-card-border" />
           <DetailRow icon={Tag} label={t('appointments.type')} value={t('appointments.propertyViewing')} />
+          {appointment.executorName ? (
+            <>
+              <View className="h-px bg-card-border" />
+              <DetailRow icon={User} label={t('appointments.shownBy')} value={appointment.executorName} />
+            </>
+          ) : null}
         </View>
 
         {/* Actions */}

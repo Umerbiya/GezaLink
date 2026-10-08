@@ -24,10 +24,6 @@
  *     POST /v1/listings/<id>/contact-attempt  {"p_device_id":"dev-1"}
  *       → 422 invalid_input
  *
- * A guest hitting the call-center button supplies `p_listing_id` (path) and
- * `p_device_id`, and omits `p_contact` between them — the single most common shape
- * of that request, and one PostgREST served without complaint, because PostgREST
- * called functions with **named** arguments.
  *
  * Postgres named notation (`fn(p_a => $1, p_c => $2)`) omits what it does not
  * mention, so every default applies exactly as declared, gaps included. There is

@@ -195,7 +195,7 @@ export interface ResourceScope {
    * of the customer's live requirements may read the customer.
    */
   currentAdvisorIds?: readonly string[] | null;
-  /** `property_requirements.status_v2`, for the "while new/qualifying" style cells. */
+  /** `property_requirements.status`, for the "while new/qualifying" style cells. */
   requirementStatus?: RequirementStatusValue | null;
   /** `coalesce(listings.local_broker_id, listings.owner_id)` — the property side. */
   listingResponderId?: string | null;
@@ -205,7 +205,7 @@ export interface ResourceScope {
   executorId?: string | null;
 
   /**
-   * `showing_requests.status_v2`. Needed by `showing.cancel`'s customer cell
+   * `showing_requests.status`. Needed by `showing.cancel`'s customer cell
    * ("own, before `in_progress`").
    */
   showingStatus?: ShowingStatusValue | null;

@@ -110,16 +110,15 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
     );
     const offer = await id(
       tx,
-      `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount,
-                           status, customer_id, requirement_id, status_v2)
-       VALUES ($1, $2, 1, current_date, 10000, 10000, 'accepted', $3, $4, 'accepted') RETURNING id`,
-      [l, w.owner, customer, requirement],
+      `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status)
+       VALUES ($1, 1, current_date, 10000, 10000, $2, $3, 'accepted') RETURNING id`,
+      [l, customer, requirement],
     );
     const showing = await id(
       tx,
-      `INSERT INTO showing_requests (listing_id, client_id, customer_id, requirement_id, status_v2, assigned_rep_id)
-       VALUES ($1, $2, $3, $4, 'confirmed', $5) RETURNING id`,
-      [l, w.owner, customer, requirement, opts.executor ?? w.advisor],
+      `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, status, executor_id, scheduled_at)
+       VALUES ($1, $2, $3, 'confirmed', $4, now() + interval '1 day') RETURNING id`,
+      [l, customer, requirement, opts.executor ?? w.advisor],
     );
     await tx.query(`SELECT _transition_showing($1, 'in_progress', $2)`, [showing, opts.executor ?? w.advisor]);
     await tx.query(`SELECT _transition_showing($1, 'completed', $2)`, [showing, opts.executor ?? w.advisor]);
@@ -145,7 +144,7 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
   };
 
   /** Capture through to the photo: `by` fills, signs for both parties and photographs; the code is `by`'s own. */
-  async function capture(s: Scenario, opts: { by?: string; fourArg?: boolean } = {}) {
+  async function capture(s: Scenario, opts: { by?: string } = {}) {
     const by = opts.by ?? w.advisor;
     const a = await rpc<{ id: string }>(
       by,
@@ -158,11 +157,7 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
     await rpc(by, `SELECT mark_agreement_tenant_signed($1, now()) AS r`, [a.id]);
     await rpc(by, `SELECT mark_agreement_owner_signed($1, now()) AS r`, [a.id]);
     const serial = await code(by);
-    if (opts.fourArg === false) {
-      await rpc(by, `SELECT register_agreement_photo($1, 'agreements/x.jpg', 'hash') AS r`, [a.id]);
-    } else {
-      await rpc(by, `SELECT register_agreement_photo($1, 'agreements/x.jpg', 'hash', $2) AS r`, [a.id, serial]);
-    }
+    await rpc(by, `SELECT register_agreement_photo($1, 'agreements/x.jpg', 'hash', $2) AS r`, [a.id, serial]);
     return { agreement: a.id, serial };
   }
 
@@ -185,10 +180,9 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
       const s = await scenario();
       const sibling = await id(
         tx,
-        `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount,
-                             status, customer_id, requirement_id, status_v2)
-         VALUES ($1, $2, 1, current_date, 9000, 9000, 'awaiting_owner', $3, $4, 'submitted') RETURNING id`,
-        [s.listing, w.owner, s.customer, s.requirement],
+        `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status)
+         VALUES ($1, 1, current_date, 9000, 9000, $2, $3, 'submitted') RETURNING id`,
+        [s.listing, s.customer, s.requirement],
       );
       const { serial } = await capture(s);
       const deal = await close(w.broker, s.offer, serial);
@@ -214,7 +208,7 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
       ).toEqual({ status: 'fulfilled', fulfilled_deal_id: deal.transaction_id });
       expect((await one<{ status: string }>(tx, `SELECT status::text FROM customers WHERE id = $1`, [s.customer])).status).toBe('active');
       expect(
-        (await one<{ status_v2: string }>(tx, `SELECT status_v2::text FROM offers WHERE id = $1`, [sibling])).status_v2,
+        (await one<{ status: string }>(tx, `SELECT status::text FROM offers WHERE id = $1`, [sibling])).status,
       ).toBe('withdrawn');
 
       // A year on, the same listing is dealt again: listing_id is no longer unique.
@@ -391,20 +385,16 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
     expect(r).toEqual({ ok: true });
   });
 
-  it("compat window: the 3-arg photo leaves the code unbound; the close binds it only for the form's own custodian", async () => {
-    const r = await attempt(tx, async () => {
-      const s = await scenario();
-      const { serial, agreement } = await capture(s, { fourArg: false });
-      // capture() allocated the code to the advisor but the 3-arg photo did not bind it.
-      expect(
-        (await one<{ n: string }>(tx, `SELECT count(*)::text AS n FROM agreement_codes WHERE agreement_id = $1`, [agreement])).n,
-      ).toBe('0');
-      const brokers = await code(w.broker);
-      expect(await refused(() => close(w.broker, s.offer, brokers))).toBe('wrong_owner');
-      const deal = await close(w.broker, s.offer, serial);
-      expect(deal.transaction_id).toBeTruthy();
-    });
-    expect(r).toEqual({ ok: true });
+  it('Stage 5.3: the 3-arg photo overload and the lead-keyed compat RPCs are gone; only the 4-arg photo (with a serial) remains', async () => {
+    const gone = await tx.query<{ sig: string }>(
+      `SELECT to_regprocedure(x)::text AS sig FROM unnest(ARRAY[
+         'public.register_agreement_photo(uuid, text, text)',
+         'public.close_broker_deal(uuid, jsonb)',
+         'public.list_deal_payment_accounts(uuid)',
+         'public.get_deal_commission_preview(uuid, numeric, text)']) AS x`,
+    );
+    expect(gone.rows.map((r) => r.sig)).toEqual([null, null, null, null]);
+    expect((await one<{ ok: boolean }>(tx, `SELECT to_regprocedure('public.register_agreement_photo(uuid, text, text, text)') IS NOT NULL AS ok`)).ok).toBe(true);
   });
 
   it('_require_scheduler is gone; _resolve_lead_offer is not callable by anon / authenticated', async () => {

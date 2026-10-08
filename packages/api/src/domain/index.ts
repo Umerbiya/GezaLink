@@ -76,5 +76,6 @@ export * from './shortlist';
 export * from './listing-availability';
 export * from './advisor-queues';
 export * from './showings';
+export * from './agreement-capture';
 export * from './offers';
 export * from './deals';

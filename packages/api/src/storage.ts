@@ -40,6 +40,7 @@
  */
 
 import { splitStoragePath as splitPath } from './storage/keys';
+import { resolveMediaUrl } from './media-url';
 import {
   getR2Object,
   isDocsBucketConfigured,
@@ -291,4 +292,21 @@ export async function presignStorageGet(
     console.error('[presignStorageGet]', key, e);
     return null;
   }
+}
+
+
+/**
+ * A browser-openable URL for any stored object, whichever bucket it is in: the CDN
+ * URL for a public key, an expiring presigned URL for a private one, an absolute
+ * URL passed through. `null` when a private key cannot be signed (docs bucket
+ * unset) — never a CDN URL for a private key.
+ */
+export async function resolveStorageHref(
+  key: string | null | undefined,
+  expiresInSeconds = 3600,
+): Promise<string | null> {
+  if (!key) return null;
+  if (/^https?:\/\//i.test(key)) return key;
+  if (isPublicKey(key)) return resolveMediaUrl(key);
+  return presignStorageGet(key, expiresInSeconds);
 }

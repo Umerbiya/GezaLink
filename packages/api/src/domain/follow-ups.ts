@@ -1,15 +1,6 @@
 /**
  * Follow-ups — the one task table (implementation plan Stage 2, Phase 2.5).
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * `callbacks.ts` + `callback-reason.ts`, re-keyed. A `Callback` could hang off
- * any of four things — a contact attempt, a lead, a find-me brief, or a bare
- * listing — and derived the customer from whichever one it was, through four
- * separate resolver calls. A `FollowUp` (Phase 1.4) hangs off exactly one of
- * two: a **requirement**, or an **inquiry** when no requirement exists yet.
- * `ck_follow_up_one_context` makes that a database fact.
  *
  * | Gone | Here |
  * |---|---|
@@ -20,27 +11,6 @@
  * | `…#logCallbackCallAttempt` (an audit row standing in for a dial) | `logActivity({ type: 'call' })` (`domain/activities.ts`) |
  * | `callback-reason.ts` | the vocabulary below |
  *
- * ---------------------------------------------------------------------------
- * Three things that changed, not just moved
- * ---------------------------------------------------------------------------
- * 1. **The assignee is derived, not chosen.** §2.5: "Default assignee: the
- *    requirement's current advisor; for an inquiry, the scheduling agent." So an
- *    intake agent who promises a call-back on a brief that already has an
- *    advisor files it against *that advisor*, instead of against themselves and
- *    then losing it at handover. `_assign_requirement_advisor` moves open
- *    follow-ups with the advisor (Phase 1.7), which only works because the
- *    assignee is the advisor in the first place.
- * 2. **No audit rows.** `callback_scheduled` / `_completed` / `_missed` /
- *    `_rescheduled` are legacy `AuditAction` values, which Stage 2 enables
- *    `trg_audit_legacy_actions` to reject — and their own schema comment admits
- *    they "are not the only record", because `follow_ups` carries status, notes,
- *    `due_at` and `completed_at` itself. The table is the log.
- * 3. **The category is derived from the work, not from a status column.**
- *    `deriveFollowUpCategory` keyed on `Lead.status`, which encoded the whole
- *    funnel in one column (`showing_scheduled`, `negotiating`). A requirement
- *    does not: its showings and offers do. So the stage is an argument here, and
- *    `getFollowUpQueue` computes it from the live children — see
- *    `FollowUpStage`.
  */
 
 import {
@@ -128,12 +98,6 @@ export function validateFollowUpReason(
 /**
  * How far along the work is, for the display category below.
  *
- * This is the argument that replaces `Lead.status`. A `PropertyRequirement`'s
- * status says whose hands the brief is in (`new`, `qualifying`, `active`,
- * `paused`, terminal), never what stage of the funnel it has reached — that is
- * the state of its showings and offers. `getFollowUpQueue` derives it from
- * those; a caller with no such context passes nothing and gets the plain reason
- * label, which is what `callback-reason.ts` did for its non-lead contexts.
  */
 export type FollowUpStage = 'intake' | 'matching' | 'showing' | 'offer' | 'closed';
 
@@ -649,8 +613,7 @@ const QUEUE_CAP = 300;
 /**
  * One bucket of the actor's own open follow-ups, soonest first.
  *
- * **Assigned, not pooled** — the `FollowUp` model's own rule, carried over from
- * `Callback`: a follow-up is a promise *one* person made, not city-shared work
+ * **Assigned, not pooled** — the `FollowUp` model's own rule: a follow-up is a promise *one* person made, not city-shared work
  * any agent may pick up, so every non-`super_admin` reader sees their own.
  * That is why this read is scoped by `assigned_to_id` rather than by the
  * `requirement.read` city filter the intake inbox uses; the matrix has no
@@ -718,4 +681,33 @@ export async function countFollowUpsDue(
       due_at: { lte: new Date(now.getTime() + DUE_NOW_MINUTES * 60_000) },
     },
   });
+}
+
+/**
+ * Every follow-up on one requirement — open ones first (soonest due), then the
+ * closed ones newest first — for the workspace's Follow-ups tab.
+ *
+ * `getFollowUpQueue` is the actor's *own* promises across requirements; this is
+ * one requirement's promises whoever holds them, so the advisor sees what intake
+ * promised and vice versa. Authorized as `requirement.read` on the row's scope.
+ */
+export async function getRequirementFollowUps(
+  requirementId: string,
+  actor: Actor,
+  db: Db = prisma,
+): Promise<FollowUpRow[]> {
+  const facts = await requirementFacts(db, requirementId);
+  assertCan(actor, 'requirement.read', requirementScopeOf(facts));
+
+  const now = new Date();
+  const rows = await db.followUp.findMany({
+    where: { requirement_id: requirementId },
+    orderBy: { due_at: 'asc' },
+    take: 100,
+    select: FOLLOW_UP_SELECT,
+  });
+  const mapped = rows.map((r) => toFollowUpRow(r, { now }));
+  const open = mapped.filter((r) => r.status === 'scheduled');
+  const closed = mapped.filter((r) => r.status !== 'scheduled').reverse();
+  return [...open, ...closed];
 }

@@ -25,9 +25,11 @@ import { assertActiveAssignment } from '../session-security';
 import { couldAct, resolveActor } from '../domain';
 import { domainFailure } from '../domain/errors';
 import {
+  getAdvisorHistory as getAdvisorHistoryDomain,
   listCandidateAdvisors as listCandidateAdvisorsDomain,
   listRequirementsNeedingReassignment as listNeedingReassignmentDomain,
   reassignRequirement as reassignRequirementDomain,
+  type AdvisorHistoryEntry,
   type CandidateAdvisor,
   type NeedsReassignmentRow,
   type ReassignRequirementResult,
@@ -55,6 +57,7 @@ import {
   cancelFollowUp as cancelFollowUpDomain,
   completeFollowUp as completeFollowUpDomain,
   getFollowUpQueue as getFollowUpQueueDomain,
+  getRequirementFollowUps as getRequirementFollowUpsDomain,
   markFollowUpMissed as markFollowUpMissedDomain,
   rescheduleFollowUp as rescheduleFollowUpDomain,
   scheduleFollowUp as scheduleFollowUpDomain,
@@ -79,6 +82,7 @@ import {
   type MyRequirementRow,
   type MyRequirementsFilters,
 } from '../domain/advisor-queues';
+import { getAdvisorReport as getAdvisorReportDomain, type AdvisorReport } from '../domain/advisor-report';
 
 /** Pages an advisor-side write can change (Stage 3.3 / 3.4 replace the legacy ones). */
 function revalidateRequirement(requirementId?: string | null): void {
@@ -121,6 +125,19 @@ export async function getCandidateAdvisors(requirementId: string): Promise<Serve
     return { data: await listCandidateAdvisorsDomain(requirementId, actor), error: null };
   } catch (e) {
     return domainFailure(e, 'getCandidateAdvisors');
+  }
+}
+
+export async function getRequirementAdvisorHistory(
+  requirementId: string,
+): Promise<ServerActionResult<AdvisorHistoryEntry[]>> {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  if (!couldAct(actor, 'requirement.read')) return domainFailure(new Error('forbidden'), 'getRequirementAdvisorHistory');
+  try {
+    return { data: await getAdvisorHistoryDomain(requirementId, actor), error: null };
+  } catch (e) {
+    return domainFailure(e, 'getRequirementAdvisorHistory');
   }
 }
 
@@ -357,6 +374,18 @@ export async function getFollowUpQueue(
   }
 }
 
+/** One requirement's follow-ups, whoever holds them — the workspace's Follow-ups tab. */
+export async function getRequirementFollowUps(requirementId: string): Promise<ServerActionResult<FollowUpRow[]>> {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  if (!couldAct(actor, 'requirement.read')) return domainFailure(new Error('forbidden'), 'getRequirementFollowUps');
+  try {
+    return { data: await getRequirementFollowUpsDomain(requirementId, actor), error: null };
+  } catch (e) {
+    return domainFailure(e, 'getRequirementFollowUps');
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Listing availability
 // ---------------------------------------------------------------------------
@@ -374,7 +403,7 @@ export async function confirmListingAvailable(
   try {
     const data = await confirmListingAvailableDomain(listingId, actor, { requirementId, note });
     revalidateRequirement(requirementId);
-    revalidatePath('/admin/call-center/lister-verification');
+    revalidatePath('/admin/lister-verification');
     return { data, error: null };
   } catch (e) {
     return domainFailure(e, 'confirmListingAvailable');
@@ -394,7 +423,7 @@ export async function reportListingUnavailable(
   try {
     const data = await reportListingUnavailableDomain(listingId, reason, actor, input ?? {});
     revalidateRequirement(input?.requirementId);
-    revalidatePath('/admin/call-center/lister-verification');
+    revalidatePath('/admin/lister-verification');
     return { data, error: null };
   } catch (e) {
     return domainFailure(e, 'reportListingUnavailable');
@@ -415,7 +444,7 @@ export async function logListerCall(
   try {
     const data = await logListerCallDomain(listingId, requirementId, disposition, note, actor);
     revalidateRequirement(requirementId);
-    if (data.taskId) revalidatePath('/admin/call-center/lister-verification');
+    if (data.taskId) revalidatePath('/admin/lister-verification');
     return { data, error: null };
   } catch (e) {
     return domainFailure(e, 'logListerCall');
@@ -447,5 +476,17 @@ export async function getMyRequirements(
     return { data: await getMyRequirementsDomain(actor, filters ?? {}), error: null };
   } catch (e) {
     return domainFailure(e, 'getMyRequirements');
+  }
+}
+
+/** The advisor's own scorecard — requirements, showings, offers, deals, follow-ups. */
+export async function getAdvisorReport(): Promise<ServerActionResult<AdvisorReport>> {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  if (!couldAct(actor, 'requirement.read')) return domainFailure(new Error('forbidden'), 'getAdvisorReport');
+  try {
+    return { data: await getAdvisorReportDomain(actor), error: null };
+  } catch (e) {
+    return domainFailure(e, 'getAdvisorReport');
   }
 }

@@ -428,14 +428,12 @@ export async function getListingDetail(listingId: string) {
           owner: { select: { id: true, full_name: true, phone_number: true } },
           sourcing_admin: { include: { profile: { select: { full_name: true } } } },
           local_broker: { include: { profile: { select: { full_name: true, phone_number: true } } } },
-          // Photos only — the portal detail gallery can't render a video row's
-          // R2 key; video rows (sort_order=-1) would otherwise lead the gallery.
           media: { where: { media_type: 'image' }, orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }] },
           boost_records: { orderBy: { created_at: 'desc' }, take: 1 },
           _count: {
             select: {
-              leads: true,
-              contact_attempts: true,
+              requirement_listings: true,
+              inquiries: true,
               showing_requests: true,
               lease_contracts: true,
               user_favorites: true,
@@ -1312,12 +1310,6 @@ export async function reopenListing(listingId: string) {
 // Delete — conditional hard/soft delete.
 // ---------------------------------------------------------------------------
 //
-// A listing nobody has ever engaged with (no leads, contact attempts, offers,
-// showings, transaction, lease, or ownership-verification submission) carries
-// no history worth preserving, so it is hard-deleted outright. The moment any
-// of that exists, we fall back to a soft delete (stamp `deleted_at`) so the
-// row leaves every listing view while its history and FK relationships
-// (several of which are RESTRICT anyway) stay intact.
 export async function deleteListing(listingId: string) {
   try {
     const actor = await ensureListingActor();
@@ -1335,17 +1327,22 @@ export async function deleteListing(listingId: string) {
       return { data: null, error: appError('UNAUTHORIZED', 'Not authorized to delete this listing.') };
     }
 
-    const [leadCount, contactAttemptCount, showingCount, transactionCount, leaseCount, ownershipDocCount] =
+    const [
+      requirementLinkCount, inquiryCount, offerCount,
+      showingCount, transactionCount, leaseCount, ownershipDocCount,
+    ] =
       await Promise.all([
-        prisma.lead.count({ where: { listing_id: listingId } }),
-        prisma.contactAttempt.count({ where: { listing_id: listingId } }),
+        prisma.requirementListing.count({ where: { listing_id: listingId } }),
+        prisma.inquiry.count({ where: { listing_id: listingId } }),
+        prisma.offer.count({ where: { listing_id: listingId } }),
         prisma.showingRequest.count({ where: { listing_id: listingId } }),
         prisma.listingTransaction.count({ where: { listing_id: listingId } }),
         prisma.leaseContract.count({ where: { listing_id: listingId } }),
         prisma.ownershipVerification.count({ where: { listing_id: listingId } }),
       ]);
     const hasInteractions =
-      leadCount + contactAttemptCount + showingCount + transactionCount + leaseCount + ownershipDocCount > 0;
+      requirementLinkCount + inquiryCount + offerCount +
+        showingCount + transactionCount + leaseCount + ownershipDocCount > 0;
 
     if (hasInteractions) {
       // Soft delete also flips status → closed so the record reads

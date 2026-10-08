@@ -17,7 +17,7 @@ interface DrawnPathProps {
 
 /**
  * An SVG path that "draws in" via animated stroke-dashoffset, gated by a 0→1
- * progress value — used for the customer/property connector lines (Lead
+ * progress value — used for the customer/property connector lines (Offer
  * scene) and the upward growth line (Deal scene).
  */
 export function DrawnPath({ d, color, progress, strokeWidth = 2, opacity = 0.55, length = 100 }: DrawnPathProps) {

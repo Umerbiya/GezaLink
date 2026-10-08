@@ -1,22 +1,6 @@
 /**
  * Phase 2.4's no-database half: the contracts that would break silently.
  *
- * 1. **The close-reason contract.** `lead-closure.ts` is replaced by the
- *    reason surface in `domain/requirements.ts`, and `RequirementCloseReason`
- *    is a *different enum* from `LeadClosureReason` — three values are gone and
- *    one is renamed. A form that still offered the old list would post a value
- *    Postgres rejects, and a close button that silently failed is the worst
- *    kind of failure here: the agent believes the case is shut.
- * 2. **`merged` is not an operator reason.** It is stamped by
- *    `mergeRequirements`, which also sets `merged_into_id`. An operator picking
- *    it by hand would record a merge that never happened —
- *    `ck_req_merged` constrains the other direction only, so the database would
- *    accept it.
- * 3. **`isAwaitingAdvisor` is the only thing distinguishing a failed
- *    qualification from a started one.** `qualifyRequirement` commits twice on
- *    purpose so that a `no_advisor_available` leaves visible state; if this
- *    predicate drifts, that state becomes invisible again and the whole reason
- *    for the two commits is gone.
  *
  * The lifecycle itself — the transitions, the cascade, the merge, the
  * concurrency — is in `requirements.db.test.ts`: it lives in Postgres, and

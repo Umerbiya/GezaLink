@@ -66,17 +66,16 @@ describeDb('Phase 1.7 agreement authority (needs DATABASE_URL)', () => {
       );
       w.offer = await id(
         tx,
-        `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount,
-                             status, customer_id, requirement_id, status_v2)
-         VALUES ($1, $2, 1, current_date, 10000, 10000, 'accepted', $3, $4, 'accepted') RETURNING id`,
-        [w.listing, w.owner, w.customer, w.requirement],
+        `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status)
+         VALUES ($1, 1, current_date, 10000, 10000, $2, $3, 'accepted') RETURNING id`,
+        [w.listing, w.customer, w.requirement],
       );
       // The advisor ran the showing (F1): confirmed -> in_progress -> completed.
       w.showing = await id(
         tx,
-        `INSERT INTO showing_requests (listing_id, client_id, customer_id, requirement_id, status_v2, assigned_rep_id)
-         VALUES ($1, $2, $3, $4, 'confirmed', $5) RETURNING id`,
-        [w.listing, w.owner, w.customer, w.requirement, w.advisor],
+        `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, status, executor_id, scheduled_at)
+         VALUES ($1, $2, $3, 'confirmed', $4, now() + interval '1 day') RETURNING id`,
+        [w.listing, w.customer, w.requirement, w.advisor],
       );
       await tx.query(`SELECT _transition_showing($1, 'in_progress', $2)`, [w.showing, w.advisor]);
       await tx.query(`SELECT _transition_showing($1, 'completed', $2)`, [w.showing, w.advisor]);
@@ -208,7 +207,7 @@ describeDb('Phase 1.7 agreement authority (needs DATABASE_URL)', () => {
       const a = await agreement(w.advisor, 'photo_uploaded');
       const serial = await code(w.advisor);
       await tx.query(`SELECT set_config('gezalink.transition', 'offer', true)`);
-      await tx.query(`UPDATE offers SET status_v2 = 'fell_through' WHERE id = $1`, [w.offer]);
+      await tx.query(`UPDATE offers SET status = 'fell_through' WHERE id = $1`, [w.offer]);
       await tx.query(`SELECT set_config('gezalink.transition', '', true)`);
       await bind(a, serial);
     });
@@ -241,10 +240,9 @@ describeDb('Phase 1.7 agreement authority (needs DATABASE_URL)', () => {
       await keep(tx, async () => {
         v = await id(
           tx,
-          `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount,
-                               customer_id, requirement_id, status_v2)
-           VALUES ($1, $2, 1, current_date, 10000, 10000, $3, $4, 'accepted') RETURNING id`,
-          [w.listing, w.superAdmin, w.customer, w.requirement],
+          `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status)
+           VALUES ($1, 1, current_date, 10000, 10000, $2, $3, 'accepted') RETURNING id`,
+          [w.listing, w.customer, w.requirement],
         );
       });
       return v;

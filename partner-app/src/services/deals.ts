@@ -1,6 +1,16 @@
 import type { BrokerDeal, CommissionPreview, DealClosureValues, DealFilterBucket, PaymentAccountRow } from '@/types';
-import { toMoneyPayload } from '@/lib/money';
-import { rpc } from './rpc';
+import { buildCloseDealRequest } from '@/lib/deal-payload';
+import { rpc, type Result } from './rpc';
+
+/**
+ * Deal-closure copy that differs from the shared map. `code_mismatch` here is the AGREEMENT serial
+ * (the shared map's copy is about the showing's SMS code), and the serial the closer enters is
+ * checked against the form the capturer photographed, not against anything the tenant received.
+ */
+const CLOSE_DEAL_MESSAGES: Record<string, string> = {
+  code_mismatch: "That code doesn't match the agreement form for this offer. Re-enter the serial printed on the signed form.",
+  wrong_owner: 'That agreement code is not allocated to the person who filled the agreement.',
+};
 
 export function listBrokerDeals(bucket: DealFilterBucket) {
   return rpc<BrokerDeal[]>('list_broker_deals', { p_bucket: bucket });
@@ -16,9 +26,9 @@ export function getBrokerDeal(dealId: string) {
   return rpc<BrokerDeal>('get_broker_deal', { p_payout_id: dealId });
 }
 
-/** Active company bank/wallet accounts for the lead's listing's city. */
-export function getDealPaymentAccounts(leadId: string) {
-  return rpc<PaymentAccountRow[]>('list_deal_payment_accounts', { p_lead_id: leadId });
+/** Active company bank/wallet accounts for the accepted offer's listing's city. */
+export function getDealPaymentAccounts(offerId: string) {
+  return rpc<PaymentAccountRow[]>('list_deal_payment_accounts_v2', { p_offer_id: offerId });
 }
 
 /**
@@ -26,35 +36,25 @@ export function getDealPaymentAccounts(leadId: string) {
  * always system-computed. `closingPrice` is an ETB decimal string (no-float rule);
  * PostgREST coerces it to the RPC's `numeric` parameter.
  */
-export function getDealCommissionPreview(leadId: string, closingPrice: string, contractType: 'rental' | 'sale') {
-  return rpc<CommissionPreview>('get_deal_commission_preview', {
-    p_lead_id: leadId,
+export function getDealCommissionPreview(offerId: string, closingPrice: string, contractType: 'rental' | 'sale') {
+  return rpc<CommissionPreview>('get_deal_commission_preview_v2', {
+    p_offer_id: offerId,
     p_closing_price: closingPrice,
     p_contract_type: contractType,
   });
 }
 
 /**
- * Premium-only deal closure (pr-broker §8.3). `closing_price` goes over the wire as an
- * ETB decimal string, never a JS double — it is the figure the frozen commission basis
- * and City Finance's variance check are both computed from (audit B1).
+ * Premium-only deal closure (pr-broker §8.3), against an explicit accepted offer
+ * (`close_broker_deal_v2`). Errors the screen should expect: `deal_exists`,
+ * `offer_not_accepted`, `agreement_not_ready`, `code_mismatch`, `forbidden`.
  */
-export function closeDeal(leadId: string, values: DealClosureValues) {
-  return rpc<{ transaction_id: string }>('close_broker_deal', {
-    p_lead_id: leadId,
-    p_payload: {
-      closing_price: toMoneyPayload(values.closing_price),
-      contract_type: values.contract_type,
-      buyer_name: values.buyer_name.trim(),
-      buyer_phone: values.buyer_phone.trim(),
-      seller_name: values.seller_name.trim(),
-      seller_phone: values.seller_phone.trim(),
-      payment_channel: values.payment_channel,
-      payment_account_id: values.payment_account_id,
-      payment_reference: values.payment_reference.trim(),
-      documents: values.documents,
-      remarks: values.remarks.trim() || null,
-      agreement_code: values.agreement_code.trim().toUpperCase(),
-    },
-  });
+export async function closeDeal(offerId: string, values: DealClosureValues): Promise<Result<{ transaction_id: string }>> {
+  let request;
+  try {
+    request = buildCloseDealRequest(offerId, values);
+  } catch (e) {
+    return { data: null, error: e instanceof Error ? e.message : 'Something went wrong.' };
+  }
+  return rpc<{ transaction_id: string }>('close_broker_deal_v2', request, CLOSE_DEAL_MESSAGES);
 }

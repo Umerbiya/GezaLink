@@ -36,7 +36,7 @@ afterAll(async () => {
 });
 
 describe('route surface / registration', () => {
-  it('registers all 88 RPC routes under /v1', () => {
+  it('registers all 87 RPC routes under /v1', () => {
     const table = app.printRoutes({ commonPrefix: false });
     for (const name of RPC_NAMES) {
       const spec = RPCS[name];
@@ -72,7 +72,7 @@ describe('route surface / registration', () => {
 
 describe('route surface / auth gating', () => {
   it('401s every auth-required route with no session', async () => {
-    // The important one: 82 of 88 routes must refuse an anonymous caller *before*
+    // The important one: 82 of 87 routes must refuse an anonymous caller *before*
     // touching the database. Run over all of them, because a single route missing
     // its check is exactly the defect a spot-check would not find.
     const required = RPC_NAMES.filter((n) => RPCS[n].auth === 'required');
@@ -94,7 +94,7 @@ describe('route surface / auth gating', () => {
     expect(failures).toEqual([]);
   });
 
-  it('the six public routes do not 401', async () => {
+  it('the five public routes do not 401', async () => {
     const results: Record<string, number> = {};
     for (const name of RPC_NAMES.filter((n) => RPCS[n].auth === 'public')) {
       const spec = RPCS[name];
@@ -108,9 +108,6 @@ describe('route surface / auth gating', () => {
       });
       results[name] = res.statusCode;
     }
-    // 200 (worked), 422 (missing a required argument) or 500 (no database in this
-    // run) are all fine. 401 is not — that would mean a guest cannot reach the
-    // marketplace feed, reference data, or the two lead-capture flows.
     for (const [name, status] of Object.entries(results)) {
       expect(status, `${name} returned ${status}`).not.toBe(401);
     }
@@ -170,9 +167,9 @@ describe('route surface / internal routes', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('registers all thirteen cron jobs, including notifications (Phase 9)', async () => {
+  it('registers all twelve cron jobs, including notifications (Phase 9)', async () => {
     const { CRON_JOB_NAMES } = await import('../routes/internal/index.ts');
-    expect(CRON_JOB_NAMES).toHaveLength(13);
+    expect(CRON_JOB_NAMES).toHaveLength(12);
     // `processNotificationRetries` was extracted into
     // `packages/api/src/cron/notification-retry.ts` (no `'use server'`, no
     // `next/*` import) so it can run here and from `apps/scheduler`. See that
@@ -188,8 +185,8 @@ describe('route surface / internal routes', () => {
       fs.readFileSync(new URL('../routes/internal/index.ts', import.meta.url), 'utf8'),
     );
     const ids = [...source.matchAll(/lockId: (\d+)/g)].map((m) => m[1]);
-    expect(ids).toHaveLength(13);
-    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(13);
+    expect(ids).toHaveLength(12);
+    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(12);
   });
 
   it('refuses a job_outbox drain with no secret', async () => {
@@ -215,12 +212,12 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
   });
 
   it('passes a RAISE code through verbatim with a mapped status', async () => {
-    // The end-to-end error contract: `create_contact_attempt` raises
+    // The end-to-end error contract: `create_inquiry` raises
     // `listing_not_found` for a listing that is not publicly visible, and the client
     // indexes its message map with that exact string.
     const res = await app.inject({
       method: 'POST',
-      url: '/v1/listings/00000000-0000-0000-0000-0000000000ff/contact-attempt',
+      url: '/v1/listings/00000000-0000-0000-0000-0000000000ff/inquiries',
       payload: { p_device_id: 'route-surface-test' },
     });
     expect(res.statusCode).toBe(404);
@@ -255,7 +252,7 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
   it('422s a malformed uuid in the path on a public route', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/v1/listings/not-a-uuid/contact-attempt',
+      url: '/v1/listings/not-a-uuid/inquiries',
       payload: {},
     });
     expect(res.statusCode).toBe(422);

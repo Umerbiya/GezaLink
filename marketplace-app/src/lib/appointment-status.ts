@@ -1,11 +1,10 @@
 import {
   CalendarCheck,
-  CalendarClock,
   CalendarX,
   CheckCircle2,
   Clock,
   Navigation,
-  Send,
+  UserX,
   XCircle,
 } from 'lucide-react-native';
 
@@ -36,18 +35,6 @@ export const appointmentStages: Record<AppointmentRawStatus, StageConfig> = {
     icon: Clock,
     descriptionKey: 'appointments.stage.requested.description',
   },
-  dispatched: {
-    tone: 'gold',
-    labelKey: 'appointments.stage.dispatched.label',
-    icon: Send,
-    descriptionKey: 'appointments.stage.dispatched.description',
-  },
-  scheduled: {
-    tone: 'gold',
-    labelKey: 'appointments.stage.scheduled.label',
-    icon: CalendarClock,
-    descriptionKey: 'appointments.stage.scheduled.description',
-  },
   confirmed: {
     tone: 'brand',
     labelKey: 'appointments.stage.confirmed.label',
@@ -72,11 +59,11 @@ export const appointmentStages: Record<AppointmentRawStatus, StageConfig> = {
     icon: XCircle,
     descriptionKey: 'appointments.stage.cancelled.description',
   },
-  bypassed: {
+  no_show: {
     tone: 'neutral',
-    labelKey: 'appointments.stage.cancelled.label',
-    icon: XCircle,
-    descriptionKey: 'appointments.stage.cancelled.description',
+    labelKey: 'appointments.stage.no_show.label',
+    icon: UserX,
+    descriptionKey: 'appointments.stage.no_show.description',
   },
 };
 
@@ -104,37 +91,6 @@ export function isAppointmentExpired(a: Appointment): boolean {
 /** The stage config to render for an appointment, accounting for the derived expired state. */
 export function appointmentDisplayStage(a: Appointment): StageConfig {
   return isAppointmentExpired(a) ? expiredStage : appointmentStages[a.rawStatus];
-}
-
-/**
- * Tenant-facing milestones for the progress stepper — cancelled/bypassed appointments
- * don't use it. `in_progress` has no node of its own; it folds into the `confirmed`
- * milestone (the precise "In progress" label still shows in the status hero).
- */
-export const appointmentStageOrder: readonly AppointmentRawStatus[] = [
-  'requested',
-  'dispatched',
-  'scheduled',
-  'confirmed',
-  'completed',
-];
-
-/**
- * Resolves any raw server status to its index in `appointmentStageOrder`, so statuses
- * that share a milestone (e.g. `in_progress` → `confirmed`) still light up the stepper.
- * Returns -1 for stages that don't belong on the stepper (cancelled / bypassed).
- */
-export function appointmentStageIndex(status: AppointmentRawStatus): number {
-  switch (status) {
-    case 'in_progress':
-      return appointmentStageOrder.indexOf('confirmed');
-    default:
-      return appointmentStageOrder.indexOf(status);
-  }
-}
-
-export function isCancelledStage(status: AppointmentRawStatus): boolean {
-  return status === 'cancelled' || status === 'bypassed';
 }
 
 /**

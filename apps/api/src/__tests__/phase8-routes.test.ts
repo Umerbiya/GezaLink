@@ -83,6 +83,26 @@ describe('route surface / config min-version', () => {
     expect(typeof partner.json().data.min_version).toBe('string');
   });
 
+  it('defaults to 1.0.0 (blocks nobody) and follows the per-app env var, not the other app', async () => {
+    const get = async (which: string) =>
+      (await app.inject({ method: 'GET', url: `/v1/config/min-version?app=${which}` })).json().data.min_version;
+    const saved = { m: process.env.MOBILE_MIN_VERSION_MARKETPLACE, p: process.env.MOBILE_MIN_VERSION_PARTNER };
+    try {
+      delete process.env.MOBILE_MIN_VERSION_MARKETPLACE;
+      delete process.env.MOBILE_MIN_VERSION_PARTNER;
+      expect(await get('marketplace')).toBe('1.0.0');
+      expect(await get('partner')).toBe('1.0.0');
+      process.env.MOBILE_MIN_VERSION_PARTNER = '1.1.0';
+      expect(await get('partner')).toBe('1.1.0');
+      expect(await get('marketplace')).toBe('1.0.0');
+    } finally {
+      for (const [k, v] of [['MOBILE_MIN_VERSION_MARKETPLACE', saved.m], ['MOBILE_MIN_VERSION_PARTNER', saved.p]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
+
   it('rejects an unknown app', async () => {
     const res = await app.inject({ method: 'GET', url: '/v1/config/min-version?app=nope' });
     expect(res.statusCode).toBe(422);

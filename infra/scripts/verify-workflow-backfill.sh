@@ -2,7 +2,7 @@
 #
 # Phase 1.8 — the backfill's exit gate.
 #
-#   infra/scripts/verify-workflow-backfill.sh [--before]
+#   infra/scripts/verify-workflow-backfill.sh [--before | --final]
 #
 # Exit 0 means scripts/backfill-workflow-v2.ts carried every legacy CRM row into
 # the target model, traceably and without touching anything it must not. Non-zero
@@ -14,6 +14,13 @@
 #                                                          # tables, BEFORE the run
 #   pnpm backfill:workflow-v2 -- --apply                  # the real run
 #   infra/scripts/verify-workflow-backfill.sh             # the gate itself
+#
+# `--final` is the Stage 5.1 gate (stage-5.md): everything below PLUS section G, the
+# ten zero-row assertions that must hold before the 5.3 contract migration. It needs
+#   STAGE_2_DEPLOY_TS   when the Stage 2 build went live (ISO timestamp; no default)
+#   STEP_0_TS           the final run's "Step 0 snapshot at" (defaults to the line in
+#                       docs/new/implementation_plan/backfill-report-final.md)
+# and is run after `pnpm backfill:workflow-v2 -- --apply --final`.
 #
 # Without a `--before` snapshot on disk, section B's "untouched" checks are
 # skipped with a warning rather than failed — there is nothing to diff against.
@@ -30,6 +37,7 @@
 #      every contact_attempt -> exactly one inquiry; offers/showings wired)
 #   E. No live requirement without an advisor; advisor history exists
 #   F. Idempotency: running the backfill again touches zero new rows
+#   G. (--final only) Stage 5.1: ready for the contract migration
 
 set -uo pipefail
 
@@ -97,7 +105,12 @@ snapshot_untouchables() {
 printf '\n\033[1mPhase 1.8 gate — the workflow-v2 backfill\033[0m\n'
 printf '  db: %s\n' "${SUPER_URL%%\?*}"
 
-if [[ "${1:-}" == "--before" ]]; then
+MODE="${1:-}"
+if [[ -n "$MODE" && "$MODE" != "--before" && "$MODE" != "--final" ]]; then
+  echo "usage: $0 [--before | --final]" >&2; exit 2
+fi
+
+if [[ "$MODE" == "--before" ]]; then
   snapshot_untouchables >"$SNAPSHOT_FILE"
   echo "→ snapshot of untouchable tables written to $SNAPSHOT_FILE"
   echo "  now run: pnpm backfill:workflow-v2 -- --apply"
@@ -240,12 +253,83 @@ fi
 rm -f "$rerun_log"
 
 # ===========================================================================
+if [[ "$MODE" == "--final" ]]; then
+printf '\n\033[1mG. Stage 5.1 — ready for the contract migration (each must be 0)\033[0m\n'
+# ===========================================================================
+#
+# stage-5.md Phase 5.1 task 2. Run immediately after
+# `pnpm backfill:workflow-v2 -- --apply --final`, and again right before 5.3 applies.
+
+FINAL_REPORT="$REPO/docs/new/implementation_plan/backfill-report-final.md"
+STEP_0_TS="${STEP_0_TS:-}"
+if [[ -z "$STEP_0_TS" && -f "$FINAL_REPORT" ]]; then
+  STEP_0_TS="$(sed -n 's/^- Step 0 snapshot at: //p' "$FINAL_REPORT" | head -1)"
+fi
+if [[ -z "${STAGE_2_DEPLOY_TS:-}" ]]; then
+  fail "STAGE_2_DEPLOY_TS is not set — export the Stage 2 production deploy time (ISO timestamp)"
+fi
+if [[ -z "$STEP_0_TS" ]]; then
+  fail "STEP_0_TS is unknown — run the backfill with --apply --final, or export STEP_0_TS"
+fi
+# Both values are interpolated into SQL as timestamptz literals, so make them prove it.
+ts_ok() { [[ -n "$1" ]] && [[ "$(q "select '$1'::timestamptz is not null;" 2>/dev/null)" == "t" ]]; }
+if [[ -n "${STAGE_2_DEPLOY_TS:-}" && -n "$STEP_0_TS" ]]; then
+  if ! [[ "$STEP_0_TS" =~ ^[0-9TZ:.+\ -]+$ && "$STAGE_2_DEPLOY_TS" =~ ^[0-9TZ:.+\ -]+$ ]] \
+     || ! ts_ok "$STEP_0_TS" || ! ts_ok "$STAGE_2_DEPLOY_TS"; then
+    fail "STEP_0_TS / STAGE_2_DEPLOY_TS are not valid timestamps (got '$STEP_0_TS' / '${STAGE_2_DEPLOY_TS}')"
+    STEP_0_TS=""
+  fi
+fi
+
+if [[ -n "$STEP_0_TS" && -n "${STAGE_2_DEPLOY_TS:-}" ]]; then
+  info "STEP_0_TS=$STEP_0_TS  STAGE_2_DEPLOY_TS=$STAGE_2_DEPLOY_TS"
+
+  check_eq "offers without customer/requirement/state" 0 \
+    "$(q "select count(*) from offers where customer_id is null or requirement_id is null or status_v2 is null;")"
+  check_eq "showings without customer/requirement/state" 0 \
+    "$(q "select count(*) from showing_requests where customer_id is null or requirement_id is null or status_v2 is null;")"
+  check_eq "agreements without an offer" 0 \
+    "$(q "select count(*) from agreements where offer_id is null;")"
+
+  # No orphans (diagnosis §8): the anti-join form, so a surplus map entry cannot mask a gap.
+  for t in "${LEGACY_TABLES[@]}"; do
+    check_eq "$t: rows without a map entry" 0 \
+      "$(q "select count(*) from $t where id not in (select source_id from legacy_record_map where source_table='$t');")"
+  done
+  for t in "${LEGACY_TABLES[@]}"; do
+    check_eq "$t: rows without a final archive snapshot (>= STEP_0_TS)" 0 \
+      "$(q "select count(*) from $t where id not in (select source_id from legacy_crm_archive where source_table='$t' and archived_at >= '$STEP_0_TS'::timestamptz);")"
+  done
+  # The dropped COLUMNS of kept tables (offers.tenant_id, showing_requests.client_id, ...) are
+  # archived under '<table>.legacy_columns' — 5.3 drops them, so they need a final snapshot too.
+  for t in offers showing_requests agreements listing_transactions lister_verification_tasks; do
+    check_eq "$t: rows without a final dropped-column snapshot (>= STEP_0_TS)" 0 \
+      "$(q "select count(*) from $t where id not in (select source_id from legacy_crm_archive where source_table='$t.legacy_columns' and archived_at >= '$STEP_0_TS'::timestamptz);")"
+  done
+
+  check_eq "codes bound to an agreement whose custodian isn't filled_by" 0 \
+    "$(q "select count(*) from agreement_codes c join agreements a on a.id=c.agreement_id where c.allocated_to_id is distinct from a.filled_by_id;")"
+  check_eq "lister tasks still lead-only" 0 \
+    "$(q "select count(*) from lister_verification_tasks where lead_id is not null and requirement_id is null;")"
+  check_eq "live requirements without advisor" 0 \
+    "$(q "select count(*) from property_requirements where status in ('active','paused') and current_advisor_id is null;")"
+  check_eq "post-Stage-2 deals without offer" 0 \
+    "$(q "select count(*) from listing_transactions where offer_id is null and closed_at >= '$STAGE_2_DEPLOY_TS'::timestamptz;")"
+  check_eq "leads written after Stage 2" 0 \
+    "$(q "select count(*) from leads where created_at >= '$STAGE_2_DEPLOY_TS'::timestamptz;")"
+
+  if [[ -f "$FINAL_REPORT" ]]; then pass "backfill-report-final.md is present"
+  else fail "docs/new/implementation_plan/backfill-report-final.md is missing — run the backfill with --apply --final and commit it"; fi
+fi
+fi
+
+# ===========================================================================
 if [[ "$FAILED" -eq 0 ]]; then
   echo
-  echo "Phase 1.8 gate: OPEN"
+  echo "Phase 1.8 gate${MODE:+ ($MODE)}: OPEN"
   exit 0
 else
   echo
-  echo "Phase 1.8 gate: CLOSED — see FAIL lines above"
+  echo "Phase 1.8 gate${MODE:+ ($MODE)}: CLOSED — see FAIL lines above"
   exit 1
 fi

@@ -14,8 +14,6 @@ function uuidv4(): string {
 }
 
 /**
- * Stable per-install device id, used for lead velocity limiting (project.md §6.2).
- * Persisted in AsyncStorage; more reliable than IP under carrier-grade NAT.
  */
 export async function getDeviceId(): Promise<string> {
   if (cached) return cached;

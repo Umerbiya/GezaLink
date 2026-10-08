@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ChevronRight,
   CircleDollarSign,
+  ClipboardList,
   FileText,
   Home,
   Info,
@@ -139,6 +140,12 @@ export default function AccountScreen() {
             onPress: () => router.push('/owner'),
           } as MenuItem,
         ]),
+    {
+      icon: ClipboardList,
+      label: t('requests.title'),
+      hint: t('requests.menuHint'),
+      onPress: () => router.push('/requests'),
+    },
     {
       icon: CalendarDays,
       label: 'My appointments',

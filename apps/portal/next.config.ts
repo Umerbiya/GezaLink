@@ -9,15 +9,6 @@ const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 const projectDir = process.cwd();
 loadEnvConfig(projectDir);
 
-// Derive the project ref from the URL that IS always set in .env.
-// NEXT_PUBLIC_SUPABASE_URL is e.g. "https://axsprpztosatvolqnyvm.supabase.co"
-// We just need the subdomain portion before ".supabase.co".
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
-const supabaseRef =
-  supabaseUrl.match(/https?:\/\/([^.]+)\.supabase\.co/)?.[1] ??
-  process.env.SUPABASE_PROJECT_REF ??
-  'axsprpztosatvolqnyvm';
-
 // Optional CDN in front of media storage (Cloudflare R2 custom domain, etc.).
 // When set, it's automatically added to next/image remotePatterns + CSP img-src
 // so flipping the read host is a one-env-var change. Mirrors apps/public-web.
@@ -35,6 +26,12 @@ const nextConfig: NextConfig = {
   // Node standalone container (docs/api/migration-to-rest-api.md Phase 7) — emits
   // .next/standalone, a self-contained server bundle copied into the runtime image.
   output: 'standalone',
+  // Server Actions default to a 1 MB body. The signed-Agreement photo (≤ 8 MB, taken
+  // on a phone camera) and deal documents (≤ 10 MB) are posted through actions as
+  // FormData, so the default silently rejected anything a real camera produces.
+  experimental: {
+    serverActions: { bodySizeLimit: '11mb' },
+  },
   transpilePackages: ['@Gezalink/api', '@Gezalink/auth', '@Gezalink/core-sdk'],
   serverExternalPackages: [
     'pg',
@@ -74,33 +71,7 @@ const nextConfig: NextConfig = {
   },
   images: {
     // Lock down to known hosts — prevents open-proxy SSRF via /_next/image.
-    //
-    // ── Why the Supabase host is still here after Phase 4 ────────────────────
-    // The migration plan's §4.4 says to "drop the Supabase hostname from
-    // next.config.ts remotePatterns (and SUPABASE_PROJECT_REF with it)" in the same
-    // phase that flips the read path to R2. Two sentences earlier it says to KEEP
-    // the Supabase branch in `resolveMediaUrl`, because "keeping it means a bad CDN
-    // env var degrades rather than breaks".
-    //
-    // Those cannot both happen. If NEXT_PUBLIC_MEDIA_CDN_BASE is ever unset or
-    // wrong, `resolveMediaUrl` falls back to a Supabase Storage URL — and with the
-    // host removed from this list, `/_next/image` rejects it outright. The fallback
-    // would exist and be unusable, which is worse than not having one: instead of
-    // slightly slower images you get a page of broken ones.
-    //
-    // So both stay, and they leave together in Phase 12 — the resolver branch and
-    // this pattern are one decision, not two. See docs/api/phase-4-findings.md §4.
     remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: `${supabaseRef}.supabase.co`,
-        pathname: '/storage/v1/**',
-      },
-      {
-        protocol: 'https',
-        hostname: `${supabaseRef}.supabase.co`,
-        pathname: '/render/image/**',
-      },
       ...(mediaCdnHostname
         ? [
             {
@@ -112,6 +83,42 @@ const nextConfig: NextConfig = {
         : []),
     ],
     formats: ['image/webp', 'image/avif'],
+  },
+  // Pre-rewrite CRM links (docs/new/workflow_diagnosis.md §8.2, stage-3.md Phase 3.1).
+  // Old notification deep links and bookmarks keep working: each retired detail route
+  // lands on /admin/legacy/<source_table>/<id>, which resolves the id through
+  // `legacy_record_map` to the requirement or inquiry it became. The first
+  // segment is the next-intl locale. `permanent: false` — the mapping can change
+  // (a record can be re-linked), and a cached 308 would pin the old answer.
+  //
+  // Only the four shapes that existed as detail routes are listed. The bare
+  // `/admin/call-center/:uuid` is the contact-attempt detail; it is constrained
+  // to a UUID so it cannot swallow `/admin/call-center/overview` and friends while
+  // those list pages still exist.
+  async redirects() {
+    const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+    return [
+      // Phase 3.7 renamed the customer's "My enquiries" (leads) to "My property requests".
+      { source: '/:locale(en|am)/account/leads', destination: '/:locale/account/requests', permanent: false },
+      // The retired leads list (Phase 3.4 deleted it): the admin home routes each role onward.
+      { source: '/:locale(en|am)/admin/leads', destination: '/:locale/admin', permanent: false },
+      { source: '/:locale(en|am)/admin/leads/:id', destination: '/:locale/admin/legacy/leads/:id', permanent: false },
+      { source: '/:locale(en|am)/admin/call-center/lead/:id', destination: '/:locale/admin/legacy/leads/:id', permanent: false },
+      { source: '/:locale(en|am)/admin/call-center/requests/:id', destination: '/:locale/admin/legacy/property_requests/:id', permanent: false },
+      { source: `/:locale(en|am)/admin/call-center/:id(${uuid})`, destination: '/:locale/admin/legacy/contact_attempts/:id', permanent: false },
+      // Phase 3.2 deleted the call-center list pages. The two that moved go to their
+      // new homes; every other one (queues, hub tabs, callbacks, ghost, offers,
+      // tasks, interactions, customers) was one of the intake desk's views, and the
+      // intake home is where that work lives now. Order matters: the specific
+      // moves precede the catch-all, and `:path*` also matches the bare
+      // `/admin/call-center`.
+      { source: '/:locale(en|am)/admin/call-center/lister-verification', destination: '/:locale/admin/lister-verification', permanent: false },
+      { source: '/:locale(en|am)/admin/call-center/settings', destination: '/:locale/admin/intake/settings', permanent: false },
+      { source: '/:locale(en|am)/admin/call-center/:path*', destination: '/:locale/admin/intake', permanent: false },
+      // Phase 3.6 replaced the two lead-era reports with the workflow ones.
+      { source: '/:locale(en|am)/admin/reports/leads-funnel', destination: '/:locale/admin/reports/requirements', permanent: false },
+      { source: '/:locale(en|am)/admin/reports/call-center', destination: '/:locale/admin/reports/intake', permanent: false },
+    ];
   },
   async headers() {
     return [
@@ -125,13 +132,13 @@ const nextConfig: NextConfig = {
             value: [
               "default-src 'self'",
               // Dev only: allow Unsplash so seed/sample listing imagery renders.
-              // Production stays locked to the Supabase CDN (+ optional media CDN).
-              `img-src 'self' blob: data: https://${supabaseRef}.supabase.co https://tiles.openfreemap.org${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}${process.env.NODE_ENV === 'development' ? ' https://images.unsplash.com' : ''}`,
+              // Production stays locked to the media CDN.
+              `img-src 'self' blob: data: https://tiles.openfreemap.org${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}${process.env.NODE_ENV === 'development' ? ' https://images.unsplash.com' : ''}`,
               `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",
               // openfreemap.org: MapLibre vector basemap — style JSON, vector tiles, glyph PBFs, sprite JSON.
-              `connect-src 'self' https://${supabaseRef}.supabase.co wss://${supabaseRef}.supabase.co https://tiles.openfreemap.org`,
+              `connect-src 'self' https://tiles.openfreemap.org`,
               "frame-ancestors 'none'",
               "worker-src blob:",  // required by react-dropzone and maplibre-gl
             ].join('; '),

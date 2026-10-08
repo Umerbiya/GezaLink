@@ -41,6 +41,7 @@ import {
   getExecutorCandidates as getExecutorCandidatesDomain,
   getMyShowingsToConduct as getMyShowingsToConductDomain,
   getShowingDetail as getShowingDetailDomain,
+  getShowingWorkspace as getShowingWorkspaceDomain,
   getShowings as getShowingsDomain,
   markNoShow as markNoShowDomain,
   reassignShowingExecutor as reassignShowingExecutorDomain,
@@ -57,6 +58,7 @@ import {
   type ShowingFilters,
   type ShowingOutcomeInput,
   type ShowingRow,
+  type ShowingWorkspace,
   type StaffCancelReason,
   type StartShowingResult,
 } from '../domain/showings';
@@ -326,6 +328,22 @@ export async function getShowingDetail(showingId: string): Promise<ServerActionR
     return { data: await getShowingDetailDomain(showingId, actor), error: null };
   } catch (e) {
     return domainFailure(e, 'getShowingDetail');
+  }
+}
+
+/**
+ * One showing for its page: the oversight row, plus — for the assigned executor
+ * only — the coordination details and the field controls' gate. The same read
+ * backs `/admin/showings/[id]` and the field screen.
+ */
+export async function getShowingWorkspace(showingId: string): Promise<ServerActionResult<ShowingWorkspace>> {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  if (!couldAct(actor, 'showing.read')) return domainFailure(new Error('forbidden'), 'getShowingWorkspace');
+  try {
+    return { data: await getShowingWorkspaceDomain(showingId, actor), error: null };
+  } catch (e) {
+    return domainFailure(e, 'getShowingWorkspace');
   }
 }
 

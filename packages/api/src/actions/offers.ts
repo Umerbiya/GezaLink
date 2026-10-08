@@ -33,6 +33,7 @@ import {
   findGhostIdentityMatches as findGhostIdentityMatchesDomain,
   getOfferDetail as getOfferDetailDomain,
   getOffersQueue as getOffersQueueDomain,
+  type OfferQueueScopeFilters,
   logGhostCallAttempt as logGhostCallAttemptDomain,
   resolveGhostOffPlatform as resolveGhostOffPlatformDomain,
   respondOnBehalf as respondOnBehalfDomain,
@@ -52,11 +53,9 @@ import {
 /** Pages an offer write can change (Stage 3 replaces the legacy ones). */
 function revalidateOffer(offerId?: string | null): void {
   revalidatePath('/admin/advisor');
-  revalidatePath('/admin/advisor/offers');
-  revalidatePath('/admin/call-center/offers');
-  revalidatePath('/admin/call-center/ghost');
+  revalidatePath('/admin/offers');
   revalidatePath('/admin/intake');
-  if (offerId) revalidatePath(`/admin/advisor/offers/${offerId}`);
+  if (offerId) revalidatePath(`/admin/offers/${offerId}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -69,12 +68,15 @@ function revalidateOffer(offerId?: string | null): void {
  * `getGhostOfferQueue`. Reads skip `assertActiveAssignment()`: `blocked` keeps its
  * existing work visible.
  */
-export async function getOffersQueue(filter?: OfferQueueFilter | null): Promise<ServerActionResult<OfferQueueRow[]>> {
+export async function getOffersQueue(
+  filter?: OfferQueueFilter | null,
+  opts?: Pick<OfferQueueScopeFilters, 'requirementId' | 'cityId' | 'subCityId' | 'advisorId'>,
+): Promise<ServerActionResult<OfferQueueRow[]>> {
   const { data: actor, error } = await resolveActor();
   if (error) return { data: null, error };
   if (!couldAct(actor, 'offer.read')) return domainFailure(new Error('forbidden'), 'getOffersQueue');
   try {
-    return { data: await getOffersQueueDomain(actor, { filter }), error: null };
+    return { data: await getOffersQueueDomain(actor, { ...opts, filter }), error: null };
   } catch (e) {
     return domainFailure(e, 'getOffersQueue');
   }

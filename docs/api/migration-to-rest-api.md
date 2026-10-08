@@ -2075,7 +2075,14 @@ post-step-4 `PGDUMP` and hands the forward-fix-vs-replay decision to a human.
 
 ## 15. Phase 12 — Post-cutover (ongoing)
 
-### 15.1 Remove Supabase
+### 15.1 Remove Supabase — ✅ **DONE in code (2026-10-04)**; Supabase *project* deletion still pending
+
+> Executed per [`phase-12-findings.md`](./phase-12-findings.md). R2 parity was
+> verified first (35/35 objects, same sizes, after copying 20 that were missing).
+> Deliberately **kept**: `auth-migrate.ts` + `SUPABASE_JWT_SECRET` and each mobile
+> app's `lib/session-migration.ts` (needed until the forced update is adopted).
+> Day-30 deletion of the Supabase project is a separate, manual step. Gate:
+> `infra/scripts/verify-phase12.sh`.
 
 ```bash
 pnpm --filter @Gezalink/api  remove @supabase/supabase-js @supabase/ssr @upstash/ratelimit @upstash/redis

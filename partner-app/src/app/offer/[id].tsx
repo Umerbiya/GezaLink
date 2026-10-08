@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { CalendarDays, Check, PawPrint, Phone, Users } from 'lucide-react-native';
+import { CalendarDays, Check, FileSignature, Handshake, PawPrint, Phone, UserRound, Users } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 
@@ -12,7 +12,9 @@ import { StickyFormFooter } from '@/components/ui/sticky-form-footer';
 import { ErrorState, LoadingScreen } from '@/components/ui/states';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatDate, formatEtb, formatTime, groupThousands } from '@/lib/format';
+import { closedNotice, isBackupOffer, isDealReady, isMyTurn as isMyTurnState, offerStatusBadge } from '@/lib/offer-state';
 import { parseMoneyCents } from '@/lib/money';
+import { useAuth } from '@/providers/auth-provider';
 import { useThemeColors } from '@/providers/theme-provider';
 import {
   fetchOfferContact,
@@ -20,9 +22,7 @@ import {
   reportFallThrough,
   respondToOffer,
 } from '@/services/offers';
-import type { OccupantType, OfferContact, OfferEvent, OfferStatus, OfferThread } from '@/types';
-
-type Tone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger' | 'info';
+import type { OccupantType, OfferContact, OfferEvent, OfferThread } from '@/types';
 
 // The broker prices counters as a real number here only to gate the button; the
 // amount sent to the RPC stays the raw digit string and the server re-validates.
@@ -32,20 +32,6 @@ const MIN_OFFER_FRACTION = 0.5;
 // (counter_limit_reached). Beyond this only accept/decline remain.
 const COUNTER_CAP = 10;
 
-/** Terminal, non-accepted closures that warrant an inline "why actions are gone" notice. */
-function closedNotice(status: OfferStatus): string | null {
-  switch (status) {
-    case 'declined':
-      return 'This offer was declined — the negotiation is closed.';
-    case 'withdrawn':
-      return 'The tenant withdrew this offer.';
-    case 'auto_declined':
-      return 'This offer closed automatically — another offer on the listing was accepted.';
-    default:
-      return null;
-  }
-}
-
 const OCCUPANT_LABELS: Record<OccupantType, string> = {
   family: 'Family',
   individual: 'Individual',
@@ -53,36 +39,6 @@ const OCCUPANT_LABELS: Record<OccupantType, string> = {
   company: 'Company',
   other: 'Other',
 };
-
-/** A backup-queued offer is still `accepted` server-side, but a different tenant
- *  signed first and holds the listing's Tier-2 reserve — it must never read as a
- *  live green "Accepted" (audit B3/A10). */
-function statusChip(
-  status: OfferStatus,
-  isMyTurn: boolean,
-  backupQueuedAt: string | null,
-): { label: string; tone: Tone } {
-  if (status === 'accepted' && backupQueuedAt) return { label: 'Backup offer', tone: 'info' };
-  switch (status) {
-    case 'awaiting_owner':
-    case 'awaiting_tenant':
-      return isMyTurn ? { label: 'Your turn', tone: 'warning' } : { label: 'Awaiting tenant', tone: 'neutral' };
-    case 'ghost':
-      return { label: 'Following up', tone: 'warning' };
-    case 'accepted':
-      return { label: 'Accepted', tone: 'success' };
-    case 'declined':
-      return { label: 'Declined', tone: 'neutral' };
-    case 'withdrawn':
-      return { label: 'Withdrawn', tone: 'neutral' };
-    case 'auto_declined':
-      return { label: 'Closed', tone: 'neutral' };
-    case 'fell_through':
-      return { label: 'Fell through', tone: 'neutral' };
-    case 'expired':
-      return { label: 'Expired', tone: 'neutral' };
-  }
-}
 
 function eventLine(ev: OfferEvent, tenantName: string): string {
   // Broker viewer is always the 'owner' side.
@@ -120,6 +76,7 @@ export default function OfferThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useThemeColors();
+  const { broker } = useAuth();
 
   const [thread, setThread] = useState<OfferThread | null>(null);
   const [loading, setLoading] = useState(true);
@@ -159,12 +116,12 @@ export default function OfferThreadScreen() {
 
   // Contact routing unlocks once accepted.
   useEffect(() => {
-    if (thread?.status === 'accepted' && typeof id === 'string' && !contact) {
+    if (thread?.state === 'accepted' && typeof id === 'string' && !contact) {
       fetchOfferContact(id).then((res) => {
         if (res.error === null) setContact(res.data);
       });
     }
-  }, [thread?.status, id, contact]);
+  }, [thread?.state, id, contact]);
 
   if (loading) return <LoadingScreen />;
 
@@ -186,29 +143,22 @@ export default function OfferThreadScreen() {
     );
   }
 
-  // §4 ghost ladder (A1): at T+48h the SLA cron freezes the awaiting direction and
-  // flips the offer to `ghost`. It is NOT terminal — respond_offer accepts `ghost`
-  // and derives the awaited party from last_actor_role, so the broker can still
-  // answer and their response clears the ghost flag. Keeping the action bar hidden
-  // here is what locked them out of their own negotiation.
-  // `ghost` froze the awaiting direction, but last_actor_role encodes it losslessly:
-  // the waiting party is the last actor, so the AWAITED party is the opposite. The
-  // broker (always the 'owner' side) is awaited iff the tenant acted last — the same
-  // derivation respond_offer does server-side, so the bar never shows when the RPC
-  // would answer `not_your_turn`.
-  const isGhost = thread.status === 'ghost';
-  const isMyTurn =
-    thread.viewerRole === 'owner' &&
-    (thread.status === 'awaiting_owner' || (isGhost && thread.lastActorRole === 'tenant'));
-  const isBackup = thread.status === 'accepted' && !!thread.backupQueuedAt;
-  const chip = statusChip(thread.status, isMyTurn, thread.backupQueuedAt);
+  // The turn follows from the v2 state alone — `submitted` waits on the property side (the
+  // broker), `countered` on the customer — exactly as the server's `_apply_offer_response`
+  // decides it. "Ghost" is a flag on top of an open state (`ghost_at`), not a state: a quiet
+  // offer keeps its turn, and the broker's answer clears the flag. This is the same rule
+  // `respond_offer` applies, so the action bar never shows when the RPC would say `not_your_turn`.
+  const isMyTurn = thread.viewerRole === 'owner' && isMyTurnState(thread.state);
+  const isBackup = isBackupOffer(thread.state, thread.backupQueuedAt);
+  const dealReady = isDealReady(thread.state, thread.backupQueuedAt);
+  const chip = offerStatusBadge(thread.state, thread.ghost, thread.closeReason, thread.backupQueuedAt);
   // Integer cents throughout — the 50% floor is derived from the asking price
   // without ever putting an ETB figure through a double (audit B1).
   const minOfferCents = Math.round((parseMoneyCents(thread.listingPrice) ?? 0) * MIN_OFFER_FRACTION);
   const counterValid = (parseMoneyCents(counterText) ?? -1) >= minOfferCents;
   const counterRounds = thread.events.filter((e) => e.type === 'counter').length;
   const atCounterCap = counterRounds >= COUNTER_CAP;
-  const notice = closedNotice(thread.status);
+  const notice = closedNotice(thread.state, thread.closeReason);
 
   const runAction = async (fn: () => Promise<{ error: string | null }>) => {
     if (busy) return;
@@ -279,8 +229,32 @@ export default function OfferThreadScreen() {
           </View>
         </View>
 
+        {/* The customer's GezaLink advisor — for coordination only. The broker never becomes the advisor. */}
+        {thread.advisorName?.trim() ? (
+          <View className="flex-row items-center justify-between gap-3 rounded-card border border-card-border bg-card-bg p-4">
+            <View className="flex-1 flex-row items-center gap-2.5">
+              <UserRound size={18} color={colors.ink.muted} strokeWidth={2} />
+              <View className="flex-1">
+                <Caption>Tenant&apos;s GezaLink advisor</Caption>
+                <Body className="font-semibold" numberOfLines={1}>
+                  {thread.advisorName.trim()}
+                </Body>
+              </View>
+            </View>
+            {thread.advisorPhone ? (
+              <Button
+                label="Call"
+                variant="secondary"
+                size="sm"
+                leftIcon={<Phone size={16} color={colors.brand.dark} strokeWidth={2} />}
+                onPress={() => Linking.openURL(`tel:${thread.advisorPhone}`).catch(() => {})}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
         {/* Contact card (after acceptance) */}
-        {thread.status === 'accepted' ? (
+        {thread.state === 'accepted' ? (
           <View className="gap-3 rounded-card border border-brand-primary bg-brand-tint p-4">
             <View className="flex-row items-center gap-2">
               <Check size={16} color={colors.brand.primary} strokeWidth={2.5} />
@@ -308,13 +282,35 @@ export default function OfferThreadScreen() {
               </>
             ) : contact?.mode === 'call_center' ? (
               <Caption className="text-ink-secondary">
-                This is a managed listing — the GezaLink call center
+                This is a managed listing — the tenant&apos;s GezaLink advisor
                 {contact.advisorName?.trim() ? ` (${contact.advisorName.trim().split(/\s+/)[0]})` : ''} is
-                coordinating the viewing with the tenant.
+                coordinating the viewing and the agreement with you.
               </Caption>
             ) : (
               <ActivityIndicator color={colors.brand.primary} />
             )}
+
+            {/* The deal starts from an accepted offer that is not a backup: capture the signed
+                agreement, then the listing's Premium Broker closes against this same offer. */}
+            {dealReady ? (
+              <View className="gap-2.5 border-t border-brand-primary/20 pt-3">
+                <Button
+                  label="Fill Agreement"
+                  variant="secondary"
+                  leftIcon={<FileSignature size={17} color={colors.brand.primary} strokeWidth={2} />}
+                  testID="offer-fill-agreement"
+                  onPress={() => router.push({ pathname: '/agreement/[offerId]', params: { offerId: thread.id } })}
+                />
+                {broker?.tier === 'premium' ? (
+                  <Button
+                    label="Close Deal"
+                    leftIcon={<Handshake size={17} color={colors.white} strokeWidth={2} />}
+                    testID="offer-close-deal"
+                    onPress={() => router.push({ pathname: '/close-deal/[offerId]', params: { offerId: thread.id } })}
+                  />
+                ) : null}
+              </View>
+            ) : null}
 
             {/* Fall-through — either party can report an accepted arrangement collapsed
                 before the lease. Distinct from a decline; reopens the listing. */}
@@ -341,7 +337,7 @@ export default function OfferThreadScreen() {
         ) : null}
 
         {/* Fall-through notice (terminal) */}
-        {thread.status === 'fell_through' ? (
+        {thread.state === 'fell_through' ? (
           <View className="gap-2 rounded-card border border-card-border bg-card-bg p-4">
             <Body className="font-semibold">This arrangement fell through</Body>
             <Caption className="text-ink-secondary">
@@ -352,7 +348,7 @@ export default function OfferThreadScreen() {
         ) : null}
 
         {/* Expiry notice (terminal) */}
-        {thread.status === 'expired' ? (
+        {thread.state === 'expired' ? (
           <View className="gap-2 rounded-card border border-card-border bg-card-bg p-4">
             <Body className="font-semibold">This offer expired</Body>
             <Caption className="text-ink-secondary">
@@ -390,7 +386,7 @@ export default function OfferThreadScreen() {
       {isMyTurn ? (
         <StickyFormFooter minBottomPadding={20} className="border-t border-card-border bg-card-bg px-4 pt-3">
           {/* Explains why the chip reads "Following up" while the bar is live. */}
-          {isGhost ? (
+          {thread.ghost ? (
             <Caption className="pb-2.5 text-center text-warning">
               This offer went quiet — your response reopens it.
             </Caption>

@@ -128,46 +128,32 @@ function mobileRpcCalls(): Set<string> {
 // ---------------------------------------------------------------------------
 
 describe('registry / live catalog parity', () => {
-  it('registers exactly the 84 functions the mobile apps call', () => {
+  it('registers exactly the functions the mobile apps call', () => {
     const called = mobileRpcCalls();
 
-    // Appendix A lists these two, and neither app calls them: they are portal-side
-    // call-center actions ("act on behalf of a tenant") reached in-process through
-    // packages/api/src/rpc.ts. They must NOT be on the mobile REST surface.
     expect(called.has('submit_offer_on_behalf')).toBe(false);
     expect(called.has('respond_offer_on_behalf')).toBe(false);
     expect(RPCS.submit_offer_on_behalf).toBeUndefined();
     expect(RPCS.respond_offer_on_behalf).toBeUndefined();
 
-    // Stage 2 moved the database ahead of the apps. Both lists are removed by
-    // Stage 4, which migrates the apps; each entry says why it is here.
-    //  - AHEAD_OF_APPS: routes for Stage 2 RPCs that no app calls *yet*.
-    //  - DROPPED_STILL_CALLED: functions Stage 2 dropped that an installed
-    //    app call site still names (stage-4.md §4.1 removes the call).
-    const AHEAD_OF_APPS = [
-      'cancel_my_requirement',
-      'close_broker_deal_v2',
-      'confirm_offer_draft',
-      'create_inquiry',
-      'get_my_requirements',
-    ];
-    const DROPPED_STILL_CALLED = ['request_showing'];
+    const AHEAD_OF_APPS: string[] = [];
+    // Stage 5.3 dropped the routes only pre-Stage-4 builds called (the forced-update floor is up), so
+    // every route is called by a current app.
 
-    const missing = [...called]
-      .filter((name) => !RPCS[name] && !DROPPED_STILL_CALLED.includes(name))
-      .sort();
+    const missing = [...called].filter((name) => !RPCS[name]).sort();
     expect(missing, 'RPCs the apps call with no REST route').toEqual([]);
-    for (const name of DROPPED_STILL_CALLED) {
-      expect(LIVE_FUNCTIONS.has(name), `${name} is live again: route it`).toBe(false);
+    expect(LIVE_FUNCTIONS.has('request_showing'), 'request_showing is live again: route it').toBe(false);
+    expect(RPCS.request_showing).toBeUndefined();
+
+    const extra = RPC_NAMES.filter(
+      (name) => !called.has(name) && !AHEAD_OF_APPS.includes(name),
+    ).sort();
+    expect(extra, 'REST routes for RPCs no app calls').toEqual([]);
+    for (const name of AHEAD_OF_APPS) {
+      expect(RPCS[name], `${name} not routed`).toBeDefined();
     }
 
-    const extra = RPC_NAMES.filter((name) => !called.has(name) && !AHEAD_OF_APPS.includes(name)).sort();
-    expect(extra, 'REST routes for RPCs no app calls').toEqual([]);
-    for (const name of AHEAD_OF_APPS) expect(RPCS[name], `${name} not routed`).toBeDefined();
-
-    // 84 the apps called before Stage 2, minus the dropped `request_showing`,
-    // plus the five Stage 2 routes. Pinned so a future edit has to be deliberate.
-    expect(RPC_NAMES.length).toBe(88);
+    expect(RPC_NAMES.length).toBe(87);
   });
 
   it('every registered function exists live', () => {
@@ -254,7 +240,7 @@ describe('registry / the allow-list is the authorization boundary', () => {
     expect(assertRegistered('submit_offer').name).toBe('submit_offer');
   });
 
-  it('exposes exactly the six verified guest routes as public', () => {
+  it('exposes exactly the five verified guest routes as public', () => {
     // Widening the anonymous surface means editing this list *and* this assertion.
     // Supabase's blanket `GRANT EXECUTE ... TO anon` means the grants say nothing;
     // each of these was checked against its function body for a real guest path.
@@ -263,7 +249,6 @@ describe('registry / the allow-list is the authorization boundary', () => {
       'list_sub_cities',
       'get_public_offer_counts',
       'create_inquiry',
-      'create_contact_attempt',
       'create_find_me_request',
     ]);
 

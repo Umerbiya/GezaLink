@@ -1,11 +1,9 @@
 import {
   CalendarCheck,
-  CalendarClock,
   CalendarX,
   CheckCircle2,
   Clock,
   Navigation,
-  Send,
   XCircle,
   type LucideIcon,
 } from 'lucide-react';
@@ -21,15 +19,7 @@ import type { TenantShowing } from '@Gezalink/api/public/showings';
  * with the rest of the UI. Tones map to the same web token set as the offer pills.
  */
 
-export type AppointmentRawStatus =
-  | 'requested'
-  | 'dispatched'
-  | 'scheduled'
-  | 'confirmed'
-  | 'in_progress'
-  | 'completed'
-  | 'cancelled'
-  | 'bypassed';
+export type AppointmentRawStatus = 'requested' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
 
 /** Coarse bucket backing the Upcoming / Completed / Cancelled tabs. */
 export type AppointmentStatus = 'upcoming' | 'completed' | 'cancelled';
@@ -54,13 +44,10 @@ export interface StageConfig {
 
 export const appointmentStages: Record<AppointmentRawStatus, StageConfig> = {
   requested: { className: NEUTRAL, key: 'requested', icon: Clock },
-  dispatched: { className: GOLD, key: 'dispatched', icon: Send },
-  scheduled: { className: GOLD, key: 'scheduled', icon: CalendarClock },
   confirmed: { className: BRAND, key: 'confirmed', icon: CalendarCheck },
   in_progress: { className: BRAND, key: 'in_progress', icon: Navigation },
   completed: { className: NEUTRAL, key: 'completed', icon: CheckCircle2 },
   cancelled: { className: NEUTRAL, key: 'cancelled', icon: XCircle },
-  bypassed: { className: NEUTRAL, key: 'bypassed', icon: XCircle },
 };
 
 /**
@@ -70,6 +57,8 @@ export const appointmentStages: Record<AppointmentRawStatus, StageConfig> = {
 const expiredStage: StageConfig = { className: DANGER, key: 'expired', icon: CalendarX };
 
 export function toRawStatus(status: string): AppointmentRawStatus {
+  // A no-show is a visit that never happened: it reads as cancelled to the customer.
+  if (status === 'no_show') return 'cancelled';
   return (appointmentStages[status as AppointmentRawStatus] ? status : 'requested') as AppointmentRawStatus;
 }
 
@@ -79,7 +68,6 @@ export function coarseStatus(raw: AppointmentRawStatus): AppointmentStatus {
     case 'completed':
       return 'completed';
     case 'cancelled':
-    case 'bypassed':
       return 'cancelled';
     default:
       return 'upcoming';
@@ -116,8 +104,6 @@ export function showingDisplayStage(s: TenantShowing): StageConfig {
  */
 export const appointmentStageOrder: readonly AppointmentRawStatus[] = [
   'requested',
-  'dispatched',
-  'scheduled',
   'confirmed',
   'completed',
 ];
@@ -129,7 +115,7 @@ export function appointmentStageIndex(status: AppointmentRawStatus): number {
 }
 
 export function isCancelledStage(status: AppointmentRawStatus): boolean {
-  return status === 'cancelled' || status === 'bypassed';
+  return status === 'cancelled';
 }
 
 /** The buckets the appointments list can be filtered by (adds derived `expired` + `all`). */

@@ -10,34 +10,14 @@ import { useBrokerOwnerGuard } from '@/hooks/use-broker-owner-guard';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime, formatShortDate } from '@/lib/date';
 import { formatAmount } from '@/lib/format';
+import { offerStatusMeta, splitStatusClasses } from '@/lib/offer-status';
 import { fetchOwnerOffers, type OffersCursor } from '@/services/api/offers-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
-import type { OfferStatus, OwnerOffer } from '@/types/offer';
-
-function statusMeta(status: OfferStatus, needsYou: boolean): { label: string; className: string } {
-  if (needsYou) return { label: 'Action needed', className: 'bg-gold-bg text-gold' };
-  switch (status) {
-    case 'awaiting_owner':
-      return { label: 'Action needed', className: 'bg-gold-bg text-gold' };
-    case 'awaiting_tenant':
-      return { label: 'Awaiting tenant', className: 'bg-card-border text-ink-secondary' };
-    case 'accepted':
-      return { label: 'Accepted', className: 'bg-brand-primary text-white' };
-    case 'declined':
-      return { label: 'Declined', className: 'bg-card-border text-ink-secondary' };
-    case 'withdrawn':
-      return { label: 'Withdrawn', className: 'bg-card-border text-ink-secondary' };
-    case 'auto_declined':
-      return { label: 'Closed', className: 'bg-card-border text-ink-secondary' };
-    case 'fell_through':
-      return { label: 'Fell through', className: 'bg-card-border text-ink-secondary' };
-    case 'expired':
-      return { label: 'Expired', className: 'bg-card-border text-ink-secondary' };
-  }
-}
+import type { OwnerOffer } from '@/types/offer';
 
 function OwnerOfferRow({ offer, onPress }: { offer: OwnerOffer; onPress: () => void }) {
-  const meta = statusMeta(offer.status, offer.status === 'awaiting_owner');
+  const meta = offerStatusMeta(offer.state, offer.ghost, offer.closeReason, 'owner');
+  const classes = splitStatusClasses(meta.className);
   return (
     <Pressable
       accessibilityRole="button"
@@ -49,10 +29,8 @@ function OwnerOfferRow({ offer, onPress }: { offer: OwnerOffer; onPress: () => v
         <Body className="flex-1 font-semibold" numberOfLines={1}>
           {offer.tenantName}
         </Body>
-        <View className={cn('rounded-pill px-2.5 py-1', meta.className.split(' ')[0])}>
-          <Caption className={cn('font-semibold', meta.className.split(' ').slice(1).join(' '))}>
-            {meta.label}
-          </Caption>
+        <View className={cn('rounded-pill px-2.5 py-1', classes.pill)}>
+          <Caption className={cn('font-semibold', classes.text)}>{meta.label}</Caption>
         </View>
       </View>
       <Caption numberOfLines={1}>{offer.listingTitle}</Caption>

@@ -689,10 +689,9 @@ describe.skipIf(!hasDatabase)('domain/requirements against the database', () => 
       const showing = await tx.showingRequest.create({
         data: {
           listing_id: listingId,
-          client_id: w.ownerId,
           customer_id: customerId,
           requirement_id: rent,
-          status_v2: 'requested',
+          status: 'requested',
           scheduled_at: new Date(Date.now() + 86_400_000),
         },
         select: { id: true },

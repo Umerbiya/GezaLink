@@ -6,7 +6,7 @@ import { ensureListingActor } from './listings';
 import { getMyProfile } from './profile';
 import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
-import { putStorageObject, storageObjectExists } from './storage';
+import { putStorageObject, resolveStorageHref, storageObjectExists } from './storage';
 
 export async function getIdentityVerifications(profileId: string) {
   try {
@@ -14,7 +14,10 @@ export async function getIdentityVerifications(profileId: string) {
       where: { profile_id: profileId },
       orderBy: { created_at: 'desc' }
     });
-    return { data: docs, error: null };
+    const withHref = await Promise.all(
+      docs.map(async (d) => ({ ...d, document_href: await resolveStorageHref(d.document_url) })),
+    );
+    return { data: withHref, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

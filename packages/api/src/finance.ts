@@ -6,6 +6,7 @@ import Decimal from 'decimal.js';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
+import { resolveStorageHref } from './storage';
 import { requireRecentReauth } from './session-security';
 import { notifyInApp } from './notifications';
 import { computeCommissionFromRule } from './commission';
@@ -186,7 +187,7 @@ export interface VerificationDetail extends VerificationRow {
   verification_status: string;
   total_commission: string | null;
   distribution: { recipient: string; type: string; amount: string }[];
-  documents: { id: string; doc_type: string; storage_url: string; created_at: Date }[];
+  documents: { id: string; doc_type: string; storage_url: string; href: string | null; created_at: Date }[];
   invoice_number: string | null;
   // Phase 3, Objective 0 — which path produced `verified`, and why (manual
   // override only). Null until verified. Surfaced here so a manual override is
@@ -227,11 +228,14 @@ export async function getVerificationDetail(transactionId: string): Promise<Serv
   });
   if (!t) return err('NOT_FOUND', 'Deal not found.');
 
-  const documents = await prisma.legalDocument.findMany({
+  const documentRows = await prisma.legalDocument.findMany({
     where: { listing_id: t.listing_id },
     orderBy: { created_at: 'desc' },
     select: { id: true, doc_type: true, storage_url: true, created_at: true },
   });
+  const documents = await Promise.all(
+    documentRows.map(async (d) => ({ ...d, href: await resolveStorageHref(d.storage_url) })),
+  );
 
   return ok({
     id: t.id,

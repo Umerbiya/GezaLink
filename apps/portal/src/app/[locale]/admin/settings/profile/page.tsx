@@ -22,7 +22,7 @@ export default async function ProfileSettingsPage() {
       <div className="space-y-2">
         <BackButton href="/admin/settings" label="Back to Settings" />
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Lead Routing & Payout</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Contact Routing & Payout</h1>
           <p className="text-sm text-muted-foreground">
             Manage your routing phone number and payout bank details for{' '}
             {subProfile?.assigned_sub_city?.name ?? 'your sub-city'}.

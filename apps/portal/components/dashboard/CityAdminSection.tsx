@@ -3,7 +3,7 @@ import type { CityAdminDashboard } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { AlertTriangle, CalendarClock, HandCoins, ShieldOff, TrendingUp } from 'lucide-react';
+import { AlertTriangle, CalendarClock, HandCoins, ShieldOff, TrendingUp, UserX } from 'lucide-react';
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
 
@@ -15,7 +15,8 @@ function daysSince(d: Date | null): string {
 
 export function CityAdminSection({ data }: { data: CityAdminDashboard }) {
   const { alerts } = data;
-  const hasAlerts = alerts.dealsPendingOverSla > 0 || alerts.showingsTodayNotStarted > 0;
+  const hasAlerts =
+    alerts.dealsPendingOverSla > 0 || alerts.showingsTodayNotStarted > 0 || alerts.requirementsNeedReassignment > 0;
   const maxSubcity = Math.max(1, ...data.listingsBySubcity.map((s) => s.count));
 
   return (
@@ -27,6 +28,12 @@ export function CityAdminSection({ data }: { data: CityAdminDashboard }) {
       {/* Alerts */}
       {hasAlerts && (
         <div className="grid gap-3 sm:grid-cols-2">
+          {alerts.requirementsNeedReassignment > 0 && (
+            <Link href="/admin/requirements?needsReassignment=1" className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400 hover:bg-red-500/15">
+              <UserX className="h-4 w-4 shrink-0" />
+              <span><strong>{alerts.requirementsNeedReassignment}</strong> requirement(s) are with an advisor who is blocked or revoked.</span>
+            </Link>
+          )}
           {alerts.dealsPendingOverSla > 0 && (
             <div className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
               <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -105,20 +112,20 @@ export function CityAdminSection({ data }: { data: CityAdminDashboard }) {
           </CardContent>
         </Card>
 
-        {/* Leads by stage */}
+        {/* Open requirements by status */}
         <Card className="bg-card border-border shadow-none">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Leads by stage</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Open requirements by status</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5">
-            {data.leadsByStage.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No leads.</p>
+            {data.requirementsByStatus.every((s) => s.count === 0) ? (
+              <p className="text-sm text-muted-foreground">No open requirements.</p>
             ) : (
-              data.leadsByStage.map((s) => (
-                <div key={s.stage} className="flex items-center justify-between text-sm">
-                  <span className="capitalize text-muted-foreground">{humanize(s.stage)}</span>
+              data.requirementsByStatus.map((s) => (
+                <Link key={s.status} href={`/admin/requirements?status=${s.status}`} className="flex items-center justify-between text-sm hover:text-foreground">
+                  <span className="capitalize text-muted-foreground">{humanize(s.status)}</span>
                   <span className="font-medium text-foreground">{s.count}</span>
-                </div>
+                </Link>
               ))
             )}
           </CardContent>

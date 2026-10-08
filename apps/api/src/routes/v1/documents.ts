@@ -17,14 +17,14 @@
  * (`packages/api/src/storage.ts`).
  *
  * `deal_document` (added after the first pass shipped) covers
- * `close-deal/[leadId].tsx`'s deal-closure document upload, which the first pass
+ * `close-deal/[offerId].tsx`'s deal-closure document upload, which the first pass
  * had routed through `broker_application` for lack of a closer-fitting purpose —
  * functionally identical (same private bucket) but mislabeled in the key path.
  * Authorization is the same trust level as `broker_application`: any
  * authenticated caller may presign, because the real authorization check is
- * `close_broker_deal`'s (the RPC that actually attaches these documents to a
- * lead) — replicating that check here would mean re-deriving the
- * Lead→Listing→broker relationship a second time for a route whose only job is
+ * `close_broker_deal_v2`'s (the RPC that actually attaches these documents to an
+ * offer's deal) — replicating that check here would mean re-deriving the
+ * Offer→Listing→broker relationship a second time for a route whose only job is
  * minting a write-once, short-lived URL into a bucket the caller still can't
  * read back without another signed request.
  */
@@ -37,6 +37,18 @@ import { z } from 'zod';
 import { fromThrown, raiseError, UNAUTHENTICATED_ERROR } from '../../errors.ts';
 
 const PRESIGN_TTL_SECONDS = 300;
+
+/**
+ * Who may be given an upload URL for an agreement's photo: the capturer (`filled_by_id`) or the
+ * listing's designated closer. `closerId` is only looked up when the caller is not the capturer.
+ */
+export function mayPresignAgreementPhoto(
+  actorId: string,
+  filledById: string | null,
+  closerId: string | null,
+): boolean {
+  return actorId === filledById || (closerId !== null && actorId === closerId);
+}
 
 const ok = (reply: FastifyReply, data: unknown) => reply.code(200).send({ data, error: null });
 
@@ -82,14 +94,23 @@ export async function registerDocumentRoutes(app: FastifyInstance): Promise<void
 
       if (purpose === 'agreement_photo') {
         if (!agreementId) return send(reply, 'invalid_input');
-        // The filling broker is the only caller allowed to attach a photo — the
-        // same actor `register_agreement_photo` requires downstream.
+        // The same two actors `register_agreement_photo` admits downstream (D10 rule 3):
+        // whoever filled the agreement, and the listing's designated closer, who may
+        // photograph it when the owner signs later. Anyone else gets no upload URL.
         const agreement = await prisma.agreement.findUnique({
           where: { id: agreementId },
-          select: { filled_by_id: true },
+          select: { filled_by_id: true, listing_id: true },
         });
         if (!agreement) return send(reply, 'not_found');
-        if (agreement.filled_by_id !== identity.id) return send(reply, 'forbidden');
+        let closerId: string | null = null;
+        if (agreement.filled_by_id !== identity.id) {
+          const rows = await prisma.$queryRaw<{ closer: string | null }[]>`
+            SELECT public._designated_closer(${agreement.listing_id}::uuid)::text AS closer`;
+          closerId = rows[0]?.closer ?? null;
+        }
+        if (!mayPresignAgreementPhoto(identity.id, agreement.filled_by_id, closerId)) {
+          return send(reply, 'forbidden');
+        }
         key = `agreements/${agreementId}/${crypto.randomUUID()}.${ext}`;
       } else if (purpose === 'deal_document') {
         if (!leadId) return send(reply, 'invalid_input');

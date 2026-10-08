@@ -71,21 +71,18 @@ export async function getLeaseDetail(leaseId: string) {
       take: 20
     });
 
-    // We can also fetch the tenant name via the showing requests for this listing
-    // A bit hacky but we don't have a direct relation from LeaseContract to Lead.
-    // The prompt says "tenant name (from Lead)". A Lead is stored as showingRequest.client.
     const showing = await prisma.showingRequest.findFirst({
       where: {
         listing_id: lease.listing_id,
         status: 'completed'
       },
       include: {
-        client: { select: { full_name: true, phone_number: true } }
+        customer: { select: { full_name: true, profile: { select: { phone_number: true } } } }
       },
       orderBy: { created_at: 'desc' }
     });
 
-    return { data: { ...lease, logs: auditLogs, tenant: showing?.client }, error: null };
+    return { data: { ...lease, logs: auditLogs, tenant: showing?.customer ? { full_name: showing.customer.full_name, phone_number: showing.customer.profile?.phone_number ?? null } : undefined }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

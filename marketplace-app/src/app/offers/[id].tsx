@@ -13,8 +13,16 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime, formatShortDate } from '@/lib/date';
 import { formatAmount } from '@/lib/format';
-import { createContactAttempt } from '@/services/contact';
 import {
+  canWithdrawOffer,
+  isMyTurn as isMyTurnFor,
+  needsDraftConfirmation,
+  offerStatusMeta,
+  splitStatusClasses,
+} from '@/lib/offer-status';
+import { recordContactInquiry } from '@/services/contact';
+import {
+  confirmOfferDraft,
   fetchOfferContact,
   fetchOfferThread,
   friendlyOfferError,
@@ -23,7 +31,7 @@ import {
   withdrawOffer,
 } from '@/services/api/offers-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
-import type { OccupantType, OfferContact, OfferEvent, OfferStatus, OfferThread } from '@/types/offer';
+import type { OccupantType, OfferContact, OfferEvent, OfferThread } from '@/types/offer';
 
 const MIN_OFFER_FRACTION = 0.5;
 
@@ -34,34 +42,6 @@ const OCCUPANT_LABELS: Record<OccupantType, string> = {
   company: 'Company',
   other: 'Other',
 };
-
-function statusLabel(status: OfferStatus, isMyTurn: boolean): string {
-  switch (status) {
-    case 'awaiting_owner':
-    case 'awaiting_tenant':
-      return isMyTurn ? 'Your turn' : 'With the owner';
-    case 'accepted':
-      return 'Accepted';
-    case 'declined':
-      return 'Declined';
-    case 'withdrawn':
-      return 'Withdrawn';
-    case 'auto_declined':
-      return 'Closed';
-    case 'fell_through':
-      return 'Fell through';
-    case 'expired':
-      return 'Expired';
-  }
-}
-
-function statusClasses(status: OfferStatus, isMyTurn: boolean): string {
-  if (status === 'accepted') return 'bg-brand-primary text-white';
-  if (status === 'awaiting_owner' || status === 'awaiting_tenant') {
-    return isMyTurn ? 'bg-gold-bg text-gold' : 'bg-card-border text-ink-secondary';
-  }
-  return 'bg-card-border text-ink-secondary';
-}
 
 function eventLine(ev: OfferEvent, viewerRole: OfferThread['viewerRole'], tenantName: string): string {
   const who = ev.actorRole === viewerRole ? 'You' : ev.actorRole === 'tenant' ? tenantName : 'The owner';
@@ -126,10 +106,10 @@ export default function OfferThreadScreen() {
 
   // Contact routing unlocks once accepted.
   useEffect(() => {
-    if (thread?.status === 'accepted' && typeof id === 'string' && !contact) {
+    if (thread?.state === 'accepted' && typeof id === 'string' && !contact) {
       fetchOfferContact(id).then(setContact).catch(() => {});
     }
-  }, [thread?.status, id, contact]);
+  }, [thread?.state, id, contact]);
 
   if (loading) {
     return (
@@ -148,21 +128,26 @@ export default function OfferThreadScreen() {
     );
   }
 
-  const isMyTurn =
-    (thread.status === 'awaiting_owner' && thread.viewerRole === 'owner') ||
-    (thread.status === 'awaiting_tenant' && thread.viewerRole === 'tenant');
-  const canWithdraw = thread.viewerRole === 'tenant' && thread.status === 'awaiting_owner';
-  // Managed (high-value) listings give the buyer a named advisor. Show it during
-  // the live negotiation so the buyer never sees a passive "waiting" void.
+  const isMyTurn = isMyTurnFor(thread.state, thread.viewerRole);
+  const isDraft = needsDraftConfirmation(thread.state, thread.viewerRole);
+  const canWithdraw = canWithdrawOffer(thread.state, thread.viewerRole);
+  const status = offerStatusMeta(thread.state, thread.ghost, thread.closeReason, thread.viewerRole);
+  const statusClasses = splitStatusClasses(status.className);
+  const isOpen = thread.state === 'draft' || thread.state === 'submitted' || thread.state === 'countered';
+  // The customer sees their advisor — the requirement's current advisor — throughout a live
+  // negotiation, so they never face a passive "waiting" void. A managed listing shows the card
+  // even before one is assigned (it falls back to a generic name).
   const showAdvisor =
-    thread.isHighValue &&
-    thread.viewerRole === 'tenant' &&
-    (thread.status === 'awaiting_owner' || thread.status === 'awaiting_tenant');
+    thread.viewerRole === 'tenant' && isOpen && (thread.isHighValue || thread.advisorName != null);
   const advisorFirstName = thread.advisorName?.trim().split(/\s+/)[0] ?? 'Your advisor';
   const advisorSubtitle =
-    thread.status === 'awaiting_owner'
-      ? `${advisorFirstName} is following up with the owner on your offer — you don't need to contact anyone.`
-      : `${advisorFirstName} is here to help. Review the owner's response below.`;
+    thread.state === 'draft'
+      ? `${advisorFirstName} prepared this offer for you. Check the terms below — it only goes to the owner once you confirm.`
+      : thread.state === 'submitted'
+        ? thread.ghost
+          ? `The owner hasn't replied yet. ${advisorFirstName} is following up so you don't have to.`
+          : `${advisorFirstName} is following up with the owner on your offer — you don't need to contact anyone.`
+        : `${advisorFirstName} is here to help. Review the owner's response below.`;
   // Local validation gate only — the amount submitted to the RPC stays the raw
   // digit string (counterText); the server re-validates against the listing price.
   const minOffer = Math.round(Number(thread.listingPrice) * MIN_OFFER_FRACTION);
@@ -194,8 +179,8 @@ export default function OfferThreadScreen() {
     if (contact.mode === 'direct') {
       Linking.openURL(`tel:${contact.phone}`).catch(() => {});
     } else {
-      // Managed listing — route through the call center (records a ContactAttempt).
-      const res = await createContactAttempt(thread.listingId);
+      // Managed listing — route through the call center (records an inquiry).
+      const res = await recordContactInquiry(thread.listingId);
       Linking.openURL(`tel:${res.callCenterPhone}`).catch(() => {});
     }
   };
@@ -225,7 +210,7 @@ export default function OfferThreadScreen() {
           </Pressable>
           <View className="flex-row items-end justify-between">
             <View>
-              <Caption className="text-ink-muted">Current offer</Caption>
+              <Caption className="text-ink-muted">{isDraft ? 'Drafted offer' : 'Current offer'}</Caption>
               <Heading level="h2" className="text-brand-dark">
                 {formatAmount(thread.currentAmount)} ETB
               </Heading>
@@ -233,10 +218,8 @@ export default function OfferThreadScreen() {
                 Asking {formatAmount(thread.listingPrice)} ETB
               </Caption>
             </View>
-            <View className={cn('self-start rounded-pill px-3 py-1', statusClasses(thread.status, isMyTurn).split(' ')[0])}>
-              <Caption className={cn('font-semibold', statusClasses(thread.status, isMyTurn).split(' ').slice(1).join(' '))}>
-                {statusLabel(thread.status, isMyTurn)}
-              </Caption>
+            <View className={cn('self-start rounded-pill px-3 py-1', statusClasses.pill)}>
+              <Caption className={cn('font-semibold', statusClasses.text)}>{status.label}</Caption>
             </View>
           </View>
 
@@ -259,10 +242,12 @@ export default function OfferThreadScreen() {
         </View>
 
         {/* Your advisor (managed listings, during negotiation) */}
-        {showAdvisor ? <AdvisorCard name={thread.advisorName} subtitle={advisorSubtitle} /> : null}
+        {showAdvisor ? (
+          <AdvisorCard name={thread.advisorName} phone={thread.advisorPhone} subtitle={advisorSubtitle} />
+        ) : null}
 
         {/* Contact card (after acceptance) */}
-        {thread.status === 'accepted' ? (
+        {thread.state === 'accepted' ? (
           <View className="gap-3 rounded-card border border-brand-primary bg-brand-tint p-4">
             <View className="flex-row items-center gap-2">
               <Check size={16} color={colors.brand.primary} strokeWidth={2.5} />
@@ -319,7 +304,7 @@ export default function OfferThreadScreen() {
         ) : null}
 
         {/* Fall-through notice (terminal) */}
-        {thread.status === 'fell_through' ? (
+        {thread.state === 'fell_through' ? (
           <View className="gap-2 rounded-card border border-card-border bg-card-bg p-4">
             <Body className="font-semibold">This arrangement fell through</Body>
             <Caption className="text-ink-secondary">
@@ -332,7 +317,7 @@ export default function OfferThreadScreen() {
         ) : null}
 
         {/* Expiry notice (terminal) */}
-        {thread.status === 'expired' ? (
+        {thread.state === 'expired' ? (
           <View className="gap-2 rounded-card border border-card-border bg-card-bg p-4">
             <Body className="font-semibold">This offer expired</Body>
             <Caption className="text-ink-secondary">
@@ -342,7 +327,8 @@ export default function OfferThreadScreen() {
           </View>
         ) : null}
 
-        {/* Timeline */}
+        {/* Timeline — a draft has none yet: its first event is the customer's confirmation. */}
+        {thread.events.length > 0 ? (
         <View className="gap-3">
           <Caption className="uppercase tracking-widest text-ink-muted">History</Caption>
           {thread.events.map((ev) => (
@@ -355,10 +341,11 @@ export default function OfferThreadScreen() {
             </View>
           ))}
         </View>
+        ) : null}
       </ScrollView>
 
       {/* Action bar */}
-      {isMyTurn || canWithdraw ? (
+      {isDraft || isMyTurn || canWithdraw ? (
         <StickyFormFooter minBottomPadding={32} className="border-t border-card-border bg-card-bg px-4 pt-3">
           {countering ? (
             <View className="gap-3">
@@ -387,6 +374,30 @@ export default function OfferThreadScreen() {
                   onPress={() => void runAction(() => respondToOffer(thread.id, 'counter', counterText))}
                 />
               </View>
+            </View>
+          ) : isDraft ? (
+            <View className="gap-2.5">
+              <Button
+                label={`Confirm & send ${formatAmount(thread.currentAmount)} ETB`}
+                loading={busy}
+                onPress={() =>
+                  confirm(
+                    'Send this offer',
+                    `Send ${formatAmount(thread.currentAmount)} ETB to the owner? ${advisorFirstName} will follow up on it for you.`,
+                    () => void runAction(() => confirmOfferDraft(thread.id)),
+                  )
+                }
+              />
+              <Button
+                label="Decline draft"
+                variant="danger"
+                disabled={busy}
+                onPress={() =>
+                  confirm('Decline draft', 'The owner will not be contacted. You can send a new offer any time.', () =>
+                    void runAction(() => withdrawOffer(thread.id)),
+                  )
+                }
+              />
             </View>
           ) : isMyTurn ? (
             <View className="gap-2.5">

@@ -179,10 +179,10 @@ export default function ListingDetail() {
               ) : listing.boost_pending ? (
                 <Badge label="Boost pending approval" tone="warning" />
               ) : null}
-              {listing.active_leads > 0 ? (
+              {listing.open_offers > 0 ? (
                 <View className="flex-row items-center gap-1">
                   <Users size={13} color={colors.ink.muted} strokeWidth={2} />
-                  <Caption>{listing.active_leads} active leads</Caption>
+                  <Caption>{listing.open_offers} open offers</Caption>
                 </View>
               ) : null}
             </View>

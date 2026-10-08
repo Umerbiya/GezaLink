@@ -10,12 +10,13 @@ import { formatDate } from '@/components/users/user-meta';
 import { getListingOffers, type ListingOfferView } from '@Gezalink/api';
 
 const STATUS_META: Record<string, { label: string; tone: string }> = {
-  awaiting_owner: { label: 'Awaiting owner', tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' },
-  awaiting_tenant: { label: 'Awaiting tenant', tone: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400' },
+  draft: { label: 'Draft (advisor)', tone: 'bg-muted text-muted-foreground' },
+  submitted: { label: 'Awaiting owner', tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' },
+  countered: { label: 'Awaiting customer', tone: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400' },
   accepted: { label: 'Accepted', tone: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' },
-  declined: { label: 'Declined', tone: 'bg-rose-500/15 text-rose-600 dark:text-rose-400' },
+  rejected: { label: 'Declined', tone: 'bg-rose-500/15 text-rose-600 dark:text-rose-400' },
   withdrawn: { label: 'Withdrawn', tone: 'bg-muted text-muted-foreground' },
-  auto_declined: { label: 'Auto-declined', tone: 'bg-muted text-muted-foreground' },
+  expired: { label: 'Expired', tone: 'bg-muted text-muted-foreground' },
   fell_through: { label: 'Fell through', tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' },
 };
 
@@ -38,7 +39,7 @@ const EVENT_VERB: Record<string, string> = {
 };
 
 function eventText(ev: ListingOfferView['events'][number], tenantName: string): string {
-  const who = ev.actor_role === 'tenant' ? tenantName : 'Owner/broker';
+  const who = ev.actor_role === 'customer' ? tenantName : 'Owner/broker';
   const verb = EVENT_VERB[ev.type] ?? ev.type;
   const amount = ev.amount != null ? ` ${formatETB(ev.amount)}` : '';
   if (ev.type === 'auto_decline') return 'Closed — another offer was accepted';

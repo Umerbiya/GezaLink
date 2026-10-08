@@ -102,12 +102,12 @@ const en = {
   'tabs.account': 'Account',
   'tabs.accountA11y': 'Account tab',
 
-  // Onboarding (broker onboarding — Property → Lead → Deal)
+  // Onboarding (broker onboarding — Property → Offer → Deal)
   'onboarding.page1.title': 'Put Your Properties to Work',
   'onboarding.page1.description':
     'Showcase your properties, keep availability updated, and reach customers through GezaLink.',
   'onboarding.page2.title': 'Turn Interest Into Action',
-  'onboarding.page2.description': 'Receive property leads, respond quickly, and keep every opportunity moving.',
+  'onboarding.page2.description': 'Receive customer offers, respond quickly, and keep every opportunity moving.',
   'onboarding.page3.title': 'Grow Your Property Business',
   'onboarding.page3.description': 'Manage your opportunities, close more deals, and build your business with GezaLink.',
   'onboarding.skip': 'Skip',
@@ -116,7 +116,7 @@ const en = {
   'onboarding.pageA11y': 'Page {current} of {total}: {title}',
   'onboarding.badge.forRent': 'For Rent',
   'onboarding.badge.available': 'Available',
-  'onboarding.badge.newLead': 'New Lead',
+  'onboarding.badge.newOffer': 'New Offer',
   'onboarding.badge.inProgress': 'In Progress',
   'onboarding.badge.viewing': 'Viewing',
   'onboarding.badge.dealClosed': 'Deal Closed',
@@ -208,7 +208,7 @@ const am: Partial<Record<TranslationKey, string>> = {
   'tabs.offers': 'ቅናሾች',
   'tabs.account': 'መለያ',
 
-  // Onboarding (broker onboarding — Property → Lead → Deal)
+  // Onboarding (broker onboarding — Property → Offer → Deal)
   'onboarding.page1.title': 'ንብረቶችዎን ወደ ዕድል ይቀይሩ',
   'onboarding.page1.description': 'ንብረቶችዎን ያሳዩ፣ አቅርቦታቸውን ያዘምኑ እና በGezaLink በኩል ደንበኞችን ያግኙ።',
   'onboarding.page2.title': 'ፍላጎትን ወደ ተግባር ይቀይሩ',
@@ -221,7 +221,7 @@ const am: Partial<Record<TranslationKey, string>> = {
   'onboarding.pageA11y': 'ገጽ {current} ከ{total}፡ {title}',
   'onboarding.badge.forRent': 'ለኪራይ',
   'onboarding.badge.available': 'ይገኛል',
-  'onboarding.badge.newLead': 'አዲስ ጥያቄ',
+  'onboarding.badge.newOffer': 'አዲስ ጥያቄ',
   'onboarding.badge.inProgress': 'በሂደት ላይ',
   'onboarding.badge.viewing': 'ጉብኝት',
   'onboarding.badge.dealClosed': 'ስምምነት ተዘግቷል',

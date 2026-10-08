@@ -23,10 +23,10 @@ export interface ShowingReminderResult {
   errors: number;
 }
 
-// Workflow rewrite (Phase 2.9): reads the v2 lifecycle (`status_v2`), where the only
+// Workflow rewrite (Phase 2.9): reads the v2 lifecycle (`status`), where the only
 // still-upcoming, actionable state is `confirmed` (a `requested` showing has no time
 // yet; `in_progress` has started). The recipient is the showing's EXECUTOR
-// (`assigned_rep_id`), who may be a local rep, an advisor or a Premium broker.
+// (`executor_id`), who may be a local rep, an advisor or a Premium broker.
 
 export async function runShowingReminderCron(): Promise<ShowingReminderResult> {
   const now = new Date();
@@ -37,14 +37,14 @@ export async function runShowingReminderCron(): Promise<ShowingReminderResult> {
 
   const due = await prisma.showingRequest.findMany({
     where: {
-      status_v2: 'confirmed',
+      status: 'confirmed',
       reminder_sent_at: null,
-      assigned_rep_id: { not: null },
+      executor_id: { not: null },
       scheduled_at: { gt: now, lte: inOneHour },
     },
     select: {
       id: true,
-      assigned_rep_id: true,
+      executor_id: true,
       scheduled_at: true,
       listing: { select: { title: true } },
     },
@@ -56,7 +56,7 @@ export async function runShowingReminderCron(): Promise<ShowingReminderResult> {
         ? s.scheduled_at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
         : 'soon';
       await notifyInApp({
-        recipientId: s.assigned_rep_id!,
+        recipientId: s.executor_id!,
         template: 'showing_reminder',
         title: 'Showing in 1 Hour',
         body: `Reminder: your showing for "${s.listing?.title ?? 'a property'}" starts at ${when}. Head to the property and Start Showing on arrival.`,

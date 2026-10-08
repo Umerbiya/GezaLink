@@ -6,7 +6,6 @@ const ORIGINAL_ENV = { ...process.env };
 describe('resolveMediaUrl', () => {
   beforeEach(() => {
     delete process.env.NEXT_PUBLIC_MEDIA_CDN_BASE;
-    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
   });
 
   afterEach(() => {
@@ -39,19 +38,8 @@ describe('resolveMediaUrl', () => {
     );
   });
 
-  it('falls back to Supabase public URL when no CDN base is configured', () => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://axsprpztosatvolqnyvm.supabase.co';
-    expect(resolveMediaUrl('listings/abc/1.webp')).toBe(
-      'https://axsprpztosatvolqnyvm.supabase.co/storage/v1/object/public/media/listings/abc/1.webp',
-    );
-  });
-
-  it('CDN base takes precedence over Supabase fallback', () => {
-    process.env.NEXT_PUBLIC_MEDIA_CDN_BASE = 'https://cdn.gezalink.com';
-    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://axsprpztosatvolqnyvm.supabase.co';
-    expect(resolveMediaUrl('listings/abc/1.webp')).toBe(
-      'https://cdn.gezalink.com/listings/abc/1.webp',
-    );
+  it('returns the bare key when no CDN base is configured (loud, not silent)', () => {
+    expect(resolveMediaUrl('listings/abc/1.webp')).toBe('listings/abc/1.webp');
   });
 });
 

@@ -1,13 +1,19 @@
 import { apiClient } from '@/lib/api';
+import type { AppointmentAdvisor, AppointmentCancelReason } from '@/types/appointment';
 
 /**
- * A signed-in tenant's appointment (a showing_request) as returned by the
- * `get_my_appointments` RPC. One row per showing — see
- * db/2026-07-23-my-appointments.sql for why this replaced the lead-centric feed.
+ * A signed-in customer's appointment (a showing_request) as returned by the
+ * `get_my_appointments` RPC. One row per showing, keyed by the customer — see
+ * db/2026-10-03-showings-customer.sql for the v2 shape.
  */
 export interface ServerAppointment {
   serverId: string;
+  /** Legacy status string — read only as a fallback for a row with no `statusV2`. */
   status: string;
+  statusV2: string | null;
+  cancelReason: AppointmentCancelReason | null;
+  advisor: AppointmentAdvisor | null;
+  executorName: string | null;
   clientConfirmed: boolean;
   ownerConfirmed: boolean;
   scheduledAt: string | null;
@@ -23,6 +29,10 @@ export interface ServerAppointment {
 interface ServerAppointmentRow {
   server_id: string;
   status: string;
+  status_v2: string | null;
+  cancel_reason: AppointmentCancelReason | null;
+  advisor: { name: string | null; phone: string | null } | null;
+  executor_name: string | null;
   client_confirmed: boolean;
   owner_confirmed: boolean;
   scheduled_at: string | null;
@@ -42,6 +52,10 @@ export async function fetchServerAppointments(): Promise<ServerAppointment[]> {
   return rows.map((r) => ({
     serverId: r.server_id,
     status: r.status,
+    statusV2: r.status_v2 ?? null,
+    cancelReason: r.cancel_reason ?? null,
+    advisor: r.advisor ? { name: r.advisor.name ?? null, phone: r.advisor.phone ?? null } : null,
+    executorName: r.executor_name ?? null,
     clientConfirmed: !!r.client_confirmed,
     ownerConfirmed: !!r.owner_confirmed,
     scheduledAt: r.scheduled_at,

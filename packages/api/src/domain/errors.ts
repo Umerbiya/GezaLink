@@ -78,6 +78,7 @@ const CODE_STATUS: Record<string, AppErrorCode> = {
   inquiry_not_found: 'NOT_FOUND',
   showing_not_found: 'NOT_FOUND',
   offer_not_found: 'NOT_FOUND',
+  agreement_not_found: 'NOT_FOUND',
   not_found: 'NOT_FOUND',
   shortlist_entry_not_found: 'NOT_FOUND',
 

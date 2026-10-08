@@ -22,7 +22,7 @@ import { useT } from '@/providers/i18n-provider';
 const SLIDE_COUNT = ONBOARDING_SLIDES.length;
 
 /**
- * Broker onboarding: PROPERTY → LEAD → DEAL. A horizontal swipeable pager
+ * Broker onboarding: PROPERTY → OFFER → DEAL. A horizontal swipeable pager
  * (not a plain state carousel) with scroll-driven parallax transitions,
  * animated hero scenes per page, and a fractional pill pagination.
  */

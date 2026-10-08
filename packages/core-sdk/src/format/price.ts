@@ -5,7 +5,7 @@
  *
  * This is DISTINCT from `formatETB` (./money) which is the admin/finance format
  * (`ETB 1,250,000`, symbol-first, keeps two decimals). The public marketplace
- * uses the mobile ordering instead: the amount leads, "ETB" trails, and rentals
+ * uses the mobile ordering instead: the amount comes first, "ETB" trails, and rentals
  * carry a "/ month" suffix — e.g. `45,000 ETB / month` or `8,500,000 ETB`.
  *
  * `formatEtb` is no-float (safe for Prisma Decimal strings); `formatEtbCompact`

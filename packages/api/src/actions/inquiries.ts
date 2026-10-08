@@ -38,10 +38,12 @@ import { type ServerActionResult } from '../errors';
 import { assertActiveAssignment } from '../session-security';
 import { couldAct, resolveActor } from '../domain';
 import {
+  getInquiryDetail as getInquiryDetailDomain,
   linkInquiry as linkInquiryDomain,
   logInboundInquiry as logInboundInquiryDomain,
   markInquirySpam as markInquirySpamDomain,
   markInquiryUnreachable as markInquiryUnreachableDomain,
+  type InquiryDetail,
   type LinkInquiryCustomer,
   type LinkInquiryResult,
   type LinkInquiryTarget,
@@ -50,13 +52,22 @@ import {
 } from '../domain/inquiries';
 import { domainFailure } from '../domain/errors';
 
-/**
- * Pages an inquiry write can change. Stage 3.2 replaces these with
- * `/admin/intake`; until then the call-center surfaces are what render them.
- */
+/** Pages an inquiry write can change: the inbox and the dashboard it feeds. */
 function revalidateIntake(): void {
-  revalidatePath('/admin/call-center');
-  revalidatePath('/admin/call-center/requests');
+  revalidatePath('/admin/intake');
+}
+
+export async function getInquiryDetail(inquiryId: string): Promise<ServerActionResult<InquiryDetail>> {
+  const { data: actor, error } = await resolveActor();
+  if (error) return { data: null, error };
+  // Pre-flight only. An inquiry's place is its listing's, or its customer's — the
+  // domain function loads both and asks `canReachInquiry`.
+  if (!couldAct(actor, 'inquiry.handle')) return domainFailure(new Error('forbidden'), 'getInquiryDetail');
+  try {
+    return { data: await getInquiryDetailDomain(inquiryId, actor), error: null };
+  } catch (e) {
+    return domainFailure(e, 'getInquiryDetail');
+  }
 }
 
 export async function logInboundInquiry(

@@ -32,6 +32,9 @@ export default defineConfig({
     globals: false,
     // 200 parallel transactions against one pool is the point of the
     // claim-isolation test; the default 5s is not enough on a cold pool.
+    // cron-workflow clones the database and claim-isolation fires 200 parallel
+    // transactions at the shared pool: with a database attached, run files one at a time.
+    fileParallelism: !process.env.DATABASE_URL,
     testTimeout: 60_000,
     hookTimeout: 60_000,
   },

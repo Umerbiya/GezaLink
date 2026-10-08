@@ -20,9 +20,6 @@ const RESERVE_EXTENSION_MS = 72 * 60 * 60 * 1000;
 const RESERVE_ADMIN_ROLES = ['intake_agent', 'subcity_admin', 'city_admin', 'super_admin'];
 
 /**
- * One-time call-center extension of a Tier-2 reservation's 72h TTL (§6). Pushes
- * reserved_deadline_at out by another 72h and burns the one-shot flag so a second
- * extension is refused. Only valid while the listing is actually `reserved`.
  *
  * §11 retrofit (Phase 4): this is an on-behalf action for the reserving tenant,
  * so it flows through the SAME audited call-record as offer on-behalf responses
@@ -87,7 +84,7 @@ export async function extendReservation(
             reservation_extension_used: true,
             call_record_id: callRecord.id,
           },
-          note: 'Reservation TTL extended once (§6/§11 call-center on-behalf extension)',
+          note: 'Reservation TTL extended once (§6/§11 on-behalf extension)',
         },
       });
       return { ok: true as const, data: { reserved_deadline_at: newDeadline } };
@@ -102,9 +99,6 @@ export async function extendReservation(
   }
 }
 
-// ── Tie-break conflicts (§6) ────────────────────────────────────────────────
-// Resolving is an admin decision, not a call-center one, so brokers AND the
-// contact center are excluded here.
 const CONFLICT_ADMIN_ROLES = ['subcity_admin', 'city_admin', 'super_admin'];
 
 export interface ReservationConflictRow {

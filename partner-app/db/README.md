@@ -37,6 +37,42 @@ order on 2026-08-25; see `PHASE9_HANDOFF.md` for the order and the verification 
 **Applying a file here is a separate step from committing it.** Verify with
 `pg_get_functiondef()` rather than trusting a silent success.
 
+## Workflow rewrite (2026-10): which files are historical
+
+The brokerage workflow rewrite (`docs/new/implementation_plan/`, described in
+`docs/architecture/workflow.md`) dropped `leads`, `contact_attempts`, `property_requests`,
+`callbacks`, `customer_identities`, `customer_contact_points`, `offer_advisor_actions` and
+`lead_submission_log`, removed the `call_center_agent` / `direct_owner` roles, and re-keyed
+offers, showings, agreements and deals to customer + requirement + offer. Authoritative
+definitions are the Prisma migrations `20261002*` – `20261008*` and the `2026-10-03`
+through `2026-10-08` files in this folder and in `marketplace-app/db/`.
+
+**Every file dated before `2026-10-03` is historical where it touches those objects.** Do not
+replay them against a current database and do not use them as a starting point for a new
+function body: re-emit from the current definition in `infra/postgres/extracted/functions.sql`
+(the `2026-08-15` `close_broker_deal` regression described above is exactly this mistake).
+They stay here as the record of what ran. These files reference removed tables, columns,
+roles or functions:
+
+- `2026-07-09-partner-broker-backend.sql`
+- `2026-07-11-close-broker-deal-full-split.sql`
+- `2026-07-11-showing-execution-parity.sql`
+- `2026-07-16-partner-scheduler-subcity-admin.sql`
+- `2026-07-16-showing-geofence-noshow.sql`
+- `2026-07-18-close-broker-deal-seller-fields.sql`
+- `2026-07-18-overdue-showing-notifications.sql`
+- `2026-07-19-company-payment-accounts.sql`
+- `2026-07-19-deal-commission-preview.sql`
+- `2026-07-24-listing-video-upload.sql`
+- `2026-08-07-broker-listing-parity.sql`
+- `2026-08-07-broker-listing-renew-boost.sql`
+- `2026-08-15-agreement-code-system.sql`
+- `2026-08-15-close-broker-deal-defer-commission.sql`
+- `2026-08-16-two-tier-reserve-agreement.sql`
+- `2026-08-17-close-broker-deal-tenant-confirm.sql`
+- `2026-08-25-close-broker-deal-payment-account.sql`
+- `2026-09-24-lead-closure-reason.sql`
+
 ## Index (chronological)
 
 | File | What it did |
@@ -73,6 +109,7 @@ order on 2026-08-25; see `PHASE9_HANDOFF.md` for the order and the verification 
 | `2026-10-03-offers.sql` | Offers and negotiation, broker side (**Phase 2.7** of `docs/new/implementation_plan/stage-2.md`; mirrors Prisma migration `20261003150000_workflow_offers`). `respond_offer`, `report_fall_through`, `get_offer_thread`, `get_offer_contact` and `owner_list_offers` — **signatures unchanged**, the same functions marketplace-app mirrors (one database). A premium broker is the property side of an offer on their listing; the turn comes from `status_v2`; reads keep the legacy `status` and add `state`, `close_reason`, `ghost`, `requirement_id` and `advisor_phone`; the property side never sees a draft. **The PARTNER-CALLABLE half only:** apply the Prisma migration first — these call `_apply_offer_response` and `_offer_party` (`service_role`-only). Idempotent, no backfill. |
 | `2026-10-03-deals.sql` | Deals and the agreement-code boundary, broker side (**Phase 2.8** of `docs/new/implementation_plan/stage-2.md`; mirrors Prisma migration `20261003160000_workflow_deals`). `save_agreement_draft` (signature unchanged; the payload names the **offer**, a legacy `lead_id` + `listing_id` is mapped; someone else's `client_draft_id` is `not_agreement_capturer`), `register_agreement_photo` (**new 4-arg form binds the form's code serial**; the 3-arg form stays as a compat overload that leaves the code unbound), **`close_broker_deal_v2(p_offer_id, p_payload)`** (the offer is explicit; the agreement is the one for that offer at `photo_uploaded`; the entered serial must be its bound code — `code_mismatch`; `filled_by_id` no longer has to be the closer; one deal per offer — `deal_exists`) and `close_broker_deal(p_lead_id, …)` as a compat wrapper over it (`deal_exists` → `duplicate_application`, `agreement_not_ready` → `no_agreement_for_actor`; removed in 5.3). **The PARTNER-CALLABLE half only:** apply the Prisma migration first — it alters `listing_transactions`, creates `_resolve_lead_offer` / `_register_agreement_photo` and re-signs `_mark_agreement_signed` (`service_role`-only), and drops `_require_scheduler`. Idempotent, no backfill. |
 | `2026-10-07-partner-offer-keyed.sql` | Deal, agreement and schedule reads keyed by OFFER, not lead (**Phase 4.2** of `docs/new/implementation_plan/stage-4.md`; mirrors Prisma migration `20261007100000_workflow_partner_offer_keyed`). New `list_deal_payment_accounts_v2(p_offer_id)`, `get_deal_commission_preview_v2(p_offer_id, …)` (the two reads the close-deal screen makes while the broker types; the lead-keyed v1s stay for installed builds until 5.3) and `get_offer_agreement(p_offer_id)` (who captured the agreement, whether a code is bound — **never the serial**: the closer re-enters it from the form). `get_broker_showing` adds `accepted_offer_id`. `list_broker_slots` drops its `leads` join: the customer is the **first name**, the phone is withheld until the OTP is verified (the rule `get_broker_showing` had since 2.6 — this list was missed), `lead_ref` is gone, and `showing_status_v2` / `showing_outcome_v2` are added. **The PARTNER-CALLABLE half only:** apply `20261003160000_workflow_deals` and `20261003140000_workflow_showings` first. Idempotent, no backfill. |
+| _(see `marketplace-app/db/2026-10-08-workflow-v2-contract.sql`)_ | **Phase 5.3 contract migration.** Drops `close_broker_deal`, `list_deal_payment_accounts`, `get_deal_commission_preview` and the 3-arg `register_agreement_photo` (the `_v2` / 4-arg forms stay), makes `close_broker_deal_v2` answer `code_not_bound` for a photographed agreement with no bound code, and replaces the listing card's `active_leads` with `open_offers`. |
 
 ## Superseded bodies still present in this folder
 

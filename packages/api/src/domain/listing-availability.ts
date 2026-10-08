@@ -2,25 +2,12 @@
  * Listing availability — "is this property still there?" (implementation plan
  * Stage 2, Phase 2.5).
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * `availability.ts#markAvailabilityConfirmed`, `#markAvailabilityUnavailable`
- * and `#logListerCall`. All three were written against a `Lead`: confirming
- * moved the lead to `availability_confirmed`, "unavailable" **archived the lead**
- * with `property_unavailable`, and a dial left an `availability_verified` audit
- * row because there was no activity table to put it in.
  *
  * None of that survives the model, because availability is a fact about the
  * **listing**, not about anyone's case (`requirements.ts` Phase 2.4 note:
  * "availability itself stays a listing fact — `listings.last_verified_at` +
  * `lister_verification_tasks`"). So:
  *
- * | Was | Is |
- * |---|---|
- * | lead → `availability_confirmed` | `listings.last_verified_at = now()`; **no requirement or lead state moves** |
- * | lead → `archived('property_unavailable')` | the **listing** leaves `active`; requirements stay live (§2.9: "the edge case 'property disappears' from the request") |
- * | `availability_verified` audit row per dial | an `activities` `call` row (`listing_id` set), plus a chase attempt where it did not connect |
  *
  * Three consequences worth stating:
  *
@@ -208,10 +195,6 @@ export interface ConfirmAvailabilityResult {
 /**
  * The lister confirmed the property is still available.
  *
- * Stamps `listings.last_verified_at` and closes any open chase on the listing.
- * It does **not** unlock anything for a requirement — the old
- * `availability_confirmed` lead status was a gate on scheduling, and booking a
- * showing now checks the listing (`showings.ts`, 2.6), not a case flag.
  */
 export async function confirmListingAvailable(
   listingId: string,

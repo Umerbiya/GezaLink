@@ -19,7 +19,7 @@
  *     getAccountCreateLimit    slidingWindow(2,  '1 h')
  *     getPasswordSignInLimit   slidingWindow(10, '10 m')
  *     getPasswordResetLimit    slidingWindow(3,  '15 m')
- *     getLeadSubmitLimit       slidingWindow(5,  '1 h')
+ *     getInquirySubmitLimit       slidingWindow(5,  '1 h')
  *
  * Two things changed shape rather than behaviour:
  *
@@ -70,14 +70,10 @@ export const getPasswordSignInLimit = (): Limit | null => limit('password-signin
 export const getPasswordResetLimit = (): Limit | null => limit('password-reset', 3, 15 * MINUTE);
 
 /**
- * Max 5 lead submissions per IP per hour.
+ * Max 5 inquiry submissions per IP per hour.
  *
- * Independent of the per-device, per-contact and per-IP velocity checks inside
- * SQL `create_inquiry` (Phase 2.3; `createContactAttempt` before it), which are
- * DB-level). Together they enforce both IP-level and phone-level abuse prevention
- * (§6.2).
  */
-export const getLeadSubmitLimit = (): Limit | null => limit('lead-submit', 5, HOUR);
+export const getInquirySubmitLimit = (): Limit | null => limit('inquiry-submit', 5, HOUR);
 
 /**
  * The caller's IP, for limits that are not keyed by user.

@@ -4,37 +4,59 @@ import { authClient } from '@/lib/auth-client';
 import {
   listPendingDrafts,
   markDraftSynced,
-  type LocalAgreementDraft,
 } from '@/lib/agreement-draft-store';
+import {
+  buildAgreementDraftPayload,
+  buildAgreementPhotoArgs,
+  normalizeCodeSerial,
+  type LocalAgreementDraft,
+} from '@/lib/agreement-payload';
 
 export interface AgreementSaveResult {
   id: string;
   status: string;
 }
 
-function toRemotePayload(draft: LocalAgreementDraft) {
-  return {
-    listing_id: draft.listingId,
-    showing_request_id: draft.showingRequestId ?? null,
-    lead_id: draft.leadId ?? null,
-    owner_name: draft.ownerName ?? null,
-    owner_phone: draft.ownerPhone ?? null,
-    tenant_name: draft.tenantName ?? null,
-    tenant_phone: draft.tenantPhone ?? null,
-    agreed_amount: draft.agreedAmount ?? null,
-    lease_period_months: draft.leasePeriodMonths ?? null,
-    other_terms: draft.otherTerms ?? null,
-    device_filled_at: draft.deviceFilledAt,
-    fill_lat: draft.fillLat ?? null,
-    fill_lng: draft.fillLng ?? null,
-  };
+/** The offer's agreement as `get_offer_agreement` reports it. The bound serial is never part of it. */
+export interface OfferAgreementState {
+  offer_id: string;
+  /** The caller is the listing's designated closer. */
+  is_closer: boolean;
+  agreement: {
+    id: string;
+    status: string;
+    filled_by_id: string | null;
+    filled_by_name: string | null;
+    filled_by_me: boolean;
+    tenant_signed_at: string | null;
+    owner_signed_at: string | null;
+    photo_uploaded: boolean;
+    code_bound: boolean;
+    /** A deal has already been closed on this agreement. */
+    closed: boolean;
+  } | null;
+}
+
+/**
+ * Where an accepted offer's agreement stands, for a capturer or the designated closer. Raises
+ * `not_agreement_capturer` for anyone else and `offer_not_accepted` for an offer that is not (or
+ * no longer) an accepted, non-backup one.
+ */
+export function getOfferAgreement(offerId: string) {
+  return rpc<OfferAgreementState>('get_offer_agreement', { p_offer_id: offerId });
 }
 
 /** Push one local draft to the server — idempotent on client_draft_id. */
 export async function syncAgreementDraft(draft: LocalAgreementDraft) {
+  let payload: Record<string, unknown>;
+  try {
+    payload = buildAgreementDraftPayload(draft);
+  } catch (e) {
+    return { data: null, error: e instanceof Error ? e.message : 'Something went wrong.' } as const;
+  }
   const res = await rpc<AgreementSaveResult>('save_agreement_draft', {
     p_client_draft_id: draft.clientDraftId,
-    p_payload: toRemotePayload(draft),
+    p_payload: payload,
   });
   if (res.data) {
     await markDraftSynced(draft.clientDraftId, res.data.id, res.data.status);
@@ -73,18 +95,23 @@ export function markOwnerSigned(agreementId: string, occurredAt: string) {
 }
 
 /**
- * Uploads the signed-paper photo directly to the actor's own storage folder
- * (media/agreements/{uid}/...) then registers it against the Agreement,
- * flipping status to photo_uploaded. Online-only — unlike the draft fill step,
- * this requires connectivity (matches how the rest of the app treats
- * state-transition actions, e.g. startShowing).
+ * Uploads the signed-paper photo to the private documents bucket, then registers it against the
+ * Agreement, flipping status to photo_uploaded. `codeSerial` is the number printed on the paper
+ * form: registering the photo BINDS that form to this agreement (D10), and the closer re-enters
+ * the same serial at deal closure. Online-only — unlike the draft fill step, this requires
+ * connectivity (matches how the rest of the app treats state-transition actions, e.g.
+ * startShowing).
  */
-export async function uploadAgreementPhoto(agreementId: string, base64Webp: string) {
+export async function uploadAgreementPhoto(agreementId: string, base64Webp: string, codeSerial: string) {
+  // Checked before the upload, so an empty serial never costs a wasted photo upload.
+  const serial = normalizeCodeSerial(codeSerial);
+  if (!serial) return { data: null, error: 'Enter the code printed on the agreement form.' } as const;
+
   // A cache-backed session read (not `supabase.auth.getUser()`'s unconditional
   // network round trip) — used only to fail fast with a friendly message if
   // signed out; the upload key itself is minted server-side from
   // `agreementId` by `/v1/documents/presign` (which re-checks the caller is
-  // that agreement's `filled_by_id`), not from the uid.
+  // that agreement's `filled_by_id` or the listing's designated closer), not from the uid.
   const { data: session } = await authClient.getSession();
   if (!session?.user?.id) return { data: null, error: 'You are not signed in.' } as const;
 
@@ -96,9 +123,5 @@ export async function uploadAgreementPhoto(agreementId: string, base64Webp: stri
     return { data: null, error: message } as const;
   }
 
-  return rpc<AgreementSaveResult>('register_agreement_photo', {
-    p_agreement_id: agreementId,
-    p_storage_path: key,
-    p_file_hash: null,
-  });
+  return rpc<AgreementSaveResult>('register_agreement_photo', buildAgreementPhotoArgs(agreementId, key, serial));
 }

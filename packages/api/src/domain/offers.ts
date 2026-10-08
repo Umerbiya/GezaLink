@@ -1,36 +1,7 @@
 /**
  * Offers and negotiation (implementation plan Stage 2, Phase 2.7).
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * - `offers.ts`'s admin read models (`getAdvisorOfferQueue`, `getAdvisorOfferDetail`)
- *   and its two on-behalf writers (`respondToOfferOnBehalf`, `submitOfferOnBehalf`),
- *   which resolved a customer identity by hand, addressed a *lead*, and authorized
- *   by `_require_call_center_agent`;
- * - `ghost-offers.ts`'s writers, which moved `offers.status` directly;
- * - `OfferAdvisorAction` writes (`nudgePropertySide` and `logActivity` already took
- *   those over in Phase 2.5).
  *
- * ---------------------------------------------------------------------------
- * The rules (stage-2.md §2.7, `workflow_diagnosis.md` D4)
- * ---------------------------------------------------------------------------
- * 1. **The offer's advisor is the requirement's current advisor.** Nothing here
- *    reads `offers.assigned_advisor_id`; reassigning a requirement moves its
- *    offers' advisor surface with it and there is nothing to keep in step.
- * 2. **An advisor never speaks for the property side** (D4: the advisor represents
- *    the customer, and answering for the lister as well is a conflict of interest).
- *    The matrix says `NEVER`, and this file raises `advisor_cannot_act_for_property_side`
- *    ahead of the matrix so the refusal carries the code the clients map copy for;
- *    the SQL (`respond_offer_on_behalf`) refuses it too.
- * 3. **Whose turn it is lives in `status_v2`** — `submitted` is the property
- *    side's, `countered` the customer's. A ghost is `ghost_at IS NOT NULL`, never
- *    a status. A ghost exit is `_transition_offer(→expired, 'ghost_exit')` and
- *    **never touches the requirement's status**.
- * 4. **One SQL implementation of every offer move.** `respondOnBehalf`,
- *    `submitOnBehalf` and `draftOffer` call the same RPCs the customer-facing paths
- *    do (`_apply_offer_response` underneath), through `callRpcAs(actor)`, so
- *    `auth.uid()` is the actor and the SQL authorizes again.
  *
  * Domain modules carry no `'use server'` and cannot import `notifications.ts`, so
  * the in-app rows the ghost exit writes are Prisma inserts inside the transaction,
@@ -40,7 +11,7 @@
 import {
   prisma,
   Prisma,
-  type OfferStatusV2,
+  type OfferStatus,
   type RequirementStatus,
 } from '@Gezalink/database';
 
@@ -78,9 +49,9 @@ export type CallOutcome = (typeof CALL_OUTCOMES)[number];
 export type OfferParty = 'tenant' | 'owner';
 
 /** The live negotiation states. */
-export const LIVE_OFFER_STATES: readonly OfferStatusV2[] = ['draft', 'submitted', 'countered'];
+export const LIVE_OFFER_STATES: readonly OfferStatus[] = ['draft', 'submitted', 'countered'];
 /** The ones a ghost can be in: a draft is between the customer and their advisor. */
-const GHOSTABLE_STATES: readonly OfferStatusV2[] = ['submitted', 'countered'];
+const GHOSTABLE_STATES: readonly OfferStatus[] = ['submitted', 'countered'];
 
 const DECIMAL_2 = /^\d+(\.\d{1,2})?$/;
 
@@ -94,9 +65,7 @@ export interface OfferFacts {
   requirementId: string | null;
   customerId: string | null;
   customerProfileId: string | null;
-  statusV2: OfferStatusV2 | null;
-  /** The legacy column, derived from `status_v2` by `trg_offer_legacy_status`; read only on a pre-backfill row. */
-  legacyStatus: string;
+  statusV2: OfferStatus | null;
   ghostAt: Date | null;
   listingResponderId: string;
   cityId: string | null;
@@ -114,7 +83,6 @@ export async function offerFacts(db: Db, offerId: string): Promise<OfferFacts> {
       requirement_id: true,
       customer_id: true,
       status: true,
-      status_v2: true,
       ghost_at: true,
       listing: {
         select: {
@@ -136,8 +104,7 @@ export async function offerFacts(db: Db, offerId: string): Promise<OfferFacts> {
     requirementId: row.requirement_id,
     customerId: row.customer_id,
     customerProfileId: row.customer?.profile_id ?? null,
-    statusV2: row.status_v2,
-    legacyStatus: row.status,
+    statusV2: row.status,
     ghostAt: row.ghost_at,
     // `coalesce(local_broker_id, owner_id)` — `respond_offer`'s own responder rule.
     listingResponderId: row.listing.local_broker_id ?? row.listing.owner_id,
@@ -172,19 +139,14 @@ export async function assertCanReadOffer(db: Db, actor: Actor, offerId: string):
   return facts;
 }
 
-const OUTREACH_STATUSES_LEGACY: readonly string[] = ['awaiting_owner', 'awaiting_tenant', 'ghost'];
-
 /** A live negotiation worth chasing: the property side's turn, the customer's, or gone quiet. */
 export function offerIsLive(f: OfferFacts): boolean {
-  if (f.statusV2) return GHOSTABLE_STATES.includes(f.statusV2);
-  if (f.ghostAt) return true;
-  return OUTREACH_STATUSES_LEGACY.includes(f.legacyStatus);
+  return f.statusV2 !== null && GHOSTABLE_STATES.includes(f.statusV2);
 }
 
 /** True when the property side is the one being waited on. */
 export function propertySideTurn(f: OfferFacts): boolean {
-  if (f.statusV2) return f.statusV2 === 'submitted';
-  return f.legacyStatus === 'awaiting_owner';
+  return f.statusV2 === 'submitted';
 }
 
 /** A ghost: nobody has answered for the SLA window. Never a draft, never terminal. */
@@ -266,9 +228,6 @@ export interface SubmitOnBehalfInput extends OfferTermsInput {
 }
 
 /**
- * Submit an offer on the customer's behalf, on a recorded call. Keyed by the
- * requirement and the listing (there is no lead any more), and by the customer
- * through the requirement. The actor must be the requirement's current advisor.
  */
 export async function submitOnBehalf(
   input: SubmitOnBehalfInput,
@@ -338,7 +297,7 @@ export interface RespondOnBehalfInput {
 export interface RespondOnBehalfResult {
   /** The legacy status name (compat window, Stage 5.3 drops it). */
   status: string;
-  state: OfferStatusV2;
+  state: OfferStatus;
   recipientId: string;
   callRecordId: string;
 }
@@ -371,7 +330,7 @@ export async function respondOnBehalf(
     assertCan(actor, 'offer.customer_side_respond', offerScopeOf(facts));
   }
 
-  const res = await rpcAsActor<{ status: string; state: OfferStatusV2; recipient_id: string; call_record_id: string }>(
+  const res = await rpcAsActor<{ status: string; state: OfferStatus; recipient_id: string; call_record_id: string }>(
     actor,
     'respond_offer_on_behalf',
     {
@@ -427,27 +386,27 @@ export async function exitGhostOffer(
   offerId: string,
   opts: { actorId: string | null; why: string },
 ): Promise<GhostExitResult> {
-  const rows = await db.$queryRaw<{ status_v2: OfferStatusV2 | null; ghost_at: Date | null }[]>`
-    SELECT status_v2, ghost_at FROM public.offers WHERE id = ${offerId}::uuid FOR UPDATE`;
+  const rows = await db.$queryRaw<{ status: OfferStatus | null; ghost_at: Date | null }[]>`
+    SELECT status, ghost_at FROM public.offers WHERE id = ${offerId}::uuid FOR UPDATE`;
   const row = rows[0];
-  if (!row || !row.status_v2 || row.ghost_at === null || !GHOSTABLE_STATES.includes(row.status_v2)) {
+  if (!row || !row.status || row.ghost_at === null || !GHOSTABLE_STATES.includes(row.status)) {
     return { expired: false };
   }
-  const propertyWasSilent = row.status_v2 === 'submitted';
+  const propertyWasSilent = row.status === 'submitted';
 
   await db.$executeRaw`
-    SELECT public._transition_offer(${offerId}::uuid, 'expired'::"OfferStatusV2", ${opts.actorId}::uuid, 'ghost_exit'::"OfferCloseReason")`;
+    SELECT public._transition_offer(${offerId}::uuid, 'expired'::"OfferStatus", ${opts.actorId}::uuid, 'ghost_exit'::"OfferCloseReason")`;
 
   const facts = await offerFacts(db, offerId);
   const offer = await db.offer.findUnique({
     where: { id: offerId },
-    select: { tenant_id: true, listing_id: true },
+    select: { listing_id: true },
   });
   if (!offer) return { expired: true };
 
-  await db.inAppNotification.create({
+  if (facts.customerProfileId) await db.inAppNotification.create({
     data: {
-      recipient_id: facts.customerProfileId ?? offer.tenant_id,
+      recipient_id: facts.customerProfileId,
       template_id: 'offer_ghost_expired',
       payload: { offer_id: offerId, listing_id: offer.listing_id },
       title: 'Offer closed — send a new one',
@@ -599,7 +558,7 @@ export async function resolveGhostOffPlatform(
     if (!listing) throw new DomainError('listing_not_found');
 
     await tx.$executeRaw`
-      SELECT public._transition_offer(${offerId}::uuid, 'expired'::"OfferStatusV2", ${actor.id}::uuid, 'ghost_exit'::"OfferCloseReason")`;
+      SELECT public._transition_offer(${offerId}::uuid, 'expired'::"OfferStatus", ${actor.id}::uuid, 'ghost_exit'::"OfferCloseReason")`;
     await tx.listing.update({
       where: { id: facts.listingId },
       data: { status: listing.purpose === 'sale' ? 'sold_outside_platform' : 'rented_outside_platform' },
@@ -630,10 +589,6 @@ export interface GhostIdentityMatch {
 }
 
 /**
- * A plain lookup to help the agent decide organic vs matched on an off-platform
- * close — not an algorithm. On-platform offers and inquiries on the SAME listing
- * whose customer name or contact matches; the agent reads them and chooses.
- * Rewritten against customers: it used to join `profiles` and `leads`.
  */
 export async function findGhostIdentityMatches(
   listingId: string,
@@ -711,15 +666,15 @@ export const OFFER_QUEUE_LABELS: Record<OfferQueueFilter, string> = {
 export function offerFilterWhere(filter: OfferQueueFilter): Prisma.OfferWhereInput {
   switch (filter) {
     case 'awaiting_customer':
-      return { status_v2: { in: ['draft', 'countered'] }, ghost_at: null };
+      return { status: { in: ['draft', 'countered'] }, ghost_at: null };
     case 'awaiting_property':
-      return { status_v2: 'submitted', ghost_at: null };
+      return { status: 'submitted', ghost_at: null };
     case 'ghost':
-      return { status_v2: { in: [...GHOSTABLE_STATES] }, ghost_at: { not: null } };
+      return { status: { in: [...GHOSTABLE_STATES] }, ghost_at: { not: null } };
     case 'accepted':
-      return { status_v2: 'accepted' };
+      return { status: 'accepted' };
     case 'closed':
-      return { status_v2: { in: ['rejected', 'withdrawn', 'expired', 'fell_through'] } };
+      return { status: { in: ['rejected', 'withdrawn', 'expired', 'fell_through'] } };
   }
 }
 
@@ -727,9 +682,6 @@ export function offerFilterWhere(filter: OfferQueueFilter): Prisma.OfferWhereInp
  * Which offers an actor's queue covers, as a `where` — or `null` for an actor with
  * no offer queue at all.
  *
- * - `advisor`: the offers of **their** requirements. Not `assigned_advisor_id`.
- * - `intake_agent`: property-side ghosts in their cities — the ghosts they can act on.
- * - `subcity_admin` / `city_admin`: their scope. `super_admin`: everything.
  */
 export function offerScopeWhere(actor: Actor): Prisma.OfferWhereInput | null {
   switch (actor.role) {
@@ -737,7 +689,7 @@ export function offerScopeWhere(actor: Actor): Prisma.OfferWhereInput | null {
       return { requirement: { current_advisor_id: actor.id } };
     case 'intake_agent':
       return {
-        status_v2: 'submitted',
+        status: 'submitted',
         ghost_at: { not: null },
         listing: { sub_city: { city_id: { in: [...(actor.cityIds ?? [])] } } },
       };
@@ -754,13 +706,13 @@ export function offerScopeWhere(actor: Actor): Prisma.OfferWhereInput | null {
 
 export interface OfferQueueRow {
   id: string;
-  state: OfferStatusV2;
+  state: OfferStatus;
   /** Whose move it is; `null` for an offer that is over. */
   awaiting: 'customer' | 'property' | null;
   ghost: boolean;
   ghostAt: Date | null;
   currentAmount: string;
-  lastActorRole: 'tenant' | 'owner';
+  lastActorRole: 'customer' | 'property';
   rounds: number;
   callAttempts: number;
   customer: { id: string | null; name: string | null };
@@ -773,7 +725,7 @@ export interface OfferQueueRow {
 
 const QUEUE_CAP = 500;
 
-export function awaitingOf(state: OfferStatusV2): OfferQueueRow['awaiting'] {
+export function awaitingOf(state: OfferStatus): OfferQueueRow['awaiting'] {
   if (state === 'submitted') return 'property';
   if (state === 'countered' || state === 'draft') return 'customer';
   return null;
@@ -818,7 +770,6 @@ export async function getOffersQueue(
   if (!scope) throw new DomainError('forbidden', { detail: `role ${actor.role} has no offers queue` });
 
   const where: Prisma.OfferWhereInput = {
-    status_v2: { not: null },
     AND: [
       scope,
       ...(filters.filter ? [offerFilterWhere(filters.filter)] : []),
@@ -833,7 +784,7 @@ export async function getOffersQueue(
     take: QUEUE_CAP,
     select: {
       id: true,
-      status_v2: true,
+      status: true,
       ghost_at: true,
       current_amount: true,
       last_actor_role: true,
@@ -861,13 +812,13 @@ export async function getOffersQueue(
   });
 
   return rows.flatMap((o) => {
-    if (!o.status_v2) return [];
+    if (!o.status) return [];
     return [
       {
         id: o.id,
-        state: o.status_v2,
-        awaiting: awaitingOf(o.status_v2),
-        ghost: o.ghost_at !== null && GHOSTABLE_STATES.includes(o.status_v2),
+        state: o.status,
+        awaiting: awaitingOf(o.status),
+        ghost: o.ghost_at !== null && GHOSTABLE_STATES.includes(o.status),
         ghostAt: o.ghost_at,
         currentAmount: o.current_amount.toString(),
         lastActorRole: o.last_actor_role,
@@ -895,10 +846,10 @@ export async function getOffersQueue(
 
 export interface OfferEventRow {
   id: string;
-  actorRole: 'tenant' | 'owner';
+  actorRole: 'customer' | 'property';
   type: string;
   amount: string | null;
-  actorType: 'self' | 'call_center';
+  actorType: 'self' | 'on_behalf';
   onBehalfAgentName: string | null;
   createdAt: Date;
 }
@@ -916,7 +867,7 @@ export interface OnBehalfRecord {
 
 export interface OfferDetail {
   id: string;
-  state: OfferStatusV2;
+  state: OfferStatus;
   closeReason: string | null;
   awaiting: OfferQueueRow['awaiting'];
   ghost: boolean;
@@ -934,7 +885,7 @@ export interface OfferDetail {
   hasPets: boolean;
   initialAmount: string;
   currentAmount: string;
-  lastActorRole: 'tenant' | 'owner';
+  lastActorRole: 'customer' | 'property';
   events: OfferEventRow[];
   onBehalf: OnBehalfRecord[];
   activities: Array<{
@@ -965,7 +916,7 @@ export async function getOfferDetail(offerId: string, actor: Actor, db: Db = pri
     where: { id: offerId },
     select: {
       id: true,
-      status_v2: true,
+      status: true,
       close_reason: true,
       ghost_at: true,
       backup_queued_at: true,
@@ -1021,7 +972,7 @@ export async function getOfferDetail(offerId: string, actor: Actor, db: Db = pri
       },
     },
   });
-  if (!o || !o.status_v2) throw new DomainError('offer_not_found');
+  if (!o || !o.status) throw new DomainError('offer_not_found');
 
   const [activities, listerTask] = await Promise.all([
     db.activity.findMany({
@@ -1046,10 +997,10 @@ export async function getOfferDetail(offerId: string, actor: Actor, db: Db = pri
 
   return {
     id: o.id,
-    state: o.status_v2,
+    state: o.status,
     closeReason: o.close_reason,
-    awaiting: awaitingOf(o.status_v2),
-    ghost: o.ghost_at !== null && GHOSTABLE_STATES.includes(o.status_v2),
+    awaiting: awaitingOf(o.status),
+    ghost: o.ghost_at !== null && GHOSTABLE_STATES.includes(o.status),
     ghostAt: o.ghost_at,
     backupQueuedAt: o.backup_queued_at,
     customer: { id: o.customer_id, name: o.customer?.full_name ?? null },

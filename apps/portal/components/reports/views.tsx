@@ -136,6 +136,8 @@ const LEAKAGE_COLUMNS: ReportColumn<LeakageReportRow>[] = [
   { key: 'city', label: 'City / Sub-city', render: (r) => `${r.city} · ${r.sub_city}`, csv: (r) => `${r.city} / ${r.sub_city}` },
   { key: 'status', label: 'Marked as', render: (r) => <Badge variant="secondary" className="text-red-400 capitalize">{humanize(r.status)}</Badge> },
   { key: 'showings', label: 'Showings', render: (r) => r.showings },
+  { key: 'offers', label: 'Offers', render: (r) => r.offers },
+  { key: 'requirements', label: 'Interested requirements', render: (r) => r.requirements },
   { key: 'marked_at', label: 'Marked at', render: (r) => fmtDate(r.marked_at), csv: (r) => new Date(r.marked_at).toISOString() },
 ];
 
@@ -143,7 +145,7 @@ export function LeakageReportView({ initialRows, initialNextCursor }: { initialR
   return (
     <Report
       title="Leakage indicators"
-      description="Listings marked rented/sold outside the platform that had a completed showing — a bypass signal."
+      description="Listings marked rented/sold outside the platform after the platform had done real work on them — a showing held, a live or accepted offer, or a requirement that had marked it interested. A bypass signal."
       columns={LEAKAGE_COLUMNS}
       filters={[]}
       action={getLeakageReport}

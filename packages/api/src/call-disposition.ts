@@ -1,9 +1,4 @@
 /**
- * Call DISPOSITION vocabulary (Phase 6 — third-order review §17 Phase 6; first
- * audit stage C5.2; Sep-22 audit §D.2 "Call Outcome Logging Bar"). Client-safe
- * pure module (NO 'use server'), the same posture as lead-closure.ts,
- * customer-identity-keys.ts and domain/requirement-criteria.ts: the dial button's four
- * options and the server's validation come from one list, so they cannot drift.
  *
  * WHAT THE PHASE FIXES. Every phone number an operator works from was a bare
  * `tel:` anchor. The call happened outside the system entirely: an agent who rang
@@ -15,7 +10,7 @@
  * already persists a dial — the ghost ladder counts
  * `OnBehalfAction(ghost_call_attempt)` rows, the lister chase increments
  * `ListerVerificationTask.attempt_count`, and both already write an AuditLog row.
- * So a disposition is mapped onto the EXISTING `CallCenterActionOutcome` enum for
+ * So a disposition is mapped onto the EXISTING `OnBehalfActionOutcome` enum for
  * the ladder's own accounting, and recorded verbatim in the audit row's structured
  * `new_value` JSON for reporting.
  *
@@ -33,7 +28,7 @@
  * either way, because the columns these land in are NOT NULL.
  */
 
-import type { CallCenterActionOutcome, CallDisposition } from '@Gezalink/database';
+import type { OnBehalfActionOutcome, CallDisposition } from '@Gezalink/database';
 
 export type { CallDisposition };
 
@@ -65,12 +60,12 @@ export function isCallDisposition(value: unknown): value is CallDisposition {
 }
 
 /**
- * Map onto the existing `CallCenterActionOutcome` enum — the column the ghost
+ * Map onto the existing `OnBehalfActionOutcome` enum — the column the ghost
  * ladder's own accounting reads. The three unreachable dispositions all collapse
  * to `unreachable_documented`, which is exactly what that value means; the
  * finer-grained fact survives in the audit row rather than being lost.
  */
-export function dispositionToActionOutcome(disposition: CallDisposition): CallCenterActionOutcome {
+export function dispositionToActionOutcome(disposition: CallDisposition): OnBehalfActionOutcome {
   return disposition === 'connected' ? 'reached_continuing' : 'unreachable_documented';
 }
 

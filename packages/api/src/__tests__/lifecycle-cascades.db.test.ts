@@ -87,18 +87,17 @@ describeDb('Phase 2.9 lifecycle cascades (needs DATABASE_URL)', () => {
   const offer = (req: string | null, status: string, l: string) =>
     id(
       tx,
-      `INSERT INTO offers (listing_id, tenant_id, occupant_count, move_in_date, initial_amount, current_amount,
-                           customer_id, requirement_id, status_v2)
-       VALUES ($1, $2, 1, current_date, 10000, 10000, $3, $4, $5::"OfferStatusV2") RETURNING id`,
-      [l, fx.other, fx.customer, req, status],
+      `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status)
+       VALUES ($1, 1, current_date, 10000, 10000, $2, $3, $4::"OfferStatus") RETURNING id`,
+      [l, fx.customer, req, status],
     );
 
   const showing = (req: string | null, status: string, l: string) =>
     id(
       tx,
-      `INSERT INTO showing_requests (listing_id, client_id, customer_id, requirement_id, status_v2, assigned_rep_id)
-       VALUES ($1, $2, $3, $4, $5::"ShowingStatusV2", $6) RETURNING id`,
-      [l, fx.other, fx.customer, req, status, advisor],
+      `INSERT INTO showing_requests (listing_id, customer_id, requirement_id, status, executor_id, executed_by_id, scheduled_at)
+       VALUES ($1, $2, $3, $4::"ShowingStatus", $5::uuid, CASE WHEN $4::"ShowingStatus" IN ('in_progress', 'completed', 'no_show') THEN $5::uuid END, now() + interval '1 day') RETURNING id`,
+      [l, fx.customer, req, status, advisor],
     );
 
   const shortlist = (req: string, l: string, status: string) =>
@@ -109,7 +108,7 @@ describeDb('Phase 2.9 lifecycle cascades (needs DATABASE_URL)', () => {
       [req, l, status],
     );
 
-  const status = async (table: string, rowId: string, col = 'status_v2') =>
+  const status = async (table: string, rowId: string, col = 'status') =>
     (await one<{ s: string }>(tx, `SELECT ${col}::text AS s FROM ${table} WHERE id = $1`, [rowId])).s;
 
   const moveListing = (l: string, to: string) =>
@@ -135,7 +134,7 @@ describeDb('Phase 2.9 lifecycle cascades (needs DATABASE_URL)', () => {
           await terminal(req, to);
           for (const o of ids) {
             const row = await one<{ s: string; r: string }>(
-              tx, `SELECT status_v2::text AS s, close_reason::text AS r FROM offers WHERE id = $1`, [o]);
+              tx, `SELECT status::text AS s, close_reason::text AS r FROM offers WHERE id = $1`, [o]);
             expect(row).toEqual({ s: 'withdrawn', r: 'requirement_closed' });
           }
           const n = await one<{ n: number }>(
@@ -169,7 +168,7 @@ describeDb('Phase 2.9 lifecycle cascades (needs DATABASE_URL)', () => {
           await terminal(req, to);
           for (const s of [a, b]) {
             const row = await one<{ s: string; r: string }>(
-              tx, `SELECT status_v2::text AS s, cancel_reason::text AS r FROM showing_requests WHERE id = $1`, [s]);
+              tx, `SELECT status::text AS s, cancel_reason::text AS r FROM showing_requests WHERE id = $1`, [s]);
             expect(row).toEqual({ s: 'cancelled', r: 'requirement_closed' });
           }
           const n = await one<{ n: number }>(
@@ -292,10 +291,10 @@ describeDb('Phase 2.9 lifecycle cascades (needs DATABASE_URL)', () => {
 
           expect(await status('requirement_listings', sl, 'status')).toBe('unavailable');
           const o = await one<{ s: string; r: string }>(
-            tx, `SELECT status_v2::text AS s, close_reason::text AS r FROM offers WHERE id = $1`, [o1]);
+            tx, `SELECT status::text AS s, close_reason::text AS r FROM offers WHERE id = $1`, [o1]);
           expect(o).toEqual({ s: 'rejected', r: 'listing_unavailable' });
           const s = await one<{ s: string; r: string }>(
-            tx, `SELECT status_v2::text AS s, cancel_reason::text AS r FROM showing_requests WHERE id = $1`, [s1]);
+            tx, `SELECT status::text AS s, cancel_reason::text AS r FROM showing_requests WHERE id = $1`, [s1]);
           expect(s).toEqual({ s: 'cancelled', r: 'listing_unavailable' });
           expect(await status('property_requirements', req, 'status')).toBe('active');
           const n = await one<{ n: number }>(
@@ -605,7 +604,7 @@ describeDb('Phase 2.9 lifecycle cascades (needs DATABASE_URL)', () => {
     expect(rows.filter((x) => x.anon || x.auth || !x.svc)).toEqual([]);
   });
 
-  it('realtime: a requirement insert / advisor change notifies requirements:<advisor>, and the lead trigger is gone', async () => {
+  it('realtime: a requirement insert / advisor change notifies requirements:<advisor>, and the retired trigger is gone', async () => {
     const { rows } = await tx.query<{ tgname: string }>(
       `SELECT tgname FROM pg_trigger WHERE NOT tgisinternal
           AND tgname IN ('trg_notify_requirement_change', 'trg_notify_lead_change')`,
