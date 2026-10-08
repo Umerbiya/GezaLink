@@ -1885,7 +1885,7 @@ Run against the self-hosted replica (`:55433`, post-5.3 schema), `DATABASE_URL` 
 | `pnpm type-check` | green (9/9) |
 | `pnpm lint` | green (5/5; 0 errors) |
 | `pnpm test` (now `turbo run test --concurrency=1 && pnpm test:scripts`) | green: `@Gezalink/api` 3643 passed / 9 skipped (`storage-r2`, needs R2 credentials), `apps/api` 303, `core-sdk` 72, `api-client` 22, `portal` 163, `auth` 19, `scheduler` 4, scripts 8 |
-| `infra/scripts/verify-phase3.sh` | **OPEN**, twice in a row (0 skipped for want of a database) |
+| `infra/scripts/verify-phase3.sh` | passes (`Gate OPEN` is the success wording), twice in a row (0 skipped for want of a database) |
 | `marketplace-app`: tsc, eslint, jest | clean / 0 errors (1 warning) / 156 passed |
 | `partner-app`: tsc, eslint, node:test | clean / clean / 53 passed |
 | `infra/scripts/verify-schema-drift.sh` | **CLOSED, not re-baselined.** Part A fails on table/RLS counts because `table-rowcounts.txt` and `rls-tables.txt` are still the production snapshot (the rule recorded under 5.4); B/C fail on the same snapshot plus the 24-vs-80 migration-history comparison. Function signatures (A) are identical. Goes green only after `extract-live-sql.sh` runs against production after the real apply. |
