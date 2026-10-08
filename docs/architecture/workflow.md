@@ -334,6 +334,7 @@ Route rules (`apps/portal/lib/route-rules.ts`) and the sidebar are UX only: they
 | requirement / offer / showing read (oversight) | scope (read) | owner | scope | scope | ✓ | own | own listing | own showings | deal-linked only |
 
 Notes that are easy to get wrong:
+- The customer 360 is customer-level, not requirement-level. An advisor who currently owns *any* requirement of a customer reads that customer's whole 360 unclipped, including a colleague's requirements, offers, showings and activity notes for the same person, while `requirement.read` on that colleague's requirement stays denied. Accepted by the owner 2026-10-08 (Phase 6.4 F4): advisors in the same team serve one person better with the full history. The matrix cell above is unchanged.
 - `agreement.tenant_signed` is `filled_by_id` only, matching the SQL gate. Only `create` takes any capturer.
 - "Via entry RPCs" cells are not grants: customer and requirement creation on a customer's behalf happens inside `SECURITY DEFINER` functions that authorize in SQL.
 - `VETO` cells ("never", "no") deny outright even for an actor who matches another column. They encode "the advisor never acts for the property side" and "super_admin is not an implicit executor".

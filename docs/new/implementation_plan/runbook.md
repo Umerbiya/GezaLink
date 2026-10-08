@@ -1957,3 +1957,73 @@ Run on `gezalink_post5g_t`: the post-Stage-5 dump restored **with production's t
 - **F3:** `notify_saved_search_matches()` (definer, no actor check, callable by anon) fixed by `20261008150000_revoke_notify_saved_search_matches`: EXECUTE revoked from PUBLIC, anon, authenticated; `service_role` kept. Applied to production and recorded (one P1001 on `resolve`, retried).
 
 **Phase 6.2 complete 2026-10-08.**
+
+## Phase 6.3: Data-integrity audit (2026-10-08)
+
+Script: `scripts/audit/data-integrity.ts`. Report: `integrity-audit-report.md`. Run against `gezalink_post5`, the unmodified post-Stage-5 restore:
+
+```bash
+DATABASE_SESSION_ROLE=postgres DATABASE_URL=postgres://postgres:…@localhost:55433/gezalink_post5 \
+  npx tsx --conditions=react-server scripts/audit/data-integrity.ts --report-out=docs/new/implementation_plan/integrity-audit-report.md
+```
+
+(The restore carries no ACLs, so the audit connects as `postgres`. On a database with production's grants, leave `DATABASE_SESSION_ROLE` unset. The script writes nothing except one insert that it always rolls back.)
+
+**Result: 70/70.**
+- **A. The 18 SQL checks from the plan** each return 0 rows. Two extras: phone uniqueness is also checked for every contact kind, not just `phone`.
+- **B. Constraints that make some checks impossible to fail**:
+  - the `UNIQUE (kind, value)` index and the composite `(requirement_id, customer_id)` FKs on offers and showings exist;
+  - the NOT NULLs and `ck_*` checks from 5.3 exist and are validated;
+  - the four transition-guard triggers are enabled;
+  - the eight dropped tables are gone and the two permanent ones remain;
+  - a real insert of one phone under a second customer fails with `23505` (rolled back).
+- **C. Report reconciliation.** `getRequirementsFunnel` (seven steps, still-open, exits) and `getIntakeReport` (totals, outcomes, requirement counts, backlog), called as `super_admin`, equal independent `COUNT(*)` SQL in every cell, and `received = handled + system-closed + open`.
+
+**Check corrected while writing it.** The plan's traceability query joined `legacy_crm_archive.source_table` straight to `legacy_record_map.source_table`. The backfill also archives `<table>.legacy_columns` (the dropped columns of rows that survive), whose map entry is keyed by the plain table name, so that query reported 8 false orphans. It now strips the suffix; no real orphan exists.
+
+**Limits of this evidence.**
+- The restore holds 6 requirements, 3 offers, 3 showings, 1 deal and 0 agreements/codes. The D10 and cascade checks pass, but partly vacuously. The same script is the gate for a bigger copy, and the DB-backed suites from 6.1/6.2 are what exercise those rules with data.
+- `STAGE_2_DEPLOY_TS` is taken as the finish time of `20261007120000_workflow_cutover` on this database (`2026-10-08T13:15:58Z`); override it by environment variable.
+- "No error in the logs referencing a dropped table" was **not** checked: the replica has no production traffic. Check the production API/portal logs after the code deploy.
+
+## Phase 6.4: End-to-end scenarios (2026-10-08)
+
+Script: `scripts/audit/e2e-scenarios.ts` (+ `e2e-scenarios-impl.ts`, `e2e-scenarios-more.ts`). Report: `e2e-audit-report.md` (every step: actor, entry point, expectation, the DB row read back, PASS/FAIL).
+
+```bash
+npx tsx --conditions=react-server scripts/audit/e2e-scenarios.ts \
+  --report-out=docs/new/implementation_plan/e2e-audit-report.md   # [--only=A,F1,EDGE] [--keep]
+```
+
+It clones `gezalink_post5g_t` (the post-Stage-5 restore with production's grants; override with `E2E_TEMPLATE_DB`) into a scratch database, **commits** as it goes (the consumer RPCs run on their own connection and cannot see an uncommitted fixture), and drops the clone from a detached process afterwards. The template is never written. Needs the `SELFHOST_SUPERUSER_URL` default (`postgres:devpassword@localhost:55433`) or the variable set.
+
+**Result: 90/90 steps, on two consecutive runs.** A (14), B (12), C (4), D (8), E (7), F1 (3), F2 (5), F3 (4), AG (8), G (10), H (4), and the 11 edge cases. Each scenario's "must verify" column from the plan is an assertion on a row, not on a return value.
+
+**What is real:** the `domain/*` functions on the global Prisma client; every consumer and partner RPC through `callRpcAs`; the real triggers, guards and SQL core; genuinely parallel connections for the race cases (6 simultaneous find-me, 2 intake agents, 2 reassigners, 2 offer responders, 2 tenant signatures).
+
+**What is not covered (say so in the sign-off):**
+- Screens and devices: the phone-width browser in F1, both Expo apps, SMS delivery (the OTP is read from the row). The legacy URL case checks the `next.config.ts` redirect rule and the `legacy_record_map` target, not an HTTP request.
+- `verifyDeal` and `closeListingDeal` are `'use server'` behind a Better Auth session. City Finance verification is emulated as its two load-bearing writes (transaction and agreement to `verified`, then `fulfillRequirementForDeal` in the same transaction); closing goes through `close_broker_deal_v2`, the mobile RPC. Invoice, ledger and payout materialization are the finance suite's, not this one's.
+- Clock: the 49-hour, 31-day and 120-day cases back-date columns.
+- Volume: one city, three advisors, one premium broker.
+
+**Where the plan's text and the system differ (the system's behaviour was asserted, and each is by design):**
+- **Offer expiry.** A 31-day-idle offer is not expired by one cron pass: the ladder stamps `ghost_at` first, and `ghost_exit` follows after 5 days or 3 call attempts. `ttl_elapsed` applies only to backup-queued offers. The edge case asserts the two-pass path; the requirement stays `active` either way.
+- **Find-me.** A second find-me from the same phone attaches to the same *customer* but always creates a new *requirement* (D5). Six parallel find-mes leave one customer and six requirements.
+- **"Office"** is not a `PropertyType`; Scenario D uses `commercial`.
+- **Customer interest in B** (shortlist `interested`) is recorded by the advisor: there is no consumer RPC for a shortlist verdict.
+
+**Defects in the audit script found along the way (not in the product):** the first run's three failures were wrong expectations (error codes arrive wrapped as Prisma `P2010` and are unwrapped by `toAppError`; the offer ladder; the 360 scope below). A harness import that built the Prisma client before `DATABASE_URL` pointed at the clone made every domain call fail on a connection error, not write to another database; the import is now lazy.
+
+### Finding F4 (accepted 2026-10-08): the customer 360 shows an advisor their colleague's requirement
+
+Scenario D: a customer has two live requirements, owned by Advisor A and Advisor B. `getRequirementDetail(B's requirement, A)` is `FORBIDDEN` and A's queue omits it, but `getCustomer360(customer, A)` returns **both** requirements unclipped (`scope_limited: false`), including B's offers, showings and activity note bodies.
+
+**Accepted by the owner as intended.** An advisor viewing the full Customer 360 sees the customer's complete context and history, even when they actively manage only one requirement, which lets them serve the person better. This matches the code's stated intent (`getCustomer360`: the owning advisor matches every place, so nothing is clipped) and the matrix cell `customer.read` = "customers with a requirement they currently own". "Each advisor sees only theirs" therefore holds for queues and requirement detail pages, not for the customer page.
+
+Recorded in `docs/architecture/workflow.md` §5.3 (notes). No code change. The Scenario D audit step asserts this behaviour on purpose, so a future change that clips the 360 fails it and prompts a review.
+
+### Minor, not fixed
+- The header comment of `reportListingUnavailable` (`domain/listing-availability.ts`) still says the cascade "is deliberately not run here … until Phase 2.9"; the cascade runs (shortlist `unavailable`, offer `rejected`, showing `cancelled`, requirement `active` in edge case 2). Comment only.
+
+**Phase 6.4 complete 2026-10-08 on the replica; F4 accepted.**

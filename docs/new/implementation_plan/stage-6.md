@@ -1,6 +1,6 @@
 # Stage 6: Final Audit and End-to-End Verification
 
-**Status:** IN PROGRESS. 6.1 done 2026-10-08 (`runbook.md` § Phase 6.1); 6.2 done 2026-10-08 (`runbook.md` § Phase 6.2; F1, F3 fixed, F2 accepted); 6.3–6.5 not started. Blocked on the post-Stage-5 production dump for the real-stack phases.
+**Status:** IN PROGRESS. 6.1 done 2026-10-08 (`runbook.md` § Phase 6.1); 6.2 done 2026-10-08 (`runbook.md` § Phase 6.2; F1, F3 fixed, F2 accepted); 6.3 done 2026-10-08 (`runbook.md` § Phase 6.3, `integrity-audit-report.md`); 6.4 done 2026-10-08 on the replica, 90/90 steps, F4 accepted by the owner (`runbook.md` § Phase 6.4, `e2e-audit-report.md`); 6.5 not started. Blocked on the post-Stage-5 production dump for the real-stack phases.
 **Gate:** Stage 5 complete.
 **Goal:** Prove the README §5 acceptance criteria against the real stack. "TypeScript compiles" and "pages return 200" are explicitly not evidence (target §35).
 
@@ -75,6 +75,8 @@ Every matrix row matches. Zero findings left open, or each is accepted in writin
 
 ## Phase 6.3: Data-integrity audit
 
+**Status:** DONE 2026-10-08, 70/70 on the post-Stage-5 restore. `scripts/audit/data-integrity.ts`; record and limits in `runbook.md` § Phase 6.3.
+
 ### SQL checks (each must return 0 rows)
 
 ```sql
@@ -129,6 +131,8 @@ All checks return 0 rows; results are pasted into the report.
 ---
 
 ## Phase 6.4: End-to-end scenarios A–H (target §31)
+
+**Status:** DONE 2026-10-08, 90/90 steps on the replica, run twice. `scripts/audit/e2e-scenarios.ts`; record, limits and the accepted finding F4 in `runbook.md` § Phase 6.4. Screens, devices and the HTTP redirect are not covered by it.
 
 Run each on the real stack. Record each step's actor, screen/RPC, and resulting DB state (one query per step).
 
