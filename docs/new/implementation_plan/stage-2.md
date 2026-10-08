@@ -1,6 +1,6 @@
 # Stage 2: Backend (Domain Operations, RPC Rewrite, API Registry)
 
-**Status:** IN PROGRESS (Phases 2.1–2.10 done 2026-10-02/03; the Stage 2 deploy and first backfill remain)
+**Status:** COMPLETE 2026-10-08 (Phases 2.1–2.10 done 2026-10-02/03; deployed with Stage 5)
 **Goal:** Every **write** path, portal Server Actions and SQL RPCs alike, uses the new model. Stage 2 ships as **one coordinated deploy**: migration, portal build, `apps/api` build.
 
 After this stage:

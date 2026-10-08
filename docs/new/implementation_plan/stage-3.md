@@ -1,6 +1,6 @@
 # Stage 3: Portal (Intake, Advisor, Customer 360, Oversight, Public Site)
 
-**Status:** IN PROGRESS — Phases 3.1–3.7 done in code; the Stage 3 browser walk (Scenarios A, C–F, AG1) is recorded in Stage 6
+**Status:** COMPLETE 2026-10-08 — Phases 3.1–3.7 done in code; the manual browser walk was waived by the owner on 2026-10-08 (development environment); scenario coverage is in `e2e-audit-report.md`
 **Goal:** The portal shows only the real business objects: **Customers, Requirements, Inquiries, Activity, Follow-ups, Showings, Offers, Deals.** Every legacy CRM route and component is deleted, not renamed.
 
 **Deploys together with Stage 2.**

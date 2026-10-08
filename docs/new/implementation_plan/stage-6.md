@@ -1,6 +1,6 @@
 # Stage 6: Final Audit and End-to-End Verification
 
-**Status:** IN PROGRESS. 6.1 done 2026-10-08 (`runbook.md` § Phase 6.1); 6.2 done 2026-10-08 (`runbook.md` § Phase 6.2; F1, F3 fixed, F2 accepted); 6.3 done 2026-10-08 (`runbook.md` § Phase 6.3, `integrity-audit-report.md`); 6.4 done 2026-10-08 on the replica, 90/90 steps, F4 accepted by the owner (`runbook.md` § Phase 6.4, `e2e-audit-report.md`); 6.5 not started. Blocked on the post-Stage-5 production dump for the real-stack phases.
+**Status:** COMPLETE 2026-10-08. 6.1–6.5 done (`runbook.md` §§ Phase 6.1–6.4; reports `authz-audit-report.md`, `integrity-audit-report.md`, `e2e-audit-report.md`; sign-off in `audit-report.md`).
 **Gate:** Stage 5 complete.
 **Goal:** Prove the README §5 acceptance criteria against the real stack. "TypeScript compiles" and "pages return 200" are explicitly not evidence (target §35).
 
@@ -17,7 +17,7 @@ Record every result, with command output or a screenshot reference, in `docs/new
 
 ## Phase 6.1: Automated test completion
 
-**Status:** DONE 2026-10-08 on the replica, except `verify-schema-drift.sh`, which stays closed until `extract-live-sql.sh` is re-run against production (see `runbook.md`). Suite-to-file map and the four defects it found are recorded there.
+**Status:** DONE 2026-10-08 on the replica, including `verify-schema-drift.sh`, which is green on a copy of the post-Stage-5 restore with the two later production migrations applied (see `audit-report.md`). Suite-to-file map and the four defects it found are recorded there.
 
 ### Required suites (all green)
 
@@ -172,6 +172,8 @@ All scenarios (A–E, F1–F3, AG, G, H) and all edge cases pass, with evidence 
 ---
 
 ## Phase 6.5: Sign-off
+
+**Status:** DONE 2026-10-08. Answers and waivers: `audit-report.md`.
 
 ### Final quality gate (answer each in the report with evidence links)
 

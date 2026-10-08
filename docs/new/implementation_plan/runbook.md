@@ -2027,3 +2027,9 @@ Recorded in `docs/architecture/workflow.md` §5.3 (notes). No code change. The S
 - The header comment of `reportListingUnavailable` (`domain/listing-availability.ts`) still says the cascade "is deliberately not run here … until Phase 2.9"; the cascade runs (shortlist `unavailable`, offer `rejected`, showing `cancelled`, requirement `active` in edge case 2). Comment only.
 
 **Phase 6.4 complete 2026-10-08 on the replica; F4 accepted.**
+
+## Phase 6.5: Sign-off (2026-10-08)
+
+`audit-report.md` answers the 14 gate questions. Owner decisions recorded: Question 1 satisfied by the owner's review of `workflow.md`; Questions 10 and 11 satisfied by waiver of the manual browser and device walks; the compat response keys (`contact_attempt_id`, `property_request_id`, `merged`) stay until a future client release; production code deploy and CSV shredding are done by the owner manually. `verify-phase3.sh` and `verify-schema-drift.sh` pass (the drift gate on a copy of the post-Stage-5 restore with the two later production migrations applied; scratch database `gezalink_post5_m`).
+
+**Phase 6.5 and the workflow rewrite plan are complete 2026-10-08.**

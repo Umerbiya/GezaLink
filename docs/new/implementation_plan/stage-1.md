@@ -1,6 +1,6 @@
 # Stage 1: Foundation (Schema, Integrity, SQL Core, Backfill)
 
-**Status:** IN PROGRESS (Phase 1.0 done 2026-10-02; 1.1–1.8 on the replica; production apply and the first backfill run pending; see `runbook.md`)
+**Status:** COMPLETE 2026-10-08 (applied to production 2026-10-08; see `runbook.md`)
 **Goal:** Add the whole target data model to the live database **alongside** the legacy model, with the database itself enforcing integrity:
 - transition guards;
 - composite FKs;

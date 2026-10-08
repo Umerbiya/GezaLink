@@ -1,6 +1,6 @@
 # Stage 4: Mobile (marketplace-app, partner-app)
 
-**Status:** IN PROGRESS. Phase 4.1 (marketplace-app) and Phase 4.2 (partner-app) code-complete 2026-10-07; manual device passes outstanding for both. 4.3 tooling ready 2026-10-07; store release, floor raise and the 7-day watch are operational and not done.
+**Status:** COMPLETE 2026-10-08. Phases 4.1–4.3 done; the manual device passes and the 7-day legacy-RPC watch were waived by the owner on 2026-10-08 (pre-production, zero live users; see `runbook.md` § Production apply of Stage 5)
 **Goal:** Both Expo apps use the Stage 2 RPC surface and the target vocabulary. A raised forced-update floor closes the compatibility window, so Stage 5 can delete the compat wrappers.
 
 **Ground rules:**

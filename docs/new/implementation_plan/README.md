@@ -1,6 +1,6 @@
 # GezaLink Brokerage Workflow Rewrite: Implementation Plan
 
-**Status: IN PROGRESS** (2026-10-08). Stages 1–5 are implemented on branch `workflow-rewrite` and rehearsed on the self-hosted replica; **nothing is applied to production**. Not yet done: Stage 5.1 (the final backfill against production), the Stage 4.3 forced-update window and its 7-day record, the Stage 3/4 device and browser walks, and Stage 6 (final audit and sign-off). The as-built reference is [`docs/architecture/workflow.md`](../../architecture/workflow.md); the operational record is [`runbook.md`](runbook.md).
+**Status: COMPLETE** (2026-10-08). Stages 1–6 are done: built on branch `workflow-rewrite`, applied to production on 2026-10-08 (see `runbook.md` § Production apply of Stage 5), and signed off in [`audit-report.md`](audit-report.md). Recorded waivers: the Stage 4.3 seven-day watch and the Stage 3/4 manual browser and device walks (development environment, zero live users). The as-built reference is [`docs/architecture/workflow.md`](../../architecture/workflow.md); the operational record is [`runbook.md`](runbook.md).
 **Created:** 2026-10-02
 **Inputs:**
 - `docs/new/update_workflow.md`: the business target.
