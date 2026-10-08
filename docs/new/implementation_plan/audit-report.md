@@ -1,12 +1,14 @@
 # Stage 6 audit report: final quality gate (Phase 6.5)
 
-**Status:** DRAFT 2026-10-08. Evidence gathered; sign-off not given. Three gates need the owner, and four open items (below) decide whether the README and the stages can be marked `COMPLETE`.
+**Status:** DRAFT 2026-10-08. Evidence gathered; sign-off not given. Three gates need the owner (1, 10, 11); the open items below decide whether the README and the stages can be marked `COMPLETE`.
+
+**Reading the gate scripts:** `verify-phase3.sh` and `verify-schema-drift.sh` print `Gate OPEN` when every check **passes** and `Gate CLOSED` when one fails. Earlier notes that call `verify-phase3.sh` "open" mean it passed.
 
 Detailed evidence lives in the per-phase reports; this page answers the gate's 14 questions and links to them.
 
 | Phase | Result | Record |
 |---|---|---|
-| 6.1 automated tests | green on the replica; `verify-phase3.sh` and `verify-schema-drift.sh` **open** | `runbook.md` § Phase 6.1 |
+| 6.1 automated tests | green on the replica; `verify-phase3.sh` passes (re-run 2026-10-08, all sections A–E, 303 api-server and 350 database tests); `verify-schema-drift.sh` passed against the post-Stage-5 restore at the production apply | `runbook.md` § Phase 6.1, § Production apply |
 | 6.2 authorization | 65 actions × 11 principals; F1, F3 fixed, F2 accepted | `authz-audit-report.md`, § Phase 6.2 |
 | 6.3 data integrity | 70/70 | `integrity-audit-report.md`, § Phase 6.3 |
 | 6.4 end-to-end | 90/90, run twice; F4 accepted | `e2e-audit-report.md`, § Phase 6.4 |
@@ -41,8 +43,7 @@ Detailed evidence lives in the per-phase reports; this page answers the gate's 1
 
 | Item | Why it matters | Who |
 |---|---|---|
-| `verify-phase3.sh` was **open** at 6.1 (twice) | The api suite with a database attached did not pass through the gate script, though the suites pass when run directly. The cause was not diagnosed in 6.1. | Needs a rerun and a diagnosis |
-| `verify-schema-drift.sh` closed against production only after a fresh `extract-live-sql.sh`; the post-Stage-5 re-baseline was done, the gate showed **OPEN** against the restored dump | Part of the plan's command set | Needs a rerun and a look at what is open |
+| `verify-schema-drift.sh` on the live replica `gezalink` stays closed until `extract-live-sql.sh` is re-run against production (its snapshots are the pre-Stage-5 ones); it passed against the post-Stage-5 restore | Run the extract against production after the code deploy, then the gate | Owner (needs production access) |
 | Browser and device walks (Stage 3 and 4) | Questions 10 and 11 | Owner |
 | Portal and `apps/api` deploy from this branch, `~/gezalink-cutover/*.csv` shredding | Production still runs the old code against the new schema until the deploy | Owner (recorded under § Production apply of Stage 5) |
 
