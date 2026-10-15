@@ -44,7 +44,7 @@ import { Reveal } from '@/components/marketplace/reveal';
 // ISR: cache the public (guest) view; personalised contact reveal is client-side.
 export const revalidate = 300;
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.com';
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.et';
 
 export async function generateMetadata({
   params,

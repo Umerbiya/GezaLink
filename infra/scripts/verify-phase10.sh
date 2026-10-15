@@ -95,14 +95,14 @@ if command -v docker >/dev/null; then
   # A minimal cert pair so `nginx -t` gets past `ssl_certificate` existence
   # checks without needing real Let's Encrypt output.
   tmp_certs="$(mktemp -d)"
-  mkdir -p "$tmp_certs/live/gezalink.com"
+  mkdir -p "$tmp_certs/live/gezalink.et"
   if command -v openssl >/dev/null; then
     openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
-      -keyout "$tmp_certs/live/gezalink.com/privkey.pem" \
-      -out "$tmp_certs/live/gezalink.com/fullchain.pem" \
+      -keyout "$tmp_certs/live/gezalink.et/privkey.pem" \
+      -out "$tmp_certs/live/gezalink.et/fullchain.pem" \
       -subj '/CN=localhost' >/dev/null 2>&1
   fi
-  if [[ -f "$tmp_certs/live/gezalink.com/fullchain.pem" ]]; then
+  if [[ -f "$tmp_certs/live/gezalink.et/fullchain.pem" ]]; then
     # `proxy_pass http://api:4000` resolves "api"/"portal" at config-load time,
     # which only exists via Compose's embedded DNS in the real stack. Stub both
     # to 127.0.0.1 so this test checks syntax, not "is the stack running".

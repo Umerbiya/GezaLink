@@ -94,7 +94,7 @@ if [[ "$MODE" == "before" ]]; then
   echo "   re-enable)."
   read -r -p "   Done? [y/N] " a2
   echo
-  echo "3. Revert DNS: gezalink.com / api.gezalink.com back to their pre-cutover"
+  echo "3. Revert DNS: gezalink.et / api.gezalink.et back to their pre-cutover"
   echo "   targets."
   read -r -p "   Done? [y/N] " a3
   echo

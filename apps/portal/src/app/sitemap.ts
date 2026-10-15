@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 import { getAllActiveListingIds } from '@Gezalink/api/public/listing-detail';
 import { routing } from '@/i18n/routing';
 
-const BASE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.com';
+const BASE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.et';
 
 type Entry = MetadataRoute.Sitemap[number];
 

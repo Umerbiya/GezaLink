@@ -1,0 +1,48 @@
+# Shared-host edge: route gezalink.et through a Traefik that ALREADY owns 80/443
+# (this VPS's erpnext-v16 Traefik: docker provider, exposedbydefault=false,
+# certresolver "myresolver"). Use instead of the standalone nginx/certbot:
+#
+#   docker compose -f docker-compose.prod.yml -f docker-compose.traefik.override.yml up -d
+#
+# Only `portal` and `api` join the Traefik network; postgres, pgbouncer, redis
+# and the scheduler stay on this stack's private network. Nothing in the other
+# stack is modified — Traefik discovers these labels on its own.
+#
+# Moving Gezalink to its own server: drop this file, use `--profile standalone`
+# (nginx + certbot), point DNS at the new host. Nothing else changes.
+networks:
+  default: {}
+  edge:
+    name: erpnext-v16_default
+    external: true
+
+services:
+  portal:
+    networks: [default, edge]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=erpnext-v16_default"
+      - "traefik.http.routers.gezalink-portal.rule=Host(`gezalink.et`) || Host(`www.gezalink.et`)"
+      - "traefik.http.routers.gezalink-portal.entrypoints=websecure"
+      - "traefik.http.routers.gezalink-portal.tls.certresolver=myresolver"
+      - "traefik.http.routers.gezalink-portal.middlewares=gezalink-www-redirect"
+      - "traefik.http.services.gezalink-portal.loadbalancer.server.port=3000"
+      - "traefik.http.routers.gezalink-portal-http.rule=Host(`gezalink.et`) || Host(`www.gezalink.et`)"
+      - "traefik.http.routers.gezalink-portal-http.entrypoints=web"
+      - "traefik.http.routers.gezalink-portal-http.middlewares=gezalink-redirect-to-https"
+      - "traefik.http.middlewares.gezalink-redirect-to-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.gezalink-www-redirect.redirectregex.regex=^https://www\\.gezalink\\.et/(.*)"
+      - "traefik.http.middlewares.gezalink-www-redirect.redirectregex.replacement=https://gezalink.et/$${1}"
+      - "traefik.http.middlewares.gezalink-www-redirect.redirectregex.permanent=true"
+  api:
+    networks: [default, edge]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=erpnext-v16_default"
+      - "traefik.http.routers.gezalink-api.rule=Host(`api.gezalink.et`)"
+      - "traefik.http.routers.gezalink-api.entrypoints=websecure"
+      - "traefik.http.routers.gezalink-api.tls.certresolver=myresolver"
+      - "traefik.http.services.gezalink-api.loadbalancer.server.port=4000"
+      - "traefik.http.routers.gezalink-api-http.rule=Host(`api.gezalink.et`)"
+      - "traefik.http.routers.gezalink-api-http.entrypoints=web"
+      - "traefik.http.routers.gezalink-api-http.middlewares=gezalink-redirect-to-https"

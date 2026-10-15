@@ -104,7 +104,7 @@ run_logged() { # run_logged "description" cmd...
 # ─────────────────────────── Step 1 ────────────────────────────────────────
 step 1 "Maintenance mode on; stop the scheduled jobs"
 echo "Manual actions:"
-echo "  1. Flip the maintenance-mode page in front of gezalink.com / api.gezalink.com."
+echo "  1. Flip the maintenance-mode page in front of gezalink.et / api.gezalink.et."
 echo "  2. Stop apps/scheduler (the node-cron process dispatching all 13 jobs)."
 echo
 echo "CORRECTION to §14.2 as written: it says 'Cloudflare Cron Triggers"
@@ -177,11 +177,11 @@ log "STEP 7 done — web smoke test passed"
 
 # ─────────────────────────── Step 8 ────────────────────────────────────────
 step 8 "Smoke test mobile against production API using a TestFlight/internal build"
-wait_done "Mobile smoke test against the NEW api.gezalink.com passed?"
+wait_done "Mobile smoke test against the NEW api.gezalink.et passed?"
 log "STEP 8 done — mobile smoke test passed"
 
 # ─────────────────────────── Step 9 — POINT OF NO RETURN ──────────────────
-step 9 "DNS cutover — gezalink.com + api.gezalink.com → VPS"
+step 9 "DNS cutover — gezalink.et + api.gezalink.et → VPS"
 echo
 echo "⚠⚠⚠  POINT OF NO RETURN  ⚠⚠⚠"
 echo "After this step, writes land on the new database. §14.3: rollback from"

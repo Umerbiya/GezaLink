@@ -112,7 +112,13 @@ services:
       start_period: 15s
 
   portal:
-    build: { context: ../, dockerfile: apps/portal/Dockerfile }
+    build:
+      context: ../
+      dockerfile: apps/portal/Dockerfile
+      args:
+        NEXT_PUBLIC_MEDIA_CDN_BASE: ${NEXT_PUBLIC_MEDIA_CDN_BASE:?set in infra/.env}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?set in infra/.env}
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:?set in infra/.env}
     restart: unless-stopped
     env_file: [./env/portal.env]
     depends_on:
@@ -139,7 +145,11 @@ services:
     depends_on:
       api: { condition: service_started }
 
+  # nginx + certbot are the STANDALONE edge (`--profile standalone`): use them on a
+  # server that owns ports 80/443. On a shared host that already runs a Traefik,
+  # leave them off and use docker-compose.traefik.override.yml instead.
   nginx:
+    profiles: [standalone]
     image: nginx:alpine
     restart: unless-stopped
     ports: ["80:80", "443:443"]
@@ -150,6 +160,7 @@ services:
     depends_on: [portal, api]
 
   certbot:
+    profiles: [standalone]
     image: certbot/certbot
     volumes: [certbot-conf:/etc/letsencrypt, certbot-www:/var/www/certbot]
     entrypoint: >

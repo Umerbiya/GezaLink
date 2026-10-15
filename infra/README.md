@@ -117,7 +117,7 @@ pgbouncer/                  Phase 10 — a small custom image (the alpine pgboun
                             package ships no dedicated non-root user or userlist
                             generation, so this provides both)
   Dockerfile, pgbouncer.ini, entrypoint.sh
-nginx/conf.d/                Phase 10 — api.gezalink.com + gezalink.com/www, each
+nginx/conf.d/                Phase 10 — api.gezalink.et + gezalink.et/www, each
                             with an HTTP :80 ACME-challenge block and an HTTPS
                             :443 proxy block (§13.3)
 backup/                      Phase 10 — nightly pg_dump + 5-minute WAL shipping to

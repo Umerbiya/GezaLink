@@ -27,7 +27,7 @@ const notoEthiopic = Noto_Sans_Ethiopic({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.com'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.et'),
   title: 'Gezalink',
   description: "Ethiopia's trusted property marketplace",
   // Favicon + apple-touch-icon are wired automatically from the brand assets at

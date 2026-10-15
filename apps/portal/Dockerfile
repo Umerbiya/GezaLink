@@ -37,6 +37,15 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 
 FROM deps AS build
+# NEXT_PUBLIC_* are inlined into the client bundle (and next.config.ts bakes the
+# CDN host into remotePatterns + the CSP) at BUILD time. A runtime env_file is
+# too late for them, so they arrive as build args. See infra/.env.example.
+ARG NEXT_PUBLIC_MEDIA_CDN_BASE
+ARG NEXT_PUBLIC_SITE_URL
+ARG NEXT_PUBLIC_API_BASE_URL
+ENV NEXT_PUBLIC_MEDIA_CDN_BASE=$NEXT_PUBLIC_MEDIA_CDN_BASE \
+    NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
+    NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 COPY . .
 # Next's own incremental build cache, same reasoning — Turbopack/webpack can
 # reuse unchanged modules' compiled output across builds instead of
@@ -46,7 +55,9 @@ RUN --mount=type=cache,target=/app/apps/portal/.next/cache \
 
 FROM node:22-alpine AS run
 WORKDIR /app
-ENV NODE_ENV=production
+# Docker sets HOSTNAME to the container id and Next's standalone server binds to
+# it, which leaves 127.0.0.1 (the healthcheck, and any local probe) refused.
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build /app/apps/portal/.next/standalone ./
 COPY --from=build /app/apps/portal/.next/static ./apps/portal/.next/static
 COPY --from=build /app/apps/portal/public ./apps/portal/public

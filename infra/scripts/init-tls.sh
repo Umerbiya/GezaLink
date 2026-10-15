@@ -3,7 +3,7 @@
 # Phase 10 — first-time TLS bootstrap for infra/docker-compose.prod.yml.
 #
 # Chicken-and-egg: nginx's :443 server blocks (infra/nginx/conf.d/*.conf)
-# reference /etc/letsencrypt/live/gezalink.com/{fullchain,privkey}.pem, so
+# reference /etc/letsencrypt/live/gezalink.et/{fullchain,privkey}.pem, so
 # nginx refuses to even start on a brand-new VPS where that path doesn't
 # exist yet — but certbot's webroot plugin needs nginx's :80 block already
 # serving /var/www/certbot to prove domain ownership. Standard fix, applied
@@ -11,8 +11,8 @@
 # request the real one over the now-working :80 path, then reload nginx with
 # a certificate the real path returns.
 #
-# Run once, from the VPS, after DNS already points gezalink.com and
-# api.gezalink.com at this box:
+# Run once, from the VPS, after DNS already points gezalink.et and
+# api.gezalink.et at this box:
 #
 #   infra/scripts/init-tls.sh you@example.com
 #
@@ -25,8 +25,8 @@ INFRA="$(cd "$HERE/.." && pwd)"
 COMPOSE=(docker compose -f "$INFRA/docker-compose.prod.yml")
 
 EMAIL="${1:?usage: init-tls.sh you@example.com}"
-DOMAINS=(gezalink.com www.gezalink.com api.gezalink.com)
-LIVE_DIR="/etc/letsencrypt/live/gezalink.com"
+DOMAINS=(gezalink.et www.gezalink.et api.gezalink.et)
+LIVE_DIR="/etc/letsencrypt/live/gezalink.et"
 
 # Run a one-off certbot/certbot container against the same named volumes the
 # stack uses, without requiring the `certbot` service to be up.
@@ -54,7 +54,7 @@ if [[ "$already_real" != "yes" ]]; then
   "${COMPOSE[@]}" up -d nginx
 
   echo "→ deleting the throwaway cert and requesting a real one"
-  run_certbot delete --cert-name gezalink.com --non-interactive || true
+  run_certbot delete --cert-name gezalink.et --non-interactive || true
   domain_flags=()
   for d in "${DOMAINS[@]}"; do domain_flags+=(-d "$d"); done
   run_certbot certonly --webroot -w /var/www/certbot \
