@@ -103,4 +103,4 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started · 🔒 blocked 
 - [ ] `TransactionLedger.tsx` uses `Number(decimal)` for money display → fix in P11/P12
 - [ ] `seed.ts` doesn't seed `commission_rules` (only the hand-SQL does)
 - [x] `commission_rules` RLS — enabled in P15 (deny-all; no client grants exist, Prisma service role bypasses)
-- [ ] Remove/guard `NEXT_PUBLIC_BYPASS_OTP` dev login bypass before production
+- [x] 2FA is now opt-in via `REQUIRE_2FA` (`NEXT_PUBLIC_BYPASS_OTP` removed)

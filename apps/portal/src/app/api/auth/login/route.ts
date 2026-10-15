@@ -8,10 +8,12 @@ import { prisma } from '@Gezalink/database';
 /**
  * Portal login — factor 1 of 2 (pr.web-portal §6.7).
  *
- * The password is verified here but DOES NOT grant a session. Instead we send a
- * one-time code to the account email and hand the client off to /auth/verify-2fa,
- * where verifying the code (factor 2) is what actually establishes the session.
- * This keeps a stolen password alone insufficient to enter the portal.
+ * With REQUIRE_2FA=true the password is verified here but DOES NOT grant a
+ * session. Instead we send a one-time code to the account email and hand the
+ * client off to /auth/verify-2fa, where verifying the code (factor 2) is what
+ * actually establishes the session. This keeps a stolen password alone
+ * insufficient to enter the portal. REQUIRE_2FA is off by default: unset, the
+ * password alone signs the user in.
  *
  * ---------------------------------------------------------------------------
  * What Phase 2 changed (docs/api/migration-to-rest-api.md §2.7)
@@ -88,28 +90,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // ── Development bypass ──────────────────────────────────────────────────
-    // NEXT_PUBLIC_BYPASS_OTP skips factor 2 entirely. Unlike the previous
-    // implementation — which collected and forwarded the cookies a throwaway
-    // sign-in produced — this establishes a real session through the normal
-    // endpoint and forwards its Set-Cookie headers, so the bypass exercises the
-    // same code path as a real login minus the code.
-    //
-    // It is hard-disabled in production: a public env var that turns two-factor
-    // authentication off is worth one line of defence that does not rely on
-    // deployment hygiene.
-    if (process.env.NEXT_PUBLIC_BYPASS_OTP === 'true') {
-      if (process.env.NODE_ENV === 'production') {
-        console.error('[/api/auth/login] NEXT_PUBLIC_BYPASS_OTP is set in production and was ignored.');
-      } else {
-        const signedIn = await auth.api.signInEmail({
-          body: { email: user.rawEmail, password },
-          asResponse: true,
-        });
-        const response = NextResponse.json({ needs2fa: false });
-        signedIn.headers.getSetCookie().forEach((cookie) => response.headers.append('set-cookie', cookie));
-        return response;
-      }
+    // ── Factor 2 is opt-in ──────────────────────────────────────────────────
+    // REQUIRE_2FA=true turns on the emailed one-time code. It is OFF by default:
+    // with it unset the password alone signs the user in, through the normal
+    // endpoint, so the session is a real one and its Set-Cookie headers are
+    // forwarded as-is. Read at request time (server-only, not NEXT_PUBLIC_), so
+    // flipping it needs a container restart, not a rebuild.
+    if (process.env.REQUIRE_2FA !== 'true') {
+      const signedIn = await auth.api.signInEmail({
+        body: { email: user.rawEmail, password },
+        asResponse: true,
+      });
+      const response = NextResponse.json({ needs2fa: false });
+      signedIn.headers.getSetCookie().forEach((cookie) => response.headers.append('set-cookie', cookie));
+      return response;
     }
 
     // ── Factor 2 dispatch: email the one-time code ──────────────────────────
