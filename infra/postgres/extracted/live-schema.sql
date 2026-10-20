@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict zldAPOR3oMaJTLWgrAKb60lfSOqJTf1rLrTB7DyiSKAiUdTX21Sqlc0xK5Ml9Ip
+\restrict 5NeJerjTWRET37QM4mA86T6w4buIfcXUZyPya0dZnFjYYCxksgjOrShQLaa7ixw
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.11 (Debian 17.11-1.pgdg13+2)
@@ -422,7 +422,9 @@ CREATE TYPE public."CustomerStatus" AS ENUM (
 CREATE TYPE public."DealVerificationStatus" AS ENUM (
     'pending_financial_verification',
     'verified',
-    'rejected'
+    'rejected',
+    'correction_requested',
+    'abandoned'
 );
 
 
@@ -434,7 +436,21 @@ CREATE TYPE public."DisputeResolution" AS ENUM (
     'pending',
     'refunded_to_tenant',
     'released_to_platform',
-    'split'
+    'split',
+    'no_action',
+    'payout_released',
+    'payout_rejected'
+);
+
+
+--
+-- Name: DisputeSubjectType; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public."DisputeSubjectType" AS ENUM (
+    'showing',
+    'deal',
+    'payout'
 );
 
 
@@ -791,7 +807,10 @@ CREATE TYPE public."OnBehalfActionType" AS ENUM (
     'offer_counter',
     'reservation_extend',
     'ghost_call_attempt',
-    'offer_submit'
+    'offer_submit',
+    'guest_phone_verify',
+    'guest_offer_draft',
+    'guest_offer_confirm'
 );
 
 
@@ -1142,7 +1161,7 @@ CREATE FUNCTION public._active_advisor(p_profile uuid) RETURNS boolean
        AND p.role = 'advisor'
        AND p.assignment_status = 'active'
        AND p.deleted_at IS NULL
-       AND ap.assignment_status = 'active');
+       AND public._staff_active(ap.id, 'advisor'));
 $$;
 
 
@@ -1232,7 +1251,7 @@ DECLARE
   v_event_actor  uuid;
   v_name         text;
   v_rounds       integer;
-  v_max_rounds   constant integer := 10;
+  v_max_rounds   constant integer := public._cfg('offer_counter_cap')::int;
 BEGIN
   SELECT o.id, o.listing_id, o.status, o.customer_id,
          c.profile_id AS customer_profile,
@@ -1287,8 +1306,7 @@ BEGIN
      WHERE id = p_offer;
     PERFORM public._transition_offer(p_offer, v_new, p_actor);
     IF v_o.is_single_unit THEN
-      UPDATE public.listings SET status = 'under_offer', updated_at = now()
-       WHERE id = v_o.listing_id AND status = 'active';
+      PERFORM public._transition_listing(v_o.listing_id, 'under_offer', 'active');
     END IF;
 
   ELSIF p_action = 'decline' THEN
@@ -1334,6 +1352,25 @@ BEGIN
   RETURN jsonb_build_object(
     'state', v_new::text,
     'recipient_id', v_recipient);
+END
+$$;
+
+
+--
+-- Name: _assert_listing_withdrawable(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._assert_listing_withdrawable(p_listing uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.listings l WHERE l.id = p_listing AND l.status = 'reserved')
+     OR EXISTS (SELECT 1 FROM public.listing_transactions t
+                 WHERE t.listing_id = p_listing
+                   AND t.verification_status IN ('pending_financial_verification', 'correction_requested')) THEN
+    RAISE EXCEPTION 'listing_has_live_deal' USING ERRCODE = 'P0003';
+  END IF;
 END
 $$;
 
@@ -1497,6 +1534,53 @@ $$;
 
 
 --
+-- Name: _assign_waiting_requirements(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._assign_waiting_requirements(p_sub_city uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  r         record;
+  v_advisor uuid;
+  v_city    uuid;
+  v_assigned integer := 0;
+  v_waiting  integer := 0;
+  v_skipped  jsonb := '[]'::jsonb;
+BEGIN
+  IF p_sub_city IS NOT NULL THEN
+    SELECT sc.city_id INTO v_city FROM public.sub_cities sc WHERE sc.id = p_sub_city;
+  END IF;
+
+  FOR r IN
+    SELECT pr.id
+      FROM public.property_requirements pr
+     WHERE pr.status = 'qualifying' AND pr.qualified_at IS NOT NULL AND pr.current_advisor_id IS NULL
+       AND (p_sub_city IS NULL OR pr.primary_sub_city_id = p_sub_city OR pr.city_id = v_city)
+     ORDER BY pr.qualified_at, pr.created_at
+       FOR UPDATE OF pr SKIP LOCKED
+  LOOP
+    v_waiting := v_waiting + 1;
+    v_advisor := public.resolve_requirement_advisor(r.id);
+    IF v_advisor IS NULL THEN
+      CONTINUE;  -- still nobody: it stays waiting
+    END IF;
+    BEGIN
+      PERFORM public._assign_requirement_advisor(r.id, v_advisor, 'initial_assignment', NULL, 'Assigned automatically when an advisor became available', NULL);
+      PERFORM public._transition_requirement(r.id, 'active', NULL);
+      v_assigned := v_assigned + 1;
+    EXCEPTION WHEN OTHERS THEN
+      v_skipped := v_skipped || jsonb_build_object('requirement_id', r.id, 'reason', SQLERRM);
+    END;
+  END LOOP;
+
+  RETURN jsonb_build_object('waiting', v_waiting, 'assigned', v_assigned, 'skipped', v_skipped);
+END
+$$;
+
+
+--
 -- Name: _assignment_chain(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1518,10 +1602,10 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT lb.id, lb.tier, lb.assignment_status INTO v_broker
+  SELECT lb.id, lb.tier INTO v_broker
     FROM public.local_broker_profiles lb WHERE lb.id = v_listing.local_broker_id;
   IF v_broker.id IS NOT NULL AND v_broker.tier = 'premium' THEN
-    IF v_broker.assignment_status = 'active' THEN
+    IF public._staff_active(v_broker.id, 'local_broker') THEN
       RETURN QUERY SELECT v_broker.id, 'premium_broker'::text, NULL::text;
       RETURN;
     END IF;
@@ -1530,7 +1614,7 @@ BEGIN
 
   SELECT sa.id INTO v_id
     FROM public.subcity_admin_profiles sa
-   WHERE sa.assigned_sub_city_id = v_listing.sub_city_id AND sa.assignment_status = 'active'
+   WHERE sa.assigned_sub_city_id = v_listing.sub_city_id AND public._staff_active(sa.id, 'subcity_admin')
    ORDER BY sa.created_at ASC
    LIMIT 1;
   IF v_id IS NOT NULL THEN
@@ -1545,7 +1629,7 @@ BEGIN
 
   SELECT ca.id INTO v_id
     FROM public.city_admin_profiles ca
-   WHERE ca.assigned_city_id = v_listing.city_id AND ca.assignment_status = 'active'
+   WHERE ca.assigned_city_id = v_listing.city_id AND public._staff_active(ca.id, 'city_admin')
    ORDER BY ca.created_at ASC
    LIMIT 1;
   IF v_id IS NOT NULL THEN
@@ -1607,9 +1691,13 @@ BEGIN
     RAISE EXCEPTION 'agreement_already_bound' USING ERRCODE = 'P0001';
   END IF;
 
+  -- Status and agreement_id must change in ONE statement (ck_code_bound), so this writer
+  -- brackets its UPDATE with the sanctioned GUC itself instead of calling _transition_agreement_code.
+  PERFORM set_config('gezalink.transition', 'agreement_code', true);
   UPDATE public.agreement_codes
      SET status = 'bound_to_agreement', agreement_id = p_agreement, bound_at = now(), bound_by_id = p_actor
    WHERE id = v_code.id;
+  PERFORM set_config('gezalink.transition', '', true);
 
   SELECT p.role INTO v_role FROM public.profiles p WHERE p.id = p_actor;
   INSERT INTO public.agreement_events (agreement_id, actor_id, actor_role, type, occurred_at)
@@ -1703,6 +1791,45 @@ BEGIN
             'Your showing of "' || coalesce(v_title, 'the property') || '" was cancelled. Your advisor will be in touch.',
             '/applications');
   END IF;
+END
+$$;
+
+
+--
+-- Name: _cfg(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._cfg(p_key text) RETURNS numeric
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  s record;
+  v numeric;
+BEGIN
+  IF p_key NOT IN ('offer_reminder_hours', 'offer_ghost_hours', 'ghost_exit_calls', 'ghost_exit_days',
+                   'offer_counter_cap', 'reserve_ttl_hours', 'lease_renewal_lead_days',
+                   'requirement_budget_band_pct', 'variance_tolerance_pct') THEN
+    RAISE EXCEPTION 'unknown_setting' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT * INTO s FROM public.system_configuration ORDER BY created_at DESC LIMIT 1;
+  v := CASE p_key
+    WHEN 'offer_reminder_hours' THEN s.offer_reminder_hours
+    WHEN 'offer_ghost_hours' THEN s.offer_ghost_hours
+    WHEN 'ghost_exit_calls' THEN s.ghost_exit_calls
+    WHEN 'ghost_exit_days' THEN s.ghost_exit_days
+    WHEN 'offer_counter_cap' THEN s.offer_counter_cap
+    WHEN 'reserve_ttl_hours' THEN s.reserve_ttl_hours
+    WHEN 'lease_renewal_lead_days' THEN s.lease_renewal_lead_days
+    WHEN 'requirement_budget_band_pct' THEN s.requirement_budget_band_pct
+    WHEN 'variance_tolerance_pct' THEN s.variance_tolerance_pct
+  END;
+  RETURN coalesce(v, CASE p_key
+    WHEN 'offer_reminder_hours' THEN 12 WHEN 'offer_ghost_hours' THEN 48
+    WHEN 'ghost_exit_calls' THEN 3 WHEN 'ghost_exit_days' THEN 5
+    WHEN 'offer_counter_cap' THEN 10 WHEN 'reserve_ttl_hours' THEN 72
+    WHEN 'lease_renewal_lead_days' THEN 60 WHEN 'requirement_budget_band_pct' THEN 20
+    WHEN 'variance_tolerance_pct' THEN 2 END);
 END
 $$;
 
@@ -1819,6 +1946,23 @@ $$;
 
 
 --
+-- Name: _deal_agreed_variance(uuid, numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._deal_agreed_variance(p_offer uuid, p_closing numeric) RETURNS numeric
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT CASE WHEN a.agreed_amount IS NULL OR a.agreed_amount = 0 THEN NULL
+              ELSE round((p_closing - a.agreed_amount) / a.agreed_amount * 100, 2) END
+    FROM public.agreements a
+   WHERE a.offer_id = p_offer AND a.status IN ('photo_uploaded', 'verified')
+   ORDER BY a.created_at DESC
+   LIMIT 1
+$$;
+
+
+--
 -- Name: _designated_closer(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1855,15 +1999,15 @@ CREATE FUNCTION public._executor_candidates(p_requirement uuid, p_listing uuid) 
     UNION ALL
     SELECT lb.id, 'premium_broker', 1, lb.created_at
       FROM lst JOIN public.local_broker_profiles lb ON lb.id = lst.local_broker_id
-     WHERE lb.tier = 'premium' AND lb.assignment_status = 'active' AND public._profile_active(lb.id)
+     WHERE lb.tier = 'premium' AND public._staff_active(lb.id, 'local_broker') AND public._profile_active(lb.id)
     UNION ALL
     SELECT sa.id, 'subcity_admin', 2, sa.created_at
       FROM lst JOIN public.subcity_admin_profiles sa ON sa.assigned_sub_city_id = lst.sub_city_id
-     WHERE sa.assignment_status = 'active' AND public._profile_active(sa.id)
+     WHERE public._staff_active(sa.id, 'subcity_admin') AND public._profile_active(sa.id)
     UNION ALL
     SELECT ca.id, 'city_admin', 3, ca.created_at
       FROM lst JOIN public.city_admin_profiles ca ON ca.assigned_city_id = lst.city_id
-     WHERE ca.assignment_status = 'active' AND public._profile_active(ca.id)
+     WHERE public._staff_active(ca.id, 'city_admin') AND public._profile_active(ca.id)
     UNION ALL
     SELECT ap.id, 'cover_advisor', 4, ap.created_at
       FROM lst
@@ -1937,7 +2081,7 @@ BEGIN
                '/admin/requirements/' || r.id
           FROM public.subcity_admin_profiles sa
           JOIN public.profiles p ON p.id = sa.id
-         WHERE sa.assigned_sub_city_id = r.primary_sub_city_id AND sa.assignment_status = 'active';
+         WHERE sa.assigned_sub_city_id = r.primary_sub_city_id AND public._staff_active(sa.id, 'subcity_admin');
       END IF;
 
       requirement_id := r.id; stage := r.stage; ok := true; error := NULL;
@@ -1948,6 +2092,33 @@ BEGIN
       RETURN NEXT;
     END;
   END LOOP;
+END
+$$;
+
+
+--
+-- Name: _extend_reservation(uuid, uuid, interval); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._extend_reservation(p_listing uuid, p_by uuid, p_extension interval) RETURNS timestamp with time zone
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_row public.listing_reservations;
+  v_base timestamptz;
+BEGIN
+  SELECT * INTO v_row FROM public.listing_reservations
+   WHERE listing_id = p_listing AND released_at IS NULL FOR UPDATE;
+  IF NOT FOUND OR v_row.extended_at IS NOT NULL THEN
+    RETURN NULL;
+  END IF;
+  -- Extend from the later of (now, current deadline), so an extension near the wire is a full window.
+  v_base := greatest(v_row.deadline_at, now());
+  UPDATE public.listing_reservations
+     SET deadline_at = v_base + p_extension, extended_at = now(), extended_by_id = p_by
+   WHERE id = v_row.id;
+  RETURN v_base + p_extension;
 END
 $$;
 
@@ -2157,7 +2328,8 @@ BEGIN
        budget_min, budget_max, created_by_id)
     VALUES
       (p_customer, 'new', v_listing.purpose, ARRAY[v_listing.property_type], v_listing.city_id,
-       v_listing.sub_city_id, round(v_listing.price * 0.8, 2), round(v_listing.price * 1.2, 2), p_actor)
+       v_listing.sub_city_id, round(v_listing.price * (1 - public._cfg('requirement_budget_band_pct') / 100), 2),
+            round(v_listing.price * (1 + public._cfg('requirement_budget_band_pct') / 100), 2), p_actor)
     RETURNING id INTO v_requirement;
   END IF;
 
@@ -2174,6 +2346,45 @@ $$;
 
 
 --
+-- Name: _guest_hash(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._guest_hash(p_value text, p_salt text DEFAULT ''::text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    AS $$ SELECT encode(sha256(convert_to(p_salt || ':' || p_value, 'UTF8')), 'hex') $$;
+
+
+--
+-- Name: _guest_offer_authority(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._guest_offer_authority(p_uid uuid, p_requirement uuid) RETURNS boolean
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_role  public."UserRole";
+  v_req   record;
+BEGIN
+  IF p_uid IS NULL OR NOT public._profile_active(p_uid) THEN RETURN false; END IF;
+  SELECT p.role INTO v_role FROM public.profiles p WHERE p.id = p_uid;
+  SELECT r.id, r.city_id, r.current_advisor_id INTO v_req FROM public.property_requirements r WHERE r.id = p_requirement;
+  IF v_req.id IS NULL THEN RETURN false; END IF;
+
+  RETURN CASE v_role
+    WHEN 'super_admin' THEN true
+    WHEN 'advisor' THEN v_req.current_advisor_id = p_uid AND public._staff_active(p_uid, 'advisor')
+    WHEN 'intake_agent' THEN public._staff_active(p_uid, 'intake_agent')
+      AND EXISTS (SELECT 1 FROM public.intake_city_assignments a WHERE a.profile_id = p_uid AND a.city_id = v_req.city_id)
+    WHEN 'city_admin' THEN public._staff_active(p_uid, 'city_admin')
+      AND EXISTS (SELECT 1 FROM public.city_admin_profiles ca WHERE ca.id = p_uid AND ca.assigned_city_id = v_req.city_id)
+    ELSE false
+  END;
+END
+$$;
+
+
+--
 -- Name: _is_my_customer(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2182,6 +2393,43 @@ CREATE FUNCTION public._is_my_customer(p_customer uuid) RETURNS boolean
     SET search_path TO 'public'
     AS $$
   SELECT EXISTS (SELECT 1 FROM public.customers c WHERE c.id = p_customer AND c.profile_id = auth.uid())
+$$;
+
+
+--
+-- Name: _issue_offer_guest_token(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._issue_offer_guest_token(p_offer uuid, p_actor uuid, p_token text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_o     record;
+  v_phone text;
+  v_exp   timestamptz := now() + interval '24 hours';
+BEGIN
+  IF p_token IS NULL OR length(p_token) < 32 THEN RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001'; END IF;
+  SELECT o.id, o.status, o.requirement_id, o.customer_id, o.current_amount, c.profile_id, l.title
+    INTO v_o
+    FROM public.offers o JOIN public.customers c ON c.id = o.customer_id JOIN public.listings l ON l.id = o.listing_id
+   WHERE o.id = p_offer;
+  IF v_o.id IS NULL OR v_o.status IS DISTINCT FROM 'draft' THEN RAISE EXCEPTION 'offer_draft_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF v_o.profile_id IS NOT NULL THEN RAISE EXCEPTION 'customer_registered' USING ERRCODE = 'P0001'; END IF;
+  IF NOT public._guest_offer_authority(p_actor, v_o.requirement_id) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003'; END IF;
+
+  SELECT cc.value INTO v_phone FROM public.customer_contacts cc
+   WHERE cc.customer_id = v_o.customer_id AND cc.kind = 'phone' AND cc.verified_at IS NOT NULL
+   ORDER BY cc.is_primary DESC, cc.created_at LIMIT 1;
+  IF v_phone IS NULL THEN RAISE EXCEPTION 'customer_phone_unverified' USING ERRCODE = 'P0001'; END IF;
+
+  -- One live link per draft.
+  UPDATE public.offer_guest_tokens SET used_at = now() WHERE offer_id = p_offer AND used_at IS NULL;
+  INSERT INTO public.offer_guest_tokens (offer_id, token_hash, phone, created_by_id, expires_at)
+  VALUES (p_offer, public._guest_hash(p_token), v_phone, p_actor, v_exp);
+
+  RETURN jsonb_build_object('phone', v_phone, 'expires_at', v_exp, 'amount', v_o.current_amount, 'listing_title', v_o.title);
+END
 $$;
 
 
@@ -2310,6 +2558,34 @@ BEGIN
     END IF;
   END LOOP;
 
+  -- Accepted offers that never became a deal -> fell_through; the customer is told. An accepted
+  -- offer that HAS a deal keeps its status: the deal is the record (a verified deal's listing
+  -- closes out through this same cascade when the FOMO window ends).
+  FOR r IN
+    SELECT o.id, o.requirement_id, c.profile_id AS customer_profile
+      FROM public.offers o
+      LEFT JOIN public.customers c ON c.id = o.customer_id
+     WHERE o.listing_id = p_listing AND o.status = 'accepted'
+       AND NOT EXISTS (SELECT 1 FROM public.listing_transactions t WHERE t.offer_id = o.id)
+     ORDER BY o.created_at
+  LOOP
+    PERFORM public._transition_offer(r.id, 'fell_through', p_actor);
+    IF r.requirement_id IS NOT NULL THEN
+      v_reqs := v_reqs || r.requirement_id;
+    END IF;
+    IF r.customer_profile IS NOT NULL THEN
+      INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
+      VALUES (r.customer_profile, 'offer_fell_through',
+              jsonb_build_object('offer_id', r.id, 'listing_id', p_listing),
+              'Arrangement fell through',
+              '"' || coalesce(v_title, 'The property') || '" is no longer available, so your accepted offer fell through. This is not a rejection of your terms.',
+              '/offers/' || r.id);
+    END IF;
+  END LOOP;
+
+  -- An open reservation has nothing left to hold.
+  PERFORM public._release_reservation(p_listing, 'withdrawn');
+
   -- Unstarted showings -> cancelled(listing_unavailable); the slot is released by
   -- _transition_showing. An in-progress visit is left to finish: the executor is
   -- standing in the property, and completing it is how the outcome gets recorded.
@@ -2369,15 +2645,13 @@ BEGIN
   IF p_which = 'tenant' THEN
     IF v_agreement.status <> 'filled' THEN RAISE EXCEPTION 'invalid_state' USING ERRCODE = 'P0001'; END IF;
     v_next := 'tenant_signed'; v_event := 'tenant_signed';
-    UPDATE public.agreements
-       SET status = v_next, tenant_signed_at = p_occurred_at, updated_at = now()
-     WHERE id = p_agreement_id;
+    PERFORM public._transition_agreement(p_agreement_id, v_next, 'filled');
+    UPDATE public.agreements SET tenant_signed_at = p_occurred_at, updated_at = now() WHERE id = p_agreement_id;
   ELSE
     IF v_agreement.status <> 'tenant_signed' THEN RAISE EXCEPTION 'invalid_state' USING ERRCODE = 'P0001'; END IF;
     v_next := 'owner_signed'; v_event := 'owner_signed';
-    UPDATE public.agreements
-       SET status = v_next, owner_signed_at = p_occurred_at, updated_at = now()
-     WHERE id = p_agreement_id;
+    PERFORM public._transition_agreement(p_agreement_id, v_next, 'tenant_signed');
+    UPDATE public.agreements SET owner_signed_at = p_occurred_at, updated_at = now() WHERE id = p_agreement_id;
   END IF;
 
   INSERT INTO public.agreement_events (agreement_id, actor_id, actor_role, type, occurred_at)
@@ -2403,13 +2677,9 @@ BEGIN
         END IF;
       ELSE
         -- First signer wins the hard reserve (72h TTL).
-        UPDATE public.listings
-           SET status = 'reserved',
-               reserved_at = p_occurred_at,
-               reserved_deadline_at = p_occurred_at + interval '72 hours',
-               reservation_extension_used = false,
-               updated_at = now()
-         WHERE id = v_agreement.listing_id;
+        PERFORM public._transition_listing(v_agreement.listing_id, 'reserved');
+        PERFORM public._open_reservation(v_agreement.listing_id, p_agreement_id, p_occurred_at);
+        UPDATE public.listings SET updated_at = now() WHERE id = v_agreement.listing_id;
 
         -- Every OTHER live offer on the listing is suspended as a backup. The winner
         -- is the agreement's own offer, exactly.
@@ -2584,17 +2854,6 @@ $$;
 
 
 --
--- Name: _offer_actor_label(public."OfferActorRole"); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public._offer_actor_label(p_role public."OfferActorRole") RETURNS text
-    LANGUAGE sql IMMUTABLE
-    AS $$
-  SELECT CASE p_role WHEN 'customer' THEN 'tenant' WHEN 'property' THEN 'owner' END
-$$;
-
-
---
 -- Name: _offer_actor_role(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2672,6 +2931,27 @@ $$;
 
 
 --
+-- Name: _open_reservation(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._open_reservation(p_listing uuid, p_agreement uuid, p_reserved_at timestamp with time zone) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  UPDATE public.listing_reservations SET released_at = now(), release_reason = 'withdrawn'
+   WHERE listing_id = p_listing AND released_at IS NULL;
+  INSERT INTO public.listing_reservations (listing_id, agreement_id, reserved_at, deadline_at)
+  VALUES (p_listing, p_agreement, p_reserved_at, p_reserved_at + make_interval(hours => public._cfg('reserve_ttl_hours')::int))
+  RETURNING id INTO v_id;
+  RETURN v_id;
+END
+$$;
+
+
+--
 -- Name: _profile_active(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2735,9 +3015,8 @@ BEGIN
   VALUES ('signed_agreement_photo', v_agreement.listing_id, p_storage_path, p_file_hash, v_actor)
   RETURNING id INTO v_doc;
 
-  UPDATE public.agreements
-     SET status = 'photo_uploaded', photo_document_id = v_doc, updated_at = now()
-   WHERE id = p_agreement_id;
+  PERFORM public._transition_agreement(p_agreement_id, 'photo_uploaded', 'owner_signed');
+  UPDATE public.agreements SET photo_document_id = v_doc, updated_at = now() WHERE id = p_agreement_id;
 
   INSERT INTO public.agreement_events (agreement_id, actor_id, actor_role, type, occurred_at)
   VALUES (p_agreement_id, v_actor, v_role, 'photo_uploaded', now());
@@ -2749,6 +3028,46 @@ BEGIN
   END IF;
 
   RETURN jsonb_build_object('id', p_agreement_id, 'status', 'photo_uploaded');
+END
+$$;
+
+
+--
+-- Name: _reject_open_payouts(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._reject_open_payouts(p_transaction_id uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_n integer;
+BEGIN
+  PERFORM set_config('gezalink.transition', 'payout', true);
+  UPDATE public.payout_requests SET status = 'rejected'
+   WHERE transaction_id = p_transaction_id AND status IN ('pending', 'approved', 'payment_submitted');
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  PERFORM set_config('gezalink.transition', '', true);
+  RETURN v_n;
+END
+$$;
+
+
+--
+-- Name: _release_reservation(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._release_reservation(p_listing uuid, p_reason text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_n integer;
+BEGIN
+  UPDATE public.listing_reservations SET released_at = now(), release_reason = p_reason
+   WHERE listing_id = p_listing AND released_at IS NULL;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  RETURN v_n > 0;
 END
 $$;
 
@@ -2903,7 +3222,7 @@ BEGIN
       JOIN public.advisor_profiles ap ON ap.id = p.id
       JOIN public.sub_cities sc ON sc.id = ap.assigned_sub_city_id
      WHERE p.role = 'advisor' AND p.assignment_status = 'active' AND p.deleted_at IS NULL
-       AND ap.assignment_status = 'active'
+       AND public._staff_active(ap.id, 'advisor')
   ),
   candidates AS (
     SELECT a.id, 0 AS tier FROM advisors a
@@ -2998,10 +3317,9 @@ BEGIN
 
     IF r.is_single_unit AND r.backup_queued_at IS NULL THEN
       IF r.listing_status = 'reserved' THEN
-        UPDATE public.listings
-           SET status = 'active', reserved_at = NULL, reserved_deadline_at = NULL,
-               reservation_extension_used = false, updated_at = now()
-         WHERE id = r.listing_id AND status = 'reserved';
+        IF public._transition_listing(r.listing_id, 'active', 'reserved') THEN
+          PERFORM public._release_reservation(r.listing_id, 'fell_through');
+        END IF;
         FOR b IN
           SELECT o2.id, c2.profile_id AS recipient
             FROM public.offers o2 LEFT JOIN public.customers c2 ON c2.id = o2.customer_id
@@ -3017,8 +3335,7 @@ BEGIN
       ELSIF r.listing_status = 'under_offer' AND NOT EXISTS (
               SELECT 1 FROM public.offers o3
                WHERE o3.listing_id = r.listing_id AND o3.id <> r.id AND o3.status = 'accepted') THEN
-        UPDATE public.listings SET status = 'active', updated_at = now()
-         WHERE id = r.listing_id AND status = 'under_offer';
+        PERFORM public._transition_listing(r.listing_id, 'active', 'under_offer');
       END IF;
     END IF;
 
@@ -3154,38 +3471,34 @@ $$;
 
 
 --
--- Name: _resolve_lead_offer(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: _set_listing_deal(uuid, numeric, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public._resolve_lead_offer(p_lead uuid, p_listing uuid) RETURNS uuid
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
+CREATE FUNCTION public._set_listing_deal(p_listing uuid, p_price numeric, p_expires_at timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 DECLARE
-  v_req   uuid;
-  v_ids   uuid[];
+  v_cur public.listing_promotions;
 BEGIN
-  SELECT m.target_id INTO v_req
-    FROM public.legacy_record_map m
-   WHERE m.source_table = 'leads' AND m.source_id = p_lead
-     AND m.target_table = 'property_requirements' AND m.relation = 'requirement'
-   LIMIT 1;
-  IF v_req IS NULL THEN
-    RAISE EXCEPTION 'not_found' USING ERRCODE = 'P0002';
+  SELECT * INTO v_cur FROM public.listing_promotions
+   WHERE listing_id = p_listing AND kind = 'deal' AND cleared_at IS NULL FOR UPDATE;
+
+  IF p_price IS NULL THEN
+    IF FOUND THEN
+      UPDATE public.listing_promotions SET cleared_at = now() WHERE id = v_cur.id;
+    END IF;
+    RETURN;
   END IF;
 
-  SELECT array_agg(o.id ORDER BY o.created_at) INTO v_ids
-    FROM public.offers o
-   WHERE o.requirement_id = v_req AND o.listing_id = p_listing
-     AND o.status = 'accepted' AND o.backup_queued_at IS NULL;
-
-  IF v_ids IS NULL THEN
-    RAISE EXCEPTION 'offer_not_accepted' USING ERRCODE = 'P0001';
+  IF FOUND THEN
+    IF v_cur.price IS NOT DISTINCT FROM p_price AND v_cur.ends_at IS NOT DISTINCT FROM p_expires_at THEN
+      RETURN;
+    END IF;
+    UPDATE public.listing_promotions SET cleared_at = now() WHERE id = v_cur.id;
   END IF;
-  IF array_length(v_ids, 1) > 1 THEN
-    RAISE EXCEPTION 'ambiguous_accepted_offers' USING ERRCODE = 'P0001';
-  END IF;
-  RETURN v_ids[1];
+  INSERT INTO public.listing_promotions (listing_id, kind, price, starts_at, ends_at)
+  VALUES (p_listing, 'deal', p_price, now(), coalesce(p_expires_at, now()));
 END
 $$;
 
@@ -3217,6 +3530,120 @@ CREATE FUNCTION public._slot_index(p_ts timestamp with time zone) RETURNS intege
     AS $$
   select case extract(hour from p_ts)::int
            when 6 then 1 when 9 then 2 when 14 then 3 when 17 then 4 else 0 end;
+$$;
+
+
+--
+-- Name: _staff_active(uuid, public."UserRole"); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._staff_active(p_profile uuid, p_role public."UserRole") RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.staff_assignments s
+     WHERE s.profile_id = p_profile AND s.role = p_role AND s.status = 'active');
+$$;
+
+
+--
+-- Name: _store_customer_phone_otp(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._store_customer_phone_otp(p_requirement uuid, p_actor uuid, p_code text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+DECLARE
+  v_req     record;
+  v_contact record;
+  v_salt    text := md5(random()::text || clock_timestamp()::text);
+  v_exp     timestamptz := now() + interval '10 minutes';
+BEGIN
+  IF p_code IS NULL OR p_code !~ '^[0-9]{6}$' THEN RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001'; END IF;
+  IF NOT public._guest_offer_authority(p_actor, p_requirement) THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003';
+  END IF;
+
+  SELECT r.id, r.status, r.customer_id, c.profile_id INTO v_req
+    FROM public.property_requirements r JOIN public.customers c ON c.id = r.customer_id
+   WHERE r.id = p_requirement;
+  IF v_req.profile_id IS NOT NULL THEN RAISE EXCEPTION 'customer_registered' USING ERRCODE = 'P0001'; END IF;
+  IF v_req.status NOT IN ('active', 'paused') THEN RAISE EXCEPTION 'requirement_not_active' USING ERRCODE = 'P0001'; END IF;
+
+  SELECT cc.id, cc.value INTO v_contact
+    FROM public.customer_contacts cc
+   WHERE cc.customer_id = v_req.customer_id AND cc.kind = 'phone'
+   ORDER BY cc.is_primary DESC, cc.created_at LIMIT 1;
+  IF v_contact.id IS NULL THEN RAISE EXCEPTION 'customer_has_no_phone' USING ERRCODE = 'P0001'; END IF;
+
+  IF (SELECT count(*) FROM public.customer_phone_otps o
+       WHERE o.customer_id = v_req.customer_id AND o.created_at > now() - interval '1 hour') >= 5 THEN
+    RAISE EXCEPTION 'otp_rate_limited' USING ERRCODE = 'P0001';
+  END IF;
+
+  -- Only the newest code is live.
+  UPDATE public.customer_phone_otps SET consumed_at = now()
+   WHERE customer_id = v_req.customer_id AND requirement_id = p_requirement AND consumed_at IS NULL;
+
+  INSERT INTO public.customer_phone_otps (customer_id, requirement_id, contact_id, issued_by_id, code_salt, code_hash, expires_at)
+  VALUES (v_req.customer_id, p_requirement, v_contact.id, p_actor, v_salt, public._guest_hash(p_code, v_salt), v_exp);
+
+  RETURN jsonb_build_object('phone', v_contact.value, 'expires_at', v_exp);
+END
+$_$;
+
+
+--
+-- Name: _transition_agreement(uuid, public."AgreementStatus", public."AgreementStatus"); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._transition_agreement(p_id uuid, p_to public."AgreementStatus", p_from public."AgreementStatus" DEFAULT NULL::public."AgreementStatus") RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_cur public."AgreementStatus";
+BEGIN
+  SELECT a.status INTO v_cur FROM public.agreements a WHERE a.id = p_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'agreement_not_found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_cur IS NOT DISTINCT FROM p_to OR (p_from IS NOT NULL AND v_cur IS DISTINCT FROM p_from) THEN
+    RETURN false;
+  END IF;
+  PERFORM set_config('gezalink.transition', 'agreement', true);
+  UPDATE public.agreements SET status = p_to, updated_at = now() WHERE id = p_id;
+  PERFORM set_config('gezalink.transition', '', true);
+  RETURN true;
+END
+$$;
+
+
+--
+-- Name: _transition_agreement_code(uuid, public."AgreementCodeStatus", public."AgreementCodeStatus"); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._transition_agreement_code(p_id uuid, p_to public."AgreementCodeStatus", p_from public."AgreementCodeStatus" DEFAULT NULL::public."AgreementCodeStatus") RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_cur public."AgreementCodeStatus";
+BEGIN
+  SELECT c.status INTO v_cur FROM public.agreement_codes c WHERE c.id = p_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'code_not_found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_cur IS NOT DISTINCT FROM p_to OR (p_from IS NOT NULL AND v_cur IS DISTINCT FROM p_from) THEN
+    RETURN false;
+  END IF;
+  PERFORM set_config('gezalink.transition', 'agreement_code', true);
+  UPDATE public.agreement_codes SET status = p_to WHERE id = p_id;
+  PERFORM set_config('gezalink.transition', '', true);
+  RETURN true;
+END
 $$;
 
 
@@ -3264,6 +3691,80 @@ $$;
 
 
 --
+-- Name: _transition_deal(uuid, public."DealVerificationStatus", public."DealVerificationStatus"); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._transition_deal(p_id uuid, p_to public."DealVerificationStatus", p_from public."DealVerificationStatus" DEFAULT NULL::public."DealVerificationStatus") RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_cur public."DealVerificationStatus";
+BEGIN
+  SELECT t.verification_status INTO v_cur FROM public.listing_transactions t WHERE t.id = p_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deal_not_found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_cur IS NOT DISTINCT FROM p_to OR (p_from IS NOT NULL AND v_cur IS DISTINCT FROM p_from) THEN
+    RETURN false;
+  END IF;
+  PERFORM set_config('gezalink.transition', 'deal', true);
+  UPDATE public.listing_transactions SET verification_status = p_to WHERE id = p_id;
+  PERFORM set_config('gezalink.transition', '', true);
+  RETURN true;
+END
+$$;
+
+
+--
+-- Name: _transition_listing(uuid, public."ListingStatus", public."ListingStatus"); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._transition_listing(p_id uuid, p_to public."ListingStatus", p_from public."ListingStatus" DEFAULT NULL::public."ListingStatus") RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_cur public."ListingStatus";
+BEGIN
+  SELECT l.status INTO v_cur FROM public.listings l WHERE l.id = p_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'listing_not_found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_cur IS NOT DISTINCT FROM p_to OR (p_from IS NOT NULL AND v_cur IS DISTINCT FROM p_from) THEN
+    RETURN false;
+  END IF;
+
+  PERFORM set_config('gezalink.transition', 'listing', true);
+  UPDATE public.listings SET status = p_to, updated_at = now() WHERE id = p_id;
+  PERFORM set_config('gezalink.transition', '', true);
+  RETURN true;
+END
+$$;
+
+
+--
+-- Name: _transition_listings(uuid[], public."ListingStatus", public."ListingStatus"); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._transition_listings(p_ids uuid[], p_to public."ListingStatus", p_from public."ListingStatus") RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_n integer;
+BEGIN
+  PERFORM set_config('gezalink.transition', 'listing', true);
+  UPDATE public.listings SET status = p_to, updated_at = now()
+   WHERE id = ANY (p_ids) AND status = p_from AND p_from IS DISTINCT FROM p_to;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  PERFORM set_config('gezalink.transition', '', true);
+  RETURN v_n;
+END
+$$;
+
+
+--
 -- Name: _transition_offer(uuid, public."OfferStatus", uuid, public."OfferCloseReason"); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3295,6 +3796,32 @@ BEGIN
      SET status = p_to, close_reason = p_close_reason, updated_at = now()
    WHERE id = p_id;
   PERFORM set_config('gezalink.transition', '', true);
+END
+$$;
+
+
+--
+-- Name: _transition_payout(uuid, public."PayoutStatus", public."PayoutStatus"); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._transition_payout(p_id uuid, p_to public."PayoutStatus", p_from public."PayoutStatus" DEFAULT NULL::public."PayoutStatus") RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_cur public."PayoutStatus";
+BEGIN
+  SELECT p.status INTO v_cur FROM public.payout_requests p WHERE p.id = p_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'payout_not_found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_cur IS NOT DISTINCT FROM p_to OR (p_from IS NOT NULL AND v_cur IS DISTINCT FROM p_from) THEN
+    RETURN false;
+  END IF;
+  PERFORM set_config('gezalink.transition', 'payout', true);
+  UPDATE public.payout_requests SET status = p_to WHERE id = p_id;
+  PERFORM set_config('gezalink.transition', '', true);
+  RETURN true;
 END
 $$;
 
@@ -3445,6 +3972,40 @@ $$;
 
 
 --
+-- Name: _trg_deal_agreed_variance(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._trg_deal_agreed_variance() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  NEW.agreed_amount_variance_pct := public._deal_agreed_variance(NEW.offer_id, NEW.closing_price);
+  RETURN NEW;
+END
+$$;
+
+
+--
+-- Name: _trg_payout_dispute_hold(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._trg_payout_dispute_hold() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF NEW.status IN ('approved', 'payment_submitted', 'settled')
+     AND EXISTS (SELECT 1 FROM public.disputes d
+                  WHERE d.subject_type = 'payout' AND d.subject_id = NEW.id AND d.status = 'pending') THEN
+    RAISE EXCEPTION 'payout_on_hold' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+
+--
 -- Name: _update_requirement_criteria(uuid, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3571,6 +4132,148 @@ BEGIN
 
     RETURN NEXT;
   END LOOP;
+END
+$$;
+
+
+--
+-- Name: abandon_deal(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.abandon_deal(p_deal_id uuid, p_reason text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  b            uuid := auth.uid();
+  v_role       public."UserRole";
+  v_reason     text := nullif(btrim(p_reason), '');
+  v_t          record;
+  v_listing    record;
+  v_offer      record;
+  v_code       record;
+  v_reopened   boolean := false;
+  v_unqueued   integer := 0;
+  r            record;
+BEGIN
+  IF b IS NULL OR NOT public._profile_active(b) THEN
+    RAISE EXCEPTION 'not_authenticated' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT p.role INTO v_role FROM public.profiles p WHERE p.id = b;
+
+  SELECT * INTO v_t FROM public.listing_transactions t WHERE t.id = p_deal_id FOR UPDATE;
+  IF v_t.id IS NULL THEN RAISE EXCEPTION 'deal_not_found' USING ERRCODE = 'P0002'; END IF;
+
+  -- The listing row serializes this against any other writer of the same listing.
+  SELECT l.id, l.title, l.status, l.is_single_unit, l.deleted_at, sc.city_id AS city_id
+    INTO v_listing
+    FROM public.listings l JOIN public.sub_cities sc ON sc.id = l.sub_city_id
+   WHERE l.id = v_t.listing_id FOR UPDATE OF l;
+
+  IF b IS DISTINCT FROM v_t.executed_by_id
+     AND public._designated_closer(v_t.listing_id) IS DISTINCT FROM b
+     AND v_role IS DISTINCT FROM 'super_admin'
+     AND NOT (v_role = 'city_admin' AND public._staff_active(b, 'city_admin') AND EXISTS (
+            SELECT 1 FROM public.city_admin_profiles ca WHERE ca.id = b AND ca.assigned_city_id = v_listing.city_id)) THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003';
+  END IF;
+  IF v_reason IS NULL THEN RAISE EXCEPTION 'reason_required' USING ERRCODE = 'P0001'; END IF;
+  IF v_t.verification_status IS DISTINCT FROM 'correction_requested' THEN
+    RAISE EXCEPTION 'deal_not_correctable' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT o.id, o.status, o.backup_queued_at, o.customer_id INTO v_offer
+    FROM public.offers o WHERE o.id = v_t.offer_id FOR UPDATE;
+
+  PERFORM public._transition_deal(p_deal_id, 'abandoned', 'correction_requested');
+  UPDATE public.listing_transactions
+     SET abandoned_at = now(), abandoned_by_id = b, abandon_reason = v_reason
+   WHERE id = p_deal_id;
+  PERFORM public._reject_open_payouts(p_deal_id);
+
+  IF v_offer.status = 'accepted' THEN
+    PERFORM public._transition_offer(v_offer.id, 'fell_through', b);
+    INSERT INTO public.offer_events (offer_id, actor_id, actor_role, type)
+    VALUES (v_offer.id, b, 'property', 'fell_through');
+  END IF;
+
+  -- Reverse the close: the listing returns to the market and the single-unit queue moves up.
+  IF v_listing.deleted_at IS NULL AND v_listing.status IN ('rented', 'sold', 'closed') THEN
+    v_reopened := public._transition_listing(v_listing.id, 'active', v_listing.status);
+    IF v_reopened THEN
+      UPDATE public.listings
+         SET is_public = true, expires_at = now() + interval '30 days', updated_at = now()
+       WHERE id = v_listing.id;
+    END IF;
+  END IF;
+  PERFORM public._release_reservation(v_listing.id, 'fell_through');
+
+  IF v_reopened AND v_listing.is_single_unit THEN
+    FOR r IN
+      SELECT o2.id, c2.profile_id AS recipient
+        FROM public.offers o2 LEFT JOIN public.customers c2 ON c2.id = o2.customer_id
+       WHERE o2.listing_id = v_listing.id AND o2.backup_queued_at IS NOT NULL AND o2.id <> v_offer.id
+    LOOP
+      UPDATE public.offers SET backup_queued_at = NULL, updated_at = now() WHERE id = r.id;
+      v_unqueued := v_unqueued + 1;
+      -- A phone-only customer has no profile to notify.
+      IF r.recipient IS NOT NULL THEN
+        INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
+        VALUES (r.recipient, 'reservation_lapsed',
+                jsonb_build_object('offer_id', r.id, 'listing_id', v_listing.id),
+                'Listing available again',
+                'A deal on a listing you offered on fell through — the listing is open again and your offer is active.',
+                '/offers/' || r.id);
+      END IF;
+    END LOOP;
+  END IF;
+
+  -- The paper agreement's code is spent on a dead deal: void it (ck_code_bound requires the
+  -- agreement link to go with the bound states, so it is released in the same statement).
+  SELECT c.id INTO v_code FROM public.agreement_codes c
+    JOIN public.agreements a ON a.id = c.agreement_id
+   WHERE a.transaction_id = p_deal_id AND c.status = 'consumed_on_deal' FOR UPDATE OF c;
+  IF v_code.id IS NOT NULL THEN
+    PERFORM set_config('gezalink.transition', 'agreement_code', true);
+    UPDATE public.agreement_codes
+       SET status = 'voided', agreement_id = NULL, voided_at = now(), voided_by_id = b,
+           void_reason = 'deal_abandoned: ' || v_reason
+     WHERE id = v_code.id;
+    PERFORM set_config('gezalink.transition', '', true);
+  END IF;
+
+  UPDATE public.lease_contracts SET is_active = false, updated_at = now() WHERE transaction_id = p_deal_id;
+
+  -- Who hears about it: the closer, the advisor on the requirement, and the customer.
+  IF v_t.executed_by_id IS DISTINCT FROM b THEN
+    INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
+    VALUES (v_t.executed_by_id, 'deal_abandoned',
+            jsonb_build_object('transaction_id', p_deal_id, 'listing_id', v_listing.id),
+            'Deal abandoned',
+            'The deal on "' || coalesce(v_listing.title, 'a listing') || '" was abandoned: ' || v_reason,
+            '/admin/transactions/' || p_deal_id::text);
+  END IF;
+  PERFORM public._notify_offer_advisor(v_offer.id, 'deal_abandoned_advisor', 'Deal abandoned',
+    'The deal on "' || coalesce(v_listing.title, 'a listing') || '" was abandoned (' || v_reason
+      || '). The customer''s search is still open.', ARRAY[b]);
+  INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
+  SELECT c.profile_id, 'offer_fell_through',
+         jsonb_build_object('offer_id', v_offer.id, 'listing_id', v_listing.id),
+         'Arrangement fell through',
+         'The deal on "' || coalesce(v_listing.title, 'a listing') || '" did not go through. Your GezaLink advisor will follow up.',
+         '/offers/' || v_offer.id::text
+    FROM public.customers c WHERE c.id = v_offer.customer_id AND c.profile_id IS NOT NULL;
+
+  INSERT INTO public.audit_logs (action, entity_type, entity_id, actor_id, old_value, new_value, note)
+  VALUES ('status_change', 'listing_transaction', p_deal_id, b,
+    jsonb_build_object('verification_status', 'correction_requested', 'listing_status', v_listing.status),
+    jsonb_build_object('verification_status', 'abandoned', 'reason', v_reason,
+      'listing_reopened', v_reopened, 'offer_id', v_offer.id, 'code_voided', v_code.id IS NOT NULL,
+      'backup_offers_unqueued', v_unqueued),
+    'Deal abandoned: ' || v_reason);
+
+  RETURN jsonb_build_object('transaction_id', p_deal_id, 'status', 'abandoned',
+                            'listing_reopened', v_reopened, 'backup_offers_unqueued', v_unqueued);
 END
 $$;
 
@@ -3896,6 +4599,90 @@ $$;
 
 
 --
+-- Name: capture_signed_agreement(uuid, text, jsonb, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.capture_signed_agreement(p_offer_id uuid, p_client_draft_id text, p_payload jsonb, p_photo_key text, p_file_hash text, p_code_serial text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_actor    uuid := auth.uid();
+  v_existing record;
+  v_id       uuid;
+  v_status   public."AgreementStatus";
+  v_at       timestamptz;
+  v_payload  jsonb;
+BEGIN
+  IF v_actor IS NULL OR NOT public._profile_active(v_actor) THEN
+    RAISE EXCEPTION 'not_agreement_capturer' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_offer_id IS NULL
+     OR nullif(btrim(coalesce(p_client_draft_id, '')), '') IS NULL
+     OR nullif(btrim(coalesce(p_photo_key, '')), '') IS NULL
+     OR nullif(btrim(coalesce(p_code_serial, '')), '') IS NULL
+     OR p_payload IS NULL
+     OR (p_payload->>'owner_name') IS NULL OR (p_payload->>'owner_phone') IS NULL
+     OR (p_payload->>'tenant_name') IS NULL OR (p_payload->>'tenant_phone') IS NULL
+     OR (p_payload->>'agreed_amount') IS NULL THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+  END IF;
+
+  BEGIN
+    v_at := coalesce(nullif(p_payload->>'signed_at', '')::timestamptz,
+                     nullif(p_payload->>'device_filled_at', '')::timestamptz, now());
+  EXCEPTION WHEN others THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+  END;
+  IF v_at > now() + interval '1 day' THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT * INTO v_existing FROM public.agreements WHERE client_draft_id = p_client_draft_id;
+  IF v_existing.id IS NOT NULL AND v_existing.offer_id IS DISTINCT FROM p_offer_id THEN
+    RAISE EXCEPTION 'agreement_frozen_field' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_existing.id IS NULL OR v_existing.status = 'draft' THEN
+    v_payload := p_payload || jsonb_build_object('offer_id', p_offer_id);
+    IF (v_payload->>'device_filled_at') IS NULL THEN
+      v_payload := v_payload || jsonb_build_object('device_filled_at', v_at);
+    END IF;
+    -- Runs the capturer gate (and 'agreement_exists' for a second paper on the offer).
+    v_id := (public.save_agreement_draft(p_client_draft_id, v_payload) ->> 'id')::uuid;
+  ELSE
+    v_id := v_existing.id;
+    -- Later steps check the gate themselves; do it up front so a stranger learns nothing.
+    PERFORM public._require_agreement_capturer(v_id, 'edit');
+  END IF;
+
+  SELECT a.status INTO v_status FROM public.agreements a WHERE a.id = v_id FOR UPDATE;
+
+  IF v_status = 'filled' THEN
+    PERFORM public._mark_agreement_signed(v_id, 'tenant', v_at);
+    v_status := 'tenant_signed';
+  END IF;
+  IF v_status = 'tenant_signed' THEN
+    PERFORM public._mark_agreement_signed(v_id, 'owner', v_at);
+    v_status := 'owner_signed';
+  END IF;
+  IF v_status = 'owner_signed' THEN
+    PERFORM public._register_agreement_photo(v_id, btrim(p_photo_key), p_file_hash, btrim(p_code_serial));
+    v_status := 'photo_uploaded';
+  END IF;
+  IF v_status <> 'photo_uploaded' THEN
+    RAISE EXCEPTION 'invalid_state' USING ERRCODE = 'P0001';
+  END IF;
+
+  RETURN jsonb_build_object(
+    'id', v_id,
+    'status', v_status,
+    'events', (SELECT count(*) FROM public.agreement_events e WHERE e.agreement_id = v_id));
+END
+$$;
+
+
+--
 -- Name: clear_broker_deal(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3905,10 +4692,10 @@ CREATE FUNCTION public.clear_broker_deal(p_id uuid) RETURNS void
     AS $$
 declare b uuid := public._require_broker();
 begin
-  update public.listings
-    set deal_price = null, deal_expires_at = null, deal_started_at = null, updated_at = now()
-    where id = p_id and local_broker_id = b and deleted_at is null;
+  perform 1 from public.listings where id = p_id and local_broker_id = b and deleted_at is null;
   if not found then raise exception 'listing_not_found' using errcode='P0002'; end if;
+  perform public._set_listing_deal(p_id, null, null);
+  update public.listings set updated_at = now() where id = p_id;
 end $$;
 
 
@@ -3922,6 +4709,8 @@ CREATE FUNCTION public.close_broker_deal_v2(p_offer_id uuid, p_payload jsonb) RE
     AS $_$
 DECLARE
   b              uuid := auth.uid();
+  v_role         public."UserRole";
+  v_is_premium   boolean;
   v_offer        record;
   v_listing      record;
   v_city_id      uuid;
@@ -3929,6 +4718,7 @@ DECLARE
   v_contract     public."ContractType";
   v_price_txt    text;
   v_price        numeric;
+  v_closed_at    timestamptz := now();
   v_buyer_name   text := nullif(btrim(p_payload->>'buyer_name'), '');
   v_buyer_phone  text := nullif(btrim(p_payload->>'buyer_phone'), '');
   v_seller_name  text := nullif(btrim(p_payload->>'seller_name'), '');
@@ -3941,9 +4731,14 @@ DECLARE
   v_pay_ref      text := nullif(btrim(p_payload->>'payment_reference'), '');
   v_remarks      text := nullif(p_payload->>'remarks', '');
   v_code_serial  text := nullif(btrim(p_payload->>'agreement_code'), '');
+  v_showing_txt  text := nullif(btrim(p_payload->>'showing_request_id'), '');
+  v_showing_id   uuid;
+  v_lease_start  timestamptz;
+  v_lease_end    timestamptz;
   v_rule         record;
   v_total        numeric;
   v_new_status   public."ListingStatus";
+  v_fomo_days    integer;
   v_doc_type     public."LegalDocumentType";
   v_doc          text;
   v_txn          uuid;
@@ -3956,6 +4751,9 @@ BEGIN
   IF b IS NULL OR NOT public._profile_active(b) THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = 'P0001';
   END IF;
+  SELECT p.role INTO v_role FROM public.profiles p WHERE p.id = b;
+  v_is_premium := v_role = 'local_broker' AND EXISTS (
+    SELECT 1 FROM public.local_broker_profiles lb WHERE lb.id = b AND lb.tier = 'premium');
 
   SELECT o.id, o.listing_id, o.status, o.backup_queued_at, o.current_amount, o.customer_id
     INTO v_offer FROM public.offers o WHERE o.id = p_offer_id;
@@ -3963,13 +4761,10 @@ BEGIN
     RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002';
   END IF;
 
-  -- D10 / D4: only the listing's designated closer closes, and over mobile that is
-  -- a Premium Broker. An advisor, a SubCity Admin and an unrelated broker are all
-  -- 'forbidden', whatever the offer's state.
-  IF public._designated_closer(v_offer.listing_id) IS DISTINCT FROM b
-     OR NOT EXISTS (SELECT 1 FROM public.profiles p
-                      JOIN public.local_broker_profiles lb ON lb.id = p.id
-                     WHERE p.id = b AND p.role = 'local_broker' AND lb.tier = 'premium') THEN
+  -- D10 / D4: the designated closer closes, whatever their role; a super_admin may
+  -- close for support. An advisor or an unrelated broker is 'forbidden' whatever
+  -- the offer's state, so the refusal leaks nothing about it.
+  IF public._designated_closer(v_offer.listing_id) IS DISTINCT FROM b AND v_role IS DISTINCT FROM 'super_admin' THEN
     RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003';
   END IF;
 
@@ -3988,11 +4783,22 @@ BEGIN
   IF v_price <= 0 THEN RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001'; END IF;
 
   IF v_buyer_name IS NULL OR v_buyer_phone IS NULL OR v_seller_name IS NULL OR v_seller_phone IS NULL
-     OR v_pay_channel IS NULL OR v_pay_ref IS NULL OR (p_payload->>'contract_type') IS NULL
-     OR v_code_serial IS NULL THEN
+     OR v_pay_channel IS NULL OR v_pay_ref IS NULL OR (p_payload->>'contract_type') IS NULL THEN
     RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
   END IF;
   v_contract := (p_payload->>'contract_type')::public."ContractType";
+
+  -- Optional close date (the portal form's date picker). Not in the future.
+  IF nullif(btrim(p_payload->>'closed_at'), '') IS NOT NULL THEN
+    BEGIN
+      v_closed_at := (p_payload->>'closed_at')::timestamptz;
+    EXCEPTION WHEN others THEN
+      RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+    END;
+    IF v_closed_at > now() + interval '1 day' THEN
+      RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
 
   IF v_pay_acct_txt IS NOT NULL THEN
     IF v_pay_acct_txt !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
@@ -4001,16 +4807,55 @@ BEGIN
     v_pay_account_id := v_pay_acct_txt::uuid;
   END IF;
 
-  SELECT l.id, l.sub_city_id, l.listing_source, l.purpose, l.title, sc.city_id AS city_id
+  IF v_showing_txt IS NOT NULL THEN
+    IF v_showing_txt !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+      RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+    END IF;
+    v_showing_id := v_showing_txt::uuid;
+  END IF;
+
+  -- The listing row is locked so two closers on two accepted offers of one
+  -- single-unit listing serialize here, and the second sees it already closed.
+  SELECT l.id, l.sub_city_id, l.listing_source, l.purpose, l.title, l.status, l.deleted_at,
+         sc.city_id AS city_id
     INTO v_listing
     FROM public.listings l JOIN public.sub_cities sc ON sc.id = l.sub_city_id
-   WHERE l.id = v_offer.listing_id;
+   WHERE l.id = v_offer.listing_id
+   FOR UPDATE OF l;
   IF v_listing.id IS NULL THEN RAISE EXCEPTION 'listing_not_found' USING ERRCODE = 'P0002'; END IF;
 
   -- One deal per offer. (Per listing it no longer is: a relisted listing can be
   -- dealt again.)
   IF EXISTS (SELECT 1 FROM public.listing_transactions t WHERE t.offer_id = p_offer_id) THEN
     RAISE EXCEPTION 'deal_exists' USING ERRCODE = 'P0004';
+  END IF;
+
+  -- A managed deal closes while the listing is active, under_offer (Tier 1) or
+  -- reserved (Tier 2). Anything else (rented, sold, deleted, …) is a double
+  -- submission or a withdrawn listing.
+  IF v_listing.deleted_at IS NOT NULL
+     OR v_listing.status NOT IN ('active', 'under_offer', 'reserved') THEN
+    RAISE EXCEPTION 'listing_not_closeable' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_showing_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM public.showing_requests s
+        WHERE s.id = v_showing_id AND s.listing_id = v_listing.id AND s.status = 'completed') THEN
+    RAISE EXCEPTION 'showing_not_found' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_listing.purpose = 'rent'
+     AND nullif(btrim(p_payload->>'lease_start'), '') IS NOT NULL
+     AND nullif(btrim(p_payload->>'lease_end'), '') IS NOT NULL THEN
+    BEGIN
+      v_lease_start := (p_payload->>'lease_start')::timestamptz;
+      v_lease_end   := (p_payload->>'lease_end')::timestamptz;
+    EXCEPTION WHEN others THEN
+      RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+    END;
+    IF v_lease_end <= v_lease_start THEN
+      RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+    END IF;
   END IF;
 
   -- D10: the agreement is the one for THIS offer, photographed. Whoever filled it.
@@ -4022,6 +4867,21 @@ BEGIN
     RAISE EXCEPTION 'agreement_not_ready' USING ERRCODE = 'P0001';
   END IF;
 
+  -- P4.3: when ONE person captured the paper (so the code was bound by them at photo
+  -- time) and is the designated closer, re-typing the serial proves nothing new: the
+  -- bound code is used. Anyone else (another closer, a support close) must enter it.
+  IF v_code_serial IS NULL THEN
+    IF b IS DISTINCT FROM v_agreement.filled_by_id
+       OR b IS DISTINCT FROM public._designated_closer(v_offer.listing_id) THEN
+      RAISE EXCEPTION 'code_not_entered' USING ERRCODE = 'P0001';
+    END IF;
+    SELECT c.serial_number INTO v_code_serial
+      FROM public.agreement_codes c WHERE c.agreement_id = v_agreement.id;
+    IF v_code_serial IS NULL THEN
+      RAISE EXCEPTION 'code_not_bound' USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+
   -- The entered serial must be a live code before it is compared with anything.
   SELECT c.id, c.status, c.agreement_id INTO v_entered
     FROM public.agreement_codes c WHERE c.serial_number = v_code_serial FOR UPDATE;
@@ -4031,7 +4891,6 @@ BEGIN
 
   SELECT c.id INTO v_bound_id FROM public.agreement_codes c WHERE c.agreement_id = v_agreement.id;
   IF v_bound_id IS NULL THEN
-    -- The 3-arg photo overload is gone, so a photographed agreement always carries a bound code.
     RAISE EXCEPTION 'code_not_bound' USING ERRCODE = 'P0001';
   ELSIF v_bound_id <> v_entered.id THEN
     RAISE EXCEPTION 'code_mismatch' USING ERRCODE = 'P0001';
@@ -4053,46 +4912,50 @@ BEGIN
     END IF;
   END IF;
 
+  -- The rule effective at the close date: the city's own, else the platform default.
   SELECT * INTO v_rule FROM public.commission_rules
    WHERE contract_type = v_contract AND listing_source = v_source AND city_id = v_city_id
-     AND effective_from <= now() AND (effective_to IS NULL OR effective_to > now())
+     AND effective_from <= v_closed_at AND (effective_to IS NULL OR effective_to > v_closed_at)
    ORDER BY effective_from DESC LIMIT 1;
   IF v_rule.id IS NULL THEN
     SELECT * INTO v_rule FROM public.commission_rules
      WHERE contract_type = v_contract AND listing_source = v_source AND city_id IS NULL
-       AND effective_from <= now() AND (effective_to IS NULL OR effective_to > now())
+       AND effective_from <= v_closed_at AND (effective_to IS NULL OR effective_to > v_closed_at)
      ORDER BY effective_from DESC LIMIT 1;
   END IF;
   IF v_rule.id IS NULL THEN RAISE EXCEPTION 'no_commission_rule' USING ERRCODE = 'P0005'; END IF;
+  IF abs(v_rule.company_pct + v_rule.city_pct + v_rule.subcity_pct + v_rule.broker_pct - 1) > 0.0001 THEN
+    RAISE EXCEPTION 'commission_split_invalid' USING ERRCODE = 'P0001';
+  END IF;
 
   -- Frozen commission BASIS only. Deliberately no ledger, no payout, no rating bump:
   -- the portal's verifyDeal materializes all three.
   v_total := round(v_price * v_rule.total_commission_pct, 2);
 
   v_new_status := (CASE WHEN v_listing.purpose = 'rent' THEN 'rented' ELSE 'sold' END)::public."ListingStatus";
+  v_fomo_days := coalesce(
+    (SELECT fomo_duration_days FROM public.system_configuration ORDER BY created_at DESC LIMIT 1), 5);
 
   INSERT INTO public.listing_transactions (
     listing_id, closing_price, closed_at, executed_by_id, listing_source,
     contract_type, buyer_name, buyer_phone, seller_name, seller_phone,
     payment_channel, payment_account_id, payment_reference,
     remarks, total_commission, commission_rule_id, verification_status,
-    offer_id, accepted_offer_amount,
-    tenant_confirmation_status   -- §10: a premium close is mandatory tenant confirmation
+    offer_id, accepted_offer_amount, tenant_confirmation_status
   ) VALUES (
-    v_listing.id, v_price, now(), b, v_source,
+    v_listing.id, v_price, v_closed_at, b, v_source,
     v_contract, v_buyer_name, v_buyer_phone, v_seller_name, v_seller_phone,
     v_pay_channel::public."PaymentChannel", v_pay_account_id, v_pay_ref,
     v_remarks, v_total, v_rule.id, 'pending_financial_verification',
     v_offer.id, v_offer.current_amount,
-    'pending'
+    (CASE WHEN v_is_premium THEN 'pending' ELSE 'not_required' END)::public."TenantConfirmationStatus"
   ) RETURNING id INTO v_txn;
 
-  UPDATE public.agreement_codes
-     SET status = 'consumed_on_deal', consumed_at = now()
-   WHERE id = v_bound_id;
+  PERFORM public._transition_agreement_code(v_bound_id, 'consumed_on_deal', 'bound_to_agreement');
+  UPDATE public.agreement_codes SET consumed_at = now() WHERE id = v_bound_id;
   UPDATE public.agreements SET transaction_id = v_txn, updated_at = now() WHERE id = v_agreement.id;
   INSERT INTO public.agreement_events (agreement_id, actor_id, actor_role, type, occurred_at)
-  VALUES (v_agreement.id, b, 'local_broker'::public."UserRole", 'code_consumed', now());
+  VALUES (v_agreement.id, b, v_role, 'code_consumed', now());
 
   v_doc_type := (CASE WHEN v_contract = 'sale' THEN 'title_deed' ELSE 'lease_agreement' END)::public."LegalDocumentType";
   IF jsonb_typeof(p_payload->'documents') = 'array' THEN
@@ -4102,31 +4965,51 @@ BEGIN
     END LOOP;
   END IF;
 
-  UPDATE public.listings SET status = v_new_status, is_public = true, updated_at = now()
+  -- FOMO close-out window: the closed listing stays public until expires_at, then
+  -- the fomo-closeout cron makes it non-public.
+  PERFORM public._transition_listing(v_listing.id, v_new_status);
+  UPDATE public.listings
+     SET is_public = true,
+         expires_at = now() + make_interval(days => v_fomo_days), updated_at = now()
    WHERE id = v_listing.id;
 
-  -- §10 tenant-confirmation prompt: the offer's customer. A customer with no profile
-  -- still holds the status; a City Admin variance approval is then required at verify.
-  v_confirm_recipient := (SELECT c.profile_id FROM public.customers c WHERE c.id = v_offer.customer_id);
-  IF v_confirm_recipient IS NOT NULL THEN
-    INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
-    VALUES (v_confirm_recipient, 'tenant_confirm_amount',
-      jsonb_build_object('transaction_id', v_txn, 'listing_id', v_listing.id, 'amount', v_price),
-      'Confirm your agreed amount',
-      'Please confirm the agreed monthly rent for "' || v_listing.title || '" is ' || v_price::text || ' ETB.',
-      '/offers/' || v_offer.id::text);
+  IF v_showing_id IS NOT NULL THEN
+    UPDATE public.showing_requests SET listing_transaction_id = v_txn WHERE id = v_showing_id;
+  END IF;
+
+  IF v_lease_start IS NOT NULL THEN
+    INSERT INTO public.lease_contracts (
+      listing_id, transaction_id, customer_id, closed_by_id, lease_start, lease_end, renewal_due_at)
+    VALUES (
+      v_listing.id, v_txn, v_offer.customer_id, b,
+      v_lease_start, v_lease_end, v_lease_end - make_interval(days => public._cfg('lease_renewal_lead_days')::int));
+  END IF;
+
+  -- §10 tenant-confirmation prompt: only a premium-broker close needs it. A
+  -- customer with no profile still holds the status; a City Admin variance
+  -- approval is then required at verify.
+  IF v_is_premium THEN
+    v_confirm_recipient := (SELECT c.profile_id FROM public.customers c WHERE c.id = v_offer.customer_id);
+    IF v_confirm_recipient IS NOT NULL THEN
+      INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
+      VALUES (v_confirm_recipient, 'tenant_confirm_amount',
+        jsonb_build_object('transaction_id', v_txn, 'listing_id', v_listing.id, 'amount', v_price),
+        'Confirm your agreed amount',
+        'Please confirm the agreed amount for "' || v_listing.title || '" is ' || v_price::text || ' ETB.',
+        '/offers/' || v_offer.id::text);
+    END IF;
   END IF;
 
   FOR v_fin IN
     SELECT id FROM public.city_finance_profiles
-     WHERE assigned_city_id = v_city_id AND assignment_status = 'active'
+     WHERE assigned_city_id = v_city_id AND public._staff_active(id, 'city_finance')
   LOOP
     INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
     VALUES (v_fin.id, 'deal_pending_verification',
       jsonb_build_object('transaction_id', v_txn),
       'Deal awaiting financial verification',
       'A deal closed for ETB ' || v_price::text || ' is pending your verification.',
-      '/dashboard/pending-deals');
+      '/admin/finance/verifications');
   END LOOP;
 
   INSERT INTO public.audit_logs (action, entity_type, entity_id, actor_id, new_value, note)
@@ -4137,10 +5020,14 @@ BEGIN
       'agreement_id', v_agreement.id, 'agreement_code', v_code_serial,
       'accepted_offer_amount', v_offer.current_amount,
       'payment_account_id', v_pay_account_id,
-      'agreement_filled_by_id', v_agreement.filled_by_id),
-    'Deal closed by Premium Broker (mobile). Price: ETB ' || v_price::text);
+      'agreement_filled_by_id', v_agreement.filled_by_id,
+      'showing_request_id', v_showing_id,
+      'lease_created', v_lease_start IS NOT NULL),
+    'Deal closed by ' || v_role::text || '. Price: ETB ' || v_price::text);
 
-  RETURN jsonb_build_object('transaction_id', v_txn);
+  RETURN jsonb_build_object(
+    'transaction_id', v_txn,
+    'tenant_confirmation_required', v_is_premium);
 END
 $_$;
 
@@ -4276,6 +5163,78 @@ BEGIN
                        ELSE 'Tenant reported a MISMATCH on the closing amount' END);
 
   RETURN jsonb_build_object('status', v_status::text);
+END
+$$;
+
+
+--
+-- Name: confirm_guest_offer(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.confirm_guest_offer(p_token text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_t    record;
+  v_call uuid;
+BEGIN
+  SELECT t.id AS token_id, t.created_by_id AS agent, t.phone, o.id AS offer_id, o.listing_id, o.customer_id,
+         o.requirement_id, o.status, o.current_amount, c.full_name, c.profile_id,
+         coalesce(l.local_broker_id, l.owner_id) AS responder, l.status AS listing_status, l.is_public, l.deleted_at
+    INTO v_t
+    FROM public.offer_guest_tokens t
+    JOIN public.offers o ON o.id = t.offer_id
+    JOIN public.customers c ON c.id = o.customer_id
+    JOIN public.listings l ON l.id = o.listing_id
+   WHERE t.token_hash = public._guest_hash(coalesce(p_token, '')) AND t.used_at IS NULL AND t.expires_at > now()
+     FOR UPDATE OF t, o;
+  IF v_t.token_id IS NULL OR v_t.status IS DISTINCT FROM 'draft' OR v_t.profile_id IS NOT NULL THEN
+    RAISE EXCEPTION 'guest_token_invalid' USING ERRCODE = 'P0002';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.customer_contacts cc
+                  WHERE cc.customer_id = v_t.customer_id AND cc.kind = 'phone' AND cc.value = v_t.phone AND cc.verified_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'customer_phone_unverified' USING ERRCODE = 'P0001';
+  END IF;
+  IF NOT v_t.is_public OR v_t.deleted_at IS NOT NULL OR v_t.listing_status NOT IN ('active', 'under_offer') THEN
+    RAISE EXCEPTION 'listing_not_available' USING ERRCODE = 'P0001';
+  END IF;
+
+  UPDATE public.offer_guest_tokens SET used_at = now() WHERE id = v_t.token_id;
+
+  INSERT INTO public.on_behalf_actions (agent_id, offer_id, listing_id, action_type, on_behalf_of, counter_amount,
+                                        call_outcome, verbal_consent_note)
+  VALUES (v_t.agent, v_t.offer_id, v_t.listing_id, 'guest_offer_confirm', 'tenant', v_t.current_amount, 'reached_continuing',
+          'Customer confirmed the offer on the one-time SMS link (token ' || v_t.token_id::text || ') sent to their verified phone.')
+  RETURNING id INTO v_call;
+
+  PERFORM set_config('gezalink.actor_kind', 'customer', true);
+  PERFORM public._transition_offer(v_t.offer_id, 'submitted', v_t.agent);
+  UPDATE public.offers SET last_actor_role = 'customer', updated_at = now() WHERE id = v_t.offer_id;
+
+  -- The customer has no profile to be the event's actor, so the staff member who drafted is,
+  -- marked on_behalf and pointing at the consent record.
+  INSERT INTO public.offer_events (offer_id, actor_id, actor_role, type, amount, actor_type, on_behalf_agent_id, call_record_id)
+  VALUES (v_t.offer_id, v_t.agent, 'customer', 'offer', v_t.current_amount, 'on_behalf', v_t.agent, v_call);
+
+  INSERT INTO public.requirement_listings (requirement_id, listing_id, status, source, added_by_id)
+  VALUES (v_t.requirement_id, v_t.listing_id, 'interested', 'offer', v_t.agent)
+  ON CONFLICT (requirement_id, listing_id) DO UPDATE
+     SET status = CASE WHEN requirement_listings.status = 'suggested' THEN 'interested'::public."RequirementListingStatus"
+                       ELSE requirement_listings.status END,
+         updated_at = now();
+
+  INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
+  VALUES (v_t.responder, 'offer_received',
+          jsonb_build_object('offer_id', v_t.offer_id, 'listing_id', v_t.listing_id, 'amount', v_t.current_amount),
+          'New offer received',
+          coalesce(v_t.full_name, 'A tenant') || ' offered ' || to_char(v_t.current_amount, 'FM999,999,999') || ' ETB',
+          '/offers/' || v_t.offer_id);
+  PERFORM public._notify_offer_advisor(v_t.offer_id, 'offer_confirmed', 'Offer confirmed',
+          coalesce(v_t.full_name, 'Your customer') || ' confirmed the offer on the SMS link.',
+          ARRAY[v_t.responder]);
+
+  RETURN jsonb_build_object('offer_id', v_t.offer_id, 'state', 'submitted');
 END
 $$;
 
@@ -4619,18 +5578,27 @@ declare
   b uuid := public._require_broker();
   v_active int;
 begin
+  -- A verified deal is history the listing cannot walk away from.
   select count(*) into v_active
     from public.listing_transactions t
    where t.listing_id = p_id
-     and t.verification_status in ('pending_financial_verification', 'verified');
+     and t.verification_status = 'verified';
   if v_active > 0 then
     raise exception 'listing_has_active_deal' using errcode = 'P0003';
   end if;
 
+  if not exists (select 1 from public.listings
+                  where id = p_id and local_broker_id = b and deleted_at is null and status <> 'closed') then
+    raise exception 'listing_not_found' using errcode = 'P0002';
+  end if;
+
+  -- Reserved, or a deal awaiting verification / correction: listing_has_live_deal.
+  perform public._assert_listing_withdrawable(p_id);
+  perform public._transition_listing(p_id, 'closed');
+
   update public.listings
      set deleted_at = now(), is_public = false, updated_at = now()
-   where id = p_id and local_broker_id = b and deleted_at is null
-     and status <> 'closed';
+   where id = p_id and local_broker_id = b and deleted_at is null;
   if not found then raise exception 'listing_not_found' using errcode = 'P0002'; end if;
 
   return jsonb_build_object('id', p_id, 'deleted', true);
@@ -4724,6 +5692,82 @@ BEGIN
           '/offers/' || v_offer);
 
   RETURN v_offer;
+END
+$$;
+
+
+--
+-- Name: draft_offer_for_guest(uuid, uuid, numeric, integer, date, text, integer, text, boolean, date, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.draft_offer_for_guest(p_requirement_id uuid, p_listing_id uuid, p_amount numeric, p_occupant_count integer, p_move_in_date date, p_verbal_consent text, p_lease_duration_months integer DEFAULT NULL::integer, p_occupant_type text DEFAULT NULL::text, p_has_pets boolean DEFAULT false, p_move_in_end date DEFAULT NULL::date, p_call_reference text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_uid   uuid := auth.uid();
+  v_req   record;
+  v_l     record;
+  v_offer uuid;
+  v_call  uuid;
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'P0001'; END IF;
+  IF NOT public._guest_offer_authority(v_uid, p_requirement_id) THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003';
+  END IF;
+  IF p_verbal_consent IS NULL OR btrim(p_verbal_consent) = '' THEN
+    RAISE EXCEPTION 'consent_required' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT r.id, r.status, r.customer_id, c.profile_id AS customer_profile INTO v_req
+    FROM public.property_requirements r JOIN public.customers c ON c.id = r.customer_id
+   WHERE r.id = p_requirement_id;
+  IF v_req.customer_profile IS NOT NULL THEN RAISE EXCEPTION 'customer_registered' USING ERRCODE = 'P0001'; END IF;
+  IF v_req.status NOT IN ('active', 'paused') THEN RAISE EXCEPTION 'requirement_not_active' USING ERRCODE = 'P0001'; END IF;
+
+  -- The proof of consent: a code read back within the last 30 minutes, on a phone that is now verified.
+  IF NOT EXISTS (
+       SELECT 1 FROM public.customer_phone_otps o
+         JOIN public.customer_contacts cc ON cc.id = o.contact_id
+        WHERE o.customer_id = v_req.customer_id AND o.requirement_id = p_requirement_id
+          AND o.consumed_at > now() - interval '30 minutes' AND cc.verified_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'customer_phone_unverified' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT l.id, l.price, l.is_single_unit INTO v_l
+    FROM public.listings l
+   WHERE l.id = p_listing_id AND l.is_public = true AND l.status IN ('active', 'under_offer') AND l.deleted_at IS NULL;
+  IF v_l.id IS NULL THEN RAISE EXCEPTION 'listing_not_found' USING ERRCODE = 'P0002'; END IF;
+  PERFORM public._check_offer_terms(v_l.price, p_amount, p_occupant_count, p_move_in_date, p_move_in_end);
+
+  IF EXISTS (SELECT 1 FROM public.offers o
+              WHERE o.listing_id = p_listing_id AND o.customer_id = v_req.customer_id
+                AND o.status IN ('draft', 'submitted', 'countered', 'accepted')) THEN
+    RAISE EXCEPTION 'offer_exists' USING ERRCODE = 'P0001';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.offers (
+      listing_id, customer_id, requirement_id, occupant_count, move_in_date, move_in_end_date,
+      lease_duration_months, occupant_type, has_pets, initial_amount, current_amount,
+      status, last_actor_role, is_single_unit, updated_at
+    ) VALUES (
+      p_listing_id, v_req.customer_id, p_requirement_id, p_occupant_count,
+      p_move_in_date, p_move_in_end, p_lease_duration_months,
+      nullif(p_occupant_type, '')::public."OccupantType", coalesce(p_has_pets, false), p_amount, p_amount,
+      'draft', 'customer', coalesce(v_l.is_single_unit, true), now()
+    ) RETURNING id INTO v_offer;
+  EXCEPTION WHEN unique_violation THEN
+    RAISE EXCEPTION 'offer_exists' USING ERRCODE = 'P0001';
+  END;
+
+  INSERT INTO public.on_behalf_actions (agent_id, offer_id, listing_id, action_type, on_behalf_of, counter_amount,
+                                        call_outcome, verbal_consent_note, call_reference)
+  VALUES (v_uid, v_offer, p_listing_id, 'guest_offer_draft', 'tenant', p_amount, 'reached_continuing',
+          btrim(p_verbal_consent), nullif(btrim(coalesce(p_call_reference, '')), ''))
+  RETURNING id INTO v_call;
+
+  RETURN jsonb_build_object('offer_id', v_offer, 'call_record_id', v_call);
 END
 $$;
 
@@ -4860,22 +5904,65 @@ DECLARE
   v_col    text := TG_ARGV[1];
   v_from   text := to_jsonb(OLD) ->> v_col;
   v_to     text := to_jsonb(NEW) ->> v_col;
+  v_reason text;
+  v_mode   text;
+  v_actor  uuid;
 BEGIN
   IF v_from IS NOT DISTINCT FROM v_to THEN
     RETURN NEW;
   END IF;
 
-  IF coalesce(current_setting('gezalink.transition', true), '') <> v_entity
-     OR v_to IS NULL
-     OR (v_from IS NOT NULL AND NOT EXISTS (
+  v_reason := CASE
+    WHEN v_to IS NULL THEN 'null_target'
+    WHEN coalesce(current_setting('gezalink.transition', true), '') <> v_entity THEN 'unsanctioned_writer'
+    WHEN v_from IS NOT NULL AND NOT EXISTS (
            SELECT 1 FROM public.workflow_transitions t
-            WHERE t.entity = v_entity AND t.from_status = v_from AND t.to_status = v_to))
-  THEN
-    RAISE EXCEPTION 'illegal_transition' USING
-      ERRCODE = 'P0001',
-      DETAIL  = format('%s %s: %s -> %s', v_entity, NEW.id, coalesce(v_from, 'NULL'), coalesce(v_to, 'NULL'));
+            WHERE t.entity = v_entity AND t.from_status = v_from AND t.to_status = v_to) THEN 'illegal_edge'
+  END;
+  IF v_reason IS NULL THEN
+    RETURN NEW;
   END IF;
 
+  SELECT m.mode INTO v_mode FROM public.workflow_guard_mode m WHERE m.entity = v_entity;
+  v_mode := coalesce(v_mode, 'enforce');
+
+  IF v_mode = 'off' THEN
+    RETURN NEW;
+  ELSIF v_mode = 'log' THEN
+    BEGIN
+      v_actor := coalesce(
+        nullif(current_setting('gezalink.actor', true), ''),
+        nullif(coalesce(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub', ''))::uuid;
+    EXCEPTION WHEN others THEN
+      v_actor := NULL;  -- a malformed actor must not fail the caller's write
+    END;
+    INSERT INTO public.workflow_transition_violations
+           (entity, row_id, from_status, to_status, reason, actor_id, query)
+    VALUES (v_entity, NEW.id, v_from, v_to, v_reason, v_actor, left(current_query(), 400));
+    RAISE WARNING 'illegal_transition (log-only) %: % -> % [%]', v_entity, coalesce(v_from, 'NULL'), v_to, v_reason;
+    RETURN NEW;
+  END IF;
+
+  RAISE EXCEPTION 'illegal_transition' USING
+    ERRCODE = 'P0001',
+    DETAIL  = format('%s %s: %s -> %s', v_entity, NEW.id, coalesce(v_from, 'NULL'), coalesce(v_to, 'NULL'));
+END
+$$;
+
+
+--
+-- Name: fn_listing_deal_below_price(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_listing_deal_below_price() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.listing_promotions p
+              WHERE p.listing_id = NEW.id AND p.kind = 'deal' AND p.cleared_at IS NULL AND p.price >= NEW.price) THEN
+    RAISE EXCEPTION 'invalid_deal_price' USING ERRCODE = 'P0001';
+  END IF;
   RETURN NEW;
 END
 $$;
@@ -4930,7 +6017,8 @@ CREATE FUNCTION public.fn_lock_transaction_financials() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
-  IF OLD.closing_price IS DISTINCT FROM NEW.closing_price THEN
+  IF OLD.closing_price IS DISTINCT FROM NEW.closing_price
+     AND OLD.verification_status IS DISTINCT FROM 'correction_requested' THEN
     RAISE EXCEPTION 'closing_price is immutable once a deal is closed';
   END IF;
   IF OLD.commission_rule_id IS NOT NULL AND OLD.commission_rule_id IS DISTINCT FROM NEW.commission_rule_id THEN
@@ -4985,6 +6073,71 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
+$$;
+
+
+--
+-- Name: fn_per_role_to_staff_assignment(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_per_role_to_staff_assignment() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_role     public."UserRole" := TG_ARGV[0]::public."UserRole";
+  v_sub_city uuid;
+  v_city     uuid;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    DELETE FROM public.staff_assignments WHERE profile_id = OLD.id AND role = v_role;
+    RETURN NULL;
+  END IF;
+
+  v_sub_city := CASE v_role
+    WHEN 'advisor' THEN to_jsonb(NEW) ->> 'assigned_sub_city_id'
+    WHEN 'subcity_admin' THEN to_jsonb(NEW) ->> 'assigned_sub_city_id'
+    WHEN 'local_broker' THEN to_jsonb(NEW) ->> 'primary_sub_city_id'
+    ELSE NULL END::uuid;
+  v_city := CASE
+    WHEN v_sub_city IS NOT NULL THEN (SELECT sc.city_id FROM public.sub_cities sc WHERE sc.id = v_sub_city)
+    ELSE (to_jsonb(NEW) ->> 'assigned_city_id')::uuid END;
+
+  -- A new assignment starts at the status of the profile it belongs to (the mirror), so
+  -- provisioning a per-role row for an already-blocked profile does not silently unblock it.
+  INSERT INTO public.staff_assignments (profile_id, role, city_id, sub_city_id, status)
+  VALUES (NEW.id, v_role, v_city, v_sub_city,
+          coalesce((SELECT p.assignment_status FROM public.profiles p WHERE p.id = NEW.id), 'active'))
+  ON CONFLICT (profile_id, role) DO UPDATE
+     SET city_id = EXCLUDED.city_id, sub_city_id = EXCLUDED.sub_city_id, updated_at = now()
+   WHERE (staff_assignments.city_id, staff_assignments.sub_city_id)
+         IS DISTINCT FROM (EXCLUDED.city_id, EXCLUDED.sub_city_id);
+  RETURN NULL;
+END
+$$;
+
+
+--
+-- Name: fn_profile_to_staff_assignment(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_profile_to_staff_assignment() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF NEW.role = 'intake_agent' THEN
+    INSERT INTO public.staff_assignments (profile_id, role, status)
+    VALUES (NEW.id, 'intake_agent', NEW.assignment_status)
+    ON CONFLICT (profile_id, role) DO UPDATE SET status = EXCLUDED.status, updated_at = now()
+     WHERE staff_assignments.status IS DISTINCT FROM EXCLUDED.status;
+  ELSE
+    -- A writer that only touched the mirror: carry it to the profile's primary-role row.
+    UPDATE public.staff_assignments s SET status = NEW.assignment_status, updated_at = now()
+     WHERE s.profile_id = NEW.id AND s.role = NEW.role AND s.status IS DISTINCT FROM NEW.assignment_status;
+  END IF;
+  RETURN NULL;
+END
 $$;
 
 
@@ -5116,6 +6269,22 @@ $$;
 
 
 --
+-- Name: fn_staff_assignment_to_profile(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fn_staff_assignment_to_profile() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  UPDATE public.profiles p SET assignment_status = NEW.status
+   WHERE p.id = NEW.profile_id AND p.role = NEW.role AND p.assignment_status IS DISTINCT FROM NEW.status;
+  RETURN NULL;
+END
+$$;
+
+
+--
 -- Name: get_boost_options(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5233,6 +6402,10 @@ begin
       select count(*) from public.listing_transactions t
        where t.executed_by_id = b
          and t.verification_status = 'pending_financial_verification'),
+    'deals_needing_correction', (
+      select count(*) from public.listing_transactions t
+       where t.executed_by_id = b
+         and t.verification_status = 'correction_requested'),
     'deals_active', (
       select count(*) from public.payout_requests pr
         join public.listing_transactions t on t.id = pr.transaction_id
@@ -5271,8 +6444,11 @@ begin
     'verification_status', t.verification_status, 'commission_status', pr.status,
     'buyer_name', t.buyer_name, 'buyer_phone', t.buyer_phone,
     'seller_name', t.seller_name, 'seller_phone', t.seller_phone, 'closed_at', t.closed_at,
+    'correction_reason', t.correction_reason, 'abandon_reason', t.abandon_reason,
     'bucket', case
       when t.verification_status='pending_financial_verification' then 'pending'
+      when t.verification_status='correction_requested' then 'correction'
+      when t.verification_status in ('abandoned','rejected') then 'abandoned'
       when pr.status='settled' then 'paid' else 'active' end
   ) into v
   from public.listing_transactions t
@@ -5328,7 +6504,7 @@ begin
     'open_offers', (select count(*) from public.offers o where o.listing_id = l.id and o.status in ('submitted', 'countered')),
     'rejection_reason', l.rejection_reason, 'suspended', (l.status='closed'),
     'is_negotiable', l.is_negotiable, 'is_high_value', l.is_high_value,
-    'deal_price', l.deal_price, 'deal_expires_at', l.deal_expires_at
+    'deal_price', (select d.deal_price from public.listing_current_deals d where d.listing_id = l.id), 'deal_expires_at', (select d.deal_expires_at from public.listing_current_deals d where d.listing_id = l.id)
   ) into v
   from public.listings l
   left join public.sub_cities sc on sc.id = l.sub_city_id
@@ -5480,6 +6656,33 @@ BEGIN
     'total_commission', v_total::text,
     'total_commission_pct', v_rule.total_commission_pct
   );
+END
+$$;
+
+
+--
+-- Name: get_guest_offer_for_token(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_guest_offer_for_token(p_token text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_t record;
+BEGIN
+  SELECT t.id, t.expires_at, o.id AS offer_id, o.status, o.current_amount, o.occupant_count, o.move_in_date,
+         o.lease_duration_months, l.title, l.status AS listing_status
+    INTO v_t
+    FROM public.offer_guest_tokens t JOIN public.offers o ON o.id = t.offer_id JOIN public.listings l ON l.id = o.listing_id
+   WHERE t.token_hash = public._guest_hash(coalesce(p_token, '')) AND t.used_at IS NULL AND t.expires_at > now();
+  IF v_t.id IS NULL OR v_t.status IS DISTINCT FROM 'draft' THEN
+    RAISE EXCEPTION 'guest_token_invalid' USING ERRCODE = 'P0002';
+  END IF;
+  RETURN jsonb_build_object('offer_id', v_t.offer_id, 'listing_title', v_t.title, 'amount', v_t.current_amount,
+                            'occupant_count', v_t.occupant_count, 'move_in_date', v_t.move_in_date,
+                            'lease_duration_months', v_t.lease_duration_months, 'expires_at', v_t.expires_at,
+                            'listing_available', v_t.listing_status IN ('active', 'under_offer'));
 END
 $$;
 
@@ -5660,7 +6863,7 @@ CREATE FUNCTION public.get_my_listings() RETURNS json
       l.property_type::text as property_type, l.status::text as status,
       l.is_public, l.is_boosted, l.is_demoted, l.created_at,
       l.last_renewed_at, l.activated_at,
-      l.deal_price::text as deal_price, l.deal_expires_at,
+      (select d.deal_price from public.listing_current_deals d where d.listing_id = l.id)::text as deal_price, (select d.deal_expires_at from public.listing_current_deals d where d.listing_id = l.id),
       sc.name as subcity_name,
       (
         select m.storage_url from public.listing_media m
@@ -5710,7 +6913,7 @@ CREATE FUNCTION public.get_my_offers(p_limit integer DEFAULT 20, p_cursor_update
       ofr.status::text AS state,
       ofr.close_reason::text AS close_reason,
       (ofr.ghost_at IS NOT NULL) AS ghost,
-      public._offer_actor_label(ofr.last_actor_role) AS last_actor_role,
+      ofr.last_actor_role::text AS last_actor_role,
       ofr.occupant_count, ofr.move_in_date, ofr.move_in_end_date, ofr.updated_at,
       l.title AS listing_title, l.price::text AS listing_price,
       adv.full_name AS advisor_name,
@@ -5954,12 +7157,12 @@ BEGIN
     'state', ofr.status::text,
     'close_reason', ofr.close_reason::text,
     'ghost', (ofr.ghost_at IS NOT NULL),
-    'last_actor_role', public._offer_actor_label(ofr.last_actor_role),
+    'last_actor_role', ofr.last_actor_role::text,
     'backup_queued_at', ofr.backup_queued_at,
-    'viewer_role', v_side,
+    'viewer_role', CASE v_side WHEN 'tenant' THEN 'customer' WHEN 'owner' THEN 'property' END,
     'events', (
       SELECT coalesce(json_agg(json_build_object(
-        'id', e.id, 'actor_role', public._offer_actor_label(e.actor_role), 'type', e.type::text,
+        'id', e.id, 'actor_role', e.actor_role::text, 'type', e.type::text,
         'amount', e.amount::text, 'created_at', e.created_at
       ) ORDER BY e.created_at ASC), '[]'::json)
       FROM public.offer_events e WHERE e.offer_id = ofr.id
@@ -6056,8 +7259,11 @@ begin
         'invoice_number', inv.invoice_number, 'invoice_status', inv.status,
         'verification_status', t.verification_status, 'commission_status', pr.status,
         'buyer_name', t.buyer_name, 'buyer_phone', t.buyer_phone, 'closed_at', t.closed_at,
+        'correction_reason', t.correction_reason, 'abandon_reason', t.abandon_reason,
         'bucket', case
           when t.verification_status = 'pending_financial_verification' then 'pending'
+          when t.verification_status = 'correction_requested' then 'correction'
+          when t.verification_status in ('abandoned', 'rejected') then 'abandoned'
           when pr.status = 'settled' then 'paid' else 'active' end
       ) as row
       from public.listing_transactions t
@@ -6071,6 +7277,8 @@ begin
         and case p_bucket
               when 'all' then true
               when 'pending' then t.verification_status = 'pending_financial_verification'
+              when 'correction' then t.verification_status = 'correction_requested'
+              when 'abandoned' then t.verification_status in ('abandoned', 'rejected')
               when 'paid' then pr.status = 'settled'
               else t.verification_status = 'verified' and pr.status in ('pending','approved','payment_submitted')
             end
@@ -6118,7 +7326,7 @@ begin
         'suspended', (l.status = 'closed'),
         'is_negotiable', l.is_negotiable,
         'is_high_value', l.is_high_value,
-        'deal_price', l.deal_price, 'deal_expires_at', l.deal_expires_at,
+        'deal_price', (select d.deal_price from public.listing_current_deals d where d.listing_id = l.id), 'deal_expires_at', (select d.deal_expires_at from public.listing_current_deals d where d.listing_id = l.id),
         'created_at', l.created_at
       ) as row
       from public.listings l
@@ -6154,7 +7362,6 @@ BEGIN
       'start_at', cs.start_at, 'end_at', cs.end_at, 'note', cs.note,
       'showing_request_id', cs.showing_request_id,
       'showing_status', sr.status, 'showing_outcome', sr.outcome,
-      'showing_status_v2', sr.status, 'showing_outcome_v2', sr.outcome,
       'listing_id', l.id, 'property_title', l.title,
       'tenant_name', nullif(split_part(coalesce(c.full_name, cp.full_name, ''), ' ', 1), ''),
       'tenant_phone', CASE WHEN sr.code_verified_at IS NOT NULL
@@ -6519,9 +7726,8 @@ begin
     raise exception 'forbidden';
   end if;
 
-  update public.listings
-    set deal_price = null, deal_expires_at = null, deal_started_at = null, updated_at = now()
-    where id = p_id;
+  perform public._set_listing_deal(p_id, null, null);
+  update public.listings set updated_at = now() where id = p_id;
 end;
 $$;
 
@@ -6588,8 +7794,7 @@ begin
     is_negotiable, construction_status,
     lat, lng,
     status, listing_tier, is_public, listing_source, owner_id,
-    last_renewed_at, created_at, updated_at,
-    deal_price, deal_expires_at, deal_started_at
+    last_renewed_at, created_at, updated_at
   ) values (
     trim(p_title),
     nullif(trim(coalesce(p_description, '')), ''),
@@ -6601,10 +7806,11 @@ begin
     coalesce(p_construction_status, 'ready_to_move')::public."ConstructionStatus",
     p_lat, p_lng,
     'draft', 'tier_1_free', false, 'owner_self_listed', auth.uid(),
-    now(), now(), now(),
-    p_deal_price, p_deal_expires_at, case when p_deal_price is not null then now() else null end
+    now(), now(), now()
   )
   returning id into v_id;
+
+  perform public._set_listing_deal(v_id, p_deal_price, p_deal_expires_at);
 
   insert into public.property_metadata (
     id, bedrooms, bathrooms, kitchens, area_sqm, floor_count, is_furnished, woreda,
@@ -6646,6 +7852,10 @@ begin
   if v_owner <> auth.uid() then
     raise exception 'forbidden';
   end if;
+
+  perform public._assert_listing_withdrawable(p_id);
+  -- Closing first fires the demand-side cascade (offers, showings, shortlist, advisors).
+  perform public._transition_listing(p_id, 'closed');
 
   update public.listings
     set deleted_at = now(), is_public = false, updated_at = now()
@@ -6742,7 +7952,7 @@ CREATE FUNCTION public.owner_get_listing(p_id uuid) RETURNS json
       l.lat::text as lat, l.lng::text as lng,
       l.is_negotiable,
       l.construction_status::text as construction_status,
-      l.deal_price::text as deal_price, l.deal_expires_at,
+      (select d.deal_price from public.listing_current_deals d where d.listing_id = l.id)::text as deal_price, (select d.deal_expires_at from public.listing_current_deals d where d.listing_id = l.id),
       pm.bedrooms, pm.bathrooms, pm.kitchens, pm.area_sqm::text as area_sqm,
       pm.floor_count, pm.woreda,
       pm.nearby_schools, pm.nearby_hospitals, pm.nearby_markets,
@@ -6855,7 +8065,7 @@ CREATE FUNCTION public.owner_list_offers(p_limit integer DEFAULT 20, p_cursor_up
       ofr.status::text AS state,
       ofr.close_reason::text AS close_reason,
       (ofr.ghost_at IS NOT NULL) AS ghost,
-      public._offer_actor_label(ofr.last_actor_role) AS last_actor_role,
+      ofr.last_actor_role::text AS last_actor_role,
       ofr.occupant_count, ofr.move_in_date, ofr.move_in_end_date, ofr.updated_at,
       ofr.backup_queued_at,
       coalesce(c.full_name, p.full_name) AS tenant_name,
@@ -7109,9 +8319,7 @@ begin
     raise exception 'invalid_status';
   end if;
 
-  update public.listings
-    set status = 'pending_verification', updated_at = now()
-    where id = p_id;
+  perform public._transition_listing(p_id, 'pending_verification', 'draft');
 
   return 'pending_verification';
 end;
@@ -7130,12 +8338,9 @@ declare
   v_owner            uuid;
   v_status           public."ListingStatus";
   v_new              public."ListingStatus";
-  v_prev_deal_price  numeric;
-  v_prev_deal_expiry timestamptz;
-  v_deal_started_at  timestamptz;
-begin
-  select owner_id, status, deal_price, deal_expires_at
-    into v_owner, v_status, v_prev_deal_price, v_prev_deal_expiry
+  begin
+  select owner_id, status
+    into v_owner, v_status
   from public.listings where id = p_id and deleted_at is null;
   if v_owner is null then
     raise exception 'not_found';
@@ -7179,14 +8384,13 @@ begin
                 then 'pending_verification'::public."ListingStatus"
                 else v_status end;
 
-  -- Reset the deal clock only when the deal is newly set or its terms changed;
-  -- an unchanged deal keeps its original deal_started_at.
-  v_deal_started_at := case
-    when p_deal_price is null then null
-    when v_prev_deal_price is distinct from p_deal_price
-      or v_prev_deal_expiry is distinct from p_deal_expires_at then now()
-    else (select deal_started_at from public.listings where id = p_id)
-  end;
+  -- The deal clock resets only when the terms change: _set_listing_deal keeps the current promotion
+  -- row (and its starts_at) when price and expiry are unchanged.
+  perform public._set_listing_deal(p_id, p_deal_price, p_deal_expires_at);
+
+  -- v_new equals v_status unless an active listing is edited (then it goes back to
+  -- review); an unchanged status is a no-op inside _transition_listing.
+  perform public._transition_listing(p_id, v_new);
 
   update public.listings set
     title                = trim(p_title),
@@ -7199,10 +8403,7 @@ begin
     construction_status  = coalesce(p_construction_status, 'ready_to_move')::public."ConstructionStatus",
     lat                  = p_lat,
     lng                  = p_lng,
-    status               = v_new,
-    deal_price           = p_deal_price,
-    deal_expires_at      = p_deal_expires_at,
-    deal_started_at      = v_deal_started_at,
+    
     updated_at           = now()
   where id = p_id;
 
@@ -7243,6 +8444,91 @@ begin
 
   return v_new::text;
 end;
+$$;
+
+
+--
+-- Name: raise_dispute(text, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.raise_dispute(p_subject_type text, p_subject_id uuid, p_reason text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  b          uuid := auth.uid();
+  v_role     public."UserRole";
+  v_reason   text := nullif(btrim(coalesce(p_reason, '')), '');
+  v_payout   record;
+  v_deal     record;
+  v_city     uuid;
+  v_payee    uuid;
+  v_txn      uuid;
+  v_amount   numeric;
+  v_allowed  boolean;
+  v_id       uuid;
+BEGIN
+  IF b IS NULL OR NOT public._profile_active(b) THEN
+    RAISE EXCEPTION 'not_authenticated' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_subject_type IS NULL OR p_subject_type NOT IN ('deal', 'payout') OR p_subject_id IS NULL THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_reason IS NULL OR length(v_reason) < 5 THEN
+    RAISE EXCEPTION 'reason_required' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT p.role INTO v_role FROM public.profiles p WHERE p.id = b;
+
+  IF p_subject_type = 'payout' THEN
+    SELECT pr.id, pr.payee_id, pr.amount, pr.status, pr.transaction_id, pr.city_id INTO v_payout
+      FROM public.payout_requests pr WHERE pr.id = p_subject_id FOR UPDATE;
+    IF v_payout.id IS NULL THEN RAISE EXCEPTION 'payout_not_found' USING ERRCODE = 'P0002'; END IF;
+    v_city := v_payout.city_id; v_payee := v_payout.payee_id; v_txn := v_payout.transaction_id;
+    v_amount := v_payout.amount;
+  ELSE
+    SELECT t.id, t.city_id, t.executed_by_id INTO v_deal
+      FROM public.listing_transactions t WHERE t.id = p_subject_id;
+    IF v_deal.id IS NULL THEN RAISE EXCEPTION 'deal_not_found' USING ERRCODE = 'P0002'; END IF;
+    v_city := v_deal.city_id; v_payee := v_deal.executed_by_id; v_txn := v_deal.id;
+  END IF;
+
+  v_allowed := b = v_payee
+    OR v_role = 'super_admin'
+    OR (v_role = 'city_admin' AND public._staff_active(b, 'city_admin')
+        AND EXISTS (SELECT 1 FROM public.city_admin_profiles c WHERE c.id = b AND c.assigned_city_id = v_city))
+    OR (v_role = 'city_finance' AND public._staff_active(b, 'city_finance')
+        AND EXISTS (SELECT 1 FROM public.city_finance_profiles c WHERE c.id = b AND c.assigned_city_id = v_city));
+  IF NOT v_allowed THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003';
+  END IF;
+
+  IF p_subject_type = 'payout' AND v_payout.status NOT IN ('pending', 'approved', 'payment_submitted') THEN
+    RAISE EXCEPTION 'payout_not_disputable' USING ERRCODE = 'P0001';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.disputes d
+              WHERE d.subject_type = p_subject_type::public."DisputeSubjectType"
+                AND d.subject_id = p_subject_id AND d.status = 'pending') THEN
+    RAISE EXCEPTION 'dispute_exists' USING ERRCODE = 'P0001';
+  END IF;
+
+  INSERT INTO public.disputes (subject_type, subject_id, city_id, raised_by_id, frozen_amount, reason, status)
+  VALUES (p_subject_type::public."DisputeSubjectType", p_subject_id, v_city, b, v_amount, v_reason, 'pending')
+  RETURNING id INTO v_id;
+
+  IF p_subject_type = 'payout' THEN
+    INSERT INTO public.transaction_ledger_entries (transaction_id, recipient_id, amount, entry_type, note)
+    VALUES (v_txn, v_payee, v_amount, 'dispute_hold',
+            'Payout on hold. Dispute ID: ' || v_id::text);
+  END IF;
+
+  INSERT INTO public.audit_logs (action, entity_type, entity_id, actor_id, new_value, note)
+  VALUES ('dispute_initiated', 'dispute', v_id, b,
+          jsonb_build_object('subject_type', p_subject_type, 'subject_id', p_subject_id,
+                             'frozen_amount', v_amount, 'transaction_id', v_txn),
+          'Dispute raised on a ' || p_subject_type || ': ' || v_reason);
+
+  RETURN jsonb_build_object('id', v_id, 'subject_type', p_subject_type, 'frozen_amount', v_amount);
+END
 $$;
 
 
@@ -7376,10 +8662,9 @@ BEGIN
   -- fall-through leaves the listing, the reserve and the rest of the queue alone.
   IF v_o.is_single_unit AND v_o.backup_queued_at IS NULL THEN
     IF v_o.listing_status = 'reserved' THEN
-      UPDATE public.listings
-         SET status = 'active', reserved_at = NULL, reserved_deadline_at = NULL,
-             reservation_extension_used = false, updated_at = now()
-       WHERE id = v_o.listing_id AND status = 'reserved';
+      IF public._transition_listing(v_o.listing_id, 'active', 'reserved') THEN
+          PERFORM public._release_reservation(v_o.listing_id, 'fell_through');
+        END IF;
 
       FOR b IN
         SELECT o2.id, c2.profile_id AS recipient
@@ -7399,8 +8684,7 @@ BEGIN
       -- Tier 1: reopen to active only if no other accepted offer remains.
       IF NOT EXISTS (SELECT 1 FROM public.offers
                       WHERE listing_id = v_o.listing_id AND status = 'accepted' AND id <> p_offer_id) THEN
-        UPDATE public.listings SET status = 'active', updated_at = now()
-         WHERE id = v_o.listing_id AND status = 'under_offer';
+        PERFORM public._transition_listing(v_o.listing_id, 'active', 'under_offer');
       END IF;
     END IF;
   END IF;
@@ -7748,6 +9032,207 @@ $$;
 
 
 --
+-- Name: resubmit_broker_deal(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.resubmit_broker_deal(p_deal_id uuid, p_payload jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+DECLARE
+  b              uuid := auth.uid();
+  v_role         public."UserRole";
+  v_t            record;
+  v_listing      record;
+  v_offer        record;
+  v_rule         record;
+  v_price_txt    text := nullif(btrim(p_payload->>'closing_price'), '');
+  v_price        numeric;
+  v_new_price    numeric;
+  v_channel      text := nullif(p_payload->>'payment_channel', '');
+  v_acct_txt     text := nullif(btrim(p_payload->>'payment_account_id'), '');
+  v_acct_id      uuid;
+  v_account      record;
+  v_expected_kind text;
+  v_lease_start  timestamptz;
+  v_lease_end    timestamptz;
+  v_doc          text;
+  v_doc_type     public."LegalDocumentType";
+  v_fin          record;
+  v_old          jsonb;
+  v_recipient    uuid;
+  v_conf         public."TenantConfirmationStatus";
+BEGIN
+  IF b IS NULL OR NOT public._profile_active(b) THEN
+    RAISE EXCEPTION 'not_authenticated' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT p.role INTO v_role FROM public.profiles p WHERE p.id = b;
+
+  SELECT * INTO v_t FROM public.listing_transactions t WHERE t.id = p_deal_id FOR UPDATE;
+  IF v_t.id IS NULL THEN RAISE EXCEPTION 'deal_not_found' USING ERRCODE = 'P0002'; END IF;
+
+  -- Same people who may close: the designated closer, the staff member who closed it (and was
+  -- told to fix it), or a super_admin for support. Anyone else learns nothing about the deal.
+  IF b IS DISTINCT FROM v_t.executed_by_id
+     AND public._designated_closer(v_t.listing_id) IS DISTINCT FROM b
+     AND v_role IS DISTINCT FROM 'super_admin' THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003';
+  END IF;
+  IF v_t.verification_status IS DISTINCT FROM 'correction_requested' THEN
+    RAISE EXCEPTION 'deal_not_correctable' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT o.id, o.customer_id, o.listing_id INTO v_offer FROM public.offers o WHERE o.id = v_t.offer_id;
+  SELECT l.id, l.title, l.purpose, sc.city_id AS city_id INTO v_listing
+    FROM public.listings l JOIN public.sub_cities sc ON sc.id = l.sub_city_id WHERE l.id = v_t.listing_id;
+
+  v_new_price := v_t.closing_price;
+  IF v_price_txt IS NOT NULL THEN
+    IF v_price_txt !~ '^[0-9]+(\.[0-9]{1,2})?$' THEN RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001'; END IF;
+    v_price := v_price_txt::numeric;
+    IF v_price <= 0 THEN RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001'; END IF;
+    v_new_price := v_price;
+  END IF;
+
+  IF v_channel IS NOT NULL AND v_channel NOT IN (SELECT unnest(enum_range(NULL::public."PaymentChannel"))::text) THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+  END IF;
+
+  v_acct_id := v_t.payment_account_id;
+  IF v_acct_txt IS NOT NULL THEN
+    IF v_acct_txt !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+      RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+    END IF;
+    v_acct_id := v_acct_txt::uuid;
+  END IF;
+  IF v_acct_id IS NOT NULL AND (v_acct_txt IS NOT NULL OR v_channel IS NOT NULL) THEN
+    v_expected_kind := CASE coalesce(v_channel, v_t.payment_channel::text)
+                         WHEN 'bank_transfer' THEN 'bank' WHEN 'wallet' THEN 'wallet' ELSE NULL END;
+    SELECT * INTO v_account FROM public.company_payment_accounts
+     WHERE id = v_acct_id AND is_active = true AND city_id = v_listing.city_id;
+    IF v_account.id IS NULL THEN RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001'; END IF;
+    IF v_expected_kind IS NOT NULL AND v_account.kind::text <> v_expected_kind THEN
+      RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+
+  IF nullif(btrim(p_payload->>'lease_start'), '') IS NOT NULL
+     AND nullif(btrim(p_payload->>'lease_end'), '') IS NOT NULL THEN
+    IF v_listing.purpose IS DISTINCT FROM 'rent' THEN RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001'; END IF;
+    BEGIN
+      v_lease_start := (p_payload->>'lease_start')::timestamptz;
+      v_lease_end   := (p_payload->>'lease_end')::timestamptz;
+    EXCEPTION WHEN others THEN
+      RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+    END;
+    IF v_lease_end <= v_lease_start THEN RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001'; END IF;
+  END IF;
+
+  -- The commission rule stays the one frozen at close; only the amount follows the price.
+  SELECT * INTO v_rule FROM public.commission_rules WHERE id = v_t.commission_rule_id;
+
+  v_old := jsonb_build_object(
+    'closing_price', v_t.closing_price, 'total_commission', v_t.total_commission,
+    'payment_channel', v_t.payment_channel, 'payment_account_id', v_t.payment_account_id,
+    'payment_reference', v_t.payment_reference, 'buyer_name', v_t.buyer_name, 'buyer_phone', v_t.buyer_phone,
+    'seller_name', v_t.seller_name, 'seller_phone', v_t.seller_phone, 'remarks', v_t.remarks,
+    'tenant_confirmation_status', v_t.tenant_confirmation_status);
+
+  -- Tenant confirmation is re-run when a confirmable amount changes: the customer confirmed
+  -- (or mismatched) the OLD figure, so it goes back to pending and the variance approval, which
+  -- was granted against the old figure, is cleared.
+  v_conf := v_t.tenant_confirmation_status;
+  IF v_t.tenant_confirmation_status <> 'not_required' AND v_new_price IS DISTINCT FROM v_t.closing_price THEN
+    v_conf := 'pending';
+  END IF;
+
+  -- Fields first (the price trigger only allows the change while the deal is correction_requested),
+  -- then the state change.
+  UPDATE public.listing_transactions SET
+      closing_price      = v_new_price,
+      total_commission   = CASE WHEN v_rule.id IS NOT NULL THEN round(v_new_price * v_rule.total_commission_pct, 2)
+                                ELSE total_commission END,
+      payment_channel    = coalesce(v_channel::public."PaymentChannel", payment_channel),
+      payment_account_id = v_acct_id,
+      payment_reference  = coalesce(nullif(btrim(p_payload->>'payment_reference'), ''), payment_reference),
+      buyer_name         = coalesce(nullif(btrim(p_payload->>'buyer_name'), ''), buyer_name),
+      buyer_phone        = coalesce(nullif(btrim(p_payload->>'buyer_phone'), ''), buyer_phone),
+      seller_name        = coalesce(nullif(btrim(p_payload->>'seller_name'), ''), seller_name),
+      seller_phone       = coalesce(nullif(btrim(p_payload->>'seller_phone'), ''), seller_phone),
+      remarks            = coalesce(nullif(p_payload->>'remarks', ''), remarks),
+      tenant_confirmation_status = v_conf,
+      tenant_confirmed_at     = CASE WHEN v_conf = 'pending' AND v_t.tenant_confirmation_status <> 'pending' THEN NULL ELSE tenant_confirmed_at END,
+      variance_approved_by_id = CASE WHEN v_new_price IS DISTINCT FROM v_t.closing_price THEN NULL ELSE variance_approved_by_id END,
+      variance_approved_at    = CASE WHEN v_new_price IS DISTINCT FROM v_t.closing_price THEN NULL ELSE variance_approved_at END,
+      variance_approval_reason = CASE WHEN v_new_price IS DISTINCT FROM v_t.closing_price THEN NULL ELSE variance_approval_reason END,
+      resubmitted_at     = now()
+   WHERE id = p_deal_id;
+
+  PERFORM public._transition_deal(p_deal_id, 'pending_financial_verification', 'correction_requested');
+
+  v_doc_type := (CASE WHEN v_t.contract_type = 'sale' THEN 'title_deed' ELSE 'lease_agreement' END)::public."LegalDocumentType";
+  IF jsonb_typeof(p_payload->'documents') = 'array' THEN
+    FOR v_doc IN SELECT jsonb_array_elements_text(p_payload->'documents') LOOP
+      INSERT INTO public.legal_documents (doc_type, listing_id, storage_url, uploaded_by_id)
+      VALUES (v_doc_type, v_listing.id, v_doc, b);
+    END LOOP;
+  END IF;
+
+  IF v_lease_start IS NOT NULL THEN
+    UPDATE public.lease_contracts
+       SET lease_start = v_lease_start, lease_end = v_lease_end,
+           renewal_due_at = v_lease_end - make_interval(days => public._cfg('lease_renewal_lead_days')::int), is_active = true,
+           renewal_status = 'upcoming', renewal_notified_at = NULL, updated_at = now()
+     WHERE transaction_id = p_deal_id;
+    IF NOT FOUND THEN
+      INSERT INTO public.lease_contracts (listing_id, transaction_id, customer_id, closed_by_id,
+                                          lease_start, lease_end, renewal_due_at)
+      VALUES (v_listing.id, p_deal_id, v_offer.customer_id, b, v_lease_start, v_lease_end,
+              v_lease_end - make_interval(days => public._cfg('lease_renewal_lead_days')::int));
+    END IF;
+  END IF;
+
+  IF v_conf = 'pending' AND v_t.tenant_confirmation_status IS DISTINCT FROM 'pending' THEN
+    v_recipient := (SELECT c.profile_id FROM public.customers c WHERE c.id = v_offer.customer_id);
+    IF v_recipient IS NOT NULL THEN
+      INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
+      VALUES (v_recipient, 'tenant_confirm_amount',
+        jsonb_build_object('transaction_id', p_deal_id, 'listing_id', v_listing.id, 'amount', v_new_price),
+        'Confirm your agreed amount',
+        'The agreed amount for "' || v_listing.title || '" was corrected to ' || v_new_price::text || ' ETB. Please confirm it.',
+        '/offers/' || v_offer.id::text);
+    END IF;
+  END IF;
+
+  FOR v_fin IN
+    SELECT id FROM public.city_finance_profiles
+     WHERE assigned_city_id = v_listing.city_id AND public._staff_active(id, 'city_finance')
+  LOOP
+    INSERT INTO public.in_app_notifications (recipient_id, template_id, payload, title, body, deep_link)
+    VALUES (v_fin.id, 'deal_resubmitted',
+      jsonb_build_object('transaction_id', p_deal_id),
+      'Corrected deal awaiting verification',
+      'A deal you sent back for correction (ETB ' || v_new_price::text || ') was resubmitted.',
+      '/admin/finance/verifications');
+  END LOOP;
+
+  INSERT INTO public.audit_logs (action, entity_type, entity_id, actor_id, old_value, new_value, note)
+  VALUES ('status_change', 'listing_transaction', p_deal_id, b, v_old,
+    jsonb_build_object('verification_status', 'pending_financial_verification',
+      'closing_price', v_new_price, 'total_commission',
+      CASE WHEN v_rule.id IS NOT NULL THEN round(v_new_price * v_rule.total_commission_pct, 2) ELSE v_t.total_commission END,
+      'payment_channel', coalesce(v_channel, v_t.payment_channel::text),
+      'payment_account_id', v_acct_id, 'tenant_confirmation_status', v_conf,
+      'lease_updated', v_lease_start IS NOT NULL),
+    'Deal resubmitted after correction. Price: ETB ' || v_new_price::text);
+
+  RETURN jsonb_build_object('transaction_id', p_deal_id, 'status', 'pending_financial_verification',
+                            'tenant_confirmation_required', v_conf = 'pending');
+END
+$_$;
+
+
+--
 -- Name: save_agreement_draft(text, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7762,9 +9247,8 @@ DECLARE
   v_offer     record;
   v_offer_id  uuid;
   v_txt       text := nullif(btrim(coalesce(p_payload->>'offer_id', '')), '');
-  v_lead_txt  text := nullif(btrim(coalesce(p_payload->>'lead_id', '')), '');
-  v_list_txt  text := nullif(btrim(coalesce(p_payload->>'listing_id', '')), '');
   v_agreement uuid;
+  v_dup       uuid;
   v_filled    boolean;
   v_device_at timestamptz := coalesce((p_payload->>'device_filled_at')::timestamptz, now());
   v_uuid_re   constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
@@ -7777,19 +9261,11 @@ BEGIN
   END IF;
   SELECT p.role INTO v_role FROM public.profiles p WHERE p.id = v_actor;
 
-  IF (v_txt IS NOT NULL AND v_txt !~* v_uuid_re)
-     OR (v_lead_txt IS NOT NULL AND v_lead_txt !~* v_uuid_re)
-     OR (v_list_txt IS NOT NULL AND v_list_txt !~* v_uuid_re) THEN
+  IF v_txt IS NULL OR v_txt !~* v_uuid_re THEN
     RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
   END IF;
 
-  IF v_txt IS NOT NULL THEN
-    v_offer_id := v_txt::uuid;
-  ELSIF v_lead_txt IS NOT NULL AND v_list_txt IS NOT NULL THEN
-    v_offer_id := public._resolve_lead_offer(v_lead_txt::uuid, v_list_txt::uuid);
-  ELSE
-    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
-  END IF;
+  v_offer_id := v_txt::uuid;
 
   SELECT o.id, o.listing_id INTO v_offer FROM public.offers o WHERE o.id = v_offer_id;
   IF v_offer.id IS NULL THEN
@@ -7803,6 +9279,22 @@ BEGIN
   SELECT * INTO v_existing FROM public.agreements WHERE client_draft_id = p_client_draft_id FOR UPDATE;
 
   IF v_existing.id IS NULL THEN
+    -- P2.2: one Agreement per offer. The capturer gate runs FIRST so that a caller who
+    -- may not capture this offer learns nothing about whether a paper exists for it;
+    -- the same check re-runs on the inserted row below (it is the authority on 'create').
+    IF NOT EXISTS (SELECT 1 FROM public._agreement_capturers(v_offer.id) c WHERE c.profile_id = v_actor) THEN
+      RAISE EXCEPTION 'not_agreement_capturer' USING ERRCODE = 'P0001';
+    END IF;
+    SELECT a.id INTO v_dup FROM public.agreements a WHERE a.offer_id = v_offer.id;
+    IF v_dup IS NOT NULL THEN
+      -- The id rides in DETAIL (never the message: the code is the wire contract), so the
+      -- second capturer's client can be pointed at the paper that already exists.
+      RAISE EXCEPTION 'agreement_exists' USING ERRCODE = 'P0001', DETAIL = format('agreement_id=%s', v_dup);
+    END IF;
+
+    -- showing_request_id is deprecated (P2.2): the offer is the only link, and it is
+    -- no longer written. The column stays for history.
+    BEGIN
     INSERT INTO public.agreements (
       client_draft_id, listing_id, showing_request_id, offer_id, filled_by_id,
       owner_name, owner_phone, tenant_name, tenant_phone, agreed_amount,
@@ -7810,7 +9302,7 @@ BEGIN
       status, updated_at
     ) VALUES (
       p_client_draft_id, v_offer.listing_id,
-      nullif(p_payload->>'showing_request_id', '')::uuid, v_offer.id,
+      NULL, v_offer.id,
       v_actor,
       p_payload->>'owner_name', p_payload->>'owner_phone', p_payload->>'tenant_name', p_payload->>'tenant_phone',
       nullif(p_payload->>'agreed_amount', '')::numeric,
@@ -7818,6 +9310,12 @@ BEGIN
       v_device_at, nullif(p_payload->>'fill_lat', '')::numeric, nullif(p_payload->>'fill_lng', '')::numeric,
       CASE WHEN v_filled THEN 'filled' ELSE 'draft' END::public."AgreementStatus", now()
     ) RETURNING id INTO v_agreement;
+    EXCEPTION WHEN unique_violation THEN
+      -- Two capturers racing past the pre-check: uq_agreements_offer is the backstop.
+      SELECT a.id INTO v_dup FROM public.agreements a WHERE a.offer_id = v_offer.id;
+      IF v_dup IS NULL THEN RAISE; END IF;
+      RAISE EXCEPTION 'agreement_exists' USING ERRCODE = 'P0001', DETAIL = format('agreement_id=%s', v_dup);
+    END;
 
     -- The gate reads the row just inserted; a refusal rolls the insert back.
     PERFORM public._require_agreement_capturer(v_agreement, 'create');
@@ -7842,8 +9340,14 @@ BEGIN
     END IF;
     PERFORM public._require_agreement_capturer(v_agreement, 'edit');
 
+    -- Never regress status: a later sync of an earlier draft edit must not undo
+    -- tenant_signed / owner_signed / photo_uploaded already recorded. Only draft -> filled
+    -- happens here, and only through _transition_agreement.
+    IF v_filled AND v_existing.status = 'draft' THEN
+      PERFORM public._transition_agreement(v_existing.id, 'filled', 'draft');
+    END IF;
+
     UPDATE public.agreements SET
-      showing_request_id = coalesce(nullif(p_payload->>'showing_request_id', '')::uuid, showing_request_id),
       owner_name = coalesce(p_payload->>'owner_name', owner_name),
       owner_phone = coalesce(p_payload->>'owner_phone', owner_phone),
       tenant_name = coalesce(p_payload->>'tenant_name', tenant_name),
@@ -7854,9 +9358,6 @@ BEGIN
       device_filled_at = v_device_at,
       fill_lat = coalesce(nullif(p_payload->>'fill_lat', '')::numeric, fill_lat),
       fill_lng = coalesce(nullif(p_payload->>'fill_lng', '')::numeric, fill_lng),
-      -- Never regress status: a later sync of an earlier draft edit must not undo
-      -- tenant_signed / owner_signed / photo_uploaded already recorded.
-      status = CASE WHEN v_filled AND status = 'draft' THEN 'filled'::public."AgreementStatus" ELSE status END,
       updated_at = now()
     WHERE id = v_existing.id;
 
@@ -7887,6 +9388,7 @@ declare
   v_tier text := public._broker_tier(b);
   v_new text;
   v_public boolean;
+  v_cur public."ListingStatus";
 begin
   if p_status = 'reactivate' then
     v_new := case when v_tier = 'standard' then 'pending_verification' else 'active' end;
@@ -7898,12 +9400,17 @@ begin
     raise exception 'invalid_input' using errcode='P0001';
   end if;
 
-  update public.listings
-     set status = v_new::public."ListingStatus", is_public = v_public, updated_at = now(),
-         activated_at = case when v_public and activated_at is null then now() else activated_at end
+  select status into v_cur from public.listings
    where id = p_id and local_broker_id = b and deleted_at is null
-     and status not in ('closed');  -- admin-suspended listings can't be self-changed
+     and status not in ('closed')  -- admin-suspended listings can't be self-changed
+   for update;
   if not found then raise exception 'listing_not_found' using errcode='P0002'; end if;
+
+  perform public._transition_listing(p_id, v_new::public."ListingStatus");
+  update public.listings
+     set is_public = v_public, updated_at = now(),
+         activated_at = case when v_public and activated_at is null then now() else activated_at end
+   where id = p_id;
   return jsonb_build_object('id', p_id, 'status', v_new);
 end $$;
 
@@ -8361,9 +9868,9 @@ declare
     else array(select jsonb_array_elements_text(p_payload->'nearby_hospitals')) end;
   v_nearby_markets text[] := case when p_payload->'nearby_markets' is null then null
     else array(select jsonb_array_elements_text(p_payload->'nearby_markets')) end;
-  v_prev_deal_price numeric;
-  v_prev_deal_expiry timestamptz;
-  v_deal_started_at timestamptz;
+  
+  v_cur public."ListingStatus";
+  v_restatus boolean;
 begin
   -- Standard → Pending Approval; Verified/Premium → Active immediately (pr-broker §7.2).
   v_status := case when v_tier = 'standard' then 'pending_verification' else 'active' end;
@@ -8383,33 +9890,30 @@ begin
   end if;
 
   if v_id is null then
-    v_deal_started_at := case when v_deal_price is not null then now() else null end;
-
     insert into public.listings (
       title, description, price, is_negotiable, property_type, purpose, sub_city_id, listing_source,
       owner_id, local_broker_id, status, is_public, activated_at, updated_at, rejection_reason,
-      lat, lng, deal_price, deal_expires_at, deal_started_at
+      lat, lng
     ) values (
       p_payload->>'title', nullif(p_payload->>'description', ''),
       v_price, coalesce((p_payload->>'is_negotiable')::boolean, false), (p_payload->>'property_type')::public."PropertyType",
       (p_payload->>'purpose')::public."ListingPurpose", (p_payload->>'subcity_id')::uuid, v_source::public."ListingSource",
       b, b, v_status::public."ListingStatus", v_public,
       case when v_public then now() else null end, now(), null,
-      nullif(p_payload->>'lat', '')::numeric, nullif(p_payload->>'lng', '')::numeric,
-      v_deal_price, v_deal_expires_at, v_deal_started_at
+      nullif(p_payload->>'lat', '')::numeric, nullif(p_payload->>'lng', '')::numeric
     ) returning id into v_id;
   else
-    select deal_price, deal_expires_at into v_prev_deal_price, v_prev_deal_expiry
-    from public.listings where id = v_id and local_broker_id = b and deleted_at is null;
-
-    -- Reset the deal clock only when the deal is newly set or its terms changed;
-    -- an unchanged deal keeps its original deal_started_at.
-    v_deal_started_at := case
-      when v_deal_price is null then null
-      when v_prev_deal_price is distinct from v_deal_price
-        or v_prev_deal_expiry is distinct from v_deal_expires_at then now()
-      else (select deal_started_at from public.listings where id = v_id)
-    end;
+    -- P2.1: an edit re-submits a listing for review (standard tier) or keeps it live
+    -- (premium) only when the listing is in a state an edit may move. A listing that is
+    -- reserved, under offer, rented, sold or admin-closed keeps its status: before this,
+    -- editing one silently flipped it to active and public.
+    select status into v_cur from public.listings
+     where id = v_id and local_broker_id = b and deleted_at is null for update;
+    if not found then raise exception 'listing_not_found' using errcode='P0002'; end if;
+    v_restatus := v_cur not in ('reserved', 'under_offer', 'rented', 'sold', 'closed');
+    if v_restatus then
+      perform public._transition_listing(v_id, v_status::public."ListingStatus");
+    end if;
 
     update public.listings set
       title = p_payload->>'title',
@@ -8419,20 +9923,20 @@ begin
       property_type = (p_payload->>'property_type')::public."PropertyType",
       purpose = (p_payload->>'purpose')::public."ListingPurpose",
       sub_city_id = (p_payload->>'subcity_id')::uuid,
-      status = v_status::public."ListingStatus",
-      is_public = v_public,
+      is_public = case when v_restatus then v_public else is_public end,
       lat = nullif(p_payload->>'lat', '')::numeric,
       lng = nullif(p_payload->>'lng', '')::numeric,
-      deal_price = v_deal_price,
-      deal_expires_at = v_deal_expires_at,
-      deal_started_at = v_deal_started_at,
+      
       -- Keep prior rejection_reason so the SubCity review screen can show a
       -- "Resubmission" badge with context; it is cleared on approval.
-      activated_at = case when v_public and activated_at is null then now() else activated_at end,
+      activated_at = case when v_restatus and v_public and activated_at is null then now() else activated_at end,
       updated_at = now()
     where id = v_id and local_broker_id = b and deleted_at is null;
     if not found then raise exception 'listing_not_found' using errcode='P0002'; end if;
   end if;
+
+  -- The deal lives in listing_promotions (P2.5); the clock resets only when the terms change.
+  perform public._set_listing_deal(v_id, v_deal_price, v_deal_expires_at);
 
   -- property_metadata (1:1 with listing id)
   insert into public.property_metadata (
@@ -8512,6 +10016,54 @@ BEGIN
   INSERT INTO public.audit_logs (action, entity_type, entity_id, actor_id, new_value)
   VALUES ('showing_verified', 'showing_request', p_showing_id, b, jsonb_build_object('code_verified', true));
 
+  RETURN jsonb_build_object('verified', true);
+END
+$$;
+
+
+--
+-- Name: verify_customer_phone_otp(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.verify_customer_phone_otp(p_requirement_id uuid, p_code text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_req record;
+  v_otp record;
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'P0001'; END IF;
+  IF NOT public._guest_offer_authority(v_uid, p_requirement_id) THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT r.id, r.customer_id INTO v_req FROM public.property_requirements r WHERE r.id = p_requirement_id;
+
+  SELECT * INTO v_otp FROM public.customer_phone_otps o
+   WHERE o.customer_id = v_req.customer_id AND o.requirement_id = p_requirement_id AND o.consumed_at IS NULL
+   ORDER BY o.created_at DESC LIMIT 1
+   FOR UPDATE;
+  IF v_otp.id IS NULL THEN
+    RETURN jsonb_build_object('verified', false, 'reason', 'otp_not_requested');
+  END IF;
+  IF v_otp.expires_at < now() THEN
+    RETURN jsonb_build_object('verified', false, 'reason', 'otp_expired');
+  END IF;
+  IF v_otp.attempts >= 5 THEN
+    RETURN jsonb_build_object('verified', false, 'reason', 'otp_attempts_exceeded');
+  END IF;
+
+  IF public._guest_hash(coalesce(btrim(p_code), ''), v_otp.code_salt) IS DISTINCT FROM v_otp.code_hash THEN
+    UPDATE public.customer_phone_otps SET attempts = attempts + 1 WHERE id = v_otp.id;
+    RETURN jsonb_build_object('verified', false, 'reason', 'otp_invalid', 'attempts_left', 4 - v_otp.attempts);
+  END IF;
+
+  UPDATE public.customer_phone_otps SET consumed_at = now() WHERE id = v_otp.id;
+  UPDATE public.customer_contacts SET verified_at = now() WHERE id = v_otp.contact_id;
+  INSERT INTO public.on_behalf_actions (agent_id, action_type, on_behalf_of, call_outcome, verbal_consent_note)
+  VALUES (v_uid, 'guest_phone_verify', 'tenant', 'reached_continuing',
+          'Customer read back the one-time code sent to their phone (requirement ' || p_requirement_id::text || ').');
   RETURN jsonb_build_object('verified', true);
 END
 $$;
@@ -10988,10 +12540,6 @@ CREATE TABLE public.advisor_profiles (
     id uuid NOT NULL,
     assigned_sub_city_id uuid NOT NULL,
     is_active boolean DEFAULT true NOT NULL,
-    assignment_status public."AssignmentStatus" DEFAULT 'active'::public."AssignmentStatus" NOT NULL,
-    blocked_by_id uuid,
-    blocked_at timestamp(6) with time zone,
-    block_reason text,
     created_at timestamp(6) with time zone DEFAULT now() NOT NULL,
     updated_at timestamp(6) with time zone DEFAULT now() NOT NULL
 );
@@ -11292,11 +12840,7 @@ CREATE TABLE public.city_admin_profiles (
     bank_name text,
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    assignment_status public."AssignmentStatus" DEFAULT 'active'::public."AssignmentStatus" NOT NULL,
-    block_reason text,
-    blocked_at timestamp(6) with time zone,
-    blocked_by_id uuid
+    updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 
@@ -11309,11 +12853,7 @@ CREATE TABLE public.city_finance_profiles (
     assigned_city_id uuid NOT NULL,
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    assignment_status public."AssignmentStatus" DEFAULT 'active'::public."AssignmentStatus" NOT NULL,
-    block_reason text,
-    blocked_at timestamp(6) with time zone,
-    blocked_by_id uuid
+    updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 
@@ -11404,6 +12944,25 @@ CREATE TABLE public.customer_contacts (
 
 
 --
+-- Name: customer_phone_otps; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.customer_phone_otps (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    customer_id uuid NOT NULL,
+    requirement_id uuid NOT NULL,
+    contact_id uuid NOT NULL,
+    issued_by_id uuid,
+    code_salt text NOT NULL,
+    code_hash text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    consumed_at timestamp with time zone
+);
+
+
+--
 -- Name: customers; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11445,15 +13004,21 @@ CREATE TABLE public.device_push_tokens (
 
 CREATE TABLE public.disputes (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
-    showing_request_id uuid NOT NULL,
-    frozen_amount numeric(15,2) NOT NULL,
+    showing_request_id uuid,
+    frozen_amount numeric(15,2),
     reason text NOT NULL,
     status public."DisputeResolution" DEFAULT 'pending'::public."DisputeResolution" NOT NULL,
     resolution_note text,
     resolved_by_id uuid,
     resolved_at timestamp(6) with time zone,
     created_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    subject_type public."DisputeSubjectType" DEFAULT 'showing'::public."DisputeSubjectType" NOT NULL,
+    subject_id uuid NOT NULL,
+    city_id uuid,
+    raised_by_id uuid,
+    CONSTRAINT ck_dispute_frozen CHECK ((((subject_type = 'showing'::public."DisputeSubjectType") AND (frozen_amount IS NOT NULL)) OR ((subject_type = 'payout'::public."DisputeSubjectType") AND (frozen_amount IS NOT NULL)) OR ((subject_type = 'deal'::public."DisputeSubjectType") AND (frozen_amount IS NULL)))),
+    CONSTRAINT ck_dispute_subject CHECK ((((subject_type = 'showing'::public."DisputeSubjectType") AND (showing_request_id IS NOT NULL) AND (subject_id = showing_request_id)) OR ((subject_type <> 'showing'::public."DisputeSubjectType") AND (showing_request_id IS NULL))))
 );
 
 
@@ -11584,14 +13149,16 @@ CREATE TABLE public.lease_contracts (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     listing_id uuid NOT NULL,
     is_active boolean DEFAULT true NOT NULL,
-    closing_subcity_admin_id uuid,
     lease_start timestamp(6) with time zone NOT NULL,
     lease_end timestamp(6) with time zone NOT NULL,
     renewal_due_at timestamp(6) with time zone,
     renewal_notified_at timestamp(6) with time zone,
     renewal_status public."RenewalStatus" DEFAULT 'upcoming'::public."RenewalStatus" NOT NULL,
     created_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    transaction_id uuid,
+    customer_id uuid,
+    closed_by_id uuid
 );
 
 
@@ -11711,6 +13278,72 @@ CREATE TABLE public.listing_boost_records (
 
 
 --
+-- Name: listing_promotions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.listing_promotions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    listing_id uuid NOT NULL,
+    kind text DEFAULT 'deal'::text NOT NULL,
+    price numeric NOT NULL,
+    starts_at timestamp(6) with time zone NOT NULL,
+    ends_at timestamp(6) with time zone NOT NULL,
+    cleared_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_promotion_kind CHECK ((kind = 'deal'::text)),
+    CONSTRAINT ck_promotion_price_positive CHECK ((price > (0)::numeric))
+);
+
+
+--
+-- Name: listing_current_deals; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.listing_current_deals AS
+ SELECT listing_id,
+    price AS deal_price,
+    ends_at AS deal_expires_at,
+    starts_at AS deal_started_at
+   FROM public.listing_promotions p
+  WHERE ((kind = 'deal'::text) AND (cleared_at IS NULL));
+
+
+--
+-- Name: listing_reservations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.listing_reservations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    listing_id uuid NOT NULL,
+    agreement_id uuid,
+    reserved_at timestamp(6) with time zone NOT NULL,
+    deadline_at timestamp(6) with time zone NOT NULL,
+    extended_at timestamp(6) with time zone,
+    extended_by_id uuid,
+    released_at timestamp(6) with time zone,
+    release_reason text,
+    created_at timestamp(6) with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_reservation_deadline_after_start CHECK ((deadline_at >= reserved_at)),
+    CONSTRAINT ck_reservation_release_reason CHECK (((release_reason IS NULL) OR (release_reason = ANY (ARRAY['expired'::text, 'fell_through'::text, 'deal_closed'::text, 'withdrawn'::text])))),
+    CONSTRAINT ck_reservation_released_together CHECK (((released_at IS NULL) = (release_reason IS NULL)))
+);
+
+
+--
+-- Name: listing_current_reservations; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.listing_current_reservations AS
+ SELECT listing_id,
+    agreement_id,
+    reserved_at,
+    deadline_at AS reserved_deadline_at,
+    (extended_at IS NOT NULL) AS extension_used
+   FROM public.listing_reservations r
+  WHERE (released_at IS NULL);
+
+
+--
 -- Name: listing_media; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11787,6 +13420,14 @@ CREATE TABLE public.listing_transactions (
     variance_approved_by_id uuid,
     variance_approved_at timestamp(6) with time zone,
     variance_approval_reason text,
+    correction_reason text,
+    correction_requested_at timestamp with time zone,
+    correction_requested_by_id uuid,
+    resubmitted_at timestamp with time zone,
+    abandoned_at timestamp with time zone,
+    abandoned_by_id uuid,
+    abandon_reason text,
+    agreed_amount_variance_pct numeric(8,2),
     CONSTRAINT ck_deal_offer_required CHECK (((offer_id IS NOT NULL) OR (closed_at < '2026-10-03 16:00:00+00'::timestamp with time zone)))
 );
 
@@ -11826,21 +13467,13 @@ CREATE TABLE public.listings (
     local_broker_id uuid,
     created_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    fomo_expires_at timestamp(6) with time zone,
     is_negotiable boolean DEFAULT false NOT NULL,
     show_map boolean DEFAULT false NOT NULL,
     rejection_reason text,
     is_high_value boolean DEFAULT false NOT NULL,
     construction_status public."ConstructionStatus" DEFAULT 'ready_to_move'::public."ConstructionStatus" NOT NULL,
     is_single_unit boolean DEFAULT true NOT NULL,
-    deal_price numeric,
-    deal_expires_at timestamp with time zone,
-    deal_started_at timestamp with time zone,
-    reserved_at timestamp(6) with time zone,
-    reserved_deadline_at timestamp(6) with time zone,
-    reservation_extension_used boolean DEFAULT false NOT NULL,
-    reverification_flagged_at timestamp(6) with time zone,
-    CONSTRAINT listings_deal_price_below_asking CHECK (((deal_price IS NULL) OR (deal_price < price)))
+    reverification_flagged_at timestamp(6) with time zone
 );
 
 
@@ -11859,11 +13492,7 @@ CREATE TABLE public.local_broker_profiles (
     is_active boolean DEFAULT true NOT NULL,
     compliance_flag boolean DEFAULT false NOT NULL,
     note text,
-    additional_info jsonb DEFAULT '{}'::jsonb,
-    assignment_status public."AssignmentStatus" DEFAULT 'active'::public."AssignmentStatus" NOT NULL,
-    block_reason text,
-    blocked_at timestamp(6) with time zone,
-    blocked_by_id uuid
+    additional_info jsonb DEFAULT '{}'::jsonb
 );
 
 
@@ -12001,8 +13630,12 @@ CREATE VIEW public.mobile_listings AS
             WHEN (l.price < (40000)::numeric) THEN o.phone_number
             ELSE NULL::text
         END AS owner_phone,
-    l.deal_price,
-    l.deal_expires_at
+    ( SELECT d.deal_price
+           FROM public.listing_current_deals d
+          WHERE (d.listing_id = l.id)) AS deal_price,
+    (( SELECT d.deal_expires_at
+           FROM public.listing_current_deals d
+          WHERE (d.listing_id = l.id)))::timestamp with time zone AS deal_expires_at
    FROM (((((public.listings l
      JOIN public.sub_cities sc ON ((sc.id = l.sub_city_id)))
      JOIN public.cities c ON ((c.id = sc.city_id)))
@@ -12065,6 +13698,22 @@ CREATE TABLE public.offer_events (
     actor_type public."OfferActorType" DEFAULT 'self'::public."OfferActorType" NOT NULL,
     on_behalf_agent_id uuid,
     call_record_id uuid
+);
+
+
+--
+-- Name: offer_guest_tokens; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.offer_guest_tokens (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    offer_id uuid NOT NULL,
+    token_hash text NOT NULL,
+    phone text NOT NULL,
+    created_by_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    used_at timestamp with time zone
 );
 
 
@@ -12368,6 +14017,26 @@ CREATE TABLE public.showing_requests (
 
 
 --
+-- Name: staff_assignments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.staff_assignments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    profile_id uuid NOT NULL,
+    role public."UserRole" NOT NULL,
+    city_id uuid,
+    sub_city_id uuid,
+    status public."AssignmentStatus" DEFAULT 'active'::public."AssignmentStatus" NOT NULL,
+    blocked_by_id uuid,
+    blocked_at timestamp(6) with time zone,
+    block_reason text,
+    created_at timestamp(6) with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp(6) with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_staff_assignment_role CHECK ((role = ANY (ARRAY['city_admin'::public."UserRole", 'city_finance'::public."UserRole", 'subcity_admin'::public."UserRole", 'local_broker'::public."UserRole", 'intake_agent'::public."UserRole", 'advisor'::public."UserRole"])))
+);
+
+
+--
 -- Name: subcity_admin_profiles; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -12380,12 +14049,7 @@ CREATE TABLE public.subcity_admin_profiles (
     bank_name text,
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    blocked_from_showings boolean DEFAULT false NOT NULL,
-    assignment_status public."AssignmentStatus" DEFAULT 'active'::public."AssignmentStatus" NOT NULL,
-    block_reason text,
-    blocked_at timestamp(6) with time zone,
-    blocked_by_id uuid
+    updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 
@@ -12395,7 +14059,6 @@ CREATE TABLE public.subcity_admin_profiles (
 
 CREATE TABLE public.system_configuration (
     id text NOT NULL,
-    company_commission_percentage numeric(5,2) DEFAULT 20.0 NOT NULL,
     anti_leakage_threshold_etb numeric(15,2) DEFAULT 30000 NOT NULL,
     boost_cap_per_subcity integer DEFAULT 10 NOT NULL,
     updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -12409,7 +14072,23 @@ CREATE TABLE public.system_configuration (
     call_center_working_hours jsonb,
     intake_sla_minutes integer DEFAULT 1440 NOT NULL,
     requirement_expiry_days integer DEFAULT 60 NOT NULL,
-    intake_abandon_days integer DEFAULT 14 NOT NULL
+    intake_abandon_days integer DEFAULT 14 NOT NULL,
+    offer_reminder_hours integer DEFAULT 12 NOT NULL,
+    offer_ghost_hours integer DEFAULT 48 NOT NULL,
+    ghost_exit_calls integer DEFAULT 3 NOT NULL,
+    ghost_exit_days integer DEFAULT 5 NOT NULL,
+    offer_counter_cap integer DEFAULT 10 NOT NULL,
+    reserve_ttl_hours integer DEFAULT 72 NOT NULL,
+    lease_renewal_lead_days integer DEFAULT 60 NOT NULL,
+    requirement_budget_band_pct integer DEFAULT 20 NOT NULL,
+    variance_tolerance_pct numeric(5,2) DEFAULT 2.00 NOT NULL,
+    CONSTRAINT ck_sysconfig_budget_band CHECK (((requirement_budget_band_pct >= 1) AND (requirement_budget_band_pct <= 90))),
+    CONSTRAINT ck_sysconfig_counter_cap CHECK (((offer_counter_cap >= 1) AND (offer_counter_cap <= 50))),
+    CONSTRAINT ck_sysconfig_ghost_exit CHECK (((ghost_exit_calls > 0) AND (ghost_exit_days > 0))),
+    CONSTRAINT ck_sysconfig_lease_lead CHECK (((lease_renewal_lead_days >= 1) AND (lease_renewal_lead_days <= 365))),
+    CONSTRAINT ck_sysconfig_offer_hours CHECK (((offer_reminder_hours > 0) AND (offer_ghost_hours > offer_reminder_hours))),
+    CONSTRAINT ck_sysconfig_reserve_ttl CHECK (((reserve_ttl_hours >= 1) AND (reserve_ttl_hours <= 720))),
+    CONSTRAINT ck_sysconfig_variance_tol CHECK (((variance_tolerance_pct >= (0)::numeric) AND (variance_tolerance_pct <= (100)::numeric)))
 );
 
 
@@ -12441,6 +14120,58 @@ CREATE TABLE public.user_favorites (
 
 
 --
+-- Name: workflow_guard_mode; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.workflow_guard_mode (
+    entity text NOT NULL,
+    mode text NOT NULL,
+    changed_at timestamp(6) with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_workflow_guard_mode_entity CHECK ((entity = ANY (ARRAY['requirement'::text, 'offer'::text, 'showing'::text, 'customer'::text, 'listing'::text, 'deal'::text, 'payout'::text, 'agreement'::text, 'agreement_code'::text]))),
+    CONSTRAINT ck_workflow_guard_mode_mode CHECK ((mode = ANY (ARRAY['off'::text, 'log'::text, 'enforce'::text])))
+);
+
+
+--
+-- Name: workflow_transition_violations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.workflow_transition_violations (
+    id bigint NOT NULL,
+    occurred_at timestamp(6) with time zone DEFAULT now() NOT NULL,
+    entity text NOT NULL,
+    row_id uuid,
+    from_status text,
+    to_status text,
+    reason text NOT NULL,
+    actor_id uuid,
+    db_user text DEFAULT CURRENT_USER NOT NULL,
+    query text,
+    txid bigint DEFAULT txid_current() NOT NULL,
+    CONSTRAINT ck_workflow_violation_reason CHECK ((reason = ANY (ARRAY['unsanctioned_writer'::text, 'illegal_edge'::text, 'null_target'::text])))
+);
+
+
+--
+-- Name: workflow_transition_violations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.workflow_transition_violations_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: workflow_transition_violations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.workflow_transition_violations_id_seq OWNED BY public.workflow_transition_violations.id;
+
+
+--
 -- Name: workflow_transitions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -12448,7 +14179,7 @@ CREATE TABLE public.workflow_transitions (
     entity text NOT NULL,
     from_status text NOT NULL,
     to_status text NOT NULL,
-    CONSTRAINT ck_workflow_transition_entity CHECK ((entity = ANY (ARRAY['requirement'::text, 'offer'::text, 'showing'::text, 'customer'::text]))),
+    CONSTRAINT ck_workflow_transition_entity CHECK ((entity = ANY (ARRAY['requirement'::text, 'offer'::text, 'showing'::text, 'customer'::text, 'listing'::text, 'deal'::text, 'payout'::text, 'agreement'::text, 'agreement_code'::text]))),
     CONSTRAINT ck_workflow_transition_not_self CHECK ((from_status <> to_status))
 );
 
@@ -12605,6 +14336,13 @@ CREATE TABLE storage.vector_indexes (
 --
 
 ALTER TABLE ONLY auth.refresh_tokens ALTER COLUMN id SET DEFAULT nextval('auth.refresh_tokens_id_seq'::regclass);
+
+
+--
+-- Name: workflow_transition_violations id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workflow_transition_violations ALTER COLUMN id SET DEFAULT nextval('public.workflow_transition_violations_id_seq'::regclass);
 
 
 --
@@ -13112,6 +14850,14 @@ ALTER TABLE ONLY public.customer_contacts
 
 
 --
+-- Name: customer_phone_otps customer_phone_otps_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_phone_otps
+    ADD CONSTRAINT customer_phone_otps_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: customers customers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13248,11 +14994,27 @@ ALTER TABLE ONLY public.listing_media
 
 
 --
+-- Name: listing_promotions listing_promotions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.listing_promotions
+    ADD CONSTRAINT listing_promotions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: listing_reports listing_reports_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.listing_reports
     ADD CONSTRAINT listing_reports_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: listing_reservations listing_reservations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.listing_reservations
+    ADD CONSTRAINT listing_reservations_pkey PRIMARY KEY (id);
 
 
 --
@@ -13293,6 +15055,22 @@ ALTER TABLE ONLY public.notification_logs
 
 ALTER TABLE ONLY public.offer_events
     ADD CONSTRAINT offer_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: offer_guest_tokens offer_guest_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.offer_guest_tokens
+    ADD CONSTRAINT offer_guest_tokens_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: offer_guest_tokens offer_guest_tokens_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.offer_guest_tokens
+    ADD CONSTRAINT offer_guest_tokens_token_hash_key UNIQUE (token_hash);
 
 
 --
@@ -13424,6 +15202,14 @@ ALTER TABLE ONLY public.showing_requests
 
 
 --
+-- Name: staff_assignments staff_assignments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.staff_assignments
+    ADD CONSTRAINT staff_assignments_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: sub_cities sub_cities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13488,11 +15274,35 @@ ALTER TABLE ONLY public.requirement_listings
 
 
 --
+-- Name: staff_assignments uq_staff_assignment_profile_role; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.staff_assignments
+    ADD CONSTRAINT uq_staff_assignment_profile_role UNIQUE (profile_id, role);
+
+
+--
 -- Name: user_favorites user_favorites_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.user_favorites
     ADD CONSTRAINT user_favorites_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: workflow_guard_mode workflow_guard_mode_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workflow_guard_mode
+    ADD CONSTRAINT workflow_guard_mode_pkey PRIMARY KEY (entity);
+
+
+--
+-- Name: workflow_transition_violations workflow_transition_violations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workflow_transition_violations
+    ADD CONSTRAINT workflow_transition_violations_pkey PRIMARY KEY (id);
 
 
 --
@@ -14332,6 +16142,13 @@ CREATE INDEX company_payment_accounts_city_id_kind_is_active_idx ON public.compa
 
 
 --
+-- Name: customer_phone_otps_lookup_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX customer_phone_otps_lookup_idx ON public.customer_phone_otps USING btree (customer_id, requirement_id, created_at DESC);
+
+
+--
 -- Name: device_push_tokens_expo_token_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -14350,6 +16167,13 @@ CREATE INDEX device_push_tokens_profile_id_idx ON public.device_push_tokens USIN
 --
 
 CREATE INDEX device_push_tokens_profile_idx ON public.device_push_tokens USING btree (profile_id);
+
+
+--
+-- Name: disputes_city_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX disputes_city_id_idx ON public.disputes USING btree (city_id);
 
 
 --
@@ -14451,13 +16275,6 @@ CREATE INDEX ix_activities_requirement ON public.activities USING btree (require
 
 
 --
--- Name: ix_agreements_offer; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_agreements_offer ON public.agreements USING btree (offer_id);
-
-
---
 -- Name: ix_customer_contacts_customer; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -14542,6 +16359,27 @@ CREATE INDEX ix_legacy_map_target ON public.legacy_record_map USING btree (targe
 
 
 --
+-- Name: ix_listing_promotions_ends; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_listing_promotions_ends ON public.listing_promotions USING btree (kind, ends_at) WHERE (cleared_at IS NULL);
+
+
+--
+-- Name: ix_listing_reservations_deadline; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_listing_reservations_deadline ON public.listing_reservations USING btree (deadline_at) WHERE (released_at IS NULL);
+
+
+--
+-- Name: ix_listing_reservations_listing; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_listing_reservations_listing ON public.listing_reservations USING btree (listing_id, reserved_at DESC);
+
+
+--
 -- Name: ix_listing_transactions_listing; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -14612,6 +16450,34 @@ CREATE INDEX ix_showings_requirement ON public.showing_requests USING btree (req
 
 
 --
+-- Name: ix_staff_assignments_role_city; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_staff_assignments_role_city ON public.staff_assignments USING btree (role, city_id, status);
+
+
+--
+-- Name: ix_staff_assignments_role_sub_city; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_staff_assignments_role_sub_city ON public.staff_assignments USING btree (role, sub_city_id, status);
+
+
+--
+-- Name: ix_workflow_violations_entity_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_workflow_violations_entity_time ON public.workflow_transition_violations USING btree (entity, occurred_at DESC);
+
+
+--
+-- Name: lease_contracts_customer_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX lease_contracts_customer_id_idx ON public.lease_contracts USING btree (customer_id);
+
+
+--
 -- Name: lease_contracts_listing_id_is_active_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -14623,6 +16489,13 @@ CREATE INDEX lease_contracts_listing_id_is_active_idx ON public.lease_contracts 
 --
 
 CREATE INDEX lease_contracts_renewal_due_at_renewal_status_idx ON public.lease_contracts USING btree (renewal_due_at, renewal_status);
+
+
+--
+-- Name: lease_contracts_transaction_id_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX lease_contracts_transaction_id_key ON public.lease_contracts USING btree (transaction_id);
 
 
 --
@@ -14913,6 +16786,13 @@ CREATE INDEX offer_events_offer_id_created_at_idx ON public.offer_events USING b
 
 
 --
+-- Name: offer_guest_tokens_offer_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX offer_guest_tokens_offer_idx ON public.offer_guest_tokens USING btree (offer_id);
+
+
+--
 -- Name: offers_customer_id_status_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -15158,6 +17038,13 @@ CREATE INDEX transaction_ledger_entries_transaction_id_idx ON public.transaction
 
 
 --
+-- Name: uq_agreements_offer; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_agreements_offer ON public.agreements USING btree (offer_id);
+
+
+--
 -- Name: uq_broker_app_pending; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -15186,10 +17073,31 @@ CREATE UNIQUE INDEX uq_customer_profile ON public.customers USING btree (profile
 
 
 --
+-- Name: uq_dispute_open_subject; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_dispute_open_subject ON public.disputes USING btree (subject_type, subject_id) WHERE (status = 'pending'::public."DisputeResolution");
+
+
+--
 -- Name: uq_legacy_map; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_legacy_map ON public.legacy_record_map USING btree (source_table, source_id, target_table, relation, COALESCE(target_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+
+--
+-- Name: uq_listing_promotion_live; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_listing_promotion_live ON public.listing_promotions USING btree (listing_id, kind) WHERE (cleared_at IS NULL);
+
+
+--
+-- Name: uq_listing_reservation_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_listing_reservation_active ON public.listing_reservations USING btree (listing_id) WHERE (released_at IS NULL);
 
 
 --
@@ -15333,10 +17241,31 @@ CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXEC
 
 
 --
+-- Name: advisor_profiles trg_advisor_staff_assignment; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_advisor_staff_assignment AFTER INSERT OR DELETE OR UPDATE OF assigned_sub_city_id ON public.advisor_profiles FOR EACH ROW EXECUTE FUNCTION public.fn_per_role_to_staff_assignment('advisor');
+
+
+--
+-- Name: agreement_codes trg_agreement_code_transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_agreement_code_transition_guard BEFORE UPDATE OF status ON public.agreement_codes FOR EACH ROW WHEN ((old.status IS DISTINCT FROM new.status)) EXECUTE FUNCTION public.fn_guard_status_transition('agreement_code', 'status');
+
+
+--
 -- Name: agreements trg_agreement_rules; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER trg_agreement_rules BEFORE UPDATE OF filled_by_id, offer_id ON public.agreements FOR EACH ROW WHEN ((((old.filled_by_id IS NOT NULL) AND (old.filled_by_id IS DISTINCT FROM new.filled_by_id)) OR ((old.offer_id IS NOT NULL) AND (old.offer_id IS DISTINCT FROM new.offer_id)))) EXECUTE FUNCTION public.fn_agreement_rules();
+
+
+--
+-- Name: agreements trg_agreement_transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_agreement_transition_guard BEFORE UPDATE OF status ON public.agreements FOR EACH ROW WHEN ((old.status IS DISTINCT FROM new.status)) EXECUTE FUNCTION public.fn_guard_status_transition('agreement', 'status');
 
 
 --
@@ -15365,6 +17294,20 @@ CREATE TRIGGER trg_backfill_only_inquiries BEFORE INSERT ON public.inquiries FOR
 --
 
 CREATE TRIGGER trg_backfill_only_requirement_advisor_events BEFORE INSERT ON public.requirement_advisor_events FOR EACH ROW EXECUTE FUNCTION public.fn_guard_backfill_only();
+
+
+--
+-- Name: city_admin_profiles trg_city_admin_staff_assignment; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_city_admin_staff_assignment AFTER INSERT OR DELETE OR UPDATE OF assigned_city_id ON public.city_admin_profiles FOR EACH ROW EXECUTE FUNCTION public.fn_per_role_to_staff_assignment('city_admin');
+
+
+--
+-- Name: city_finance_profiles trg_city_finance_staff_assignment; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_city_finance_staff_assignment AFTER INSERT OR DELETE OR UPDATE OF assigned_city_id ON public.city_finance_profiles FOR EACH ROW EXECUTE FUNCTION public.fn_per_role_to_staff_assignment('city_finance');
 
 
 --
@@ -15410,10 +17353,45 @@ CREATE TRIGGER trg_customer_transition_guard BEFORE UPDATE OF status ON public.c
 
 
 --
+-- Name: listing_transactions trg_deal_agreed_variance; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_deal_agreed_variance BEFORE INSERT OR UPDATE OF closing_price ON public.listing_transactions FOR EACH ROW EXECUTE FUNCTION public._trg_deal_agreed_variance();
+
+
+--
+-- Name: listing_transactions trg_deal_transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_deal_transition_guard BEFORE UPDATE OF verification_status ON public.listing_transactions FOR EACH ROW WHEN ((old.verification_status IS DISTINCT FROM new.verification_status)) EXECUTE FUNCTION public.fn_guard_status_transition('deal', 'verification_status');
+
+
+--
+-- Name: listings trg_listing_deal_below_price; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_listing_deal_below_price BEFORE UPDATE OF price ON public.listings FOR EACH ROW WHEN ((new.price IS DISTINCT FROM old.price)) EXECUTE FUNCTION public.fn_listing_deal_below_price();
+
+
+--
+-- Name: listings trg_listing_transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_listing_transition_guard BEFORE UPDATE OF status ON public.listings FOR EACH ROW WHEN ((old.status IS DISTINCT FROM new.status)) EXECUTE FUNCTION public.fn_guard_status_transition('listing', 'status');
+
+
+--
 -- Name: listings trg_listing_unavailable_cascade; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER trg_listing_unavailable_cascade AFTER UPDATE OF status ON public.listings FOR EACH ROW WHEN ((old.status IS DISTINCT FROM new.status)) EXECUTE FUNCTION public.fn_listing_unavailable_cascade();
+
+
+--
+-- Name: local_broker_profiles trg_local_broker_staff_assignment; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_local_broker_staff_assignment AFTER INSERT OR DELETE OR UPDATE OF primary_sub_city_id ON public.local_broker_profiles FOR EACH ROW EXECUTE FUNCTION public.fn_per_role_to_staff_assignment('local_broker');
 
 
 --
@@ -15459,10 +17437,31 @@ CREATE TRIGGER trg_offer_transition_guard BEFORE UPDATE OF status ON public.offe
 
 
 --
+-- Name: payout_requests trg_payout_dispute_hold; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_payout_dispute_hold BEFORE UPDATE OF status ON public.payout_requests FOR EACH ROW WHEN ((old.status IS DISTINCT FROM new.status)) EXECUTE FUNCTION public._trg_payout_dispute_hold();
+
+
+--
 -- Name: payout_requests trg_payout_geo; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER trg_payout_geo BEFORE INSERT OR UPDATE OF transaction_id ON public.payout_requests FOR EACH ROW EXECUTE FUNCTION public.fn_set_geo_from_transaction();
+
+
+--
+-- Name: payout_requests trg_payout_transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_payout_transition_guard BEFORE UPDATE OF status ON public.payout_requests FOR EACH ROW WHEN ((old.status IS DISTINCT FROM new.status)) EXECUTE FUNCTION public.fn_guard_status_transition('payout', 'status');
+
+
+--
+-- Name: profiles trg_profile_staff_assignment; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_profile_staff_assignment AFTER INSERT OR UPDATE OF assignment_status, role ON public.profiles FOR EACH ROW WHEN ((new.role = ANY (ARRAY['city_admin'::public."UserRole", 'city_finance'::public."UserRole", 'subcity_admin'::public."UserRole", 'local_broker'::public."UserRole", 'intake_agent'::public."UserRole", 'advisor'::public."UserRole"]))) EXECUTE FUNCTION public.fn_profile_to_staff_assignment();
 
 
 --
@@ -15533,6 +17532,20 @@ CREATE TRIGGER trg_showing_transition_guard BEFORE UPDATE OF status ON public.sh
 --
 
 CREATE TRIGGER trg_showings_geo BEFORE INSERT OR UPDATE OF listing_id ON public.showing_requests FOR EACH ROW EXECUTE FUNCTION public.fn_set_geo_from_listing();
+
+
+--
+-- Name: staff_assignments trg_staff_assignment_to_profile; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_staff_assignment_to_profile AFTER INSERT OR UPDATE OF status ON public.staff_assignments FOR EACH ROW EXECUTE FUNCTION public.fn_staff_assignment_to_profile();
+
+
+--
+-- Name: subcity_admin_profiles trg_subcity_admin_staff_assignment; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_subcity_admin_staff_assignment AFTER INSERT OR DELETE OR UPDATE OF assigned_sub_city_id ON public.subcity_admin_profiles FOR EACH ROW EXECUTE FUNCTION public.fn_per_role_to_staff_assignment('subcity_admin');
 
 
 --
@@ -15832,6 +17845,54 @@ ALTER TABLE ONLY public.city_finance_profiles
 
 
 --
+-- Name: customer_phone_otps customer_phone_otps_contact_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_phone_otps
+    ADD CONSTRAINT customer_phone_otps_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES public.customer_contacts(id) ON DELETE CASCADE;
+
+
+--
+-- Name: customer_phone_otps customer_phone_otps_customer_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_phone_otps
+    ADD CONSTRAINT customer_phone_otps_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES public.customers(id) ON DELETE CASCADE;
+
+
+--
+-- Name: customer_phone_otps customer_phone_otps_issued_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_phone_otps
+    ADD CONSTRAINT customer_phone_otps_issued_by_id_fkey FOREIGN KEY (issued_by_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+
+--
+-- Name: customer_phone_otps customer_phone_otps_requirement_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_phone_otps
+    ADD CONSTRAINT customer_phone_otps_requirement_id_fkey FOREIGN KEY (requirement_id) REFERENCES public.property_requirements(id) ON DELETE CASCADE;
+
+
+--
+-- Name: disputes disputes_city_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.disputes
+    ADD CONSTRAINT disputes_city_id_fkey FOREIGN KEY (city_id) REFERENCES public.cities(id) ON DELETE SET NULL;
+
+
+--
+-- Name: disputes disputes_raised_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.disputes
+    ADD CONSTRAINT disputes_raised_by_id_fkey FOREIGN KEY (raised_by_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+
+--
 -- Name: disputes disputes_showing_request_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15893,14 +17954,6 @@ ALTER TABLE ONLY public.activities
 
 ALTER TABLE ONLY public.activities
     ADD CONSTRAINT fk_activity_showing FOREIGN KEY (showing_id) REFERENCES public.showing_requests(id) ON UPDATE CASCADE ON DELETE SET NULL;
-
-
---
--- Name: advisor_profiles fk_advisor_profile_blocked_by; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.advisor_profiles
-    ADD CONSTRAINT fk_advisor_profile_blocked_by FOREIGN KEY (blocked_by_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 
 --
@@ -16005,6 +18058,14 @@ ALTER TABLE ONLY public.agreements
 
 ALTER TABLE ONLY public.agreements
     ADD CONSTRAINT fk_agreement_offer FOREIGN KEY (offer_id) REFERENCES public.offers(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: agreements fk_agreement_offer_listing; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agreements
+    ADD CONSTRAINT fk_agreement_offer_listing FOREIGN KEY (offer_id, listing_id) REFERENCES public.offers(id, listing_id) ON DELETE RESTRICT;
 
 
 --
@@ -16248,11 +18309,19 @@ ALTER TABLE ONLY public.invoices
 
 
 --
--- Name: lease_contracts fk_lease_closing_subcity_admin; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: lease_contracts fk_lease_closed_by; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.lease_contracts
-    ADD CONSTRAINT fk_lease_closing_subcity_admin FOREIGN KEY (closing_subcity_admin_id) REFERENCES public.subcity_admin_profiles(id) ON UPDATE CASCADE ON DELETE SET NULL;
+    ADD CONSTRAINT fk_lease_closed_by FOREIGN KEY (closed_by_id) REFERENCES public.profiles(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: lease_contracts fk_lease_customer; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lease_contracts
+    ADD CONSTRAINT fk_lease_customer FOREIGN KEY (customer_id) REFERENCES public.customers(id) ON UPDATE CASCADE ON DELETE SET NULL;
 
 
 --
@@ -16261,6 +18330,14 @@ ALTER TABLE ONLY public.lease_contracts
 
 ALTER TABLE ONLY public.lease_contracts
     ADD CONSTRAINT fk_lease_listing FOREIGN KEY (listing_id) REFERENCES public.listings(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: lease_contracts fk_lease_transaction; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lease_contracts
+    ADD CONSTRAINT fk_lease_transaction FOREIGN KEY (transaction_id) REFERENCES public.listing_transactions(id) ON UPDATE CASCADE ON DELETE SET NULL;
 
 
 --
@@ -16512,6 +18589,14 @@ ALTER TABLE ONLY public.payout_requests
 
 
 --
+-- Name: listing_promotions fk_promotion_listing; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.listing_promotions
+    ADD CONSTRAINT fk_promotion_listing FOREIGN KEY (listing_id) REFERENCES public.listings(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
 -- Name: property_metadata fk_property_metadata_listing; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16664,6 +18749,14 @@ ALTER TABLE ONLY public.property_requirements
 
 
 --
+-- Name: listing_reservations fk_reservation_agreement; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.listing_reservations
+    ADD CONSTRAINT fk_reservation_agreement FOREIGN KEY (agreement_id) REFERENCES public.agreements(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
 -- Name: reservation_conflicts fk_reservation_conflict_listing; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16693,6 +18786,22 @@ ALTER TABLE ONLY public.reservation_conflicts
 
 ALTER TABLE ONLY public.reservation_conflicts
     ADD CONSTRAINT fk_reservation_conflict_winner FOREIGN KEY (winning_agreement_id) REFERENCES public.agreements(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: listing_reservations fk_reservation_extended_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.listing_reservations
+    ADD CONSTRAINT fk_reservation_extended_by FOREIGN KEY (extended_by_id) REFERENCES public.profiles(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: listing_reservations fk_reservation_listing; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.listing_reservations
+    ADD CONSTRAINT fk_reservation_listing FOREIGN KEY (listing_id) REFERENCES public.listings(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 
 --
@@ -16744,11 +18853,59 @@ ALTER TABLE ONLY public.showing_requests
 
 
 --
+-- Name: staff_assignments fk_staff_assignment_blocked_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.staff_assignments
+    ADD CONSTRAINT fk_staff_assignment_blocked_by FOREIGN KEY (blocked_by_id) REFERENCES public.profiles(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: staff_assignments fk_staff_assignment_city; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.staff_assignments
+    ADD CONSTRAINT fk_staff_assignment_city FOREIGN KEY (city_id) REFERENCES public.cities(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: staff_assignments fk_staff_assignment_profile; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.staff_assignments
+    ADD CONSTRAINT fk_staff_assignment_profile FOREIGN KEY (profile_id) REFERENCES public.profiles(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: staff_assignments fk_staff_assignment_sub_city; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.staff_assignments
+    ADD CONSTRAINT fk_staff_assignment_sub_city FOREIGN KEY (sub_city_id) REFERENCES public.sub_cities(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
 -- Name: subcity_admin_profiles fk_subcity_admin_profile_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.subcity_admin_profiles
     ADD CONSTRAINT fk_subcity_admin_profile_id FOREIGN KEY (id) REFERENCES public.profiles(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: listing_transactions fk_txn_abandoned_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.listing_transactions
+    ADD CONSTRAINT fk_txn_abandoned_by FOREIGN KEY (abandoned_by_id) REFERENCES public.profiles(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: listing_transactions fk_txn_correction_requested_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.listing_transactions
+    ADD CONSTRAINT fk_txn_correction_requested_by FOREIGN KEY (correction_requested_by_id) REFERENCES public.profiles(id) ON UPDATE CASCADE ON DELETE SET NULL;
 
 
 --
@@ -16864,11 +19021,27 @@ ALTER TABLE ONLY public.offer_events
 
 
 --
+-- Name: offer_guest_tokens offer_guest_tokens_created_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.offer_guest_tokens
+    ADD CONSTRAINT offer_guest_tokens_created_by_id_fkey FOREIGN KEY (created_by_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+
+--
+-- Name: offer_guest_tokens offer_guest_tokens_offer_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.offer_guest_tokens
+    ADD CONSTRAINT offer_guest_tokens_offer_id_fkey FOREIGN KEY (offer_id) REFERENCES public.offers(id) ON DELETE CASCADE;
+
+
+--
 -- Name: offers offers_listing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.offers
-    ADD CONSTRAINT offers_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES public.listings(id) ON DELETE CASCADE;
+    ADD CONSTRAINT offers_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES public.listings(id) ON DELETE RESTRICT;
 
 
 --
@@ -17196,6 +19369,12 @@ ALTER TABLE public.commission_rules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.customer_contacts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: customer_phone_otps; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.customer_phone_otps ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: customers; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -17299,10 +19478,22 @@ ALTER TABLE public.listing_boost_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.listing_media ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: listing_promotions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.listing_promotions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: listing_reports; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
 ALTER TABLE public.listing_reports ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: listing_reservations; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.listing_reservations ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: listing_transactions; Type: ROW SECURITY; Schema: public; Owner: -
@@ -17343,6 +19534,12 @@ CREATE POLICY offer_events_participant_select ON public.offer_events FOR SELECT 
      JOIN public.listings l ON ((l.id = o.listing_id)))
   WHERE ((o.id = offer_events.offer_id) AND (public._is_my_customer(o.customer_id) OR (auth.uid() = COALESCE(l.local_broker_id, l.owner_id)))))));
 
+
+--
+-- Name: offer_guest_tokens; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.offer_guest_tokens ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: offers; Type: ROW SECURITY; Schema: public; Owner: -
@@ -17471,6 +19668,12 @@ ALTER TABLE public.saved_searches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.showing_requests ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: staff_assignments; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.staff_assignments ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: sub_cities; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -17499,6 +19702,18 @@ ALTER TABLE public.transaction_ledger_entries ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.user_favorites ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: workflow_guard_mode; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.workflow_guard_mode ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: workflow_transition_violations; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.workflow_transition_violations ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: workflow_transitions; Type: ROW SECURITY; Schema: public; Owner: -
@@ -17600,5 +19815,5 @@ ALTER TABLE storage.vector_indexes ENABLE ROW LEVEL SECURITY;
 -- PostgreSQL database dump complete
 --
 
-\unrestrict zldAPOR3oMaJTLWgrAKb60lfSOqJTf1rLrTB7DyiSKAiUdTX21Sqlc0xK5Ml9Ip
+\unrestrict 5NeJerjTWRET37QM4mA86T6w4buIfcXUZyPya0dZnFjYYCxksgjOrShQLaa7ixw
 

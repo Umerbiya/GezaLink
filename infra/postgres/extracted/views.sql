@@ -1,3 +1,18 @@
+CREATE OR REPLACE VIEW public.listing_current_deals AS
+ SELECT listing_id,
+    price AS deal_price,
+    ends_at AS deal_expires_at,
+    starts_at AS deal_started_at
+   FROM listing_promotions p
+  WHERE ((kind = 'deal'::text) AND (cleared_at IS NULL));
+CREATE OR REPLACE VIEW public.listing_current_reservations AS
+ SELECT listing_id,
+    agreement_id,
+    reserved_at,
+    deadline_at AS reserved_deadline_at,
+    (extended_at IS NOT NULL) AS extension_used
+   FROM listing_reservations r
+  WHERE (released_at IS NULL);
 CREATE OR REPLACE VIEW public.mobile_listing_media AS
  SELECT lm.listing_id,
     lm.storage_url,
@@ -55,8 +70,12 @@ CREATE OR REPLACE VIEW public.mobile_listings AS
             WHEN (l.price < (40000)::numeric) THEN o.phone_number
             ELSE NULL::text
         END AS owner_phone,
-    l.deal_price,
-    l.deal_expires_at
+    ( SELECT d.deal_price
+           FROM listing_current_deals d
+          WHERE (d.listing_id = l.id)) AS deal_price,
+    (( SELECT d.deal_expires_at
+           FROM listing_current_deals d
+          WHERE (d.listing_id = l.id)))::timestamp with time zone AS deal_expires_at
    FROM (((((listings l
      JOIN sub_cities sc ON ((sc.id = l.sub_city_id)))
      JOIN cities c ON ((c.id = sc.city_id)))

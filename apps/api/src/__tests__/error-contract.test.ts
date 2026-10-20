@@ -107,7 +107,9 @@ function raisedCodes(): Set<string> {
  * Asserted as an exact list: if one of them starts being raised, or a *new* dead
  * key appears, this test says so instead of drifting.
  */
-const DEAD_CLIENT_KEYS = ['blocked_by_admin', 'not_premium', 'slot_not_available'];
+// `ambiguous_accepted_offers` joined the list when production was re-extracted after
+// P5.1: its only raiser, `_resolve_lead_offer`, was dropped by 20261019130000.
+const DEAD_CLIENT_KEYS = ['ambiguous_accepted_offers', 'blocked_by_admin', 'not_premium', 'slot_not_available'];
 
 describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();

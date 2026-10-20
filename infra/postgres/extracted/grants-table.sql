@@ -22,6 +22,7 @@ GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.co
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.commission_rules TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.company_payment_accounts TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.customer_contacts TO service_role;
+GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.customer_phone_otps TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.customers TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.device_push_tokens TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.disputes TO service_role;
@@ -48,6 +49,7 @@ GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.mo
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.mobile_sub_cities TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.notification_logs TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.offer_events TO service_role;
+GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.offer_guest_tokens TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.offers TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.on_behalf_actions TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.ownership_verifications TO service_role;
@@ -69,10 +71,15 @@ GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.su
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.system_configuration TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.transaction_ledger_entries TO service_role;
 GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON public.user_favorites TO service_role;
+GRANT DELETE, INSERT, SELECT, UPDATE ON public.listing_promotions TO service_role;
+GRANT DELETE, INSERT, SELECT, UPDATE ON public.listing_reservations TO service_role;
 GRANT DELETE, INSERT, SELECT, UPDATE ON public.recently_viewed TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON public.saved_searches TO authenticated;
+GRANT DELETE, INSERT, SELECT, UPDATE ON public.staff_assignments TO service_role;
 GRANT DELETE, INSERT, SELECT, UPDATE ON public.user_favorites TO authenticated;
 GRANT SELECT ON public.in_app_notifications TO authenticated;
+GRANT SELECT ON public.listing_current_deals TO service_role;
+GRANT SELECT ON public.listing_current_reservations TO service_role;
 GRANT SELECT ON public.mobile_listing_media TO anon;
 GRANT SELECT ON public.mobile_listing_media TO authenticated;
 GRANT SELECT ON public.mobile_listings TO anon;
@@ -81,4 +88,6 @@ GRANT SELECT ON public.mobile_sub_cities TO anon;
 GRANT SELECT ON public.mobile_sub_cities TO authenticated;
 GRANT SELECT ON public.offer_events TO authenticated;
 GRANT SELECT ON public.offers TO authenticated;
+GRANT SELECT ON public.workflow_guard_mode TO service_role;
+GRANT SELECT ON public.workflow_transition_violations TO service_role;
 GRANT SELECT ON public.workflow_transitions TO service_role;

@@ -34,3 +34,7 @@ Applied to the **self-hosted replica only**; nothing has touched production. Pla
 4. Confirm `EMAIL_FROM` / `RESEND_API_KEY` work: super_admin, city_admin and city_finance cannot sign in without the emailed code.
 5. Re-extract `infra/postgres/extracted/` (drops the hand-added `capture_signed_agreement` and `raise_dispute` blocks), `pnpm generate:api`, commit.
 6. Ship partner-app and marketplace-app builds with the new copy.
+
+## Production rollout (P5.1, 2026-10-20)
+Applied to production: no duplicate agreements; dump taken (`~/gezalink-prod-pre-phase5.dump`, 1804 TOC entries); baseline recorded with `migrate resolve --applied`; `migrate deploy` applied all 22 migrations; `migrate status` clean; `infra/postgres/extracted/` re-extracted; `pnpm generate:api` produced no diff. `ambiguous_accepted_offers` is now a dead client key (its only raiser, `_resolve_lead_offer`, was dropped by `20261019130000`), recorded in `error-contract.test.ts`.
+**Not done:** portal host env (`REDIS_URL`, `EMAIL_FROM`, `RESEND_API_KEY`), mobile builds, and the `workflow_guard_mode` flips after 7 clean days.

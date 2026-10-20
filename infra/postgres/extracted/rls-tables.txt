@@ -20,6 +20,7 @@ public.city_finance_profiles|enabled|not-forced
 public.commission_rule_proposals|enabled|not-forced
 public.commission_rules|enabled|not-forced
 public.customer_contacts|enabled|not-forced
+public.customer_phone_otps|enabled|not-forced
 public.customers|enabled|not-forced
 public.device_push_tokens|enabled|not-forced
 public.disputes|enabled|not-forced
@@ -36,12 +37,15 @@ public.legacy_record_map|enabled|not-forced
 public.legal_documents|enabled|not-forced
 public.listing_boost_records|enabled|not-forced
 public.listing_media|enabled|not-forced
+public.listing_promotions|enabled|not-forced
 public.listing_reports|enabled|not-forced
+public.listing_reservations|enabled|not-forced
 public.listing_transactions|enabled|not-forced
 public.listings|enabled|not-forced
 public.local_broker_profiles|enabled|not-forced
 public.notification_logs|enabled|not-forced
 public.offer_events|enabled|not-forced
+public.offer_guest_tokens|enabled|not-forced
 public.offers|enabled|not-forced
 public.on_behalf_actions|enabled|not-forced
 public.ownership_verifications|enabled|not-forced
@@ -58,9 +62,12 @@ public.requirement_listings|enabled|not-forced
 public.reservation_conflicts|enabled|not-forced
 public.saved_searches|enabled|not-forced
 public.showing_requests|enabled|not-forced
+public.staff_assignments|enabled|not-forced
 public.sub_cities|enabled|not-forced
 public.subcity_admin_profiles|enabled|not-forced
 public.system_configuration|enabled|not-forced
 public.transaction_ledger_entries|enabled|not-forced
 public.user_favorites|enabled|not-forced
+public.workflow_guard_mode|enabled|not-forced
+public.workflow_transition_violations|enabled|not-forced
 public.workflow_transitions|enabled|not-forced
