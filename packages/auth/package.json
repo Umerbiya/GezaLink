@@ -25,6 +25,10 @@
       "types": "./src/revocation.ts",
       "default": "./src/revocation.ts"
     },
+    "./two-factor-policy": {
+      "types": "./src/two-factor-policy.ts",
+      "default": "./src/two-factor-policy.ts"
+    },
     "./legacy-password": {
       "types": "./src/legacy-password.ts",
       "default": "./src/legacy-password.ts"

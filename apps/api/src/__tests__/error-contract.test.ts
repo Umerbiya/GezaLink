@@ -130,7 +130,9 @@ describe('error contract / every client key is producible', () => {
     // 75 → 76 in P2.2 (2026-10-20): partner-app gained copy for agreement_exists.
     // 76 → 78 in P3.1/P3.2 (2026-10-21): `deal_not_correctable` (partner-app) and
     // `listing_has_live_deal` (both apps), raised by the new deal-correction and withdrawal SQL.
-    expect(clientKeys.size).toBe(78);
+    // 78 → 79 in P4.3 (2026-10-23): partner-app gained copy for `code_not_entered`.
+    // 79 → 82 in P4.7: `dispute_exists`, `payout_on_hold`, `payout_not_disputable`.
+    expect(clientKeys.size).toBe(82);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

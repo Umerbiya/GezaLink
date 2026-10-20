@@ -82,6 +82,7 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'calendar.manage_own': ['calendar.manage_own'],
   'showing.flag_bypass': ['showing.flag_bypass'],
   'offer.draft': ['offer.draft'],
+  'offer.guest_verify / guest_draft (phone-only customer)': ['offer.guest_verify', 'offer.guest_draft'],
   'offer.confirm_draft': ['offer.confirm_draft'],
   'offer.submit': ['offer.submit'],
   'offer.customer_side_respond (counter/accept/reject/withdraw)': ['offer.customer_side_respond'],
@@ -127,6 +128,7 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'geography.manage_city': ['geography.manage_city'],
   'geography.manage_subcity': ['geography.manage_subcity'],
   'dispute.resolve': ['dispute.resolve'],
+  'dispute.raise (deal / payout)': ['dispute.raise'],
   'listing_report.review': ['listing_report.review'],
   'listing.create': ['listing.create'],
   'listing.edit (update / publish / renew / delete)': ['listing.edit'],
@@ -210,7 +212,7 @@ describe('§2.1 / §2.6 transcription parity', () => {
   const rows = parseRows(md);
 
   it('finds both tables', () => {
-    expect(rows.filter((r) => r.table === '2.1').length).toBe(83); // 46 in §2.1 + 10 + 27 in §2.7
+    expect(rows.filter((r) => r.table === '2.1').length).toBe(85); // 47 in §2.1 + 10 + 28 in §2.7
     expect(rows.filter((r) => r.table === '2.6').length).toBe(5);
   });
 

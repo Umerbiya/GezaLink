@@ -152,6 +152,10 @@ enum DisputeResolution {
   refunded_to_tenant
   released_to_platform
   split
+  // P4.7: deal and payout disputes.
+  no_action
+  payout_released
+  payout_rejected
 
   @@schema("public")
 }
@@ -2528,12 +2532,23 @@ model CalendarSlot {
   @@schema("public")
 }
 
+// P4.7: a dispute is about a showing (bypass), a deal or a payout. `subject_type` + `subject_id`
+// name the object; `showing_request_id` is set only for showing disputes (and every pre-P4.7 row).
+// `frozen_amount` is set for showing and payout disputes (a dispute_hold ledger entry) and null
+// for a deal dispute. Deal and payout disputes are raised by the SQL `raise_dispute`; one open
+// dispute per object is enforced by the partial unique index `uq_dispute_open_subject`, and a
+// payout under an open dispute cannot be approved, submitted or settled (`trg_payout_dispute_hold`).
 model Dispute {
-  id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  showing_request_id String         @unique @db.Uuid
-  showing_request    ShowingRequest @relation(fields: [showing_request_id], references: [id], onDelete: Restrict)
+  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  showing_request_id String?         @unique @db.Uuid
+  showing_request    ShowingRequest? @relation(fields: [showing_request_id], references: [id], onDelete: Restrict)
 
-  frozen_amount   Decimal           @db.Decimal(15, 2)
+  subject_type DisputeSubjectType @default(showing)
+  subject_id   String            @db.Uuid
+  city_id      String?           @db.Uuid
+  raised_by_id String?           @db.Uuid
+
+  frozen_amount   Decimal?          @db.Decimal(15, 2)
   reason          String            @db.Text
   status          DisputeResolution @default(pending)
   resolution_note String?           @db.Text
@@ -2544,7 +2559,16 @@ model Dispute {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
+  @@index([city_id])
   @@map("disputes")
+  @@schema("public")
+}
+
+enum DisputeSubjectType {
+  showing
+  deal
+  payout
+
   @@schema("public")
 }
 
@@ -2643,6 +2667,10 @@ model ListingTransaction {
   // Co-located so Phase 5 can compute (closing_price − accepted_offer_amount)
   // variance on real data; this phase only records it, gates nothing.
   accepted_offer_amount Decimal? @db.Decimal(15, 2)
+
+  // P4.4: (closing_price - agreement.agreed_amount) / agreed_amount * 100, set by a trigger
+  // (trg_deal_agreed_variance). Positive = closed above the paper. Null without an agreement.
+  agreed_amount_variance_pct Decimal? @db.Decimal(8, 2)
 
   // System-calculated at close from closing_price + commission rules. Read-only.
   total_commission Decimal? @db.Decimal(15, 2)
@@ -3508,9 +3536,6 @@ model SystemConfiguration {
   // id as the first version; new versions get generated uuids.
   id String @id @default(uuid())
 
-  /// Platform commission percentage applied to all closed transactions.
-  company_commission_percentage Decimal @default(20.0) @db.Decimal(5, 2)
-
   /// Minimum Threshold Amount used to trigger the anti-leakage form block
   anti_leakage_threshold_etb Decimal @default(30000) @db.Decimal(15, 2)
 
@@ -3550,6 +3575,28 @@ model SystemConfiguration {
   /// Workflow rewrite (Phase 2.9). Days a `new`/`qualifying` requirement may sit untouched
   /// before the same cron treats it as abandoned intake and expires it.
   intake_abandon_days Int @default(14)
+
+  /// P4.5: operating constants, each defaulting to the value that was hard-coded. SQL reads them
+  /// through `_cfg(key)`, TypeScript through `getSystemSettings()` (60 s cache).
+  /// Offer SMS reminder after this many idle hours (cron/offer-expiry.ts).
+  offer_reminder_hours Int @default(12)
+  /// Idle hours before an offer's turn goes quiet (ghost). Must exceed offer_reminder_hours.
+  offer_ghost_hours Int @default(48)
+  /// Logged calls on a ghost offer that expire it.
+  ghost_exit_calls Int @default(3)
+  /// Days in ghost that expire an offer.
+  ghost_exit_days Int @default(5)
+  /// Counter-offer rounds before `counter_limit_reached` (_apply_offer_response).
+  offer_counter_cap Int @default(10)
+  /// Hard-reserve window in hours (_open_reservation, the admin extension).
+  reserve_ttl_hours Int @default(72)
+  /// Days before a lease ends that its renewal reminder is due.
+  lease_renewal_lead_days Int @default(60)
+  /// +- percentage band around a listing price for an auto-created requirement's budget.
+  requirement_budget_band_pct Int @default(20)
+  /// P4.4: tolerance, in percent, between an agreement's agreed amount and the deal's closing
+  /// price. Beyond it a deal cannot be verified without a supervisor's variance approval.
+  variance_tolerance_pct Decimal @default(2.00) @db.Decimal(5, 2)
 
   /// Intake team working hours. Shape:
   /// { timezone: string, start: "HH:MM", end: "HH:MM", days: number[] (0=Sun..6=Sat) }.

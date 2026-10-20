@@ -11,11 +11,15 @@ import type { DealClosureValues, DealResubmitValues } from '@/types';
  * `closing_price` goes over the wire as an ETB decimal string, never a JS double — it is the
  * figure the frozen commission basis and City Finance's variance check are computed from
  * (audit B1). `agreement_code` is the serial re-entered from the physical form; it must equal
- * the code bound to the offer's agreement at the photo step (`code_mismatch`).
+ * the code bound to the offer's agreement at the photo step (`code_mismatch`), and is optional
+ * only for the capturer-closer (`code_not_entered` otherwise).
  */
 export function buildCloseDealRequest(offerId: string | null | undefined, values: DealClosureValues) {
   const id = offerId?.trim();
   if (!id) throw new Error('An accepted offer is required to close a deal.');
+  // P4.3: left blank, the key is omitted. The server accepts that only when the closer is also
+  // the person who captured the paper (the code was bound by them at photo time).
+  const serial = normalizeCodeSerial(values.agreement_code);
   return {
     p_offer_id: id,
     p_payload: {
@@ -30,7 +34,7 @@ export function buildCloseDealRequest(offerId: string | null | undefined, values
       payment_reference: values.payment_reference.trim(),
       documents: values.documents,
       remarks: values.remarks.trim() || null,
-      agreement_code: normalizeCodeSerial(values.agreement_code),
+      ...(serial ? { agreement_code: serial } : {}),
     },
   };
 }

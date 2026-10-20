@@ -160,6 +160,9 @@ export default function CloseDeal() {
   // The agreement must be signed by both parties and photographed; the server re-checks it
   // (`agreement_not_ready`), this only stops a doomed submit.
   const agreementReady = !!captured && captured.photo_uploaded && !captured.closed;
+  // P4.3: the code was bound when the form was photographed. If the same person captured the
+  // paper and is closing the deal, re-typing it proves nothing new, so it may be left blank.
+  const serialOptional = !!agreement?.is_closer && !!captured?.filled_by_me && !!captured?.code_bound;
 
   const valid =
     isPositiveMoney(form.closing_price) &&
@@ -169,7 +172,7 @@ export default function CloseDeal() {
     form.seller_name.trim().length > 1 &&
     form.seller_phone.trim().length >= 9 &&
     form.payment_reference.trim().length > 0 &&
-    form.agreement_code.trim().length > 0 &&
+    (serialOptional || form.agreement_code.trim().length > 0) &&
     agreementReady &&
     (!accountKind || availableAccounts.length === 0 || !!form.payment_account_id);
 
@@ -314,7 +317,11 @@ export default function CloseDeal() {
             <SectionHeader
               icon={<KeyRound size={18} color={colors.brand.primary} strokeWidth={2} />}
               title="Agreement Code"
-              subtitle="Re-enter the serial printed on the signed paper form. It must match the code that was bound to this offer's agreement when the form was photographed."
+              subtitle={
+                serialOptional
+                  ? 'You captured this agreement and are closing the deal, so the code you bound at the photo step is used. Enter it only if you want to double-check.'
+                  : "Re-enter the serial printed on the signed paper form. It must match the code that was bound to this offer's agreement when the form was photographed."
+              }
             />
             <AgreementStatus
               loading={agreementLoading}
@@ -323,8 +330,8 @@ export default function CloseDeal() {
               colors={colors}
             />
             <Input
-              label="Code Serial"
-              required
+              label={serialOptional ? 'Code Serial (optional)' : 'Code Serial'}
+              required={!serialOptional}
               value={form.agreement_code}
               onChangeText={(v) => set({ agreement_code: v.toUpperCase() })}
               autoCapitalize="characters"

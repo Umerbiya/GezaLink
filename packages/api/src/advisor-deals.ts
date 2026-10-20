@@ -23,6 +23,7 @@ import { prisma, type Prisma } from '@Gezalink/database';
 import { appError, err } from './errors';
 import { getMyProfile } from './profile';
 import { integrityHoldReason } from './deal-integrity';
+import { getSystemSettings } from './system-settings';
 
 const ADVISOR_DEALS_ROLES = ['super_admin', 'advisor', 'city_admin', 'subcity_admin'];
 const NO_MATCH_UUID = '00000000-0000-0000-0000-000000000000';
@@ -88,6 +89,7 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
         accepted_offer_amount: true,
         tenant_confirmation_status: true,
         variance_approved_at: true,
+        agreed_amount_variance_pct: true,
         buyer_name: true,
         seller_name: true,
         payment_channel: true,
@@ -102,6 +104,7 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
       take: 200,
     });
 
+    const tolerancePct = (await getSystemSettings()).variance_tolerance_pct;
     const rows: AdvisorDealRow[] = transactions.map((t) => {
       let stage: AdvisorDealStage;
       let holdReason: string | null = null;
@@ -114,11 +117,15 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
       ) {
         stage = 'rejected';
       } else {
-        const hold = integrityHoldReason({
-          closing_price: t.closing_price,
-          accepted_offer_amount: t.accepted_offer_amount,
-          tenant_confirmation_status: t.tenant_confirmation_status,
-        });
+        const hold = integrityHoldReason(
+          {
+            closing_price: t.closing_price,
+            accepted_offer_amount: t.accepted_offer_amount,
+            tenant_confirmation_status: t.tenant_confirmation_status,
+            agreed_amount_variance_pct: t.agreed_amount_variance_pct,
+          },
+          tolerancePct,
+        );
         if (hold && !t.variance_approved_at) {
           stage = 'needs_approval';
           holdReason = hold;

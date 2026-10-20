@@ -9,7 +9,7 @@
 // `src/__tests__/registry.test.ts` re-derives these from the same extraction, so
 // a stale copy of this file fails the test suite rather than production.
 //
-// 89 functions. Postgres types in use: boolean, date, integer, jsonb, numeric, text, text[], timestamp with time zone, uuid, uuid[].
+// 91 functions. Postgres types in use: boolean, date, integer, jsonb, numeric, text, text[], timestamp with time zone, uuid, uuid[].
 
 export type PgType =
   | 'boolean'
@@ -59,6 +59,14 @@ export const SIGNATURES: Record<string, Signature> = {
   ] },
   cancel_showing: { returns: 'jsonb', args: [
     { name: 'p_showing_id', pgType: 'uuid', required: true },
+  ] },
+  capture_signed_agreement: { returns: 'jsonb', args: [
+    { name: 'p_offer_id', pgType: 'uuid', required: true },
+    { name: 'p_client_draft_id', pgType: 'text', required: true },
+    { name: 'p_payload', pgType: 'jsonb', required: true },
+    { name: 'p_photo_key', pgType: 'text', required: true },
+    { name: 'p_file_hash', pgType: 'text', required: true },
+    { name: 'p_code_serial', pgType: 'text', required: true },
   ] },
   clear_broker_deal: { returns: 'void', args: [
     { name: 'p_id', pgType: 'uuid', required: true },
@@ -296,6 +304,11 @@ export const SIGNATURES: Record<string, Signature> = {
     { name: 'p_nearby_markets', pgType: 'text[]', required: false },
     { name: 'p_deal_price', pgType: 'numeric', required: false },
     { name: 'p_deal_expires_at', pgType: 'timestamp with time zone', required: false },
+  ] },
+  raise_dispute: { returns: 'jsonb', args: [
+    { name: 'p_subject_type', pgType: 'text', required: true },
+    { name: 'p_subject_id', pgType: 'uuid', required: true },
+    { name: 'p_reason', pgType: 'text', required: true },
   ] },
   register_agreement_photo: { returns: 'jsonb', args: [
     { name: 'p_agreement_id', pgType: 'uuid', required: true },

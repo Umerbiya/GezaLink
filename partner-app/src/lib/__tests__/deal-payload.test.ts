@@ -62,3 +62,8 @@ test('a resubmit price goes over the wire as a decimal string; a missing deal id
   assert.equal(r.p_payload.closing_price, '9000.50');
   assert.throws(() => buildResubmitDealRequest('  ', { closing_price: '', payment_reference: '', remarks: '' }), /deal is required/);
 });
+
+test('a blank serial is omitted from the request (capturer-closer path), never sent as ""', () => {
+  const p = buildCloseDealRequest(OFFER, values({ agreement_code: '   ' })).p_payload as Record<string, unknown>;
+  assert.equal('agreement_code' in p, false);
+});

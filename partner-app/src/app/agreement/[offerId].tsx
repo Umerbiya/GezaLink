@@ -23,6 +23,7 @@ import {
   markOwnerSigned,
   type OfferAgreementState,
   markTenantSigned,
+  captureSignedAgreement,
   syncAgreementDraft,
   syncAllPendingAgreementDrafts,
   uploadAgreementPhoto,
@@ -204,6 +205,58 @@ export default function AgreementScreen() {
     advanced(res.data!.status);
   };
 
+  // P4.3: everything the paper proves, in one submit — both signatures, the photo and the code.
+  // For the usual case where the form is already signed on both sides by the time it is entered.
+  const doCapture = async (fromCamera: boolean) => {
+    if (!isFilled) return;
+    if (!normalizeCodeSerial(codeSerial)) return setError('Enter the code printed on the agreement form first.');
+    const asset = fromCamera ? await takePhoto() : await pickImage();
+    if (!asset) return;
+    setUploadingPhoto(true);
+    setError(undefined);
+    try {
+      // Same local-first save as the Save button, so the device keeps a copy whatever happens next.
+      const base: LocalAgreementDraft = {
+        clientDraftId: draft?.clientDraftId ?? clientDraftId,
+        offerId,
+        showingRequestId: showingRequestId || null,
+        ownerName: ownerName.trim() || null,
+        ownerPhone: ownerPhone.trim() || null,
+        tenantName: tenantName.trim() || null,
+        tenantPhone: tenantPhone.trim() || null,
+        agreedAmount: agreedAmount.trim() || null,
+        leasePeriodMonths: leasePeriodMonths ? Number(leasePeriodMonths) : null,
+        otherTerms: otherTerms.trim() || null,
+        deviceFilledAt: draft?.deviceFilledAt ?? new Date().toISOString(),
+        fillLat: draft?.fillLat ?? null,
+        fillLng: draft?.fillLng ?? null,
+        serverId: draft?.serverId ?? null,
+        serverStatus: draft?.serverStatus ?? null,
+        pendingSync: true,
+        updatedAt: new Date().toISOString(),
+      };
+      const saved = await saveLocalDraft(base);
+      setDraft(saved);
+      const processed = await processImage(asset);
+      const res = await captureSignedAgreement(saved, processed.base64, codeSerial);
+      if (res.error) {
+        setError(res.error);
+      } else {
+        advanced(res.data!.status);
+        Alert.alert(
+          'Signed paper captured',
+          iClose
+            ? 'Both signatures, the photo and the code are recorded. Continue to close the deal.'
+            : 'Both signatures, the photo and the code are recorded. The listing’s closer will finalize the deal.',
+        );
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Capture failed.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
   const doPhoto = async (fromCamera: boolean) => {
     if (!agreementId) return;
     if (!normalizeCodeSerial(codeSerial)) return setError('Enter the code printed on the agreement form first.');
@@ -281,6 +334,27 @@ export default function AgreementScreen() {
               <Caption className="text-brand-dark">Saved on this device — will sync automatically when online.</Caption>
             ) : null}
           </Card>
+
+          {iCapture && (status === 'draft' || status === 'filled') ? (
+            <Card className="gap-4">
+              <SectionHeader
+                icon={<Signature size={18} color={colors.brand.primary} strokeWidth={2} />}
+                title="Paper already signed by both?"
+                subtitle="Capture it in one go: the tenant and owner signatures, the photo of the signed form and its code are all recorded together. Otherwise use the steps below."
+              />
+              <Input
+                label="Code printed on the form"
+                value={codeSerial}
+                onChangeText={(v) => setCodeSerial(v.toUpperCase())}
+                autoCapitalize="characters"
+                placeholder="e.g. GZ-2026-000123"
+              />
+              <View className="flex-row gap-3">
+                <Button label="Take Photo" loading={uploadingPhoto} disabled={!isFilled || !normalizeCodeSerial(codeSerial)} className="flex-1" onPress={() => doCapture(true)} />
+                <Button label="Choose Photo" variant="secondary" loading={uploadingPhoto} disabled={!isFilled || !normalizeCodeSerial(codeSerial)} className="flex-1" onPress={() => doCapture(false)} />
+              </View>
+            </Card>
+          ) : null}
 
           {agreementId ? (
             <Card className="gap-4">

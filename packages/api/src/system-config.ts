@@ -5,6 +5,7 @@ import { MAX_INTAKE_SLA_MINUTES, MIN_INTAKE_SLA_MINUTES } from './intake-setting
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { getCurrentSystemConfig } from './system-config-core';
+import { invalidateSystemSettings, SYSTEM_SETTING_KEYS, validateSettingsPatch, type SystemSettings } from './system-settings';
 import { revalidatePath } from 'next/cache';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
@@ -17,8 +18,8 @@ export async function getSystemConfig() {
     return {
       data: {
         ...config,
-        company_commission_percentage: config.company_commission_percentage.toString(),
-        anti_leakage_threshold_etb: config.anti_leakage_threshold_etb.toString()
+        anti_leakage_threshold_etb: config.anti_leakage_threshold_etb.toString(),
+        variance_tolerance_pct: config.variance_tolerance_pct.toString(),
       },
       error: null
     };
@@ -49,7 +50,6 @@ function isValidWorkingHours(v: unknown): v is IntakeWorkingHours {
 
 export async function updateSystemConfig(input: {
   anti_leakage_threshold_etb?: string;
-  company_commission_percentage?: string;
   boost_cap_per_subcity?: number;
   call_center_phone?: string | null;
   company_whatsapp?: string | null;
@@ -58,6 +58,8 @@ export async function updateSystemConfig(input: {
   call_center_working_hours?: IntakeWorkingHours | null;
   /** Phase 3.2 — the intake SLA window in minutes; super_admin only. */
   intake_sla_minutes?: number;
+  /** P4.5 — operating settings (see system-settings.ts); super_admin only. */
+  settings?: Partial<SystemSettings>;
 }) {
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
@@ -72,14 +74,13 @@ export async function updateSystemConfig(input: {
 
     const data: {
       anti_leakage_threshold_etb?: string;
-      company_commission_percentage?: string;
       boost_cap_per_subcity?: number;
       call_center_phone?: string | null;
       company_whatsapp?: string | null;
       company_telegram?: string | null;
       call_center_working_hours?: Prisma.InputJsonValue | typeof Prisma.JsonNull;
       intake_sla_minutes?: number;
-    } = {};
+    } & Partial<Record<keyof SystemSettings, number>> = {};
 
     if (input.call_center_phone !== undefined) {
       const phone = (input.call_center_phone ?? '').trim();
@@ -102,8 +103,10 @@ export async function updateSystemConfig(input: {
       if (input.anti_leakage_threshold_etb !== undefined) {
         data.anti_leakage_threshold_etb = input.anti_leakage_threshold_etb;
       }
-      if (input.company_commission_percentage !== undefined) {
-        data.company_commission_percentage = input.company_commission_percentage;
+      if (input.settings) {
+        const checked = validateSettingsPatch(input.settings, await getCurrentSystemConfig());
+        if ('error' in checked) return { data: null, error: appError('VALIDATION_ERROR', checked.error) };
+        Object.assign(data, checked.data);
       }
       if (input.boost_cap_per_subcity !== undefined) {
         if (!Number.isInteger(input.boost_cap_per_subcity) || input.boost_cap_per_subcity < 0) {
@@ -151,7 +154,6 @@ export async function updateSystemConfig(input: {
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.systemConfiguration.create({
         data: {
-          company_commission_percentage: current.company_commission_percentage,
           anti_leakage_threshold_etb: current.anti_leakage_threshold_etb,
           fomo_duration_days: current.fomo_duration_days,
           boost_cap_per_subcity: current.boost_cap_per_subcity,
@@ -167,6 +169,8 @@ export async function updateSystemConfig(input: {
           requirement_expiry_days: current.requirement_expiry_days,
           intake_abandon_days: current.intake_abandon_days,
           call_center_working_hours: (current.call_center_working_hours ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+          // P4.5: carried forward like every other column (append-only table).
+          ...Object.fromEntries(SYSTEM_SETTING_KEYS.map((k) => [k, current[k]])),
           ...data,
           created_by_id: actor.id,
         },
@@ -179,21 +183,21 @@ export async function updateSystemConfig(input: {
           actor_id: actor.id,
           old_value: {
             anti_leakage_threshold_etb: current.anti_leakage_threshold_etb.toString(),
-            company_commission_percentage: current.company_commission_percentage.toString(),
             boost_cap_per_subcity: current.boost_cap_per_subcity,
             call_center_phone: current.call_center_phone,
             company_whatsapp: current.company_whatsapp,
             company_telegram: current.company_telegram,
             intake_sla_minutes: current.intake_sla_minutes,
+            ...Object.fromEntries(SYSTEM_SETTING_KEYS.map((k) => [k, current[k].toString()])),
           },
           new_value: {
             anti_leakage_threshold_etb: row.anti_leakage_threshold_etb.toString(),
-            company_commission_percentage: row.company_commission_percentage.toString(),
             boost_cap_per_subcity: row.boost_cap_per_subcity,
             call_center_phone: row.call_center_phone,
             company_whatsapp: row.company_whatsapp,
             company_telegram: row.company_telegram,
             intake_sla_minutes: row.intake_sla_minutes,
+            ...Object.fromEntries(SYSTEM_SETTING_KEYS.map((k) => [k, row[k].toString()])),
           },
           note: 'Updated system configuration (new version)',
         },
@@ -201,6 +205,7 @@ export async function updateSystemConfig(input: {
       return row;
     });
 
+    invalidateSystemSettings();
     revalidatePath('/admin/system-config');
     revalidatePath('/admin/intake/settings');
     // §5.7 — anti-leakage threshold is read by public-web (getSystemConfig).
@@ -208,8 +213,8 @@ export async function updateSystemConfig(input: {
     return {
       data: {
         ...updated,
-        company_commission_percentage: updated.company_commission_percentage.toString(),
-        anti_leakage_threshold_etb: updated.anti_leakage_threshold_etb.toString()
+        anti_leakage_threshold_etb: updated.anti_leakage_threshold_etb.toString(),
+        variance_tolerance_pct: updated.variance_tolerance_pct.toString(),
       },
       error: null
     };

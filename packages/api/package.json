@@ -18,6 +18,7 @@
     "./domain/requirement-criteria": "./src/domain/requirement-criteria.ts",
     "./domain/errors": "./src/domain/errors.ts",
     "./domain/offers": "./src/domain/offers.ts",
+    "./domain/guest-offers": "./src/domain/guest-offers.ts",
     "./domain/deals": "./src/domain/deals.ts",
     "./domain/advisor-queues": "./src/domain/advisor-queues.ts",
     "./domain/advisor-report": "./src/domain/advisor-report.ts",
@@ -28,6 +29,7 @@
     "./actions/requirements": "./src/actions/requirements.ts",
     "./actions/intake": "./src/actions/intake.ts",
     "./actions/offers": "./src/actions/offers.ts",
+    "./actions/guest-offers": "./src/actions/guest-offers.ts",
     "./actions/advisor": "./src/actions/advisor.ts",
     "./actions/showings": "./src/actions/showings.ts",
     "./actions/agreements": "./src/actions/agreements.ts",
@@ -46,7 +48,10 @@
     "./rpc-error": "./src/rpc-error.ts",
     "./redis": "./src/redis.ts",
     "./ratelimit": "./src/ratelimit.ts",
+    "./login-lockout": "./src/login-lockout.ts",
+    "./system-settings": "./src/system-settings.ts",
     "./public/report-listing": "./src/public/report-listing.ts",
+    "./public/guest-offer-confirm": "./src/public/guest-offer-confirm.ts",
     "./public/requirements": "./src/public/requirements.ts",
     "./public/requirements-core": "./src/public/requirements-core.ts",
     "./public/search": "./src/public/search.ts",
@@ -102,12 +107,15 @@
   },
   "scripts": {
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "lint": "eslint src/"
   },
   "devDependencies": {
     "@types/pg": "^8.20.0",
+    "eslint": "^9",
     "pg": "^8.21.0",
     "tsx": "^4.22.3",
+    "typescript-eslint": "^8.60.0",
     "vitest": "^3.2.4"
   },
   "dependencies": {

@@ -70,7 +70,7 @@ export async function getSubCityAdminProfile(adminId: string) {
     if (error || !caller) throw new Error('Unauthorized');
     await assertCanManageProfile(caller.id, caller.role, adminId);
 
-    const subProfile = await (prisma as any).subCityAdminProfile.findUnique({
+    const subProfile = await prisma.subCityAdminProfile.findUnique({
       where: { id: adminId },
       include: {
         profile: { select: { full_name: true, phone_number: true } },
@@ -257,7 +257,7 @@ export async function clearSubCityBankDetails(adminId: string) {
     }
     const caller = auth.data;
 
-    await (prisma as any).subCityAdminProfile.update({
+    await prisma.subCityAdminProfile.update({
       where: { id: adminId },
       data: { bank_account_name: null, bank_account_number: null, bank_name: null },
     });

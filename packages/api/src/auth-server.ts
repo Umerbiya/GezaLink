@@ -18,6 +18,7 @@
  * marking it would make every property access an async RPC.
  */
 
+import { consumePasswordProof } from './login-lockout';
 import { createGezalinkAuth, type GezalinkAuth } from '@Gezalink/auth';
 
 import { linkCustomerToProfile } from './domain/customers';
@@ -78,4 +79,7 @@ export const auth: GezalinkAuth =
     sendVerifyEmailLink,
     // Phase 2.2: fires on sign-in, sign-up and phone verification.
     linkCustomerToProfile: adoptCustomerHistory,
+    // P4.1: second-factor roles only get a session from the code step, after the
+    // login route proved the password.
+    consumePasswordProof,
   }));

@@ -57,6 +57,12 @@ const MESSAGES: Record<string, string> = {
   agreement_exists: 'An agreement has already been started for this offer. Open it from the offer instead of creating a new one.',
   agreement_not_ready: 'The agreement for this offer is not ready. It must be signed by both parties and photographed first.',
   deal_exists: 'A deal has already been closed for this offer.',
+  // P4.7: disputes.
+  dispute_exists: 'A dispute is already open on this. Staff will contact you.',
+  payout_on_hold: 'This payout is on hold while a dispute is open.',
+  payout_not_disputable: 'This payout has already been paid or rejected, so it can no longer be disputed.',
+  // P4.3: only the person who captured the paper AND closes the deal may skip the serial.
+  code_not_entered: 'Enter the code printed on the signed agreement form to close this deal.',
   // P3.2: a listing with a reserve or a deal in verification cannot be withdrawn.
   listing_has_live_deal: 'This listing is reserved or has a deal awaiting verification, so it cannot be removed yet.',
   // P3.1: deal correction.

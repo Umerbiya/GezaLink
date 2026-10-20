@@ -1,6 +1,7 @@
 import 'server-only';
 import { prisma } from '@Gezalink/database';
 import { reportAlert } from '../observability';
+import { sendEmail } from '../email';
 import { sendSms } from '../sms';
 
 // ============================================================================
@@ -20,29 +21,75 @@ import { sendSms } from '../sms';
 // ============================================================================
 
 // ── Provider adapters ───────────────────────────────────────────────────────
-// In production swap console.log calls with real SDK calls. Kept as stubs
-// here for the same reason ../notifications.ts had them as stubs.
+// P4.2: Telegram and WhatsApp have no provider behind them (no bot token, no
+// stored chat ids, no WhatsApp BSP contract). They used to log and report
+// success, which wrote `sent` rows for messages nobody received. They now throw
+// `channel_not_configured`, so the log row records `failed` with that reason.
+// Implement one by replacing its body and adding it to CONFIGURED_CHANNELS.
+
+export const CHANNEL_NOT_CONFIGURED = 'channel_not_configured';
 
 export async function sendTelegram(
-  chatId: string,
-  text: string,
+  _chatId: string,
+  _text: string,
 ): Promise<{ messageId: string }> {
-  console.log(`[TelegramBot] → ${chatId}: ${text.slice(0, 80)}...`);
-  return { messageId: `TG-${Date.now()}-${Math.random().toString(36).slice(2, 7)}` };
+  throw new Error(CHANNEL_NOT_CONFIGURED);
 }
 
 export async function sendWhatsApp(
-  phone: string,
-  text: string,
+  _phone: string,
+  _text: string,
 ): Promise<{ messageId: string }> {
-  console.log(`[WhatsAppBiz] → ${phone}: ${text.slice(0, 80)}...`);
-  return { messageId: `WA-${Date.now()}-${Math.random().toString(36).slice(2, 7)}` };
+  throw new Error(CHANNEL_NOT_CONFIGURED);
+}
+
+/**
+ * The one place that turns an external channel into a provider call, shared by
+ * the dispatcher, the manual retry button and the retry cron so they cannot drift.
+ * `in_app` is not here: it needs a recipient profile and is delivered by
+ * `dispatchNotification` itself, so it cannot be re-sent from a log row alone.
+ */
+export async function sendViaChannel(
+  channel: string,
+  recipient: string,
+  body: string,
+): Promise<{ messageId: string }> {
+  switch (channel) {
+    case 'sms':
+      return sendSms(recipient, body);
+    case 'telegram':
+      return sendTelegram(recipient, body);
+    case 'whatsapp':
+      return sendWhatsApp(recipient, body);
+    default:
+      throw new Error('in_app_not_retryable');
+  }
+}
+
+/**
+ * Tell every super admin a notification has exhausted its retries, by SMS and
+ * email (both real channels). Returns how many sends succeeded; when none did,
+ * the caller still has Sentry.
+ */
+export async function alertSuperAdmins(subject: string, text: string): Promise<number> {
+  const superAdmins = await prisma.profile.findMany({
+    where: { role: 'super_admin', deleted_at: null },
+    select: { phone_number: true, email: true },
+  });
+
+  const sends: Array<Promise<unknown>> = [];
+  for (const sa of superAdmins) {
+    if (sa.phone_number) sends.push(sendSms(sa.phone_number, text));
+    if (sa.email) sends.push(sendEmail({ to: sa.email, subject, text }));
+  }
+  const results = await Promise.allSettled(sends);
+  return results.filter((r) => r.status === 'fulfilled').length;
 }
 
 // ── Retry worker ─────────────────────────────────────────────────────────
 // Finds failed NotificationLog rows with retry_count < 3 and re-fires them.
-// After 3 consecutive failures → sets alert_sent=true and dispatches a
-// Telegram alert to every Super Admin.
+// After 3 consecutive failures → sets alert_sent=true and alerts every Super
+// Admin by SMS and email.
 
 export async function processNotificationRetries(): Promise<{
   retried: number;
@@ -67,20 +114,7 @@ export async function processNotificationRetries(): Promise<{
     const body: string = payload?.body ?? `Retry: template ${log.template}`;
 
     try {
-      let msgId: string;
-
-      if (log.channel === 'sms') {
-        const r = await sendSms(log.recipient, body);
-        msgId = r.messageId;
-      } else if (log.channel === 'telegram') {
-        const r = await sendTelegram(log.recipient, body);
-        msgId = r.messageId;
-      } else if (log.channel === 'whatsapp') {
-        const r = await sendWhatsApp(log.recipient, body);
-        msgId = r.messageId;
-      } else {
-        msgId = `IN-APP-RETRY-${log.id.slice(0, 8)}`;
-      }
+      const { messageId: msgId } = await sendViaChannel(log.channel, log.recipient, body);
 
       await prisma.notificationLog.update({
         where: { id: log.id },
@@ -108,11 +142,6 @@ export async function processNotificationRetries(): Promise<{
       });
 
       if (exhausted) {
-        const superAdmins = await prisma.profile.findMany({
-          where: { role: 'super_admin', deleted_at: null },
-          select: { phone_number: true },
-        });
-
         const alertText =
           `⚠️ Gezalink Notification Failure Alert\n` +
           `Template: ${log.template}\n` +
@@ -123,13 +152,11 @@ export async function processNotificationRetries(): Promise<{
           `Log ID: ${log.id}\n` +
           `Please investigate immediately.`;
 
-        await Promise.allSettled(
-          superAdmins
-            .filter((sa): sa is typeof sa & { phone_number: string } => Boolean(sa.phone_number))
-            .map((sa) => sendTelegram(sa.phone_number, alertText)),
+        const delivered = await alertSuperAdmins('Gezalink: notification delivery failed', alertText).catch(
+          () => 0,
         );
 
-        // §6.3 — surface retry-exhaustion to Sentry too (the Telegram fan-out can
+        // §6.3 — surface retry-exhaustion to Sentry too (the SMS/email fan-out can
         // itself fail, and dashboards/alert rules shouldn't depend on it).
         reportAlert('Notification delivery failed after max retries', {
           area: 'notifications',
@@ -140,6 +167,7 @@ export async function processNotificationRetries(): Promise<{
           recipient: log.recipient, // scrubbed by reportAlert
           attempts: newCount,
           reason: err?.message ?? 'Unknown',
+          admins_alerted: delivered,
         });
 
         alerted++;

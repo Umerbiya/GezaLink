@@ -18,6 +18,7 @@ import { revalidatePath } from 'next/cache';
 import type { AdminRolePickerValue, PortalRole } from './types';
 import { blockedWriteError } from './write-guard';
 import { can } from './domain/permissions';
+import { logger } from './logger';
 
 // ---------------------------------------------------------------------------
 // Identity operations
@@ -99,11 +100,11 @@ async function ensureTargetInScope(actor: { id: string; role: string }, profileI
   }
 
   const [adminProfile, advisorProfile] = await Promise.all([
-    (prisma as any).subCityAdminProfile.findUnique({
+    prisma.subCityAdminProfile.findUnique({
       where: { id: actor.id },
       select: { assigned_sub_city_id: true },
     }),
-    (prisma as any).advisorProfile.findUnique({
+    prisma.advisorProfile.findUnique({
       where: { id: profileId },
       select: { assigned_sub_city_id: true },
     }),
@@ -161,13 +162,13 @@ async function buildScopedWhere(actor: { id: string; role: string }, filters?: U
   let cityFilter: string | undefined;
   let intakeAgentIds: string[] = [];
   if (actor.role === 'city_admin') {
-    const adminProfile = await (prisma as any).cityAdminProfile.findUnique({
+    const adminProfile = await prisma.cityAdminProfile.findUnique({
       where: { id: actor.id },
       select: { assigned_city_id: true },
     });
     cityFilter = adminProfile?.assigned_city_id;
     if (cityFilter) {
-      const assignments = await (prisma as any).intakeCityAssignment.findMany({
+      const assignments = await prisma.intakeCityAssignment.findMany({
         where: { city_id: cityFilter },
         select: { profile_id: true },
       });
@@ -200,7 +201,7 @@ async function buildScopedWhere(actor: { id: string; role: string }, filters?: U
   // sub-city — narrow to exactly that set regardless of the requested filters,
   // so no other role or sub-city is ever listed or counted for them.
   if (actor.role === 'subcity_admin') {
-    const adminProfile = await (prisma as any).subCityAdminProfile.findUnique({
+    const adminProfile = await prisma.subCityAdminProfile.findUnique({
       where: { id: actor.id },
       select: { assigned_sub_city_id: true },
     });
@@ -306,6 +307,7 @@ export async function listUsers(filters?: UserScopeFilters & {
 
     return { data: users as UserListItem[], error: null, total };
   } catch (e: any) {
+    logger.error({ err: e }, '[users.listUsers] failed');
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred'), total: 0 };
   }
 }
@@ -341,6 +343,7 @@ export async function getUserStats(filters?: UserScopeFilters) {
     const stats: UserStats = { total, active: total - deactivated, deactivated, verified, pending };
     return { data: stats, error: null };
   } catch (e: any) {
+    logger.error({ err: e }, '[users.getUserStats] failed');
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
 }
@@ -475,7 +478,7 @@ export async function createUser(input: CreateUserInput) {
     }
 
     if (input.role === 'subcity_admin' && input.sub_city_id && actor.role === 'city_admin') {
-      const adminProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+      const adminProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
       const targetSubCity = await prisma.subCity.findUnique({ where: { id: input.sub_city_id } });
       if (!adminProfile || !targetSubCity || targetSubCity.city_id !== adminProfile.assigned_city_id) {
         return { data: null, error: appError('FORBIDDEN', 'You can only assign sub-cities within your assigned city.') };
@@ -490,12 +493,12 @@ export async function createUser(input: CreateUserInput) {
     // in their own, a City Admin anywhere inside their city (§6.2 of the plan).
     if (input.role === 'advisor' && input.sub_city_id) {
       if (actor.role === 'subcity_admin') {
-        const adminProfile = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+        const adminProfile = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
         if (!adminProfile || input.sub_city_id !== adminProfile.assigned_sub_city_id) {
           return { data: null, error: appError('FORBIDDEN', 'You can only assign advisors to your own sub-city.') };
         }
       } else if (actor.role === 'city_admin') {
-        const adminProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+        const adminProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
         const targetSubCity = await prisma.subCity.findUnique({ where: { id: input.sub_city_id } });
         if (!adminProfile || !targetSubCity || targetSubCity.city_id !== adminProfile.assigned_city_id) {
           return { data: null, error: appError('FORBIDDEN', 'You can only assign advisors within your assigned city.') };
@@ -509,7 +512,7 @@ export async function createUser(input: CreateUserInput) {
     }
 
     if (requiresCity && input.city_id && actor.role === 'city_admin') {
-      const adminProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+      const adminProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
       if (!adminProfile || input.city_id !== adminProfile.assigned_city_id) {
         return { data: null, error: appError('FORBIDDEN', 'You can only assign users to your assigned city.') };
       }
@@ -708,18 +711,18 @@ export async function updateUserRole(profileId: string, newRole: AdminRolePicker
     // provision a fresh one from `subCityId`, scoped exactly like createUser does.
     let advisorSubCityId: string | undefined;
     if (newRole === 'advisor') {
-      const advisorProfile = await (prisma as any).advisorProfile.findUnique({ where: { id: profileId } });
+      const advisorProfile = await prisma.advisorProfile.findUnique({ where: { id: profileId } });
       if (!advisorProfile) {
         if (!subCityId) {
           return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city assignment is required for advisor.') };
         }
         if (actor.role === 'subcity_admin') {
-          const adminProfile = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+          const adminProfile = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
           if (!adminProfile || subCityId !== adminProfile.assigned_sub_city_id) {
             return { data: null, error: appError('FORBIDDEN', 'You can only assign advisors to your own sub-city.') };
           }
         } else if (actor.role === 'city_admin') {
-          const adminProfile = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+          const adminProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
           const targetSubCity = await prisma.subCity.findUnique({ where: { id: subCityId } });
           if (!adminProfile || !targetSubCity || targetSubCity.city_id !== adminProfile.assigned_city_id) {
             return { data: null, error: appError('FORBIDDEN', 'You can only assign advisors within your assigned city.') };
@@ -997,10 +1000,16 @@ export async function deleteUserProfile(profileId: string) {
     // Check if there are related records that prevent hard deletion
     const [listingsCount, showingsCount] = await Promise.all([
       prisma.listing.count({ where: { owner_id: profileId } }),
-      (prisma as any).showingRequest?.count({ where: { client_id: profileId } }).catch(() => 0),
+      // P4.8: this used `client_id`, which has not been a column since the customer rewrite; the
+      // `any` cast and a swallowing `.catch(() => 0)` hid it, so the count was always 0 and a user
+      // with showings could be hard-deleted. A showing belongs to a customer (linked to the profile)
+      // and may have been run by the profile as executor.
+      prisma.showingRequest.count({
+        where: { OR: [{ customer: { profile_id: profileId } }, { executor_id: profileId }] },
+      }),
     ]);
 
-    const hasRelatedRecords = listingsCount > 0 || (showingsCount && showingsCount > 0);
+    const hasRelatedRecords = listingsCount > 0 || showingsCount > 0;
 
     await prisma.$transaction(async (tx) => {
       if (hasRelatedRecords) {

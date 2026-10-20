@@ -558,6 +558,16 @@ const MATRIX = {
   'offer.draft':
     row('offer.draft', 'write',
       [NO,               OWNER,             NO,              NO,             NO,          NO,                NO,            NO,       NO]),
+  // P3.3 — offers for a phone-only customer. Approved 2026-10-21: the current advisor, an intake
+  // agent or City Admin in the requirement's city, and super_admin may trigger the phone OTP and
+  // draft for the guest. Standard brokers (and every other role) are refused. SQL
+  // `_guest_offer_authority` enforces the same set.
+  'offer.guest_verify':
+    row('offer.guest_verify / guest_draft (phone-only customer)', 'write',
+      [SCOPE,            OWNER,             NO,              SCOPE,          YES,         NO,                NO,            NO,       NO]),
+  'offer.guest_draft':
+    row('offer.guest_verify / guest_draft (phone-only customer)', 'write',
+      [SCOPE,            OWNER,             NO,              SCOPE,          YES,         NO,                NO,            NO,       NO]),
   'offer.confirm_draft':
     row('offer.confirm_draft', 'write',
       [NO,               NO,                NO,              NO,             NO,          SELF,              NO,            NO,       NO]),
@@ -731,6 +741,12 @@ const MATRIX = {
   'dispute.resolve':
     row('dispute.resolve', 'write',
       [NO, NO, YES, YES, YES, NO, NO, NO, NO]),
+  // P4.7. Raising is decided in SQL (`raise_dispute`): super admin anywhere, City Admin and City
+  // Finance in their own city, and the payee of the payout (or the closer of the deal), who raises
+  // it from the app. The matrix says who could ever do it; the per-object check is the function's.
+  'dispute.raise':
+    row('dispute.raise (deal / payout)', 'write',
+      [NO, NO, NO, note(SCOPE, 'own city'), YES, NO, RPC_ONLY, NO, note(SCOPE, 'own city')]),
   'listing_report.review':
     row('listing_report.review', 'write',
       [NO, NO, YES, YES, YES, NO, NO, NO, NO]),

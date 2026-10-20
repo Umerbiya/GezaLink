@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { updateSystemConfig, reclassifyAllListings } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,8 +11,16 @@ import { Loader2, AlertTriangle } from 'lucide-react';
 export interface SystemConfigFormProps {
   initialConfig: {
     anti_leakage_threshold_etb: string;
-    company_commission_percentage: string;
     boost_cap_per_subcity: number;
+    offer_reminder_hours: number;
+    offer_ghost_hours: number;
+    ghost_exit_calls: number;
+    ghost_exit_days: number;
+    offer_counter_cap: number;
+    reserve_ttl_hours: number;
+    lease_renewal_lead_days: number;
+    requirement_budget_band_pct: number;
+    variance_tolerance_pct: string;
     call_center_phone: string | null;
     company_whatsapp: string | null;
     company_telegram: string | null;
@@ -20,13 +29,33 @@ export interface SystemConfigFormProps {
   role: string;
 }
 
+type SettingKey =
+  | 'offer_reminder_hours' | 'offer_ghost_hours' | 'ghost_exit_calls' | 'ghost_exit_days'
+  | 'offer_counter_cap' | 'reserve_ttl_hours' | 'lease_renewal_lead_days'
+  | 'requirement_budget_band_pct' | 'variance_tolerance_pct';
+
+const SETTING_FIELDS: Array<{ key: SettingKey; label: string; help: string; step?: string }> = [
+  { key: 'offer_reminder_hours', label: 'Offer reminder (hours)', help: 'An idle offer turn gets an SMS reminder after this long.' },
+  { key: 'offer_ghost_hours', label: 'Offer goes quiet after (hours)', help: 'An idle offer turn is marked ghost after this long. Must be later than the reminder.' },
+  { key: 'ghost_exit_calls', label: 'Calls that end a ghost offer', help: 'Logged call attempts after which a ghost offer expires.' },
+  { key: 'ghost_exit_days', label: 'Days in ghost that end an offer', help: 'A ghost offer expires after this many days, calls or not.' },
+  { key: 'offer_counter_cap', label: 'Counter-offer rounds', help: 'Maximum counters on one offer before it must be accepted or declined.' },
+  { key: 'reserve_ttl_hours', label: 'Reserve window (hours)', help: 'How long a signed agreement holds a single-unit listing (and the length of an extension).' },
+  { key: 'lease_renewal_lead_days', label: 'Lease renewal lead (days)', help: 'Renewal reminders are due this many days before a lease ends. Applies to leases created from now on.' },
+  { key: 'requirement_budget_band_pct', label: 'Requirement budget band (±%)', help: 'Budget range of a requirement created from a listing inquiry, around the listing price.' },
+  { key: 'variance_tolerance_pct', label: 'Agreed-amount variance tolerance (%)', help: 'A deal whose closing price differs from the signed paper by more than this needs a City Admin variance approval before it can be verified.', step: '0.01' },
+];
+
 export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps) {
   const isSuperAdmin = role === 'super_admin';
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   const [antiLeakage, setAntiLeakage] = useState(initialConfig.anti_leakage_threshold_etb);
-  const [companyCommission, setCompanyCommission] = useState(initialConfig.company_commission_percentage);
+  // P4.5: operating settings, kept as strings while typing.
+  const [settings, setSettings] = useState<Record<SettingKey, string>>(() =>
+    Object.fromEntries(SETTING_FIELDS.map((f) => [f.key, String(initialConfig[f.key])])) as Record<SettingKey, string>,
+  );
   const [boostCap, setBoostCap] = useState(String(initialConfig.boost_cap_per_subcity));
   const [companyPhone, setCompanyPhone] = useState(initialConfig.call_center_phone ?? '');
   const [companyWhatsapp, setCompanyWhatsapp] = useState(initialConfig.company_whatsapp ?? '');
@@ -52,8 +81,8 @@ export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps)
         // other roles, so we only send them when editable.
         ...(isSuperAdmin && {
           anti_leakage_threshold_etb: antiLeakage,
-          company_commission_percentage: companyCommission,
           boost_cap_per_subcity: Number(boostCap),
+          settings: Object.fromEntries(SETTING_FIELDS.map((f) => [f.key, Number(settings[f.key])])),
         }),
       });
 
@@ -154,23 +183,9 @@ export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps)
           )}
         </div>
 
-        <div className="space-y-2">
-          <label htmlFor="company_commission" className="block text-sm font-medium text-muted-foreground">Company Commission Percentage</label>
-          <div className="relative">
-            <Input
-              id="company_commission"
-              type="number"
-              step="0.01"
-              required
-              value={companyCommission}
-              onChange={(e) => setCompanyCommission(e.target.value)}
-              className="pr-12 bg-background border-border text-foreground focus-visible:ring-indigo-500"
-            />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">%</span>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            The base platform commission percentage applied to closed deals.
-          </p>
+        <div className="rounded-md border border-border bg-background/50 p-3 text-xs text-muted-foreground">
+          Commission rates are not set here. Every deal&apos;s commission comes from the versioned rules on the{' '}
+          <Link href="/admin/commission/rules" className="font-medium text-indigo-400 underline underline-offset-2">Commission rules</Link> page.
         </div>
 
         <div className="space-y-2">
@@ -188,6 +203,26 @@ export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps)
           <p className="text-xs text-muted-foreground">
             Maximum number of concurrently boosted listings allowed in a single subcity&apos;s Featured section. Set to 0 to disable boosting entirely.
           </p>
+        </div>
+
+        <div className="space-y-4 border-t border-border pt-4">
+          <h3 className="text-sm font-semibold text-foreground">Operating settings</h3>
+          {SETTING_FIELDS.map((f) => (
+            <div key={f.key} className="space-y-2">
+              <label htmlFor={f.key} className="block text-sm font-medium text-muted-foreground">{f.label}</label>
+              <Input
+                id={f.key}
+                type="number"
+                step={f.step ?? '1'}
+                min="0"
+                required
+                value={settings[f.key]}
+                onChange={(e) => setSettings((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                className="bg-background border-border text-foreground focus-visible:ring-indigo-500"
+              />
+              <p className="text-xs text-muted-foreground">{f.help}</p>
+            </div>
+          ))}
         </div>
         </>
         )}

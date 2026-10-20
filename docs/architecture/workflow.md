@@ -315,6 +315,7 @@ Route rules (`apps/portal/lib/route-rules.ts`) and the sidebar are UX only: they
 | showing.flag_bypass | – | – | scope | scope | ✓ | – | – | – | – |
 | calendar.manage_own | – | ✓ | ✓ | ✓ | – | – | broker (partner-app) | – | – |
 | offer.draft | – | owner | – | – | – | – | – | – | – |
+| offer.guest_verify / guest_draft (phone-only customer) | scope (own city) | owner | – | scope (own city) | ✓ | – | – | – | – |
 | offer.confirm_draft | – | – | – | – | – | own | – | – | – |
 | offer.submit / customer_side_respond | – | owner (on behalf, recorded consent) | – | – | – | own | – | – | – |
 | offer.property_side_respond | on behalf (consent) | **never** | scope, on behalf | – | ✓ on behalf | – | ✓ | – | – |
@@ -372,7 +373,12 @@ Guest history becomes a signed-in user's history only through `_link_customer_pr
 - **Property side:** the owner or broker (`coalesce(local_broker_id, owner_id)`) acts themselves. An intake agent or SubCity Admin may act for them with a recorded consent call (ghost-ladder resolution). **The advisor never acts for the property side.**
 - The advisor otherwise nudges and logs owner outreach (`activities`, `owner_outreach`).
 - `respond_offer` is ghost-aware. Counter rounds are capped. Accepting on a single-unit listing sets `under_offer` and queues rivals.
-- `customer_not_registered` is raised by `draft_offer` / `submit_offer_on_behalf` for a customer with no profile: opening offers for phone-only customers touches contact exchange and tenant confirmation, so it is a deliberate rule until that is designed.
+- `customer_not_registered` is still raised by `draft_offer` / `submit_offer_on_behalf` for a customer with no profile. **Phone-only customers have their own flow (P3.3, approved 2026-10-21)**, migrations `20261022100000` / `20261022110000`, `domain/guest-offers.ts`:
+  1. `offer.guest_verify`: the current advisor, an intake agent or City Admin of the requirement's city, or a super_admin texts a one-time code to the customer's phone (generated in TypeScript, stored only as a salted hash by `_store_customer_phone_otp`, never returned or put in `notification_logs`). The customer reads it back on the call and the staff member types it into `verify_customer_phone_otp`, which marks the phone `verified_at`. A wrong, expired or exhausted code is a *result* (`verified: false`, a reason), 5 attempts per code, 5 codes per customer per hour. Brokers (standard or premium), SubCity Admins and finance are refused, in the matrix and in SQL (`_guest_offer_authority`).
+  2. `offer.guest_draft`: `draft_offer_for_guest` needs that verification to be at most 30 minutes old, else `customer_phone_unverified`; the customer must have no profile (`customer_registered` otherwise, use the normal flow) and a mandatory verbal-consent note.
+  3. The confirmation link: a 24-hour, single-use token (only its hash is stored; a new link replaces the old one) texted to the verified phone, opening `/offer-confirm/[token]` in the portal `(public)` group. `confirm_guest_offer` moves the draft to `submitted`; the offer event is attributed to the drafting staff member as `on_behalf`. Every bad token reads `guest_token_invalid`.
+  4. `on_behalf_actions` records `guest_phone_verify`, `guest_offer_draft` and `guest_offer_confirm`.
+  Contact exchange is unchanged: `get_offer_contact` still requires an `accepted` offer (the guest has no profile, so nobody on the customer side can call it either), and the anti-leakage moment remains the agreement reaching `filled` (§2.8).
 
 ### 6.4 Agreement: the advisor captures, a designated closer finalizes
 

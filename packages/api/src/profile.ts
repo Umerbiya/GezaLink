@@ -4,6 +4,7 @@ import { err, appError } from './errors';
 import { getServerSession } from './auth';
 import { prisma } from '@Gezalink/database';
 import type { PortalRole } from './types';
+import { logger } from './logger';
 
 export async function getMyProfile() {
   try {
@@ -37,6 +38,7 @@ export async function getMyProfile() {
       error: null,
     };
   } catch (error: any) {
+    logger.error({ err: error }, '[profile.getMyProfile] failed');
     return { data: null, error: appError('INTERNAL', 'Failed to fetch profile') };
   }
 }
@@ -47,7 +49,7 @@ export async function getMyProfile() {
  */
 export async function getMySubCityName(profileId: string): Promise<string | null> {
   try {
-    const adminProfile = await (prisma as any).subCityAdminProfile.findUnique({
+    const adminProfile = await prisma.subCityAdminProfile.findUnique({
       where: { id: profileId },
       select: { assigned_sub_city: { select: { name: true } } },
     });

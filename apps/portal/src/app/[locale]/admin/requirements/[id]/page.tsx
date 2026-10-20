@@ -114,7 +114,7 @@ export default async function RequirementPage({ params, searchParams }: PageProp
             .filter((s) => s.status !== 'rejected' && s.status !== 'unavailable')
             .map((s) => ({ listingId: s.listingId, title: s.title }))}
           defaults={{ occupantCount: detail.criteria.occupantCount, moveInFrom: detail.criteria.moveInFrom, amount: detail.criteria.budgetMax }}
-          can={{ draft: detail.can.draftOffer, submit: detail.can.submitOffer, respondForCustomer: detail.can.respondForCustomer }}
+          can={{ draft: detail.can.draftOffer, guestOffer: detail.can.guestOffer, submit: detail.can.submitOffer, respondForCustomer: detail.can.respondForCustomer }}
           closed={closed}
         />
       );

@@ -14,7 +14,12 @@ const STATUS_COLORS: Record<string, string> = {
   refunded_to_tenant: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
   released_to_platform: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
   split: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+  no_action: 'bg-muted text-muted-foreground',
+  payout_released: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+  payout_rejected: 'bg-red-500/10 text-red-400 border-red-500/20',
 };
+
+const SUBJECT_LABEL: Record<string, string> = { showing: 'Showing bypass', deal: 'Deal', payout: 'Payout' };
 
 export function DisputesTable({ disputes }: { disputes: any[] }) {
   const router = useRouter();
@@ -35,7 +40,7 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
           <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
             <ShieldAlert className="h-6 w-6 text-amber-500" /> Dispute Management
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">Review frozen funds and manage bypass resolutions.</p>
+          <p className="text-sm text-muted-foreground mt-1">Disputes about showings, deals and payouts; review frozen funds and record the outcome.</p>
         </div>
         <div className="flex items-center gap-3">
           <Select value={statusFilter} onValueChange={(val: any) => updateFilter(val)}>
@@ -48,6 +53,9 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
               <SelectItem value="refunded_to_tenant">Refunded to Tenant</SelectItem>
               <SelectItem value="released_to_platform">Released to Platform</SelectItem>
               <SelectItem value="split">Split</SelectItem>
+              <SelectItem value="no_action">No action (deal)</SelectItem>
+              <SelectItem value="payout_released">Payout released</SelectItem>
+              <SelectItem value="payout_rejected">Payout rejected</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -58,8 +66,8 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
           <Table>
             <TableHeader className="border-border">
               <TableRow className="border-border hover:bg-transparent">
-                <TableHead className="text-muted-foreground pl-6">Listing</TableHead>
-                <TableHead className="text-muted-foreground">Tenant</TableHead>
+                <TableHead className="text-muted-foreground pl-6">About</TableHead>
+                <TableHead className="text-muted-foreground">Type</TableHead>
                 <TableHead className="text-muted-foreground">Frozen Amount</TableHead>
                 <TableHead className="text-muted-foreground">Date Logged</TableHead>
                 <TableHead className="text-muted-foreground">Status</TableHead>
@@ -79,20 +87,23 @@ export function DisputesTable({ disputes }: { disputes: any[] }) {
                     <TableRow key={dispute.id} className="border-border hover:bg-muted/40 group">
                       <TableCell className="pl-6">
                         <div className="text-sm font-medium text-foreground">
-                          {dispute.showing_request.listing.title}
+                          {dispute.showing_request?.listing.title ?? dispute.subject.label}
                         </div>
-                        <Link href={`/admin/showings/${dispute.showing_request_id}`} className="text-xs text-indigo-400 hover:underline font-mono">
-                          {dispute.showing_request_id.split('-')[0]}
+                        <Link href={dispute.subject.href} className="text-xs text-indigo-400 hover:underline font-mono">
+                          {dispute.subject_id.split('-')[0]}
                         </Link>
                       </TableCell>
                       <TableCell>
                         <span className="text-sm text-muted-foreground">
-                          {dispute.showing_request.customer.full_name}
+                          {SUBJECT_LABEL[dispute.subject_type] ?? dispute.subject_type}
+                          {dispute.showing_request ? ` · ${dispute.showing_request.customer.full_name}` : ''}
                         </span>
                       </TableCell>
                       <TableCell>
                         <span className="text-sm font-medium text-amber-400">
-                          {Number(dispute.frozen_amount).toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB
+                          {dispute.frozen_amount == null
+                            ? '—'
+                            : `${Number(dispute.frozen_amount).toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB`}
                         </span>
                       </TableCell>
                       <TableCell>

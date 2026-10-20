@@ -117,7 +117,7 @@ export async function ensureListingActor() {
 async function resolveSubCityConstraint(actorId: string, actorRole: string, requestedSubCityId: string) {
   if (actorRole === 'subcity_admin') {
     // Must use their assigned sub_city
-    const adminProfile = await (prisma as any).subCityAdminProfile.findUnique({
+    const adminProfile = await prisma.subCityAdminProfile.findUnique({
       where: { id: actorId },
     });
     if (!adminProfile || adminProfile.assigned_sub_city_id !== requestedSubCityId) {
@@ -208,7 +208,7 @@ export async function searchOwnerCandidates(query: string) {
 async function resolveListingScope(actor: { id: string; role: string }) {
   let subCityScope: string | undefined;
   if (actor.role === 'subcity_admin') {
-    const ap = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+    const ap = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
     subCityScope = ap?.assigned_sub_city_id;
   }
   let brokerScope: string | undefined;
@@ -219,7 +219,7 @@ async function resolveListingScope(actor: { id: string; role: string }) {
   let cityScope: string | undefined;
   let emptyScope = false;
   if (actor.role === 'city_admin') {
-    const ca = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+    const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
     // A city_admin with no assigned city can see nothing. Signal that rather
     // than injecting a non-UUID sentinel into the city_id filter (which
     // Postgres rejects with "invalid input syntax for type uuid").
@@ -546,7 +546,7 @@ export async function createListing(input: CreateListingInput) {
       if (!localBrokerId) {
         return { data: null, error: appError('VALIDATION_ERROR', 'Select a broker to assign this listing to.') };
       }
-      const broker = await (prisma as any).localBrokerProfile.findUnique({ where: { id: localBrokerId }, select: { tier: true } });
+      const broker = await prisma.localBrokerProfile.findUnique({ where: { id: localBrokerId }, select: { tier: true } });
       if (!broker) {
         return { data: null, error: appError('VALIDATION_ERROR', 'Selected broker was not found.') };
       }
@@ -695,7 +695,7 @@ export async function updateListing(listingId: string, input: Partial<CreateList
       if (!input.local_broker_id) {
         return { data: null, error: appError('VALIDATION_ERROR', 'Select a broker to assign this listing to.') };
       }
-      const broker = await (prisma as any).localBrokerProfile.findUnique({ where: { id: input.local_broker_id }, select: { tier: true } });
+      const broker = await prisma.localBrokerProfile.findUnique({ where: { id: input.local_broker_id }, select: { tier: true } });
       if (!broker) {
         return { data: null, error: appError('VALIDATION_ERROR', 'Selected broker was not found.') };
       }

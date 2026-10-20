@@ -362,6 +362,11 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
     params: { p_deal_id: 'id' },
     summary: 'Abandon a deal awaiting correction: the offer falls through and the listing reopens.',
   },
+  // P4.7: the payee (or staff) disputes a deal or holds a payout.
+  raise_dispute: {
+    method: 'POST', path: '/disputes', auth: 'required', app: 'partner',
+    summary: 'Raise a dispute on a deal or a payout; a payout dispute puts the payout on hold.',
+  },
   // Phase 4.2: the two reads the close-deal screen makes while the broker types, keyed by the
   // same offer and the offer's agreement state.
   list_deal_payment_accounts_v2: {
@@ -384,6 +389,12 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
   save_agreement_draft: {
     method: 'POST', path: '/broker/agreements/draft', auth: 'required', app: 'partner',
     summary: 'Upsert an agreement draft by client draft id.',
+  },
+  // P4.3: the whole paper capture (draft, both signatures, photo, code) in one call.
+  capture_signed_agreement: {
+    method: 'POST', path: '/broker/offers/:id/agreement/capture', auth: 'required', app: 'partner',
+    params: { p_offer_id: 'id' },
+    summary: 'Capture the signed paper agreement in one submit: draft, both signatures, photo and code.',
   },
   mark_agreement_tenant_signed: {
     method: 'POST', path: '/broker/agreements/:id/tenant-signed', auth: 'required', app: 'partner',

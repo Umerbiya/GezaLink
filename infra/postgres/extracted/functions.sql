@@ -7427,3 +7427,171 @@ END
 $function$
 ;
 
+-- ---- Added by hand from the self-hosted replica (migration 20261023100000_capture_signed_agreement),
+-- ---- not yet applied to production. Replaced by the next live extraction.
+CREATE OR REPLACE FUNCTION public.capture_signed_agreement(p_offer_id uuid, p_client_draft_id text, p_payload jsonb, p_photo_key text, p_file_hash text, p_code_serial text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_actor    uuid := auth.uid();
+  v_existing record;
+  v_id       uuid;
+  v_status   public."AgreementStatus";
+  v_at       timestamptz;
+  v_payload  jsonb;
+BEGIN
+  IF v_actor IS NULL OR NOT public._profile_active(v_actor) THEN
+    RAISE EXCEPTION 'not_agreement_capturer' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_offer_id IS NULL
+     OR nullif(btrim(coalesce(p_client_draft_id, '')), '') IS NULL
+     OR nullif(btrim(coalesce(p_photo_key, '')), '') IS NULL
+     OR nullif(btrim(coalesce(p_code_serial, '')), '') IS NULL
+     OR p_payload IS NULL
+     OR (p_payload->>'owner_name') IS NULL OR (p_payload->>'owner_phone') IS NULL
+     OR (p_payload->>'tenant_name') IS NULL OR (p_payload->>'tenant_phone') IS NULL
+     OR (p_payload->>'agreed_amount') IS NULL THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+  END IF;
+
+  BEGIN
+    v_at := coalesce(nullif(p_payload->>'signed_at', '')::timestamptz,
+                     nullif(p_payload->>'device_filled_at', '')::timestamptz, now());
+  EXCEPTION WHEN others THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+  END;
+  IF v_at > now() + interval '1 day' THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT * INTO v_existing FROM public.agreements WHERE client_draft_id = p_client_draft_id;
+  IF v_existing.id IS NOT NULL AND v_existing.offer_id IS DISTINCT FROM p_offer_id THEN
+    RAISE EXCEPTION 'agreement_frozen_field' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_existing.id IS NULL OR v_existing.status = 'draft' THEN
+    v_payload := p_payload || jsonb_build_object('offer_id', p_offer_id);
+    IF (v_payload->>'device_filled_at') IS NULL THEN
+      v_payload := v_payload || jsonb_build_object('device_filled_at', v_at);
+    END IF;
+    -- Runs the capturer gate (and 'agreement_exists' for a second paper on the offer).
+    v_id := (public.save_agreement_draft(p_client_draft_id, v_payload) ->> 'id')::uuid;
+  ELSE
+    v_id := v_existing.id;
+    -- Later steps check the gate themselves; do it up front so a stranger learns nothing.
+    PERFORM public._require_agreement_capturer(v_id, 'edit');
+  END IF;
+
+  SELECT a.status INTO v_status FROM public.agreements a WHERE a.id = v_id FOR UPDATE;
+
+  IF v_status = 'filled' THEN
+    PERFORM public._mark_agreement_signed(v_id, 'tenant', v_at);
+    v_status := 'tenant_signed';
+  END IF;
+  IF v_status = 'tenant_signed' THEN
+    PERFORM public._mark_agreement_signed(v_id, 'owner', v_at);
+    v_status := 'owner_signed';
+  END IF;
+  IF v_status = 'owner_signed' THEN
+    PERFORM public._register_agreement_photo(v_id, btrim(p_photo_key), p_file_hash, btrim(p_code_serial));
+    v_status := 'photo_uploaded';
+  END IF;
+  IF v_status <> 'photo_uploaded' THEN
+    RAISE EXCEPTION 'invalid_state' USING ERRCODE = 'P0001';
+  END IF;
+
+  RETURN jsonb_build_object(
+    'id', v_id,
+    'status', v_status,
+    'events', (SELECT count(*) FROM public.agreement_events e WHERE e.agreement_id = v_id));
+END
+$function$
+;
+
+-- ---- Added by hand from the self-hosted replica (migration 20261023130000_dispute_subjects),
+-- ---- not yet applied to production. Replaced by the next live extraction.
+CREATE OR REPLACE FUNCTION public.raise_dispute(p_subject_type text, p_subject_id uuid, p_reason text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  b          uuid := auth.uid();
+  v_role     public."UserRole";
+  v_reason   text := nullif(btrim(coalesce(p_reason, '')), '');
+  v_payout   record;
+  v_deal     record;
+  v_city     uuid;
+  v_payee    uuid;
+  v_txn      uuid;
+  v_amount   numeric;
+  v_allowed  boolean;
+  v_id       uuid;
+BEGIN
+  IF b IS NULL OR NOT public._profile_active(b) THEN
+    RAISE EXCEPTION 'not_authenticated' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_subject_type IS NULL OR p_subject_type NOT IN ('deal', 'payout') OR p_subject_id IS NULL THEN
+    RAISE EXCEPTION 'invalid_input' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_reason IS NULL OR length(v_reason) < 5 THEN
+    RAISE EXCEPTION 'reason_required' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT p.role INTO v_role FROM public.profiles p WHERE p.id = b;
+
+  IF p_subject_type = 'payout' THEN
+    SELECT pr.id, pr.payee_id, pr.amount, pr.status, pr.transaction_id, pr.city_id INTO v_payout
+      FROM public.payout_requests pr WHERE pr.id = p_subject_id FOR UPDATE;
+    IF v_payout.id IS NULL THEN RAISE EXCEPTION 'payout_not_found' USING ERRCODE = 'P0002'; END IF;
+    v_city := v_payout.city_id; v_payee := v_payout.payee_id; v_txn := v_payout.transaction_id;
+    v_amount := v_payout.amount;
+  ELSE
+    SELECT t.id, t.city_id, t.executed_by_id INTO v_deal
+      FROM public.listing_transactions t WHERE t.id = p_subject_id;
+    IF v_deal.id IS NULL THEN RAISE EXCEPTION 'deal_not_found' USING ERRCODE = 'P0002'; END IF;
+    v_city := v_deal.city_id; v_payee := v_deal.executed_by_id; v_txn := v_deal.id;
+  END IF;
+
+  v_allowed := b = v_payee
+    OR v_role = 'super_admin'
+    OR (v_role = 'city_admin' AND public._staff_active(b, 'city_admin')
+        AND EXISTS (SELECT 1 FROM public.city_admin_profiles c WHERE c.id = b AND c.assigned_city_id = v_city))
+    OR (v_role = 'city_finance' AND public._staff_active(b, 'city_finance')
+        AND EXISTS (SELECT 1 FROM public.city_finance_profiles c WHERE c.id = b AND c.assigned_city_id = v_city));
+  IF NOT v_allowed THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003';
+  END IF;
+
+  IF p_subject_type = 'payout' AND v_payout.status NOT IN ('pending', 'approved', 'payment_submitted') THEN
+    RAISE EXCEPTION 'payout_not_disputable' USING ERRCODE = 'P0001';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.disputes d
+              WHERE d.subject_type = p_subject_type::public."DisputeSubjectType"
+                AND d.subject_id = p_subject_id AND d.status = 'pending') THEN
+    RAISE EXCEPTION 'dispute_exists' USING ERRCODE = 'P0001';
+  END IF;
+
+  INSERT INTO public.disputes (subject_type, subject_id, city_id, raised_by_id, frozen_amount, reason, status)
+  VALUES (p_subject_type::public."DisputeSubjectType", p_subject_id, v_city, b, v_amount, v_reason, 'pending')
+  RETURNING id INTO v_id;
+
+  IF p_subject_type = 'payout' THEN
+    INSERT INTO public.transaction_ledger_entries (transaction_id, recipient_id, amount, entry_type, note)
+    VALUES (v_txn, v_payee, v_amount, 'dispute_hold',
+            'Payout on hold. Dispute ID: ' || v_id::text);
+  END IF;
+
+  INSERT INTO public.audit_logs (action, entity_type, entity_id, actor_id, new_value, note)
+  VALUES ('dispute_initiated', 'dispute', v_id, b,
+          jsonb_build_object('subject_type', p_subject_type, 'subject_id', p_subject_id,
+                             'frozen_amount', v_amount, 'transaction_id', v_txn),
+          'Dispute raised on a ' || p_subject_type || ': ' || v_reason);
+
+  RETURN jsonb_build_object('id', v_id, 'subject_type', p_subject_type, 'frozen_amount', v_amount);
+END
+$function$
+;

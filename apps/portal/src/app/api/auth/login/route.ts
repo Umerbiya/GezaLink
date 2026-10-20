@@ -3,6 +3,13 @@ import { PORTAL_STAFF_ROLES } from '@Gezalink/api';
 import { enforceRatelimit } from '@Gezalink/api/ratelimit';
 import { auth } from '@Gezalink/api/auth-server';
 import { verifyCredentialByEmail } from '@Gezalink/auth/admin';
+import { requiresSecondFactor } from '@Gezalink/auth/two-factor-policy';
+import {
+  clearFailedLogins,
+  loginLockRemainingMs,
+  markPasswordVerified,
+  recordFailedLogin,
+} from '@Gezalink/api/login-lockout';
 import { prisma } from '@Gezalink/database';
 
 /**
@@ -12,8 +19,10 @@ import { prisma } from '@Gezalink/database';
  * session. Instead we send a one-time code to the account email and hand the
  * client off to /auth/verify-2fa, where verifying the code (factor 2) is what
  * actually establishes the session. This keeps a stolen password alone
- * insufficient to enter the portal. REQUIRE_2FA is off by default: unset, the
- * password alone signs the user in.
+ * insufficient to enter the portal. super_admin, city_admin and city_finance
+ * always take this path; REQUIRE_2FA=true extends it to every staff role, and
+ * unset, the password alone signs the other roles in. The session hook in
+ * packages/auth refuses any other way of minting a session for those roles.
  *
  * ---------------------------------------------------------------------------
  * What Phase 2 changed (docs/api/migration-to-rest-api.md §2.7)
@@ -46,7 +55,8 @@ export const runtime = 'nodejs';
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
+    // First hop only: the header is a comma-separated chain once a proxy appends.
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
     await enforceRatelimit(`login:${ip}`);
 
     const formData = await request.formData();
@@ -57,13 +67,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
     }
 
+    // ── Per-account lockout (P4.1): checked BEFORE the password so a correct
+    // guess during the lock does not succeed. Same answer for unknown emails.
+    const lockedMs = await loginLockRemainingMs(email);
+    if (lockedMs > 0) {
+      return NextResponse.json(
+        {
+          error: `Too many failed sign-in attempts. Try again in ${Math.ceil(lockedMs / 60_000)} minutes.`,
+        },
+        { status: 429 },
+      );
+    }
+
     // ── Factor 1: verify the password, without establishing a session ────────
     const { ok, user } = await verifyCredentialByEmail(email, password);
     if (!ok || !user) {
+      await recordFailedLogin(email);
       // Same message for "no such account", "no password set" and "wrong
       // password" — the login form must not be an account-existence oracle.
       return NextResponse.json({ error: 'Invalid login credentials.' }, { status: 401 });
     }
+
+    await clearFailedLogins(email);
 
     // ── Portal eligibility: profile exists, staff role, not revoked ─────────
     const profile = await prisma.profile.findUnique({
@@ -90,13 +115,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // ── Factor 2 is opt-in ──────────────────────────────────────────────────
-    // REQUIRE_2FA=true turns on the emailed one-time code. It is OFF by default:
-    // with it unset the password alone signs the user in, through the normal
-    // endpoint, so the session is a real one and its Set-Cookie headers are
-    // forwarded as-is. Read at request time (server-only, not NEXT_PUBLIC_), so
-    // flipping it needs a container restart, not a rebuild.
-    if (process.env.REQUIRE_2FA !== 'true') {
+    // ── Factor 2 ────────────────────────────────────────────────────────────
+    // Mandatory for super_admin, city_admin and city_finance (P4.1) whatever the
+    // flag says; REQUIRE_2FA=true extends it to every other staff role. Without
+    // it the password alone signs the user in, through the normal endpoint, so
+    // the session is a real one and its Set-Cookie headers are forwarded as-is.
+    // Read at request time (server-only, not NEXT_PUBLIC_), so flipping the flag
+    // needs a container restart, not a rebuild.
+    if (!requiresSecondFactor(profile.role)) {
       const signedIn = await auth.api.signInEmail({
         body: { email: user.rawEmail, password },
         asResponse: true,
@@ -107,6 +133,9 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Factor 2 dispatch: email the one-time code ──────────────────────────
+    // The proof lets the session hook tell this flow from a direct call to
+    // Better Auth's /sign-in/email-otp with only a mailbox code.
+    await markPasswordVerified(email);
     try {
       await auth.api.sendVerificationOTP({ body: { email: user.rawEmail, type: 'sign-in' } });
     } catch (otpError) {

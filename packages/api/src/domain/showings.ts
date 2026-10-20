@@ -823,6 +823,38 @@ export function markNoShow(showingId: string, note: string, actor: Actor, db: Db
 // Bypass
 // ---------------------------------------------------------------------------
 
+/** Rate used when no commission rule covers the listing (what the old setting defaulted to). */
+const FALLBACK_BYPASS_COMMISSION_RATE = '0.20';
+
+/**
+ * The total commission fraction in force today for the showing's listing: the city's own
+ * `commission_rules` row, else the platform default (city_id null), exactly the lookup
+ * `close_broker_deal_v2` makes. Falls back to 20 % when no rule covers it.
+ */
+async function bypassCommissionContext(tx: Db, showingId: string): Promise<{ rate: Prisma.Decimal; cityId: string }> {
+  const s = await tx.showingRequest.findUniqueOrThrow({
+    where: { id: showingId },
+    select: { listing: { select: { purpose: true, listing_source: true, sub_city: { select: { city_id: true } } } } },
+  });
+  const now = new Date();
+  const rules = await tx.commissionRule.findMany({
+    where: {
+      contract_type: s.listing.purpose === 'rent' ? 'rental' : 'sale',
+      listing_source: s.listing.listing_source,
+      OR: [{ city_id: s.listing.sub_city.city_id }, { city_id: null }],
+      effective_from: { lte: now },
+      AND: [{ OR: [{ effective_to: null }, { effective_to: { gt: now } }] }],
+    },
+    orderBy: { effective_from: 'desc' },
+    select: { city_id: true, total_commission_pct: true },
+  });
+  const rule = rules.find((r) => r.city_id !== null) ?? rules[0];
+  return {
+    cityId: s.listing.sub_city.city_id,
+    rate: rule ? new Prisma.Decimal(rule.total_commission_pct.toString()) : new Prisma.Decimal(FALLBACK_BYPASS_COMMISSION_RATE),
+  };
+}
+
 /**
  * Flag that the customer and owner dealt directly (`showing.flag_bypass`).
  *
@@ -837,9 +869,6 @@ export async function flagBypass(showingId: string, note: string, actor: Actor, 
 
   const sysConfig = await getCurrentSystemConfig();
   const threshold = new Prisma.Decimal((sysConfig?.anti_leakage_threshold_etb ?? 0).toString());
-  const rate = sysConfig
-    ? new Prisma.Decimal(sysConfig.company_commission_percentage.toString()).dividedBy(100)
-    : new Prisma.Decimal('0.20');
 
   return inTx(db, async (tx) => {
     const facts = await showingFacts(tx, showingId);
@@ -870,10 +899,18 @@ export async function flagBypass(showingId: string, note: string, actor: Actor, 
 
     const price = new Prisma.Decimal(row.listing.price.toString());
     if (price.greaterThanOrEqualTo(threshold)) {
+      // The hold is the commission the platform would have earned: the rule in force for this
+      // listing (the same one a close would freeze). F4: this used to read a loose
+      // `company_commission_percentage` setting that nothing else honoured.
+      const { rate, cityId } = await bypassCommissionContext(tx, showingId);
       const frozenAmount = price.times(rate);
       const dispute = await tx.dispute.create({
         data: {
           showing_request_id: showingId,
+          subject_type: 'showing',
+          subject_id: showingId,
+          city_id: cityId,
+          raised_by_id: actor.id,
           frozen_amount: frozenAmount,
           reason: `Automatic dispute created due to bypass flag. Note: ${cleanNote}`,
           status: 'pending',

@@ -3,12 +3,15 @@ import type { OfferQueueRow } from '@Gezalink/api/domain/offers';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { NewOfferPanel, type OfferListingChoice } from '@/components/offers/NewOfferPanel';
+import { GuestOfferPanel } from '@/components/offers/GuestOfferPanel';
 import { RespondOnBehalfPanel } from '@/components/offers/OfferOnBehalfPanel';
 import { OFFER_STATE_LABEL, OFFER_STATE_VARIANT } from '@/components/offers/offer-meta';
 import { formatEtb } from '@/components/intake/intake-meta';
 
 export interface OffersCan {
   draft: boolean;
+  /** P3.3: a customer with no app account; staff go through the phone-OTP + SMS-link flow. */
+  guestOffer?: boolean;
   submit: boolean;
   respondForCustomer: boolean;
 }
@@ -43,7 +46,10 @@ export function OffersTab({
   return (
     <div className="space-y-4">
       {!closed && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+          {can.guestOffer && (
+            <GuestOfferPanel requirementId={requirementId} listings={listings} defaults={defaults} />
+          )}
           <NewOfferPanel requirementId={requirementId} listings={listings} defaults={defaults} canDraft={can.draft} canSubmit={can.submit} />
         </div>
       )}

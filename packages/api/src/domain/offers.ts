@@ -18,6 +18,7 @@ import {
 import { describeCall, dispositionToActionOutcome, validateCallLog } from '../call-disposition';
 import { transitionListing } from '../listing-transition';
 import { callRpcAs } from '../rpc-core';
+import { getSystemSettings } from '../system-settings';
 import { type Db, canReachCustomer, customerFacts } from './customers';
 import { DomainError } from './errors';
 import {
@@ -517,7 +518,9 @@ export async function logGhostCallAttempt(
     const attempts = await tx.onBehalfAction.count({
       where: { offer_id: offerId, action_type: 'ghost_call_attempt' },
     });
-    if (attempts < GHOST_EXIT_ATTEMPTS) return { attempts, expired: false };
+    // P4.5: the bound is a system setting (ghost_exit_calls); GHOST_EXIT_ATTEMPTS is its default.
+    const { ghost_exit_calls } = await getSystemSettings(tx);
+    if (attempts < ghost_exit_calls) return { attempts, expired: false };
 
     const exit = await exitGhostOffer(tx, offerId, { actorId: actor.id, why: `${attempts} call attempts` });
     return { attempts, expired: exit.expired };

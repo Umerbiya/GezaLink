@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DealCorrectionPanel } from '@/components/finance/DealCorrectionPanel';
+import { RaiseDisputeDialog } from '@/components/disputes/RaiseDisputeDialog';
 import {
   ArrowLeft, ArrowUpRight, ArrowDownRight, RefreshCcw, Lock,
   FileSignature, ReceiptText, User,
@@ -61,7 +62,16 @@ interface LedgerTransaction {
   invoice?: { invoice_number: string } | null;
 }
 
-export function TransactionLedger({ transaction, ledgerEntries }: { transaction: LedgerTransaction; ledgerEntries: LedgerEntry[] }) {
+export function TransactionLedger({
+  transaction,
+  ledgerEntries,
+  canRaiseDispute = false,
+}: {
+  transaction: LedgerTransaction;
+  ledgerEntries: LedgerEntry[];
+  /** City Admin, City Finance and Super Admin (the server re-checks the city). */
+  canRaiseDispute?: boolean;
+}) {
   const getEntryIcon = (type: string) => {
     switch (type) {
       case 'commission_credit': return <ArrowUpRight className="h-4 w-4 text-emerald-400" />;
@@ -91,6 +101,7 @@ export function TransactionLedger({ transaction, ledgerEntries }: { transaction:
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {canRaiseDispute && <RaiseDisputeDialog subjectType="deal" subjectId={transaction.id} />}
           <Link href={`/admin/transactions/${transaction.id}/agreement`}>
             <Button variant="outline" size="sm">
               <FileSignature className="h-3.5 w-3.5" /> Legal Agreement

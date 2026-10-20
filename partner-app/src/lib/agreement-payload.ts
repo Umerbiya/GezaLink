@@ -84,3 +84,28 @@ export function buildAgreementPhotoArgs(agreementId: string, storageKey: string,
     p_code_serial: serial,
   };
 }
+
+/**
+ * The request of `capture_signed_agreement` (P4.3): the whole paper capture in one call. The
+ * agreement already exists as a filled draft (the photo's storage key is minted from its id), so
+ * this carries the same fields again; the server skips the steps already done and is idempotent
+ * on `p_client_draft_id`. Signatures are stamped with the moment of capture.
+ */
+export function buildCaptureSignedRequest(
+  draft: LocalAgreementDraft,
+  storageKey: string,
+  codeSerial: string,
+  signedAt: string,
+) {
+  const serial = normalizeCodeSerial(codeSerial);
+  if (!serial) throw new Error('code_required');
+  const { offer_id, ...payload } = buildAgreementDraftPayload(draft) as { offer_id: string } & Record<string, unknown>;
+  return {
+    p_offer_id: offer_id,
+    p_client_draft_id: draft.clientDraftId,
+    p_payload: { ...payload, signed_at: signedAt },
+    p_photo_key: storageKey,
+    p_file_hash: null,
+    p_code_serial: serial,
+  };
+}

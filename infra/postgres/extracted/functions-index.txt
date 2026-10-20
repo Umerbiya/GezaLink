@@ -167,3 +167,5 @@ update_partner_profile(p_full_name text, p_avatar_url text)|SECURITY DEFINER|pos
 upsert_broker_listing(p_id uuid, p_payload jsonb)|SECURITY DEFINER|postgres
 verify_broker_showing_code(p_showing_id uuid, p_code text)|SECURITY DEFINER|postgres
 withdraw_offer(p_offer_id uuid)|SECURITY DEFINER|postgres
+capture_signed_agreement(p_offer_id uuid, p_client_draft_id text, p_payload jsonb, p_photo_key text, p_file_hash text, p_code_serial text)|SECURITY DEFINER|postgres
+raise_dispute(p_subject_type text, p_subject_id uuid, p_reason text)|SECURITY DEFINER|postgres

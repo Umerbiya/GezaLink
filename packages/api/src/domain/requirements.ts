@@ -1174,6 +1174,8 @@ export interface RequirementDetail {
     rescheduleShowing: boolean;
     cancelShowing: boolean;
     draftOffer: boolean;
+    /** P3.3: the customer has no app account, so an offer goes through the phone-OTP + SMS-link flow. */
+    guestOffer: boolean;
     submitOffer: boolean;
     respondForCustomer: boolean;
     scheduleFollowUp: boolean;
@@ -1314,6 +1316,10 @@ export async function getRequirementDetail(
       rescheduleShowing: can(actor, 'showing.reschedule', scope),
       cancelShowing: can(actor, 'showing.cancel', scope),
       draftOffer: can(actor, 'offer.draft', scope),
+      guestOffer:
+        !scope.customerProfileId &&
+        (row.status === 'active' || row.status === 'paused') &&
+        can(actor, 'offer.guest_draft', scope),
       submitOffer: can(actor, 'offer.submit', scope),
       respondForCustomer: can(actor, 'offer.customer_side_respond', scope),
       scheduleFollowUp: can(actor, 'follow_up.schedule', scope),

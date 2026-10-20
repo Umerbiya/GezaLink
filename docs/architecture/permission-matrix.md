@@ -38,6 +38,7 @@ Extracted unchanged from `docs/new/implementation_plan/stage-2.md` §2.1 and §2
 | calendar.manage_own | – | ✓ | ✓ | ✓ | – | – | broker (partner-app) | – | – |
 | showing.flag_bypass | – | – | scope | scope | ✓ | – | – | – | – |
 | offer.draft | – | owner | – | – | – | – | – | – | – |
+| offer.guest_verify / guest_draft (phone-only customer) | scope (own city) | owner | – | scope (own city) | ✓ | – | – | – | – |
 | offer.confirm_draft | – | – | – | – | – | own | – | – | – |
 | offer.submit | – | owner (on behalf, consent) | – | – | – | own | – | – | – |
 | offer.customer_side_respond (counter/accept/reject/withdraw) | – | owner (on behalf, consent) | – | – | – | own | – | – | – |
@@ -94,6 +95,7 @@ These rows are the inline role checks of `finance.ts`, `payouts.ts` and `users.t
 | geography.manage_city | – | – | – | – | ✓ | – | – | – | – |
 | geography.manage_subcity | – | – | – | scope (own city) | ✓ | – | – | – | – |
 | dispute.resolve | – | – | ✓ | ✓ | ✓ | – | – | – | – |
+| dispute.raise (deal / payout) | – | – | – | scope (own city) | ✓ | – | via entry RPCs | – | scope (own city) |
 | listing_report.review | – | – | ✓ | ✓ | ✓ | – | – | – | – |
 | listing.create | – | – | ✓ | ✓ | ✓ | – | ✓ (a broker creating their own) | – | – |
 | listing.edit (update / publish / renew / delete) | – | – | – | ✓ | ✓ | – | ✓ (own listing) | – | – |

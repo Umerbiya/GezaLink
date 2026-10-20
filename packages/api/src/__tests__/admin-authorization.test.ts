@@ -280,4 +280,22 @@ describe('P2.3 final four decisions', () => {
       expect(couldAct(asActor(role), 'reservation.extend')).toBe(false);
     });
   });
+
+  describe('dispute.raise (P4.7): who could ever raise a deal / payout dispute', () => {
+    it('super admin anywhere; City Admin and City Finance in their own city only', () => {
+      expect(can(asActor('super_admin'), 'dispute.raise')).toBe(true);
+      for (const r of ['city_admin', 'city_finance'] as ActorRole[]) {
+        const a = asActor(r, { cityIds: ['city-1'] });
+        expect(can(a, 'dispute.raise', { cityId: 'city-1' }), r).toBe(true);
+        expect(can(a, 'dispute.raise', { cityId: 'city-2' }), r).toBe(false);
+        expect(couldAct(asActor(r), 'dispute.raise'), r).toBe(true);
+      }
+    });
+    it.each(['intake_agent', 'advisor', 'subcity_admin', 'tenant'] as ActorRole[])('%s: denied', (role) => {
+      expect(couldAct(asActor(role), 'dispute.raise')).toBe(false);
+    });
+    it('a blocked staff member cannot raise', () => {
+      expect(can(asActor('super_admin', { assignmentStatus: 'blocked' }), 'dispute.raise')).toBe(false);
+    });
+  });
 });

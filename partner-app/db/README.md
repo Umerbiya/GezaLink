@@ -149,3 +149,5 @@ Defined in `marketplace-app/db/` or in the Prisma migrations, and changed there:
 Internal `SECURITY DEFINER` helpers with no client call site — expected, not dead code:
 `_broker_tier`, `_mark_agreement_signed`, `_require_broker`,
 `_slot_bounds`, `_slot_index`. (`_require_scheduler` was dropped by `2026-10-03-deals.sql`'s Prisma migration, Phase 2.8.)
+
+| `2026-10-23-phase4.sql` | **Phase 4** (mirrors Prisma migrations `20261023100000`..`20261023130000`). New `capture_signed_agreement` (whole paper capture in one call) and `raise_dispute`; `close_broker_deal_v2` accepts a missing `agreement_code` only for the capturer-closer (new error `code_not_entered`); `_cfg(key)` settings helper and the deal's `agreed_amount_variance_pct`; disputes gain `subject_type`/`subject_id` and a payout under an open dispute is held (`payout_on_hold`, `dispute_exists`, `payout_not_disputable`). Run the four sections as separate transactions. |

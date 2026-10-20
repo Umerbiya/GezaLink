@@ -6,22 +6,7 @@ import { getOwnerListings } from '@Gezalink/api/public/owner-listings';
 import { Link } from '@/i18n/navigation';
 import { Badge } from '@/components/ui/badge';
 import { formatEtb, priceUnitForPurpose } from '@/lib/utils';
-
-const STATUS_KEY: Record<string, string> = {
-  draft: 'statusDraft',
-  pending_review: 'statusPendingReview',
-  active: 'statusLive',
-  rejected: 'statusRejected',
-  expired: 'statusExpired',
-  closed: 'statusClosed',
-};
-
-function statusVariant(status: string): 'default' | 'secondary' | 'outline' | 'destructive' {
-  if (status === 'active') return 'default';
-  if (status === 'rejected' || status === 'expired' || status === 'closed') return 'destructive';
-  if (status === 'pending_review') return 'secondary';
-  return 'outline';
-}
+import { ownerAppLink, ownerStatusKey, ownerStatusVariant } from '@/lib/owner-listing-status';
 
 export default async function OwnerPage({
   params,
@@ -72,6 +57,11 @@ export default async function OwnerPage({
           <Plus className="size-4" /> {t('addInApp')}
         </span>
       </div>
+      {/* A deliberate scope (audit A5): the web is a read-only view; the app is where owners act. */}
+      <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground">
+        <Smartphone className="mt-0.5 size-4 shrink-0 text-primary" />
+        {t('manageInAppNote')}
+      </p>
 
       {items.length === 0 ? (
         <div className="mt-6 grid place-items-center rounded-xl border border-dashed border-border py-16 text-center">
@@ -86,17 +76,24 @@ export default async function OwnerPage({
               <div className="min-w-0">
                 <p className="truncate font-medium">{l.title}</p>
                 <p className="text-sm text-muted-foreground">{formatEtb(String(l.price), priceUnitForPurpose(l.purpose))}</p>
+                {l.status === 'draft' && l.rejection_reason?.trim() && (
+                  <p className="mt-1 text-xs text-destructive">{t('changesRequestedNote', { reason: l.rejection_reason })}</p>
+                )}
               </div>
               <div className="flex items-center gap-3">
                 {l.is_boosted && <Badge className="bg-gold text-white hover:bg-gold">{t('featured')}</Badge>}
-                <Badge variant={statusVariant(l.status)}>
-                  {STATUS_KEY[l.status] ? t(STATUS_KEY[l.status]) : l.status}
+                <Badge variant={ownerStatusVariant(l.status, l.rejection_reason)}>
+                  {ownerStatusKey(l.status, l.rejection_reason) ? t(ownerStatusKey(l.status, l.rejection_reason)!) : l.status}
                 </Badge>
                 {l.status === 'active' && (
                   <Link href={`/listings/${l.id}`} className="text-sm font-medium text-primary hover:underline">
                     {t('view')}
                   </Link>
                 )}
+                {/* Plain anchor: gezalink:// is an external scheme, not a portal route. */}
+                <a href={ownerAppLink(l.id)} className="text-sm font-medium text-primary hover:underline">
+                  {t('manageInApp')}
+                </a>
               </div>
             </li>
           ))}

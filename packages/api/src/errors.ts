@@ -26,7 +26,9 @@ export type AppErrorCode =
   // Admin role exists but has no city profile row yet — feature should be hidden.
   | 'NO_CITY_ASSIGNMENT'
   // A named rate limit (public/rate-limit.ts) was exceeded.
-  | 'RATE_LIMITED';
+  | 'RATE_LIMITED'
+  // P4.4: a deal's closing price is outside the variance tolerance and no supervisor has approved it.
+  | 'VARIANCE_APPROVAL_REQUIRED';
 
 export interface AppError {
   code: AppErrorCode;
@@ -60,6 +62,7 @@ const STATUS_MAP: Record<AppErrorCode, AppError['status']> = {
   ASSIGNMENT_BLOCKED: 403,
   NO_CITY_ASSIGNMENT: 404,
   RATE_LIMITED: 429,
+  VARIANCE_APPROVAL_REQUIRED: 409,
 };
 
 export function appError(code: AppErrorCode, message?: string): AppError {

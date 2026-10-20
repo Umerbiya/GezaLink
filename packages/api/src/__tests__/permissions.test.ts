@@ -230,6 +230,8 @@ describe('matrix structure', () => {
         'offer.customer_side_respond',
         'offer.draft',
         'offer.ghost_call',
+        'offer.guest_draft',
+        'offer.guest_verify',
         'offer.nudge',
         'offer.outreach_log',
         'offer.property_side_respond',
@@ -270,7 +272,7 @@ describe('matrix structure', () => {
         'finance.verify', 'finance.reject', 'finance.settle', 'finance.adjust', 'payout.approve',
         'payout.settle', 'payout.reject', 'variance.approve', 'deal.manual_override',
         'adjustment.decide', 'user.manage', 'commission.escalate', 'lease.renew', 'document.upload',
-        'boost.configure', 'boost.review', 'broker_application.review', 'broker.manage', 'broker.set_tier', 'commission_rule.manage', 'commission_rule.propose', 'payment_account.manage', 'geography.manage_city', 'geography.manage_subcity', 'dispute.resolve', 'listing_report.review', 'listing.create', 'listing.edit', 'listing.review', 'listing.close', 'listing.media', 'listing.configure', 'listing.reclassify', 'verification.review', 'verification.upload_identity', 'subcity_profile.manage', 'system_config.edit', 'system_config.edit_financial',
+        'boost.configure', 'boost.review', 'broker_application.review', 'broker.manage', 'broker.set_tier', 'commission_rule.manage', 'commission_rule.propose', 'payment_account.manage', 'geography.manage_city', 'geography.manage_subcity', 'dispute.resolve', 'dispute.raise', 'listing_report.review', 'listing.create', 'listing.edit', 'listing.review', 'listing.close', 'listing.media', 'listing.configure', 'listing.reclassify', 'verification.review', 'verification.upload_identity', 'subcity_profile.manage', 'system_config.edit', 'system_config.edit_financial',
       ].sort(),
     );
   });
@@ -627,6 +629,24 @@ describe('D10 — the advisor captures, the designated closer finalizes', () => 
     }
     expect(can(ACTOR.city_admin, 'deal.resubmit', agreement)).toBe(false);
     expect(can(ACTOR.city_admin, 'deal.abandon', agreement)).toBe(true);
+  });
+
+  it('P3.3: guest-offer actions are for the owning advisor, intake / City Admin in their city and super_admin only', () => {
+    const own = { cityId: CITY, currentAdvisorId: 'adv', requirementStatus: 'active' as const };
+    for (const action of ['offer.guest_verify', 'offer.guest_draft'] as Action[]) {
+      expect(can(ACTOR.advisor, action, own), `${action} owning advisor`).toBe(true);
+      expect(can(ACTOR.advisor, action, { ...own, currentAdvisorId: 'someone-else' }), `${action} other advisor`).toBe(false);
+      expect(can(ACTOR.intake_agent, action, own), `${action} intake in city`).toBe(true);
+      expect(can(ACTOR.intake_agent, action, { ...own, cityId: 'other-city' }), `${action} intake elsewhere`).toBe(false);
+      expect(can(ACTOR.city_admin, action, own), `${action} city admin in city`).toBe(true);
+      expect(can(ACTOR.city_admin, action, { ...own, cityId: 'other-city' }), `${action} city admin elsewhere`).toBe(false);
+      expect(can(ACTOR.super_admin, action, own), `${action} super`).toBe(true);
+      // Standard brokers (and premium ones), SubCity Admins, finance and customers are refused.
+      expect(can(actor({ id: 'sb', role: 'local_broker', isPremiumBroker: false }), action, own), `${action} standard broker`).toBe(false);
+      expect(can(ACTOR.property_side, action, own), `${action} premium broker`).toBe(false);
+      expect(can(ACTOR.subcity_admin, action, own), `${action} subcity admin`).toBe(false);
+      expect(can(ACTOR.city_finance, action, own), `${action} finance`).toBe(false);
+    }
   });
 
   it('gives a standard broker no custody and no close', () => {

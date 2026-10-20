@@ -1,7 +1,7 @@
 # GezaLink: Modular Correction Plan (2026-10-19)
 
 **Input:** `docs/oct_19/audit.md`, the audit. Finding IDs (A1, E3, H1, …) refer to it.
-**Shape:** four sequential phases. Each task stands on its own and ends in a verifiable state, so it can be its own PR. The order is chosen so that nothing gets fixed that a later task deletes.
+**Shape:** five sequential phases. Each task stands on its own and ends in a verifiable state, so it can be its own PR. The order is chosen so that nothing gets fixed that a later task deletes.
 **Ground rules that apply to every task** (from CLAUDE.md, restated because they decide *how* each change is made):
 - State-changing logic goes in SQL (`SECURITY DEFINER`) once. TS authorizes and orchestrates.
 - Database changes are hand-authored SQL migrations. Verify against `infra/postgres/extracted/live-schema.sql` (the repo cannot rebuild prod). Re-extract with `infra/scripts/extract-live-sql.sh`, then `pnpm db:generate` and `pnpm generate:api`. Mirror any mobile-facing RPC change as a dated file in `marketplace-app/db/` or `partner-app/db/` and its README.
@@ -289,6 +289,68 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 
 ---
 
+## Phase 5: Close-out, coverage and the items the first four phases left open
+
+*Goal: get the work shipped and make the guarantees the plan claims actually hold everywhere. Phases 1–4 are implemented on the replica (type-check clean, `packages/api` 5476 passed with the database suites skipped). Nothing below is a new feature. It is what a re-check on 2026-10-24 found unfinished, unenforced or stale.*
+
+### P5.1 Commit and ship Phases 2–4 to production
+- **Objective:** none of Phases 2–4 is in production, and ~110 files are uncommitted, so one bad `checkout` loses a month of work. `apps/api`'s `generated-freshness` test fails until the regenerated files are committed.
+- **Steps:** (1) commit per phase on separate branches (never `checkout`/`restore`/`reset` over the tree; copy it out first). (2) Production order from `phase2_status.md`, `phase3_status.md` and `phase4_status.md`: resolve duplicate agreements → `prisma migrate resolve --applied 00000000000000_baseline` (inline `DIRECT_URL`) → `migrate deploy` (enum migrations commit before their dependants) → re-extract `infra/postgres/extracted/` → `pnpm generate:api` → commit. (3) Set `REDIS_URL`, `EMAIL_FROM`, `RESEND_API_KEY` before the portal restarts (it refuses to boot without Redis, and three staff roles cannot log in without email). (4) Ship both mobile builds. (5) After 7 clean days of `infra/scripts/check-transition-violations.sh`, flip `workflow_guard_mode` to `enforce` per entity: listing first, then deal and payout, then agreement and code.
+- **Verify:** `migrate status` clean on production; `verify-schema-drift.sh` clean; `apps/api` suite 318/318; `workflow_transition_violations` empty for 7 days before each flip.
+- **Effort:** M (mostly operations)
+
+### P5.2 Put `public/*` and the cron/outbox entry points under the same scan as `actions/*`
+- **Objective:** H6 and the plan's own P2.3 step 3. `actions-permissions.test.ts` scans only `actions/`. Of 24 `'use server'` files in `packages/api/src/public/`, 3 reference the matrix; the rest authorize ad hoc (session presence plus ownership). No known hole, but nothing stops one appearing.
+- **Steps:** extend the scan to `public/*`, with an explicit `// permissions: n/a — <why>` opt-out for genuinely public reads. Move the owner-side mutating actions (`owner-listings`, `owner-lifecycle`, `owner-verification`, broker listing actions) onto matrix rows with an allow and a deny test each. Add the rows to `permission-matrix.md`.
+- **Verify:** the widened scan passes; deleting an `assertCan` from one `public/` mutation fails it.
+- **Effort:** M
+
+### P5.3 Finish what P3.3 left out
+- **Objective:** guest offers shipped English-only and without recovery actions (`phase3_status.md` §P3.3 notes). `am.json` has no guest-offer strings, so the confirm page is English for Amharic customers, who are the people this feature serves.
+- **Steps:** add `en`/`am` copy for the confirm page and `GuestOfferPanel` (the page is the guest's consent screen, so have the Amharic reviewed by a speaker, not machine-translated). Add `cancelGuestOfferDraft` (matrix row, allow and deny test) and a "Resend link" button wired to the existing `resendGuestOfferLink` (rate-limited). Show token expiry in the panel.
+- **Verify:** both locales render; cancelling a draft invalidates its token (`get_guest_offer_for_token` → expired/cancelled); resend issues a new token and voids the old one.
+- **Effort:** S
+
+### P5.4 Validate money-moving input at the boundary
+- **Objective:** audit §5.2. Only 2 of 72 root-level modules in `packages/api/src` import `zod`; `finance.ts#requestAdjustment` still takes `amount: string` unchecked. SQL CHECKs are the last line, but users then see raw SQL codes.
+- **Steps:** schemas (in `core-sdk`, where the validators live) for: `requestAdjustment`, `submitCommissionPayment`, `confirmCommissionPaid`, payout actions, `approveVarianceException`, commission-rule create/propose, boost approval, `resolveDispute`, `raiseDispute`. Money as a decimal string with `money.ts`. Also confirm the audit-coverage gaps the old `TO_BE_IMPLEMENTED.md` listed (verification decisions, broker tier changes, listing edits) each write an `audit_logs` row, and add a test that fails if a mutating action in those modules writes none.
+- **Verify:** a negative, non-numeric or over-precision amount returns a field-level `VALIDATION` error before any SQL runs; audit-row test passes.
+- **Effort:** M
+
+### P5.5 Reconcile documents that now contradict the code
+- **Objective:** the plan's own rule is that stale docs mislead (P1.7). Found stale:
+  - `todo_v2.md` still says mandatory 2FA is deferred and "removed"; P4.1 built it. Delete the section and keep only the unchecked rollout items that still apply (revoke existing privileged sessions at deploy).
+  - `phase2_status.md` lists open decisions 1–4 (`renewLease`, `uploadDocument`, `uploadDealDocument`, `extendReservation`); the code and `permission-matrix.md` have since settled them (`lease.renew`, `document.upload`, `reservation.extend` with City Admin). Mark them resolved and record who decided.
+  - Root `data.md` holds shared test-account passwords. Confirm it is untracked or gitignored; if not, remove it from history's tip and rotate.
+  - CLAUDE.md "Pending, not yet applied" paragraph: after P5.1, replace it with the real state.
+- **Verify:** `grep -rn "deferred to v2\|Open decisions" docs todo_v2.md` finds nothing that the code contradicts; `git ls-files data.md` is empty.
+- **Effort:** XS
+
+### P5.6 Decide and settle the leftovers that were noted but never scheduled
+Each is a decision first; do the code only after the answer.
+- **Inquiry TTL vs SLA (B2):** `contact_attempt_ttl_hours` defaults to 2 h while the SLA is 24 h, so an untouched dial tap is closed long before it is flagged. Confirm intended, or raise the default (now a one-line change since P4.5 made settings real).
+- **`call_center_*` settings (B3):** `call_center_phone` and `call_center_working_hours` still exist in the schema and `system-config.ts`. Rename to `intake_*` in a migration plus an alias for one release (mobile may read them), or document them as the permanent name and add them to the legacy-sweep exceptions.
+- **Per-role `is_active` (P2.4 decision 5):** fold into `staff_assignments` or keep as a documented product flag. It is live for the broker Active/Inactive toggle and `get_broker_context`.
+- **Web owner offer response (P4.6 option b):** the RPCs exist; decide whether owners without the app need it. If yes, it is an M-sized task of its own.
+- **Overlapping unavailable statuses (A3):** four axes answer "can a customer act on this listing". Not worth a schema change now; add a single `listing_is_discoverable()` SQL function and make the four apps' filters call or mirror it, so the next status cannot be forgotten in one place.
+- **Effort:** S in total once decided, except option b (M).
+
+### P5.7 Type and catch debt that P4.8 deliberately scoped out
+- **Objective:** P4.8's target (`prisma as any` → 0) is met and linted. 91 other `as any` and ~167 `catch (error: any)` remain in non-test `packages/api/src`.
+- **Steps:** add `no-explicit-any` as `warn` for `packages/api`, then ratchet: a test that records the current count and fails on any increase. Fix as modules are touched. No dedicated sweep.
+- **Verify:** the ratchet test is green and the count only falls.
+- **Effort:** XS (ratchet) + incremental
+
+### Explicitly not scheduled (revisit on a trigger, not a date)
+| Item | Trigger |
+|---|---|
+| `commission_rule_shares` (audit §3.4) and the `ListingSource` split (§3.5) | A fifth payee, or a new broker tier, is on the roadmap |
+| Split `packages/api` into domain and portal-actions (§3.8) | Another consumer besides the portal and `apps/api` needs the domain layer without Next |
+| Regions or woredas above `City → SubCity` (§3.7) | A second geography level is signed off |
+| Simplify the two-tier reserve (§2.3) | Production `reservation_conflicts` stays near zero for a quarter |
+
+---
+
 ## Sequencing summary
 
 ```text
@@ -310,6 +372,9 @@ Phase 3 (≈3 weeks)  P3.1 deal correction ◄ P2.1     P3.2 listing withdrawal 
                     P3.3 guest offers (design sign-off first)
 Phase 4 (≈2 weeks)  P4.1 security hardening (pull 2FA-for-finance forward if any finance account is exposed)
                     P4.2 … P4.8
+Phase 5 (≈2 weeks)  P5.1 commit + ship ◄ do first, everything else is cheaper on a committed tree
+                    P5.5 doc reconcile (same day)   P5.3 guest-offer copy   P5.2 public/* scan
+                    P5.4 validation                 P5.6 decisions          P5.7 ratchet
 ```
 
 **Pull-forward exceptions** (security S1s that should not wait for their phase):
@@ -325,3 +390,5 @@ Phase 4 (≈2 weeks)  P4.1 security hardening (pull 2FA-for-finance forward if a
 - One implementation each of deal close, closer cascade, phone normalization and media URL resolution.
 - CI rebuilds the database from the repo on Postgres 17 and runs on changes to every app.
 - No stub records success.
+- Everything above is committed, deployed to production and covered by CI (Phase 5).
+- Every `'use server'` file, in `actions/`, `public/` and the root, is under the authorization scan.

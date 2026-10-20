@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import Decimal from 'decimal.js';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
+import { logger } from './logger';
 
 // Reusable function to check super admin
 /** `geography.manage_city` (Super Admin). Throws, as the callers' catch blocks expect. */
@@ -235,6 +236,7 @@ export async function deleteCity(id: string) {
     revalidatePath('/admin/geography');
     return { data: true, error: null };
   } catch (e: any) {
+    if (e.code !== 'P2003') logger.error({ err: e }, '[geography.deleteCity] failed');
     if (e.code === 'P2003') {
       return { data: null, error: appError('CONFLICT', 'Cannot delete this city because it contains sub-cities or other dependencies. Mark it inactive instead.') };
     }
@@ -417,6 +419,7 @@ export async function deleteSubCity(id: string) {
     revalidatePath(`/admin/geography/${result.city_id}`);
     return { data: true, error: null };
   } catch (e: any) {
+    if (e.code !== 'P2003') logger.error({ err: e }, '[geography.deleteSubCity] failed');
     if (e.code === 'P2003') {
       return { data: null, error: appError('CONFLICT', 'Cannot delete this sub-city because it has associated users. Mark it inactive instead.') };
     }

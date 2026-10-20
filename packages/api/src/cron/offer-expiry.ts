@@ -2,7 +2,8 @@ import 'server-only';
 import { prisma, Prisma } from '@Gezalink/database';
 import { dispatchNotification } from '../notifications';
 import { createListerVerificationTask } from '../lister-verification-core';
-import { exitGhostOffer, GHOST_EXIT_ATTEMPTS, GHOST_EXIT_DAYS } from '../domain/offers';
+import { exitGhostOffer } from '../domain/offers';
+import { getSystemSettings } from '../system-settings';
 
 // ============================================================================
 // OFFER SLA GHOST LADDER CRON  (§4, Phase 5; rewritten for the workflow model, 2.7)
@@ -50,8 +51,8 @@ import { exitGhostOffer, GHOST_EXIT_ATTEMPTS, GHOST_EXIT_DAYS } from '../domain/
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-const SMS_AFTER_H = 12;
-const GHOST_AFTER_H = 48;
+// P4.5: the 12 h reminder, 48 h ghost, and the ghost-exit bounds are system settings
+// (offer_reminder_hours, offer_ghost_hours, ghost_exit_calls, ghost_exit_days).
 /** How long a SLA-suspended (backup-queued) live offer may sit untouched. */
 export const OFFER_TTL_DAYS = 30;
 
@@ -81,9 +82,11 @@ interface GhostedRow {
 
 export async function runOfferSlaCron(): Promise<OfferSlaResult> {
   const now = Date.now();
-  const smsCutoff = new Date(now - SMS_AFTER_H * HOUR_MS); // updated_at ≤ this ⇒ idle ≥12h
-  const ghostCutoff = new Date(now - GHOST_AFTER_H * HOUR_MS); // updated_at ≤ this ⇒ idle ≥48h
-  const ghostExitCutoff = new Date(now - GHOST_EXIT_DAYS * DAY_MS);
+  const cfg = await getSystemSettings();
+  const GHOST_AFTER_H = cfg.offer_ghost_hours;
+  const smsCutoff = new Date(now - cfg.offer_reminder_hours * HOUR_MS); // updated_at ≤ this ⇒ idle past the reminder
+  const ghostCutoff = new Date(now - GHOST_AFTER_H * HOUR_MS); // updated_at ≤ this ⇒ idle past the ghost line
+  const ghostExitCutoff = new Date(now - cfg.ghost_exit_days * DAY_MS);
   const ttlCutoff = new Date(now - OFFER_TTL_DAYS * DAY_MS);
 
   // ── Stage 1: 12h auto-SMS to the awaiting party ────────────────────────────
@@ -220,13 +223,13 @@ export async function runOfferSlaCron(): Promise<OfferSlaResult> {
       where: { offer_id: g.id, action_type: 'ghost_call_attempt' },
     });
     const timedOut = g.ghost_at ? g.ghost_at <= ghostExitCutoff : false;
-    if (attempts < GHOST_EXIT_ATTEMPTS && !timedOut) continue;
+    if (attempts < cfg.ghost_exit_calls && !timedOut) continue;
 
     try {
       const exited = await prisma.$transaction((tx) =>
         exitGhostOffer(tx, g.id, {
           actorId: null,
-          why: timedOut ? `≥${GHOST_EXIT_DAYS} days` : `${attempts} call attempts`,
+          why: timedOut ? `≥${cfg.ghost_exit_days} days` : `${attempts} call attempts`,
         }),
       );
       if (exited.expired) ghostExpired += 1;

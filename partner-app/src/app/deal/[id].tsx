@@ -13,7 +13,7 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatDate, formatEtb } from '@/lib/format';
 import { COMMISSION_STATUS_LABEL, PAYMENT_METHODS, commissionTone } from '@/lib/labels';
 import { isPositiveMoney, sanitizeMoneyInput } from '@/lib/money';
-import { abandonDeal, getBrokerDeal, resubmitDeal } from '@/services/deals';
+import { abandonDeal, getBrokerDeal, raiseDispute, resubmitDeal } from '@/services/deals';
 import type { BrokerDeal } from '@/types';
 
 const CHANNEL_LABEL = Object.fromEntries(PAYMENT_METHODS.map((m) => [m.value, m.label]));
@@ -121,8 +121,51 @@ export default function DealDetail() {
             <Row label="Paid By" value="Finance Team" />
           </Section>
         ) : null}
+
+        <DisputePanel deal={deal} onDone={load} />
       </ScrollView>
     </Screen>
+  );
+}
+
+/**
+ * P4.7: something is wrong with the deal or the payout. If a payout exists and is not yet paid
+ * it is the payout that is disputed (and held); otherwise the deal. Staff take it from there.
+ */
+function DisputePanel({ deal, onDone }: { deal: BrokerDeal; onDone: () => Promise<void> }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  const subject =
+    deal.payout_id && deal.commission_status && deal.commission_status !== 'settled' && deal.commission_status !== 'rejected'
+      ? ({ type: 'payout', id: deal.payout_id } as const)
+      : deal.bucket === 'abandoned'
+        ? null
+        : ({ type: 'deal', id: deal.transaction_id } as const);
+  if (!subject) return null;
+
+  const submit = async () => {
+    setBusy(true);
+    setError(undefined);
+    const res = await raiseDispute(subject, reason);
+    setBusy(false);
+    if (res.error) return setError(res.error);
+    setReason('');
+    Alert.alert('Dispute raised', subject.type === 'payout' ? 'Your payout is on hold until staff resolve it.' : 'Staff will review this deal.');
+    await onDone();
+  };
+
+  return (
+    <Section title="Something wrong?">
+      <Caption>
+        {subject.type === 'payout'
+          ? 'Tell us what is wrong with your commission. Raising a dispute puts the payout on hold until staff resolve it.'
+          : 'Tell us what is wrong with this deal. Staff will review it.'}
+      </Caption>
+      <Input label="What is wrong?" value={reason} onChangeText={setReason} multiline />
+      {error ? <Caption className="text-danger">{error}</Caption> : null}
+      <Button label="Raise a dispute" variant="ghost" loading={busy} disabled={busy || reason.trim().length < 5} onPress={submit} />
+    </Section>
   );
 }
 

@@ -250,6 +250,8 @@ export async function getOwnerListings(): Promise<Result<any[]>> {
         is_demoted: true,
         is_boosted: true,
         boosted_at: true,
+        // A rejected listing is `draft` + this reason; the owner page shows "Changes requested".
+        rejection_reason: true,
       },
     });
 

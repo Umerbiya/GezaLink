@@ -143,6 +143,30 @@ export async function slidingWindowAllow(
   }
 }
 
+/**
+ * Run one atomic Lua script. Returns `null` when Redis is absent or the call
+ * fails, so a caller that wants fail-open can treat `null` as "no information".
+ * Used by `login-lockout.ts`; the sliding window above is the other client.
+ */
+export async function redisEval(
+  script: string,
+  keys: string[],
+  args: Array<string | number> = [],
+): Promise<unknown | null> {
+  const redis = await getRedis();
+  if (!redis) return null;
+  try {
+    return await redis.eval(script, keys.length, ...keys, ...args);
+  } catch (error) {
+    console.warn(
+      `[redis] eval failed for ${keys.join(',')} (failing open): ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    return null;
+  }
+}
+
 /** Graceful shutdown for the Fastify service and the scheduler. */
 export async function closeRedis(): Promise<void> {
   if (client) {

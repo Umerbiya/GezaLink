@@ -5,13 +5,9 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { sendExpoPush, type PushCategory } from './push';
-import { sendSms as _sendSms } from './sms';
-import {
-  sendTelegram as _sendTelegram,
-  sendWhatsApp as _sendWhatsApp,
-  processNotificationRetries,
-} from './cron/notification-retry';
+import { sendViaChannel, processNotificationRetries } from './cron/notification-retry';
 import { blockedWriteError } from './write-guard';
+import { logger } from './logger';
 
 // ============================================================================
 // TEMPLATE REGISTRY
@@ -322,36 +318,29 @@ export async function dispatchNotification(payload: DispatchPayload): Promise<{
   try {
     let msgId: string;
 
-    if (payload.channel === 'sms') {
-      const r = await _sendSms(payload.recipient, body);
-      msgId = r.messageId;
-    } else if (payload.channel === 'telegram') {
-      const r = await _sendTelegram(payload.recipient, body);
-      msgId = r.messageId;
-    } else if (payload.channel === 'whatsapp') {
-      const r = await _sendWhatsApp(payload.recipient, body);
-      msgId = r.messageId;
+    if (payload.channel !== 'in_app') {
+      msgId = (await sendViaChannel(payload.channel, payload.recipient, body)).messageId;
     } else {
       // in_app — write to in_app_notifications table + fan out to Expo push.
-      if (payload.recipient_id) {
-        const deepLink = payload.deep_link ?? defaultAdminLink(payload.entity_type, payload.entity_id);
-        await prisma.inAppNotification.create({
-          data: {
-            recipient_id: payload.recipient_id,
-            template_id: payload.template,
-            title: meta.title,
-            body,
-            deep_link: deepLink,
-            payload: { vars: payload.vars } as any,
-          } as any,
-        });
-        // Mirror to the device as a push banner (best-effort; never throws).
-        await sendExpoPush([payload.recipient_id], {
+      // Nobody to deliver to is a failure, not a quiet success (P4.2).
+      if (!payload.recipient_id) throw new Error('recipient_required');
+      const deepLink = payload.deep_link ?? defaultAdminLink(payload.entity_type, payload.entity_id);
+      await prisma.inAppNotification.create({
+        data: {
+          recipient_id: payload.recipient_id,
+          template_id: payload.template,
           title: meta.title,
           body,
-          data: { deepLink, template: payload.template, entityId: payload.entity_id ?? null },
-        });
-      }
+          deep_link: deepLink,
+          payload: { vars: payload.vars } as any,
+        } as any,
+      });
+      // Mirror to the device as a push banner (best-effort; never throws).
+      await sendExpoPush([payload.recipient_id], {
+        title: meta.title,
+        body,
+        data: { deepLink, template: payload.template, entityId: payload.entity_id ?? null },
+      });
       msgId = `IN-APP-${log.id.slice(0, 8)}`;
     }
 
@@ -560,21 +549,10 @@ export async function retryNotification(logId: string) {
 
     const payload = log.payload as any;
     const body: string = payload?.body ?? `Retry: template ${log.template}`;
+    let redeliveryFailed: string | null = null;
 
     try {
-      let msgId: string;
-      if (log.channel === 'sms') {
-        const r = await _sendSms(log.recipient, body);
-        msgId = r.messageId;
-      } else if (log.channel === 'telegram') {
-        const r = await _sendTelegram(log.recipient, body);
-        msgId = r.messageId;
-      } else if (log.channel === 'whatsapp') {
-        const r = await _sendWhatsApp(log.recipient, body);
-        msgId = r.messageId;
-      } else {
-        msgId = `IN-APP-MANUAL-${log.id.slice(0, 8)}`;
-      }
+      const { messageId: msgId } = await sendViaChannel(log.channel, log.recipient, body);
 
       await prisma.notificationLog.update({
         where: { id: logId },
@@ -595,10 +573,13 @@ export async function retryNotification(logId: string) {
           retry_count: { increment: 1 },
         } as any,
       });
+      redeliveryFailed = err.message as string;
     }
 
     revalidatePath('/admin/notifications');
-    return { data: { success: true }, error: null };
+    return redeliveryFailed
+      ? { data: { success: false, reason: redeliveryFailed }, error: null }
+      : { data: { success: true }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
@@ -638,6 +619,7 @@ export async function getUnreadCount() {
 
     return { data: count, error: null };
   } catch (e: any) {
+    logger.error({ err: e }, '[notifications.getUnreadCount] failed');
     return { data: 0, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
 }

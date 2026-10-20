@@ -76,7 +76,7 @@ describe('route surface / auth gating', () => {
     // touching the database. Run over all of them, because a single route missing
     // its check is exactly the defect a spot-check would not find.
     const required = RPC_NAMES.filter((n) => RPCS[n].auth === 'required');
-    expect(required.length).toBe(84);
+    expect(required.length).toBe(86);
 
     const failures: string[] = [];
     for (const name of required) {

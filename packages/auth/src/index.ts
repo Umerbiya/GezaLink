@@ -37,12 +37,14 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { expo } from '@better-auth/expo';
 import { bearer, emailOTP, jwt, phoneNumber } from 'better-auth/plugins';
+import { APIError } from 'better-auth/api';
 import { prisma } from '@Gezalink/database';
 
 import { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
 import { recordSignIn } from './admin';
 import { hashCurrent, verifyLegacyOrCurrent } from './legacy-password';
 import { phoneTempEmail, profileDefaultsFor } from './identity';
+import { requiresSecondFactor, SECOND_FACTOR_SESSION_PATH } from './two-factor-policy';
 
 /**
  * The outbound channels Better Auth needs. Injected rather than imported so
@@ -67,6 +69,13 @@ export type AuthTransports = {
    * profile creation.
    */
   linkCustomerToProfile?: (profileId: string) => Promise<void>;
+  /**
+   * P4.1. For a role that requires a second factor, the code step may only mint a
+   * session if `/api/auth/login` verified the password for this email moments
+   * earlier. Returns `true` and consumes the proof when it exists. Unwired (dev,
+   * tests) means no proof is demanded.
+   */
+  consumePasswordProof?: (email: string) => Promise<boolean>;
 };
 
 function requireSecret(): string {
@@ -428,13 +437,35 @@ export function createGezalinkAuth(transports: AuthTransports) {
            * as "not staff" — fail-closed, same as the current code's
            * `!access.role → redirect to login`.
            */
-          before: async (session) => {
+          before: async (session, context) => {
             const profile = await prisma.profile
               .findUnique({
                 where: { id: session.userId },
                 select: { role: true, assignment_status: true },
               })
               .catch(() => null);
+            /**
+             * P4.1 (audit H2): the one door for roles that need a second factor.
+             * Better Auth's own `/sign-in/email`, `/sign-in/phone-number` and
+             * Google callback are mounted on the portal and would otherwise mint
+             * a session from a password alone, skipping `/api/auth/login`. For
+             * these roles a session may only come from the emailed-code step, and
+             * only after the login route proved the password for this email.
+             * `context` is null for internal callers; those fail closed.
+             */
+            if (profile && requiresSecondFactor(profile.role)) {
+              if (context?.path !== SECOND_FACTOR_SESSION_PATH) {
+                throw new APIError('FORBIDDEN', { message: 'two_factor_required' });
+              }
+              if (transports.consumePasswordProof) {
+                const user = await prisma.ba_user
+                  .findUnique({ where: { id: session.userId }, select: { email: true } })
+                  .catch(() => null);
+                if (!user?.email || !(await transports.consumePasswordProof(user.email))) {
+                  throw new APIError('FORBIDDEN', { message: 'two_factor_required' });
+                }
+              }
+            }
             return {
               data: {
                 ...session,

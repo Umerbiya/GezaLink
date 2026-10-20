@@ -158,9 +158,15 @@ const CONFLICT = new Set([
   'agreement_not_ready',
   'code_mismatch',
   'code_not_bound',
+  // P4.3: a close by anyone but the capturer-closer must still enter the serial.
+  'code_not_entered',
   'agreement_frozen_field',
   // P2.2: one Agreement per offer; the second capturer must open the existing one.
   'agreement_exists',
+  // P4.7: disputes and the payout hold.
+  'dispute_exists',
+  'payout_on_hold',
+  'payout_not_disputable',
 ]);
 
 const RATE_LIMITED = new Set(['rate_limited']);

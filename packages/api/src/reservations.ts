@@ -7,6 +7,7 @@ import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { blockedWriteError } from './write-guard';
 import { authorizeCould } from './domain/authorize';
+import { getSystemSettings } from './system-settings';
 
 /**
  * §6 two-tier reserve (Phase 3) — reservation TTL extension + tie-break conflict
@@ -14,7 +15,6 @@ import { authorizeCould } from './domain/authorize';
  * this file is the human levers on top of it.
  */
 
-const RESERVE_EXTENSION_MS = 72 * 60 * 60 * 1000;
 
 // Who may extend a reservation or resolve a tie-break: the managed-marketplace
 // contact center plus the admin chain. Brokers are deliberately excluded — this
@@ -59,8 +59,10 @@ export async function extendReservation(
 
       // The extension runs from the later of (now, current deadline) so an extension near the wire
       // always yields a full window rather than a partially-elapsed one (_extend_reservation, SQL).
+      // The extension is one more reserve window (P4.5: reserve_ttl_hours, 72 by default).
+      const extensionMs = (await getSystemSettings(tx)).reserve_ttl_hours * 60 * 60 * 1000;
       const extended = await tx.$queryRaw<{ deadline: Date | null }[]>`
-        SELECT public._extend_reservation(${listingId}::uuid, ${actor.id}::uuid, ${`${RESERVE_EXTENSION_MS} milliseconds`}::interval) AS deadline`;
+        SELECT public._extend_reservation(${listingId}::uuid, ${actor.id}::uuid, ${`${extensionMs} milliseconds`}::interval) AS deadline`;
       const newDeadline = extended[0]?.deadline;
       if (!newDeadline) return { ok: false as const, error: appError('CONFLICT', 'This reservation has already been extended once.') };
       // §11 audited call record — same shape as an offer on-behalf action.

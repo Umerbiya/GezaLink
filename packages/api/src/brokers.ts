@@ -18,6 +18,7 @@ import { revalidatePath } from 'next/cache';
 import { BrokerTier } from '@Gezalink/database';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
+import { logger } from './logger';
 
 /** Ordered broker tiers — used to tell an upgrade from a downgrade. */
 const TIER_RANK: Record<string, number> = { standard: 0, verified: 1, premium: 2 };
@@ -58,10 +59,10 @@ async function resolveBrokerJurisdiction(actor: { id: string; role: string }) {
   let cityScope: string | undefined;
 
   if (actor.role === 'subcity_admin') {
-    const ap = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+    const ap = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
     subCityScope = ap?.assigned_sub_city_id;
   } else if (actor.role === 'city_admin') {
-    const ap = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+    const ap = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
     cityScope = ap?.assigned_city_id;
   }
 
@@ -125,7 +126,7 @@ export async function listBrokers(filters?: {
     };
 
     const [brokers, total] = await Promise.all([
-      (prisma as any).localBrokerProfile.findMany({
+      prisma.localBrokerProfile.findMany({
         where,
         skip,
         take: pageSize,
@@ -136,7 +137,7 @@ export async function listBrokers(filters?: {
           _count: { select: { listings: { where: { status: 'active', deleted_at: null } } } },
         },
       }),
-      (prisma as any).localBrokerProfile.count({ where }),
+      prisma.localBrokerProfile.count({ where }),
     ]);
 
     const serialized = brokers.map((b: any) => ({
@@ -154,6 +155,7 @@ export async function listBrokers(filters?: {
 
     return { data: serialized as BrokerListItem[], error: null, total };
   } catch (e: any) {
+    logger.error({ err: e }, '[brokers.listBrokers] failed');
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred'), total: 0 };
   }
 }
@@ -184,15 +186,16 @@ export async function getBrokerStats() {
     };
 
     const [total, inactive, premium, flagged] = await Promise.all([
-      (prisma as any).localBrokerProfile.count({ where: base }),
-      (prisma as any).localBrokerProfile.count({ where: { ...base, is_active: false } }),
-      (prisma as any).localBrokerProfile.count({ where: { ...base, tier: 'premium' } }),
-      (prisma as any).localBrokerProfile.count({ where: { ...base, compliance_flag: true } }),
+      prisma.localBrokerProfile.count({ where: base }),
+      prisma.localBrokerProfile.count({ where: { ...base, is_active: false } }),
+      prisma.localBrokerProfile.count({ where: { ...base, tier: 'premium' } }),
+      prisma.localBrokerProfile.count({ where: { ...base, compliance_flag: true } }),
     ]);
 
     const stats: BrokerStats = { total, active: total - inactive, inactive, premium, flagged };
     return { data: stats, error: null };
   } catch (e: any) {
+    logger.error({ err: e }, '[brokers.getBrokerStats] failed');
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
 }
@@ -205,7 +208,7 @@ export async function getBrokerDetail(brokerId: string) {
   if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
 
   try {
-    const broker = await (prisma as any).localBrokerProfile.findUnique({
+    const broker = await prisma.localBrokerProfile.findUnique({
       where: { id: brokerId },
       include: {
         profile: true,
@@ -296,13 +299,13 @@ export async function createBroker(input: CreateBrokerInput) {
     let managingAdminId = actor.id;
 
     if (actor.role === 'subcity_admin') {
-      const ap = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+      const ap = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
       if (!ap) return { data: null, error: appError('NOT_FOUND', 'Admin profile not found.') };
       assignedSubCityId = ap.assigned_sub_city_id;
       managingAdminId = actor.id;
     } else {
       // If a City Admin creates, we need to find a default SubCity Admin in that subcity to assign them to
-      const ap = await (prisma as any).subCityAdminProfile.findFirst({
+      const ap = await prisma.subCityAdminProfile.findFirst({
         where: { assigned_sub_city_id: assignedSubCityId, is_active: true },
       });
       if (!ap) return { data: null, error: appError('VALIDATION_ERROR', 'No active SubCity Admin found in the selected sub-city to manage this broker.') };
@@ -511,7 +514,7 @@ export async function toggleBrokerStatus(brokerId: string, isActive: boolean) {
       }
     }
 
-    await (prisma as any).localBrokerProfile.update({
+    await prisma.localBrokerProfile.update({
       where: { id: brokerId },
       data: { is_active: isActive },
     });
@@ -535,7 +538,7 @@ async function assertBrokerInScope(
   actor: { id: string; role: string },
   brokerId: string,
 ) {
-  const broker = await (prisma as any).localBrokerProfile.findUnique({
+  const broker = await prisma.localBrokerProfile.findUnique({
     where: { id: brokerId },
     select: {
       id: true,
@@ -547,14 +550,14 @@ async function assertBrokerInScope(
 
   if (actor.role === 'super_admin') return broker;
   if (actor.role === 'city_admin') {
-    const ca = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+    const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
     if (!ca || ca.assigned_city_id !== broker.primary_sub_city.city_id) {
       throw new Error('FORBIDDEN');
     }
     return broker;
   }
   if (actor.role === 'subcity_admin') {
-    const sa = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+    const sa = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
     if (!sa || sa.assigned_sub_city_id !== broker.primary_sub_city_id) {
       throw new Error('FORBIDDEN');
     }

@@ -79,6 +79,7 @@ function stubDb(row: ReturnType<typeof offerRow> | null, opts: { attempts?: numb
       findUnique: vi.fn(async () => row),
       findMany: vi.fn(async () => []),
     },
+    systemConfiguration: { findFirst: vi.fn(async () => null) },
     onBehalfAction: { create: spy('action.create', {}), count: spy('action.count', opts.attempts ?? 1) },
     activity: { create: spy('activity.create', {}) },
     inAppNotification: { create: spy('notify.create', {}) },

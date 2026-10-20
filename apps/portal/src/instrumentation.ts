@@ -5,6 +5,8 @@ import * as Sentry from '@sentry/nextjs';
 // reportError/reportAlert helpers report to Sentry.
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // Throws (and so stops `next start`) when production is missing REDIS_URL.
+    (await import('./boot-env')).assertPortalEnv();
     await import('../sentry.server.config');
   }
 

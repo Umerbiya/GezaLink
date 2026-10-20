@@ -6,7 +6,7 @@
 //
 //   pnpm --filter @Gezalink/api-server generate:client
 //
-// 89 routes. Argument types come from the catalog and therefore cannot
+// 91 routes. Argument types come from the catalog and therefore cannot
 // drift from the database. **Return types are not generated** — every function
 // builds its own JSON in its body and the catalog does not describe that shape, so
 // each call site names its own type (see ./index.ts).
@@ -35,6 +35,7 @@ export const ROUTES = {
   broker_request_video_upload: { method: 'POST', path: '/broker/listings/:id/video/presign', auth: 'required', source: 'body', pathBound: { p_listing_id: 'id' }, arrayArgs: [] },
   cancel_my_requirement: { method: 'POST', path: '/requirements/:id/cancel', auth: 'required', source: 'body', pathBound: { p_requirement_id: 'id' }, arrayArgs: [] },
   cancel_showing: { method: 'POST', path: '/showings/:id/cancel', auth: 'required', source: 'body', pathBound: { p_showing_id: 'id' }, arrayArgs: [] },
+  capture_signed_agreement: { method: 'POST', path: '/broker/offers/:id/agreement/capture', auth: 'required', source: 'body', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   clear_broker_deal: { method: 'POST', path: '/broker/listings/:id/clear-deal', auth: 'required', source: 'body', pathBound: { p_id: 'id' }, arrayArgs: [] },
   close_broker_deal_v2: { method: 'POST', path: '/broker/offers/:id/close', auth: 'required', source: 'body', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
   complete_broker_showing: { method: 'POST', path: '/broker/showings/:showingId/complete', auth: 'required', source: 'body', pathBound: { p_showing_id: 'showingId' }, arrayArgs: [] },
@@ -95,6 +96,7 @@ export const ROUTES = {
   owner_set_primary_media: { method: 'PUT', path: '/owner/media/:mediaId/primary', auth: 'required', source: 'body', pathBound: { p_media_id: 'mediaId' }, arrayArgs: [] },
   owner_submit_listing: { method: 'POST', path: '/owner/listings/:id/submit', auth: 'required', source: 'body', pathBound: { p_id: 'id' }, arrayArgs: [] },
   owner_update_listing: { method: 'PATCH', path: '/owner/listings/:id', auth: 'required', source: 'body', pathBound: { p_id: 'id' }, arrayArgs: ['p_nearby_schools', 'p_nearby_hospitals', 'p_nearby_markets'] },
+  raise_dispute: { method: 'POST', path: '/disputes', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
   register_agreement_photo: { method: 'POST', path: '/broker/agreements/:id/photo', auth: 'required', source: 'body', pathBound: { p_agreement_id: 'id' }, arrayArgs: [] },
   register_push_token: { method: 'POST', path: '/notifications/push-token', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
   renew_broker_listing: { method: 'POST', path: '/broker/listings/:id/renew', auth: 'required', source: 'body', pathBound: { p_id: 'id' }, arrayArgs: [] },
@@ -161,6 +163,16 @@ export type CancelMyRequirementArgs = {
 /** `POST /showings/:id/cancel` — Cancel a showing. */
 export type CancelShowingArgs = {
   p_showing_id: string | null;
+};
+
+/** `POST /broker/offers/:id/agreement/capture` — Capture the signed paper agreement in one submit: draft, both signatures, photo and code. */
+export type CaptureSignedAgreementArgs = {
+  p_offer_id: string | null;
+  p_client_draft_id: string | null;
+  p_payload: unknown | null;
+  p_photo_key: string | null;
+  p_file_hash: string | null;
+  p_code_serial: string | null;
 };
 
 /** `POST /broker/listings/:id/clear-deal` — Remove the discount from a broker listing. */
@@ -519,6 +531,13 @@ export type OwnerUpdateListingArgs = {
   p_deal_expires_at?: string | null; // optional: omit the key to use the Postgres default; null sets NULL
 };
 
+/** `POST /disputes` — Raise a dispute on a deal or a payout; a payout dispute puts the payout on hold. */
+export type RaiseDisputeArgs = {
+  p_subject_type: string | null;
+  p_subject_id: string | null;
+  p_reason: string | null;
+};
+
 /** `POST /broker/agreements/:id/photo` — Attach the photographed agreement, with the bound agreement-code serial. */
 export type RegisterAgreementPhotoArgs = {
   p_agreement_id: string | null;
@@ -669,6 +688,7 @@ export type RpcArgs = {
   broker_request_video_upload: BrokerRequestVideoUploadArgs;
   cancel_my_requirement: CancelMyRequirementArgs;
   cancel_showing: CancelShowingArgs;
+  capture_signed_agreement: CaptureSignedAgreementArgs;
   clear_broker_deal: ClearBrokerDealArgs;
   close_broker_deal_v2: CloseBrokerDealV2Args;
   complete_broker_showing: CompleteBrokerShowingArgs;
@@ -729,6 +749,7 @@ export type RpcArgs = {
   owner_set_primary_media: OwnerSetPrimaryMediaArgs;
   owner_submit_listing: OwnerSubmitListingArgs;
   owner_update_listing: OwnerUpdateListingArgs;
+  raise_dispute: RaiseDisputeArgs;
   register_agreement_photo: RegisterAgreementPhotoArgs;
   register_push_token: RegisterPushTokenArgs;
   renew_broker_listing: RenewBrokerListingArgs;

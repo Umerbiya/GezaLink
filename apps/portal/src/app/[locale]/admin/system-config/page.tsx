@@ -25,7 +25,7 @@ export default async function SystemConfigPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">System Configuration</h1>
           <p className="text-sm text-muted-foreground">
-            Manage global settings like anti-leakage threshold and default company commission.
+            Manage global settings: the anti-leakage threshold, offer and reservation timing, and the deal variance tolerance.
           </p>
         </div>
         {actor.role === 'super_admin' && (

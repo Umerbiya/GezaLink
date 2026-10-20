@@ -15,6 +15,20 @@ const STATUS_COLORS: Record<string, string> = {
   refunded_to_tenant: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
   released_to_platform: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
   split: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+  no_action: 'bg-muted text-muted-foreground',
+  payout_released: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+  payout_rejected: 'bg-red-500/10 text-red-400 border-red-500/20',
+};
+
+const SUBJECT_TITLE: Record<string, string> = { showing: 'Bypass Review', deal: 'Deal Dispute', payout: 'Payout Dispute' };
+
+const RESOLUTION_BUTTON: Record<string, { label: string; className: string; icon: 'back' | 'check' | 'split' }> = {
+  refunded_to_tenant: { label: 'Refund to Tenant', className: 'text-indigo-400', icon: 'back' },
+  released_to_platform: { label: 'Release to Platform', className: 'text-emerald-400', icon: 'check' },
+  split: { label: 'Split Funds', className: 'text-blue-400', icon: 'split' },
+  no_action: { label: 'Close: no action needed', className: 'text-muted-foreground', icon: 'check' },
+  payout_released: { label: 'Release the hold: payout may proceed', className: 'text-emerald-400', icon: 'check' },
+  payout_rejected: { label: 'Release the hold and reject the payout', className: 'text-red-400', icon: 'back' },
 };
 
 export function DisputeDetail({ dispute }: { dispute: any }) {
@@ -27,7 +41,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
   const [tenantSplit, setTenantSplit] = useState<string>('');
   const [platformSplit, setPlatformSplit] = useState<string>('');
 
-  const frozenValue = parseFloat(dispute.frozen_amount);
+  const frozenValue = dispute.frozen_amount == null ? 0 : parseFloat(dispute.frozen_amount);
 
   const openResolution = (type: string) => {
     setResolutionType(type);
@@ -65,7 +79,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
 
       const res = await resolveDispute(dispute.id, resolutionType, note, splits);
       if (res?.error) {
-        alert(res.error);
+        alert(res.error.message);
       } else {
         setActionOpen(false);
       }
@@ -94,7 +108,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
             <CardHeader className="border-b border-border pb-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-lg text-foreground font-semibold">
-                  <ShieldAlert className="h-5 w-5 text-amber-500" /> Bypass Review
+                  <ShieldAlert className="h-5 w-5 text-amber-500" /> {SUBJECT_TITLE[dispute.subject_type] ?? 'Dispute'}
                 </div>
                 <Badge variant="outline" className={`capitalize px-3 py-1 ${STATUS_COLORS[dispute.status]}`}>
                   {dispute.status.replace(/_/g, ' ')}
@@ -106,7 +120,9 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
                 <div>
                   <div className="text-xs font-medium text-muted-foreground mb-1">Frozen Amount</div>
                   <div className="text-lg font-medium text-amber-400 font-mono">
-                    {Number(dispute.frozen_amount).toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB
+                    {dispute.frozen_amount == null
+                      ? 'Nothing frozen'
+                      : `${Number(dispute.frozen_amount).toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB`}
                   </div>
                 </div>
                 <div className="col-span-2">
@@ -118,46 +134,61 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
               </div>
 
               <div className="border-t border-border pt-6">
-                <h3 className="text-sm font-medium text-foreground mb-4">Underlying Request Context</h3>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-background p-3 rounded-md border border-border">
-                    <div className="text-xs text-muted-foreground">Property</div>
-                    <Link href={`/admin/listings/${dispute.showing_request.listing.id}`} className="text-sm text-indigo-400 hover:underline">
-                      {dispute.showing_request.listing.title}
-                    </Link>
-                  </div>
-                  <div className="bg-background p-3 rounded-md border border-border">
-                    <div className="text-xs text-muted-foreground">Tenant (Client)</div>
-                    <div className="text-sm text-muted-foreground">{dispute.showing_request.customer.full_name}</div>
-                  </div>
-                  <div className="bg-background p-3 rounded-md border border-border">
-                    <div className="text-xs text-muted-foreground">Listing Local Broker</div>
-                    <div className="text-sm text-muted-foreground">
-                      {dispute.showing_request.listing.local_broker?.full_name || 'N/A'}
+                <h3 className="text-sm font-medium text-foreground mb-4">Underlying Context</h3>
+                {dispute.showing_request ? (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="bg-background p-3 rounded-md border border-border">
+                      <div className="text-xs text-muted-foreground">Property</div>
+                      <Link href={`/admin/listings/${dispute.showing_request.listing.id}`} className="text-sm text-indigo-400 hover:underline">
+                        {dispute.showing_request.listing.title}
+                      </Link>
+                    </div>
+                    <div className="bg-background p-3 rounded-md border border-border">
+                      <div className="text-xs text-muted-foreground">Tenant (Client)</div>
+                      <div className="text-sm text-muted-foreground">{dispute.showing_request.customer.full_name}</div>
+                    </div>
+                    <div className="bg-background p-3 rounded-md border border-border">
+                      <div className="text-xs text-muted-foreground">Listing Local Broker</div>
+                      <div className="text-sm text-muted-foreground">
+                        {dispute.showing_request.listing.local_broker?.full_name || 'N/A'}
+                      </div>
+                    </div>
+                    <div className="bg-background p-3 rounded-md border border-border">
+                      <div className="text-xs text-muted-foreground">Showing ID</div>
+                      <Link href={`/admin/showings/${dispute.showing_request.id}`} className="text-sm text-muted-foreground font-mono hover:underline">
+                        {dispute.showing_request.id.split('-')[0]}
+                      </Link>
                     </div>
                   </div>
+                ) : (
                   <div className="bg-background p-3 rounded-md border border-border">
-                    <div className="text-xs text-muted-foreground">Showing ID</div>
-                    <Link href={`/admin/showings/${dispute.showing_request.id}`} className="text-sm text-muted-foreground font-mono hover:underline">
-                      {dispute.showing_request.id.split('-')[0]}
+                    <div className="text-xs text-muted-foreground capitalize">{dispute.subject_type}</div>
+                    <Link href={dispute.subject.href} className="text-sm text-indigo-400 hover:underline">
+                      {dispute.subject.label}
                     </Link>
+                    {dispute.subject_type === 'payout' && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        The payout is on hold while this dispute is open: it cannot be approved, submitted or settled.
+                      </p>
+                    )}
                   </div>
-                </div>
+                )}
               </div>
 
               {canResolve && (
                 <div className="border-t border-border pt-6">
                   <h3 className="text-sm font-medium text-foreground mb-4">Resolution Options</h3>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <Button onClick={() => openResolution('refunded_to_tenant')} className="bg-muted hover:bg-muted-foreground/20 text-indigo-400 justify-start">
-                      <ArrowLeft className="h-4 w-4 mr-2" /> Refund to Tenant
-                    </Button>
-                    <Button onClick={() => openResolution('released_to_platform')} className="bg-muted hover:bg-muted-foreground/20 text-emerald-400 justify-start">
-                      <CheckCircle2 className="h-4 w-4 mr-2" /> Release to Platform
-                    </Button>
-                    <Button onClick={() => openResolution('split')} className="bg-muted hover:bg-muted-foreground/20 text-blue-400 justify-start">
-                      <SplitSquareHorizontal className="h-4 w-4 mr-2" /> Split Funds
-                    </Button>
+                    {(dispute.resolutions as string[]).map((r) => {
+                      const def = RESOLUTION_BUTTON[r];
+                      if (!def) return null;
+                      return (
+                        <Button key={r} onClick={() => openResolution(r)} className={`bg-muted hover:bg-muted-foreground/20 justify-start ${def.className}`}>
+                          {def.icon === 'split' ? <SplitSquareHorizontal className="h-4 w-4 mr-2" /> : def.icon === 'back' ? <ArrowLeft className="h-4 w-4 mr-2" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
+                          {def.label}
+                        </Button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -201,7 +232,7 @@ export function DisputeDetail({ dispute }: { dispute: any }) {
           <DialogHeader>
             <DialogTitle className="capitalize">Resolve: {resolutionType.replace(/_/g, ' ')}</DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              Confirm the outcome of this dispute. The total frozen amount is {frozenValue.toLocaleString()} ETB. This action is irreversible.
+              Confirm the outcome of this dispute. {dispute.frozen_amount == null ? 'Nothing is frozen on it.' : `The total frozen amount is ${frozenValue.toLocaleString()} ETB.`} This action is irreversible.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">

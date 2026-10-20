@@ -75,7 +75,6 @@ async function main() {
     update: {},
     create: {
       id: 'GLOBAL_SETTINGS',
-      company_commission_percentage: new Decimal('5.00'),
       anti_leakage_threshold_etb: new Decimal('30000.00'),
     },
   });
@@ -85,16 +84,15 @@ async function main() {
     where: { id: 'GLOBAL_SETTINGS' },
   });
 
-  if (typeof (config.company_commission_percentage as unknown) === 'number') {
+  if (typeof (config.anti_leakage_threshold_etb as unknown) === 'number') {
     throw new Error(
-      'FATAL: company_commission_percentage is stored as Float — schema migration for ' +
+      'FATAL: anti_leakage_threshold_etb is stored as Float — schema migration for ' +
       'SystemConfiguration decimal fields was not applied. Run `npx prisma migrate deploy` first.'
     );
   }
 
   console.log(`✓ SystemConfiguration seeded`);
   console.log(`  anti_leakage_threshold_etb   = ${config.anti_leakage_threshold_etb}`);
-  console.log(`  company_commission_percentage = ${config.company_commission_percentage}`);
 
   // --------------------------------------------------------------------------
   // 4. DEV FIXTURES — opt-in (SEED_DEV_FIXTURES=1), never part of a production seed.

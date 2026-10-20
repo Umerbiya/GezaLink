@@ -15,11 +15,12 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { DataTable } from '@/components/ui/data-table';
+import { RaiseDisputeDialog } from '@/components/disputes/RaiseDisputeDialog';
 import { StatTile } from '@/components/ui/stat-tile';
 import { ColumnDef } from '@tanstack/react-table';
 import {
   MoreHorizontal, CheckCircle2, XCircle, Building2, AlertTriangle, Search, X, SearchX,
-  ListChecks, Clock, Landmark, CreditCard, Loader2,
+  ListChecks, Clock, Landmark, CreditCard, Loader2, ShieldAlert,
 } from 'lucide-react';
 
 const STATUS_TONE: Record<string, string> = {
@@ -49,6 +50,7 @@ export function PayoutsTable({ initialPayouts, total, stats, myId }: PayoutsTabl
   const payoutType = searchParams.get('payoutType') ?? '';
   const searchQuery = searchParams.get('search') ?? '';
 
+  const [disputePayoutId, setDisputePayoutId] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState(searchQuery);
   useEffect(() => setSearchInput(searchQuery), [searchQuery]);
 
@@ -225,7 +227,8 @@ export function PayoutsTable({ initialPayouts, total, stats, myId }: PayoutsTabl
           const canApprove = p.status === 'pending' && p.payee.id !== myId;
           const canSettle = p.status === 'approved';
           const isOwn = p.status === 'pending' && p.payee.id === myId;
-          if (!canApprove && !canSettle && !isOwn) return null;
+          const canDispute = p.status === 'pending' || p.status === 'approved' || p.status === 'payment_submitted';
+          if (!canApprove && !canSettle && !isOwn && !canDispute) return null;
           return (
             <div className="flex justify-end">
               <DropdownMenu>
@@ -255,6 +258,11 @@ export function PayoutsTable({ initialPayouts, total, stats, myId }: PayoutsTabl
                     {isOwn && (
                       <DropdownMenuItem disabled className="text-muted-foreground">
                         Cannot approve own payout
+                      </DropdownMenuItem>
+                    )}
+                    {canDispute && (
+                      <DropdownMenuItem onClick={() => setDisputePayoutId(p.id)}>
+                        <ShieldAlert className="mr-2 h-4 w-4" /> Raise dispute (hold)
                       </DropdownMenuItem>
                     )}
                   </DropdownMenuGroup>
@@ -362,6 +370,15 @@ export function PayoutsTable({ initialPayouts, total, stats, myId }: PayoutsTabl
       />
 
       {/* Settle dialog */}
+      {disputePayoutId && (
+        <RaiseDisputeDialog
+          subjectType="payout"
+          subjectId={disputePayoutId}
+          open
+          onOpenChange={(v) => { if (!v) setDisputePayoutId(null); }}
+        />
+      )}
+
       <Dialog open={!!settleTarget} onOpenChange={(v) => { if (!v && !isActionPending) { setSettleTarget(null); setSettleError(null); } }}>
         <DialogContent>
           <DialogHeader>

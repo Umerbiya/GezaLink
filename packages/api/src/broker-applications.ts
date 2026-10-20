@@ -64,10 +64,10 @@ export async function listBrokerApplications(filters?: {
     let cityScope: string | undefined;
 
     if (actor.role === 'subcity_admin') {
-      const ap = await (prisma as any).subCityAdminProfile.findUnique({ where: { id: actor.id } });
+      const ap = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
       subCityScope = ap?.assigned_sub_city_id;
     } else if (actor.role === 'city_admin') {
-      const ap = await (prisma as any).cityAdminProfile.findUnique({ where: { id: actor.id } });
+      const ap = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
       cityScope = ap?.assigned_city_id;
     }
 
@@ -82,7 +82,7 @@ export async function listBrokerApplications(filters?: {
     };
 
     const [applications, total] = await Promise.all([
-      (prisma as any).brokerApplication.findMany({
+      prisma.brokerApplication.findMany({
         where,
         skip,
         take: pageSize,
@@ -91,7 +91,7 @@ export async function listBrokerApplications(filters?: {
           sub_city: { select: { id: true, name: true, city: { select: { name: true } } } },
         },
       }),
-      (prisma as any).brokerApplication.count({ where }),
+      prisma.brokerApplication.count({ where }),
     ]);
 
     // Try to fetch applicant names from profiles
@@ -143,7 +143,7 @@ export async function approveBrokerApplication(applicationId: string) {
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
-    const app = await (prisma as any).brokerApplication.findUnique({
+    const app = await prisma.brokerApplication.findUnique({
       where: { id: applicationId },
       include: { sub_city: { select: { id: true, name: true } } },
     });
@@ -155,10 +155,10 @@ export async function approveBrokerApplication(applicationId: string) {
     if (!existingProfile) return { data: null, error: appError('NOT_FOUND', 'Applicant profile not found. They may need to complete registration first.') };
 
     // Check if already a broker
-    const existingBroker = await (prisma as any).localBrokerProfile.findUnique({ where: { id: app.applicant_id } });
+    const existingBroker = await prisma.localBrokerProfile.findUnique({ where: { id: app.applicant_id } });
     if (existingBroker) {
       // Just mark application approved even if broker profile already exists
-      await (prisma as any).brokerApplication.update({
+      await prisma.brokerApplication.update({
         where: { id: applicationId },
         data: { status: 'approved', reviewed_by_id: actor.id, reviewed_at: new Date() },
       });
@@ -166,7 +166,7 @@ export async function approveBrokerApplication(applicationId: string) {
     }
 
     // Find the subcity admin to manage this broker
-    const managingAdmin = await (prisma as any).subCityAdminProfile.findFirst({
+    const managingAdmin = await prisma.subCityAdminProfile.findFirst({
       where: { assigned_sub_city_id: app.sub_city_id, is_active: true },
     });
     if (!managingAdmin) return { data: null, error: appError('VALIDATION_ERROR', 'No active SubCity Admin found for this sub-city.') };
@@ -222,11 +222,11 @@ export async function rejectBrokerApplication(applicationId: string, reason: str
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
-    const app = await (prisma as any).brokerApplication.findUnique({ where: { id: applicationId } });
+    const app = await prisma.brokerApplication.findUnique({ where: { id: applicationId } });
     if (!app) return { data: null, error: appError('NOT_FOUND', 'Application not found') };
     if (app.status !== 'pending') return { data: null, error: appError('VALIDATION_ERROR', 'Application is not pending') };
 
-    await (prisma as any).brokerApplication.update({
+    await prisma.brokerApplication.update({
       where: { id: applicationId },
       data: {
         status: 'rejected',

@@ -21,6 +21,7 @@ export const DEAL_CLOSE_MESSAGES: Record<string, string> = {
   unknown_code: 'Agreement code not recognized.',
   code_voided: 'This Agreement code has been voided.',
   code_already_consumed: 'This Agreement code has already been used on another deal.',
+  code_not_entered: 'Enter the code printed on the signed Agreement form. It may only be skipped when the person who captured the paper is also the closer.',
   code_not_bound: 'This agreement has no Agreement code bound to it. Re-photograph it with the code printed on the form.',
   agreement_not_ready: 'No completed Agreement (signed + photographed) exists for this offer yet.',
   deal_not_found: 'Deal not found.',

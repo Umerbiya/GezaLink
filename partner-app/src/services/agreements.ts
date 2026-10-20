@@ -8,6 +8,7 @@ import {
 import {
   buildAgreementDraftPayload,
   buildAgreementPhotoArgs,
+  buildCaptureSignedRequest,
   normalizeCodeSerial,
   type LocalAgreementDraft,
 } from '@/lib/agreement-payload';
@@ -124,4 +125,33 @@ export async function uploadAgreementPhoto(agreementId: string, base64Webp: stri
   }
 
   return rpc<AgreementSaveResult>('register_agreement_photo', buildAgreementPhotoArgs(agreementId, key, serial));
+}
+
+/**
+ * P4.3: the whole capture in one submit. Saves the draft (so the agreement exists), uploads the
+ * photo, then `capture_signed_agreement` records both signatures, the photo, the code and the
+ * 72 h reserve in a single transaction. If the connection drops after the upload, running it
+ * again continues from wherever the server got to. Online-only, like the photo step.
+ */
+export async function captureSignedAgreement(draft: LocalAgreementDraft, base64Webp: string, codeSerial: string) {
+  const serial = normalizeCodeSerial(codeSerial);
+  if (!serial) return { data: null, error: 'Enter the code printed on the agreement form.' } as const;
+
+  const synced = await syncAgreementDraft(draft);
+  if (synced.error || !synced.data) return { data: null, error: synced.error ?? 'Could not save the agreement.' } as const;
+
+  const { data: session } = await authClient.getSession();
+  if (!session?.user?.id) return { data: null, error: 'You are not signed in.' } as const;
+
+  let key: string;
+  try {
+    key = await uploadAgreementPhotoToR2(synced.data.id, base64Webp);
+  } catch (e) {
+    return { data: null, error: e instanceof Error ? e.message : 'Upload failed.' } as const;
+  }
+
+  return rpc<AgreementSaveResult & { events: number }>(
+    'capture_signed_agreement',
+    buildCaptureSignedRequest(draft, key, serial, new Date().toISOString()),
+  );
 }

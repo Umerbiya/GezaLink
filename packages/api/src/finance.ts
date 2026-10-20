@@ -11,6 +11,7 @@ import { requireRecentReauth } from './session-security';
 import { notifyInApp } from './notifications';
 import { computeCommissionFromRule } from './commission';
 import { integrityHoldReason } from './deal-integrity';
+import { getSystemSettings } from './system-settings';
 import { fulfillRequirementForDeal } from './domain/deals';
 import { domainAppError } from './domain/errors';
 import { extractPgMessage } from './rpc-error';
@@ -202,6 +203,8 @@ export interface VerificationDetail extends VerificationRow {
   // clear). Surfaced so the held state is visible in the detail view, not just an
   // opaque verify failure. The variance_* fields carry the clearance once granted.
   accepted_offer_amount: string | null;
+  /** P4.4: (closing - agreed on paper) / agreed * 100; null without an agreement. */
+  agreed_amount_variance_pct: string | null;
   tenant_confirmation_status: string;
   integrity_hold: string | null;
   variance_approved_at: Date | null;
@@ -220,7 +223,7 @@ export async function getVerificationDetail(transactionId: string): Promise<Serv
       buyer_name: true, buyer_phone: true, seller_name: true, seller_phone: true,
       remarks: true, verification_status: true, total_commission: true, listing_id: true,
       verified_via: true, manual_override_reason: true,
-      accepted_offer_amount: true, tenant_confirmation_status: true,
+      accepted_offer_amount: true, tenant_confirmation_status: true, agreed_amount_variance_pct: true,
       variance_approved_at: true, variance_approval_reason: true,
       listing: { select: { title: true } },
       executed_by: { select: { full_name: true } },
@@ -264,11 +267,16 @@ export async function getVerificationDetail(transactionId: string): Promise<Serv
     manual_override_reason: t.manual_override_reason,
     accepted_offer_amount: t.accepted_offer_amount?.toString() ?? null,
     tenant_confirmation_status: t.tenant_confirmation_status,
-    integrity_hold: integrityHoldReason({
-      closing_price: t.closing_price,
-      accepted_offer_amount: t.accepted_offer_amount,
-      tenant_confirmation_status: t.tenant_confirmation_status,
-    }),
+    agreed_amount_variance_pct: t.agreed_amount_variance_pct?.toString() ?? null,
+    integrity_hold: integrityHoldReason(
+      {
+        closing_price: t.closing_price,
+        accepted_offer_amount: t.accepted_offer_amount,
+        tenant_confirmation_status: t.tenant_confirmation_status,
+        agreed_amount_variance_pct: t.agreed_amount_variance_pct,
+      },
+      (await getSystemSettings()).variance_tolerance_pct,
+    ),
     variance_approved_at: t.variance_approved_at,
     variance_approved_by: t.variance_approved_by?.full_name ?? null,
     variance_approval_reason: t.variance_approval_reason,
@@ -308,7 +316,7 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
     select: {
       id: true, verification_status: true,
       closing_price: true, accepted_offer_amount: true,
-      tenant_confirmation_status: true, variance_approved_at: true,
+      tenant_confirmation_status: true, variance_approved_at: true, agreed_amount_variance_pct: true,
       agreement: { select: { id: true, status: true } },
     },
   });
@@ -342,9 +350,13 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
   // until a city-admin+ supervisor clears it (approveVarianceException stamps
   // variance_approved_at). This routes such deals to approval — it does not block
   // them outright (legitimate post-showing reductions happen).
-  const hold = integrityHoldReason(t);
+  const settings = await getSystemSettings();
+  const hold = integrityHoldReason(t, settings.variance_tolerance_pct);
   if (hold && !t.variance_approved_at) {
-    return { data: null, error: appError('CONFLICT', `${hold} — this deal needs a City Admin variance approval before commission can be verified.`) };
+    return {
+      data: null,
+      error: appError('VARIANCE_APPROVAL_REQUIRED', `${hold} — this deal needs a City Admin variance approval before commission can be verified.`),
+    };
   }
 
   return materializeVerifiedTransaction({
@@ -379,7 +391,11 @@ export async function approveVarianceException(transactionId: string, reason: st
 
   const t = await prisma.listingTransaction.findUnique({
     where: { id: transactionId },
-    select: { id: true, verification_status: true, variance_approved_at: true },
+    select: {
+      id: true, verification_status: true, variance_approved_at: true,
+      closing_price: true, accepted_offer_amount: true, agreed_amount_variance_pct: true,
+      agreement: { select: { agreed_amount: true } },
+    },
   });
   if (!t) return err('NOT_FOUND', 'Deal not found.');
   if (t.verification_status !== 'pending_financial_verification') {
@@ -405,6 +421,14 @@ export async function approveVarianceException(transactionId: string, reason: st
           entity_type: 'listing_transaction',
           entity_id: transactionId,
           actor_id: actor.id,
+          // P4.4: the audit row carries both figures the approval was granted against.
+          new_value: {
+            closing_price: t.closing_price.toString(),
+            agreed_amount: t.agreement?.agreed_amount?.toString() ?? null,
+            agreed_amount_variance_pct: t.agreed_amount_variance_pct?.toString() ?? null,
+            accepted_offer_amount: t.accepted_offer_amount?.toString() ?? null,
+            tolerance_pct: (await getSystemSettings()).variance_tolerance_pct,
+          },
           note: `Variance / tenant-confirmation integrity hold cleared: ${reason.trim()}`,
         },
       });

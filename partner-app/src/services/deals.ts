@@ -81,3 +81,16 @@ export function abandonDeal(dealId: string, reason: string) {
     p_reason: reason.trim(),
   });
 }
+
+/**
+ * P4.7: the payee disputes the deal or holds the payout (`raise_dispute`). A payout dispute
+ * freezes that payout until staff resolve it. Errors to expect: `dispute_exists`, `forbidden`,
+ * `payout_not_disputable`, `reason_required`.
+ */
+export function raiseDispute(subject: { type: 'deal' | 'payout'; id: string }, reason: string) {
+  return rpc<{ id: string; subject_type: string }>('raise_dispute', {
+    p_subject_type: subject.type,
+    p_subject_id: subject.id,
+    p_reason: reason.trim(),
+  });
+}

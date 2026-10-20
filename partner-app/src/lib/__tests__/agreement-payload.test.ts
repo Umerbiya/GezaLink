@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   buildAgreementDraftPayload,
   buildAgreementPhotoArgs,
+  buildCaptureSignedRequest,
   normalizeCodeSerial,
   normalizeStoredDraft,
   type LocalAgreementDraft,
@@ -66,4 +67,18 @@ test('the photo call carries the serial printed on the form, trimmed and upper-c
 test('a photo without a serial is refused client-side', () => {
   for (const blank of ['', '   ']) assert.throws(() => buildAgreementPhotoArgs('A1', 'k', blank), /code_required/);
   assert.equal(normalizeCodeSerial('  ab-1 '), 'AB-1');
+});
+
+test('the one-sitting capture request is keyed by the offer and the draft id, with the serial normalised', () => {
+  const r = buildCaptureSignedRequest(draft(), 'agreements/a1/photo.webp', ' gz-1 ', '2026-10-07T09:00:00.000Z');
+  assert.equal(r.p_offer_id, OFFER);
+  assert.equal(r.p_client_draft_id, 'd1');
+  assert.equal(r.p_photo_key, 'agreements/a1/photo.webp');
+  assert.equal(r.p_code_serial, 'GZ-1');
+  assert.equal((r.p_payload as Record<string, unknown>).signed_at, '2026-10-07T09:00:00.000Z');
+  assert.equal('offer_id' in r.p_payload, false);
+});
+
+test('the one-sitting capture refuses a blank serial before anything is uploaded', () => {
+  assert.throws(() => buildCaptureSignedRequest(draft(), 'k', '  ', 'x'), /code_required/);
 });
