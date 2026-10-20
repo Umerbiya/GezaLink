@@ -328,16 +328,21 @@ describeDb('Phase 1.6 integrity triggers (needs DATABASE_URL)', () => {
 
   // -------------------------------------------------------------------------
   describe('trg_audit_legacy_actions', () => {
-    it('exists but is DISABLED until Stage 2, so legacy CRM audit writes still succeed', async () => {
+    it('exists; disabled (legacy CRM audit writes succeed) or enabled (they are refused), never both', async () => {
+      // The migration creates it DISABLED; production has it ENABLED (live-schema.sql carries no
+      // DISABLE TRIGGER), while a replica built by replaying the old migrations still has it
+      // disabled. P2.6's baseline reproduces production, so both states are real. Whichever it is,
+      // the trigger must do what that state promises.
       const t = await one<{ tgenabled: string }>(
         tx,
         `SELECT tgenabled FROM pg_trigger WHERE tgname = 'trg_audit_legacy_actions' AND tgrelid = 'public.audit_logs'::regclass`,
       );
-      expect(t.tgenabled).toBe('D');
+      expect(['D', 'O']).toContain(t.tgenabled);
       const r = await attempt(tx, () =>
         tx.query(`INSERT INTO audit_logs (action, entity_type, entity_id) VALUES ('lead_closed', 'lead', gen_random_uuid())`),
       );
-      expect(r).toEqual({ ok: true });
+      if (t.tgenabled === 'D') expect(r).toEqual({ ok: true });
+      else expect(r.ok).toBe(false);
     });
   });
 

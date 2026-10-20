@@ -8,6 +8,7 @@ import { err, ok, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { callRpcAs } from './rpc-core';
 import { domainAppError } from './domain/errors';
+import { blockedWriteError } from './write-guard';
 
 /**
  * Agreement capture (pr-new.md §9, decision D10): draft → filled → tenant_signed →
@@ -72,6 +73,9 @@ function revalidateAgreement(): void {
  * belongs to someone else is `not_agreement_capturer`.
  */
 export async function saveAgreementDraft(input: AgreementDraftInput): Promise<AgreementResult> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
   if (!input.clientDraftId?.trim()) return err('VALIDATION_ERROR', 'clientDraftId is required.');
@@ -115,11 +119,17 @@ async function markSigned(agreementId: string, which: 'tenant' | 'owner', occurr
 
 /** Captured at the showing; the first tenant signature takes the hard reserve (SQL). */
 export async function markTenantSigned(agreementId: string, occurredAt: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   return markSigned(agreementId, 'tenant', occurredAt);
 }
 
 /** Frequently trails the tenant's signature by hours/days. */
 export async function markOwnerSigned(agreementId: string, occurredAt: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   return markSigned(agreementId, 'owner', occurredAt);
 }
 
@@ -133,6 +143,9 @@ export async function uploadAgreementPhoto(
   codeSerial: string,
   formData: FormData,
 ): Promise<AgreementResult> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
   if (!codeSerial?.trim()) return err('VALIDATION_ERROR', 'The Agreement Code printed on the form is required.');

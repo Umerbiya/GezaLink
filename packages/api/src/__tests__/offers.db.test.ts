@@ -116,7 +116,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
     one<Record<string, unknown>>(
       tx,
       `SELECT status::text AS status, status::text AS state, close_reason::text AS close_reason,
-              public._offer_actor_label(last_actor_role) AS last_actor_role, current_amount::text AS amount, ghost_at IS NOT NULL AS ghost,
+              last_actor_role::text AS last_actor_role, current_amount::text AS amount, ghost_at IS NOT NULL AS ghost,
               customer_id, requirement_id
          FROM offers WHERE id = $1`,
       [o],
@@ -140,7 +140,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         await actAs(tx, w.customerProfile);
         const o = await submit(w.listing);
         const row = await offer(o);
-        expect(row).toMatchObject({ state: 'submitted', last_actor_role: 'tenant', customer_id: w.customer });
+        expect(row).toMatchObject({ state: 'submitted', last_actor_role: 'customer', customer_id: w.customer });
         const req = await requirement(row.requirement_id as string);
         expect(req.status).toBe('active');
         expect([w.advisor, w.otherAdvisor]).toContain(req.current_advisor_id);
@@ -208,12 +208,12 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         await actAs(tx, w.owner);
         const c1 = (await respond(o, 'counter', 9500)).rows[0].r as Record<string, unknown>;
         expect(c1).toMatchObject({ state: 'countered', recipient_id: w.customerProfile });
-        expect(await offer(o)).toMatchObject({ state: 'countered', amount: '9500.00', last_actor_role: 'owner' });
+        expect(await offer(o)).toMatchObject({ state: 'countered', amount: '9500.00', last_actor_role: 'property' });
         await refuses(() => respond(o, 'accept'), 'not_your_turn');
 
         await actAs(tx, w.customerProfile);
         await respond(o, 'counter', 9800);
-        expect(await offer(o)).toMatchObject({ state: 'submitted', last_actor_role: 'tenant' });
+        expect(await offer(o)).toMatchObject({ state: 'submitted', last_actor_role: 'customer' });
 
         await actAs(tx, w.owner);
         await respond(o, 'accept');
@@ -297,7 +297,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
 
         await actAs(tx, w.customerProfile);
         await tx.query(`SELECT confirm_offer_draft($1::uuid)`, [d]);
-        expect(await offer(d)).toMatchObject({ state: 'submitted', last_actor_role: 'tenant' });
+        expect(await offer(d)).toMatchObject({ state: 'submitted', last_actor_role: 'customer' });
         expect(await notes(d)).toContainEqual({ recipient_id: w.owner, template_id: 'offer_received' });
         await refuses(() => tx.query(`SELECT confirm_offer_draft($1::uuid)`, [d]), 'offer_draft_not_found');
       });
@@ -515,12 +515,12 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
         expect(mine.find((x) => x.id === o)).not.toHaveProperty('status');
 
         const thread = (await tx.query<{ r: Record<string, unknown> }>(`SELECT get_offer_thread($1::uuid) AS r`, [o])).rows[0].r;
-        expect(thread).toMatchObject({ viewer_role: 'tenant', state: 'submitted', tenant_name: 'Abebe Kebede' });
+        expect(thread).toMatchObject({ viewer_role: 'customer', state: 'submitted', tenant_name: 'Abebe Kebede' });
         expect((thread as { advisor_name: string }).advisor_name).toBeTruthy();
 
         await actAs(tx, w.owner);
         const t2 = (await tx.query<{ r: Record<string, unknown> }>(`SELECT get_offer_thread($1::uuid) AS r`, [o])).rows[0].r;
-        expect(t2.viewer_role).toBe('owner');
+        expect(t2.viewer_role).toBe('property');
         const theirs = (await tx.query<{ r: Array<Record<string, unknown>> }>(`SELECT owner_list_offers(20, NULL, NULL, 'pending') AS r`)).rows[0].r;
         expect(theirs.map((x) => x.id)).toContain(o);
 

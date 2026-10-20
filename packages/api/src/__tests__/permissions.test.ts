@@ -195,7 +195,7 @@ const ALL_ROLES: ActorRole[] = [
 // ---------------------------------------------------------------------------
 
 describe('matrix structure', () => {
-  it('is the full §2.1 action set, and only it', () => {
+  it('is the full §2.1 + §2.7 action set, and only it', () => {
     expect([...ACTIONS].sort()).toEqual(
       [
         'activity.log',
@@ -263,6 +263,10 @@ describe('matrix structure', () => {
         'showing.reschedule',
         'showing.start',
         'showing.verify_otp',
+        // P2.3 step 2 (§2.7): the admin-module rows.
+        'finance.verify', 'finance.reject', 'finance.settle', 'finance.adjust', 'payout.approve',
+        'payout.settle', 'payout.reject', 'variance.approve', 'deal.manual_override',
+        'adjustment.decide', 'user.manage',
       ].sort(),
     );
   });

@@ -26,7 +26,6 @@ export * from './reports';
 // value export, breaking the build. index.ts has no directive, so this is safe.
 export * from './call-disposition'; // Phase 6 — client-safe call-outcome contract
 export * from './finance';
-export * from './assignment';
 export * from './lister-verification';
 export * from './session-security';
 export * from './role-assignment';
@@ -51,7 +50,6 @@ export * from './notifications';
 // outright on the first of those four Node builtins. `enforceRatelimit`'s
 // only callers are server-only route handlers anyway; import it from
 // `@Gezalink/api/ratelimit` directly instead.
-export * from './payments';
 export * from './agreement-codes';
 export * from './agreements';
 export * from './reservations';

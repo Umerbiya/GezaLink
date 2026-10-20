@@ -175,7 +175,7 @@ export async function profile(tx: Tx, role: string, name = `T ${role}`, status =
 
 /**
  * Staff with their per-role row (the authoritative assignment status that
- * resolveAssignmentChain reads; role-assignment.ts keeps both in step, so the
+ * the SQL closer cascade (_assignment_chain) reads; role-assignment.ts keeps both in step, so the
  * fixtures do too). `createdAt` orders the cascade's "earliest active" pick.
  */
 export const staff = {

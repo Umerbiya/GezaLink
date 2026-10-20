@@ -1,32 +1,16 @@
 /**
- * Ethiopian phone helpers. Accepts local `09xxxxxxxx` / `07xxxxxxxx` or the
- * international `+2519xxxxxxxx` / `2519xxxxxxxx` forms.
+ * Ethiopian phone helpers. The rules are shared with marketplace-app and match SQL
+ * `_normalize_phone` (`@Gezalink/api-client` shared/phone, P1.6); these are the
+ * names this app's screens use.
  */
-export function isValidEthiopianPhone(raw: string): boolean {
-  const digits = (raw ?? '').replace(/[\s-]/g, '');
-  return /^(\+?251|0)(9|7)\d{8}$/.test(digits);
-}
+import { isValidEthiopianMobile, normalizeEthiopianPhone } from '@Gezalink/api-client';
 
-/** Normalise to E.164 (`+2519xxxxxxxx`) for Supabase phone auth. */
+export { formatPhoneLocal, whatsappUrl } from '@Gezalink/api-client';
+
+/** Accepts 09/07 local, bare 9/7 + 8 digits, and 251 / +251 international forms. */
+export const isValidEthiopianPhone = (raw: string): boolean => isValidEthiopianMobile(raw);
+
+/** E.164 (`+2519xxxxxxxx`) for Better Auth phone sign-in; unrecognized input is returned trimmed. */
 export function toE164(raw: string): string {
-  const digits = (raw ?? '').replace(/[\s-]/g, '').replace(/^\+/, '');
-  if (digits.startsWith('251')) return `+${digits}`;
-  if (digits.startsWith('0')) return `+251${digits.slice(1)}`;
-  if (digits.startsWith('9') || digits.startsWith('7')) return `+251${digits}`;
-  return `+${digits}`;
-}
-
-/** Local display form `09xx xxx xxx`. */
-export function formatPhoneLocal(raw: string | null | undefined): string {
-  if (!raw) return '—';
-  const digits = raw.replace(/[\s-]/g, '').replace(/^\+?251/, '0');
-  if (digits.length !== 10) return raw;
-  return `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;
-}
-
-/** wa.me link (international, no +). */
-export function whatsappUrl(raw: string | null | undefined): string | undefined {
-  if (!raw) return undefined;
-  const intl = toE164(raw).replace('+', '');
-  return intl ? `https://wa.me/${intl}` : undefined;
+  return normalizeEthiopianPhone(raw) ?? (raw ?? '').replace(/[\s-]/g, '');
 }

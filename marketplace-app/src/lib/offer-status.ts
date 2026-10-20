@@ -8,7 +8,7 @@ import type { OfferActorRole, OfferCloseReason, OfferState } from '@/types/offer
  * The turn follows from the state alone, exactly as the server decides it in
  * `_apply_offer_response`: `submitted` waits on the property side, `countered` waits on the
  * customer. `viewer` is the side the signed-in user is on (`viewer_role` in the thread, or
- * the screen they are on for the lists): `'tenant'` is the customer, `'owner'` the
+ * the screen they are on for the lists): `'customer'` is the customer, `'property'` the
  * owner/broker.
  */
 
@@ -24,17 +24,17 @@ export function isOfferClosed(state: OfferState): boolean {
 
 /** The customer must confirm an advisor-prepared draft before the owner ever sees it. */
 export function needsDraftConfirmation(state: OfferState, viewer: OfferActorRole): boolean {
-  return state === 'draft' && viewer === 'tenant';
+  return state === 'draft' && viewer === 'customer';
 }
 
 /** The viewer may accept / counter / decline right now. */
 export function isMyTurn(state: OfferState, viewer: OfferActorRole): boolean {
-  return (state === 'submitted' && viewer === 'owner') || (state === 'countered' && viewer === 'tenant');
+  return (state === 'submitted' && viewer === 'property') || (state === 'countered' && viewer === 'customer');
 }
 
 /** The customer may take back an offer the owner has not answered yet. */
 export function canWithdrawOffer(state: OfferState, viewer: OfferActorRole): boolean {
-  return viewer === 'tenant' && state === 'submitted';
+  return viewer === 'customer' && state === 'submitted';
 }
 
 /**
@@ -64,16 +64,16 @@ export function offerStatusMeta(
   const myTurn = isMyTurn(state, viewer);
   switch (state) {
     case 'draft':
-      return viewer === 'tenant'
+      return viewer === 'customer'
         ? { label: 'Confirm offer', className: GOLD }
         : { label: 'Draft', className: NEUTRAL };
     case 'submitted':
     case 'countered':
-      if (myTurn) return { label: viewer === 'tenant' ? 'Your turn' : 'Action needed', className: GOLD };
+      if (myTurn) return { label: viewer === 'customer' ? 'Your turn' : 'Action needed', className: GOLD };
       // The other side owes a move. When they have gone quiet GezaLink is chasing them —
       // the customer-facing reassurance; the owner just sees that the tenant is pending.
-      if (ghost && viewer === 'tenant') return { label: "We're following up", className: NEUTRAL };
-      return { label: viewer === 'tenant' ? 'With owner' : 'Awaiting tenant', className: NEUTRAL };
+      if (ghost && viewer === 'customer') return { label: "We're following up", className: NEUTRAL };
+      return { label: viewer === 'customer' ? 'With owner' : 'Awaiting tenant', className: NEUTRAL };
     case 'accepted':
       return { label: 'Accepted', className: BRAND };
     case 'rejected':

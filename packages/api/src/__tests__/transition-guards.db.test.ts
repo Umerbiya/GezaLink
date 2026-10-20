@@ -182,9 +182,12 @@ describeDb('Phase 1.6 transition guards (needs DATABASE_URL)', () => {
       ),
   };
 
-  it('seeds workflow_transitions with exactly stage-1.md\'s edges', async () => {
+  it('seeds workflow_transitions with exactly stage-1.md\'s edges (for the four workflow entities)', async () => {
+    // P2.1 added listing / deal / payout / agreement / agreement_code to the same table; their
+    // edges are pinned by listing-transition-guard.db.test.ts and its siblings.
     const { rows } = await tx.query<{ entity: Entity; from_status: string; to_status: string }>(
-      `SELECT entity, from_status, to_status FROM workflow_transitions`,
+      `SELECT entity, from_status, to_status FROM workflow_transitions
+        WHERE entity IN ('requirement', 'offer', 'showing', 'customer')`,
     );
     const actual = rows.map((r) => `${r.entity}:${r.from_status}->${r.to_status}`).sort();
     const expected = (Object.keys(SPEC) as Entity[])

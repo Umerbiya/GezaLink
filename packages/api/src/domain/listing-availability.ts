@@ -39,6 +39,7 @@ import Decimal from 'decimal.js';
 
 import { isCallDisposition, isReached, validateCallLog } from '../call-disposition';
 import { createListerVerificationTask } from '../lister-verification-core';
+import { transitionListing } from '../listing-transition';
 import { logActivity } from './activities';
 import { DomainError } from './errors';
 import { assertCan, type Actor, type ResourceScope } from './permissions';
@@ -306,7 +307,7 @@ export async function reportListingUnavailable(
       : REASON_TO_LISTING_STATUS[reason];
 
     if (target) {
-      await tx.listing.update({ where: { id: listingId }, data: { status: target } });
+      await transitionListing(tx, listingId, target);
       await tx.auditLog.create({
         data: {
           action: 'status_change',

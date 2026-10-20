@@ -124,9 +124,9 @@ describe('draft vs counter (Phase 3.7)', () => {
   });
 
   it('gives a draft and a counter to the customer, and a submitted offer to the property side', () => {
-    expect(offerTurn(draft)).toBe('tenant');
-    expect(offerTurn(counter)).toBe('tenant');
-    expect(offerTurn({ state: 'submitted' })).toBe('owner');
+    expect(offerTurn(draft)).toBe('customer');
+    expect(offerTurn(counter)).toBe('customer');
+    expect(offerTurn({ state: 'submitted' })).toBe('property');
   });
 
   it('says nobody’s turn once an offer is over', () => {

@@ -9,7 +9,6 @@ import {
 } from 'react';
 
 import { authClient } from '@/lib/auth-client';
-import { migrateLegacySupabaseSession } from '@/lib/session-migration';
 import type { AuthUser } from '@/lib/user';
 import * as authService from '@/services/auth-service';
 import type { AuthServiceResult, SignUpResult } from '@/services/auth-service';
@@ -87,36 +86,16 @@ const AuthContext = createContext<AuthContextValue | null>(null);
  * (`@better-auth/expo`'s SecureStore-backed cookie jar + a separately tracked
  * bearer token — see that file). */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { data, isPending, refetch } = authClient.useSession();
-  const [migrating, setMigrating] = useState(true);
+  const { data, isPending } = authClient.useSession();
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [role, setRole] = useState<string | null>(null);
   const [roleResolved, setRoleResolved] = useState(false);
-
-  // Best-effort exchange of a still-live legacy Supabase session (migration plan
-  // §8.2) BEFORE this session is trusted — runs once, then forces a refetch so a
-  // migrated user's session is picked up on this same launch rather than only
-  // after the next foreground.
-  useEffect(() => {
-    let active = true;
-    migrateLegacySupabaseSession()
-      .then(() => {
-        if (active) return refetch();
-      })
-      .finally(() => {
-        if (active) setMigrating(false);
-      });
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const session = useMemo<AuthSession | null>(
     () => (data?.session ? { user: data.user as AuthUser } : null),
     [data],
   );
-  const initializing = isPending || migrating;
+  const initializing = isPending;
 
   // Resolve the session's platform role (tenant vs. local_broker) from `profiles`.
   // Re-runs whenever the signed-in user changes; clears immediately on sign-out so

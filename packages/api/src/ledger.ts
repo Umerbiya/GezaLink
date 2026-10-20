@@ -5,6 +5,7 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { Prisma } from '@Gezalink/database';
 import { notifyInApp } from './notifications';
+import { blockedWriteError } from './write-guard';
 
 export async function getTransactionLedger(transactionId: string) {
   try {
@@ -300,6 +301,9 @@ export async function getMyPendingCommissions() {
 
 /** Escalate an overdue unpaid commission owned by the acting user (idempotent). */
 export async function escalateCommission(payoutId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
@@ -354,7 +358,7 @@ export async function escalateCommission(payoutId: string) {
             body: 'A payee escalated an overdue commission. Please review the payout.',
             entityType: 'payout_request',
             entityId: payoutId,
-            deepLink: '/dashboard/finance/commissions',
+            deepLink: '/admin/finance/commissions',
             push: false,
           }),
         ),

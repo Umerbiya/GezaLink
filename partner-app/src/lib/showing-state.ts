@@ -1,17 +1,15 @@
 /**
- * Showing state in the v2 vocabulary: `requested`, `confirmed`, `in_progress`, `completed`,
- * `cancelled`, `no_show`. The server keeps the legacy `status` in step until Stage 5.3 and
- * returns both; this reads `status_v2` and falls back to the legacy string only for a row the
- * backfill has not reached, folding the two stages that collapsed (`dispatched` / `scheduled`
- * → `confirmed`, `bypassed` → `cancelled`).
+ * Showing state: `requested`, `confirmed`, `in_progress`, `completed`, `cancelled`, `no_show`.
+ * The server emits exactly these in `status` / `showing_status`. (The duplicate `_v2` keys and
+ * the pre-rewrite names were dropped in P1.5; see migration 20261019130000.)
  *
  * Dependency-free so it runs under `node --test`.
  */
 
 export type ShowingState = 'requested' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 
-export function toShowingState(statusV2: string | null | undefined, legacy?: string | null): ShowingState {
-  const raw = statusV2 ?? legacy ?? '';
+export function toShowingState(status: string | null | undefined): ShowingState {
+  const raw = status ?? '';
   switch (raw) {
     case 'requested':
     case 'confirmed':
@@ -20,11 +18,6 @@ export function toShowingState(statusV2: string | null | undefined, legacy?: str
     case 'cancelled':
     case 'no_show':
       return raw;
-    case 'dispatched':
-    case 'scheduled':
-      return 'confirmed';
-    case 'bypassed':
-      return 'cancelled';
     default:
       // Unknown or missing: the least committal state, which still offers "Start".
       return 'requested';

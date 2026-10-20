@@ -99,20 +99,3 @@ export async function getUnreadCount(recipientId: string): Promise<number> {
     return 0;
   }
 }
-
-interface PushSubscriptionPayload {
-  endpoint: string;
-  keys: {
-    p256dh: string;
-    auth: string;
-  };
-}
-
-export async function registerPushSubscription(recipientId: string, subscription: PushSubscriptionPayload): Promise<MutationResult> {
-  const { error } = await assertUser(recipientId);
-  if (error) return { error };
-  // PushSubscription model does not exist in the database yet.
-  // This is a placeholder for future implementation.
-  console.log('registerPushSubscription called for', recipientId, subscription);
-  return {};
-}

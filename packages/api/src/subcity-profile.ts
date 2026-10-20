@@ -5,6 +5,7 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { parsePhoneNumber } from 'libphonenumber-js';
+import { blockedWriteError } from './write-guard';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -126,6 +127,9 @@ export async function getSubCityAdminProfile(adminId: string) {
 // ---------------------------------------------------------------------------
 
 export async function updateSubCityPhone(adminId: string, phone: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: caller, error } = await getMyProfile();
     if (error || !caller) throw new Error('Unauthorized');
@@ -177,6 +181,9 @@ export async function updateSubCityBankDetails(
     bank_name: string;
   }
 ) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: caller, error } = await getMyProfile();
     if (error || !caller) throw new Error('Unauthorized');
@@ -232,6 +239,9 @@ export async function updateSubCityBankDetails(
 // ---------------------------------------------------------------------------
 
 export async function clearSubCityBankDetails(adminId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: caller, error } = await getMyProfile();
     if (error || !caller) throw new Error('Unauthorized');

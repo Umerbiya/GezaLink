@@ -7,8 +7,7 @@ import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { getCurrentSystemConfig } from './system-config-core';
 import { notifyInApp } from './notifications';
-import { revalidatePublicCache } from './cache-revalidation';
-import { PUBLIC_CACHE_TAGS } from './cache-tags';
+import { blockedWriteError } from './write-guard';
 
 /**
  * Boost admin backend — pricing tiers, bank accounts, and the owner
@@ -62,6 +61,9 @@ export interface BoostPackageInput {
 }
 
 export async function createBoostPackage(input: BoostPackageInput): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     await ensureSuperAdmin();
   } catch (e: any) {
@@ -82,6 +84,9 @@ export async function createBoostPackage(input: BoostPackageInput): Promise<Serv
 }
 
 export async function updateBoostPackage(id: string, input: BoostPackageInput): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     await ensureSuperAdmin();
   } catch (e: any) {
@@ -106,6 +111,9 @@ export async function updateBoostPackage(id: string, input: BoostPackageInput): 
 }
 
 export async function setBoostPackageActive(id: string, isActive: boolean): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     await ensureSuperAdmin();
   } catch (e: any) {
@@ -151,6 +159,9 @@ export interface BoostBankAccountInput {
 }
 
 export async function createBoostBankAccount(input: BoostBankAccountInput): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     await ensureSuperAdmin();
   } catch (e: any) {
@@ -170,6 +181,9 @@ export async function createBoostBankAccount(input: BoostBankAccountInput): Prom
 }
 
 export async function updateBoostBankAccount(id: string, input: BoostBankAccountInput): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     await ensureSuperAdmin();
   } catch (e: any) {
@@ -193,6 +207,9 @@ export async function updateBoostBankAccount(id: string, input: BoostBankAccount
 }
 
 export async function setBoostBankAccountActive(id: string, isActive: boolean): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     await ensureSuperAdmin();
   } catch (e: any) {
@@ -333,6 +350,9 @@ export async function getBoostRequests(filters?: {
 
 /** Admin approve: activate the boost (respects the per-subcity Featured cap). Mirrors the mobile `approve_boost()` RPC. */
 export async function approveBoostRequest(id: string): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const scope = await resolveBoostScope();
   if ('error' in scope) return { data: null, error: scope.error };
   if (!scope.canReview) return err('FORBIDDEN', 'You cannot review boost requests.');
@@ -404,7 +424,6 @@ export async function approveBoostRequest(id: string): Promise<ServerActionResul
 
     revalidatePath('/admin/listings/boost-requests');
     revalidatePath('/admin/listings');
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings, PUBLIC_CACHE_TAGS.featured]);
     return ok({ id: record.id });
   } catch (e: any) {
     switch (e?.message) {
@@ -431,6 +450,9 @@ export async function approveBoostRequest(id: string): Promise<ServerActionResul
 
 /** Admin reject: mark the payment failed (leaves the listing unboosted). Mirrors the mobile `reject_boost()` RPC. */
 export async function rejectBoostRequest(id: string, reason?: string): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const scope = await resolveBoostScope();
   if ('error' in scope) return { data: null, error: scope.error };
   if (!scope.canReview) return err('FORBIDDEN', 'You cannot review boost requests.');

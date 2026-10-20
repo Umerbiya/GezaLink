@@ -35,6 +35,7 @@
 
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { expo } from '@better-auth/expo';
 import { bearer, emailOTP, jwt, phoneNumber } from 'better-auth/plugins';
 import { prisma } from '@Gezalink/database';
 
@@ -98,6 +99,9 @@ function trustedOrigins(): string[] {
   ].filter((o): o is string => Boolean(o));
   if (process.env.NODE_ENV !== 'production') {
     origins.push('http://localhost:3000', 'http://localhost:4000');
+    // Expo Go sends its dev-server URL (exp://<lan-ip>:8081/--/) as the origin;
+    // the Expo plugin only trusts `exp://` when NODE_ENV === 'development'.
+    origins.push('exp://', 'exp://**');
   }
   return [...new Set(origins)];
 }
@@ -268,6 +272,10 @@ export function createGezalinkAuth(transports: AuthTransports) {
     },
 
     plugins: [
+      // Maps the Expo apps' `expo-origin` header onto `Origin` — native fetch sends
+      // none, so without this every request carrying a cookie fails the CSRF
+      // origin check ("Missing or null Origin").
+      expo(),
       /**
        * Phone OTP through the Ethiopian gateways. This is the replacement for
        * `supabase/functions/send-sms-hook` in its entirety.

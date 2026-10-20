@@ -34,10 +34,10 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { callRpcAs } from '@Gezalink/api/rpc-core';
-import { callPortedRpc, isRpcPorted } from '@Gezalink/api/rpc-ported';
 
 import { toRpcIdentity } from '../../context.ts';
 import { fromThrown, toHttpError, UNAUTHENTICATED_ERROR } from '../../errors.ts';
+import { afterRpcCommit } from '../../rpc/after-commit.ts';
 import { bindArgs, normaliseQuery } from '../../rpc/bind.ts';
 import { inputSchemaFor, pathSchemaFor, RPCS, type RpcSpec } from '../../rpc/registry.ts';
 
@@ -101,18 +101,19 @@ function makeHandler(spec: RpcSpec) {
       return reply.code(mapped.status).send(mapped.body);
     }
 
-    // Phase 12 §15.2 — a name in `RPC_PRISMA_PORTS` skips the SQL function
-    // entirely; see rpc-ported.ts's header for why the SQL path stays as the
-    // default until that flag is flipped per environment.
-    const result = isRpcPorted(spec.name)
-      ? await callPortedRpc(spec.name, args)
-      : await callRpcAs(toRpcIdentity(identity), spec.name, args, { returnsSet: spec.returnsSet });
+    // Every RPC runs its SQL function. (A dormant Prisma re-implementation of three
+    // read RPCs behind a flag was deleted in P1.5: one implementation, in SQL.)
+    const result = await callRpcAs(toRpcIdentity(identity), spec.name, args, { returnsSet: spec.returnsSet });
 
     if (result.error) {
       const mapped = toHttpError(result.error.message, (m) => req.log.error(m));
       return reply.code(mapped.status).send(mapped.body);
     }
 
+    // Server-sent pushes that used to need a second client call (P1.4).
+    afterRpcCommit(spec.name, pathParsed.data as Record<string, unknown>, result.data, identity?.id ?? null, (m) =>
+      req.log.warn(m),
+    );
     return sendOk(reply, result.data);
   };
 }

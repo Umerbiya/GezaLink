@@ -7,6 +7,7 @@ import { getMyProfile } from './profile';
 import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { putStorageObject, resolveStorageHref, storageObjectExists } from './storage';
+import { blockedWriteError } from './write-guard';
 
 export async function getIdentityVerifications(profileId: string) {
   try {
@@ -40,6 +41,9 @@ export async function getOwnershipVerifications(listingId?: string) {
 }
 
 export async function uploadOwnershipDocument(listingId: string, formData: FormData, overrideDuplicate: boolean = false) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
     const file = formData.get('file') as File;
@@ -121,6 +125,9 @@ export async function uploadOwnershipDocument(listingId: string, formData: FormD
 }
 
 export async function approveOwnership(listingId: string, documentId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
     if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
@@ -186,6 +193,9 @@ export async function approveOwnership(listingId: string, documentId: string) {
 }
 
 export async function rejectOwnership(listingId: string, documentId: string, reason: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
     if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
@@ -238,6 +248,9 @@ export async function rejectOwnership(listingId: string, documentId: string, rea
 // ---------------------------------------------------------------------------
 
 export async function uploadIdentityDocument(profileId: string, formData: FormData, overrideDuplicate: boolean = false) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: profile } = await getMyProfile();
     if (!profile) throw new Error('Unauthorized');
@@ -306,6 +319,9 @@ export async function uploadIdentityDocument(profileId: string, formData: FormDa
 }
 
 export async function approveIdentity(documentId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: profile } = await getMyProfile();
     if (!profile || !['super_admin', 'city_admin', 'subcity_admin'].includes(profile.role)) {
@@ -347,6 +363,9 @@ export async function approveIdentity(documentId: string) {
 }
 
 export async function rejectIdentity(documentId: string, reason: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: profile } = await getMyProfile();
     if (!profile || !['super_admin', 'city_admin', 'subcity_admin'].includes(profile.role)) {

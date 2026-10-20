@@ -16,7 +16,7 @@ import { useThemeColors } from '@/theme/use-theme-colors';
 import type { OwnerOffer } from '@/types/offer';
 
 function OwnerOfferRow({ offer, onPress }: { offer: OwnerOffer; onPress: () => void }) {
-  const meta = offerStatusMeta(offer.state, offer.ghost, offer.closeReason, 'owner');
+  const meta = offerStatusMeta(offer.state, offer.ghost, offer.closeReason, 'property');
   const classes = splitStatusClasses(meta.className);
   return (
     <Pressable

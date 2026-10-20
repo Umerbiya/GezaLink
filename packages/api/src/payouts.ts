@@ -19,6 +19,9 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
 import { reportError } from './observability';
+import { blockedWriteError } from './write-guard';
+import { authorizeRole } from './domain/authorize';
+import { mustTransition, transitionPayout } from './status-transition';
 
 // ── Phase 3 — Payout Execution ────────────────────────────────────────────────
 
@@ -34,13 +37,12 @@ import { reportError } from './observability';
  * State transition: 'approved' → 'settled'
  */
 export async function settlePayout(payoutId: string, bankReferenceId: string): Promise<ServerActionResult<{ settled: true }>> {
+  const auth = await authorizeRole('payout.settle');
+  if (auth.error) return { data: null, error: auth.error };
+
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
-
-    if (actor.role !== 'city_finance') {
-      return err('FORBIDDEN', 'Only City Finance can settle payouts');
-    }
 
     if (!bankReferenceId?.trim()) {
       return err('VALIDATION_ERROR', 'Bank reference ID is required');
@@ -117,10 +119,10 @@ export async function settlePayout(payoutId: string, bankReferenceId: string): P
       }
 
       // 1 — Settle the PayoutRequest
+      await mustTransition(transitionPayout(tx, payoutId, 'settled', 'approved'), 'transitionPayout settled');
       await tx.payoutRequest.update({
         where: { id: payoutId },
         data: {
-          status: 'settled',
           bank_reference_id: bankReferenceId.trim(),
           resolved_by_id: actor.id,
           resolved_at: new Date(),
@@ -208,13 +210,12 @@ export async function settlePayout(payoutId: string, bankReferenceId: string): P
  * State transition: 'pending' | 'approved' → 'rejected'
  */
 export async function rejectPayout(payoutId: string, reason: string): Promise<ServerActionResult<{ rejected: true }>> {
+  const auth = await authorizeRole('payout.reject');
+  if (auth.error) return { data: null, error: auth.error };
+
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
-
-    if (actor.role !== 'city_finance') {
-      return err('FORBIDDEN', 'Only City Finance can reject payouts');
-    }
 
     if (!reason?.trim()) {
       return err('VALIDATION_ERROR', 'A rejection reason is required');
@@ -248,10 +249,10 @@ export async function rejectPayout(payoutId: string, reason: string): Promise<Se
         throw new Error('SELF_REJECTION: Cannot reject your own payout');
       }
 
+      await transitionPayout(tx, payoutId, 'rejected');
       await tx.payoutRequest.update({
         where: { id: payoutId },
         data: {
-          status: 'rejected',
           resolved_by_id: actor.id,
           resolved_at: new Date(),
         },
@@ -436,13 +437,12 @@ export async function getPayouts(filters?: {
  * (finance.ts) flow.
  */
 export async function approvePayout(payoutIds: string | string[]): Promise<ServerActionResult<{ approved: true }>> {
+  const auth = await authorizeRole('payout.approve');
+  if (auth.error) return { data: null, error: auth.error };
+
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
-
-    if (!['city_finance', 'super_admin'].includes(actor.role)) {
-      return err('FORBIDDEN', 'Insufficient permissions');
-    }
 
     const ids = Array.isArray(payoutIds) ? payoutIds : [payoutIds];
 
@@ -468,10 +468,10 @@ export async function approvePayout(payoutIds: string | string[]): Promise<Serve
           throw new Error(`SELF_APPROVAL:${id}`);
         }
 
+        await mustTransition(transitionPayout(tx, id, 'approved', 'pending'), 'transitionPayout approved');
         await tx.payoutRequest.update({
           where: { id },
           data: {
-            status: 'approved',
             resolved_by_id: actor.id,
             resolved_at: new Date(),
           },

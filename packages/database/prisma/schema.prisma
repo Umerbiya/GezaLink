@@ -832,6 +832,10 @@ enum ShowingCancelReason {
 // Never add an auth.users model stub; Prisma will attempt to drop unmanaged
 // auth schema tables on the next migration run.
 model Profile {
+  /// P2.4 — staff roles this person holds, with status (see StaffAssignment).
+  staff_assignments         StaffAssignment[] @relation("StaffAssignments")
+  staff_assignments_blocked StaffAssignment[] @relation("StaffAssignmentBlockedBy")
+
   id String @id @db.Uuid
 
   full_name    String
@@ -950,6 +954,8 @@ model Profile {
 }
 
 model City {
+  staff_assignments StaffAssignment[]
+
   id   String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name String @unique
 
@@ -1055,6 +1061,8 @@ model CityFinanceProfile {
 }
 
 model SubCity {
+  staff_assignments StaffAssignment[]
+
   id      String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   city_id String @db.Uuid
   city    City   @relation(fields: [city_id], references: [id], onDelete: Restrict)
@@ -2332,13 +2340,13 @@ model OnBehalfAction {
 
   action_type    OnBehalfActionType
   on_behalf_of   OnBehalfParty
-  counter_amount Decimal?                @db.Decimal(15, 2)
+  counter_amount Decimal?           @db.Decimal(15, 2)
 
   call_outcome        OnBehalfActionOutcome
   // Mandatory: the verbal consent the agent captured on the call. Enforced
   // non-empty at the RPC/action layer (§11 "verbal-consent capture logged
   // against the call record").
-  verbal_consent_note String                  @db.Text
+  verbal_consent_note String                @db.Text
   // Optional external call-log/recording reference if the contact center has one.
   call_reference      String?
 
@@ -2827,6 +2835,7 @@ model Agreement {
   listing_id String  @db.Uuid
   listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_agreement_listing")
 
+  /// DEPRECATED (P2.2): no longer written; the offer is the only link. Kept for history.
   showing_request_id String?         @db.Uuid
   showing_request    ShowingRequest? @relation(fields: [showing_request_id], references: [id], onDelete: SetNull, map: "fk_agreement_showing")
 
@@ -2891,7 +2900,10 @@ model Agreement {
   @@index([listing_id, status])
   @@index([showing_request_id])
   @@index([status])
-  @@index([offer_id], map: "ix_agreements_offer")
+  // P2.2: uq_agreements_offer (UNIQUE offer_id: one Agreement per offer) and
+  // fk_agreement_offer_listing ((offer_id, listing_id) -> offers (id, listing_id)) are raw
+  // SQL, like uq_offer_one_open_per_customer_listing. They are not modelled here because a
+  // unique FK would turn Offer.agreements into a singular relation for no benefit.
   @@map("agreements")
   @@schema("public")
 }
@@ -3264,6 +3276,10 @@ model InAppNotification {
   @@schema("public")
 }
 
+/// DEPRECATED (2026-10-19, docs/oct_19/implementation_plan.md P1.2). Web push was
+/// never wired: no code reads or writes this table. Mobile push uses
+/// DevicePushToken. Kept only so the schema matches the live database. Do not
+/// build on it; drop it in a migration when convenient.
 model PushSubscription {
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   profile_id String   @db.Uuid
@@ -3823,5 +3839,33 @@ model Ba_jwks {
   expiresAt DateTime? @db.Timestamptz(6)
 
   @@map("ba_jwks")
+  @@schema("public")
+}
+
+/// P2.4: the one source for a staff member's assignment status (and, later, for holding more than
+/// one staff role). The per-role profile tables' assignment_status / blocked_* columns and
+/// profiles.assignment_status are kept in step by triggers for one release (read compatibility).
+/// Unique (profile_id, role): one row per staff role a person holds.
+model StaffAssignment {
+  id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id    String           @db.Uuid
+  profile       Profile          @relation("StaffAssignments", fields: [profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_staff_assignment_profile")
+  role          UserRole
+  city_id       String?          @db.Uuid
+  city          City?            @relation(fields: [city_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_staff_assignment_city")
+  sub_city_id   String?          @db.Uuid
+  sub_city      SubCity?         @relation(fields: [sub_city_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_staff_assignment_sub_city")
+  status        AssignmentStatus @default(active)
+  blocked_by_id String?          @db.Uuid
+  blocked_by    Profile?         @relation("StaffAssignmentBlockedBy", fields: [blocked_by_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_staff_assignment_blocked_by")
+  blocked_at    DateTime?        @db.Timestamptz(6)
+  block_reason  String?
+  created_at    DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([profile_id, role], map: "uq_staff_assignment_profile_role")
+  @@index([role, city_id, status], map: "ix_staff_assignments_role_city")
+  @@index([role, sub_city_id, status], map: "ix_staff_assignments_role_sub_city")
+  @@map("staff_assignments")
   @@schema("public")
 }

@@ -39,13 +39,10 @@ if (!apiBaseUrl) {
 
 /**
  * A bearer token tracked separately from `expoClient`'s own cookie jar, mirroring
- * `marketplace-app/src/lib/auth-client.ts`. Needed for one path the cookie jar
- * cannot cover: `session-migration.ts` mints a session token directly from
- * `POST /v1/auth/migrate-session` (a bespoke route outside Better Auth's own
- * handler, so it returns a bare token with no `Set-Cookie` to persist). Writing
- * that token here and sending it as `Authorization: Bearer <token>` on every
- * `authClient` request lets Better Auth's `bearer()` plugin sign it into a valid
- * session cookie **server-side** on each request — the plugin's documented
+ * `marketplace-app/src/lib/auth-client.ts`. Better Auth returns the session token in
+ * a `set-auth-token` header on sign-in; it is stored here and sent as
+ * `Authorization: Bearer <token>` on every `authClient` and `apps/api` request, so
+ * Better Auth's `bearer()` plugin signs it into a valid session cookie **server-side** on each request — the plugin's documented
  * "no dot in the token → sign it with the server secret" path
  * (`better-auth/dist/plugins/bearer/index.mjs`). The client must never attempt to
  * forge that signed cookie value itself: `getSignedCookie`/`setSignedCookie` use
@@ -84,7 +81,7 @@ async function setStoredToken(token: string | null): Promise<void> {
  * sign-in would silently fail to persist a session on this app.
  */
 export const COOKIE_PREFIX = 'gezalink';
-/** Must match `expoClient({ storagePrefix })` below — shared with session-migration.ts. */
+/** Must match `expoClient({ storagePrefix })` below. */
 export const AUTH_STORAGE_PREFIX = 'gezalinkpartner';
 
 export const authClient = createAuthClient({
@@ -118,12 +115,6 @@ export type AuthSession = NonNullable<
 /** The stored bearer token, or `null` for a guest. Used as `api.ts`'s `getToken`. */
 export async function getBearerToken(): Promise<string | null> {
   return (await getStoredToken()) ?? null;
-}
-
-/** Persist a bearer token minted outside the normal `authClient` request flow
- * (currently only the one-time legacy-session migration — see `session-migration.ts`). */
-export async function setBearerToken(token: string): Promise<void> {
-  await setStoredToken(token);
 }
 
 /** Clear the stored bearer token. Called on sign-out in addition to `authClient.signOut()`

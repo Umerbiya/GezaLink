@@ -11,6 +11,7 @@ import {
   sendWhatsApp as _sendWhatsApp,
   processNotificationRetries,
 } from './cron/notification-retry';
+import { blockedWriteError } from './write-guard';
 
 // ============================================================================
 // TEMPLATE REGISTRY
@@ -270,9 +271,25 @@ export type DispatchPayload = {
   // For in_app channel — profile uuid of the recipient
   recipient_id?: string;
   // For in_app channel — explicit deep link (mobile route like `/listing/<id>`).
-  // Falls back to a portal `/dashboard/...` path when omitted.
+  // Falls back to the entity's admin detail page (defaultAdminLink) when omitted.
   deep_link?: string | null;
 };
+
+// The admin page an entity's notification opens when the caller gave no deep link.
+// Only entities with a real detail route are listed; anything else gets no link
+// rather than a guessed path that 404s.
+const ADMIN_DETAIL_ROUTES: Record<string, string> = {
+  listing_transaction: '/admin/transactions',
+  lease_contract: '/admin/lease-contracts',
+  listing: '/admin/listings',
+  showing_request: '/admin/showings',
+  offer: '/admin/offers',
+};
+
+function defaultAdminLink(entityType?: string | null, entityId?: string | null): string | null {
+  const base = entityType ? ADMIN_DETAIL_ROUTES[entityType] : undefined;
+  return base && entityId ? `${base}/${entityId}` : null;
+}
 
 export async function dispatchNotification(payload: DispatchPayload): Promise<{
   logId: string;
@@ -311,11 +328,7 @@ export async function dispatchNotification(payload: DispatchPayload): Promise<{
     } else {
       // in_app — write to in_app_notifications table + fan out to Expo push.
       if (payload.recipient_id) {
-        const deepLink =
-          payload.deep_link ??
-          (payload.entity_type && payload.entity_id
-            ? `/dashboard/${payload.entity_type.replace('_', '-')}s/${payload.entity_id}`
-            : null);
+        const deepLink = payload.deep_link ?? defaultAdminLink(payload.entity_type, payload.entity_id);
         await prisma.inAppNotification.create({
           data: {
             recipient_id: payload.recipient_id,
@@ -522,6 +535,9 @@ export async function getNotificationLogs(filters?: {
 // ============================================================================
 
 export async function retryNotification(logId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: actor } = await getMyProfile();
     if (!actor || !['city_admin', 'super_admin'].includes(actor.role)) {

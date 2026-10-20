@@ -38,7 +38,8 @@ export interface AdvisorCard {
   phone: string | null;
 }
 
-export type OfferActorRole = 'tenant' | 'owner';
+/** Who acted on an offer: the stored OfferActorRole values the RPCs now emit (P1.5). */
+export type OfferActorRole = 'customer' | 'property';
 
 export type OfferEventType =
   | 'offer'
@@ -159,13 +160,13 @@ export function isOfferDraft(offer: { state: OfferState | null }): boolean {
  * Whose move it is. `submitted` is the property side's, `countered` the customer's, a draft
  * the customer's to confirm.
  */
-export function offerTurn(offer: { state: OfferState | null }): 'tenant' | 'owner' | null {
+export function offerTurn(offer: { state: OfferState | null }): OfferActorRole | null {
   switch (offer.state) {
     case 'draft':
     case 'countered':
-      return 'tenant';
+      return 'customer';
     case 'submitted':
-      return 'owner';
+      return 'property';
     default:
       return null;
   }

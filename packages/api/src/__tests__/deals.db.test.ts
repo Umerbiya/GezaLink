@@ -4,7 +4,7 @@
  *
  * Drives the real RPCs end to end (save_agreement_draft, mark_agreement_*_signed,
  * register_agreement_photo, close_broker_deal_v2) as the actors the acceptance
- * criteria name, and the TS half (`validateAndConsumeAgreementCode`,
+ * criteria name, and the TS finance half (
  * `fulfillRequirementForDeal`) against the same rows.
  *
  *   Deal test   close -> verify: requirement fulfilled with fulfilled_deal_id, customer
@@ -169,7 +169,7 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
   }
 
   const close = (who: string, offer: string, serial: string, extra: Record<string, unknown> = {}) =>
-    rpc<{ transaction_id: string }>(who, `SELECT close_broker_deal_v2($1, $2::jsonb) AS r`, [
+    rpc<{ transaction_id: string; tenant_confirmation_required: boolean }>(who, `SELECT close_broker_deal_v2($1, $2::jsonb) AS r`, [
       offer, JSON.stringify(PAYLOAD(serial, extra)),
     ]);
 
@@ -297,8 +297,75 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
         ),
       ).toEqual({ status: 'bound_to_agreement', agreement_id: agreement });
       expect((await one<{ c: string }>(tx, `SELECT _designated_closer($1) AS c`, [s.listing])).c).toBe(w.cityAdmin);
-      // close_broker_deal_v2 is the mobile Premium Broker entry; the City Admin closes through
-      // closeListingDeal -> validateAndConsumeAgreementCode, covered in deals.test.ts.
+
+      // P1.3: there is one close implementation, and the City Admin fallback closer
+      // uses it too (the portal calls this same function as the signed-in user).
+      // Lease dates are given: a City Admin has no SubCity Admin profile, which used
+      // to violate fk_lease_closing_subcity_admin in the TS path (audit E3).
+      const deal = await close(w.cityAdmin, s.offer, serial, {
+        lease_start: '2026-11-01', lease_end: '2027-11-01', showing_request_id: s.showing,
+      });
+      expect(
+        await one<Record<string, unknown>>(
+          tx,
+          `SELECT t.tenant_confirmation_status::text AS tc, t.executed_by_id AS by,
+                  l.status::text AS listing_status, l.expires_at > now() AS fomo_set,
+                  (SELECT listing_transaction_id FROM showing_requests WHERE id = $2) AS showing_txn,
+                  (SELECT count(*)::int FROM lease_contracts lc
+                    WHERE lc.listing_id = l.id AND lc.closing_subcity_admin_id IS NULL
+                      AND lc.renewal_due_at = lc.lease_end - interval '60 days') AS leases
+             FROM listing_transactions t JOIN listings l ON l.id = t.listing_id
+            WHERE t.id = $1`,
+          [deal.transaction_id, s.showing],
+        ),
+      ).toEqual({
+        tc: 'not_required', by: w.cityAdmin, listing_status: 'rented', fomo_set: true,
+        showing_txn: deal.transaction_id, leases: 1,
+      });
+    });
+    expect(r).toEqual({ ok: true });
+  });
+
+  it('P1.3: a premium-broker close needs tenant confirmation; a super_admin may close for support', async () => {
+    const r = await attempt(tx, async () => {
+      const a = await scenario();
+      const ca = await capture(a);
+      const byBroker = await close(w.broker, a.offer, ca.serial);
+      expect(byBroker).toMatchObject({ tenant_confirmation_required: true });
+      expect(
+        (await one<{ tc: string }>(tx, `SELECT tenant_confirmation_status::text AS tc FROM listing_transactions WHERE id = $1`, [byBroker.transaction_id])).tc,
+      ).toBe('pending');
+
+      const b = await scenario();
+      const cb = await capture(b);
+      const bySupport = await close(w.superAdmin, b.offer, cb.serial);
+      expect(bySupport).toMatchObject({ tenant_confirmation_required: false });
+    });
+    expect(r).toEqual({ ok: true });
+  });
+
+  it('P1.3: a closed or deleted listing is listing_not_closeable; bad lease dates and a foreign showing are refused', async () => {
+    const r = await attempt(tx, async () => {
+      // A listing already rented (a double submission through another path) cannot close again.
+      const s1 = await scenario();
+      const c1 = await capture(s1);
+      await actAs(tx, null);
+      await tx.query(`UPDATE listings SET status = 'rented' WHERE id = $1`, [s1.listing]);
+      expect(await refused(() => close(w.broker, s1.offer, c1.serial))).toBe('listing_not_closeable');
+
+      const s3 = await scenario();
+      const c3 = await capture(s3);
+      expect(
+        await refused(() => close(w.broker, s3.offer, c3.serial, { lease_start: '2027-01-01', lease_end: '2026-01-01' })),
+      ).toBe('invalid_input');
+      const other = await scenario();
+      expect(
+        await refused(() => close(w.broker, s3.offer, c3.serial, { showing_request_id: other.showing })),
+      ).toBe('showing_not_found');
+
+      await actAs(tx, null);
+      await tx.query(`UPDATE listings SET deleted_at = now() WHERE id = $1`, [s3.listing]);
+      expect(await refused(() => close(w.broker, s3.offer, c3.serial))).toBe('listing_not_closeable');
     });
     expect(r).toEqual({ ok: true });
   });
@@ -397,13 +464,25 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
     expect((await one<{ ok: boolean }>(tx, `SELECT to_regprocedure('public.register_agreement_photo(uuid, text, text, text)') IS NOT NULL AS ok`)).ok).toBe(true);
   });
 
-  it('_require_scheduler is gone; _resolve_lead_offer is not callable by anon / authenticated', async () => {
-    expect((await one<{ ok: boolean }>(tx, `SELECT to_regproc('public._require_scheduler') IS NULL AS ok`)).ok).toBe(true);
-    const grants = await tx.query(
-      `SELECT r.rolname FROM pg_roles r
-        WHERE r.rolname IN ('anon', 'authenticated')
-          AND has_function_privilege(r.rolname, 'public._resolve_lead_offer(uuid, uuid)', 'EXECUTE')`,
+  it('_require_scheduler and the 1.1.0 compat helpers are gone; a lead-keyed draft is invalid_input (P1.5)', async () => {
+    const gone = await one<Record<string, boolean>>(
+      tx,
+      `SELECT to_regproc('public._require_scheduler') IS NULL AS scheduler,
+              to_regproc('public._resolve_lead_offer') IS NULL AS lead_offer,
+              to_regproc('public._offer_actor_label') IS NULL AS actor_label`,
     );
-    expect(grants.rows).toEqual([]);
+    expect(gone).toEqual({ scheduler: true, lead_offer: true, actor_label: true });
+    const r = await attempt(tx, async () => {
+      const s = await scenario();
+      expect(
+        await refused(() =>
+          rpc(w.advisor, `SELECT save_agreement_draft($1, $2::jsonb) AS r`, [
+            `lead-${s.offer}`,
+            JSON.stringify({ lead_id: s.requirement, listing_id: s.listing, tenant_name: 'T' }),
+          ]),
+        ),
+      ).toBe('invalid_input');
+    });
+    expect(r).toEqual({ ok: true });
   });
 });

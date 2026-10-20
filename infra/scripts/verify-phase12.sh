@@ -38,12 +38,11 @@ else
 fi
 
 printf '\n\033[1mC. The §15.1 grep gate (code only, comments excluded)\033[0m\n'
-# Allowed: the legacy-session migration the mobile forced update still needs.
+# The legacy-session bridge was deleted 2026-10-19 (P1.5), so it is no longer allowed.
 hits="$(grep -rniE "supabase" --include='*.ts' --include='*.tsx' \
     apps packages marketplace-app/src partner-app/src 2>/dev/null |
   grep -vE "node_modules|/\.next/|\.open-next|__tests__|\.test\.ts" |
   grep -vE "^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*|#)" |
-  grep -vE "apps/api/src/routes/v1/auth-migrate\.ts|/lib/session-migration\.ts|(marketplace|partner)-app/src/providers/auth-provider\.tsx" |
   grep -vE "legal\.tsx|listings-provider\.tsx|listings-repo\.ts|listing/\[id\]\.tsx|errors\.test|api-client/src/index\.test" || true)"
 if [[ -z "$hits" ]]; then
   pass "no code references to Supabase outside the allow-list"

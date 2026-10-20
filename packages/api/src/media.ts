@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
 import { deleteStorageObjects, normaliseLegacyMediaRef } from './storage';
 import { isR2Enabled, putR2Object, presignR2Put, getR2ObjectSize, removeR2Objects } from './storage/r2';
+import { blockedWriteError } from './write-guard';
 
 export async function getListingMedia(listingId: string) {
   try {
@@ -36,6 +37,9 @@ export async function getListingMedia(listingId: string) {
 // handler (which has `sharp` and no Server-Action body-size limit); this action only
 // handles authorization, storage upload, and the DB write. Called server-to-server.
 export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Array) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -96,6 +100,9 @@ export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Ar
 }
 
 export async function reorderMedia(listingId: string, orderedMediaIds: string[]) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -130,6 +137,9 @@ export async function reorderMedia(listingId: string, orderedMediaIds: string[])
 }
 
 export async function setPrimaryMedia(listingId: string, mediaId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -163,6 +173,9 @@ export async function setPrimaryMedia(listingId: string, mediaId: string) {
 }
 
 export async function deleteMedia(listingId: string, mediaId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -215,6 +228,9 @@ const VIDEO_EXT_BY_CONTENT_TYPE: Record<string, string> = {
 };
 
 export async function requestVideoUpload(listingId: string, contentType: string, sizeBytes: number) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -280,6 +296,9 @@ export async function requestVideoUpload(listingId: string, contentType: string,
 }
 
 export async function confirmVideoUpload(mediaId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 

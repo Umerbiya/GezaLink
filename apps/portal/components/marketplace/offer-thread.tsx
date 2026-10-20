@@ -50,7 +50,7 @@ function eventLine(
   const who =
     ev.actorRole === viewerRole
       ? t('event.you')
-      : ev.actorRole === 'tenant'
+      : ev.actorRole === 'customer'
         ? tenantName
         : t('event.theOwner');
   const amount = ev.amount != null ? t('amountEtb', { amount: groupThousands(ev.amount) }) : '';
@@ -92,14 +92,14 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
   const isDraft = isOfferDraft(thread);
   const turn = offerTurn(thread);
   const isMyTurn = !isDraft && turn === thread.viewerRole;
-  const canConfirmDraft = isDraft && thread.viewerRole === 'tenant';
-  const canWithdraw = thread.viewerRole === 'tenant' && turn === 'owner';
+  const canConfirmDraft = isDraft && thread.viewerRole === 'customer';
+  const canWithdraw = thread.viewerRole === 'customer' && turn === 'property';
 
   // The customer's advisor (the requirement's current advisor), shown whenever the
   // customer has one — not only while a negotiation is live. A draft is the advisor's
   // own work, so it is called out by name.
   const advisorFirstName = thread.advisorName?.trim().split(/\s+/)[0] ?? t('thread.advisorDefault');
-  const showAdvisor = thread.viewerRole === 'tenant' && !!thread.advisorName?.trim();
+  const showAdvisor = thread.viewerRole === 'customer' && !!thread.advisorName?.trim();
   const advisorSubtitle = isDraft
     ? t('thread.advisorDrafted', { name: advisorFirstName })
     : thread.state === 'submitted'
@@ -190,7 +190,7 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
           </div>
 
           <div className="space-y-2 border-t border-border pt-3">
-            {thread.viewerRole === 'owner' && (
+            {thread.viewerRole === 'property' && (
               <SummaryRow icon={Users} label={t('thread.fromTenant', { name: thread.tenantName })} />
             )}
             <SummaryRow icon={Users} label={occupantsLabel} />

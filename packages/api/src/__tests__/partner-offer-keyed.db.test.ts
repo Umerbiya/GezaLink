@@ -217,7 +217,7 @@ describeDb('Phase 4.2 offer-keyed partner reads (needs DATABASE_URL)', () => {
     expect(r).toEqual({ ok: true });
   });
 
-  it('list_broker_slots: customer first name, phone only after the OTP, no lead_ref, v2 status present', async () => {
+  it('list_broker_slots: customer first name, phone only after the OTP, no lead_ref, one status key (no _v2 copy)', async () => {
     const r = await attempt(tx, async () => {
       const s = await offerOn();
       await tx.query(
@@ -237,7 +237,8 @@ describeDb('Phase 4.2 offer-keyed partner reads (needs DATABASE_URL)', () => {
         )).find((x) => x.showing_request_id === showing)!;
 
       const before = await read();
-      expect(before).toMatchObject({ tenant_name: 'Sara', tenant_phone: null, showing_status_v2: 'in_progress' });
+      expect(before).toMatchObject({ tenant_name: 'Sara', tenant_phone: null, showing_status: 'in_progress' });
+      expect(before).not.toHaveProperty('showing_status_v2');
       expect('lead_ref' in before).toBe(false);
 
       await tx.query(`UPDATE showing_requests SET code_verified_at = now() WHERE id = $1`, [showing]);

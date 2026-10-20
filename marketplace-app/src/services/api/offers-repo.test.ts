@@ -58,11 +58,11 @@ describe('friendlyOfferError', () => {
 });
 
 describe('confirmOfferDraft', () => {
-  it('confirms by id and pings the counterparty best-effort', async () => {
+  it('confirms by id; the push is sent server-side, so no follow-up request', async () => {
     mockCall.mockResolvedValue({ data: { offer_id: 'o1', state: 'submitted' }, error: null });
     await confirmOfferDraft('o1');
     expect(mockCall).toHaveBeenCalledWith('confirm_offer_draft', { p_offer_id: 'o1' });
-    expect(mockRequest).toHaveBeenCalledWith('POST', '/offers/o1/notify');
+    expect(mockRequest).not.toHaveBeenCalled();
   });
 
   it('throws the server code, and does not notify, when the draft is gone', async () => {
@@ -99,7 +99,7 @@ describe('fetchMyOffers', () => {
     state: 'submitted',
     close_reason: null,
     ghost: true,
-    last_actor_role: 'tenant',
+    last_actor_role: 'customer',
     occupant_count: 2,
     move_in_date: '2026-11-01',
     move_in_end_date: null,
@@ -167,7 +167,7 @@ describe('fetchOwnerOffers', () => {
           state: 'countered',
           close_reason: null,
           ghost: false,
-          last_actor_role: 'owner',
+          last_actor_role: 'property',
           occupant_count: 1,
           move_in_date: '2026-11-01',
           move_in_end_date: null,
@@ -211,9 +211,9 @@ describe('fetchOfferThread', () => {
         state: 'countered',
         close_reason: null,
         ghost: false,
-        last_actor_role: 'owner',
-        viewer_role: 'tenant',
-        events: [{ id: 'e1', actor_role: 'tenant', type: 'offer', amount: '45000.00', created_at: '2026-10-02T00:00:00Z' }],
+        last_actor_role: 'property',
+        viewer_role: 'customer',
+        events: [{ id: 'e1', actor_role: 'customer', type: 'offer', amount: '45000.00', created_at: '2026-10-02T00:00:00Z' }],
       },
       error: null,
     });
@@ -225,7 +225,7 @@ describe('fetchOfferThread', () => {
       advisorName: 'Selam T.',
       advisorPhone: '+251911000000',
       requirementId: 'req-1',
-      viewerRole: 'tenant',
+      viewerRole: 'customer',
     });
     expect(t.events).toHaveLength(1);
   });

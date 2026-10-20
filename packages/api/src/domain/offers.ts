@@ -16,6 +16,7 @@ import {
 } from '@Gezalink/database';
 
 import { describeCall, dispositionToActionOutcome, validateCallLog } from '../call-disposition';
+import { transitionListing } from '../listing-transition';
 import { callRpcAs } from '../rpc-core';
 import { type Db, canReachCustomer, customerFacts } from './customers';
 import { DomainError } from './errors';
@@ -559,10 +560,11 @@ export async function resolveGhostOffPlatform(
 
     await tx.$executeRaw`
       SELECT public._transition_offer(${offerId}::uuid, 'expired'::"OfferStatus", ${actor.id}::uuid, 'ghost_exit'::"OfferCloseReason")`;
-    await tx.listing.update({
-      where: { id: facts.listingId },
-      data: { status: listing.purpose === 'sale' ? 'sold_outside_platform' : 'rented_outside_platform' },
-    });
+    await transitionListing(
+      tx,
+      facts.listingId,
+      listing.purpose === 'sale' ? 'sold_outside_platform' : 'rented_outside_platform',
+    );
     await tx.auditLog.create({
       data: {
         action: kind === 'matched' ? 'offer_closed_off_platform_matched' : 'offer_closed_off_platform_organic',

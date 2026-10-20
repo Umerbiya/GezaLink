@@ -3,9 +3,9 @@ name: Mobile CI
 on:
   push:
     branches: [main]
-    paths: ['marketplace-app/**']
+    paths: ['marketplace-app/**', 'packages/api-client/**']
   pull_request:
-    paths: ['marketplace-app/**']
+    paths: ['marketplace-app/**', 'packages/api-client/**']
 
 jobs:
   quality:

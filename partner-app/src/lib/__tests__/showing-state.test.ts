@@ -10,24 +10,17 @@ import {
   toShowingState,
 } from '../showing-state';
 
-test('v2 status is read as is', () => {
+test('every server status is read as is', () => {
   for (const s of ['requested', 'confirmed', 'in_progress', 'completed', 'cancelled', 'no_show'] as const) {
-    assert.equal(toShowingState(s, 'whatever'), s);
+    assert.equal(toShowingState(s), s);
   }
 });
 
-test('the legacy status is only a fallback, with the collapsed stages folded', () => {
-  assert.equal(toShowingState(null, 'dispatched'), 'confirmed');
-  assert.equal(toShowingState(undefined, 'scheduled'), 'confirmed');
-  assert.equal(toShowingState(null, 'bypassed'), 'cancelled');
-  assert.equal(toShowingState(null, 'completed'), 'completed');
-  // v2 wins over a disagreeing legacy value.
-  assert.equal(toShowingState('completed', 'in_progress'), 'completed');
-});
-
-test('an unknown or missing status reads as requested, the least committal state', () => {
-  assert.equal(toShowingState(null, null), 'requested');
-  assert.equal(toShowingState(undefined, 'mystery'), 'requested');
+test('an unknown, retired or missing status reads as requested, the least committal state', () => {
+  assert.equal(toShowingState(null), 'requested');
+  assert.equal(toShowingState(undefined), 'requested');
+  assert.equal(toShowingState('mystery'), 'requested');
+  assert.equal(toShowingState('dispatched'), 'requested');
 });
 
 test('finished = completed, cancelled or no_show; actionable = requested or confirmed', () => {

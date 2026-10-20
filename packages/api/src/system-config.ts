@@ -6,8 +6,7 @@ import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { getCurrentSystemConfig } from './system-config-core';
 import { revalidatePath } from 'next/cache';
-import { revalidatePublicCache } from './cache-revalidation';
-import { PUBLIC_CACHE_TAGS } from './cache-tags';
+import { blockedWriteError } from './write-guard';
 
 export async function getSystemConfig() {
   try {
@@ -58,6 +57,9 @@ export async function updateSystemConfig(input: {
   /** Phase 3.2 — the intake SLA window in minutes; super_admin only. */
   intake_sla_minutes?: number;
 }) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: actor } = await getMyProfile();
     // Financial/global knobs stay super_admin-only; the call center number may
@@ -202,7 +204,6 @@ export async function updateSystemConfig(input: {
     revalidatePath('/admin/system-config');
     revalidatePath('/admin/intake/settings');
     // §5.7 — anti-leakage threshold is read by public-web (getSystemConfig).
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.config]);
 
     return {
       data: {

@@ -1,7 +1,7 @@
 /**
  * Transcription parity between `PERMISSION_MATRIX` and the authoritative table
- * in `docs/new/implementation_plan/stage-2.md` §2.1 (plus the §2.6 update
- * table).
+ * in `docs/architecture/permission-matrix.md` (§2.1 plus the §2.6 update table,
+ * extracted unchanged from the archived stage-2.md on 2026-10-20).
  *
  * Phase 2.1's acceptance criterion is "100% of matrix rows are covered". The
  * matrix is hand-transcribed from markdown, and a single cell copied from the
@@ -21,12 +21,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { COLUMNS, PERMISSION_MATRIX, type Action, type Column } from '../domain/permissions';
 
-const STAGE_2 = join(__dirname, '..', '..', '..', '..', 'docs', 'new', 'implementation_plan', 'stage-2.md');
+const MATRIX_DOC = join(__dirname, '..', '..', '..', '..', 'docs', 'architecture', 'permission-matrix.md');
 
 const NEVER_GRANTS = new Set(['deny', 'veto', 'system', 'rpc_only']);
 
@@ -104,6 +104,15 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'deal.close (confirms the bound code)': ['deal.close'],
   'deal.verify / reject / finance': ['deal.verify', 'deal.reject', 'deal.finance'],
   'offers / showings / requirements read (oversight)': ['requirement.read', 'offer.read', 'showing.read'],
+  // §2.7 (P2.3 step 2): the admin-module rows.
+  'finance.verify / reject': ['finance.verify', 'finance.reject'],
+  'finance.settle (submit / confirm commission payment)': ['finance.settle'],
+  'finance.adjust (request adjustment / reversal)': ['finance.adjust'],
+  'payout.approve': ['payout.approve'],
+  'payout.settle / reject': ['payout.settle', 'payout.reject'],
+  'variance.approve': ['variance.approve'],
+  'deal.manual_override / adjustment.decide': ['deal.manual_override', 'adjustment.decide'],
+  'user.manage (provision / role / block / edit)': ['user.manage'],
   // §2.6's update table only.
   'be assigned as executor (eligibility)': ['showing.be_executor'],
 };
@@ -165,16 +174,13 @@ function parseRows(md: string): DocRow[] {
 }
 
 describe('§2.1 / §2.6 transcription parity', () => {
-  if (!existsSync(STAGE_2)) {
-    it.skip('stage-2.md is not reachable from this package', () => {});
-    return;
-  }
-
-  const md = readFileSync(STAGE_2, 'utf8');
+  // No skip when the document is missing: this suite silently stopped running once
+  // already (stage-2.md was deleted), and a parity check that can vanish is not one.
+  const md = readFileSync(MATRIX_DOC, 'utf8');
   const rows = parseRows(md);
 
   it('finds both tables', () => {
-    expect(rows.filter((r) => r.table === '2.1').length).toBe(46);
+    expect(rows.filter((r) => r.table === '2.1').length).toBe(54); // 46 in §2.1 + 8 in §2.7
     expect(rows.filter((r) => r.table === '2.6').length).toBe(5);
   });
 

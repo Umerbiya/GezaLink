@@ -8,11 +8,11 @@ import { getCurrentSystemConfig } from './system-config-core';
 import { requireRecentReauth } from './session-security';
 import { revalidatePath } from 'next/cache';
 import { Prisma } from '@Gezalink/database';
-import { revalidatePublicCache } from './cache-revalidation';
-import { PUBLIC_CACHE_TAGS } from './cache-tags';
 import { notifyInApp } from './notifications';
 import { deleteStorageObjectsForMedia } from './storage';
 import { BROKER_TIER_BY_SOURCE, type ConstructionStatusValue } from './types';
+import { blockedWriteError } from './write-guard';
+import { transitionListing } from './listing-transition';
 
 // Fallback per-subcity Featured cap used only when the SystemConfiguration
 // singleton row is missing (unseeded env). Mirrors the schema default.
@@ -412,7 +412,7 @@ export async function getListingDetail(listingId: string) {
   if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
 
   // Guard against non-UUID route params (e.g. a stray "*.webp" image request
-  // resolving against /dashboard/listings/[listingId]). Both the id lookup and
+  // resolving against /admin/listings/[listingId]). Both the id lookup and
   // the entity_id audit filter are uuid columns — a bad value throws P2007.
   if (!z.string().uuid().safeParse(listingId).success) {
     return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
@@ -487,6 +487,9 @@ export async function getListingDetail(listingId: string) {
 // ---------------------------------------------------------------------------
 
 export async function createListing(input: CreateListingInput) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
     await resolveSubCityConstraint(actor.id, actor.role, input.sub_city_id);
@@ -621,6 +624,9 @@ export async function createListing(input: CreateListingInput) {
 // ---------------------------------------------------------------------------
 
 export async function updateListing(listingId: string, input: Partial<CreateListingInput>) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -787,6 +793,9 @@ export async function updateListing(listingId: string, input: Partial<CreateList
 // ---------------------------------------------------------------------------
 
 export async function clearListingDeal(listingId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -821,6 +830,9 @@ export async function clearListingDeal(listingId: string) {
 // ---------------------------------------------------------------------------
 
 export async function publishListing(listingId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -848,10 +860,10 @@ export async function publishListing(listingId: string) {
     }
 
     await prisma.$transaction(async (tx) => {
+      await transitionListing(tx, listingId, 'active');
       await tx.listing.update({
         where: { id: listingId },
         data: {
-          status: 'active',
           is_public: true,
           activated_at: new Date(),
           last_renewed_at: new Date(),
@@ -874,7 +886,6 @@ export async function publishListing(listingId: string) {
 
     revalidatePath('/admin/listings');
     revalidatePath(`/admin/listings/${listingId}`);
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // now active/public immediately
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -887,6 +898,9 @@ export async function publishListing(listingId: string) {
 // ---------------------------------------------------------------------------
 
 export async function approveListing(listingId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
     if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
@@ -905,10 +919,10 @@ export async function approveListing(listingId: string) {
         throw new Error('NOT_PENDING');
       }
 
+      await transitionListing(tx, listingId, 'active');
       await tx.listing.update({
         where: { id: listingId },
         data: {
-          status: 'active',
           is_public: true,
           activated_at: new Date(),
           last_renewed_at: new Date(),
@@ -950,7 +964,6 @@ export async function approveListing(listingId: string) {
     }
 
     revalidatePath('/admin/listings');
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — approval makes it public
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     if (e?.message === 'NOT_PENDING') {
@@ -962,6 +975,9 @@ export async function approveListing(listingId: string) {
 }
 
 export async function rejectListing(listingId: string, reason: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
     if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
@@ -978,9 +994,10 @@ export async function rejectListing(listingId: string, reason: string) {
       });
       if (!existing || existing.status !== 'pending_verification') throw new Error('Listing is not pending verification');
 
+      await transitionListing(tx, listingId, 'draft');
       await tx.listing.update({
         where: { id: listingId },
-        data: { status: 'draft', rejection_reason: reason },
+        data: { rejection_reason: reason },
       });
 
       await tx.auditLog.create({
@@ -1015,7 +1032,6 @@ export async function rejectListing(listingId: string, reason: string) {
     }
 
     revalidatePath('/admin/listings');
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — rejection removes it from public
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     const msg = e?.message ?? '';
@@ -1028,6 +1044,9 @@ export async function rejectListing(listingId: string, reason: string) {
 }
 
 export async function renewListing(listingId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -1059,7 +1078,6 @@ export async function renewListing(listingId: string) {
     });
 
     revalidatePath('/admin/listings');
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — renewal clears demotion, reorders
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -1068,6 +1086,9 @@ export async function renewListing(listingId: string) {
 }
 
 export async function boostListing(listingId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   // Resolved before the tx so the cap value is available for the error message.
   let cap = DEFAULT_BOOST_CAP;
   try {
@@ -1142,7 +1163,6 @@ export async function boostListing(listingId: string) {
     });
 
     revalidatePath('/admin/listings');
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings, PUBLIC_CACHE_TAGS.featured]); // §5.7 — boost changes Featured
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     switch (e?.message) {
@@ -1173,6 +1193,9 @@ export async function boostListing(listingId: string) {
 }
 
 export async function unboostListing(listingId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
     if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
@@ -1205,7 +1228,6 @@ export async function unboostListing(listingId: string) {
     });
 
     revalidatePath('/admin/listings');
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings, PUBLIC_CACHE_TAGS.featured]);
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     if (e?.message === 'NOT_BOOSTED') {
@@ -1217,6 +1239,9 @@ export async function unboostListing(listingId: string) {
 }
 
 export async function closeListing(listingId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -1227,10 +1252,7 @@ export async function closeListing(listingId: string) {
         throw new Error('Not authorized');
       }
 
-      await tx.listing.update({
-        where: { id: listingId },
-        data: { status: 'closed' },
-      });
+      await transitionListing(tx, listingId, 'closed');
 
       await tx.auditLog.create({
         data: {
@@ -1247,7 +1269,6 @@ export async function closeListing(listingId: string) {
 
     revalidatePath('/admin/listings');
     revalidatePath(`/admin/listings/${listingId}`);
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — closed leaves public view
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -1259,6 +1280,9 @@ export async function closeListing(listingId: string) {
 // from approveListing (which only applies to pending_verification) and
 // renewListing (which only applies to already-active listings).
 export async function reopenListing(listingId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -1270,10 +1294,10 @@ export async function reopenListing(listingId: string) {
         throw new Error('Not authorized');
       }
 
+      await transitionListing(tx, listingId, 'active');
       await tx.listing.update({
         where: { id: listingId },
         data: {
-          status: 'active',
           is_public: true,
           last_renewed_at: new Date(),
           expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
@@ -1295,7 +1319,6 @@ export async function reopenListing(listingId: string) {
 
     revalidatePath('/admin/listings');
     revalidatePath(`/admin/listings/${listingId}`);
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]);
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
     if (e?.message === 'NOT_CLOSED') {
@@ -1311,6 +1334,9 @@ export async function reopenListing(listingId: string) {
 // ---------------------------------------------------------------------------
 //
 export async function deleteListing(listingId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
 
@@ -1349,9 +1375,10 @@ export async function deleteListing(listingId: string) {
       // unambiguously (not left showing e.g. "active" with just a hidden
       // deleted_at flag) — same as an explicit Close, just via the delete flow.
       await prisma.$transaction(async (tx) => {
+        await transitionListing(tx, listingId, 'closed');
         await tx.listing.update({
           where: { id: listingId },
-          data: { deleted_at: new Date(), is_public: false, status: 'closed' },
+          data: { deleted_at: new Date(), is_public: false },
         });
 
         await tx.auditLog.create({
@@ -1398,9 +1425,6 @@ export async function deleteListing(listingId: string) {
     }
 
     revalidatePath('/admin/listings');
-    if (existing.is_public) {
-      await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]); // §5.7 — removed from public view
-    }
     return { data: { id: listingId, hardDeleted: !hasInteractions }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -1418,6 +1442,9 @@ export async function deleteListing(listingId: string) {
 // deliberately excluded from the standard listing form and can only be flipped
 // here, by a City Admin or Super Admin.
 export async function setListingMapVisibility(listingId: string, showMap: boolean) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureListingActor();
     if (!['super_admin', 'city_admin'].includes(actor.role)) {
@@ -1459,10 +1486,6 @@ export async function setListingMapVisibility(listingId: string, showMap: boolea
     });
 
     revalidatePath('/admin/listings');
-    // A live listing's map exposure changed — refresh public/mobile caches.
-    if (existing.is_public) {
-      await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]);
-    }
     return { data: { id: listingId, show_map: showMap }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
@@ -1487,6 +1510,9 @@ export async function setListingMapVisibility(listingId: string, showMap: boolea
  * the publish trigger, so this UPDATE is authoritative.
  */
 export async function reclassifyAllListings(): Promise<{ data: { updated: number; scanned: number } | null; error: ReturnType<typeof appError> | null }> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const { data: actor } = await getMyProfile();
   if (!actor || actor.role !== 'super_admin') {
     return { data: null, error: appError('UNAUTHORIZED', 'Super Admin only.') };
@@ -1530,7 +1556,6 @@ export async function reclassifyAllListings(): Promise<{ data: { updated: number
     });
 
     revalidatePath('/admin/listings');
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.config]);
     return { data: result, error: null };
   } catch (e: any) {
     console.error('[reclassifyAllListings]', e);

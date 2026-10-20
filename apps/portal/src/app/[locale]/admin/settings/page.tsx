@@ -55,7 +55,7 @@ const HUB_ENTRIES: HubEntry[] = [
   {
     title: 'Commission Settings',
     description: 'Commission split percentages and source-based rules.',
-    href: '/admin/commission',
+    href: '/admin/commission/rules',
     icon: Percent,
     roles: ['super_admin'],
   },

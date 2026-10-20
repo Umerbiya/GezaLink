@@ -9,28 +9,21 @@
  * ---------------------------------------------------------------------------
  * `apps/scheduler` (Phase 9) is the caller and retires `pg_cron`. Phase 3 built
  * the surface ahead of it, because the plan puts `/internal/*` in §3.5 and
- * because the portal's twelve-plus `/api/cron/*` route handlers are Next-bound:
- * they import `NextRequest`/`NextResponse`, and a Node scheduler cannot invoke
- * them once the portal stops being the thing with a public URL.
+ * because the portal's old `/api/cron/*` route handlers were Next-bound.
  *
- * The cron *logic* is not duplicated. Each route calls the same
- * `@Gezalink/api/cron/*` function the portal route calls, so there is one
- * implementation of every job and Phase 9 was a change of caller, not of
- * behaviour. The portal routes stay until Phase 7 removes the portal's own
- * `/api/cron/*` handlers.
+ * This is the **only** cron dispatcher. The portal's legacy `/api/cron/*` route
+ * handlers were deleted 2026-10-19 (`docs/oct_19/implementation_plan.md` P1.1);
+ * every job's logic lives once, in `@Gezalink/api/cron/*`.
  *
  * ---------------------------------------------------------------------------
- * Two things carried over deliberately from the portal routes
+ * Two things carried over from those portal routes
  * ---------------------------------------------------------------------------
- * - **The advisory lock.** Every portal cron route takes a distinct
- *   `pg_try_advisory_lock(<id>)` and returns 429 if it cannot. That is what makes
- *   a double-fire safe, and Appendix B's Phase 9 test is literally "idempotent on
- *   double-fire". The ids are copied from the portal routes so the two callers
- *   contend on the *same* lock — otherwise running both during the transition
- *   would let a job run twice concurrently, which is exactly what the lock exists
- *   to prevent.
- * - **`x-cron-secret`, compared in constant time.** `isAuthorizedCron` in the
- *   portal accepts the header or `Authorization: Bearer`. Both are accepted here.
+ * - **The advisory lock.** Every job takes a distinct `pg_try_advisory_lock(<id>)`
+ *   and returns 429 if it cannot. That is what makes a double-fire safe. The ids
+ *   were originally copied from the portal routes; with those gone they are just
+ *   this file's own constants. Keep them distinct per job.
+ * - **`x-cron-secret`, compared in constant time.** The header or
+ *   `Authorization: Bearer` is accepted.
  *
  * And one thing corrected: with `CRON_SECRET` unset these routes refuse
  * *everything* rather than allowing everything. An unauthenticated endpoint that
@@ -47,10 +40,8 @@ import { INTERNAL_ERROR } from '../../errors.ts';
 /**
  * Job name → { advisory lock id, the `@Gezalink/api/cron/*` entry point }.
  *
- * Lock ids are transcribed from the portal's `api/cron/<job>/route.ts` handlers.
- * They
- * must stay identical: two different ids for the same job means the lock stops
- * being a lock while both callers exist.
+ * Lock ids must stay distinct per job and stable across deploys: an in-flight
+ * run during a rolling restart holds the old id.
  *
  * The runner is imported lazily, per request. Eagerly importing thirteen cron
  * modules — each of which pulls in notifications, media, storage and Prisma —

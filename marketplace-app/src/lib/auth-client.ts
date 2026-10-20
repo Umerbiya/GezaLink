@@ -116,12 +116,6 @@ export async function getBearerToken(): Promise<string | null> {
   return (await getStoredToken()) ?? null;
 }
 
-/** Persist a bearer token minted outside the normal `authClient` request flow
- * (currently only the one-time legacy-session migration — see `session-migration.ts`). */
-export async function setBearerToken(token: string): Promise<void> {
-  await setStoredToken(token);
-}
-
 /** Clear the stored bearer token. Called on sign-out in addition to `authClient.signOut()`
  * (which clears the plugin's own cookie jar but not this separately-tracked token). */
 export async function clearBearerToken(): Promise<void> {

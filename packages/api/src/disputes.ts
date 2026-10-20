@@ -5,6 +5,7 @@ import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import Decimal from 'decimal.js';
+import { blockedWriteError } from './write-guard';
 
 /** The ledger credits a profile, so a refund to a customer with no account cannot be recorded. */
 function customerProfileOf(d: { showing_request: { customer: { profile_id: string | null } } }): string {
@@ -116,97 +117,10 @@ export async function getDisputeDetail(disputeId: string) {
   }
 }
 
-export async function createDispute(input: {
-  showing_request_id: string;
-  frozen_amount: Decimal;
-  reason: string;
-  actor_id: string;
-}) {
-  try {
-    const { data: actor } = await getMyProfile();
-    if (!actor || actor.id !== input.actor_id) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    }
-
-    if (!['subcity_admin', 'city_admin', 'super_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    }
-
-    const result = await prisma.$transaction(async (tx) => {
-      // Verify no existing Dispute
-      const existingDispute = await tx.dispute.findFirst({
-        where: { showing_request_id: input.showing_request_id },
-      });
-      if (existingDispute) {
-        throw new Error('A dispute already exists for this showing request');
-      }
-
-      // Verify ShowingRequest exists and is not cancelled
-      const showing = await tx.showingRequest.findUnique({
-        where: { id: input.showing_request_id },
-        select: { status: true, listing_transaction_id: true },
-      });
-      if (!showing) {
-        throw new Error('Showing request not found');
-      }
-      if (showing.status === 'cancelled') {
-        throw new Error('Cannot dispute a cancelled showing request');
-      }
-
-      // Create Dispute
-      const dispute = await tx.dispute.create({
-        data: {
-          showing_request_id: input.showing_request_id,
-          frozen_amount: input.frozen_amount.toFixed(2),
-          status: 'pending',
-          reason: input.reason,
-        },
-      });
-
-      // Write TransactionLedgerEntry if listing_transaction_id exists
-      if (showing.listing_transaction_id) {
-        const transaction = await tx.listingTransaction.findUnique({
-          where: { id: showing.listing_transaction_id },
-          select: { executed_by_id: true }
-        });
-
-        if (transaction) {
-          await tx.transactionLedgerEntry.create({
-            data: {
-              transaction_id: showing.listing_transaction_id,
-              recipient_id: transaction.executed_by_id,
-              amount: input.frozen_amount.toFixed(2),
-              entry_type: 'dispute_hold',
-              note: `Dispute hold initiated. Reason: ${input.reason}`,
-            },
-          });
-        }
-      }
-
-      // Write AuditLog
-      await tx.auditLog.create({
-        data: {
-          action: 'dispute_initiated',
-          entity_type: 'dispute',
-          entity_id: dispute.id,
-          actor_id: input.actor_id,
-          new_value: { frozen_amount: input.frozen_amount.toFixed(2), reason: input.reason } as Prisma.InputJsonValue,
-          note: `Dispute initiated by ${actor.role}`,
-        },
-      });
-
-      return dispute;
-    });
-
-    revalidatePath('/admin/disputes');
-    return { data: result, error: null };
-  } catch (e: any) {
-    console.error('[createDispute]', e);
-    return { data: null, error: appError('INTERNAL', e.message || 'Failed to create dispute') };
-  }
-}
-
 export async function resolveDispute(disputeId: string, resolution: string, note: string, splits?: { tenant?: number, platform?: number }) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: actor } = await getMyProfile();
     if (!actor || !['subcity_admin', 'city_admin', 'super_admin'].includes(actor.role)) {

@@ -4,6 +4,7 @@ import { createAuthUser } from '@Gezalink/auth/admin';
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
+import { transitionListing } from '../listing-transition';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -368,20 +369,15 @@ export async function submitBrokerListingForReview(listingId: string): Promise<R
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-    await prisma.$transaction([
-      prisma.listing.update({
-        where: { id: listingId },
-        data: autoApprove
-          ? {
-            status: 'active',
-            is_public: true,
-            activated_at: now,
-            last_renewed_at: now,
-            expires_at: expiresAt,
-          }
-          : { status: 'pending_verification' },
-      }),
-      prisma.auditLog.create({
+    await prisma.$transaction(async (tx) => {
+      await transitionListing(tx, listingId, autoApprove ? 'active' : 'pending_verification');
+      if (autoApprove) {
+        await tx.listing.update({
+          where: { id: listingId },
+          data: { is_public: true, activated_at: now, last_renewed_at: now, expires_at: expiresAt },
+        });
+      }
+      await tx.auditLog.create({
         data: {
           action: 'status_change',
           entity_type: 'listing',
@@ -389,8 +385,8 @@ export async function submitBrokerListingForReview(listingId: string): Promise<R
           actor_id: user.id,
           note: autoApprove ? 'broker_auto_approved' : 'broker_submitted_for_review',
         },
-      }),
-    ]);
+      });
+    });
 
     // Notify subcity admin only for non-auto-approve
     if (!autoApprove) {

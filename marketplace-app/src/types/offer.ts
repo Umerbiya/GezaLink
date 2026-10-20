@@ -32,7 +32,7 @@ export type OfferCloseReason =
   | 'ghost_exit'
   | 'ttl_elapsed';
 
-export type OfferActorRole = 'tenant' | 'owner';
+export type OfferActorRole = 'customer' | 'property';
 
 export type OfferEventType =
   | 'offer'

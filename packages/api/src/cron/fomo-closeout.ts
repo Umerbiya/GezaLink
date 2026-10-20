@@ -1,6 +1,5 @@
 import prisma from '@Gezalink/database/client';
-import { revalidatePublicCache } from '../cache-revalidation';
-import { PUBLIC_CACHE_TAGS } from '../cache-tags';
+import { transitionListing } from '../listing-transition';
 
 export interface FomoCloseoutResult {
   closed: number;
@@ -24,10 +23,10 @@ export async function processFomoCloseoutCron(): Promise<FomoCloseoutResult> {
     expiredListings.map((listing) =>
       prisma.$transaction(async (tx) => {
         // Update listing
+        await transitionListing(tx, listing.id, 'closed');
         await tx.listing.update({
           where: { id: listing.id },
           data: {
-            status: 'closed',
             is_public: false,
             expires_at: null,
           },
@@ -59,7 +58,6 @@ export async function processFomoCloseoutCron(): Promise<FomoCloseoutResult> {
 
   // §5.7 — FOMO close-out flips listings to non-public; refresh public caches.
   if (closedCount > 0) {
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]);
   }
 
   console.log(`[cron/fomo-closeout] closed=${closedCount}`);

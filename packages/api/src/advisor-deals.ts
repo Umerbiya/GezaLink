@@ -12,7 +12,7 @@
  * the §10 integrity-hold signal (deal-integrity.ts) — NOT the spec's "Agreement
  * pending" / "Payment pending" tabs, which have no backing field. By the time a
  * ListingTransaction exists its Agreement is already `photo_uploaded`
- * (validateAndConsumeAgreementCode enforces that at close, transactions.ts), so
+ * (close_broker_deal_v2 enforces that at close), so
  * those two spec states can't actually occur post-close; the real intermediate
  * state is the §10 integrity hold (finance.ts's verifyDeal gate), surfaced here
  * as `needs_approval`. Agreement status is still surfaced per-row as a card

@@ -1,12 +1,14 @@
 /**
- * Workflow rewrite, Phase 1.7 — `_designated_closer` / `_assignment_chain` parity with
- * the TypeScript `resolveAssignmentChain` (assignment.ts), until Stage 2 deletes the
- * TS copy (docs/new/implementation_plan/stage-1.md §Phase 1.7, `designated-closer.db.test.ts`).
+ * `_designated_closer` / `_assignment_chain`: the closer cascade (Premium Broker ->
+ * SubCity Admin -> City Admin, skipping blocked or revoked) across every outcome.
  *
- * Unlike the other `*.db.test.ts` suites, the fixtures here are COMMITTED: the TS
- * resolver reads through `@Gezalink/database`'s own pool and cannot see another
- * session's open transaction. Every row is created under one run tag and deleted
- * in afterAll, children first.
+ * This used to assert parity with a TypeScript copy (`resolveAssignmentChain`).
+ * That copy was deleted with the TS deal close (docs/oct_19/implementation_plan.md
+ * P1.3); the expectations below are the outcomes both sides agreed on in the last
+ * parity run (2026-10-19), now fixed in the test.
+ *
+ * The fixtures are COMMITTED (a legacy of the parity design) under one run tag and
+ * deleted in afterAll, children first.
  *
  * Needs a database (see db-harness.ts).
  */
@@ -23,6 +25,31 @@ type Scenario = {
   /** in created_at order */
   subcityAdmins: Array<'active' | 'blocked' | 'revoked'>;
   cityAdmins: Array<'active' | 'blocked' | 'revoked'>;
+};
+
+type Outcome = { kind: 'premium_broker' | 'subcity_admin' | 'city_admin'; fallback_reason: string | null } | null;
+
+const BROKER_BLOCKED = 'Premium Broker blocked by City Admin';
+const SUBCITY_BLOCKED = 'SubCity Admin blocked by City Admin';
+
+/** The chain's head for each scenario; null = escalate (no closer). */
+const EXPECTED: Record<string, Outcome> = {
+  'active premium broker': { kind: 'premium_broker', fallback_reason: null },
+  'blocked premium broker': { kind: 'subcity_admin', fallback_reason: BROKER_BLOCKED },
+  'revoked premium broker': { kind: 'subcity_admin', fallback_reason: BROKER_BLOCKED },
+  'missing broker': { kind: 'subcity_admin', fallback_reason: null },
+  'standard broker is not in the chain': { kind: 'subcity_admin', fallback_reason: null },
+  'verified broker is not in the chain': { kind: 'subcity_admin', fallback_reason: null },
+  'blocked broker + blocked subcity admin': { kind: 'city_admin', fallback_reason: SUBCITY_BLOCKED },
+  'revoked broker + revoked subcity admin': { kind: 'city_admin', fallback_reason: SUBCITY_BLOCKED },
+  'missing broker + blocked subcity admin': { kind: 'city_admin', fallback_reason: SUBCITY_BLOCKED },
+  'missing broker + no subcity admin': { kind: 'city_admin', fallback_reason: null },
+  'blocked broker + no subcity admin': { kind: 'city_admin', fallback_reason: BROKER_BLOCKED },
+  'earliest subcity admin blocked, later active': { kind: 'subcity_admin', fallback_reason: null },
+  'two active subcity admins: earliest wins': { kind: 'subcity_admin', fallback_reason: null },
+  'city admins: earliest active wins': { kind: 'city_admin', fallback_reason: SUBCITY_BLOCKED },
+  'nobody active: escalate': null,
+  'nobody at all: escalate': null,
 };
 
 const SCENARIOS: Scenario[] = [
@@ -44,7 +71,7 @@ const SCENARIOS: Scenario[] = [
   { name: 'nobody at all: escalate', broker: null, subcityAdmins: [], cityAdmins: [] },
 ];
 
-describeDb('Phase 1.7 _designated_closer parity with resolveAssignmentChain (needs DATABASE_URL)', () => {
+describeDb('_designated_closer cascade (needs DATABASE_URL)', () => {
   let db: Tx;
   const tag = `T closer ${Date.now()} ${Math.random().toString(36).slice(2)}`;
   const created = { listings: [] as string[], brokers: [] as string[], profiles: [] as string[], subCities: [] as string[], cities: [] as string[] };
@@ -132,53 +159,29 @@ describeDb('Phase 1.7 _designated_closer parity with resolveAssignmentChain (nee
       if (created.cities.length) await db.query(`DELETE FROM cities WHERE id = ANY($1)`, [created.cities]);
     } finally {
       await db.end();
-      const { prisma } = await import('@Gezalink/database');
-      await prisma.$disconnect();
     }
   });
 
   for (const s of SCENARIOS) {
-    it(`${s.name}: SQL and TS agree on the closer and the fallback reason`, async () => {
-      const { resolveAssignmentChain } = await import('../assignment');
+    it(`${s.name}: the chain head and the designated closer`, async () => {
       const l = listingOf.get(s.name)!;
-      const ts = await resolveAssignmentChain(l);
       const { rows } = await db.query<{ profile_id: string; kind: string; fallback_reason: string | null }>(
         `SELECT * FROM _assignment_chain($1)`,
         [l],
       );
       const { rows: closer } = await db.query<{ id: string | null }>(`SELECT _designated_closer($1) AS id`, [l]);
-
-      const tsView = ts.escalate
-        ? null
-        : { profile_id: ts.assignee.profileId, kind: ts.assignee.role, fallback_reason: ts.assignee.fallbackReason };
-      expect(rows[0] ?? null).toEqual(tsView);
-      expect(closer[0].id).toBe(tsView?.profile_id ?? null);
+      const head = rows[0] ?? null;
+      expect(head ? { kind: head.kind, fallback_reason: head.fallback_reason } : null).toEqual(EXPECTED[s.name]);
+      expect(closer[0].id).toBe(head?.profile_id ?? null);
     });
   }
 
-  it('the scenarios exercise every outcome the TS resolver has', async () => {
-    const { resolveAssignmentChain } = await import('../assignment');
-    const outcomes = new Set<string>();
-    for (const s of SCENARIOS) {
-      const ts = await resolveAssignmentChain(listingOf.get(s.name)!);
-      outcomes.add(ts.escalate ? 'escalate' : `${ts.assignee.role}:${ts.assignee.fallbackReason ?? 'none'}`);
-    }
-    expect([...outcomes].sort()).toEqual([
-      'city_admin:Premium Broker blocked by City Admin',
-      'city_admin:SubCity Admin blocked by City Admin',
-      'city_admin:none',
-      'escalate',
-      'premium_broker:none',
-      'subcity_admin:Premium Broker blocked by City Admin',
-      'subcity_admin:none',
-    ]);
+  it('every scenario has an expectation', () => {
+    expect(SCENARIOS.map((s) => s.name).sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 
-  it('an unknown listing escalates on both sides', async () => {
-    const { resolveAssignmentChain } = await import('../assignment');
-    const missing = '00000000-0000-0000-0000-000000000001';
-    expect((await resolveAssignmentChain(missing)).escalate).toBe(true);
-    const { rows } = await db.query(`SELECT _designated_closer($1) AS id`, [missing]);
+  it('an unknown listing has no closer', async () => {
+    const { rows } = await db.query(`SELECT _designated_closer($1) AS id`, ['00000000-0000-0000-0000-000000000001']);
     expect(rows[0].id).toBeNull();
   });
 });

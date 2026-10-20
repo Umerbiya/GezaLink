@@ -39,7 +39,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // CREATE/DROP DATABASE needs a role with CREATEDB: SELFHOST_SUPERUSER_URL when the gate
 // runs us as gezalink_app, else DATABASE_URL itself (the dev replica connects as postgres).
-const ADMIN_URL = withDb(process.env.SELFHOST_SUPERUSER_URL ?? SOURCE_URL, 'postgres');
+// Computed only when a database is attached, so the file skips instead of throwing.
+const ADMIN_URL = hasDatabase ? withDb(process.env.SELFHOST_SUPERUSER_URL ?? SOURCE_URL, 'postgres') : '';
 
 async function admin<T>(fn: (c: Client) => Promise<T>): Promise<T> {
   const c = new Client({ connectionString: ADMIN_URL });

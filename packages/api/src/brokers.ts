@@ -16,6 +16,7 @@ import { portalOrigin, sendInviteEmail } from './email';
 import { notifyInApp } from './notifications';
 import { revalidatePath } from 'next/cache';
 import { BrokerTier } from '@Gezalink/database';
+import { blockedWriteError } from './write-guard';
 
 /** Ordered broker tiers — used to tell an upgrade from a downgrade. */
 const TIER_RANK: Record<string, number> = { standard: 0, verified: 1, premium: 2 };
@@ -276,6 +277,9 @@ export interface CreateBrokerInput {
 }
 
 export async function createBroker(input: CreateBrokerInput) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureCanManageBrokers();
 
@@ -430,6 +434,9 @@ export async function createBroker(input: CreateBrokerInput) {
 // Update Tier
 // ---------------------------------------------------------------------------
 export async function updateBrokerTier(brokerId: string, newTier: BrokerTier) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureCanManageBrokers();
     if (actor.role === 'subcity_admin') {
@@ -486,6 +493,9 @@ export async function updateBrokerTier(brokerId: string, newTier: BrokerTier) {
 // Toggles
 // ---------------------------------------------------------------------------
 export async function toggleBrokerStatus(brokerId: string, isActive: boolean) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureCanManageBrokers();
 
@@ -551,6 +561,9 @@ async function assertBrokerInScope(
 }
 
 export async function deleteBroker(brokerId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureCanManageBrokers();
 
@@ -642,6 +655,9 @@ export async function deleteBroker(brokerId: string) {
 }
 
 export async function toggleComplianceFlag(brokerId: string, isFlagged: boolean) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureCanManageBrokers();
     await prisma.$transaction(async (tx) => {

@@ -81,3 +81,6 @@ infra/secrets/*
 infra/env/*.env
 !infra/env/*.env.example
 !infra/env/README.md
+
+# Local test-account notes (plaintext credentials) — never commit.
+data.md

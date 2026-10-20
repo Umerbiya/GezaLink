@@ -3,6 +3,7 @@
 import { prisma, Prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
+import { transitionListing } from '../listing-transition';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -157,22 +158,17 @@ export async function submitOwnerListingForReview(id: string): Promise<Result> {
   }
 
   try {
-    await prisma.$transaction([
-      prisma.listing.update({
-        where: { id },
-        data: {
-          status: 'pending_verification',
-        },
-      }),
-      prisma.auditLog.create({
+    await prisma.$transaction(async (tx) => {
+      await transitionListing(tx, id, 'pending_verification');
+      await tx.auditLog.create({
         data: {
           action: 'status_change',
           entity_type: 'listing',
           entity_id: id,
           actor_id: user.id,
         },
-      }),
-    ]);
+      });
+    });
 
     // Send notification to subcity admin
     const activeAdmin = await prisma.subCityAdminProfile.findFirst({

@@ -4,7 +4,7 @@ import type { OfferBucket, OfferCloseReason, OfferState } from '@/types';
  * How an offer's v2 `state` is presented to the broker, and what the broker may do with it —
  * one place, so the offers list, the thread and the deal entry points never disagree.
  *
- * The broker is always the property side (`'owner'` in the RPCs). The turn follows from the
+ * The broker is always the property side (`'property'` in the RPCs). The turn follows from the
  * state alone, exactly as the server decides it in `_apply_offer_response`: `submitted` waits
  * on the property side, `countered` waits on the customer. "Ghost" is a flag on top of an open
  * state (`ghost_at`), never a state of its own, so a quiet offer keeps its turn.

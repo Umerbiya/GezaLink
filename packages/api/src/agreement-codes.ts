@@ -5,6 +5,10 @@ import { revalidatePath } from 'next/cache';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
+import { blockedWriteError } from './write-guard';
+import { assertCan, isPermissionDenied, type Action } from './domain/permissions';
+import { resolveActor } from './domain/actor';
+import { mustTransition, transitionAgreementCode } from './status-transition';
 
 /**
  * Agreement Code inventory administration (pr-new.md §9, Phase 2).
@@ -35,6 +39,26 @@ async function requireCodeAdmin(): Promise<AdminGate> {
   if (!['super_admin', 'city_admin'].includes(actor.role)) {
     return { error: appError('FORBIDDEN', 'Only City Admin / Super Admin can manage Agreement Codes.') };
   }
+  return { actor };
+}
+
+/**
+ * The write gate for code administration: the matrix rows `agreement_code.issue / allocate / void`
+ * (City Admin of the batch's own city, Super Admin). Unlike the role-only `requireCodeAdmin` used by
+ * the reads, this loads the actor's city and decides on the BATCH's city, so a City Admin cannot
+ * issue, allocate or void another city's codes.
+ */
+async function authorizeCodeWrite(action: Action, cityId: string): Promise<AdminGate> {
+  const resolved = await resolveActor();
+  if (resolved.error) return { error: resolved.error };
+  try {
+    assertCan(resolved.data, action, { cityId });
+  } catch (e) {
+    if (isPermissionDenied(e)) return { error: e.appError };
+    throw e;
+  }
+  const { data: actor } = await getMyProfile();
+  if (!actor) return { error: appError('UNAUTHORIZED', 'You are not signed in.') };
   return { actor };
 }
 
@@ -69,7 +93,10 @@ export async function issueCodeBatch(input: {
   quantity: number;
   note?: string;
 }): Promise<ServerActionResult<{ batchId: string }>> {
-  const gate = await requireCodeAdmin();
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
+  const gate = await authorizeCodeWrite('agreement_code.issue', input.cityId);
   if ('error' in gate) return { data: null, error: gate.error };
 
   const prefix = input.prefix.trim().toUpperCase();
@@ -129,7 +156,12 @@ export async function issueCodeBatch(input: {
 
 /** Allocate a single issued code to a named custodian (advisor, SubCity/City Admin, premium broker). */
 export async function allocateCode(codeId: string, actorProfileId: string): Promise<ServerActionResult<{ id: string }>> {
-  const gate = await requireCodeAdmin();
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
+  const owning = await prisma.agreementCode.findUnique({ where: { id: codeId }, select: { batch: { select: { city_id: true } } } });
+  if (!owning) return err('NOT_FOUND', 'Code not found.');
+  const gate = await authorizeCodeWrite('agreement_code.allocate', owning.batch.city_id);
   if ('error' in gate) return { data: null, error: gate.error };
 
   const [code, allocatee] = await Promise.all([
@@ -151,9 +183,10 @@ export async function allocateCode(codeId: string, actorProfileId: string): Prom
 
   try {
     await prisma.$transaction(async (tx) => {
+      await mustTransition(transitionAgreementCode(tx, codeId, 'allocated_to_actor', 'issued'), 'transitionAgreementCode allocated');
       await tx.agreementCode.update({
         where: { id: codeId },
-        data: { status: 'allocated_to_actor', allocated_to_id: actorProfileId, allocated_at: new Date() },
+        data: { allocated_to_id: actorProfileId, allocated_at: new Date() },
       });
       await tx.auditLog.create({
         data: {
@@ -176,7 +209,12 @@ export async function allocateCode(codeId: string, actorProfileId: string): Prom
 
 /** Void a code — administratively kills it; never consumable again. */
 export async function voidCode(codeId: string, reason: string): Promise<ServerActionResult<{ id: string }>> {
-  const gate = await requireCodeAdmin();
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
+  const owning = await prisma.agreementCode.findUnique({ where: { id: codeId }, select: { batch: { select: { city_id: true } } } });
+  if (!owning) return err('NOT_FOUND', 'Code not found.');
+  const gate = await authorizeCodeWrite('agreement_code.void', owning.batch.city_id);
   if ('error' in gate) return { data: null, error: gate.error };
   if (!reason?.trim()) return err('VALIDATION_ERROR', 'A void reason is required.');
 
@@ -191,9 +229,10 @@ export async function voidCode(codeId: string, reason: string): Promise<ServerAc
 
   try {
     await prisma.$transaction(async (tx) => {
+      await mustTransition(transitionAgreementCode(tx, codeId, 'voided', code.status), 'transitionAgreementCode voided');
       await tx.agreementCode.update({
         where: { id: codeId },
-        data: { status: 'voided', voided_at: new Date(), voided_by_id: gate.actor.id, void_reason: reason.trim() },
+        data: { voided_at: new Date(), voided_by_id: gate.actor.id, void_reason: reason.trim() },
       });
       await tx.auditLog.create({
         data: {

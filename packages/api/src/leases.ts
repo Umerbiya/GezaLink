@@ -4,6 +4,7 @@ import { err, appError } from './errors';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
+import { blockedWriteError } from './write-guard';
 
 export async function getLeaseContracts(filters?: { status?: string }) {
   try {
@@ -90,6 +91,9 @@ export async function getLeaseDetail(leaseId: string) {
 }
 
 export async function renewLease(leaseId: string, newLeaseStart: Date, newLeaseEnd: Date) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };

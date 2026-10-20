@@ -107,9 +107,17 @@ CREATE TABLE IF NOT EXISTS _prisma_migrations (
 SQL
 
 MIGRATIONS_DIR="$HERE/../../packages/database/prisma/migrations"
+# P2.6: migrations dated at or before the extraction are inside the dump (the baseline stands for
+# all of them); newer ones are NOT, so they are applied for real, in order, instead of being
+# recorded as applied without running (which left the replica silently behind production's plan).
+CUTOFF="$(sed -n 's/^extracted_at_utc *= *//p' "$EXTRACTED/EXTRACTION.txt" | tr -d '-:TZ' | cut -c1-14)"
 for dir in "$MIGRATIONS_DIR"/*/; do
   name="$(basename "$dir")"
   [[ -f "$dir/migration.sql" ]] || continue
+  if [[ "${name:0:14}" -gt "$CUTOFF" ]]; then
+    echo "→ applying $name"
+    psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -1 -f "$dir/migration.sql" >/dev/null
+  fi
   checksum="$(sha256sum "$dir/migration.sql" | cut -d' ' -f1)"
   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 \
     -v name="$name" -v checksum="$checksum" <<'SQL' >/dev/null

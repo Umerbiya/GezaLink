@@ -1,0 +1,85 @@
+name: API CI
+
+# The suites that need a real database: packages/api (the workflow SQL core, transition guards,
+# deal / agreement / staff-assignment rules) and apps/api (the REST surface, the error contract,
+# the cron routes). Built the same way a new environment is: roles + auth shim, then the Prisma
+# baseline and every migration after it, on Postgres 17 (P2.6). Without a database these suites
+# SKIP themselves, which looks like a pass; this job runs them with one and fails on any skip.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'apps/scheduler/**'
+      - 'packages/**'
+      - 'infra/postgres/**'
+      - 'infra/scripts/verify-phase3.sh'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/api-ci.yml'
+  pull_request:
+    paths:
+      - 'apps/api/**'
+      - 'apps/scheduler/**'
+      - 'packages/**'
+      - 'infra/postgres/**'
+      - 'infra/scripts/verify-phase3.sh'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/api-ci.yml'
+
+concurrency:
+  group: api-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  db-tests:
+    name: Database-backed tests (Postgres 17)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gezalink_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/gezalink_ci
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gezalink_ci
+      CRON_SECRET: ci-placeholder-secret
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Create the roles and auth shim
+        run: psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f infra/postgres/ci/roles.sql
+
+      - name: Build the database from the repository
+        run: pnpm --filter @Gezalink/database exec prisma migrate deploy
+
+      - name: No pending or failed migrations
+        run: pnpm --filter @Gezalink/database exec prisma migrate status
+
+      # The generated artefacts (signatures, api-client, openapi.json) are checked by a test.
+      - name: packages/api tests (with the database)
+        run: pnpm --filter @Gezalink/api exec vitest run --reporter=default
+
+      - name: apps/api tests (with the database)
+        run: pnpm --filter @Gezalink/api-server exec vitest run --reporter=default

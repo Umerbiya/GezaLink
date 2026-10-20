@@ -47,7 +47,8 @@ export function getDealCommissionPreview(offerId: string, closingPrice: string, 
 /**
  * Premium-only deal closure (pr-broker §8.3), against an explicit accepted offer
  * (`close_broker_deal_v2`). Errors the screen should expect: `deal_exists`,
- * `offer_not_accepted`, `agreement_not_ready`, `code_mismatch`, `forbidden`.
+ * `offer_not_accepted`, `agreement_not_ready`, `code_mismatch`, `forbidden`,
+ * `listing_not_closeable`.
  */
 export async function closeDeal(offerId: string, values: DealClosureValues): Promise<Result<{ transaction_id: string }>> {
   let request;

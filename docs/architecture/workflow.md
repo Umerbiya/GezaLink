@@ -146,7 +146,7 @@ Listings attached to a requirement, each with a `RequirementListingStatus`: `sug
 - Close reasons are recorded in `close_reason` (`OfferCloseReason`), required for `rejected`/`withdrawn`/`expired`. `fell_through` is a real terminal state with a side effect: the listing reopens.
 - Several offers may be `accepted` in parallel on one single-unit listing (Tier-1 soft reserve, listing `under_offer`). Rivals sit in the backup queue (`backup_queued_at`). The 72-hour hard reserve is taken at the **first tenant signature** on the Agreement. A deal is created at close from exactly one accepted offer.
 - `offer_events` is the append-only negotiation thread (actor, amount, on-behalf agent, call record, timestamp). The counter cap (10 rounds, `counter_limit_reached`) and `offer_exists` / `not_your_turn` / `offer_closed` / `offer_too_low` are unchanged API error codes.
-- `OfferActorRole` stores `customer` / `property`. The mobile RPC output deliberately still reports `tenant` / `owner` through `_offer_actor_label`, because shipped 1.1.0 builds compare those strings. Remove `_offer_actor_label` at the next forced-update floor raise.
+- `OfferActorRole` stores `customer` / `property`, and every RPC reports those same values (`last_actor_role`, `actor_role`, and `viewer_role` in `get_offer_thread`). The `tenant` / `owner` output labels and `_offer_actor_label` were dropped 2026-10-19 (migration `20261019130000_drop_mobile_1_1_compat`). The on-behalf input `p_party` of `respond_offer_on_behalf` still takes `tenant` / `owner`.
 
 ### 2.8 Agreement and codes
 
@@ -288,7 +288,7 @@ Route rules (`apps/portal/lib/route-rules.ts`) and the sidebar are UX only: they
 
 ### 5.3 Matrix (summary)
 
-"scope": intake by `intake_city_assignments`, SubCity Admin by sub-city, City Admin by city, advisor by `current_advisor_id`. "owner" = the requirement's current advisor. Relational columns (customer, property side, executor) apply to whoever stands in that relationship, whatever their role. `permissions.ts` is the exact version; `permissions-doc-parity.test.ts` diffs it against this table's source.
+"scope": intake by `intake_city_assignments`, SubCity Admin by sub-city, City Admin by city, advisor by `current_advisor_id`. "owner" = the requirement's current advisor. Relational columns (customer, property side, executor) apply to whoever stands in that relationship, whatever their role. `permissions.ts` is the exact version; `permissions-doc-parity.test.ts` diffs it against the per-cell source table, `docs/architecture/permission-matrix.md`.
 
 | Action | intake_agent | advisor | subcity_admin | city_admin | super_admin | customer (self) | property side | executor | city_finance |
 |---|---|---|---|---|---|---|---|---|---|
@@ -329,7 +329,7 @@ Route rules (`apps/portal/lib/route-rules.ts`) and the sidebar are UX only: they
 | agreement.owner_signed / photo + bind code | – | `filled_by` | `filled_by` or designated closer | `filled_by` or designated closer | no | – | `filled_by` or designated closer | – | – |
 | agreement_code.hold | – | ✓ | ✓ | ✓ | – | – | premium broker | – | – |
 | agreement_code.issue / allocate / void | – | – | – | ✓ (own city) | ✓ | – | – | – | – |
-| deal.close (confirms the bound code; super_admin ✓ is documented support access, accepted 2026-10-08 — Phase 6.2 F2; the mobile RPC admits only the designated closer) | – | **never** | designated closer | designated closer | ✓ (support) | – | premium broker when designated closer | – | – |
+| deal.close (confirms the bound code; super_admin ✓ is documented support access, accepted 2026-10-08 — Phase 6.2 F2; enforced in SQL by `close_broker_deal_v2` for portal and mobile alike) | – | **never** | designated closer | designated closer | ✓ (support) | – | premium broker when designated closer | – | – |
 | deal.verify / reject / finance | – | – | – | – | ✓ (manual override) | – | – | – | ✓ |
 | requirement / offer / showing read (oversight) | scope (read) | owner | scope | scope | ✓ | own | own listing | own showings | deal-linked only |
 
@@ -392,7 +392,7 @@ Unchanged integrity controls: tenant confirmation of the closing amount when the
 
 ### 6.5 Deal and the finance boundary
 
-- `close_broker_deal_v2` / `transactions.ts#closeListingDeal` record closing price, payment channel and reference, seller details, and commission basis, and flip the listing to rented or sold. It is a commercial, property-side act, so it belongs to the designated closer.
+- `close_broker_deal_v2` is the only deal-close implementation (migration `20261019120000_deal_close_single_sql`): partner-app calls it through `apps/api`, the portal through `transactions.ts#closeListingDeal`, a thin wrapper that calls it as the signed-in user. It admits the designated closer of any role, or a super_admin for support; checks the listing is still closeable (`listing_not_closeable`); records closing price and date, payment channel and reference, seller details, an optional completed showing, and the frozen commission basis; creates the lease for a rental when lease dates are given; and flips the listing to rented or sold with the FOMO expiry. Tenant confirmation is required only when a premium broker closes. It is a commercial, property-side act, so it belongs to the designated closer.
 - City Finance verifies (`finance.ts#verifyDeal`). On verification, `materializeVerifiedTransaction` creates the ledger entries, invoice and payouts (payees: broker, SubCity Admin, City Admin, company; **advisors earn no per-deal commission**), and the deal's requirement is moved to `fulfilled` with the cascade in §3.2.
 - **That hand-off is the single ERPNext integration point** (`job_outbox`). ERPNext itself is not integrated; finance runs inside GezaLink.
 - Open item: `agreements.agreed_amount` and `listing_transactions.closing_price` are not reconciled. Tenant confirmation is the integrity signal.
@@ -440,6 +440,8 @@ Customer-facing routes live under `(public)`: listings, map, favorites, saved se
 ### 8.2 Mobile
 
 `marketplace-app` and `partner-app` reach the workflow only through `apps/api` RPC routes declared in `apps/api/src/rpc/http-map.ts` (87 RPC routes). Customer side: `create_inquiry`, `create_find_me_request`, `submit_offer`, `confirm_offer_draft`, `get_my_offers`, `respond_offer`, `withdraw_offer`, `get_offer_thread`, `get_offer_contact`, `report_fall_through`, `get_my_appointments`, `confirm_showing`, `cancel_showing`, `get_my_requirements`, `cancel_my_requirement`. Broker side: `get_broker_showing`, `start_broker_showing`, `verify_broker_showing_code`, `complete_broker_showing`, `reschedule_broker_showing`, `list_broker_slots`, `get_offer_agreement`, `save_agreement_draft`, `mark_agreement_tenant_signed`, `mark_agreement_owner_signed`, `register_agreement_photo`, `close_broker_deal_v2`, `list_deal_payment_accounts_v2`, `get_deal_commission_preview_v2`, `list_broker_deals`.
+
+Push notifications for offer actions and a started showing are sent by `apps/api` after the RPC commits (`apps/api/src/rpc/after-commit.ts`); the apps make no follow-up notify call.
 
 Rules for changing this surface: add an RPC by adding one entry to `http-map.ts`, then `pnpm generate:api`. Error strings are API: the bare `RAISE EXCEPTION` text is passed through verbatim and six client copy maps index on it. Never rewrite one. A minimum-version floor (`GET /v1/config/min-version`) retires old builds.
 
@@ -506,5 +508,5 @@ Each is enforced by the thing in the right-hand column, and each has a test. If 
 - ERPNext is not integrated (§6.5).
 - `agreed_amount` vs `closing_price` is not reconciled (§6.5).
 - Opening offers for phone-only customers is not supported (§6.3).
-- RPC output still uses `tenant` / `owner` for offer actor labels and `status_v2` / `outcome_v2` JSON keys for the shipped 1.1.0 mobile builds (`_offer_actor_label`, showing RPCs). Remove them when the forced-update floor is raised past 1.1.0.
+- Offer RPCs still return a legacy `status` string next to the v2 `state`. No current client reads it; drop it in a later migration. (The 1.1.0 actor labels, the `_v2` showing keys and the lead-keyed agreement draft were removed 2026-10-19.)
 - The paper Agreement form's witness wording should be confirmed with counsel to not name a specific staff title. This is a form-text check, not a system change.

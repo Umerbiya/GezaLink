@@ -21,7 +21,7 @@
  *     see `../errors.ts` and `docs/api/phase-3-findings.md` §3.
  */
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -68,9 +68,29 @@ function clientErrorKeys(): Map<string, string[]> {
   return keys;
 }
 
-/** Every bare `RAISE EXCEPTION '<code>'` in the live function bodies. */
+/**
+ * Migrations authored after the last extraction (`EXTRACTION.txt`): written and
+ * reviewed, not yet applied to the live database. A code they raise is part of the
+ * contract the apps ship against, so it counts. Once production is re-extracted
+ * these fall out naturally (their timestamps predate the new extraction).
+ */
+function pendingMigrationSql(): string {
+  const stamp = /extracted_at_utc\s*=\s*(\S+)/.exec(
+    readFileSync(join(repoRoot, 'infra/postgres/extracted/EXTRACTION.txt'), 'utf8'),
+  )?.[1];
+  if (!stamp) throw new Error('EXTRACTION.txt has no extracted_at_utc');
+  const cutoff = stamp.replace(/[^0-9]/g, '').slice(0, 14); // YYYYMMDDHHMMSS
+  const dir = join(repoRoot, 'packages/database/prisma/migrations');
+  return readdirSync(dir)
+    .filter((name) => /^\d{14}_/.test(name) && name.slice(0, 14) > cutoff)
+    .map((name) => readFileSync(join(dir, name, 'migration.sql'), 'utf8'))
+    .join('\n');
+}
+
+/** Every bare `RAISE EXCEPTION '<code>'` in the live function bodies, plus pending migrations. */
 function raisedCodes(): Set<string> {
-  const sql = readFileSync(join(repoRoot, 'infra/postgres/extracted/functions.sql'), 'utf8');
+  const sql =
+    readFileSync(join(repoRoot, 'infra/postgres/extracted/functions.sql'), 'utf8') + '\n' + pendingMigrationSql();
   const codes = new Set<string>();
   for (const m of sql.matchAll(/raise\s+exception\s+'([^']+)'/gi)) {
     // Three triggers raise sentences rather than codes; those are not part of the
@@ -93,7 +113,7 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the clients between them map 73 codes', () => {
+  it('the clients between them map 75 codes', () => {
     // The plan says "~50" and names only partner-app. Pinned so the real number is
     // visible and a new map added to either app has to be wired in above.
     // 56 → 65 in Phase 4.1: marketplace-app gained copy for the workflow-rewrite codes a
@@ -105,7 +125,10 @@ describe('error contract / every client key is producible', () => {
     // offer-keyed deal calls now raise (not_executor, already_started, offer_not_accepted,
     // not_agreement_capturer, agreement_frozen_field, agreement_not_ready, deal_exists,
     // ambiguous_accepted_offers). `code_not_bound` is raised once the 3-arg photo overload is gone (Stage 5.3).
-    expect(clientKeys.size).toBe(73);
+    // 73 → 75 in P1.3 (2026-10-19): partner-app gained copy for listing_not_closeable and
+    // commission_split_invalid, raised by the single SQL deal close.
+    // 75 → 76 in P2.2 (2026-10-20): partner-app gained copy for agreement_exists.
+    expect(clientKeys.size).toBe(76);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

@@ -18,7 +18,7 @@ import type { MyOffer } from '@/types/offer';
 
 function OfferRow({ offer, onPress }: { offer: MyOffer; onPress: () => void }) {
   const colors = useThemeColors();
-  const meta = offerStatusMeta(offer.state, offer.ghost, offer.closeReason, 'tenant');
+  const meta = offerStatusMeta(offer.state, offer.ghost, offer.closeReason, 'customer');
   const classes = splitStatusClasses(meta.className);
   return (
     <Pressable

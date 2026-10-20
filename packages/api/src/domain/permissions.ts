@@ -638,6 +638,46 @@ const MATRIX = {
     row('deal.verify / reject / finance', 'write',
       [NO,               NO,                NO,              NO,             note(YES, 'manual override'), NO, NO,         NO,       YES]),
 
+  // ── Admin-module actions (Oct-19 plan P2.3 step 2) ────────────────────────
+  // These transcribe, cell for cell, the role checks the pre-matrix modules did inline
+  // (finance.ts, payouts.ts, users.ts): no grant here is wider than what the code allowed
+  // before, which is the point — the rule moves, the behaviour does not. Per-row data scoping
+  // (a City Finance user sees only their city's deals) stays in the queries; these rows decide
+  // only which ROLE may attempt the action. Documented in permission-matrix.md §2.7.
+  'finance.verify':
+    row('finance.verify / reject', 'write',
+      [NO, NO, NO, NO, NO, NO, NO, NO, YES]),
+  'finance.reject':
+    row('finance.verify / reject', 'write',
+      [NO, NO, NO, NO, NO, NO, NO, NO, YES]),
+  'finance.settle':
+    row('finance.settle (submit / confirm commission payment)', 'write',
+      [NO, NO, NO, NO, NO, NO, NO, NO, YES]),
+  'finance.adjust':
+    row('finance.adjust (request adjustment / reversal)', 'write',
+      [NO, NO, NO, NO, NO, NO, NO, NO, YES]),
+  'payout.approve':
+    row('payout.approve', 'write',
+      [NO, NO, NO, NO, YES, NO, NO, NO, YES]),
+  'payout.settle':
+    row('payout.settle / reject', 'write',
+      [NO, NO, NO, NO, NO, NO, NO, NO, YES]),
+  'payout.reject':
+    row('payout.settle / reject', 'write',
+      [NO, NO, NO, NO, NO, NO, NO, NO, YES]),
+  'variance.approve':
+    row('variance.approve', 'write',
+      [NO, NO, NO, YES, YES, NO, NO, NO, NO]),
+  'deal.manual_override':
+    row('deal.manual_override / adjustment.decide', 'write',
+      [NO, NO, NO, NO, YES, NO, NO, NO, NO]),
+  'adjustment.decide':
+    row('deal.manual_override / adjustment.decide', 'write',
+      [NO, NO, NO, NO, YES, NO, NO, NO, NO]),
+  'user.manage':
+    row('user.manage (provision / role / block / edit)', 'write',
+      [NO, NO, note(YES, 'who they may manage is a precondition in users.ts'), YES, YES, NO, NO, NO, NO]),
+
   // ── Oversight reads ───────────────────────────────────────────────────────
   'requirement.read':
     row('requirements read (oversight)', 'read',

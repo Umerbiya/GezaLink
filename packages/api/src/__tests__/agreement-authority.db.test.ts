@@ -92,13 +92,30 @@ describeDb('Phase 1.7 agreement authority (needs DATABASE_URL)', () => {
     await closeRolledBackTx(tx);
   });
 
-  /** A draft agreement on the offer, filled by `filler` (what save_agreement_draft inserts). */
-  const agreement = (filler: string, status = 'filled', offer = w.offer) =>
+  /**
+   * A fresh accepted offer on the same listing for the same customer and requirement, so a
+   * case can own an agreement of its own: since P2.2 an offer carries at most one
+   * (uq_agreements_offer). The gates read the offer's status, backup flag and requirement,
+   * all of which this clone shares with `w.offer`.
+   */
+  const freshOffer = () =>
+    id(
+      tx,
+      `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status)
+       VALUES ($1, 1, current_date, 10000, 10000, $2, $3, 'accepted') RETURNING id`,
+      [w.listing, w.customer, w.requirement],
+    );
+
+  /**
+   * A draft agreement filled by `filler` (what save_agreement_draft inserts), on `offer` or,
+   * by default, on a fresh accepted offer.
+   */
+  const agreement = async (filler: string, status = 'filled', offer?: string) =>
     id(
       tx,
       `INSERT INTO agreements (listing_id, offer_id, status, filled_by_id, updated_at)
        VALUES ($1, $2, $3::"AgreementStatus", $4, now()) RETURNING id`,
-      [w.listing, offer, status, filler],
+      [w.listing, offer ?? (await freshOffer()), status, filler],
     );
 
   let serialSeq = 0;
@@ -204,7 +221,7 @@ describeDb('Phase 1.7 agreement authority (needs DATABASE_URL)', () => {
 
   it('an offer that is not accepted, or is backup-queued -> offer_not_accepted', async () => {
     const fellThrough = await attempt(tx, async () => {
-      const a = await agreement(w.advisor, 'photo_uploaded');
+      const a = await agreement(w.advisor, 'photo_uploaded', w.offer);
       const serial = await code(w.advisor);
       await tx.query(`SELECT set_config('gezalink.transition', 'offer', true)`);
       await tx.query(`UPDATE offers SET status = 'fell_through' WHERE id = $1`, [w.offer]);
@@ -214,7 +231,7 @@ describeDb('Phase 1.7 agreement authority (needs DATABASE_URL)', () => {
     expect(fellThrough).toEqual({ ok: false, error: 'offer_not_accepted' });
 
     const backup = await attempt(tx, async () => {
-      const a = await agreement(w.advisor, 'photo_uploaded');
+      const a = await agreement(w.advisor, 'photo_uploaded', w.offer);
       const serial = await code(w.advisor);
       await tx.query(`UPDATE offers SET backup_queued_at = now() WHERE id = $1`, [w.offer]);
       await bind(a, serial);
@@ -223,7 +240,7 @@ describeDb('Phase 1.7 agreement authority (needs DATABASE_URL)', () => {
 
     for (const step of STEPS) {
       const r = await attempt(tx, async () => {
-        const a = await agreement(w.advisor);
+        const a = await agreement(w.advisor, 'filled', w.offer);
         await tx.query(`UPDATE offers SET backup_queued_at = now() WHERE id = $1`, [w.offer]);
         await gate(w.advisor, a, step);
       });

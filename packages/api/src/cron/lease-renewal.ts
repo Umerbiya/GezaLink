@@ -133,7 +133,7 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
               template_id: 'lease_renewal_reminder',
               title: 'Lease Renewal Due',
               body: `A lease for "${lease.listing.title}" is now due for renewal. Follow up with the tenant.`,
-              deep_link: `/dashboard/leases`,
+              deep_link: '/admin/lease-contracts',
               is_read: false,
               payload: {
                 type: 'lease_renewal_reminder',

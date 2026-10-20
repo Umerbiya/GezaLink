@@ -1,5 +1,6 @@
 import 'server-only';
 import { prisma, Prisma } from '@Gezalink/database';
+import { transitionListing } from '../listing-transition';
 
 // ============================================================================
 // RESERVE EXPIRY / 72h TTL CRON  (§6 two-tier reserve, Phase 3)
@@ -61,9 +62,10 @@ export async function runReserveExpiryCron(): Promise<ReserveExpiryResult> {
       const txns = await tx.listingTransaction.findMany({ where: { listing_id: id }, select: { closed_at: true } });
       if (closedDuringReservation(l.reserved_at, txns)) return 0; // closed after the scan — leave it.
 
+      await transitionListing(tx, id, 'active', 'reserved');
       await tx.listing.update({
         where: { id },
-        data: { status: 'active', reserved_at: null, reserved_deadline_at: null, reservation_extension_used: false },
+        data: { reserved_at: null, reserved_deadline_at: null, reservation_extension_used: false },
       });
 
       const backups = await tx.offer.findMany({

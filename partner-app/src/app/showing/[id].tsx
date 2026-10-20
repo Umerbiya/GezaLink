@@ -127,10 +127,10 @@ export default function ShowingExecution() {
     );
   }
 
-  const state = toShowingState(showing.status_v2, showing.status);
+  const state = toShowingState(showing.status);
   const done = isShowingFinished(state);
   const inProgress = state === 'in_progress';
-  const outcome = showing.outcome_v2 ?? showing.outcome;
+  const outcome = showing.outcome;
   const offerId = showing.accepted_offer_id;
 
   return (

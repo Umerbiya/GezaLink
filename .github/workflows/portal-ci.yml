@@ -1,7 +1,7 @@
 name: Portal CI
 
-# Type-check, lint, test, and build the portal + public-web apps and the shared
-# packages, plus validate Prisma migrations (§6.2). Runs on pushes to main and on
+# Type-check, lint, test, and build the portal and the API/scheduler services with the shared
+# packages, plus rebuild a database from the repository (P2.6). Runs on pushes to main and on
 # PRs that touch app/package/prisma/CI code.
 
 on:
@@ -9,18 +9,20 @@ on:
     branches: [main]
     paths:
       - 'apps/portal/**'
-      - 'apps/public-web/**'
+      - 'apps/api/**'
+      - 'apps/scheduler/**'
       - 'packages/**'
-      - 'prisma/**'
+      - 'infra/postgres/**'
       - 'turbo.json'
       - 'pnpm-lock.yaml'
       - '.github/workflows/portal-ci.yml'
   pull_request:
     paths:
       - 'apps/portal/**'
-      - 'apps/public-web/**'
+      - 'apps/api/**'
+      - 'apps/scheduler/**'
       - 'packages/**'
-      - 'prisma/**'
+      - 'infra/postgres/**'
       - 'turbo.json'
       - 'pnpm-lock.yaml'
       - '.github/workflows/portal-ci.yml'
@@ -73,7 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -107,8 +109,13 @@ jobs:
       - name: Validate schema
         run: pnpm --filter @Gezalink/database exec prisma validate
 
-      # Applies every committed migration to a fresh database — the Phase 0.2
-      # "migrate deploy must be reproducible in CI" gate. Uses the single
+      # P2.6: the roles and the `auth` shim the baseline expects to exist (a fresh database has
+      # neither). Generated with the baseline by infra/scripts/generate-baseline.sh.
+      - name: Create the roles and auth shim
+        run: psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f infra/postgres/ci/roles.sql
+
+      # Applies the baseline (production's schema as of 2026-10-08, P2.6) and every migration
+      # after it to a fresh database — the "migrate deploy must be reproducible in CI" gate. Uses the single
       # canonical schema at packages/database/prisma/schema.prisma that both
       # prisma.config.ts files point at (there is no separate root `prisma/` set).
       - name: Apply migrations to a fresh database

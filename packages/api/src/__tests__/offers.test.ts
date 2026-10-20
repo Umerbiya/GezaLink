@@ -350,7 +350,10 @@ describe('the ghost ladder', () => {
 
     const { db, raw } = stubDb(offerRow(ghost));
     await resolveGhostOffPlatform('o1', 'matched', 'rented via a friend', { kind: 'offer', id: 'o9' }, intake, db);
-    expect((raw.listing.update.mock.calls[0] as unknown[])[0]).toMatchObject({ data: { status: 'rented_outside_platform' } });
+    // P2.1: the listing moves through _transition_listing, whose tagged-template args carry the target.
+    const moves = (raw.$queryRaw.mock.calls as unknown[][]).filter((c) => (c.slice(1) as unknown[]).includes('rented_outside_platform'));
+    expect(moves).toHaveLength(1);
+    expect(raw.listing.update).not.toHaveBeenCalled();
     const audit = (raw.auditLog.create.mock.calls[0] as unknown[])[0] as { data: Record<string, unknown> };
     expect(audit.data).toMatchObject({ action: 'offer_closed_off_platform_matched', new_value: { matched: { kind: 'offer', id: 'o9' } } });
   });

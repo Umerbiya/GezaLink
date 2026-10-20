@@ -101,7 +101,7 @@ export default function DailyDetail() {
     if (isToday) {
       const hasOverdue = data.some((s) => {
         if (s.slot_type !== 'showing_scheduled') return false;
-        const st = toShowingState(s.showing_status_v2, s.showing_status);
+        const st = toShowingState(s.showing_status);
         if (isShowingFinished(st) || st === 'in_progress') return false;
         const [h] = (s.end_at?.slice(11, 16) ?? '').split(':').map(Number);
         if (isNaN(h)) return false;
@@ -251,14 +251,14 @@ function SlotCard({
   const ro = readOnly || slotPassed;
   const color = dotColor(colors, slot.slot_type);
   const statusLabel =
-    slot.slot_type === 'completed' && (slot.showing_outcome_v2 ?? slot.showing_outcome)
-      ? OUTCOME_LABEL[(slot.showing_outcome_v2 ?? slot.showing_outcome)!] ?? SLOT_LABEL.completed
+    slot.slot_type === 'completed' && slot.showing_outcome
+      ? OUTCOME_LABEL[slot.showing_outcome] ?? SLOT_LABEL.completed
       : SLOT_LABEL[slot.slot_type];
 
   // For showing_scheduled slots we always want to surface action buttons —
   // the only hard exception is a cancelled showing (nothing actionable).
   // Cancelled, or the customer did not come: the showing is over and nothing is actionable.
-  const showingState = toShowingState(slot.showing_status_v2, slot.showing_status);
+  const showingState = toShowingState(slot.showing_status);
   const showingCancelled =
     slot.slot_type === 'showing_scheduled' && (showingState === 'cancelled' || showingState === 'no_show');
   // Slot time has passed on today AND showing is still actionable.

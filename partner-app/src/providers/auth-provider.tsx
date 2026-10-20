@@ -3,7 +3,6 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { apiClient } from '@/lib/api';
 import { authClient, clearBearerToken, type AuthSession } from '@/lib/auth-client';
 import { toE164 } from '@/lib/phone';
-import { migrateLegacySupabaseSessionIfNeeded } from '@/lib/session-migration';
 import type { BrokerContext } from '@/types';
 
 interface SignInResult {
@@ -29,8 +28,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [migrationChecked, setMigrationChecked] = useState(false);
-  const { data: session, isPending, refetch: refetchSession } = authClient.useSession();
+  const { data: session, isPending } = authClient.useSession();
   const [broker, setBroker] = useState<BrokerContext | null>(null);
   const [loadingContext, setLoadingContext] = useState(false);
 
@@ -55,25 +53,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * Account settings and works standalone.
    */
   const mustChangePassword = false;
-
-  // Best-effort, one-time: an install upgrading from the pre-Phase-8 build may
-  // still hold a live Supabase session — exchange it for a Better Auth one
-  // before treating "no session" as a real sign-out. Never blocks startup;
-  // `initializing` stays true for at most this one check.
-  useEffect(() => {
-    let active = true;
-    void migrateLegacySupabaseSessionIfNeeded()
-      .then(() => {
-        if (active) return refetchSession();
-      })
-      .finally(() => {
-        if (active) setMigrationChecked(true);
-      });
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const fetchContext = useCallback(async (hasSession: boolean) => {
     if (!hasSession) {
@@ -143,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [session, fetchContext],
   );
 
-  const initializing = isPending || !migrationChecked;
+  const initializing = isPending;
 
   const value = useMemo<AuthContextValue>(
     () => ({

@@ -1,16 +1,12 @@
 import * as Location from 'expo-location';
 
-import { apiClient } from '@/lib/api';
 import type { ShowingOutcome } from '@/types';
 import { rpc } from './rpc';
 
 export interface ShowingDetail {
   id: string;
-  /** Legacy status, kept in step with `status_v2` by the server until Stage 5.3. */
   status: string;
-  status_v2?: string | null;
   outcome: ShowingOutcome | null;
-  outcome_v2?: string | null;
   started_at: string | null;
   code_verified: boolean;
   scheduled_at: string | null;
@@ -56,12 +52,8 @@ export async function startShowing(showingId: string) {
     p_lng: lng,
   });
 
-  // On success: trigger SMS resend + Expo push to the tenant.
-  // Best-effort — we never fail the start flow because of a notification error.
-  if (!result.error) {
-    apiClient.request('POST', `/showings/${showingId}/notify-started`).catch(() => {});
-  }
-
+  // The tenant's SMS + Expo push are sent by apps/api once the start commits
+  // (apps/api/src/rpc/after-commit.ts); no follow-up call from here.
   return result;
 }
 

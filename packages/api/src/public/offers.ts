@@ -3,7 +3,6 @@
 import { z } from 'zod';
 import { getServerSession } from '../auth';
 import { callRpc } from '../rpc';
-import { callPortedRpc, isRpcPorted } from '../rpc-ported';
 import { notifyOfferParties } from '../notify-offer';
 import { resolveMediaUrl } from '../media-url';
 import { logger } from '../logger';
@@ -379,13 +378,11 @@ export async function getActiveOfferCounts(listingIds: string[]): Promise<Record
     // callable by a guest — this is the "N people negotiating" badge on public
     // listing cards, so it must work with no session. Both are opted into
     // explicitly rather than inferred; see `callRpc`'s options.
-    const { data, error } = isRpcPorted('get_public_offer_counts')
-      ? await callPortedRpc('get_public_offer_counts', { p_listing_ids: valid })
-      : await callRpc<OfferCountRow[]>(
-          'get_public_offer_counts',
-          [{ value: valid, cast: 'uuid[]' }],
-          { allowAnonymous: true, returnsSet: true },
-        );
+    const { data, error } = await callRpc<OfferCountRow[]>(
+      'get_public_offer_counts',
+      [{ value: valid, cast: 'uuid[]' }],
+      { allowAnonymous: true, returnsSet: true },
+    );
     if (error) throw new Error(error.message);
     const out: Record<string, number> = {};
     for (const row of (data as OfferCountRow[]) ?? []) out[row.listing_id] = row.offer_count;

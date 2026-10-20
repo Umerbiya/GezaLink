@@ -5,6 +5,7 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { appError, err } from './errors';
 import { resolveMediaUrl } from './media-url';
+import { blockedWriteError } from './write-guard';
 
 // A `createServiceClient()` helper used to sit here. It was never called by
 // anything in this file — grep confirms zero call sites — so Phase 2 deletes it
@@ -133,6 +134,9 @@ export async function listBrokerApplications(filters?: {
 }
 
 export async function approveBrokerApplication(applicationId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureCanReviewApplications();
 
@@ -207,6 +211,9 @@ export async function approveBrokerApplication(applicationId: string) {
 }
 
 export async function rejectBrokerApplication(applicationId: string, reason: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const actor = await ensureCanReviewApplications();
 

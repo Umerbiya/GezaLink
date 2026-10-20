@@ -44,7 +44,7 @@ const OCCUPANT_LABELS: Record<OccupantType, string> = {
 };
 
 function eventLine(ev: OfferEvent, viewerRole: OfferThread['viewerRole'], tenantName: string): string {
-  const who = ev.actorRole === viewerRole ? 'You' : ev.actorRole === 'tenant' ? tenantName : 'The owner';
+  const who = ev.actorRole === viewerRole ? 'You' : ev.actorRole === 'customer' ? tenantName : 'The owner';
   const amount = ev.amount != null ? `${formatAmount(ev.amount)} ETB` : '';
   switch (ev.type) {
     case 'offer':
@@ -138,7 +138,7 @@ export default function OfferThreadScreen() {
   // negotiation, so they never face a passive "waiting" void. A managed listing shows the card
   // even before one is assigned (it falls back to a generic name).
   const showAdvisor =
-    thread.viewerRole === 'tenant' && isOpen && (thread.isHighValue || thread.advisorName != null);
+    thread.viewerRole === 'customer' && isOpen && (thread.isHighValue || thread.advisorName != null);
   const advisorFirstName = thread.advisorName?.trim().split(/\s+/)[0] ?? 'Your advisor';
   const advisorSubtitle =
     thread.state === 'draft'
@@ -225,7 +225,7 @@ export default function OfferThreadScreen() {
 
           {/* Structured detail */}
           <View className="gap-2 border-t border-card-border pt-3">
-            {thread.viewerRole === 'owner' ? (
+            {thread.viewerRole === 'property' ? (
               <SummaryRow icon={Users} label={`From ${thread.tenantName}`} />
             ) : null}
             <SummaryRow icon={Users} label={`${thread.occupantCount} occupant${thread.occupantCount === 1 ? '' : 's'}${thread.occupantType ? ` · ${OCCUPANT_LABELS[thread.occupantType]}` : ''}`} />

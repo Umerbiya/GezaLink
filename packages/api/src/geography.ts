@@ -5,6 +5,7 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import Decimal from 'decimal.js';
+import { blockedWriteError } from './write-guard';
 
 // Reusable function to check super admin
 async function ensureSuperAdmin() {
@@ -111,6 +112,9 @@ export interface CityInput {
 }
 
 export async function createCity(input: CityInput) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const profile = await ensureSuperAdmin();
 
@@ -147,6 +151,9 @@ export async function createCity(input: CityInput) {
 }
 
 export async function updateCity(id: string, input: CityInput) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const profile = await ensureSuperAdmin();
 
@@ -190,6 +197,9 @@ export async function updateCity(id: string, input: CityInput) {
  * only way to "remove" a city that already has listings — hard delete is refused.
  */
 export async function setCityActive(id: string, isActive: boolean) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const profile = await ensureSuperAdmin();
     const city = await prisma.$transaction(async (tx) => {
@@ -210,6 +220,9 @@ export async function setCityActive(id: string, isActive: boolean) {
 }
 
 export async function deleteCity(id: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const profile = await ensureSuperAdmin();
 
@@ -274,6 +287,9 @@ export interface SubCityInput {
 }
 
 export async function createSubCity(cityId: string, input: SubCityInput) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const profile = await ensureCanManageCity(cityId);
 
@@ -315,6 +331,9 @@ export async function createSubCity(cityId: string, input: SubCityInput) {
 }
 
 export async function updateSubCity(id: string, input: SubCityInput) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
     const profile = await ensureCanManageCity(oldSub.city_id);
@@ -358,6 +377,9 @@ export async function updateSubCity(id: string, input: SubCityInput) {
 
 /** Activate/deactivate a sub-city (§1.2). INACTIVE hides it from the public app. */
 export async function setSubCityActive(id: string, isActive: boolean) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
     const profile = await ensureCanManageCity(oldSub.city_id);
@@ -378,6 +400,9 @@ export async function setSubCityActive(id: string, isActive: boolean) {
 }
 
 export async function deleteSubCity(id: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
     const profile = await ensureCanManageCity(oldSub.city_id);

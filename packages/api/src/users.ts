@@ -15,6 +15,8 @@ import { getMyProfile } from './profile';
 import { portalOrigin, sendInviteEmail } from './email';
 import { revalidatePath } from 'next/cache';
 import type { AdminRolePickerValue, PortalRole } from './types';
+import { blockedWriteError } from './write-guard';
+import { can } from './domain/permissions';
 
 // ---------------------------------------------------------------------------
 // Identity operations
@@ -51,6 +53,23 @@ async function ensureCanManageUsers() {
   if (!['super_admin', 'city_admin', 'subcity_admin'].includes(profile.role)) {
     throw new Error('Forbidden: insufficient role');
   }
+  return profile;
+}
+
+/**
+ * Gate for the MUTATING user actions: the same actor as `ensureCanManageUsers`, but the role
+ * decision comes from `PERMISSION_MATRIX` (`user.manage`, permission-matrix.md §2.7). Reads keep
+ * `ensureCanManageUsers`. Which profile the actor may act ON stays below (`ensureTargetInScope`
+ * and the per-role creation rules): the matrix row only says who may reach the surface.
+ */
+async function ensureCanWriteUsers() {
+  const { data: profile, error } = await getMyProfile();
+  if (error || !profile) throw new Error('Unauthorized');
+  const allowed = can(
+    { id: profile.id, role: profile.role as never, assignmentStatus: profile.assignment_status as never },
+    'user.manage',
+  );
+  if (!allowed) throw new Error('Forbidden: insufficient role');
   return profile;
 }
 
@@ -432,8 +451,11 @@ export interface CreateUserInput {
 }
 
 export async function createUser(input: CreateUserInput) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
-    const actor = await ensureCanManageUsers();
+    const actor = await ensureCanWriteUsers();
 
     // Enforce scoping rules
     const allowed = CREATABLE_ROLES[actor.role] ?? [];
@@ -657,8 +679,11 @@ export async function createUser(input: CreateUserInput) {
 // ---------------------------------------------------------------------------
 
 export async function updateUserRole(profileId: string, newRole: AdminRolePickerValue, subCityId?: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
-    const actor = await ensureCanManageUsers();
+    const actor = await ensureCanWriteUsers();
     const scopeError = await ensureTargetInScope(actor, profileId);
     if (scopeError) return { data: null, error: scopeError };
 
@@ -757,8 +782,11 @@ export async function updateUserRole(profileId: string, newRole: AdminRolePicker
 // ---------------------------------------------------------------------------
 
 export async function deactivateUser(profileId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
-    const actor = await ensureCanManageUsers();
+    const actor = await ensureCanWriteUsers();
     const scopeError = await ensureTargetInScope(actor, profileId);
     if (scopeError) return { data: null, error: scopeError };
 
@@ -788,8 +816,11 @@ export async function deactivateUser(profileId: string) {
 }
 
 export async function reactivateUser(profileId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
-    const actor = await ensureCanManageUsers();
+    const actor = await ensureCanWriteUsers();
     const scopeError = await ensureTargetInScope(actor, profileId);
     if (scopeError) return { data: null, error: scopeError };
 
@@ -823,8 +854,11 @@ export async function reactivateUser(profileId: string) {
 // ---------------------------------------------------------------------------
 
 export async function updateUserProfile(profileId: string, data: { full_name: string; phone_number: string }) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
-    const actor = await ensureCanManageUsers();
+    const actor = await ensureCanWriteUsers();
     const scopeError = await ensureTargetInScope(actor, profileId);
     if (scopeError) return { data: null, error: scopeError };
 
@@ -875,8 +909,11 @@ export async function updateUserCredentials(
   profileId: string,
   data: { email?: string; password?: string }
 ) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
-    const actor = await ensureCanManageUsers();
+    const actor = await ensureCanWriteUsers();
     const scopeError = await ensureTargetInScope(actor, profileId);
     if (scopeError) return { data: null, error: scopeError };
 
@@ -933,8 +970,11 @@ export async function updateUserCredentials(
 // ---------------------------------------------------------------------------
 
 export async function deleteUserProfile(profileId: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
-    const actor = await ensureCanManageUsers();
+    const actor = await ensureCanWriteUsers();
     const scopeError = await ensureTargetInScope(actor, profileId);
     if (scopeError) return { data: null, error: scopeError };
 

@@ -4,6 +4,7 @@ import { err, appError } from './errors';
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
+import { blockedWriteError } from './write-guard';
 
 const REVIEW_ROLES = ['super_admin', 'city_admin', 'subcity_admin'];
 const VALID_STATUSES = ['pending', 'reviewed', 'action_taken', 'dismissed'];
@@ -100,6 +101,9 @@ export async function getListingReports(filters?: { status?: string }) {
 
 /** Triage a report: set its status (+ optional review note), scoped by geography. */
 export async function updateListingReportStatus(reportId: string, status: string, note?: string) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: actor } = await getMyProfile();
     if (!actor || !REVIEW_ROLES.includes(actor.role)) {

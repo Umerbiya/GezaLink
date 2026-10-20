@@ -257,12 +257,9 @@ export interface CalendarSlot {
   end_at: string;
   note: string | null;
   showing_request_id: string | null;
-  /** Legacy showing status — kept by the server in step with `showing_status_v2` until Stage 5.3. */
+  /** Showing status / outcome (`requested`, `confirmed`, `in_progress`, `completed`, `cancelled`, `no_show`). */
   showing_status: string | null;
   showing_outcome: string | null;
-  /** v2 showing status / outcome (`requested`, `confirmed`, `in_progress`, `completed`, `cancelled`, `no_show`). */
-  showing_status_v2?: string | null;
-  showing_outcome_v2?: string | null;
   listing_id: string | null;
   property_title: string | null;
   /** The customer's first name. */
@@ -309,7 +306,7 @@ export interface NotificationPrefs {
 
 // ── Offers / negotiation ─────────────────────────────────────────────────────
 // The broker is the property side of an offer on their listings (the server resolves it as
-// coalesce(local_broker_id, owner_id) and the broker acts under the 'owner' OfferActorRole).
+// coalesce(local_broker_id, owner_id) and the broker acts under the 'property' OfferActorRole).
 // The server speaks the v2 vocabulary: `state` + `close_reason`, with "ghost" a derived flag
 // (`ghost_at`), not a state. The legacy `status` string is never read here.
 
@@ -334,7 +331,7 @@ export type OfferCloseReason =
   | 'ghost_exit'
   | 'ttl_elapsed';
 
-export type OfferActorRole = 'tenant' | 'owner';
+export type OfferActorRole = 'customer' | 'property';
 
 export type OfferEventType =
   | 'offer'
@@ -409,7 +406,7 @@ export interface OfferThread {
   lastActorRole: OfferActorRole;
   /** See OwnerOffer.backupQueuedAt — another tenant currently holds the reserve. */
   backupQueuedAt: string | null;
-  /** Which side the signed-in viewer is on. For a broker this is always 'owner'. */
+  /** Which side the signed-in viewer is on. For a broker this is always 'property'. */
   viewerRole: OfferActorRole;
   events: OfferEvent[];
 }

@@ -1,7 +1,7 @@
 /**
  * Route surface for the Phase 8 gaps (`documents.ts`, `config.ts`,
- * `auth-migrate.ts`, `auth-set-password.ts`) plus `offers.ts`'s `notify-offer`
- * replacement — the same "exists, requires a session where it should, rejects
+ * `auth-set-password.ts`), and the absence of the deleted legacy session bridge
+ * and client-triggered notify routes — the same "exists, requires a session where it should, rejects
  * the wrong method" shape `route-surface.test.ts` and `showings-notify.test.ts`
  * assert for the earlier phases' routes.
  */
@@ -42,15 +42,10 @@ describe('route surface / documents presign', () => {
   });
 });
 
-describe('route surface / offers notify', () => {
-  it('401s with no session', async () => {
-    const res = await app.inject({ method: 'POST', url: `/v1/offers/${OFFER_ID}/notify` });
-    expect(res.statusCode).toBe(401);
-    expect(res.json().error).toBe('unauthenticated');
-  });
-
-  it('the route exists — GET is a 404, not the POST handler', async () => {
-    const res = await app.inject({ method: 'GET', url: `/v1/offers/${OFFER_ID}/notify` });
+describe('route surface / client-triggered notify routes are gone (P1.4)', () => {
+  // The push now follows the authorizing RPC server-side (rpc/after-commit.ts).
+  it.each([`/v1/offers/${OFFER_ID}/notify`, `/v1/showings/${OFFER_ID}/notify-started`])('POST %s is a 404', async (url) => {
+    const res = await app.inject({ method: 'POST', url });
     expect(res.statusCode).toBe(404);
   });
 });
@@ -109,56 +104,10 @@ describe('route surface / config min-version', () => {
   });
 });
 
-describe('route surface / auth migrate-session', () => {
-  it('rejects a malformed token as unauthenticated, not a 500', async () => {
-    process.env.SUPABASE_JWT_SECRET ??= 'test-supabase-jwt-secret';
-    const res = await app.inject({
-      method: 'POST',
-      url: '/v1/auth/migrate-session',
-      payload: { supabase_access_token: 'not-a-real-jwt' },
-    });
-    expect(res.statusCode).toBe(401);
-    expect(res.json().error).toBe('unauthenticated');
+describe('route surface / the legacy Supabase session bridge is gone (P1.5)', () => {
+  it('POST /v1/auth/migrate-session is no longer a bespoke route', async () => {
+    const res = await app.inject({ method: 'POST', url: '/v1/auth/migrate-session', payload: {} });
+    // Falls through to Better Auth's handler, which has no such endpoint.
+    expect(res.statusCode).toBe(404);
   });
-
-  it('rejects a well-formed but wrongly-signed token', async () => {
-    process.env.SUPABASE_JWT_SECRET ??= 'test-supabase-jwt-secret';
-    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-    const payload = Buffer.from(
-      JSON.stringify({ sub: FAKE_USER_ID, exp: Math.floor(Date.now() / 1000) + 3600 }),
-    ).toString('base64url');
-    const res = await app.inject({
-      method: 'POST',
-      url: '/v1/auth/migrate-session',
-      payload: { supabase_access_token: `${header}.${payload}.wrong-signature` },
-    });
-    expect(res.statusCode).toBe(401);
-    expect(res.json().error).toBe('unauthenticated');
-  });
-
-  it('rejects an expired token even with a correct signature', async () => {
-    const secret = (process.env.SUPABASE_JWT_SECRET ??= 'test-supabase-jwt-secret');
-    const { createHmac } = await import('node:crypto');
-    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-    const payload = Buffer.from(
-      JSON.stringify({ sub: FAKE_USER_ID, exp: Math.floor(Date.now() / 1000) - 3600 }),
-    ).toString('base64url');
-    const signature = createHmac('sha256', secret)
-      .update(`${header}.${payload}`)
-      .digest('base64url');
-    const res = await app.inject({
-      method: 'POST',
-      url: '/v1/auth/migrate-session',
-      payload: { supabase_access_token: `${header}.${payload}.${signature}` },
-    });
-    expect(res.statusCode).toBe(401);
-    expect(res.json().error).toBe('unauthenticated');
-  });
-
-  // No "GET is a 404" assertion here, unlike the other route-surface tests:
-  // `/v1/auth/*`'s wildcard proxy (server.ts) also matches GET on this exact
-  // path and forwards it to Better Auth's own handler, so a GET here does not
-  // fall through to Fastify's not-found — it is answered by Better Auth
-  // instead, whose response shape this route has no control over. The three
-  // tests above already prove this POST route is live and wired correctly.
 });

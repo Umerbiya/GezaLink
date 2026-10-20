@@ -6,6 +6,7 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
 import { putStorageObject } from './storage';
+import { blockedWriteError } from './write-guard';
 
 export async function getListingDocuments(listingId: string) {
   try {
@@ -74,6 +75,9 @@ export async function uploadDocument(input: {
   expiresAt?: Date;
   signedAt?: Date;
 }) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
@@ -139,6 +143,9 @@ function sniffDealDoc(buf: Buffer): { ext: string; contentType: string } | null 
  * to storage and returns its key. Restricted to deal-closer roles.
  */
 export async function uploadDealDocument(formData: FormData) {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };

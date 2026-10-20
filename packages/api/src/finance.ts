@@ -14,6 +14,9 @@ import { integrityHoldReason } from './deal-integrity';
 import { fulfillRequirementForDeal } from './domain/deals';
 import { domainAppError } from './domain/errors';
 import { extractPgMessage } from './rpc-error';
+import { blockedWriteError } from './write-guard';
+import { authorizeRole } from './domain/authorize';
+import { mustTransition, rejectOpenPayouts, transitionAgreement, transitionDeal, transitionPayout } from './status-transition';
 
 /**
  * Listing sources with no broker payee — no broker PayoutRequest is created for
@@ -50,21 +53,21 @@ const NO_BROKER_SOURCES = new Set<string>(['owner_self_listed', 'subcity_admin_s
  *    requirement alone: it stays live, and nothing needs reopening.
  */
 
-type Scope = { cityId: string | null; canVerify: boolean } | { error: ReturnType<typeof appError> };
+type Scope = { cityId: string | null } | { error: ReturnType<typeof appError> };
 
 async function resolveFinanceScope(): Promise<Scope> {
   const { data: actor } = await getMyProfile();
   if (!actor) return { error: appError('UNAUTHORIZED', 'You are not signed in.') };
-  if (actor.role === 'super_admin') return { cityId: null, canVerify: false };
+  if (actor.role === 'super_admin') return { cityId: null };
   if (actor.role === 'city_finance') {
     const cf = await prisma.cityFinanceProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
-    return cf ? { cityId: cf.assigned_city_id, canVerify: true } : { error: appError('NOT_FOUND', 'No city assignment.') };
+    return cf ? { cityId: cf.assigned_city_id } : { error: appError('NOT_FOUND', 'No city assignment.') };
   }
   if (actor.role === 'city_admin') {
     const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
     // city_admin without a city profile — return a distinct code so the page
     // can redirect/hide the feature rather than show a raw error.
-    return ca ? { cityId: ca.assigned_city_id, canVerify: false } : { error: appError('NO_CITY_ASSIGNMENT', 'No city assignment.') };
+    return ca ? { cityId: ca.assigned_city_id } : { error: appError('NO_CITY_ASSIGNMENT', 'No city assignment.') };
   }
   return { error: appError('FORBIDDEN', 'Finance access only.') };
 }
@@ -288,9 +291,11 @@ async function nextInvoiceNumber(tx: Prisma.TransactionClient, cityId: string | 
  * unpaid records settled in P12.
  */
 export async function verifyDeal(transactionId: string): Promise<ServerActionResult<{ invoiceNumber: string }>> {
+  const auth = await authorizeRole('finance.verify');
+  if (auth.error) return { data: null, error: auth.error };
+
   const scope = await resolveFinanceScope();
   if ('error' in scope) return { data: null, error: scope.error };
-  if (!scope.canVerify) return err('FORBIDDEN', 'Only City Finance can verify deals.');
 
   const reauth = await requireRecentReauth();
   if (reauth.error) return { data: null, error: reauth.error };
@@ -362,11 +367,11 @@ export async function verifyDeal(transactionId: string): Promise<ServerActionRes
  * materialize commission; City Finance re-runs verifyDeal afterward.
  */
 export async function approveVarianceException(transactionId: string, reason: string): Promise<ServerActionResult<{ id: string }>> {
+  const auth = await authorizeRole('variance.approve');
+  if (auth.error) return { data: null, error: auth.error };
+
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (!['city_admin', 'super_admin'].includes(actor.role)) {
-    return err('FORBIDDEN', 'Only a City Admin or Super Admin can approve a variance exception.');
-  }
   if (!reason?.trim()) return err('VALIDATION_ERROR', 'A justification is required to approve a variance exception.');
 
   const reauth = await requireRecentReauth();
@@ -430,11 +435,11 @@ export async function approveVarianceException(transactionId: string, reason: st
  * can mistake it for an agreement-verified close.
  */
 export async function verifyDealManualOverride(transactionId: string, reason: string): Promise<ServerActionResult<{ invoiceNumber: string }>> {
+  const auth = await authorizeRole('deal.manual_override');
+  if (auth.error) return { data: null, error: auth.error };
+
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (actor.role !== 'super_admin') {
-    return err('FORBIDDEN', 'Only Super Admin can use the manual verification override.');
-  }
   if (!reason?.trim()) {
     return err('VALIDATION_ERROR', 'A justification is required to manually verify a deal.');
   }
@@ -547,10 +552,10 @@ async function materializeVerifiedTransaction(params: {
     const invoiceNumber = await prisma.$transaction(async (tx) => {
       const now = new Date();
 
+      await mustTransition(transitionDeal(tx, transactionId, 'verified', 'pending_financial_verification'), 'transitionDeal verified');
       await tx.listingTransaction.update({
         where: { id: transactionId },
         data: {
-          verification_status: 'verified',
           verified_by_id: actor.id,
           verified_at: now,
           verified_via: verifiedVia,
@@ -564,9 +569,10 @@ async function materializeVerifiedTransaction(params: {
       // entirely for the manual-override path, whose whole reason for existing
       // is that no usable Agreement exists.
       if (verifiedVia === 'agreement' && agreementId) {
+        await mustTransition(transitionAgreement(tx, agreementId, 'verified', 'photo_uploaded'), 'transitionAgreement verified');
         await tx.agreement.update({
           where: { id: agreementId },
-          data: { status: 'verified', verified_at: now, verified_by_id: actor.id },
+          data: { verified_at: now, verified_by_id: actor.id },
         });
         await tx.agreementEvent.create({
           data: { agreement_id: agreementId, actor_id: actor.id, actor_role: actor.role, type: 'verified', occurred_at: now },
@@ -723,7 +729,7 @@ async function materializeVerifiedTransaction(params: {
         template: 'commission_unpaid',
         title: 'Commission pending payout',
         body: 'A verified deal has an unpaid commission awaiting settlement.',
-        deepLink: '/dashboard/finance/my-ledger',
+        deepLink: '/admin/finance/my-ledger',
         entityType: 'listing_transaction',
         entityId: transactionId,
       });
@@ -743,9 +749,11 @@ async function materializeVerifiedTransaction(params: {
 
 /** Reject / request correction (§5.2). City Finance only. Notifies the closer to resubmit. */
 export async function rejectDeal(transactionId: string, reason: string): Promise<ServerActionResult<{ id: string }>> {
+  const auth = await authorizeRole('finance.reject');
+  if (auth.error) return { data: null, error: auth.error };
+
   const scope = await resolveFinanceScope();
   if ('error' in scope) return { data: null, error: scope.error };
-  if (!scope.canVerify) return err('FORBIDDEN', 'Only City Finance can reject deals.');
   if (!reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required.');
 
   const { data: actor } = await getMyProfile();
@@ -762,22 +770,19 @@ export async function rejectDeal(transactionId: string, reason: string): Promise
 
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.listingTransaction.update({ where: { id: transactionId }, data: { verification_status: 'rejected' } });
+      await mustTransition(transitionDeal(tx, transactionId, 'rejected', 'pending_financial_verification'), 'transitionDeal rejected');
       // Phase 1: commission rows are created at verification, not close, so a deal
       // rejected here normally has NONE — this updateMany is a defensive no-op that
       // also cleans up any rows left by a pre-Phase-1 close. Settled rows are
       // immutable and untouched.
-      await tx.payoutRequest.updateMany({
-        where: { transaction_id: transactionId, status: { in: ['pending', 'approved', 'payment_submitted'] } },
-        data: { status: 'rejected' },
-      });
+      await rejectOpenPayouts(tx, transactionId);
       await notifyInApp(
         {
           recipientId: t.executed_by_id,
           template: 'deal_rejected',
           title: 'Deal verification rejected',
           body: `Your deal closure needs correction: ${reason.trim()}`,
-          deepLink: '/dashboard/transactions',
+          deepLink: `/admin/transactions/${transactionId}`,
           entityType: 'listing_transaction',
           entityId: transactionId,
         },
@@ -870,9 +875,11 @@ export interface SubmitPaymentInput {
 
 /** Step 1 — Submit Payment (UNPAID → PAYMENT_SUBMITTED). City Finance + reauth. */
 export async function submitCommissionPayment(payoutId: string, input: SubmitPaymentInput): Promise<ServerActionResult<{ id: string }>> {
+  const auth = await authorizeRole('finance.settle');
+  if (auth.error) return { data: null, error: auth.error };
+
   const scope = await resolveFinanceScope();
   if ('error' in scope) return { data: null, error: scope.error };
-  if (!scope.canVerify) return err('FORBIDDEN', 'Only City Finance can submit payments.');
 
   if (!input.payment_reference?.trim()) return err('VALIDATION_ERROR', 'A payment transaction reference is required.');
   const date = new Date(input.payment_date);
@@ -895,9 +902,10 @@ export async function submitCommissionPayment(payoutId: string, input: SubmitPay
 
   try {
     await prisma.$transaction(async (tx) => {
+      await mustTransition(transitionPayout(tx, payoutId, 'payment_submitted', 'pending'), 'transitionPayout payment_submitted');
       await tx.payoutRequest.update({
         where: { id: payoutId },
-        data: { status: 'payment_submitted', payment_channel: input.payment_channel, payment_reference: input.payment_reference.trim(), payment_date: date, remarks },
+        data: { payment_channel: input.payment_channel, payment_reference: input.payment_reference.trim(), payment_date: date, remarks },
       });
       await tx.auditLog.create({
         data: {
@@ -910,7 +918,7 @@ export async function submitCommissionPayment(payoutId: string, input: SubmitPay
         },
       });
       await notifyInApp(
-        { recipientId: payout.payee_id, template: 'commission_payment_submitted', title: 'Commission payment submitted', body: 'Your commission payment has been submitted and is pending confirmation.', deepLink: '/dashboard/finance/my-ledger', entityType: 'payout_request', entityId: payoutId },
+        { recipientId: payout.payee_id, template: 'commission_payment_submitted', title: 'Commission payment submitted', body: 'Your commission payment has been submitted and is pending confirmation.', deepLink: '/admin/finance/my-ledger', entityType: 'payout_request', entityId: payoutId },
         tx,
       );
     });
@@ -924,9 +932,11 @@ export async function submitCommissionPayment(payoutId: string, input: SubmitPay
 
 /** Step 2 — Confirm Paid (PAYMENT_SUBMITTED → SETTLED). City Finance + reauth. Immutable after. */
 export async function confirmCommissionPaid(payoutId: string): Promise<ServerActionResult<{ id: string }>> {
+  const auth = await authorizeRole('finance.settle');
+  if (auth.error) return { data: null, error: auth.error };
+
   const scope = await resolveFinanceScope();
   if ('error' in scope) return { data: null, error: scope.error };
-  if (!scope.canVerify) return err('FORBIDDEN', 'Only City Finance can confirm payments.');
 
   const reauth = await requireRecentReauth();
   if (reauth.error) return { data: null, error: reauth.error };
@@ -952,7 +962,8 @@ export async function confirmCommissionPaid(payoutId: string): Promise<ServerAct
 
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.payoutRequest.update({ where: { id: payoutId }, data: { status: 'settled', resolved_by_id: actor.id, resolved_at: paidAt } });
+      await mustTransition(transitionPayout(tx, payoutId, 'settled', 'payment_submitted'), 'transitionPayout settled');
+      await tx.payoutRequest.update({ where: { id: payoutId }, data: { resolved_by_id: actor.id, resolved_at: paidAt } });
       await tx.transactionLedgerEntry.create({
         data: { transaction_id: null, recipient_id: payout.payee_id, amount: payout.amount, entry_type: 'payout_debit', note: `Commission paid (ref ${payout.payment_reference ?? '—'})` },
       });
@@ -976,7 +987,7 @@ export async function confirmCommissionPaid(payoutId: string): Promise<ServerAct
         },
       });
       await notifyInApp(
-        { recipientId: payout.payee_id, template: 'commission_paid', title: 'Commission paid', body: 'Your commission has been paid.', deepLink: '/dashboard/finance/my-ledger', entityType: 'payout_request', entityId: payoutId },
+        { recipientId: payout.payee_id, template: 'commission_paid', title: 'Commission paid', body: 'Your commission has been paid.', deepLink: '/admin/finance/my-ledger', entityType: 'payout_request', entityId: payoutId },
         tx,
       );
     });
@@ -1092,9 +1103,11 @@ export async function getAdjustments(filters?: {
 }
 
 export async function requestAdjustment(transactionId: string, input: { amount: string; recipient_id?: string; reason: string }): Promise<ServerActionResult<{ id: string }>> {
+  const auth = await authorizeRole('finance.adjust');
+  if (auth.error) return { data: null, error: auth.error };
+
   const scope = await resolveFinanceScope();
   if ('error' in scope) return { data: null, error: scope.error };
-  if (!scope.canVerify) return err('FORBIDDEN', 'Only City Finance can request an adjustment.');
   if (!input.reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required.');
 
   let amount: string;
@@ -1124,9 +1137,11 @@ export async function requestAdjustment(transactionId: string, input: { amount: 
 }
 
 export async function requestReversal(transactionId: string, reason: string): Promise<ServerActionResult<{ id: string }>> {
+  const auth = await authorizeRole('finance.adjust');
+  if (auth.error) return { data: null, error: auth.error };
+
   const scope = await resolveFinanceScope();
   if ('error' in scope) return { data: null, error: scope.error };
-  if (!scope.canVerify) return err('FORBIDDEN', 'Only City Finance can request a reversal.');
   if (!reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required.');
 
   const reauth = await requireRecentReauth();
@@ -1151,9 +1166,11 @@ export async function requestReversal(transactionId: string, reason: string): Pr
  * Writes compensating ledger entries; originals are untouched (append-only).
  */
 export async function approveAdjustment(adjustmentId: string): Promise<ServerActionResult<{ id: string }>> {
+  const auth = await authorizeRole('adjustment.decide');
+  if (auth.error) return { data: null, error: auth.error };
+
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (actor.role !== 'super_admin') return err('FORBIDDEN', 'Only a Super Admin can approve financial corrections.');
 
   const reauth = await requireRecentReauth();
   if (reauth.error) return { data: null, error: reauth.error };
@@ -1185,10 +1202,7 @@ export async function approveAdjustment(adjustmentId: string): Promise<ServerAct
           });
         }
         // Void any non-settled payouts for this deal.
-        await tx.payoutRequest.updateMany({
-          where: { transaction_id: adj.transaction_id, status: { in: ['pending', 'payment_submitted', 'approved'] } },
-          data: { status: 'rejected' },
-        });
+        await rejectOpenPayouts(tx, adj.transaction_id);
       }
 
       await tx.ledgerAdjustment.update({ where: { id: adjustmentId }, data: { status: 'approved', approved_by_id: actor.id, resolved_at: new Date() } });
@@ -1203,9 +1217,11 @@ export async function approveAdjustment(adjustmentId: string): Promise<ServerAct
 }
 
 export async function rejectAdjustment(adjustmentId: string, reason: string): Promise<ServerActionResult<{ id: string }>> {
+  const auth = await authorizeRole('adjustment.decide');
+  if (auth.error) return { data: null, error: auth.error };
+
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (actor.role !== 'super_admin') return err('FORBIDDEN', 'Only a Super Admin can reject corrections.');
   if (!reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required.');
 
   const adj = await prisma.ledgerAdjustment.findUnique({ where: { id: adjustmentId }, select: { status: true } });
@@ -1238,6 +1254,9 @@ export interface ReconciliationResult {
 }
 
 export async function reconcileBankStatement(entries: BankEntry[]): Promise<ServerActionResult<ReconciliationResult>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const scope = await resolveFinanceScope();
   if ('error' in scope) return { data: null, error: scope.error };
   const Decimal = (await import('decimal.js')).default;

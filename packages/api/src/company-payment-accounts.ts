@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 
 import { ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
+import { blockedWriteError } from './write-guard';
 
 /**
  * Company Payment Accounts — the bank/wallet accounts a rep shows the
@@ -114,6 +115,9 @@ function validateInput(input: CompanyPaymentAccountInput): string | null {
 export async function createCompanyPaymentAccount(
   input: CompanyPaymentAccountInput,
 ): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     await ensureSuperAdmin();
   } catch (e: any) {
@@ -143,6 +147,9 @@ export async function updateCompanyPaymentAccount(
   id: string,
   input: CompanyPaymentAccountInput,
 ): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     await ensureSuperAdmin();
   } catch (e: any) {
@@ -176,6 +183,9 @@ export async function setCompanyPaymentAccountActive(
   id: string,
   isActive: boolean,
 ): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   try {
     await ensureSuperAdmin();
   } catch (e: any) {

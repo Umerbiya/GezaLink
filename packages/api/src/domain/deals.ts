@@ -1,115 +1,19 @@
 /**
- * Deals and the agreement-code boundary (implementation plan Stage 2, Phase 2.8,
- * decision D10).
+ * The finance half of the deal boundary.
  *
- * ---------------------------------------------------------------------------
- * What this replaces
- * ---------------------------------------------------------------------------
- * `agreements.ts#validateAndConsumeAgreementCode`, which resolved "the actor's own
- * photographed agreement on this listing" and required the closer to be both the
- * agreement's `filled_by_id` and the code's allocatee. That coupling is why an
- * advisor-captured agreement on a Premium Broker's listing deadlocked (AG2) and why
- * a City Admin fallback closer failed `wrong_owner` (AG3).
+ * Closing a deal is SQL only: `close_broker_deal_v2` validates the agreement code
+ * and consumes it (docs/oct_19/implementation_plan.md P1.3). The TS copy that
+ * lived here (`validateAndConsumeAgreementCode`) was deleted with the TS close.
  *
- * ---------------------------------------------------------------------------
- * The rule (stage-2.md §2.8, mirrored in SQL by `close_broker_deal_v2`)
- * ---------------------------------------------------------------------------
- * 1. The deal closes ONE OFFER. The agreement is the one with `offer_id = offer` at
- *    `photo_uploaded` (`agreement_not_ready`); whoever filled it.
- * 2. The serial the closer enters must be a live code (`unknown_code`,
- *    `code_voided`, `code_already_consumed`) and must be the agreement's BOUND code
- *    (`code_mismatch`). The code moves `bound_to_agreement -> consumed_on_deal`.
- * 3. A photographed agreement always carries a bound code (the 3-arg photo overload is
- *    gone); one without is `code_not_bound`.
- *
- * This runs inside the caller's `$transaction`, so consuming the code and creating
- * the `ListingTransaction` commit or roll back together.
- *
- * `fulfillRequirementForDeal` is the other half of the finance boundary: when
- * finance verifies a deal, the requirement it served is fulfilled in the same
- * transaction, which runs the terminal cascade (`_requirement_terminal_cascade`) —
- * the requirement's other open offers withdrawn, its open showings cancelled.
+ * `fulfillRequirementForDeal` runs when finance verifies a deal: the requirement it
+ * served is fulfilled in the same transaction, which runs the terminal cascade
+ * (`_requirement_terminal_cascade`): the requirement's other open offers withdrawn,
+ * its open showings cancelled.
  */
 
 import { Prisma } from '@Gezalink/database';
 
 import type { Db } from './customers';
-
-/** The wire codes a rejected close can carry. */
-export type AgreementCodeRejectReason =
-  | 'unknown_code'
-  | 'code_voided'
-  | 'code_already_consumed'
-  | 'code_not_bound'
-  | 'agreement_not_ready'
-  | 'code_mismatch';
-
-export type ConsumeAgreementCodeResult =
-  | { ok: true; agreementId: string; codeId: string }
-  | { ok: false; reason: AgreementCodeRejectReason };
-
-interface CodeRow {
-  id: string;
-  status: string;
-  allocated_to_id: string | null;
-}
-
-/**
- * Validate the entered serial against the offer's agreement and consume it.
- * Does NOT create the `ListingTransaction`; the caller does, in the same
- * transaction, and then sets `agreements.transaction_id`.
- */
-export async function validateAndConsumeAgreementCode(
-  tx: Prisma.TransactionClient,
-  closerId: string,
-  offerId: string,
-  serialNumber: string,
-): Promise<ConsumeAgreementCodeResult> {
-  const serial = serialNumber.trim();
-
-  const agreement = await tx.agreement.findFirst({
-    where: { offer_id: offerId, status: 'photo_uploaded', transaction_id: null },
-    orderBy: { created_at: 'desc' },
-    select: { id: true, filled_by_id: true },
-  });
-  if (!agreement) return { ok: false, reason: 'agreement_not_ready' };
-
-  // Lock the code row: two closers entering the same serial at once serialize here.
-  const entered = (
-    await tx.$queryRaw<CodeRow[]>(
-      Prisma.sql`SELECT id, status::text AS status, allocated_to_id
-                   FROM agreement_codes WHERE serial_number = ${serial} FOR UPDATE`,
-    )
-  )[0];
-  if (!entered) return { ok: false, reason: 'unknown_code' };
-  if (entered.status === 'voided') return { ok: false, reason: 'code_voided' };
-  if (entered.status === 'consumed_on_deal') return { ok: false, reason: 'code_already_consumed' };
-
-  const bound = await tx.agreementCode.findUnique({
-    where: { agreement_id: agreement.id },
-    select: { id: true },
-  });
-  const closer = await tx.profile.findUnique({ where: { id: closerId }, select: { role: true } });
-  if (!closer) return { ok: false, reason: 'agreement_not_ready' };
-  const now = new Date();
-
-  if (!bound) return { ok: false, reason: 'code_not_bound' };
-  if (bound.id !== entered.id) return { ok: false, reason: 'code_mismatch' };
-
-  await tx.agreementCode.update({
-    where: { id: entered.id },
-    data: {
-      status: 'consumed_on_deal',
-      agreement_id: agreement.id,
-      consumed_at: now,
-    },
-  });
-  await tx.agreementEvent.create({
-    data: { agreement_id: agreement.id, actor_id: closerId, actor_role: closer.role, type: 'code_consumed', occurred_at: now },
-  });
-
-  return { ok: true, agreementId: agreement.id, codeId: entered.id };
-}
 
 export interface FulfillResult {
   /** The requirement fulfilled, or null when there was nothing to fulfill. */

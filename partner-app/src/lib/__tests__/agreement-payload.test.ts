@@ -40,44 +40,18 @@ test('a draft with no offer cannot be saved', () => {
   assert.throws(() => buildAgreementDraftPayload(draft({ offerId: null })), /accepted offer is required/);
 });
 
-test('a draft written by an older build is sent in its legacy shape so the server can map it', () => {
-  const stored = normalizeStoredDraft({
-    clientDraftId: 'd0',
-    listingId: 'L1',
-    leadId: 'LD1',
-    ownerName: 'Abel K.',
-    deviceFilledAt: '2026-09-01T00:00:00.000Z',
-    pendingSync: true,
-    updatedAt: '2026-09-01T00:00:00.000Z',
-  });
-  const p = buildAgreementDraftPayload(stored);
-  assert.equal(p.lead_id, 'LD1');
-  assert.equal(p.listing_id, 'L1');
-  assert.equal('offer_id' in p, false);
-});
-
-test('normalizeStoredDraft renames the legacy keys and never invents an offer', () => {
+test('a draft stored by an older build (lead + listing, no offer) is dropped to no offer and refused', () => {
   const stored = normalizeStoredDraft({ clientDraftId: 'd0', listingId: 'L1', leadId: 'LD1' });
   assert.equal(stored.offerId, null);
-  assert.equal(stored.legacyLeadId, 'LD1');
-  assert.equal(stored.legacyListingId, 'L1');
-  assert.equal('leadId' in stored, false);
-  assert.equal('listingId' in stored, false);
+  for (const k of ['leadId', 'listingId', 'legacyLeadId', 'legacyListingId']) assert.equal(k in stored, false, k);
+  assert.throws(() => buildAgreementDraftPayload(stored), /accepted offer is required/);
 });
 
 test('normalizeStoredDraft leaves a current draft untouched', () => {
   const current = draft();
   const stored = normalizeStoredDraft({ ...current });
   assert.equal(stored.offerId, OFFER);
-  assert.equal(stored.legacyLeadId, null);
   assert.equal(stored.ownerName, 'Abel K.');
-});
-
-test('a legacy lead without a listing is not enough to send', () => {
-  assert.throws(
-    () => buildAgreementDraftPayload(normalizeStoredDraft({ clientDraftId: 'd0', leadId: 'LD1' })),
-    /accepted offer is required/,
-  );
 });
 
 test('the photo call carries the serial printed on the form, trimmed and upper-cased', () => {

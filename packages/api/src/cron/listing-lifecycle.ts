@@ -1,7 +1,6 @@
 import prisma from '@Gezalink/database/client';
-import { revalidatePublicCache } from '../cache-revalidation';
-import { PUBLIC_CACHE_TAGS } from '../cache-tags';
 import { notifyInApp } from '../notifications';
+import { transitionListings } from '../listing-transition';
 
 // ============================================================================
 // LISTING LIFECYCLE CRON SERVICE
@@ -116,16 +115,19 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
   //
   // Must run BEFORE the demotion and soft-delete steps so those steps can
   // operate on both 'active' and 'expired' listings consistently.
-  const expireBatch = await prisma.listing.updateMany({
+  const dueToExpire = await prisma.listing.findMany({
     where: {
       deleted_at: null,
       status: 'active',
       expires_at: { lt: now },
     },
-    data: {
-      status: 'expired',
-    },
+    select: { id: true },
   });
+  // Through _transition_listings (P2.1), which only moves rows still `active`: a listing
+  // renewed or closed between the read above and the write is skipped, not overwritten.
+  const expireBatch = {
+    count: await transitionListings(prisma, dueToExpire.map((l) => l.id), 'expired', 'active'),
+  };
 
   // ── Step 2: Soft-delete listings stale for 60+ days ────────────────────────
   // Must run BEFORE the 30-day demotion step so a newly soft-deleted listing
@@ -169,7 +171,6 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
 
   // §5.7 — expiry, demotion, and soft-delete all change the public listing set.
   if (expireBatch.count > 0 || demoteBatch.count > 0 || softDeleteBatch.count > 0) {
-    await revalidatePublicCache([PUBLIC_CACHE_TAGS.listings]);
   }
 
   console.log(

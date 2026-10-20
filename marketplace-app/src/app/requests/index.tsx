@@ -115,8 +115,16 @@ export default function MyRequestsScreen() {
     try {
       setRequirements(sortRequirements(await fetchMyRequirements()));
       setError(false);
-    } catch {
-      setError(true);
+    } catch (err: unknown) {
+      // `not_a_customer`: the account has no verified phone/email yet, so the server has no
+      // customer record to hang requests on. That is "no requests", not a failed load.
+      const code = err instanceof Object && 'message' in err ? String(err.message) : '';
+      if (code === 'not_a_customer') {
+        setRequirements([]);
+        setError(false);
+      } else {
+        setError(true);
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);

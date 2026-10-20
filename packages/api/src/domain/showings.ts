@@ -537,7 +537,7 @@ export async function bookShowing(
         payload: { showing_id: showingId },
         title: 'New showing assigned',
         body: `A showing for "${listing.title}" is scheduled for ${when}.`,
-        deep_link: '/dashboard/schedule/showings',
+        deep_link: '/admin/schedule',
       });
     }
     if (facts.currentAdvisorId && facts.currentAdvisorId !== actor.id && facts.currentAdvisorId !== executorId) {

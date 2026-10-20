@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
+import { blockedWriteError } from './write-guard';
 
 /**
  * §6 two-tier reserve (Phase 3) — reservation TTL extension + tie-break conflict
@@ -33,6 +34,9 @@ export async function extendReservation(
   verbalConsent: string,
   callReference?: string,
 ): Promise<ServerActionResult<{ reserved_deadline_at: Date }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
   if (!RESERVE_ADMIN_ROLES.includes(actor.role)) {
@@ -157,6 +161,9 @@ export async function resolveReservationConflict(
   resolution: 'first_wins' | 'overridden',
   note: string,
 ): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
   if (!CONFLICT_ADMIN_ROLES.includes(actor.role)) return err('FORBIDDEN', 'Admins only.');

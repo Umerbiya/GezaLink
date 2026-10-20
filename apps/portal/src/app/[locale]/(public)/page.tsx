@@ -10,7 +10,6 @@ import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { PropertyGridSkeleton } from '@/components/marketplace/skeletons';
 import { RecentlyViewedRail } from '@/components/marketplace/recently-viewed-rail';
 import { HeroShowcase, type HeroShowcaseImage } from '@/components/marketplace/hero-showcase';
-import { NewsletterSignup } from '@/components/marketplace/newsletter-signup';
 import { Reveal } from '@/components/marketplace/reveal';
 import { formatEtbCompact, priceUnitForPurpose } from '@/lib/utils';
 
@@ -206,12 +205,6 @@ export default async function HomePage({
 
       <RecentlyViewedRail />
 
-      {/* ── Newsletter ───────────────────────────────────────────────────── */}
-      <section className="bg-brand">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20 lg:px-8">
-          <NewsletterSignup />
-        </div>
-      </section>
     </>
   );
 }

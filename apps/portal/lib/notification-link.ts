@@ -113,7 +113,8 @@ export function resolveStaffNotificationHref(
   if (path.startsWith('/offers/') && path.length > '/offers/'.length) return `/admin${path}`;
   if (path === '/appointments' || path.startsWith('/appointments/')) return '/admin/showings';
 
-  // Portal links from before the /admin prefix.
+  // Portal links from before the /admin prefix. Nothing writes these any more (P1.5,
+  // 2026-10-19); this only keeps notifications already stored in the table working.
   if (path === '/dashboard/schedule/showings') return '/admin/schedule';
   if (path === '/dashboard/leases') return '/admin/lease-contracts';
   if (path.startsWith('/dashboard/')) return `/admin/${path.slice('/dashboard/'.length)}${suffix}`;

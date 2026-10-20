@@ -4,6 +4,7 @@ import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { getCurrentSystemConfig } from '../system-config-core';
 import { dispatchNotification } from '../notifications';
+import { transitionListing } from '../listing-transition';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -41,18 +42,18 @@ export async function renewListing(listingId: string): Promise<Result> {
   const newExpiresAt = new Date(now.getTime() + RENEWAL_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 
   try {
-    await prisma.$transaction([
-      prisma.listing.update({
+    await prisma.$transaction(async (tx) => {
+      await transitionListing(tx, listingId, 'active');
+      await tx.listing.update({
         where: { id: listingId },
         data: {
           last_renewed_at: now,
           expires_at: newExpiresAt,
           is_demoted: false,
-          status: 'active',
           is_public: true,
         },
-      }),
-      prisma.auditLog.create({
+      });
+      await tx.auditLog.create({
         data: {
           action: 'listing_edit',
           entity_type: 'listing',
@@ -60,8 +61,8 @@ export async function renewListing(listingId: string): Promise<Result> {
           actor_id: user.id,
           note: 'owner_renewed',
         },
-      }),
-    ]);
+      });
+    });
 
     return { data: undefined };
   } catch (err: any) {

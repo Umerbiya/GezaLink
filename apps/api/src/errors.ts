@@ -159,6 +159,8 @@ const CONFLICT = new Set([
   'code_mismatch',
   'code_not_bound',
   'agreement_frozen_field',
+  // P2.2: one Agreement per offer; the second capturer must open the existing one.
+  'agreement_exists',
 ]);
 
 const RATE_LIMITED = new Set(['rate_limited']);

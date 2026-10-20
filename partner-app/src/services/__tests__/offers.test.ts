@@ -18,7 +18,7 @@ function ownerRow(overrides: Partial<OwnerOfferRow> = {}): OwnerOfferRow {
     state: 'submitted',
     close_reason: null,
     ghost: false,
-    last_actor_role: 'tenant',
+    last_actor_role: 'customer',
     occupant_count: 2,
     move_in_date: '2026-09-01',
     move_in_end_date: null,
@@ -42,7 +42,7 @@ test('mapOwnerOfferRow maps snake_case row → camelCase domain, preserving mone
     state: 'submitted',
     closeReason: null,
     ghost: false,
-    lastActorRole: 'tenant',
+    lastActorRole: 'customer',
     occupantCount: 2,
     moveInDate: '2026-09-01',
     moveInEndDate: null,
@@ -94,16 +94,16 @@ test('mapOfferThreadRow maps the thread + event history and coerces booleans', (
     state: 'countered',
     close_reason: null,
     ghost: true,
-    last_actor_role: 'tenant',
+    last_actor_role: 'customer',
     backup_queued_at: null,
-    viewer_role: 'owner',
+    viewer_role: 'property',
     events: [
-      { id: 'e1', actor_role: 'tenant', type: 'offer', amount: '11000', created_at: '2026-08-01T00:00:00Z' },
-      { id: 'e2', actor_role: 'tenant', type: 'counter', amount: '12000', created_at: '2026-08-02T00:00:00Z' },
+      { id: 'e1', actor_role: 'customer', type: 'offer', amount: '11000', created_at: '2026-08-01T00:00:00Z' },
+      { id: 'e2', actor_role: 'customer', type: 'counter', amount: '12000', created_at: '2026-08-02T00:00:00Z' },
     ],
   };
   const t = mapOfferThreadRow(row);
-  assert.equal(t.viewerRole, 'owner');
+  assert.equal(t.viewerRole, 'property');
   // v2: the state and the derived ghost flag come through, and the advisor card for coordination.
   assert.equal(t.state, 'countered');
   assert.equal(t.ghost, true);
@@ -117,7 +117,7 @@ test('mapOfferThreadRow maps the thread + event history and coerces booleans', (
   assert.equal(t.events.length, 2);
   assert.deepEqual(t.events[1], {
     id: 'e2',
-    actorRole: 'tenant',
+    actorRole: 'customer',
     type: 'counter',
     amount: '12000',
     createdAt: '2026-08-02T00:00:00Z',

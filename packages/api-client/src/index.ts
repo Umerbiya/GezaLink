@@ -283,3 +283,6 @@ export function createGezalinkClient(options: ClientOptions): GezalinkClient {
     },
   };
 }
+
+// Pure helpers both Expo apps used to keep their own drifting copies of (P1.6).
+export * from './shared';

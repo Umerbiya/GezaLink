@@ -43,16 +43,13 @@ import { resolveIdentity, toWebHeaders } from './context.ts';
 import { loadEnv, type Env } from './env.ts';
 import { realtimeBus } from './realtime/bus.ts';
 import { registerInternalRoutes } from './routes/internal/index.ts';
-import { registerAuthMigrateRoute } from './routes/v1/auth-migrate.ts';
 import { registerSetInitialPasswordRoute } from './routes/v1/auth-set-password.ts';
 import { registerConfigRoutes } from './routes/v1/config.ts';
 import { registerDirectReads } from './routes/v1/direct-reads.ts';
 import { registerDocumentRoutes } from './routes/v1/documents.ts';
 import { registerEventsRoute } from './routes/v1/events.ts';
 import { registerMediaRoutes } from './routes/v1/media.ts';
-import { registerOfferRoutes } from './routes/v1/offers.ts';
 import { registerRpcRoutes } from './routes/v1/rpc-routes.ts';
-import { registerShowingRoutes } from './routes/v1/showings.ts';
 
 /** Better Auth's configured basePath. Rewritten onto from `/v1/auth`. */
 const AUTH_BASE_PATH = '/api/auth';
@@ -119,12 +116,6 @@ export function build(env: Env = loadEnv()): FastifyInstance {
    * here would turn a working endpoint into a 404 that looks like a
    * misconfiguration of Better Auth rather than of this route.
    */
-  // More specific than the `/v1/auth/*` wildcard below — Fastify's router
-  // always prefers a static route over a wildcard, so this is never proxied to
-  // Better Auth. See auth-migrate.ts's header for why it lives outside both
-  // Better Auth's handler and the `/v1` prefixed group.
-  registerAuthMigrateRoute(app);
-
   app.all('/v1/auth/*', async (req, reply) => {
     const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
     // Deviation 3: rewrite onto the instance's own basePath.
@@ -167,8 +158,6 @@ export function build(env: Env = loadEnv()): FastifyInstance {
       await registerMediaRoutes(v1);
       await registerDocumentRoutes(v1);
       await registerSetInitialPasswordRoute(v1);
-      await registerShowingRoutes(v1);
-      await registerOfferRoutes(v1);
       await registerEventsRoute(v1);
       await registerConfigRoutes(v1);
     },

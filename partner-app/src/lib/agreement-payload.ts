@@ -5,19 +5,14 @@
  * D10 (docs/new/workflow_diagnosis.md §5): every agreement is keyed to an ACCEPTED offer. The
  * draft payload therefore names `offer_id` and nothing that could contradict it — no
  * `lead_id`, no `requirement_id`, no `listing_id` (the server derives the listing from the
- * offer and no longer trusts one from the client). The one exception is a draft written by an
- * older build, which only knows a lead and a listing: it is sent in its legacy shape so the
- * server can map it through `legacy_record_map` during the compatibility window, and is never
- * rewritten into an offer on the device (the device cannot resolve it).
+ * offer and no longer trusts one from the client). A stored draft with no offer cannot be
+ * sent: the server's lead-keyed fallback was dropped in P1.5 (migration 20261019130000).
  */
 
 export interface LocalAgreementDraft {
   clientDraftId: string;
-  /** The accepted offer this agreement captures. Null only for a legacy draft (see above). */
+  /** The accepted offer this agreement captures. */
   offerId?: string | null;
-  /** Legacy drafts only: what an older build stored instead of an offer. */
-  legacyLeadId?: string | null;
-  legacyListingId?: string | null;
   showingRequestId?: string | null;
   ownerName?: string | null;
   ownerPhone?: string | null;
@@ -39,22 +34,15 @@ export interface LocalAgreementDraft {
 }
 
 /**
- * Upgrades a draft read from storage. Builds before Phase 4.2 stored `listingId` and `leadId`;
- * rename them to the `legacy*` keys so nothing new can be written with them, and make sure a
- * draft with no offer reads as `offerId: null` rather than undefined.
+ * Reads a draft from storage. Any keys an older build stored (`leadId`, `listingId`,
+ * `legacy*`) are dropped, and a draft with no offer reads as `offerId: null`, which
+ * `buildAgreementDraftPayload` refuses.
  */
 export function normalizeStoredDraft(raw: Record<string, unknown>): LocalAgreementDraft {
-  const { leadId, listingId, ...rest } = raw as Record<string, unknown> & {
-    leadId?: string | null;
-    listingId?: string | null;
-  };
+  const { leadId: _lead, listingId: _listing, legacyLeadId: _ll, legacyListingId: _lli, ...rest } =
+    raw as Record<string, unknown>;
   const draft = rest as unknown as LocalAgreementDraft;
-  return {
-    ...draft,
-    offerId: draft.offerId ?? null,
-    legacyLeadId: draft.legacyLeadId ?? leadId ?? null,
-    legacyListingId: draft.legacyListingId ?? listingId ?? null,
-  };
+  return { ...draft, offerId: draft.offerId ?? null };
 }
 
 /** The `p_payload` of `save_agreement_draft`. */
@@ -73,9 +61,6 @@ export function buildAgreementDraftPayload(draft: LocalAgreementDraft): Record<s
     fill_lng: draft.fillLng ?? null,
   };
   if (draft.offerId) return { offer_id: draft.offerId, ...body };
-  if (draft.legacyLeadId && draft.legacyListingId) {
-    return { lead_id: draft.legacyLeadId, listing_id: draft.legacyListingId, ...body };
-  }
   throw new Error('An accepted offer is required to save an agreement.');
 }
 

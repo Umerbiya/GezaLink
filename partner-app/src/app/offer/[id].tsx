@@ -41,8 +41,8 @@ const OCCUPANT_LABELS: Record<OccupantType, string> = {
 };
 
 function eventLine(ev: OfferEvent, tenantName: string): string {
-  // Broker viewer is always the 'owner' side.
-  const who = ev.actorRole === 'owner' ? 'You' : tenantName;
+  // Broker viewer is always the 'property' side.
+  const who = ev.actorRole === 'property' ? 'You' : tenantName;
   const amount = ev.amount != null ? formatEtb(ev.amount) : '';
   switch (ev.type) {
     case 'offer':
@@ -148,7 +148,7 @@ export default function OfferThreadScreen() {
   // decides it. "Ghost" is a flag on top of an open state (`ghost_at`), not a state: a quiet
   // offer keeps its turn, and the broker's answer clears the flag. This is the same rule
   // `respond_offer` applies, so the action bar never shows when the RPC would say `not_your_turn`.
-  const isMyTurn = thread.viewerRole === 'owner' && isMyTurnState(thread.state);
+  const isMyTurn = thread.viewerRole === 'property' && isMyTurnState(thread.state);
   const isBackup = isBackupOffer(thread.state, thread.backupQueuedAt);
   const dealReady = isDealReady(thread.state, thread.backupQueuedAt);
   const chip = offerStatusBadge(thread.state, thread.ghost, thread.closeReason, thread.backupQueuedAt);

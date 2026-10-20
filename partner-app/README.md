@@ -18,8 +18,7 @@ npx tsc --noEmit   # type-check
 npx expo lint
 ```
 
-Requires `.env` with `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`
-(copied from the shared project).
+Requires `.env` with the variables in `.env.example` (the API base URL and the media CDN base). The app talks to `apps/api` only; there is no Supabase configuration.
 
 ## Architecture
 

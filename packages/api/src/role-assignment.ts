@@ -13,10 +13,10 @@ import { handleAdvisorAssignmentChange } from './domain/assignment';
 /**
  * Staff block / unblock / revoke (pr.web-portal §0.1, §1.5, §2.3, §2.4).
  *
- * Authoritative status lives on each per-role profile table (drives the
- * showing/deal fallback chain via resolveAssignmentChain); Profile.assignment_status
- * is the auth-gate mirror the middleware/layout read (§1.5). Both are written here
- * atomically so they never diverge.
+ * Authoritative status lives in `staff_assignments` (P2.4; drives the showing/deal
+ * fallback chain via the SQL _assignment_chain). The per-role profile tables and
+ * Profile.assignment_status (the auth-gate mirror the middleware/layout read, §1.5) are
+ * kept in step by database triggers for one release, so this module writes ONE row.
  *
  *   BLOCKED  — reversible; the user can still log in and view history, but is
  *              excluded from new work (assertActiveAssignment rejects writes) and
@@ -149,38 +149,26 @@ async function setAssignment(
 
   const blocking = status !== AssignmentStatus.active;
   const roleFields = blocking
-    ? { assignment_status: status, blocked_by_id: actor.id, blocked_at: new Date(), block_reason: reason }
-    : { assignment_status: status, blocked_by_id: null, blocked_at: null, block_reason: null };
+    ? { status, blocked_by_id: actor.id, blocked_at: new Date(), block_reason: reason }
+    : { status, blocked_by_id: null, blocked_at: null, block_reason: null };
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
-      // Auth-gate mirror on Profile.
-      const p = await tx.profile.update({
+      // P2.4: staff_assignments is the one source. Triggers carry the status to the legacy
+      // per-role columns and to the profiles.assignment_status auth-gate mirror (read
+      // compatibility for one release), so this is the only write.
+      const moved = await tx.staffAssignment.updateMany({
+        where: { profile_id: profileId, role: target.role },
+        data: roleFields,
+      });
+      if (moved.count === 0) {
+        // A staff member provisioned before the backfill/trigger existed has no row yet.
+        await tx.staffAssignment.create({ data: { profile_id: profileId, role: target.role, ...roleFields } });
+      }
+      const p = await tx.profile.findUniqueOrThrow({
         where: { id: profileId },
-        data: { assignment_status: status },
         select: { id: true, assignment_status: true },
       });
-
-      // Full block metadata on the per-role profile (if the role has one).
-      const where = { id: profileId };
-      switch (target.role) {
-        case 'city_admin':
-          await tx.cityAdminProfile.update({ where, data: roleFields });
-          break;
-        case 'city_finance':
-          await tx.cityFinanceProfile.update({ where, data: roleFields });
-          break;
-        case 'subcity_admin':
-          await tx.subCityAdminProfile.update({ where, data: roleFields });
-          break;
-        case 'local_broker':
-          await tx.localBrokerProfile.update({ where, data: roleFields });
-          break;
-        case 'advisor':
-          await tx.advisorProfile.update({ where, data: roleFields });
-          break;
-        // intake_agent has no per-role profile — Profile mirror is enough.
-      }
 
       // A revoked advisor's live requirements are handed on (or paused when nobody is
       // available) in the SAME transaction, so a revoked advisor can never be left owning

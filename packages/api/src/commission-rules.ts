@@ -12,6 +12,7 @@ import { revalidatePath } from 'next/cache';
 
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
+import { blockedWriteError } from './write-guard';
 
 /**
  * Versioned commission-rule administration (pr.web-portal §1.4).
@@ -149,6 +150,9 @@ export interface CreateCommissionRuleInput {
 export async function createCommissionRule(
   input: CreateCommissionRuleInput,
 ): Promise<ServerActionResult<CommissionRuleDTO>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const { data: actor } = await getMyProfile();
   if (!actor || actor.role !== 'super_admin') return err('UNAUTHORIZED', 'Super Admin only.');
 
@@ -324,6 +328,9 @@ export interface ProposeCommissionOverrideInput {
 export async function proposeCommissionOverride(
   input: ProposeCommissionOverrideInput,
 ): Promise<ServerActionResult<CommissionProposalDTO>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const { data: actor } = await getMyProfile();
   if (!actor || actor.role !== 'city_admin') return err('FORBIDDEN', 'City Admin only.');
 
@@ -409,6 +416,9 @@ export async function getCommissionProposals(status?: 'pending' | 'approved' | '
 
 /** Super Admin approves a pending proposal → publishes a new versioned CommissionRule. */
 export async function approveCommissionProposal(proposalId: string): Promise<ServerActionResult<{ ruleId: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const { data: actor } = await getMyProfile();
   if (!actor || actor.role !== 'super_admin') return err('FORBIDDEN', 'Super Admin only.');
 
@@ -475,6 +485,9 @@ export async function approveCommissionProposal(proposalId: string): Promise<Ser
 
 /** Super Admin rejects a pending proposal with a note. */
 export async function rejectCommissionProposal(proposalId: string, note: string): Promise<ServerActionResult<{ id: string }>> {
+  const blocked = await blockedWriteError();
+  if (blocked) return blocked;
+
   const { data: actor } = await getMyProfile();
   if (!actor || actor.role !== 'super_admin') return err('FORBIDDEN', 'Super Admin only.');
   if (!note?.trim()) return err('VALIDATION_ERROR', 'A rejection note is required.');

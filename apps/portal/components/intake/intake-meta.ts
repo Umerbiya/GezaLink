@@ -129,6 +129,7 @@ const ERROR_COPY: Record<string, string> = {
   offer_not_accepted: 'This offer is not an accepted offer, so there is nothing to capture or close.',
   invalid_state: 'That step is not next for this agreement. Refresh to see where it is.',
   agreement_frozen_field: 'The offer an agreement captures cannot be changed.',
+  agreement_exists: 'An agreement has already been started for this offer.',
   agreement_not_found: 'That agreement no longer exists.',
   agreement_not_ready: 'The signed form has not been photographed yet. Capture it first, then close.',
   wrong_owner: 'This form’s code is not allocated to the person who started the agreement.',

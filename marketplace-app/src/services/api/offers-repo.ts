@@ -16,10 +16,9 @@ import type {
  * RPCs in db/2026-10-03-offers.sql (scoped to auth.uid()), called through
  * `apiClient`. Rows carry the v2 `state` + `close_reason` (+ a derived `ghost`
  * flag); the legacy `status` string the same RPCs still return for installed old
- * builds is deliberately not read here. After every mutating RPC we hit
- * `POST /v1/offers/:id/notify` (`apps/api/src/routes/v1/offers.ts`) so the
- * counterparty gets an Expo push; the in-app notification row is already
- * written by the RPC, so this is best-effort and never blocks the action.
+ * builds is deliberately not read here. The counterparty's Expo push is sent by
+ * apps/api after the RPC commits (`apps/api/src/rpc/after-commit.ts`); the app
+ * makes no follow-up call.
  */
 
 /** RPC RAISE messages → friendly copy. Unknown messages fall through. */
@@ -64,15 +63,6 @@ export function friendlyOfferError(err: unknown): string {
   return ERROR_MESSAGES[message] ?? 'Something went wrong. Please try again.';
 }
 
-/** Best-effort push to the counterparty (in-app row already committed by the RPC). */
-async function notifyOffer(offerId: string): Promise<void> {
-  try {
-    await apiClient.request('POST', `/offers/${offerId}/notify`);
-  } catch {
-    /* push is best-effort — the in-app notification still lands */
-  }
-}
-
 // ── Writes ───────────────────────────────────────────────────────────────────
 
 /** Tenant submits a new offer; returns the new offer id. */
@@ -89,7 +79,6 @@ export async function submitOffer(input: OfferInput): Promise<string> {
   });
   if (error) throw error;
   const offerId = data as string;
-  void notifyOffer(offerId);
   return offerId;
 }
 
@@ -100,7 +89,6 @@ export async function submitOffer(input: OfferInput): Promise<string> {
 export async function confirmOfferDraft(offerId: string): Promise<void> {
   const { error } = await apiClient.call('confirm_offer_draft', { p_offer_id: offerId });
   if (error) throw error;
-  void notifyOffer(offerId);
 }
 
 /** Accept / decline / counter — by whichever party's turn it is. Returns the new state. */
@@ -116,7 +104,6 @@ export async function respondToOffer(
     p_counter_amount: counterAmount ?? null,
   });
   if (error) throw error;
-  void notifyOffer(offerId);
   return (data as { state: OfferState }).state;
 }
 
@@ -124,7 +111,6 @@ export async function respondToOffer(
 export async function withdrawOffer(offerId: string): Promise<void> {
   const { error } = await apiClient.call('withdraw_offer', { p_offer_id: offerId });
   if (error) throw error;
-  void notifyOffer(offerId);
 }
 
 /**
@@ -135,7 +121,6 @@ export async function withdrawOffer(offerId: string): Promise<void> {
 export async function reportFallThrough(offerId: string): Promise<void> {
   const { error } = await apiClient.call('report_fall_through', { p_offer_id: offerId });
   if (error) throw error;
-  void notifyOffer(offerId);
 }
 
 // ── Reads ────────────────────────────────────────────────────────────────────
@@ -170,7 +155,7 @@ interface MyOfferRow {
   state: OfferState;
   close_reason: OfferCloseReason | null;
   ghost: boolean;
-  last_actor_role: 'tenant' | 'owner';
+  last_actor_role: 'customer' | 'property';
   occupant_count: number;
   move_in_date: string;
   move_in_end_date: string | null;
@@ -219,7 +204,7 @@ interface OwnerOfferRow {
   state: OfferState;
   close_reason: OfferCloseReason | null;
   ghost: boolean;
-  last_actor_role: 'tenant' | 'owner';
+  last_actor_role: 'customer' | 'property';
   occupant_count: number;
   move_in_date: string;
   move_in_end_date: string | null;
@@ -257,7 +242,7 @@ export async function fetchOwnerOffers(cursor?: OffersCursor | null): Promise<Of
 
 interface OfferEventRow {
   id: string;
-  actor_role: 'tenant' | 'owner';
+  actor_role: 'customer' | 'property';
   type: OfferEvent['type'];
   amount: string | null;
   created_at: string;
@@ -286,8 +271,8 @@ interface OfferThreadRow {
   state: OfferState;
   close_reason: OfferCloseReason | null;
   ghost: boolean;
-  last_actor_role: 'tenant' | 'owner';
-  viewer_role: 'tenant' | 'owner';
+  last_actor_role: 'customer' | 'property';
+  viewer_role: 'customer' | 'property';
   events: OfferEventRow[];
 }
 

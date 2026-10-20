@@ -1,4 +1,3 @@
-import { apiClient } from '@/lib/api';
 import type { OfferContact, OfferFilterBucket, OfferState, OfferThread, OwnerOffer } from '@/types';
 import {
   mapOfferThreadRow,
@@ -17,7 +16,7 @@ export type { OffersCursor } from './offers-map';
  * RPCs (scoped to auth.uid()). Reads carry the v2 `state` + `close_reason`.
  * On broker-managed listings the server resolves the non-tenant party as
  * coalesce(local_broker_id, owner_id), so the signed-in broker is authorized to
- * list, open, and respond to offers under the 'owner' OfferActorRole.
+ * list, open, and respond to offers under the 'property' OfferActorRole.
  *
  * After every mutating RPC we fire the `notify-offer` edge function so the tenant
  * gets a push; the in-app row is already written by the RPC, so push is
@@ -33,15 +32,6 @@ export const OFFERS_PAGE_SIZE = 20;
 export interface OffersPage {
   items: OwnerOffer[];
   nextCursor: OffersCursor | null;
-}
-
-/** Best-effort push to the tenant (the in-app notification row is committed by the RPC). */
-async function notifyOffer(offerId: string): Promise<void> {
-  try {
-    await apiClient.request('POST', `/offers/${offerId}/notify`);
-  } catch {
-    /* push is best-effort — the in-app notification still lands */
-  }
 }
 
 /** One keyset page of offers on the broker's managed listings, newest activity first. */
@@ -80,7 +70,6 @@ export async function respondToOffer(
     p_action: action,
     p_counter_amount: counterAmount ?? null,
   });
-  if (!res.error) void notifyOffer(offerId);
   return res;
 }
 
@@ -90,7 +79,6 @@ export async function respondToOffer(
  */
 export async function reportFallThrough(offerId: string): Promise<Result<{ state: OfferState }>> {
   const res = await rpc<{ state: OfferState }>('report_fall_through', { p_offer_id: offerId });
-  if (!res.error) void notifyOffer(offerId);
   return res;
 }
 

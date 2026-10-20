@@ -36,6 +36,7 @@ packages/
                         generated from apps/api's registry; src/index.ts is written.
                         Zero dependencies — must type-check under React Native's
                         tsconfig (`pnpm --filter @Gezalink/api-client type-check:rn`).
+                        src/shared/ holds the pure helpers both Expo apps use.
   database/            — Prisma client singleton + schema + migrations + seed
     prisma/            — Single source of truth: schema.prisma, migrations/, seed scripts
   core-sdk/            — Shared validators, types, sanitizers (no Next.js dependency)
@@ -48,6 +49,13 @@ infra/                — Self-hosted Postgres 17 (docker-compose.selfhost.yml),
 ```
 
 **`apps/public-web` no longer exists.** It was deleted and its routes/functionality were merged into `apps/portal` under the `(public)` route group. Don't recreate a separate public-web app or assume `apps/public-web/*` paths exist — check `apps/portal/src/app/[locale]/(public)/` instead.
+
+## Documentation
+
+- `docs/architecture/workflow.md`: canonical description of the brokerage workflow. Read it before changing anything in that domain.
+- `docs/architecture/permission-matrix.md`: the per-cell permission table `PERMISSION_MATRIX` is checked against (`permissions-doc-parity.test.ts`). Update it with any matrix change.
+- `docs/oct_19/audit.md` (architecture and workflow audit, 2026-10-19) and `docs/oct_19/implementation_plan.md` (the phased fix plan built from it). Task IDs such as `P2.3` refer to the plan.
+- **Archived docs.** Older docs that code comments and this file still cite (`docs/api/*` migration plan and phase findings, `docs/new/implementation_plan/*`, `docs/r2-migration-runbook.md`, `docs/adr/*`, the Sep-2026 advisor and call-center plans) were removed from the tree. Each is still readable at commit `3ddd570`: `git show 3ddd570:docs/api/phase-9-findings.md`. Treat them as historical. Where they disagree with the code or `workflow.md`, the code wins.
 
 ## Common Commands
 
@@ -122,15 +130,15 @@ CI runs for both apps on push/PR: `.github/workflows/mobile-ci.yml` (path-filter
 
 `apps/portal/src/middleware.ts` (the "Proxy") composes `next-intl`'s `createMiddleware` with RBAC in a single pass:
 - Public marketplace routes get i18n only — no auth lookup, so guest page views stay network-free.
-- `/admin/*` verifies the Better Auth session cookie (signed cookie cache — no network), consults the revocation deny-list, then checks `ROUTE_RULES` (`apps/portal/src/lib/route-rules.ts`) for the role. See the header of `apps/portal/src/middleware.ts`. `assignment_status = 'revoked'` is a hard block; `'blocked'` passes through read-only (enforced by `assertActiveAssignment()` at the action layer, not middleware).
+- `/admin/*` verifies the Better Auth session cookie (signed cookie cache — no network), consults the revocation deny-list, then checks `ROUTE_RULES` (`apps/portal/lib/route-rules.ts`) for the role. See the header of `apps/portal/src/middleware.ts`. `assignment_status = 'revoked'` is a hard block; `'blocked'` passes through read-only (enforced by `assertActiveAssignment()` at the action layer, not middleware).
 - `/account/*` and `/owner/*` only check cookie presence; role/`is_owner` gating happens at the page/action level.
-- `/api/cron/*` is excluded from the middleware matcher entirely — cron routes authenticate via the `x-cron-secret` header instead.
+- `/api/*` is excluded from the middleware matcher entirely. The portal has no cron routes; crons run in `apps/api` (see below).
 
 ### Role hierarchy
 
 Portal staff: `super_admin > city_admin > subcity_admin`, plus lateral `city_finance` (payouts/reconciliation), `intake_agent` (triages inquiries into requirements; scoped to the cities in `intake_city_assignments`) and `advisor` (owns customer requirements; scoped to one sub-city via `AdvisorProfile`). Marketplace side: `local_broker`, `tenant`. There is no `direct_owner` role: ownership is the `Profile.is_owner` boolean capability flag on a `tenant` (see schema `Profile` model).
 
-Authority over a showing, an agreement or a deal comes from **relationship, not role**: the assigned `executor_id` runs a showing, an agreement *capturer* fills and witnesses the paper Agreement, and only the *designated closer* closes the deal. `super_admin` is none of these by default, with one documented exception: `deal.close` carries a "✓ (support)" cell, so a super_admin can close through the portal (accepted 2026-10-08, Phase 6.2 F2); the mobile RPC `close_broker_deal_v2` still admits only the designated closer. Details in `docs/architecture/workflow.md` §5.
+Authority over a showing, an agreement or a deal comes from **relationship, not role**: the assigned `executor_id` runs a showing, an agreement *capturer* fills and witnesses the paper Agreement, and only the *designated closer* closes the deal. `super_admin` is none of these by default, with one documented exception: `deal.close` carries a "✓ (support)" cell, so a super_admin can close for support (accepted 2026-10-08, Phase 6.2 F2). There is one deal-close implementation, SQL `close_broker_deal_v2`, which partner-app calls through `apps/api` and the portal calls as the signed-in user (`transactions.ts#closeListingDeal` is a thin wrapper; P1.3). Details in `docs/architecture/workflow.md` §5.
 
 ### Brokerage workflow domain (Customer / Requirement / Inquiry / Showing / Offer / Deal)
 
@@ -145,12 +153,13 @@ Inquiry ──► Customer ──► PropertyRequirement (current_advisor_id = T
                                    Offer accepted ──► Agreement (offer_id) ──► Deal (offer_id UNIQUE) ──► finance
 ```
 
-- **Never write a status directly.** Requirement, offer, showing and customer status change only through the SQL core `_transition_requirement` / `_transition_offer` / `_transition_showing` / `_transition_customer`. Guard triggers (`trg_*_transition_guard`, table `workflow_transitions`) raise `illegal_transition` for any other writer, Prisma and psql included. Terminal states have no way out; a returning customer gets a new requirement.
+- **Never write a status directly.** Requirement, offer, showing and customer status change only through the SQL core `_transition_requirement` / `_transition_offer` / `_transition_showing` / `_transition_customer`. Guard triggers (`trg_*_transition_guard`, table `workflow_transitions`) raise `illegal_transition` for any other writer, Prisma and psql included. Terminal states have no way out; a returning customer gets a new requirement. **The same rule now covers listing, deal verification, payout, agreement and agreement-code status** (`_transition_listing` / `_deal` / `_payout` / `_agreement` / `_agreement_code`; TS doors in `listing-transition.ts` and `status-transition.ts`), but those five ship in **log mode**: `workflow_guard_mode` per entity (`off` / `log` / `enforce`), violations land in `workflow_transition_violations`, and `infra/scripts/check-transition-violations.sh` is the 7-day gate before flipping an entity to `enforce` (P2.1). Don't add a bare `UPDATE ... SET status` for any of them.
 - **State-changing writes live in SQL** (`SECURITY DEFINER`), once, because the portal and `apps/api` both need them. `packages/api/src/domain/*` owns authorization (`permissions.ts`, the one matrix), orchestration and read models; `packages/api/src/actions/*` are thin `'use server'` wrappers that must call `assertCan` (a test scans the folder).
 - **One owner per concept.** `property_requirements.current_advisor_id` is the only current-advisor field and `_assign_requirement_advisor` its only writer; there is no advisor column on `offers`. No showing operation changes it.
 - **One customer per person**: `customer_contacts` is `UNIQUE (kind, value)` on normalized values. A guest links to a profile only through a *verified* contact (`_link_customer_profile`).
 - **Offers, showings and activities reference a requirement through a composite FK `(requirement_id, customer_id)`**, so they cannot point at another customer's requirement.
 - **The advisor never acts for the property side**, and never closes a deal. See the matrix in `docs/architecture/workflow.md` §5.3 before adding any action; every new action needs a `PERMISSION_MATRIX` row plus an allow and a deny test.
+- `staff_assignments(profile_id, role)` is the one source for a staff member's assignment status (P2.4); the per-role `assignment_status` / `blocked_*` columns and `profiles.assignment_status` are kept in step by triggers for one release and are read-only compatibility; `role-assignment.ts#setAssignment` writes only `staff_assignments`.
 - `legacy_record_map` / `legacy_crm_archive` are permanent, read-only provenance for pre-rewrite records. No workflow code reads them. `infra/scripts/verify-legacy-sweep.sh` fails if a retired term (lead, contact attempt, call-center role, …) reappears outside its documented exceptions.
 
 ### `@Gezalink/api` — Server Actions hub
@@ -159,7 +168,7 @@ All portal data access goes through this package — **never import `@Gezalink/d
 ```ts
 type ServerActionResult<T> = { data: T; error: null } | { data: null; error: AppError }
 ```
-Exports are split into `domain/*` (the workflow: permissions, customers, inquiries, requirements, assignment, showings, offers, agreements, deals, queues — no `'use server'`, importable by `apps/api` and tests), `actions/*` (the thin Server Action wrappers over `domain/*`), `public/*` (marketplace-facing: search, inquiries, requirements, offers, owner listings, broker, showings, tenant-account, …) and top-level/root files (admin-facing: brokers, commission, payouts, disputes, …). Cron logic lives under `cron/*`. Two callers can invoke it: `apps/portal/src/app/api/cron/*` route handlers (legacy, Next-bound, authenticated via `x-cron-secret`) and, as of Phase 9, `apps/api`'s `POST /internal/cron/:job` (`apps/api/src/routes/internal/index.ts`), which `apps/scheduler` — a small dependency-free `node-cron` process, see `docs/api/migration-to-rest-api.md` §12 and `docs/api/phase-9-findings.md` — now calls on a schedule for all twelve jobs (`mirror-to-r2` was deleted in Phase 12), including `notifications` (extracted into `packages/api/src/cron/notification-retry.ts` so it can run outside Next; see that file's header). Both callers hit the same `@Gezalink/api/cron/*` functions and take the same Postgres advisory lock per job. `apps/api`'s copy pins the lock, the job call, and the unlock to one Postgres session via `prisma.$transaction` — the portal's copy still doesn't (a bare `$queryRaw` lock followed by a separate `$executeRaw` unlock, each its own pool checkout), which risks the unlock silently landing on a different session and leaving the lock stuck. Not fixed there because those routes are legacy and Phase 7/9 removes them; don't copy that pattern into new code (`docs/api/phase-9-findings.md` §0.2). The one live `pg_cron` job (`showing-reminder-15min`, pointed at a dead Vercel URL) was unscheduled against production 2026-09-30; `cron.job` is now empty (phase-9-findings §1).
+Exports are split into `domain/*` (the workflow: permissions, customers, inquiries, requirements, assignment, showings, offers, agreements, deals, queues — no `'use server'`, importable by `apps/api` and tests), `actions/*` (the thin Server Action wrappers over `domain/*`), `public/*` (marketplace-facing: search, inquiries, requirements, offers, owner listings, broker, showings, tenant-account, …) and top-level/root files (admin-facing: brokers, commission, payouts, disputes, …). Cron logic lives under `cron/*`, and it has exactly one caller: `apps/api`'s `POST /internal/cron/:job` (`apps/api/src/routes/internal/index.ts`), which `apps/scheduler` (a small dependency-free `node-cron` process) calls on a schedule for all twelve jobs, including `notifications` (in `packages/api/src/cron/notification-retry.ts` so it can run outside Next). Each job takes its own Postgres advisory lock, pinned with the job call and the unlock to one session via `prisma.$transaction`. A bare `$queryRaw` lock followed by a separate `$executeRaw` unlock can land on two different pool connections and leave the lock stuck, so don't use that pattern. The portal's old `/api/cron/*` route handlers were deleted 2026-10-19 (`docs/oct_19/implementation_plan.md` P1.1); don't add cron routes to the portal. The one live `pg_cron` job (`showing-reminder-15min`, pointed at a dead Vercel URL) was unscheduled against production 2026-09-30; `cron.job` is now empty (phase-9-findings §1).
 
 ### `@Gezalink/database` — Prisma singleton
 
@@ -182,7 +191,7 @@ Error codes are API: the bare `RAISE EXCEPTION` text is passed through verbatim 
 
 ### Portal deploys as a Node standalone container, not Cloudflare Workers or Vercel
 
-Phase 7 of `docs/api/migration-to-rest-api.md` moved the portal off Cloudflare Workers: Workers cannot reach the self-hosted VPS Postgres without a Hyperdrive binding, which would have kept a Cloudflare dependency on the database path. `next.config.ts` sets `output: 'standalone'`; `apps/portal/Dockerfile` (built from the repo root) copies `.next/standalone` into a `node:22-alpine` image and runs `node apps/portal/server.js`. There is no `wrangler.jsonc`, `cron-entry.ts`, `vercel.json`, or `@opennextjs/cloudflare` dependency anymore — see the cron caveat under `@Gezalink/api` above for what replaced (and hasn't yet fully replaced) the old Cron Triggers dispatch table.
+Phase 7 of `docs/api/migration-to-rest-api.md` moved the portal off Cloudflare Workers: Workers cannot reach the self-hosted VPS Postgres without a Hyperdrive binding, which would have kept a Cloudflare dependency on the database path. `next.config.ts` sets `output: 'standalone'`; `apps/portal/Dockerfile` (built from the repo root) copies `.next/standalone` into a `node:22-alpine` image and runs `node apps/portal/server.js`. There is no `wrangler.jsonc`, `cron-entry.ts`, `vercel.json`, or `@opennextjs/cloudflare` dependency anymore — `apps/scheduler` → `apps/api` replaced the old Cron Triggers dispatch table.
 
 ### Media storage: Cloudflare R2, in two buckets
 
@@ -223,7 +232,11 @@ Private-bucket keys (documents) never go through it: use `resolveStorageHref` in
 
 `marketplace-app` and `partner-app` reach Postgres only through `apps/api`'s hand-written SQL views and RPCs (`SECURITY DEFINER` functions, RLS policies) — see the `@Gezalink/api-server` section. Each app's `db/` folder is a **chronological log of SQL run by hand against the shared project** — not Prisma migrations, not auto-applied by any build step. `marketplace-app/db/README.md` documents known drift: these files were later consolidated into a tracked Prisma migration (`packages/database/prisma/migrations/20260702120000_Gezalink_mobile_backend/`). As of 2026-08-09 the live database's migration history has been **baselined** — all 28 migrations in `packages/database/prisma/migrations` are recorded as applied in `_prisma_migrations` (via `prisma migrate resolve --applied`), so `prisma migrate deploy` is unblocked and now only runs *new* migrations. This baseline records history without re-running DDL, so the live schema and the migration files are assumed (not guaranteed) to match; if you author a new Prisma migration, confirm it against the live schema before deploying. When changing anything schema-related, check whether it needs to land in both the Prisma schema *and* a new dated SQL file in the relevant app's `db/` folder, and update that app's `db/README.md` index.
 
-As of `2026-08-06-restrict-broker-owner-listing.sql`, owner self-listing in `marketplace-app` is closed off — brokers manage listings exclusively via `partner-app`.
+**Migration history is baselined (P2.6, 2026-10-20).** `packages/database/prisma/migrations/00000000000000_baseline` is production's schema as of the extraction in `infra/postgres/extracted/EXTRACTION.txt`, generated by `infra/scripts/generate-baseline.sh`; the 80-odd older migrations moved to `migrations_archive/` (history, not a build path). A fresh database is `infra/postgres/ci/roles.sql` then `prisma migrate deploy` (CI does exactly this on Postgres 17: `portal-ci.yml` and `api-ci.yml`). **Before the next `migrate deploy` against production, record the baseline as applied** (`prisma migrate resolve --applied 00000000000000_baseline`, with `DIRECT_URL` set inline: the root `.env` points at prod), or deploy will try to re-create existing objects.
+
+**Pending, not yet applied to production (2026-10-20):** migrations `20261019120000_deal_close_single_sql`, `20261019130000_drop_mobile_1_1_compat`, `20261020100000_agreement_one_per_offer`, `20261020110000_listing_transition_guard`, `20261020120000_deal_payout_transition_guard`, `20261020130000_agreement_transition_guard` and `20261020140000_staff_assignments` are applied to the self-hosted replica only. `infra/postgres/extracted/` still reflects the 2026-10-08 production state; re-extract after applying them. `apps/api`'s error-contract test also counts codes raised by migrations newer than the extraction. `20261020100000` aborts if an offer already has two agreements: resolve them by hand first.
+
+As of `2026-08-06-restrict-broker-owner-listing.sql`, brokers cannot self-list through `marketplace-app` (`broker_not_allowed`); they manage listings exclusively via `partner-app`. Tenants with `is_owner` still self-list in `marketplace-app`.
 
 ## Environment Variables
 
@@ -233,7 +246,6 @@ Required in `.env.local` for `apps/portal`:
 |---|---|
 | `DATABASE_URL` | pgBouncer pooler URL (port 6543) |
 | `DIRECT_URL` | Direct Postgres URL for migrations |
-| `CRON_SECRET` | Shared secret for cron API routes |
 | `REDIS_URL` | Rate limiting, self-hosted Redis via `ioredis` (optional in dev; absent in production silently disables rate limiting — see `packages/api/src/redis.ts`) |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | **Only** the revocation deny-list now, which runs in Edge middleware and needs an HTTP store. Rate limiting moved to `REDIS_URL` in Phase 3 |
 | `NEXT_PUBLIC_MEDIA_CDN_BASE` | R2 CDN host for **reads**; also added to `next/image` `remotePatterns` and the CSP |
@@ -261,12 +273,12 @@ immediately rather than at the next session-cache expiry. Absent in dev, the
 middleware falls back to an authoritative database lookup; absent in production,
 `markRevoked()` throws rather than silently degrading a security control.
 
-`marketplace-app`/`partner-app` use the Expo-prefixed equivalents (`EXPO_PUBLIC_MEDIA_CDN_BASE`, …) in their own `.env` files. `EXPO_PUBLIC_SUPABASE_URL` and the API's `SUPABASE_JWT_SECRET` survive only for the legacy-session migration (`apps/api/src/routes/v1/auth-migrate.ts`, each app's `lib/session-migration.ts`); delete all of it once the mobile forced update has been adopted.
+`marketplace-app`/`partner-app` use the Expo-prefixed equivalents (`EXPO_PUBLIC_MEDIA_CDN_BASE`, …) in their own `.env` files. There is no Supabase configuration anywhere: the legacy-session bridge and its env vars were deleted 2026-10-19 (P1.5).
 
 ## Key Conventions
 
 - **Server Actions return `ServerActionResult<T>`**, never throw to the client. Use `appError(code, message)` from `@Gezalink/api/errors`.
-- **Rate limiting**: `enforceRatelimit(identifier)` from `@Gezalink/api` no-ops silently if Upstash env vars are absent.
+- **Rate limiting**: `enforceRatelimit(identifier)` from `@Gezalink/api` uses `REDIS_URL` and no-ops silently when it is unset (`apps/api` warns at boot in production; the portal does not).
 - **Image optimization** in portal is locked to the R2 CDN host (`NEXT_PUBLIC_MEDIA_CDN_BASE`); adding other domains requires updating `next.config.ts`.
 - **Workspace packages ship raw TypeScript** (no build step); `apps/portal` uses `transpilePackages` to compile them. Don't add a compile step to packages unless necessary.
-- **Don't assume mobile and web share validation/types** — `marketplace-app`/`partner-app` duplicate logic locally (they can't import `@Gezalink/core-sdk` or `@Gezalink/api`, which are Next.js/Node-oriented). Check both sides when changing business rules that apply to both.
+- **Mobile and web don't share code, but the two mobile apps do.** `marketplace-app`/`partner-app` can't import `@Gezalink/core-sdk` or `@Gezalink/api` (Next.js/Node-oriented). Pure helpers both apps need (phone normalization, media URLs, money, video validation, the renewal clock) live once in `packages/api-client/src/shared/`, exported from the package root; each app keeps thin wrappers in `src/lib/`. Phone normalization there is held byte-identical to `core-sdk` and SQL `_normalize_phone` by `packages/core-sdk/src/__fixtures__/msisdn.json`. Check the web side too when changing a business rule that applies to both.
