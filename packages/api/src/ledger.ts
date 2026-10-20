@@ -6,6 +6,7 @@ import { getMyProfile } from './profile';
 import { Prisma } from '@Gezalink/database';
 import { notifyInApp } from './notifications';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor } from './domain/authorize';
 
 export async function getTransactionLedger(transactionId: string) {
   try {
@@ -313,9 +314,9 @@ export async function escalateCommission(payoutId: string) {
       select: { id: true, payee_id: true, status: true, transaction_id: true, city_id: true },
     });
     if (!payout) return { data: null, error: appError('NOT_FOUND', 'Commission not found') };
-    if (payout.payee_id !== actor.id) {
-      return { data: null, error: appError('FORBIDDEN', 'You can only escalate your own commissions') };
-    }
+    // The payee is the only one who may escalate (the matrix cell is "own commission").
+    const auth = await authorizeFor('commission.escalate', { customerProfileId: payout.payee_id });
+    if (auth.error) return { data: null, error: auth.error };
     if (!['pending', 'approved', 'payment_submitted'].includes(payout.status)) {
       return { data: null, error: appError('CONFLICT', 'Only unpaid commissions can be escalated') };
     }

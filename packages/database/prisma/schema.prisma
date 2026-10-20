@@ -832,6 +832,7 @@ enum ShowingCancelReason {
 // Never add an auth.users model stub; Prisma will attempt to drop unmanaged
 // auth schema tables on the next migration run.
 model Profile {
+  extended_reservations ListingReservation[] @relation("ReservationExtendedBy")
   /// P2.4 — staff roles this person holds, with status (see StaffAssignment).
   staff_assignments         StaffAssignment[] @relation("StaffAssignments")
   staff_assignments_blocked StaffAssignment[] @relation("StaffAssignmentBlockedBy")
@@ -1016,14 +1017,7 @@ model CityAdminProfile {
 
   is_active Boolean @default(true)
 
-  // Managed-marketplace block/fallback chain (pr.web-portal §0.1). `is_active`
-  // is retained for legacy readers; `assignment_status` is authoritative for the
-  // fallback chain and login gating. Block/unblock writes both.
-  assignment_status AssignmentStatus @default(active)
-  // FK to profiles.id (the superior who blocked/revoked) — enforced via SQL.
-  blocked_by_id     String?          @db.Uuid
-  blocked_at        DateTime?        @db.Timestamptz(6)
-  block_reason      String?          @db.Text
+  // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
@@ -1043,14 +1037,7 @@ model CityFinanceProfile {
 
   is_active Boolean @default(true)
 
-  // Managed-marketplace block/fallback chain (pr.web-portal §0.1). `is_active`
-  // is retained for legacy readers; `assignment_status` is authoritative for the
-  // fallback chain and login gating. Block/unblock writes both.
-  assignment_status AssignmentStatus @default(active)
-  // FK to profiles.id (the superior who blocked/revoked) — enforced via SQL.
-  blocked_by_id     String?          @db.Uuid
-  blocked_at        DateTime?        @db.Timestamptz(6)
-  block_reason      String?          @db.Text
+  // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
@@ -1116,17 +1103,8 @@ model SubCityAdminProfile {
   // Set by City Admin to restrict this SubCity Admin from NEW showing
   // assignments (existing showings are unaffected). Surfaced as a banner in the
   // field Schedule screen. Mirrors LocalBrokerProfile.compliance_flag.
-  blocked_from_showings Boolean @default(false)
 
-  // Managed-marketplace block/fallback chain (pr.web-portal §0.1, §2.3).
-  // `assignment_status` is authoritative for the fallback chain and login gating;
-  // `blocked_from_showings`/`is_active` are retained for legacy readers. A City
-  // Admin block writes assignment_status=blocked (+ blocked_from_showings=true).
-  assignment_status AssignmentStatus @default(active)
-  // FK to profiles.id (the City Admin who blocked/revoked) — enforced via SQL.
-  blocked_by_id     String?          @db.Uuid
-  blocked_at        DateTime?        @db.Timestamptz(6)
-  block_reason      String?          @db.Text
+  // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
@@ -1159,14 +1137,7 @@ model AdvisorProfile {
 
   is_active Boolean @default(true)
 
-  // Same block/revoke shape as every other BLOCKABLE_ROLES per-role profile —
-  // role-assignment.ts's setAssignment() writes these fields uniformly.
-  assignment_status AssignmentStatus @default(active)
-  // FK to profiles.id (the City Admin / SubCity Admin who blocked or revoked) —
-  // enforced via SQL, matching SubCityAdminProfile.blocked_by_id.
-  blocked_by_id     String?          @db.Uuid
-  blocked_at        DateTime?        @db.Timestamptz(6)
-  block_reason      String?          @db.Text
+  // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
@@ -1203,15 +1174,9 @@ model LocalBrokerProfile {
   is_active       Boolean @default(true)
   compliance_flag Boolean @default(false)
 
-  // Managed-marketplace block/fallback chain (pr.web-portal §0.1, §2.4). Only
-  // Premium brokers participate; a City Admin block routes their listings'
-  // contact/showing routing down to the SubCity Admin. `assignment_status` is
-  // authoritative; `is_active`/`compliance_flag` retained for legacy readers.
-  assignment_status AssignmentStatus @default(active)
-  // FK to profiles.id (the City Admin who blocked/revoked) — enforced via SQL.
-  blocked_by_id     String?          @db.Uuid
-  blocked_at        DateTime?        @db.Timestamptz(6)
-  block_reason      String?          @db.Text
+  // Managed-marketplace block/fallback chain (pr.web-portal §0.1, §2.4). Only Premium brokers
+  // participate; a City Admin block routes their listings' contact/showing routing down to the
+  // SubCity Admin. The status and block metadata live in StaffAssignment (P2.4).
 
   listings Listing[]
 
@@ -1271,6 +1236,9 @@ model BrokerApplication {
 // LISTINGS
 // ============================================================================
 model Listing {
+  /// P2.5 — reservations (history; at most one active) and owner price drops.
+  reservations ListingReservation[]
+  promotions   ListingPromotion[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
   // ==========================================================================
@@ -1291,18 +1259,8 @@ model Listing {
   // Multi-currency support can be added later if diaspora flows emerge.
   price Decimal @db.Decimal(15, 2)
 
-  // Owner-set, time-limited price drop. Distinct from is_negotiable — a deal is a
-  // concrete lower price with a hard expiry, not an openness to haggle. "Active" is
-  // a pure function of (deal_price, deal_expires_at) vs now(), computed at read time
-  // (no cron flips this). deal_price must stay < price (DB check constraint).
-  // Mirrors marketplace-app/db/2026-08-06-listing-deals.sql, which added these
-  // columns directly to the shared DB ahead of this migration.
-  deal_price      Decimal?  @db.Decimal(15, 2)
-  // deal_started_at resets only when the price/expiry actually change — an
-  // unchanged deal keeps its original clock (see owner_update_listing in the SQL
-  // file above for the reference implementation of that rule).
-  deal_expires_at DateTime? @db.Timestamptz(6)
-  deal_started_at DateTime? @db.Timestamptz(6)
+  // The owner's time-limited price drop is a ListingPromotion row (P2.5), not columns here; the
+  // two-tier reserve is a ListingReservation row. Both keep history.
 
   property_type PropertyType
   purpose       ListingPurpose
@@ -1334,16 +1292,6 @@ model Listing {
   // (false) never reserve.
   is_single_unit Boolean @default(true)
 
-  // ── Two-tier reserve state (§6, Phase 3) — only meaningful while status =
-  //    `reserved` (Tier 2). Stamped when a tenant signs their Agreement. ──
-  // When the hard lock was taken (first tenant_signed).
-  reserved_at                DateTime? @db.Timestamptz(6)
-  // 72h TTL to `verified`. The reserve-expiry cron auto-reopens the listing to
-  // `active` if this passes with no ListingTransaction yet. Cleared on reopen/close.
-  reserved_deadline_at       DateTime? @db.Timestamptz(6)
-  // One staff extension is allowed per reservation; this guards against a
-  // second. Reset when the listing leaves `reserved`.
-  reservation_extension_used Boolean   @default(false)
 
   // §4 terminal ghost exit (Phase 5): stamped when every offer on this listing has
   // ghosted out (unreachable lister after ≥3 call attempts / ≥5 days) — a
@@ -1419,7 +1367,6 @@ model Listing {
   expires_at DateTime? @db.Timestamptz(6)
 
   // Timestamp when a rented/sold listing fully closes and leaves public view
-  fomo_expires_at DateTime? @db.Timestamptz(6)
 
   // Updated when owner/broker actively renews the listing.
   // Cron: WHERE last_renewed_at < NOW() - INTERVAL '30 days' → demote
@@ -2830,6 +2777,7 @@ model AgreementCode {
 // showing when filling this, so ShowingRequest is the natural fill-time
 // anchor, but not every close path has one.
 model Agreement {
+  reservations ListingReservation[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
   listing_id String  @db.Uuid
@@ -3843,8 +3791,8 @@ model Ba_jwks {
 }
 
 /// P2.4: the one source for a staff member's assignment status (and, later, for holding more than
-/// one staff role). The per-role profile tables' assignment_status / blocked_* columns and
-/// profiles.assignment_status are kept in step by triggers for one release (read compatibility).
+/// one staff role). The per-role profile tables no longer carry status (dropped in P2.4 step 4);
+/// profiles.assignment_status is the auth-gate projection of the PRIMARY-role row, kept by a trigger.
 /// Unique (profile_id, role): one row per staff role a person holds.
 model StaffAssignment {
   id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -3867,5 +3815,47 @@ model StaffAssignment {
   @@index([role, city_id, status], map: "ix_staff_assignments_role_city")
   @@index([role, sub_city_id, status], map: "ix_staff_assignments_role_sub_city")
   @@map("staff_assignments")
+  @@schema("public")
+}
+
+/// P2.5: the two-tier reserve, one row per reservation. At most one ACTIVE row (released_at IS NULL)
+/// per listing (uq_listing_reservation_active, raw SQL). `extension_used` is `extended_at IS NOT NULL`.
+model ListingReservation {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id     String    @db.Uuid
+  listing        Listing   @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_reservation_listing")
+  agreement_id   String?   @db.Uuid
+  agreement      Agreement? @relation(fields: [agreement_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_reservation_agreement")
+  reserved_at    DateTime  @db.Timestamptz(6)
+  deadline_at    DateTime  @db.Timestamptz(6)
+  extended_at    DateTime? @db.Timestamptz(6)
+  extended_by_id String?   @db.Uuid
+  extended_by    Profile?  @relation("ReservationExtendedBy", fields: [extended_by_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_reservation_extended_by")
+  released_at    DateTime? @db.Timestamptz(6)
+  /// expired | fell_through | deal_closed | withdrawn
+  release_reason String?
+  created_at     DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([listing_id, reserved_at(sort: Desc)], map: "ix_listing_reservations_listing")
+  @@map("listing_reservations")
+  @@schema("public")
+}
+
+/// P2.5: an owner's time-limited price drop ("deal"), one row per drop. At most one live row per
+/// (listing, kind) (uq_listing_promotion_live, raw SQL). Live = cleared_at IS NULL; whether it is
+/// still running is `ends_at > now()`, computed at read time (no cron flips it). A change of price or
+/// expiry clears the row and opens a new one, so `starts_at` resets exactly when the terms change.
+model ListingPromotion {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String    @db.Uuid
+  listing    Listing   @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_promotion_listing")
+  kind       String    @default("deal")
+  price      Decimal   @db.Decimal
+  starts_at  DateTime  @db.Timestamptz(6)
+  ends_at    DateTime  @db.Timestamptz(6)
+  cleared_at DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@map("listing_promotions")
   @@schema("public")
 }

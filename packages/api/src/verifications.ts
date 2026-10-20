@@ -2,12 +2,12 @@
 import { err, appError } from './errors';
 
 import { prisma } from '@Gezalink/database';
-import { ensureListingActor } from './listings';
 import { getMyProfile } from './profile';
 import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { putStorageObject, resolveStorageHref, storageObjectExists } from './storage';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor, authorizeListing } from './domain/authorize';
 
 export async function getIdentityVerifications(profileId: string) {
   try {
@@ -45,7 +45,9 @@ export async function uploadOwnershipDocument(listingId: string, formData: FormD
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.media', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
     const file = formData.get('file') as File;
     if (!file) throw new Error('No file provided');
 
@@ -82,9 +84,6 @@ export async function uploadOwnershipDocument(listingId: string, formData: FormD
     const listing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!listing) throw new Error('Listing not found');
 
-    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      throw new Error('Not authorized');
-    }
 
     // Upload to Storage
     const ext = file.name.split('.').pop() || 'pdf';
@@ -129,10 +128,9 @@ export async function approveOwnership(listingId: string, documentId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
-    if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized') };
-    }
+    const auth = await authorizeFor('verification.review');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     // ── Storage existence check — must run BEFORE the $transaction ──────────
     // A broken document_url is a legal issue: do not approve a verification
@@ -197,10 +195,9 @@ export async function rejectOwnership(listingId: string, documentId: string, rea
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
-    if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized') };
-    }
+    const auth = await authorizeFor('verification.review');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     if (!reason?.trim()) throw new Error('Rejection reason is required');
 
@@ -252,13 +249,10 @@ export async function uploadIdentityDocument(profileId: string, formData: FormDa
   if (blocked) return blocked;
 
   try {
-    const { data: profile } = await getMyProfile();
-    if (!profile) throw new Error('Unauthorized');
-
-    // Users can upload for themselves, or admins can upload
-    if (profile.id !== profileId && !['super_admin', 'city_admin', 'subcity_admin'].includes(profile.role)) {
-      throw new Error('Not authorized');
-    }
+    // Users upload for themselves (the cell's "own profile"), or staff upload for them.
+    const auth = await authorizeFor('verification.upload_identity', { customerProfileId: profileId });
+    if (auth.error) return { data: null, error: auth.error };
+    const profile = auth.data;
 
     const file = formData.get('file') as File;
     if (!file) throw new Error('No file provided');
@@ -323,10 +317,9 @@ export async function approveIdentity(documentId: string) {
   if (blocked) return blocked;
 
   try {
-    const { data: profile } = await getMyProfile();
-    if (!profile || !['super_admin', 'city_admin', 'subcity_admin'].includes(profile.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized') };
-    }
+    const auth = await authorizeFor('verification.review');
+    if (auth.error) return { data: null, error: auth.error };
+    const profile = auth.data;
 
     await prisma.$transaction(async (tx) => {
       const doc = await tx.identityVerification.update({
@@ -367,10 +360,9 @@ export async function rejectIdentity(documentId: string, reason: string) {
   if (blocked) return blocked;
 
   try {
-    const { data: profile } = await getMyProfile();
-    if (!profile || !['super_admin', 'city_admin', 'subcity_admin'].includes(profile.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized') };
-    }
+    const auth = await authorizeFor('verification.review');
+    if (auth.error) return { data: null, error: auth.error };
+    const profile = auth.data;
 
     if (!reason?.trim()) throw new Error('Rejection reason is required');
 

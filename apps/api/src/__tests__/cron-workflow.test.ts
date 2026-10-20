@@ -198,7 +198,7 @@ describeDb('workflow crons (needs DATABASE_URL; runs on a throwaway clone)', () 
       const city = await id(`INSERT INTO cities (name) VALUES ('Cron City ' || gen_random_uuid()) RETURNING id`);
       subCity = await id(`INSERT INTO sub_cities (city_id, name) VALUES ($1, 'Cron Sub') RETURNING id`, [city]);
       advisor = await id(`INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'Cron Advisor', 'advisor') RETURNING id`);
-      await db.query(`INSERT INTO advisor_profiles (id, assigned_sub_city_id, assignment_status) VALUES ($1, $2, 'active')`, [advisor, subCity]);
+      await db.query(`INSERT INTO advisor_profiles (id, assigned_sub_city_id) VALUES ($1, $2)`, [advisor, subCity]);
       owner = await id(`INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'Cron Owner', 'tenant') RETURNING id`);
       customer = await id(`INSERT INTO customers (full_name) VALUES ('Cron Customer') RETURNING id`);
       requirement = await id(

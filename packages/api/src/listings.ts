@@ -12,7 +12,8 @@ import { notifyInApp } from './notifications';
 import { deleteStorageObjectsForMedia } from './storage';
 import { BROKER_TIER_BY_SOURCE, type ConstructionStatusValue } from './types';
 import { blockedWriteError } from './write-guard';
-import { transitionListing } from './listing-transition';
+import { setListingDeal, transitionListing } from './listing-transition';
+import { authorizeFor, authorizeListing } from './domain/authorize';
 
 // Fallback per-subcity Featured cap used only when the SystemConfiguration
 // singleton row is missing (unseeded env). Mirrors the schema default.
@@ -375,16 +376,21 @@ export async function getListing(listingId: string) {
         sourcing_admin: { include: { profile: true } },
         local_broker: { include: { profile: true } },
         owner: { select: { id: true, full_name: true, phone_number: true } },
+        promotions: { where: { kind: 'deal', cleared_at: null }, take: 1 },
       },
     });
 
     if (!listing) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
 
+    const { promotions, ...listingRest } = listing;
+    const deal = promotions[0];
     return {
       data: {
-        ...listing,
+        ...listingRest,
         price: listing.price.toString(),
-        deal_price: listing.deal_price?.toString() ?? null,
+        deal_price: deal?.price.toString() ?? null,
+        deal_expires_at: deal?.ends_at ?? null,
+        deal_started_at: deal?.starts_at ?? null,
         lat: listing.lat?.toString() ?? null,
         lng: listing.lng?.toString() ?? null,
         property_metadata: listing.property_metadata
@@ -430,6 +436,7 @@ export async function getListingDetail(listingId: string) {
           local_broker: { include: { profile: { select: { full_name: true, phone_number: true } } } },
           media: { where: { media_type: 'image' }, orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }] },
           boost_records: { orderBy: { created_at: 'desc' }, take: 1 },
+          promotions: { where: { kind: 'deal', cleared_at: null }, take: 1 },
           _count: {
             select: {
               requirement_listings: true,
@@ -457,11 +464,15 @@ export async function getListingDetail(listingId: string) {
       select: { id: true, closing_price: true, closed_at: true },
     });
 
+    const { promotions: detailPromotions, ...detailRest } = listing;
+    const detailDeal = detailPromotions[0];
     return {
       data: {
-        ...listing,
+        ...detailRest,
         price: listing.price.toString(),
-        deal_price: listing.deal_price?.toString() ?? null,
+        deal_price: detailDeal?.price.toString() ?? null,
+        deal_expires_at: detailDeal?.ends_at ?? null,
+        deal_started_at: detailDeal?.starts_at ?? null,
         lat: listing.lat?.toString() ?? null,
         lng: listing.lng?.toString() ?? null,
         property_metadata: listing.property_metadata
@@ -491,7 +502,12 @@ export async function createListing(input: CreateListingInput) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const { data: me } = await getMyProfile();
+    // A broker creating a listing is its responder (`local_broker_id = actor`, below); admins
+    // create for others. The matrix decides, on `listing.create`.
+    const auth = await authorizeFor('listing.create', { listingResponderId: me?.id });
+    if (auth.error || !me) return { data: null, error: auth.error ?? appError('UNAUTHORIZED', 'You are not signed in.') };
+    const actor = me;
     await resolveSubCityConstraint(actor.id, actor.role, input.sub_city_id);
 
     // Validate price — no floats, string → Decimal
@@ -567,7 +583,6 @@ export async function createListing(input: CreateListingInput) {
           ...(input.construction_status && { construction_status: input.construction_status as any }),
           is_negotiable: input.is_negotiable ?? false,
           is_single_unit: input.is_single_unit ?? true,
-          ...(dealPrice && { deal_price: dealPrice, deal_expires_at: dealExpiresAt, deal_started_at: new Date() }),
           ...(sourcingAdminId && { sourcing_admin_id: sourcingAdminId }),
           ...(localBrokerId && { local_broker_id: localBrokerId }),
           ...(input.lat && { lat: new Prisma.Decimal(input.lat) }),
@@ -596,6 +611,8 @@ export async function createListing(input: CreateListingInput) {
           },
         },
       });
+
+      if (dealPrice) await setListingDeal(tx, newListing.id, dealPrice, dealExpiresAt);
 
       await tx.auditLog.create({
         data: {
@@ -628,25 +645,21 @@ export async function updateListing(listingId: string, input: Partial<CreateList
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.edit', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const existing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!existing || existing.deleted_at) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
 
     // Ownership: only creator/admin can update
-    if (
-      existing.owner_id !== actor.id &&
-      !['super_admin', 'city_admin'].includes(actor.role)
-    ) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized to edit this listing.') };
-    }
 
     const priceDecimal = input.price ? new Prisma.Decimal(input.price) : undefined;
 
     // Deal pricing is only re-evaluated when the form actually includes the
     // field (mirrors the is_negotiable/is_single_unit `!== undefined` gate
     // below) — an empty deal_price clears the deal, matching owner_clear_deal.
-    let dealUpdate: { deal_price?: Prisma.Decimal | null; deal_expires_at?: Date | null; deal_started_at?: Date | null } = {};
+    let dealChange: { price: Prisma.Decimal | null; expiresAt: Date | null } | null = null;
     if (input.deal_price !== undefined) {
       const { dealPrice, dealExpiresAt, error: dealError } = validateDealPricing(
         priceDecimal ?? existing.price,
@@ -656,19 +669,8 @@ export async function updateListing(listingId: string, input: Partial<CreateList
       if (dealError) {
         return { data: null, error: dealError };
       }
-      // Reset the clock only when the deal is newly set or its terms changed —
-      // an unchanged deal keeps its original deal_started_at (mirrors
-      // owner_update_listing in marketplace-app/db/2026-08-06-listing-deals.sql).
-      const changed = dealPrice
-        ? existing.deal_price === null
-          || !existing.deal_price.equals(dealPrice)
-          || existing.deal_expires_at?.getTime() !== dealExpiresAt?.getTime()
-        : existing.deal_price !== null;
-      dealUpdate = {
-        deal_price: dealPrice,
-        deal_expires_at: dealExpiresAt,
-        deal_started_at: dealPrice ? (changed ? new Date() : existing.deal_started_at) : null,
-      };
+      // setListingDeal keeps the live promotion (and its clock) when the terms are unchanged.
+      dealChange = { price: dealPrice, expiresAt: dealExpiresAt };
     }
 
     // listing_source is immutable after creation (see the Attribution field's
@@ -719,7 +721,6 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           ...(input.construction_status !== undefined && { construction_status: input.construction_status as any }),
           ...(input.is_negotiable !== undefined && { is_negotiable: input.is_negotiable }),
           ...(input.is_single_unit !== undefined && { is_single_unit: input.is_single_unit }),
-          ...dealUpdate,
           ...(input.sub_city_id && { sub_city_id: input.sub_city_id }),
           ...(localBrokerIdUpdate && { local_broker_id: localBrokerIdUpdate }),
           ...(ownerIdUpdate && { owner_id: ownerIdUpdate }),
@@ -727,6 +728,8 @@ export async function updateListing(listingId: string, input: Partial<CreateList
           ...(input.lng && { lng: new Prisma.Decimal(input.lng) }),
         },
       });
+
+      if (dealChange) await setListingDeal(tx, listingId, dealChange.price, dealChange.expiresAt);
 
       // Always upsert property_metadata — create if missing, update if present
       await tx.propertyMetadata.upsert({
@@ -797,18 +800,14 @@ export async function clearListingDeal(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.edit', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const existing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!existing || existing.deleted_at) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
-    if (existing.owner_id !== actor.id && !['super_admin', 'city_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized to edit this listing.') };
-    }
 
-    await prisma.listing.update({
-      where: { id: listingId },
-      data: { deal_price: null, deal_expires_at: null, deal_started_at: null },
-    });
+    await setListingDeal(prisma, listingId, null, null);
 
     revalidatePath(`/admin/listings/${listingId}/edit`);
     revalidatePath(`/admin/listings/${listingId}`);
@@ -834,7 +833,9 @@ export async function publishListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.edit', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const listing = await prisma.listing.findUnique({
       where: { id: listingId },
@@ -842,9 +843,6 @@ export async function publishListing(listingId: string) {
     });
     if (!listing) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
 
-    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
-    }
 
     if (listing.status !== 'draft') {
       return { data: null, error: appError('VALIDATION_ERROR', 'Only draft listings can be published.') };
@@ -902,10 +900,9 @@ export async function approveListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
-    if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
-    }
+    const auth = await authorizeListing('listing.review', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const notify = await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({
@@ -979,10 +976,9 @@ export async function rejectListing(listingId: string, reason: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
-    if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
-    }
+    const auth = await authorizeListing('listing.review', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const notify = await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({
@@ -1048,14 +1044,13 @@ export async function renewListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.edit', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({ where: { id: listingId } });
       if (!existing || existing.status !== 'active') throw new Error('Only active listings can be renewed');
-      if (existing.owner_id !== actor.id && !['super_admin', 'city_admin'].includes(actor.role)) {
-        throw new Error('Not authorized to renew this listing');
-      }
 
       await tx.listing.update({
         where: { id: listingId },
@@ -1092,10 +1087,9 @@ export async function boostListing(listingId: string) {
   // Resolved before the tx so the cap value is available for the error message.
   let cap = DEFAULT_BOOST_CAP;
   try {
-    const actor = await ensureListingActor();
-    if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
-    }
+    const auth = await authorizeListing('listing.review', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const config = await getCurrentSystemConfig();
     cap = config?.boost_cap_per_subcity ?? DEFAULT_BOOST_CAP;
@@ -1197,10 +1191,9 @@ export async function unboostListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
-    if (!['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized.') };
-    }
+    const auth = await authorizeListing('listing.review', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({
@@ -1243,14 +1236,13 @@ export async function closeListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.close', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({ where: { id: listingId } });
       if (!existing) throw new Error('Listing not found');
-      if (existing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-        throw new Error('Not authorized');
-      }
 
       await transitionListing(tx, listingId, 'closed');
 
@@ -1284,15 +1276,14 @@ export async function reopenListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.close', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     await prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({ where: { id: listingId } });
       if (!existing) throw new Error('Listing not found');
       if (existing.status !== 'closed') throw new Error('NOT_CLOSED');
-      if (existing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-        throw new Error('Not authorized');
-      }
 
       await transitionListing(tx, listingId, 'active');
       await tx.listing.update({
@@ -1338,7 +1329,9 @@ export async function deleteListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.edit', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const existing = await prisma.listing.findUnique({
       where: { id: listingId },
@@ -1349,9 +1342,6 @@ export async function deleteListing(listingId: string) {
     }
 
     // Ownership: only the creator or a city/super admin can delete.
-    if (existing.owner_id !== actor.id && !['super_admin', 'city_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized to delete this listing.') };
-    }
 
     const [
       requirementLinkCount, inquiryCount, offerCount,
@@ -1446,10 +1436,9 @@ export async function setListingMapVisibility(listingId: string, showMap: boolea
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
-    if (!['super_admin', 'city_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Only City or Super Admins can change map visibility.') };
-    }
+    const auth = await authorizeListing('listing.configure', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     if (typeof showMap !== 'boolean') {
       return { data: null, error: appError('VALIDATION_ERROR', 'show_map must be a boolean.') };
@@ -1513,10 +1502,9 @@ export async function reclassifyAllListings(): Promise<{ data: { updated: number
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
-  const { data: actor } = await getMyProfile();
-  if (!actor || actor.role !== 'super_admin') {
-    return { data: null, error: appError('UNAUTHORIZED', 'Super Admin only.') };
-  }
+  const auth = await authorizeFor('listing.reclassify');
+  if (auth.error) return { data: null, error: auth.error };
+  const actor = auth.data;
   const reauth = await requireRecentReauth();
   if (reauth.error) return { data: null, error: reauth.error };
 

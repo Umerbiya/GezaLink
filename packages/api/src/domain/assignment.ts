@@ -132,7 +132,8 @@ async function currentAdvisorFacts(db: Db, advisorId: string | null): Promise<Cu
       id: true,
       full_name: true,
       assignment_status: true,
-      advisor: { select: { assigned_sub_city_id: true, assignment_status: true } },
+      advisor: { select: { assigned_sub_city_id: true } },
+      staff_assignments: { where: { role: 'advisor' }, select: { status: true } },
     },
   });
   if (!row) return { id: advisorId, assignmentStatus: null, subCityId: null, fullName: null };
@@ -141,7 +142,8 @@ async function currentAdvisorFacts(db: Db, advisorId: string | null): Promise<Cu
     fullName: row.full_name,
     /**
      * The **weaker** of the two statuses. `role-assignment.ts#setAssignment`
-     * keeps `profiles.assignment_status` and the per-role row in step, but
+     * writes `staff_assignments` and a trigger carries it to the
+     * `profiles.assignment_status` mirror, but
      * `_active_advisor` requires BOTH to be `active`, so an advisor who is
      * inactive by either measure is inactive for the purposes of intake's
      * "only if current advisor blocked/revoked" cell. Reading only the profile
@@ -150,7 +152,7 @@ async function currentAdvisorFacts(db: Db, advisorId: string | null): Promise<Cu
      */
     assignmentStatus: weakerStatus(
       row.assignment_status,
-      row.advisor?.assignment_status ?? null,
+      row.staff_assignments[0]?.status ?? null,
     ),
     subCityId: row.advisor?.assigned_sub_city_id ?? null,
   };
@@ -511,7 +513,7 @@ export interface NeedsReassignmentRow {
 
 /**
  * "The owner is not an active advisor", the way `_active_advisor` asks it: both
- * the profile mirror and the per-role row have to be `active`, and the profile
+ * the profile mirror and the advisor's `staff_assignments` row have to be `active`, and the profile
  * must not be deleted. Shared by the "Needs reassignment" list and the
  * requirements oversight filter so the two can never disagree about what
  * "needs reassignment" means. A paused requirement stranded by a revocation is
@@ -522,8 +524,8 @@ export const ADVISOR_INACTIVE_WHERE: Prisma.PropertyRequirementWhereInput = {
   current_advisor_id: { not: null },
   OR: [
     { current_advisor: { assignment_status: { not: 'active' } } },
-    { current_advisor: { advisor: { assignment_status: { not: 'active' } } } },
-    { current_advisor: { advisor: null } },
+    // No active advisor assignment: blocked, revoked, or no advisor row at all.
+    { current_advisor: { staff_assignments: { none: { role: 'advisor', status: 'active' } } } },
     { current_advisor: { deleted_at: { not: null } } },
   ],
 };
@@ -575,7 +577,7 @@ export async function listRequirementsNeedingReassignment(
           id: true,
           full_name: true,
           assignment_status: true,
-          advisor: { select: { assignment_status: true } },
+          staff_assignments: { where: { role: 'advisor' }, select: { status: true } },
         },
       },
     },
@@ -591,7 +593,7 @@ export async function listRequirementsNeedingReassignment(
       id: r.current_advisor?.id ?? '',
       fullName: r.current_advisor?.full_name ?? null,
       assignmentStatus: r.current_advisor
-        ? weakerStatus(r.current_advisor.assignment_status, r.current_advisor.advisor?.assignment_status ?? null)
+        ? weakerStatus(r.current_advisor.assignment_status, r.current_advisor.staff_assignments[0]?.status ?? null)
         : null,
     },
     lastActivityAt: r.last_activity_at,

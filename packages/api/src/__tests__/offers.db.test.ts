@@ -187,7 +187,7 @@ describeDb('Phase 2.7 offers (needs DATABASE_URL)', () => {
     it('with no advisor anywhere the offer is still taken and the requirement stays new', async () => {
       const r = await attempt(tx, async () => {
         await tx.query(`UPDATE profiles SET assignment_status = 'revoked' WHERE id = ANY($1::uuid[])`, [[w.advisor, w.otherAdvisor]]);
-        await tx.query(`UPDATE advisor_profiles SET assignment_status = 'revoked' WHERE id = ANY($1::uuid[])`, [[w.advisor, w.otherAdvisor]]);
+        await tx.query(`UPDATE staff_assignments SET status = 'revoked' WHERE role = 'advisor' AND profile_id = ANY($1::uuid[])`, [[w.advisor, w.otherAdvisor]]);
         await actAs(tx, w.customerProfile);
         const row = await offer(await submit(w.listing));
         expect(row.state).toBe('submitted');

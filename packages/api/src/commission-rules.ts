@@ -13,6 +13,7 @@ import { revalidatePath } from 'next/cache';
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor } from './domain/authorize';
 
 /**
  * Versioned commission-rule administration (pr.web-portal §1.4).
@@ -153,8 +154,9 @@ export async function createCommissionRule(
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
-  const { data: actor } = await getMyProfile();
-  if (!actor || actor.role !== 'super_admin') return err('UNAUTHORIZED', 'Super Admin only.');
+  const auth = await authorizeFor('commission_rule.manage');
+  if (auth.error) return { data: null, error: auth.error };
+  const actor = auth.data;
 
   const total = new Decimal(input.totalCommissionPct || '0');
   const company = new Decimal(input.companyPct || '0');
@@ -331,8 +333,9 @@ export async function proposeCommissionOverride(
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
-  const { data: actor } = await getMyProfile();
-  if (!actor || actor.role !== 'city_admin') return err('FORBIDDEN', 'City Admin only.');
+  const auth = await authorizeFor('commission_rule.propose');
+  if (auth.error) return { data: null, error: auth.error };
+  const actor = auth.data;
 
   const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
   if (!ca?.assigned_city_id) return err('FORBIDDEN', 'You are not assigned to a city.');
@@ -370,7 +373,7 @@ export async function proposeCommissionOverride(
     return ok(serializeProposal(
       row,
       new Map([[ca.assigned_city_id, city?.name ?? 'Unknown city']]),
-      new Map([[actor.id, actor.full_name]]),
+      new Map([[actor.id, (await getMyProfile()).data?.full_name ?? 'Unknown']]),
     ));
   } catch (e) {
     console.error('[proposeCommissionOverride]', e);
@@ -419,8 +422,9 @@ export async function approveCommissionProposal(proposalId: string): Promise<Ser
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
-  const { data: actor } = await getMyProfile();
-  if (!actor || actor.role !== 'super_admin') return err('FORBIDDEN', 'Super Admin only.');
+  const auth = await authorizeFor('commission_rule.manage');
+  if (auth.error) return { data: null, error: auth.error };
+  const actor = auth.data;
 
   const proposal = await prisma.commissionRuleProposal.findUnique({ where: { id: proposalId } });
   if (!proposal) return err('NOT_FOUND', 'Proposal not found.');
@@ -488,8 +492,9 @@ export async function rejectCommissionProposal(proposalId: string, note: string)
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
-  const { data: actor } = await getMyProfile();
-  if (!actor || actor.role !== 'super_admin') return err('FORBIDDEN', 'Super Admin only.');
+  const auth = await authorizeFor('commission_rule.manage');
+  if (auth.error) return { data: null, error: auth.error };
+  const actor = auth.data;
   if (!note?.trim()) return err('VALIDATION_ERROR', 'A rejection note is required.');
 
   const proposal = await prisma.commissionRuleProposal.findUnique({ where: { id: proposalId }, select: { status: true } });

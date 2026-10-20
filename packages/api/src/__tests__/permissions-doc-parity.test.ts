@@ -113,6 +113,32 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'variance.approve': ['variance.approve'],
   'deal.manual_override / adjustment.decide': ['deal.manual_override', 'adjustment.decide'],
   'user.manage (provision / role / block / edit)': ['user.manage'],
+  // §2.7, batch 2.
+  'boost.configure (packages, bank accounts)': ['boost.configure'],
+  'boost.review (approve / reject)': ['boost.review'],
+  'broker_application.review (approve / reject)': ['broker_application.review'],
+  'broker.manage (create / status / delete / compliance)': ['broker.manage'],
+  'broker.set_tier': ['broker.set_tier'],
+  'commission_rule.manage (create / decide proposals)': ['commission_rule.manage'],
+  'commission_rule.propose': ['commission_rule.propose'],
+  'payment_account.manage': ['payment_account.manage'],
+  'geography.manage_city': ['geography.manage_city'],
+  'geography.manage_subcity': ['geography.manage_subcity'],
+  'dispute.resolve': ['dispute.resolve'],
+  'listing_report.review': ['listing_report.review'],
+  'listing.create': ['listing.create'],
+  'listing.edit (update / publish / renew / delete)': ['listing.edit'],
+  'listing.review (approve / reject / boost / unboost)': ['listing.review'],
+  'listing.close (close / reopen)': ['listing.close'],
+  'listing.media (media, ownership documents)': ['listing.media'],
+  'listing.configure (map visibility)': ['listing.configure'],
+  'listing.reclassify': ['listing.reclassify'],
+  'verification.review (ownership / identity)': ['verification.review'],
+  'verification.upload_identity': ['verification.upload_identity'],
+  'subcity_profile.manage': ['subcity_profile.manage'],
+  'system_config.edit': ['system_config.edit'],
+  'system_config.edit_financial': ['system_config.edit_financial'],
+  'commission.escalate': ['commission.escalate'],
   // §2.6's update table only.
   'be assigned as executor (eligibility)': ['showing.be_executor'],
 };
@@ -180,7 +206,7 @@ describe('§2.1 / §2.6 transcription parity', () => {
   const rows = parseRows(md);
 
   it('finds both tables', () => {
-    expect(rows.filter((r) => r.table === '2.1').length).toBe(54); // 46 in §2.1 + 8 in §2.7
+    expect(rows.filter((r) => r.table === '2.1').length).toBe(79); // 46 in §2.1 + 8 + 25 in §2.7
     expect(rows.filter((r) => r.table === '2.6').length).toBe(5);
   });
 

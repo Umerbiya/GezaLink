@@ -46,6 +46,15 @@ async function requireCalendarActor() {
 // ============================================================================
 // CONTEXT
 // ============================================================================
+/** Whether the staff member's `staff_assignments` row for `role` is anything but `active` (P2.4). */
+async function isStaffInactive(profileId: string, role: 'subcity_admin' | 'advisor' | 'city_admin'): Promise<boolean> {
+  const row = await prisma.staffAssignment.findUnique({
+    where: { profile_id_role: { profile_id: profileId, role } },
+    select: { status: true },
+  });
+  return !!row && row.status !== 'active';
+}
+
 export async function getFieldContext() {
   try {
     const { actor, error } = await requireCalendarActor();
@@ -59,14 +68,14 @@ export async function getFieldContext() {
         include: { assigned_sub_city: { select: { name: true } } },
       });
       subcityName = p?.assigned_sub_city.name ?? null;
-      blocked = p?.blocked_from_showings ?? false;
+      blocked = await isStaffInactive(actor.id, 'subcity_admin');
     } else if (actor.role === 'advisor') {
       const p = await prisma.advisorProfile.findUnique({
         where: { id: actor.id },
-        select: { assigned_sub_city: { select: { name: true } }, assignment_status: true },
+        select: { assigned_sub_city: { select: { name: true } } },
       });
       subcityName = p?.assigned_sub_city.name ?? null;
-      blocked = p ? p.assignment_status !== 'active' : false;
+      blocked = p ? await isStaffInactive(actor.id, 'advisor') : false;
     }
 
     return {
@@ -75,7 +84,7 @@ export async function getFieldContext() {
         role: actor.role,
         full_name: actor.full_name,
         subcity_name: subcityName,
-        blocked_from_showings: blocked,
+        blocked,
       },
       error: null,
     };
@@ -333,9 +342,8 @@ export async function getScheduleReps() {
             where: { is_active: true, ...(cityId ? { assigned_sub_city: { city_id: cityId } } : {}) },
             select: {
               id: true,
-              blocked_from_showings: true,
               assigned_sub_city: { select: { name: true } },
-              profile: { select: { full_name: true } },
+              profile: { select: { full_name: true, staff_assignments: { where: { role: 'subcity_admin' }, select: { status: true } } } },
             },
             orderBy: { assigned_sub_city: { name: 'asc' } },
           }),
@@ -345,9 +353,8 @@ export async function getScheduleReps() {
             where: { tier: 'premium', is_active: true, ...(cityId ? { primary_sub_city: { city_id: cityId } } : {}) },
             select: {
               id: true,
-              assignment_status: true,
               primary_sub_city: { select: { name: true } },
-              profile: { select: { full_name: true } },
+              profile: { select: { full_name: true, staff_assignments: { where: { role: 'local_broker' }, select: { status: true } } } },
             },
             orderBy: { profile: { full_name: 'asc' } },
           }),
@@ -358,9 +365,8 @@ export async function getScheduleReps() {
         },
         select: {
           id: true,
-          assignment_status: true,
           assigned_sub_city: { select: { name: true } },
-          profile: { select: { full_name: true } },
+          profile: { select: { full_name: true, staff_assignments: { where: { role: 'advisor' }, select: { status: true } } } },
         },
         orderBy: { profile: { full_name: 'asc' } },
       }),
@@ -372,21 +378,21 @@ export async function getScheduleReps() {
         name: a.profile.full_name,
         role: 'subcity_admin' as const,
         subcity_name: a.assigned_sub_city.name,
-        blocked: a.blocked_from_showings,
+        blocked: a.profile.staff_assignments[0]?.status !== 'active',
       })),
       ...brokers.map((b) => ({
         id: b.id,
         name: b.profile.full_name,
         role: 'premium_broker' as const,
         subcity_name: b.primary_sub_city.name,
-        blocked: b.assignment_status !== 'active',
+        blocked: b.profile.staff_assignments[0]?.status !== 'active',
       })),
       ...advisors.map((a) => ({
         id: a.id,
         name: a.profile.full_name,
         role: 'advisor' as const,
         subcity_name: a.assigned_sub_city.name,
-        blocked: a.assignment_status !== 'active',
+        blocked: a.profile.staff_assignments[0]?.status !== 'active',
       })),
     ];
 
@@ -498,9 +504,8 @@ export async function getScheduleReport(fromDate: string, toDate: string) {
         where: { is_active: true, ...(cityId ? { assigned_sub_city: { city_id: cityId } } : {}) },
         select: {
           id: true,
-          blocked_from_showings: true,
           assigned_sub_city: { select: { name: true } },
-          profile: { select: { full_name: true } },
+          profile: { select: { full_name: true, staff_assignments: { where: { role: 'subcity_admin' }, select: { status: true } } } },
         },
         orderBy: { assigned_sub_city: { name: 'asc' } },
       }),
@@ -508,9 +513,8 @@ export async function getScheduleReport(fromDate: string, toDate: string) {
         where: { tier: 'premium', is_active: true, ...(cityId ? { primary_sub_city: { city_id: cityId } } : {}) },
         select: {
           id: true,
-          assignment_status: true,
           primary_sub_city: { select: { name: true } },
-          profile: { select: { full_name: true } },
+          profile: { select: { full_name: true, staff_assignments: { where: { role: 'local_broker' }, select: { status: true } } } },
         },
         orderBy: { profile: { full_name: 'asc' } },
       }),
@@ -518,9 +522,8 @@ export async function getScheduleReport(fromDate: string, toDate: string) {
         where: cityId ? { assigned_sub_city: { city_id: cityId } } : {},
         select: {
           id: true,
-          assignment_status: true,
           assigned_sub_city: { select: { name: true } },
-          profile: { select: { full_name: true } },
+          profile: { select: { full_name: true, staff_assignments: { where: { role: 'advisor' }, select: { status: true } } } },
         },
         orderBy: { profile: { full_name: 'asc' } },
       }),
@@ -532,21 +535,21 @@ export async function getScheduleReport(fromDate: string, toDate: string) {
         name: a.profile.full_name,
         role: 'subcity_admin' as const,
         subcity_name: a.assigned_sub_city.name,
-        blocked: a.blocked_from_showings,
+        blocked: a.profile.staff_assignments[0]?.status !== 'active',
       })),
       ...brokers.map((b) => ({
         id: b.id,
         name: b.profile.full_name,
         role: 'premium_broker' as const,
         subcity_name: b.primary_sub_city.name,
-        blocked: b.assignment_status !== 'active',
+        blocked: b.profile.staff_assignments[0]?.status !== 'active',
       })),
       ...advisors.map((a) => ({
         id: a.id,
         name: a.profile.full_name,
         role: 'advisor' as const,
         subcity_name: a.assigned_sub_city.name,
-        blocked: a.assignment_status !== 'active',
+        blocked: a.profile.staff_assignments[0]?.status !== 'active',
       })),
     ];
 
@@ -554,14 +557,15 @@ export async function getScheduleReport(fromDate: string, toDate: string) {
     if (actor.role === 'city_admin') {
       const cityAdmin = await prisma.cityAdminProfile.findUnique({
         where: { id: actor.id },
-        select: { assignment_status: true, profile: { select: { full_name: true } } },
+        select: { profile: { select: { full_name: true } } },
       });
+      const cityAdminInactive = await isStaffInactive(actor.id, 'city_admin');
       baseReps.unshift({
         id: actor.id,
         name: `${cityAdmin?.profile.full_name ?? actor.full_name} (You)`,
         role: 'city_admin',
         subcity_name: null,
-        blocked: cityAdmin ? cityAdmin.assignment_status !== 'active' : false,
+        blocked: cityAdmin ? cityAdminInactive : false,
       });
     }
 

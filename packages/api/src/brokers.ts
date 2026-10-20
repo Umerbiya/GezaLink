@@ -17,6 +17,7 @@ import { notifyInApp } from './notifications';
 import { revalidatePath } from 'next/cache';
 import { BrokerTier } from '@Gezalink/database';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor } from './domain/authorize';
 
 /** Ordered broker tiers — used to tell an upgrade from a downgrade. */
 const TIER_RANK: Record<string, number> = { standard: 0, verified: 1, premium: 2 };
@@ -104,8 +105,8 @@ export async function listBrokers(filters?: {
 
   try {
     const where: any = {
-      // Soft-deleted brokers (assignment_status = revoked) are hidden from the roster.
-      assignment_status: { not: 'revoked' },
+      // Soft-deleted brokers (staff_assignments.status = revoked) are hidden from the roster.
+      profile: { staff_assignments: { none: { role: 'local_broker', status: 'revoked' } } },
       ...(filters?.tier && { tier: filters.tier }),
       ...(filters?.sub_city_id && { primary_sub_city_id: filters.sub_city_id }),
       ...(subCityScope && { primary_sub_city_id: subCityScope }),
@@ -177,7 +178,7 @@ export async function getBrokerStats() {
   try {
     const { subCityScope, cityScope } = await resolveBrokerJurisdiction(actor);
     const base: any = {
-      assignment_status: { not: 'revoked' },
+      profile: { staff_assignments: { none: { role: 'local_broker', status: 'revoked' } } },
       ...(subCityScope && { primary_sub_city_id: subCityScope }),
       ...(cityScope && { primary_sub_city: { city_id: cityScope } }),
     };
@@ -281,7 +282,9 @@ export async function createBroker(input: CreateBrokerInput) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureCanManageBrokers();
+    const auth = await authorizeFor('broker.manage');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     if (actor.role === 'super_admin' || actor.role === 'city_admin') {
       if (!input.primary_sub_city_id) {
@@ -438,11 +441,9 @@ export async function updateBrokerTier(brokerId: string, newTier: BrokerTier) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureCanManageBrokers();
-    if (actor.role === 'subcity_admin') {
-      return { data: null, error: appError('FORBIDDEN', 'SubCity Admins cannot upgrade broker tiers.') };
-    }
-
+    const auth = await authorizeFor('broker.set_tier');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
     const updated = await prisma.$transaction(async (tx) => {
       const old = await (tx as any).localBrokerProfile.findUniqueOrThrow({ where: { id: brokerId } });
       const result = await (tx as any).localBrokerProfile.update({
@@ -497,7 +498,9 @@ export async function toggleBrokerStatus(brokerId: string, isActive: boolean) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureCanManageBrokers();
+    const auth = await authorizeFor('broker.manage');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     if (!isActive) {
       const activeListings = await prisma.listing.count({
@@ -565,7 +568,9 @@ export async function deleteBroker(brokerId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureCanManageBrokers();
+    const auth = await authorizeFor('broker.manage');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     let broker;
     try {
@@ -590,15 +595,19 @@ export async function deleteBroker(brokerId: string) {
       // Soft delete: mark the profile revoked (terminal) and inactive. The row —
       // and its links to historical transactions — is preserved.
       await prisma.$transaction(async (tx) => {
-        await (tx as any).localBrokerProfile.update({
-          where: { id: brokerId },
+        // The revocation lives on staff_assignments (a trigger carries it to the profile mirror).
+        await tx.staffAssignment.updateMany({
+          where: { profile_id: brokerId, role: 'local_broker' },
           data: {
-            assignment_status: 'revoked',
-            is_active: false,
+            status: 'revoked',
             blocked_by_id: actor.id,
             blocked_at: new Date(),
             block_reason: 'Broker deleted by admin (archived — has transaction history).',
           },
+        });
+        await (tx as any).localBrokerProfile.update({
+          where: { id: brokerId },
+          data: { is_active: false },
         });
         await tx.auditLog.create({
           data: {
@@ -659,7 +668,9 @@ export async function toggleComplianceFlag(brokerId: string, isFlagged: boolean)
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureCanManageBrokers();
+    const auth = await authorizeFor('broker.manage');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
     await prisma.$transaction(async (tx) => {
       await (tx as any).localBrokerProfile.update({
         where: { id: brokerId },

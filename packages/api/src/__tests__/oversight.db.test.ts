@@ -74,8 +74,8 @@ async function world(tx: Db) {
       [name, status],
     );
     await tx.$executeRawUnsafe(
-      `INSERT INTO advisor_profiles (id, assigned_sub_city_id, assignment_status) VALUES ($1::uuid, $2::uuid, $3::"AssignmentStatus")`,
-      id, sub, status,
+      `INSERT INTO advisor_profiles (id, assigned_sub_city_id) VALUES ($1::uuid, $2::uuid)`,
+      id, sub,
     );
     return id;
   };
@@ -188,8 +188,8 @@ describe.skipIf(!hasDatabase)('Phase 3.6 — oversight and reports (database)', 
       const ok = await w.requirement(w.cityId, w.subA, { status: 'active', advisorId: fine });
       const b = await w.requirement(w.cityId, w.subA, { status: 'active', advisorId: blocked });
       const r = await w.requirement(w.cityId, w.subA, { status: 'paused', advisorId: revoked });
-      await tx.$executeRawUnsafe(`UPDATE advisor_profiles SET assignment_status = 'blocked' WHERE id = $1::uuid`, blocked);
-      await tx.$executeRawUnsafe(`UPDATE advisor_profiles SET assignment_status = 'revoked' WHERE id = $1::uuid`, revoked);
+      await tx.$executeRawUnsafe(`UPDATE staff_assignments SET status = 'blocked' WHERE role = 'advisor' AND profile_id = $1::uuid`, blocked);
+      await tx.$executeRawUnsafe(`UPDATE staff_assignments SET status = 'revoked' WHERE role = 'advisor' AND profile_id = $1::uuid`, revoked);
 
       const all = await listRequirementsOversight(w.cityAdmin, {}, {}, tx);
       const flagged = Object.fromEntries(all.rows.map((x) => [x.id, x.needsReassignment]));
@@ -206,7 +206,7 @@ describe.skipIf(!hasDatabase)('Phase 3.6 — oversight and reports (database)', 
       const w = await world(tx);
       const a = await w.advisor('OV A');
       const blocked = await w.advisor('OV Blocked', w.subB);
-      await tx.$executeRawUnsafe(`UPDATE advisor_profiles SET assignment_status = 'blocked' WHERE id = $1::uuid`, blocked);
+      await tx.$executeRawUnsafe(`UPDATE staff_assignments SET status = 'blocked' WHERE role = 'advisor' AND profile_id = $1::uuid`, blocked);
       await tx.$executeRawUnsafe(`UPDATE profiles SET assignment_status = 'blocked' WHERE id = $1::uuid`, blocked);
       const foreign = await w.advisor('OV Foreign', w.otherSub);
       await w.requirement(w.cityId, w.subA, { status: 'active', advisorId: a });
@@ -279,7 +279,7 @@ describe.skipIf(!hasDatabase)('Phase 3.6 — oversight and reports (database)', 
       const w = await world(tx);
       const from = await w.advisor('OV From');
       const blocked = await w.advisor('OV Blocked');
-      await tx.$executeRawUnsafe(`UPDATE advisor_profiles SET assignment_status = 'blocked' WHERE id = $1::uuid`, blocked);
+      await tx.$executeRawUnsafe(`UPDATE staff_assignments SET status = 'blocked' WHERE role = 'advisor' AND profile_id = $1::uuid`, blocked);
       await tx.$executeRawUnsafe(`UPDATE profiles SET assignment_status = 'blocked' WHERE id = $1::uuid`, blocked);
       const r1 = await w.requirement(w.cityId, w.subA, { status: 'active', advisorId: from });
 

@@ -180,7 +180,8 @@ export async function listRequirementsOversight(
           full_name: true,
           assignment_status: true,
           deleted_at: true,
-          advisor: { select: { assignment_status: true } },
+          advisor: { select: { id: true } },
+          staff_assignments: { where: { role: 'advisor' }, select: { status: true } },
         },
       },
       _count: {
@@ -197,7 +198,7 @@ export async function listRequirementsOversight(
     truncated,
     rows: rows.slice(0, take).map((r) => {
       const a = r.current_advisor;
-      const assignmentStatus = a ? weaker(a.assignment_status, a.advisor?.assignment_status ?? null) : null;
+      const assignmentStatus = a ? weaker(a.assignment_status, a.staff_assignments[0]?.status ?? null) : null;
       const live = (OPEN_STATUSES as readonly RequirementStatus[]).includes(r.status);
       const inactive = !!a && (assignmentStatus !== 'active' || a.advisor === null || a.deleted_at !== null);
       return {
@@ -272,8 +273,13 @@ export async function listScopeAdvisors(actor: Actor, db: Db = prisma): Promise<
       id: true,
       assigned_sub_city_id: true,
       assigned_sub_city: { select: { name: true } },
-      assignment_status: true,
-      profile: { select: { full_name: true, assignment_status: true } },
+      profile: {
+        select: {
+          full_name: true,
+          assignment_status: true,
+          staff_assignments: { where: { role: 'advisor' }, select: { status: true } },
+        },
+      },
     },
     orderBy: [{ assigned_sub_city: { name: 'asc' } }, { profile: { full_name: 'asc' } }],
   });
@@ -290,7 +296,7 @@ export async function listScopeAdvisors(actor: Actor, db: Db = prisma): Promise<
   const loadById = new Map(loads.map((l) => [l.current_advisor_id as string, l._count._all]));
 
   return rows.map((r) => {
-    const status = weaker(r.profile.assignment_status, r.assignment_status) ?? 'active';
+    const status = weaker(r.profile.assignment_status, r.profile.staff_assignments[0]?.status ?? null) ?? 'active';
     return {
       id: r.id,
       fullName: r.profile.full_name,

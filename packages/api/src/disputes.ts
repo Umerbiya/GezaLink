@@ -6,6 +6,7 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import Decimal from 'decimal.js';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor } from './domain/authorize';
 
 /** The ledger credits a profile, so a refund to a customer with no account cannot be recorded. */
 function customerProfileOf(d: { showing_request: { customer: { profile_id: string | null } } }): string {
@@ -122,10 +123,9 @@ export async function resolveDispute(disputeId: string, resolution: string, note
   if (blocked) return blocked;
 
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor || !['subcity_admin', 'city_admin', 'super_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    }
+    const auth = await authorizeFor('dispute.resolve');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     if (!note?.trim()) return { data: null, error: appError('VALIDATION_ERROR', 'Resolution note is required') };
 

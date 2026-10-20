@@ -121,7 +121,7 @@ describeDb('Phase 1.7 showing executors (needs DATABASE_URL)', () => {
 
     it('skips a blocked premium broker; the default falls back with the cascade reason', async () => {
       const r = await attempt(tx, async () => {
-        await tx.query(`UPDATE local_broker_profiles SET assignment_status = 'blocked' WHERE id = $1`, [w.broker]);
+        await tx.query(`UPDATE staff_assignments SET status = 'blocked' WHERE role = 'local_broker' AND profile_id = $1`, [w.broker]);
         await tx.query(`UPDATE profiles SET assignment_status = 'blocked' WHERE id = $1`, [w.broker]);
         const rows = await candidates(w.requirement, w.listing);
         expect(rows.find((x) => x.profile_id === w.broker)).toBeUndefined();

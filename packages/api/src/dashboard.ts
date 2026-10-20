@@ -175,7 +175,7 @@ export async function getCityAdminDashboard() {
 
     const [
       listingGroups, requirementGroups, dealsWeek, dealsMonth, payoutGroups,
-      blockedSubAdmins, blockedBrokers, dealsPendingOverSla, showingsTodayNotStarted,
+      blockedStaff, dealsPendingOverSla, showingsTodayNotStarted,
       requirementsNeedReassignment,
     ] = await Promise.all([
       prisma.listing.groupBy({ by: ['sub_city_id'], where: { ...listingScope, status: 'active' }, _count: { _all: true } }),
@@ -192,13 +192,10 @@ export async function getCityAdminDashboard() {
         _sum: { amount: true },
         _count: { _all: true },
       }),
-      prisma.subCityAdminProfile.findMany({
-        where: { assigned_sub_city_id: { in: subcityIds }, assignment_status: AssignmentStatus.blocked },
-        select: { id: true, blocked_at: true, block_reason: true, profile: { select: { full_name: true } } },
-      }),
-      prisma.localBrokerProfile.findMany({
-        where: { primary_sub_city_id: { in: subcityIds }, assignment_status: AssignmentStatus.blocked },
-        select: { id: true, blocked_at: true, block_reason: true, profile: { select: { full_name: true } } },
+      // Blocked staff come from staff_assignments (P2.4), which carries the sub-city and the block metadata.
+      prisma.staffAssignment.findMany({
+        where: { role: { in: ['subcity_admin', 'local_broker'] }, sub_city_id: { in: subcityIds }, status: AssignmentStatus.blocked },
+        select: { profile_id: true, role: true, blocked_at: true, block_reason: true, profile: { select: { full_name: true } } },
       }),
       prisma.listingTransaction.count({
         where: { listing: listingScope, verification_status: 'pending_financial_verification', closed_at: { lt: slaCutoff } },
@@ -236,8 +233,7 @@ export async function getCityAdminDashboard() {
       dealsClosedThisMonth: dealsMonth,
       commissionsPayable: { broker: payoutFor('broker'), subcity: payoutFor('subcity_admin') },
       blockedUsers: [
-        ...blockedSubAdmins.map((b) => ({ id: b.id, full_name: b.profile.full_name, role: 'subcity_admin', blocked_at: b.blocked_at, block_reason: b.block_reason })),
-        ...blockedBrokers.map((b) => ({ id: b.id, full_name: b.profile.full_name, role: 'local_broker', blocked_at: b.blocked_at, block_reason: b.block_reason })),
+        ...blockedStaff.map((b) => ({ id: b.profile_id, full_name: b.profile.full_name, role: b.role, blocked_at: b.blocked_at, block_reason: b.block_reason })),
       ],
       alerts: { dealsPendingOverSla, showingsTodayNotStarted, requirementsNeedReassignment },
     };

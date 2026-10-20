@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { appError, err } from './errors';
 import { resolveMediaUrl } from './media-url';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor } from './domain/authorize';
 
 // A `createServiceClient()` helper used to sit here. It was never called by
 // anything in this file — grep confirms zero call sites — so Phase 2 deletes it
@@ -138,7 +139,9 @@ export async function approveBrokerApplication(applicationId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureCanReviewApplications();
+    const auth = await authorizeFor('broker_application.review');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const app = await (prisma as any).brokerApplication.findUnique({
       where: { id: applicationId },
@@ -215,7 +218,9 @@ export async function rejectBrokerApplication(applicationId: string, reason: str
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureCanReviewApplications();
+    const auth = await authorizeFor('broker_application.review');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const app = await (prisma as any).brokerApplication.findUnique({ where: { id: applicationId } });
     if (!app) return { data: null, error: appError('NOT_FOUND', 'Application not found') };

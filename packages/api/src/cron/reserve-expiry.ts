@@ -34,15 +34,18 @@ function closedDuringReservation(reservedAt: Date | null, deals: { closed_at: Da
 export async function runReserveExpiryCron(): Promise<ReserveExpiryResult> {
   const now = new Date();
 
-  const candidates = await prisma.listing.findMany({
-    where: {
-      status: 'reserved',
-      reserved_deadline_at: { lt: now },
-    },
+  // The active reservation (P2.5) carries the deadline; the listing must still be `reserved`.
+  const reservations = await prisma.listingReservation.findMany({
+    where: { released_at: null, deadline_at: { lt: now }, listing: { status: 'reserved' } },
     // A listing can be dealt more than once (Phase 2.8): only a deal closed during
     // THIS reservation means it actually closed. Earlier deals are history.
-    select: { id: true, reserved_at: true, listing_transaction: { select: { closed_at: true } } },
+    select: { listing_id: true, reserved_at: true, listing: { select: { listing_transaction: { select: { closed_at: true } } } } },
   });
+  const candidates = reservations.map((r) => ({
+    id: r.listing_id,
+    reserved_at: r.reserved_at as Date | null,
+    listing_transaction: r.listing.listing_transaction,
+  }));
   const sweepable = candidates.filter((c) => !closedDuringReservation(c.reserved_at, c.listing_transaction));
   if (sweepable.length === 0) return { reopened: 0, backupsNotified: 0 };
 
@@ -54,7 +57,10 @@ export async function runReserveExpiryCron(): Promise<ReserveExpiryResult> {
       // Re-lock + re-check under the row lock: a close or extendReservation may
       // have landed between the scan above and here.
       const locked = await tx.$queryRaw<{ status: string; reserved_at: Date | null; reserved_deadline_at: Date | null }[]>(
-        Prisma.sql`SELECT status, reserved_at, reserved_deadline_at FROM listings WHERE id = ${id}::uuid FOR UPDATE`,
+        Prisma.sql`SELECT l.status, r.reserved_at, r.deadline_at AS reserved_deadline_at
+                     FROM listings l
+                     LEFT JOIN listing_reservations r ON r.listing_id = l.id AND r.released_at IS NULL
+                    WHERE l.id = ${id}::uuid FOR UPDATE OF l`,
       );
       const l = locked[0];
       if (!l || l.status !== 'reserved' || !l.reserved_deadline_at || l.reserved_deadline_at >= now) return 0;
@@ -63,10 +69,7 @@ export async function runReserveExpiryCron(): Promise<ReserveExpiryResult> {
       if (closedDuringReservation(l.reserved_at, txns)) return 0; // closed after the scan — leave it.
 
       await transitionListing(tx, id, 'active', 'reserved');
-      await tx.listing.update({
-        where: { id },
-        data: { reserved_at: null, reserved_deadline_at: null, reservation_extension_used: false },
-      });
+      await tx.$executeRaw`SELECT public._release_reservation(${id}::uuid, 'expired')`;
 
       const backups = await tx.offer.findMany({
         where: { listing_id: id, backup_queued_at: { not: null } },

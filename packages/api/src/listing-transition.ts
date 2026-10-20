@@ -55,3 +55,19 @@ export async function transitionListings(
     SELECT public._transition_listings(${listingIds}::uuid[], ${to}::"ListingStatus", ${from}::"ListingStatus") AS n`;
   return Number(rows[0]?.n ?? 0);
 }
+
+/**
+ * Sets, changes or clears a listing's owner price drop (P2.5: a `listing_promotions` row, not
+ * columns on `listings`). `null` price clears it. The clock (`starts_at`) resets only when the price
+ * or expiry actually changes; the replaced drop is kept, cleared, as history. Callers validate
+ * deal < price first (`validateDealPricing`), as they always did.
+ */
+export async function setListingDeal(
+  db: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  listingId: string,
+  price: { toString(): string } | null,
+  expiresAt: Date | null,
+): Promise<void> {
+  await db.$executeRaw`
+    SELECT public._set_listing_deal(${listingId}::uuid, ${price === null ? null : price.toString()}::numeric, ${expiresAt}::timestamptz)`;
+}

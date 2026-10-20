@@ -151,7 +151,7 @@ async function world(tx: Db) {
       [name],
     );
     await tx.$executeRawUnsafe(
-      `INSERT INTO advisor_profiles (id, assigned_sub_city_id, assignment_status) VALUES ($1::uuid, $2::uuid, 'active')`,
+      `INSERT INTO advisor_profiles (id, assigned_sub_city_id) VALUES ($1::uuid, $2::uuid)`,
       id,
       subCityId,
     );

@@ -6,6 +6,7 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { parsePhoneNumber } from 'libphonenumber-js';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor } from './domain/authorize';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -131,9 +132,12 @@ export async function updateSubCityPhone(adminId: string, phone: string) {
   if (blocked) return blocked;
 
   try {
-    const { data: caller, error } = await getMyProfile();
-    if (error || !caller) throw new Error('Unauthorized');
-    await assertCanManageProfile(caller.id, caller.role, adminId);
+    const auth = await authorizeFor('subcity_profile.manage', { customerProfileId: adminId });
+    if (auth.error) {
+      if (auth.error.code === 'FORBIDDEN') throw new ForbiddenError();
+      return { data: null, error: auth.error };
+    }
+    const caller = auth.data;
 
     let formattedPhone: string | null = null;
     if (phone.trim()) {
@@ -185,9 +189,12 @@ export async function updateSubCityBankDetails(
   if (blocked) return blocked;
 
   try {
-    const { data: caller, error } = await getMyProfile();
-    if (error || !caller) throw new Error('Unauthorized');
-    await assertCanManageProfile(caller.id, caller.role, adminId);
+    const auth = await authorizeFor('subcity_profile.manage', { customerProfileId: adminId });
+    if (auth.error) {
+      if (auth.error.code === 'FORBIDDEN') throw new ForbiddenError();
+      return { data: null, error: auth.error };
+    }
+    const caller = auth.data;
 
     if (!details.bank_account_name?.trim()) {
       return { data: null, error: appError('VALIDATION_ERROR', 'Account holder name is required.') };
@@ -243,9 +250,12 @@ export async function clearSubCityBankDetails(adminId: string) {
   if (blocked) return blocked;
 
   try {
-    const { data: caller, error } = await getMyProfile();
-    if (error || !caller) throw new Error('Unauthorized');
-    await assertCanManageProfile(caller.id, caller.role, adminId);
+    const auth = await authorizeFor('subcity_profile.manage', { customerProfileId: adminId });
+    if (auth.error) {
+      if (auth.error.code === 'FORBIDDEN') throw new ForbiddenError();
+      return { data: null, error: auth.error };
+    }
+    const caller = auth.data;
 
     await (prisma as any).subCityAdminProfile.update({
       where: { id: adminId },

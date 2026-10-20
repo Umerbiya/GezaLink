@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { blockedWriteError } from './write-guard';
+import { authorizeCould } from './domain/authorize';
 
 /**
  * §6 two-tier reserve (Phase 3) — reservation TTL extension + tie-break conflict
@@ -48,23 +49,23 @@ export async function extendReservation(
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{ status: string; reserved_deadline_at: Date | null; reservation_extension_used: boolean }[]>(
-        Prisma.sql`SELECT status, reserved_deadline_at, reservation_extension_used FROM listings WHERE id = ${listingId}::uuid FOR UPDATE`,
+      const locked = await tx.$queryRaw<{ status: string; extended_at: Date | null; has_reservation: boolean }[]>(
+        Prisma.sql`SELECT l.status, r.extended_at, (r.id IS NOT NULL) AS has_reservation
+                     FROM listings l
+                     LEFT JOIN listing_reservations r ON r.listing_id = l.id AND r.released_at IS NULL
+                    WHERE l.id = ${listingId}::uuid FOR UPDATE OF l`,
       );
       const l = locked[0];
       if (!l) return { ok: false as const, error: appError('NOT_FOUND', 'Listing not found.') };
-      if (l.status !== 'reserved') return { ok: false as const, error: appError('CONFLICT', 'Only a reserved listing can have its reservation extended.') };
-      if (l.reservation_extension_used) return { ok: false as const, error: appError('CONFLICT', 'This reservation has already been extended once.') };
+      if (l.status !== 'reserved' || !l.has_reservation) return { ok: false as const, error: appError('CONFLICT', 'Only a reserved listing can have its reservation extended.') };
+      if (l.extended_at) return { ok: false as const, error: appError('CONFLICT', 'This reservation has already been extended once.') };
 
-      // Extend from the later of (now, current deadline) so an extension near the
-      // wire always yields a full window rather than a partially-elapsed one.
-      const base = l.reserved_deadline_at && l.reserved_deadline_at > new Date() ? l.reserved_deadline_at : new Date();
-      const newDeadline = new Date(base.getTime() + RESERVE_EXTENSION_MS);
-
-      await tx.listing.update({
-        where: { id: listingId },
-        data: { reserved_deadline_at: newDeadline, reservation_extension_used: true },
-      });
+      // The extension runs from the later of (now, current deadline) so an extension near the wire
+      // always yields a full window rather than a partially-elapsed one (_extend_reservation, SQL).
+      const extended = await tx.$queryRaw<{ deadline: Date | null }[]>`
+        SELECT public._extend_reservation(${listingId}::uuid, ${actor.id}::uuid, ${`${RESERVE_EXTENSION_MS} milliseconds`}::interval) AS deadline`;
+      const newDeadline = extended[0]?.deadline;
+      if (!newDeadline) return { ok: false as const, error: appError('CONFLICT', 'This reservation has already been extended once.') };
       // §11 audited call record — same shape as an offer on-behalf action.
       const callRecord = await tx.onBehalfAction.create({
         data: {
@@ -164,9 +165,9 @@ export async function resolveReservationConflict(
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
-  const { data: actor } = await getMyProfile();
-  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (!CONFLICT_ADMIN_ROLES.includes(actor.role)) return err('FORBIDDEN', 'Admins only.');
+  const auth = await authorizeCould('reservation_conflict.resolve');
+  if (auth.error) return { data: null, error: auth.error };
+  const actor = auth.data;
   if (!note?.trim()) return err('VALIDATION_ERROR', 'A resolution note is required.');
 
   const conflict = await prisma.reservationConflict.findUnique({ where: { id: conflictId }, select: { status: true } });

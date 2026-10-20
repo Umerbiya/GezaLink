@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor } from './domain/authorize';
 
 /**
  * Company Payment Accounts — the bank/wallet accounts a rep shows the
@@ -27,11 +28,11 @@ export interface CompanyPaymentAccountRow {
   sort_order: number;
 }
 
-async function ensureSuperAdmin() {
-  const { data: actor } = await getMyProfile();
-  if (!actor) throw new Error('UNAUTHENTICATED');
-  if (actor.role !== 'super_admin') throw new Error('FORBIDDEN');
-  return actor;
+/** `payment_account.manage` (Super Admin). Throws the codes the callers map. */
+async function authorizePaymentAccountAdmin() {
+  const auth = await authorizeFor('payment_account.manage');
+  if (auth.error) throw new Error(auth.error.code === 'UNAUTHORIZED' ? 'UNAUTHENTICATED' : 'FORBIDDEN');
+  return auth.data;
 }
 
 /**
@@ -119,7 +120,7 @@ export async function createCompanyPaymentAccount(
   if (blocked) return blocked;
 
   try {
-    await ensureSuperAdmin();
+    await authorizePaymentAccountAdmin();
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage payment accounts.');
   }
@@ -151,7 +152,7 @@ export async function updateCompanyPaymentAccount(
   if (blocked) return blocked;
 
   try {
-    await ensureSuperAdmin();
+    await authorizePaymentAccountAdmin();
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage payment accounts.');
   }
@@ -187,7 +188,7 @@ export async function setCompanyPaymentAccountActive(
   if (blocked) return blocked;
 
   try {
-    await ensureSuperAdmin();
+    await authorizePaymentAccountAdmin();
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage payment accounts.');
   }

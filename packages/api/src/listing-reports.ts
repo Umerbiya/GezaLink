@@ -5,6 +5,7 @@ import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor } from './domain/authorize';
 
 const REVIEW_ROLES = ['super_admin', 'city_admin', 'subcity_admin'];
 const VALID_STATUSES = ['pending', 'reviewed', 'action_taken', 'dismissed'];
@@ -105,10 +106,9 @@ export async function updateListingReportStatus(reportId: string, status: string
   if (blocked) return blocked;
 
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor || !REVIEW_ROLES.includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    }
+    const auth = await authorizeFor('listing_report.review');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
     if (!VALID_STATUSES.includes(status)) {
       return { data: null, error: appError('VALIDATION_ERROR', `Invalid status '${status}'`) };
     }

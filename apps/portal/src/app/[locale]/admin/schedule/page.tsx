@@ -39,7 +39,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: { m
 
   const selectedRep = user ? (reps ?? []).find((r) => r.id === user) ?? null : null;
   // When viewing another rep, surface THEIR block state; otherwise the actor's own.
-  const blocked = selectedRep ? selectedRep.blocked : ctx?.blocked_from_showings ?? false;
+  const blocked = selectedRep ? selectedRep.blocked : ctx?.blocked ?? false;
 
   const canReport = ctx?.role === 'city_admin' || ctx?.role === 'super_admin';
 

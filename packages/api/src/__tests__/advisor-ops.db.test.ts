@@ -138,7 +138,7 @@ async function world(tx: Db) {
       [name],
     );
     await tx.$executeRawUnsafe(
-      `INSERT INTO advisor_profiles (id, assigned_sub_city_id, assignment_status) VALUES ($1::uuid, $2::uuid, 'active')`,
+      `INSERT INTO advisor_profiles (id, assigned_sub_city_id) VALUES ($1::uuid, $2::uuid)`,
       id,
       inSubCity,
     );
@@ -214,7 +214,7 @@ async function req(tx: Db, id: string) {
 }
 
 async function revoke(tx: Db, advisorId: string) {
-  await tx.$executeRawUnsafe(`UPDATE advisor_profiles SET assignment_status = 'revoked' WHERE id = $1::uuid`, advisorId);
+  await tx.$executeRawUnsafe(`UPDATE staff_assignments SET status = 'revoked' WHERE role = 'advisor' AND profile_id = $1::uuid`, advisorId);
   await tx.$executeRawUnsafe(`UPDATE profiles SET assignment_status = 'revoked' WHERE id = $1::uuid`, advisorId);
 }
 
@@ -274,7 +274,7 @@ describe.skipIf(!hasDatabase)('Phase 2.5 — advisor operations (database)', () 
         const ok = await w.makeAdvisor('R25 Ok');
         const blocked = await w.makeAdvisor('R25 Blocked');
         const revoked = await w.makeAdvisor('R25 Revoked');
-        await tx.$executeRawUnsafe(`UPDATE advisor_profiles SET assignment_status = 'blocked' WHERE id = $1::uuid`, blocked);
+        await tx.$executeRawUnsafe(`UPDATE staff_assignments SET status = 'blocked' WHERE role = 'advisor' AND profile_id = $1::uuid`, blocked);
         await tx.$executeRawUnsafe(`UPDATE profiles SET assignment_status = 'blocked' WHERE id = $1::uuid`, blocked);
         await revoke(tx, revoked);
         const customerId = await w.customer('R25 Excl', '+251911250003');

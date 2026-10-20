@@ -115,26 +115,26 @@ describeDb('_designated_closer cascade (needs DATABASE_URL)', () => {
       if (s.broker) {
         broker = await newProfile('local_broker', s.broker.status);
         await db.query(
-          `INSERT INTO local_broker_profiles (id, primary_sub_city_id, managed_by_subcity_admin_id, tier, assignment_status)
-           VALUES ($1, $2, $3, $4::"BrokerTier", $5::"AssignmentStatus")`,
-          [broker, sub, manager, s.broker.tier, s.broker.status],
+          `INSERT INTO local_broker_profiles (id, primary_sub_city_id, managed_by_subcity_admin_id, tier)
+           VALUES ($1, $2, $3, $4::"BrokerTier")`,
+          [broker, sub, manager, s.broker.tier],
         );
         created.brokers.push(broker);
       }
       for (const [k, status] of s.subcityAdmins.entries()) {
         const p = await newProfile('subcity_admin', status);
         await db.query(
-          `INSERT INTO subcity_admin_profiles (id, assigned_sub_city_id, assignment_status, created_at)
-           VALUES ($1, $2, $3::"AssignmentStatus", now() - make_interval(days => 100 - $4::int))`,
-          [p, sub, status, k],
+          `INSERT INTO subcity_admin_profiles (id, assigned_sub_city_id, created_at)
+           VALUES ($1, $2, now() - make_interval(days => 100 - $3::int))`,
+          [p, sub, k],
         );
       }
       for (const [k, status] of s.cityAdmins.entries()) {
         const p = await newProfile('city_admin', status);
         await db.query(
-          `INSERT INTO city_admin_profiles (id, assigned_city_id, assignment_status, created_at)
-           VALUES ($1, $2, $3::"AssignmentStatus", now() - make_interval(days => 100 - $4::int))`,
-          [p, city, status, k],
+          `INSERT INTO city_admin_profiles (id, assigned_city_id, created_at)
+           VALUES ($1, $2, now() - make_interval(days => 100 - $3::int))`,
+          [p, city, k],
         );
       }
       const l = await insertId(

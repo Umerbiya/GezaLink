@@ -174,43 +174,43 @@ export async function profile(tx: Tx, role: string, name = `T ${role}`, status =
 }
 
 /**
- * Staff with their per-role row (the authoritative assignment status that
- * the SQL closer cascade (_assignment_chain) reads; role-assignment.ts keeps both in step, so the
- * fixtures do too). `createdAt` orders the cascade's "earliest active" pick.
+ * Staff with their per-role row. Status lives in staff_assignments (P2.4): the profile is inserted
+ * with the wanted status, and the per-role insert creates the staff row at the profile's status.
+ * `createdAt` orders the cascade's "earliest active" pick.
  */
 export const staff = {
   async advisor(tx: Tx, subCity: string, status = 'active', name = 'T Advisor'): Promise<string> {
     const p = await profile(tx, 'advisor', name, status);
     await tx.query(
-      `INSERT INTO advisor_profiles (id, assigned_sub_city_id, assignment_status) VALUES ($1, $2, $3::"AssignmentStatus")`,
-      [p, subCity, status],
+      `INSERT INTO advisor_profiles (id, assigned_sub_city_id) VALUES ($1, $2)`,
+      [p, subCity],
     );
     return p;
   },
   async subcityAdmin(tx: Tx, subCity: string, status = 'active', createdAt = 'now()'): Promise<string> {
     const p = await profile(tx, 'subcity_admin', 'T SubCity Admin', status);
     await tx.query(
-      `INSERT INTO subcity_admin_profiles (id, assigned_sub_city_id, assignment_status, created_at)
-       VALUES ($1, $2, $3::"AssignmentStatus", ${createdAt})`,
-      [p, subCity, status],
+      `INSERT INTO subcity_admin_profiles (id, assigned_sub_city_id, created_at)
+       VALUES ($1, $2, ${createdAt})`,
+      [p, subCity],
     );
     return p;
   },
   async cityAdmin(tx: Tx, city: string, status = 'active', createdAt = 'now()'): Promise<string> {
     const p = await profile(tx, 'city_admin', 'T City Admin', status);
     await tx.query(
-      `INSERT INTO city_admin_profiles (id, assigned_city_id, assignment_status, created_at)
-       VALUES ($1, $2, $3::"AssignmentStatus", ${createdAt})`,
-      [p, city, status],
+      `INSERT INTO city_admin_profiles (id, assigned_city_id, created_at)
+       VALUES ($1, $2, ${createdAt})`,
+      [p, city],
     );
     return p;
   },
   async broker(tx: Tx, subCity: string, managedBy: string, tier = 'premium', status = 'active'): Promise<string> {
     const p = await profile(tx, 'local_broker', 'T Broker', status);
     await tx.query(
-      `INSERT INTO local_broker_profiles (id, primary_sub_city_id, managed_by_subcity_admin_id, tier, assignment_status)
-       VALUES ($1, $2, $3, $4::"BrokerTier", $5::"AssignmentStatus")`,
-      [p, subCity, managedBy, tier, status],
+      `INSERT INTO local_broker_profiles (id, primary_sub_city_id, managed_by_subcity_admin_id, tier)
+       VALUES ($1, $2, $3, $4::"BrokerTier")`,
+      [p, subCity, managedBy, tier],
     );
     return p;
   },

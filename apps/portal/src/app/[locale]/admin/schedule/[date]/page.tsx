@@ -39,7 +39,7 @@ export default async function DailyPage({ params, searchParams }: { params: { da
       <DailyDetail
         date={date}
         rows={(slots ?? []) as never}
-        blocked={selectedRep ? selectedRep.blocked : ctx?.blocked_from_showings ?? false}
+        blocked={selectedRep ? selectedRep.blocked : ctx?.blocked ?? false}
         readOnly={Boolean(selectedRep)}
       />
     </div>

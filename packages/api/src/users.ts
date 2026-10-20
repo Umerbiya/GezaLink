@@ -364,6 +364,7 @@ export async function getUserDetail(profileId: string) {
           role: true,
           is_owner: true,
           assignment_status: true,
+          staff_assignments: { select: { role: true, status: true, block_reason: true, blocked_at: true } },
           identity_verification_status: true,
           identity_verified_at: true,
           deleted_at: true,
@@ -372,9 +373,6 @@ export async function getUserDetail(profileId: string) {
           subcity_admin: {
             select: {
               is_active: true,
-              assignment_status: true,
-              block_reason: true,
-              blocked_at: true,
               subcity_phone_number: true,
               assigned_sub_city: {
                 select: { id: true, name: true, city: { select: { id: true, name: true } } },
@@ -384,9 +382,6 @@ export async function getUserDetail(profileId: string) {
           city_admin: {
             select: {
               is_active: true,
-              assignment_status: true,
-              block_reason: true,
-              blocked_at: true,
               assigned_city: {
                 select: { id: true, name: true },
               },
@@ -395,9 +390,6 @@ export async function getUserDetail(profileId: string) {
           advisor: {
             select: {
               is_active: true,
-              assignment_status: true,
-              block_reason: true,
-              blocked_at: true,
               assigned_sub_city: {
                 select: { id: true, name: true, city: { select: { id: true, name: true } } },
               },
@@ -424,7 +416,21 @@ export async function getUserDetail(profileId: string) {
       // Non-fatal — just leave email null
     }
 
-    return { data: { profile: { ...profile, email }, auditLogs }, error: null };
+    // The block metadata lives on staff_assignments (P2.4); present it on the per-role block the
+    // user-detail screen already reads.
+    const blockOf = (role: string) => {
+      const a = profile.staff_assignments.find((x) => x.role === role);
+      return a ? { assignment_status: a.status, block_reason: a.block_reason, blocked_at: a.blocked_at } : {};
+    };
+    const { staff_assignments: _staff, ...rest } = profile;
+    void _staff;
+    const withBlock = {
+      ...rest,
+      subcity_admin: rest.subcity_admin && { ...rest.subcity_admin, ...blockOf('subcity_admin') },
+      city_admin: rest.city_admin && { ...rest.city_admin, ...blockOf('city_admin') },
+      advisor: rest.advisor && { ...rest.advisor, ...blockOf('advisor') },
+    };
+    return { data: { profile: { ...withBlock, email }, auditLogs }, error: null };
   } catch (e: any) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

@@ -8,6 +8,7 @@ import { getMyProfile } from './profile';
 import { getCurrentSystemConfig } from './system-config-core';
 import { notifyInApp } from './notifications';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor } from './domain/authorize';
 
 /**
  * Boost admin backend — pricing tiers, bank accounts, and the owner
@@ -34,11 +35,11 @@ export interface BoostPackageRow {
   sort_order: number;
 }
 
-async function ensureSuperAdmin() {
-  const { data: actor } = await getMyProfile();
-  if (!actor) throw new Error('UNAUTHENTICATED');
-  if (actor.role !== 'super_admin') throw new Error('FORBIDDEN');
-  return actor;
+/** Boost pricing and bank accounts: `boost.configure` (Super Admin). Throws the codes the callers map. */
+async function authorizeBoostConfig() {
+  const auth = await authorizeFor('boost.configure');
+  if (auth.error) throw new Error(auth.error.code === 'UNAUTHORIZED' ? 'UNAUTHENTICATED' : 'FORBIDDEN');
+  return auth.data;
 }
 
 export async function getBoostPackages(): Promise<ServerActionResult<BoostPackageRow[]>> {
@@ -65,7 +66,7 @@ export async function createBoostPackage(input: BoostPackageInput): Promise<Serv
   if (blocked) return blocked;
 
   try {
-    await ensureSuperAdmin();
+    await authorizeBoostConfig();
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
   }
@@ -88,7 +89,7 @@ export async function updateBoostPackage(id: string, input: BoostPackageInput): 
   if (blocked) return blocked;
 
   try {
-    await ensureSuperAdmin();
+    await authorizeBoostConfig();
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
   }
@@ -115,7 +116,7 @@ export async function setBoostPackageActive(id: string, isActive: boolean): Prom
   if (blocked) return blocked;
 
   try {
-    await ensureSuperAdmin();
+    await authorizeBoostConfig();
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
   }
@@ -163,7 +164,7 @@ export async function createBoostBankAccount(input: BoostBankAccountInput): Prom
   if (blocked) return blocked;
 
   try {
-    await ensureSuperAdmin();
+    await authorizeBoostConfig();
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost bank accounts.');
   }
@@ -185,7 +186,7 @@ export async function updateBoostBankAccount(id: string, input: BoostBankAccount
   if (blocked) return blocked;
 
   try {
-    await ensureSuperAdmin();
+    await authorizeBoostConfig();
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost bank accounts.');
   }
@@ -211,7 +212,7 @@ export async function setBoostBankAccountActive(id: string, isActive: boolean): 
   if (blocked) return blocked;
 
   try {
-    await ensureSuperAdmin();
+    await authorizeBoostConfig();
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost bank accounts.');
   }
@@ -246,24 +247,24 @@ export interface BoostRequestRow {
   city: string;
 }
 
-type Scope = { where: Prisma.ListingBoostRecordWhereInput; canReview: boolean } | { error: ReturnType<typeof appError> };
+type Scope = { where: Prisma.ListingBoostRecordWhereInput } | { error: ReturnType<typeof appError> };
 
 async function resolveBoostScope(): Promise<Scope> {
   const { data: actor } = await getMyProfile();
   if (!actor) return { error: appError('UNAUTHORIZED', 'You are not signed in.') };
 
-  if (actor.role === 'super_admin') return { where: {}, canReview: true };
+  if (actor.role === 'super_admin') return { where: {} };
 
   if (actor.role === 'city_admin') {
     const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
     if (!ca) return { error: appError('NO_CITY_ASSIGNMENT', 'No city assignment.') };
-    return { where: { listing: { sub_city: { city_id: ca.assigned_city_id } } }, canReview: true };
+    return { where: { listing: { sub_city: { city_id: ca.assigned_city_id } } } };
   }
 
   if (actor.role === 'subcity_admin') {
     const sa = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_sub_city_id: true } });
     if (!sa) return { error: appError('NOT_FOUND', 'No sub-city assignment.') };
-    return { where: { listing: { sub_city_id: sa.assigned_sub_city_id } }, canReview: true };
+    return { where: { listing: { sub_city_id: sa.assigned_sub_city_id } } };
   }
 
   return { error: appError('FORBIDDEN', 'Listing admin access only.') };
@@ -343,7 +344,7 @@ export async function getBoostRequests(filters?: {
       city: r.listing.sub_city.city.name,
     })),
     error: null,
-    canReview: scope.canReview,
+    canReview: true, // resolveBoostScope only succeeds for the roles that hold boost.review
     total,
   };
 }
@@ -353,9 +354,10 @@ export async function approveBoostRequest(id: string): Promise<ServerActionResul
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
+  const gate = await authorizeFor('boost.review');
+  if (gate.error) return { data: null, error: gate.error };
   const scope = await resolveBoostScope();
   if ('error' in scope) return { data: null, error: scope.error };
-  if (!scope.canReview) return err('FORBIDDEN', 'You cannot review boost requests.');
 
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
@@ -453,9 +455,10 @@ export async function rejectBoostRequest(id: string, reason?: string): Promise<S
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
+  const gate = await authorizeFor('boost.review');
+  if (gate.error) return { data: null, error: gate.error };
   const scope = await resolveBoostScope();
   if ('error' in scope) return { data: null, error: scope.error };
-  if (!scope.canReview) return err('FORBIDDEN', 'You cannot review boost requests.');
 
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');

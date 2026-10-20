@@ -81,3 +81,28 @@ These rows are the inline role checks of `finance.ts`, `payouts.ts` and `users.t
 | variance.approve | – | – | – | ✓ | ✓ | – | – | – | – |
 | deal.manual_override / adjustment.decide | – | – | – | – | ✓ | – | – | – | – |
 | user.manage (provision / role / block / edit) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
+| boost.configure (packages, bank accounts) | – | – | – | – | ✓ | – | – | – | – |
+| boost.review (approve / reject) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
+| broker_application.review (approve / reject) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
+| broker.manage (create / status / delete / compliance) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
+| broker.set_tier | – | – | – | ✓ | ✓ | – | – | – | – |
+| commission_rule.manage (create / decide proposals) | – | – | – | – | ✓ | – | – | – | – |
+| commission_rule.propose | – | – | – | ✓ | – | – | – | – | – |
+| payment_account.manage | – | – | – | – | ✓ | – | – | – | – |
+| geography.manage_city | – | – | – | – | ✓ | – | – | – | – |
+| geography.manage_subcity | – | – | – | scope (own city) | ✓ | – | – | – | – |
+| dispute.resolve | – | – | ✓ | ✓ | ✓ | – | – | – | – |
+| listing_report.review | – | – | ✓ | ✓ | ✓ | – | – | – | – |
+| listing.create | – | – | ✓ | ✓ | ✓ | – | ✓ (a broker creating their own) | – | – |
+| listing.edit (update / publish / renew / delete) | – | – | – | ✓ | ✓ | – | ✓ (own listing) | – | – |
+| listing.review (approve / reject / boost / unboost) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
+| listing.close (close / reopen) | – | – | ✓ | ✓ | ✓ | – | ✓ (own listing) | – | – |
+| listing.media (media, ownership documents) | – | – | ✓ | ✓ | ✓ | – | ✓ (own listing) | – | – |
+| listing.configure (map visibility) | – | – | – | ✓ | ✓ | – | – | – | – |
+| listing.reclassify | – | – | – | – | ✓ | – | – | – | – |
+| verification.review (ownership / identity) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
+| verification.upload_identity | – | – | ✓ | ✓ | ✓ | ✓ (own profile) | – | – | – |
+| subcity_profile.manage | – | – | – | ✓ | ✓ | ✓ (own profile) | – | – | – |
+| system_config.edit | – | – | – | ✓ | ✓ | – | – | – | – |
+| system_config.edit_financial | – | – | – | – | ✓ | – | – | – | – |
+| commission.escalate | – | – | – | – | – | ✓ (own commission) | – | – | – |

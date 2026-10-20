@@ -7,6 +7,8 @@ import { getMyProfile } from './profile';
 import { getCurrentSystemConfig } from './system-config-core';
 import { revalidatePath } from 'next/cache';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor } from './domain/authorize';
+import { can } from './domain/permissions';
 
 export async function getSystemConfig() {
   try {
@@ -61,14 +63,12 @@ export async function updateSystemConfig(input: {
   if (blocked) return blocked;
 
   try {
-    const { data: actor } = await getMyProfile();
-    // Financial/global knobs stay super_admin-only; the call center number may
-    // also be set by a City Admin (pr.md Stage 1–2).
-    const canEditFinancials = actor?.role === 'super_admin';
-    const canEditIntake = canEditFinancials || actor?.role === 'city_admin';
-    if (!actor || !canEditIntake) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    }
+    // Financial/global knobs stay super_admin-only (`system_config.edit_financial`); the call
+    // center number may also be set by a City Admin (`system_config.edit`) (pr.md Stage 1–2).
+    const auth = await authorizeFor('system_config.edit');
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
+    const canEditFinancials = can(actor, 'system_config.edit_financial');
 
     const data: {
       anti_leakage_threshold_etb?: string;

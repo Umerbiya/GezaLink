@@ -550,7 +550,7 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
     it('continuity > primary sub-city > city > platform, then lowest load; NULL with no active advisor', async () => {
       const r = await attempt(tx, async () => {
         // Isolate the tiers from any advisor the replica may hold (rolled back).
-        await tx.query(`UPDATE advisor_profiles SET assignment_status = 'blocked'`);
+        await tx.query(`UPDATE staff_assignments SET status = 'blocked' WHERE role = 'advisor'`);
         const resolve = async (req: string) =>
           (await one<{ v: string | null }>(tx, `SELECT resolve_requirement_advisor($1) AS v`, [req])).v;
 
@@ -575,7 +575,7 @@ describeDb('Phase 1.7 SQL core (needs DATABASE_URL)', () => {
         await newRequirement({ advisor: platform, status: 'active' });
         expect(await resolve(req)).toBe(platform);
         // ...but not once blocked.
-        await tx.query(`UPDATE advisor_profiles SET assignment_status = 'blocked' WHERE id = $1`, [platform]);
+        await tx.query(`UPDATE staff_assignments SET status = 'blocked' WHERE role = 'advisor' AND profile_id = $1`, [platform]);
         expect(await resolve(req)).toBe(sub2);
       });
       expect(r).toEqual({ ok: true });

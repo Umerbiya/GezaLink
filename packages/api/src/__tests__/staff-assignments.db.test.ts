@@ -3,8 +3,9 @@
  * (migration 20261020140000_staff_assignments).
  *
  *   - every per-role row (and every intake agent) has exactly one staff_assignments row
- *   - writing staff_assignments carries status + block metadata to the legacy per-role columns and
- *     to the profiles.assignment_status mirror; writing a legacy column carries back (no loop)
+ *   - the legacy per-role status columns are gone (step 4)
+ *   - writing staff_assignments carries the status to the profiles.assignment_status mirror, and a
+ *     writer that only touches the mirror is carried back (no loop)
  *   - new per-role rows get their staff row from the trigger; deleting one removes it
  *   - the SQL resolvers (_assignment_chain, _staff_active) read staff_assignments
  *   - one profile may hold two staff roles (the blocker the plan removes)
@@ -21,7 +22,7 @@ describeDb('P2.4 staff_assignments (needs DATABASE_URL)', () => {
   let tx: Tx;
   const w = {} as { city: string; sub: string; owner: string; subAdmin: string; cityAdmin: string; advisor: string; broker: string };
 
-  const status = async (table: string, profileId: string) =>
+  const status = async (table: 'profiles', profileId: string) =>
     (await one<{ s: string }>(tx, `SELECT assignment_status::text AS s FROM ${table} WHERE id = $1`, [profileId])).s;
   const staffRow = async (profileId: string, role: string) =>
     one<{ status: string; blocked_by_id: string | null; block_reason: string | null; city_id: string | null; sub_city_id: string | null }>(
@@ -69,39 +70,46 @@ describeDb('P2.4 staff_assignments (needs DATABASE_URL)', () => {
     expect(r).toEqual({ ok: true });
   });
 
-  it('block via staff_assignments reaches the legacy column and the profile mirror; unblock reverses it', async () => {
+  it('the legacy per-role columns are gone (P2.4 step 4)', async () => {
+    const { rows } = await tx.query<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name IN ('advisor_profiles','subcity_admin_profiles','city_admin_profiles','city_finance_profiles','local_broker_profiles')
+          AND column_name IN ('assignment_status','blocked_by_id','blocked_at','block_reason','blocked_from_showings')`,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it('blocking via staff_assignments reaches the profiles.assignment_status mirror; unblocking reverses it', async () => {
     const r = await attempt(tx, async () => {
       await tx.query(
         `UPDATE staff_assignments SET status = 'blocked', blocked_by_id = $2, blocked_at = now(), block_reason = 'because'
           WHERE profile_id = $1 AND role = 'advisor'`, [w.advisor, w.cityAdmin]);
-      expect(await status('advisor_profiles', w.advisor)).toBe('blocked');
       expect(await status('profiles', w.advisor)).toBe('blocked');
-      const legacy = await one<{ blocked_by_id: string; block_reason: string }>(tx, `SELECT blocked_by_id, block_reason FROM advisor_profiles WHERE id = $1`, [w.advisor]);
-      expect(legacy).toMatchObject({ blocked_by_id: w.cityAdmin, block_reason: 'because' });
+      expect(await staffRow(w.advisor, 'advisor')).toMatchObject({ status: 'blocked', blocked_by_id: w.cityAdmin, block_reason: 'because' });
 
       await tx.query(
         `UPDATE staff_assignments SET status = 'active', blocked_by_id = NULL, blocked_at = NULL, block_reason = NULL
           WHERE profile_id = $1 AND role = 'advisor'`, [w.advisor]);
-      expect(await status('advisor_profiles', w.advisor)).toBe('active');
       expect(await status('profiles', w.advisor)).toBe('active');
     });
     expect(r).toEqual({ ok: true });
   });
 
-  it('a writer that still touches the legacy column is carried into staff_assignments', async () => {
+  it('a writer that only touches the profiles mirror is carried into staff_assignments', async () => {
     const r = await attempt(tx, async () => {
-      await tx.query(`UPDATE subcity_admin_profiles SET assignment_status = 'blocked', block_reason = 'legacy' WHERE id = $1`, [w.subAdmin]);
-      expect(await staffRow(w.subAdmin, 'subcity_admin')).toMatchObject({ status: 'blocked', block_reason: 'legacy' });
-      expect(await status('profiles', w.subAdmin)).toBe('blocked');
+      await tx.query(`UPDATE profiles SET assignment_status = 'revoked' WHERE id = $1`, [w.broker]);
+      expect(await staffRow(w.broker, 'local_broker')).toMatchObject({ status: 'revoked' });
     });
     expect(r).toEqual({ ok: true });
   });
 
-  it('a writer that only touches the profiles mirror is carried too', async () => {
+  it('a per-role row provisioned for an already-blocked profile starts blocked, not active', async () => {
     const r = await attempt(tx, async () => {
-      await tx.query(`UPDATE profiles SET assignment_status = 'revoked' WHERE id = $1`, [w.broker]);
-      expect(await staffRow(w.broker, 'local_broker')).toMatchObject({ status: 'revoked' });
-      expect(await status('local_broker_profiles', w.broker)).toBe('revoked');
+      const p = await profile(tx, 'advisor', 'T Late Advisor', 'blocked');
+      await tx.query(`INSERT INTO advisor_profiles (id, assigned_sub_city_id) VALUES ($1, $2)`, [p, w.sub]);
+      expect(await staffRow(p, 'advisor')).toMatchObject({ status: 'blocked' });
+      expect(await status('profiles', p)).toBe('blocked');
     });
     expect(r).toEqual({ ok: true });
   });

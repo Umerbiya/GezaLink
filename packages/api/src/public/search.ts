@@ -97,8 +97,12 @@ export const SEARCH_SELECT = {
   is_boosted: true,
   is_demoted: true,
   is_negotiable: true,
-  deal_price: true,
-  deal_expires_at: true,
+  // The live owner price drop (P2.5): a promotion row, not columns on the listing.
+  promotions: {
+    where: { kind: 'deal', cleared_at: null },
+    select: { price: true, ends_at: true },
+    take: 1,
+  },
   last_renewed_at: true,
   ownership_verification_status: true,
   activated_at: true,
@@ -137,8 +141,8 @@ export function serialize(raw: RawSearchListing): SearchListingResult {
     is_boosted: raw.is_boosted,
     is_demoted: raw.is_demoted,
     is_negotiable: raw.is_negotiable,
-    deal_price: raw.deal_price?.toString() ?? null,
-    deal_expires_at: raw.deal_expires_at?.toISOString() ?? null,
+    deal_price: raw.promotions[0]?.price.toString() ?? null,
+    deal_expires_at: raw.promotions[0]?.ends_at.toISOString() ?? null,
     last_renewed_at: raw.last_renewed_at?.toISOString() ?? null,
     ownership_verification_status: raw.ownership_verification_status,
     sub_city: { id: raw.sub_city.id, name: raw.sub_city.name },
@@ -469,14 +473,15 @@ export async function getDiscountedListings(limit = 48): Promise<SearchListingRe
       is_public: true,
       deleted_at: null,
       is_demoted: false,
-      deal_price: { not: null },
-      deal_expires_at: { gt: now },
+      promotions: { some: { kind: 'deal', cleared_at: null, ends_at: { gt: now } } },
     },
     select: SEARCH_SELECT,
-    orderBy: [{ deal_expires_at: 'asc' }],
-    take: limit,
+    // Deals last at most 30 days, so the live set is small; the soonest-expiring order is applied
+    // here because Prisma cannot order a listing by a to-many relation's column.
+    take: 500,
   });
-  return rows.map(serialize);
+  const endsAt = (r: (typeof rows)[number]) => r.promotions[0]?.ends_at.getTime() ?? Infinity;
+  return rows.sort((a, b) => endsAt(a) - endsAt(b)).slice(0, limit).map(serialize);
 }
 
 /** Count of currently-active discounts — cheap signal for the Explore banner (E9). */
@@ -487,8 +492,7 @@ export async function getActiveDiscountCount(): Promise<number> {
       is_public: true,
       deleted_at: null,
       is_demoted: false,
-      deal_price: { not: null },
-      deal_expires_at: { gt: new Date() },
+      promotions: { some: { kind: 'deal', cleared_at: null, ends_at: { gt: new Date() } } },
     },
   });
 }

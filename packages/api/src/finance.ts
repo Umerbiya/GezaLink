@@ -517,7 +517,7 @@ async function materializeVerifiedTransaction(params: {
   const subCityId = t.sub_city_id ?? t.listing.sub_city_id;
   const subCityAdminProfile = subCityId
     ? ((await prisma.subCityAdminProfile.findFirst({
-        where: { assigned_sub_city_id: subCityId, assignment_status: 'active' },
+        where: { assigned_sub_city_id: subCityId, profile: { staff_assignments: { some: { role: 'subcity_admin', status: 'active' } } } },
         orderBy: { created_at: 'asc' }, select: { id: true },
       })) ??
       (await prisma.subCityAdminProfile.findFirst({
@@ -527,7 +527,7 @@ async function materializeVerifiedTransaction(params: {
     : null;
   const cityAdminProfile = t.city_id
     ? ((await prisma.cityAdminProfile.findFirst({
-        where: { assigned_city_id: t.city_id, assignment_status: 'active' },
+        where: { assigned_city_id: t.city_id, profile: { staff_assignments: { some: { role: 'city_admin', status: 'active' } } } },
         orderBy: { created_at: 'asc' }, select: { id: true },
       })) ??
       (await prisma.cityAdminProfile.findFirst({

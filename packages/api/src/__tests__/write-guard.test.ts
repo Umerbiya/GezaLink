@@ -153,7 +153,7 @@ describe('every mutating export in the guarded modules starts with blockedWriteE
         const nextDecl = rest.search(/\nexport |\nasync function |\nfunction /);
         const body = nextDecl === -1 ? rest : rest.slice(0, nextDecl);
         // P2.3 step 2: a module moved onto the matrix starts with authorizeRole(), which enforces the same rule.
-        if (!/const blocked = await blockedWriteError\(\);\s*\n\s*if \(blocked\) return blocked;|const auth = await authorizeRole\(/.test(body)) {
+        if (!/const blocked = await blockedWriteError\(\);\s*\n\s*if \(blocked\) return blocked;|const auth = await authorize\w*\(/.test(body)) {
           missing.push(name);
         }
       }

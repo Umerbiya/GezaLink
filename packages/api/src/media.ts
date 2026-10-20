@@ -8,6 +8,7 @@ import crypto from 'crypto';
 import { deleteStorageObjects, normaliseLegacyMediaRef } from './storage';
 import { isR2Enabled, putR2Object, presignR2Put, getR2ObjectSize, removeR2Objects } from './storage/r2';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor, authorizeListing } from './domain/authorize';
 
 export async function getListingMedia(listingId: string) {
   try {
@@ -41,14 +42,13 @@ export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Ar
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.media', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const listing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!listing) throw new Error('Listing not found');
 
-    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      throw new Error('Not authorized to upload media to this listing');
-    }
 
     let uploadSource: 'owner_upload' | 'company_photographer' = 'owner_upload';
     if (['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
@@ -104,14 +104,13 @@ export async function reorderMedia(listingId: string, orderedMediaIds: string[])
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.media', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const listing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!listing) throw new Error('Listing not found');
 
-    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      throw new Error('Not authorized');
-    }
 
     const existing = await prisma.listingMedia.findMany({
       where: { listing_id: listingId },
@@ -141,14 +140,13 @@ export async function setPrimaryMedia(listingId: string, mediaId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.media', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const listing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!listing) throw new Error('Listing not found');
 
-    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      throw new Error('Not authorized');
-    }
 
     await prisma.$transaction(async (tx) => {
       // Set all to false
@@ -177,14 +175,13 @@ export async function deleteMedia(listingId: string, mediaId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.media', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const listing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!listing) throw new Error('Listing not found');
 
-    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      throw new Error('Not authorized');
-    }
 
     const media = await prisma.listingMedia.findUnique({ where: { id: mediaId } });
     if (!media || media.listing_id !== listingId) throw new Error('Media not found');
@@ -232,13 +229,12 @@ export async function requestVideoUpload(listingId: string, contentType: string,
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
+    const auth = await authorizeListing('listing.media', listingId);
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     const listing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!listing) throw new Error('Listing not found');
-    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      throw new Error('Not authorized to upload media to this listing');
-    }
 
     const ext = VIDEO_EXT_BY_CONTENT_TYPE[contentType];
     if (!ext) {
@@ -300,16 +296,13 @@ export async function confirmVideoUpload(mediaId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureListingActor();
-
     const media = await prisma.listingMedia.findUnique({ where: { id: mediaId } });
     if (!media || media.media_type !== 'video') return { data: null, error: appError('NOT_FOUND', 'Video not found') };
 
     const listing = await prisma.listing.findUnique({ where: { id: media.listing_id } });
     if (!listing) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
-    if (listing.owner_id !== actor.id && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Not authorized') };
-    }
+    const auth = await authorizeFor('listing.media', { listingResponderId: listing.owner_id });
+    if (auth.error) return { data: null, error: auth.error };
 
     // A presigned PUT's signature doesn't cap Content-Length, so verify what
     // actually landed rather than trusting the size declared at request time.

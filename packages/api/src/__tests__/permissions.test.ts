@@ -130,6 +130,7 @@ function satisfy(rule: Rule, a: Actor): ResourceScope | null {
     case 'customer_self_before_start':
       return { customerProfileId: a.id, showingStatus: 'confirmed' };
     case 'property_side':
+    case 'property_side_lister':
     case 'premium_broker_listing':
       return { listingResponderId: a.id };
     case 'executor':
@@ -266,7 +267,8 @@ describe('matrix structure', () => {
         // P2.3 step 2 (§2.7): the admin-module rows.
         'finance.verify', 'finance.reject', 'finance.settle', 'finance.adjust', 'payout.approve',
         'payout.settle', 'payout.reject', 'variance.approve', 'deal.manual_override',
-        'adjustment.decide', 'user.manage',
+        'adjustment.decide', 'user.manage', 'commission.escalate',
+        'boost.configure', 'boost.review', 'broker_application.review', 'broker.manage', 'broker.set_tier', 'commission_rule.manage', 'commission_rule.propose', 'payment_account.manage', 'geography.manage_city', 'geography.manage_subcity', 'dispute.resolve', 'listing_report.review', 'listing.create', 'listing.edit', 'listing.review', 'listing.close', 'listing.media', 'listing.configure', 'listing.reclassify', 'verification.review', 'verification.upload_identity', 'subcity_profile.manage', 'system_config.edit', 'system_config.edit_financial',
       ].sort(),
     );
   });

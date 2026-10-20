@@ -18,24 +18,41 @@ import { can, type Action, type Actor, type ActorRole } from '../domain/permissi
 const SRC = join(__dirname, '..');
 
 /** Modules whose mutating exports are fully on the matrix. */
-const MIGRATED = ['finance.ts', 'payouts.ts', 'agreement-codes.ts', 'users.ts'];
+const MIGRATED = [
+  'finance.ts', 'payouts.ts', 'agreement-codes.ts', 'users.ts',
+  'boost.ts', 'broker-applications.ts', 'brokers.ts', 'commission-rules.ts',
+  'company-payment-accounts.ts', 'disputes.ts', 'listing-reports.ts', 'system-config.ts',
+  'geography.ts', 'subcity-profile.ts', 'reservations.ts', 'listings.ts',
+  'media.ts', 'verifications.ts', 'agreements.ts', 'ledger.ts',
+];
 
 /**
  * Not yet on the matrix; they keep `blockedWriteError()` (P2.3 step 1) and their inline role checks.
  * Migrate one module per change, in the plan's order, and delete it from this list.
  */
+/**
+ * documents.ts and leases.ts: every mutating export is on the open-questions list (see the
+ * hand-off notes): `uploadDocument` and `renewLease` have no role gate at all today, and
+ * `uploadDealDocument` admits standard brokers the deal-close row would refuse.
+ */
 const NOT_YET_MIGRATED = [
-  'agreements.ts', 'boost.ts', 'broker-applications.ts', 'brokers.ts', 'commission-rules.ts',
-  'company-payment-accounts.ts', 'disputes.ts', 'documents.ts', 'geography.ts', 'leases.ts', 'ledger.ts',
-  'listing-reports.ts', 'listings.ts', 'media.ts', 'reservations.ts', 'subcity-profile.ts',
-  'system-config.ts', 'verifications.ts',
+  'documents.ts', 'leases.ts',
 ];
+
+/**
+ * Mutating exports whose permission mapping is a product decision, not a transcription: the
+ * code has no gate at all, or its gate disagrees with the matrix row. They keep their current
+ * behaviour until the decision is made; each name here is an open question, not an exemption.
+ */
+const PENDING_DECISION: Record<string, string[]> = {
+  'reservations.ts': ['extendReservation'],
+};
 
 /** Reads and the reconcile preview, which writes nothing; same convention as write-guard.test.ts. */
 const READ_PREFIX = /^(get|list|search|fetch|count|find|load|preview|check|verifyDocumentHash)/;
-const NON_MUTATING = new Set(['reconcileBankStatement']);
+const NON_MUTATING = new Set(['reconcileBankStatement', 'ensureListingActor']);
 
-const MATRIX_ENTRY = /\bauthorizeRole\(|\bassertCan\(|\bcan\(|\bcouldAct\(|\bensureCanWriteUsers\(|\bauthorizeCodeWrite\(/;
+const MATRIX_ENTRY = /\bauthorize\w*\(|\bassertCan\(|\bcan\(|\bcouldAct\(|\bensureCanWriteUsers\(/;
 
 function mutatingExports(file: string): { name: string; body: string }[] {
   const src = readFileSync(join(SRC, file), 'utf8');
@@ -53,13 +70,16 @@ function mutatingExports(file: string): { name: string; body: string }[] {
 describe('root-level admin modules are authorized by the matrix', () => {
   for (const file of MIGRATED) {
     it(`${file}: every mutating export reaches the matrix`, () => {
-      const bare = mutatingExports(file).filter((e) => !MATRIX_ENTRY.test(e.body)).map((e) => e.name);
+      const pending = PENDING_DECISION[file] ?? [];
+      const bare = mutatingExports(file)
+        .filter((e) => !pending.includes(e.name) && !MATRIX_ENTRY.test(e.body))
+        .map((e) => e.name);
       expect(bare, `mutating exports in ${file} with no matrix call`).toEqual([]);
     });
   }
 
   it('the not-yet-migrated list only shrinks', () => {
-    expect(NOT_YET_MIGRATED.length).toBe(18);
+    expect(NOT_YET_MIGRATED.length).toBe(2);
     for (const f of NOT_YET_MIGRATED) expect(MIGRATED).not.toContain(f);
   });
 
@@ -95,6 +115,24 @@ const ALLOWED: Partial<Record<Action, ActorRole[]>> = {
   'deal.manual_override': ['super_admin'],
   'adjustment.decide': ['super_admin'],
   'user.manage': ['subcity_admin', 'city_admin', 'super_admin'],
+  // Batch 2 (role-only rows).
+  'boost.configure': ['super_admin'],
+  'boost.review': ['subcity_admin', 'city_admin', 'super_admin'],
+  'broker_application.review': ['subcity_admin', 'city_admin', 'super_admin'],
+  'broker.manage': ['subcity_admin', 'city_admin', 'super_admin'],
+  'broker.set_tier': ['city_admin', 'super_admin'],
+  'commission_rule.manage': ['super_admin'],
+  'commission_rule.propose': ['city_admin'],
+  'payment_account.manage': ['super_admin'],
+  'geography.manage_city': ['super_admin'],
+  'dispute.resolve': ['subcity_admin', 'city_admin', 'super_admin'],
+  'listing_report.review': ['subcity_admin', 'city_admin', 'super_admin'],
+  'system_config.edit': ['city_admin', 'super_admin'],
+  'system_config.edit_financial': ['super_admin'],
+  'listing.review': ['subcity_admin', 'city_admin', 'super_admin'],
+  'listing.configure': ['city_admin', 'super_admin'],
+  'listing.reclassify': ['super_admin'],
+  'verification.review': ['subcity_admin', 'city_admin', 'super_admin'],
 };
 
 describe('P2.3 step 2 rows: allow and deny', () => {
@@ -114,4 +152,71 @@ describe('P2.3 step 2 rows: allow and deny', () => {
       });
     });
   }
+});
+
+describe('P2.3 batch 2: relational rows', () => {
+  const OWN = '00000000-0000-0000-0000-00000000own1';
+  const asActor = (role: ActorRole, id = OWN): Actor => ({ id, role, assignmentStatus: 'active' });
+  const mine = { listingResponderId: OWN };
+  const theirs = { listingResponderId: 'someone-else' };
+
+  describe.each(['listing.create', 'listing.close', 'listing.media'] as Action[])('%s', (action) => {
+    it.each(['subcity_admin', 'city_admin', 'super_admin'] as ActorRole[])('%s: allowed on any listing', (role) => {
+      expect(can(asActor(role), action, theirs)).toBe(true);
+    });
+    it('a broker is allowed on their own listing and denied on another\'s', () => {
+      expect(can(asActor('local_broker'), action, mine)).toBe(true);
+      expect(can(asActor('local_broker'), action, theirs)).toBe(false);
+    });
+    it.each(['tenant', 'advisor', 'intake_agent', 'city_finance'] as ActorRole[])(
+      '%s: denied even on a listing they are the responder of (the portal never admitted them)',
+      (role) => {
+        expect(can(asActor(role), action, mine)).toBe(false);
+      },
+    );
+  });
+
+  describe('listing.edit', () => {
+    it.each(['city_admin', 'super_admin'] as ActorRole[])('%s: allowed on any listing', (role) => {
+      expect(can(asActor(role), 'listing.edit', theirs)).toBe(true);
+    });
+    it('a SubCity Admin only on their own listing', () => {
+      expect(can(asActor('subcity_admin'), 'listing.edit', theirs)).toBe(false);
+      expect(can(asActor('subcity_admin'), 'listing.edit', mine)).toBe(true);
+    });
+    it('a broker only on their own listing; a tenant owner never', () => {
+      expect(can(asActor('local_broker'), 'listing.edit', mine)).toBe(true);
+      expect(can(asActor('local_broker'), 'listing.edit', theirs)).toBe(false);
+      expect(can(asActor('tenant'), 'listing.edit', mine)).toBe(false);
+    });
+  });
+
+  describe('"own profile" rows', () => {
+    it.each(['verification.upload_identity', 'subcity_profile.manage', 'commission.escalate'] as Action[])('%s: self yes, a stranger no', (action) => {
+      expect(can(asActor('tenant'), action, { customerProfileId: OWN })).toBe(true);
+      expect(can(asActor('tenant'), action, { customerProfileId: 'someone-else' })).toBe(false);
+    });
+    it('verification.upload_identity: staff may upload for anyone; subcity_profile.manage: City and Super Admin only', () => {
+      for (const r of ['subcity_admin', 'city_admin', 'super_admin'] as ActorRole[]) {
+        expect(can(asActor(r), 'verification.upload_identity', { customerProfileId: 'x' })).toBe(true);
+      }
+      expect(can(asActor('subcity_admin'), 'subcity_profile.manage', { customerProfileId: 'x' })).toBe(false);
+      expect(can(asActor('city_admin'), 'subcity_profile.manage', { customerProfileId: 'x' })).toBe(true);
+    });
+  });
+
+  describe('geography.manage_subcity', () => {
+    const cityAdmin: Actor = { ...asActor('city_admin'), cityIds: ['city-1'] };
+    it('a City Admin only inside their own city', () => {
+      expect(can(cityAdmin, 'geography.manage_subcity', { cityId: 'city-1' })).toBe(true);
+      expect(can(cityAdmin, 'geography.manage_subcity', { cityId: 'city-2' })).toBe(false);
+      expect(can(cityAdmin, 'geography.manage_subcity', {})).toBe(false);
+    });
+    it('Super Admin anywhere; nobody else', () => {
+      expect(can(asActor('super_admin'), 'geography.manage_subcity', { cityId: 'city-2' })).toBe(true);
+      for (const r of ['subcity_admin', 'city_finance', 'advisor', 'tenant', 'local_broker'] as ActorRole[]) {
+        expect(can(asActor(r), 'geography.manage_subcity', { cityId: 'city-1' })).toBe(false);
+      }
+    });
+  });
 });

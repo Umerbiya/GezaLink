@@ -318,6 +318,12 @@ export type RuleKind =
   | 'customer_self_before_start'
   /** The actor is the listing's responder, `coalesce(local_broker_id, owner_id)`. */
   | 'property_side'
+  /**
+   * The responder, AND a role the portal lets manage listings (broker or staff). The admin
+   * listing actions were never open to a tenant owner (`ensureListingActor`), so a plain
+   * `property_side` would widen them.
+   */
+  | 'property_side_lister'
   /** The actor is the assigned executor and holds an executing role. */
   | 'executor'
   /** The actor is the follow-up's assignee. */
@@ -361,6 +367,7 @@ const SCOPE: Rule = { kind: 'scope' };
 const OWNER: Rule = { kind: 'advisor_owner' };
 const SELF: Rule = { kind: 'customer_self' };
 const PROP: Rule = { kind: 'property_side' };
+const PROP_LISTER: Rule = { kind: 'property_side_lister' };
 const EXEC: Rule = { kind: 'executor' };
 const ASSIGNEE: Rule = { kind: 'assignee' };
 const FILLED: Rule = { kind: 'filled_by' };
@@ -678,6 +685,87 @@ const MATRIX = {
     row('user.manage (provision / role / block / edit)', 'write',
       [NO, NO, note(YES, 'who they may manage is a precondition in users.ts'), YES, YES, NO, NO, NO, NO]),
 
+  // ── Admin modules, batch 2 (P2.3 step 2): transcribed from the inline checks ─
+  // Same rule as the first batch: no grant is wider or narrower than the code it replaces.
+  // Jurisdiction (a SubCity Admin's own sub-city, a City Admin's own city) stays a data
+  // precondition in the module unless the cell says `scope`. Documented in §2.7.
+  'boost.configure':
+    row('boost.configure (packages, bank accounts)', 'write',
+      [NO, NO, NO, NO, YES, NO, NO, NO, NO]),
+  'boost.review':
+    row('boost.review (approve / reject)', 'write',
+      [NO, NO, YES, YES, YES, NO, NO, NO, NO]),
+  'broker_application.review':
+    row('broker_application.review (approve / reject)', 'write',
+      [NO, NO, YES, YES, YES, NO, NO, NO, NO]),
+  'broker.manage':
+    row('broker.manage (create / status / delete / compliance)', 'write',
+      [NO, NO, YES, YES, YES, NO, NO, NO, NO]),
+  'broker.set_tier':
+    row('broker.set_tier', 'write',
+      [NO, NO, NO, YES, YES, NO, NO, NO, NO]),
+  'commission_rule.manage':
+    row('commission_rule.manage (create / decide proposals)', 'write',
+      [NO, NO, NO, NO, YES, NO, NO, NO, NO]),
+  'commission_rule.propose':
+    row('commission_rule.propose', 'write',
+      [NO, NO, NO, YES, NO, NO, NO, NO, NO]),
+  'payment_account.manage':
+    row('payment_account.manage', 'write',
+      [NO, NO, NO, NO, YES, NO, NO, NO, NO]),
+  'geography.manage_city':
+    row('geography.manage_city', 'write',
+      [NO, NO, NO, NO, YES, NO, NO, NO, NO]),
+  'geography.manage_subcity':
+    row('geography.manage_subcity', 'write',
+      [NO, NO, NO, note(SCOPE, 'own city'), YES, NO, NO, NO, NO]),
+  'dispute.resolve':
+    row('dispute.resolve', 'write',
+      [NO, NO, YES, YES, YES, NO, NO, NO, NO]),
+  'listing_report.review':
+    row('listing_report.review', 'write',
+      [NO, NO, YES, YES, YES, NO, NO, NO, NO]),
+  'system_config.edit':
+    row('system_config.edit', 'write',
+      [NO, NO, NO, YES, YES, NO, NO, NO, NO]),
+  'system_config.edit_financial':
+    row('system_config.edit_financial', 'write',
+      [NO, NO, NO, NO, YES, NO, NO, NO, NO]),
+  'listing.create':
+    row('listing.create', 'write',
+      [NO, NO, YES, YES, YES, NO, note(PROP_LISTER, 'a broker creating their own'), NO, NO]),
+  'listing.edit':
+    row('listing.edit (update / publish / renew / delete)', 'write',
+      [NO, NO, NO, YES, YES, NO, note(PROP_LISTER, 'own listing'), NO, NO]),
+  'listing.review':
+    row('listing.review (approve / reject / boost / unboost)', 'write',
+      [NO, NO, YES, YES, YES, NO, NO, NO, NO]),
+  'listing.close':
+    row('listing.close (close / reopen)', 'write',
+      [NO, NO, YES, YES, YES, NO, note(PROP_LISTER, 'own listing'), NO, NO]),
+  'listing.media':
+    row('listing.media (media, ownership documents)', 'write',
+      [NO, NO, YES, YES, YES, NO, note(PROP_LISTER, 'own listing'), NO, NO]),
+  'listing.configure':
+    row('listing.configure (map visibility)', 'write',
+      [NO, NO, NO, YES, YES, NO, NO, NO, NO]),
+  'listing.reclassify':
+    row('listing.reclassify', 'write',
+      [NO, NO, NO, NO, YES, NO, NO, NO, NO]),
+  'verification.review':
+    row('verification.review (ownership / identity)', 'write',
+      [NO, NO, YES, YES, YES, NO, NO, NO, NO]),
+  'verification.upload_identity':
+    row('verification.upload_identity', 'write',
+      [NO, NO, YES, YES, YES, note(SELF, 'own profile'), NO, NO, NO]),
+  'subcity_profile.manage':
+    row('subcity_profile.manage', 'write',
+      [NO, NO, NO, YES, YES, note(SELF, 'own profile'), NO, NO, NO]),
+
+  'commission.escalate':
+    row('commission.escalate', 'write',
+      [NO, NO, NO, NO, NO, note(SELF, 'own commission (the payee)'), NO, NO, NO]),
+
   // ── Oversight reads ───────────────────────────────────────────────────────
   'requirement.read':
     row('requirements read (oversight)', 'read',
@@ -744,6 +832,9 @@ function isCurrentAdvisor(actor: Actor, r: ResourceScope): boolean {
 function isCustomerSelf(actor: Actor, r: ResourceScope): boolean {
   return Boolean(r.customerProfileId) && r.customerProfileId === actor.id;
 }
+
+/** Roles `ensureListingActor` admits: the people who manage listings from the portal. */
+const LISTER_ROLES: readonly ActorRole[] = ['super_admin', 'city_admin', 'subcity_admin', 'local_broker'];
 
 function isPropertySide(actor: Actor, r: ResourceScope): boolean {
   return Boolean(r.listingResponderId) && r.listingResponderId === actor.id;
@@ -825,6 +916,8 @@ function evaluate(rule: Rule, actor: Actor, r: ResourceScope): boolean {
       );
     case 'property_side':
       return isPropertySide(actor, r);
+    case 'property_side_lister':
+      return LISTER_ROLES.includes(actor.role) && isPropertySide(actor, r);
     case 'executor':
       return isExecutor(actor, r);
     case 'assignee':
