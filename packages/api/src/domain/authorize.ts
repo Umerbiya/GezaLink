@@ -73,7 +73,9 @@ export async function authorizeRole(action: Action): Promise<ServerActionResult<
 }
 
 /** Kinds `authorizeFor` can decide from the session profile alone (no scope tables to read). */
-const PROFILE_ONLY_KINDS = new Set(['always', 'deny', 'veto', 'property_side', 'property_side_lister', 'customer_self']);
+const PROFILE_ONLY_KINDS = new Set([
+  'always', 'deny', 'veto', 'property_side', 'property_side_lister', 'customer_self', 'designated_closer',
+]);
 
 /**
  * `authorizeRole`, but for a row whose cells depend on the RESOURCE: the caller passes the facts
@@ -127,7 +129,13 @@ export async function authorizeCould(action: Action): Promise<ServerActionResult
       ),
     };
   }
-  const actor: Actor = { id: profile.id, role: profile.role as ActorRole, assignmentStatus: status };
+  let actor: Actor | null = { id: profile.id, role: profile.role as ActorRole, assignmentStatus: status };
+  // A broker's capability depends on their tier (only a premium broker executes or closes), which
+  // is a table read; every other role is decided from the session profile alone.
+  if (actor.role === 'local_broker') {
+    actor = await loadActor(profile.id);
+    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Profile not found.') };
+  }
   if (!couldAct(actor, action)) return { data: null, error: forbidden(action) };
   return { data: actor, error: null };
 }
@@ -141,4 +149,18 @@ export async function authorizeCould(action: Action): Promise<ServerActionResult
 export async function authorizeListing(action: Action, listingId: string): Promise<ServerActionResult<Actor>> {
   const row = await prisma.listing.findUnique({ where: { id: listingId }, select: { owner_id: true } });
   return authorizeFor(action, { listingResponderId: row?.owner_id ?? null });
+}
+
+/**
+ * The listing's responder for the "owner or broker of the listing" cells: the actor when they are
+ * either the owner or the assigned broker, otherwise the listing's usual responder
+ * (`coalesce(local_broker_id, owner_id)`), so a stranger never matches.
+ */
+export function listingResponderFor(
+  actorId: string,
+  listing: { owner_id: string | null; local_broker_id: string | null } | null | undefined,
+): string | null {
+  if (!listing) return null;
+  if (listing.owner_id === actorId || listing.local_broker_id === actorId) return actorId;
+  return listing.local_broker_id ?? listing.owner_id;
 }

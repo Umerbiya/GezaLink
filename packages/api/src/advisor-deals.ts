@@ -34,8 +34,9 @@ export interface AdvisorDealRow {
   stage: AdvisorDealStage;
   /** Set only when stage === 'needs_approval' (§10 integrity hold). */
   holdReason: string | null;
-  /** Set only when stage === 'rejected' — pulled from the AuditLog note, since
-   *  rejection carries no dedicated column (rejectDeal, finance.ts). */
+  /** Set only when stage === 'rejected': the deal's
+   *  `correction_reason` / `abandon_reason` on the deal (P3.1). The `rejected` stage now
+   *  means "sent back for correction, or abandoned". */
   rejectionReason: string | null;
   listing: { id: string; title: string; city: string; subCity: string };
   /** The requirement the deal's offer belongs to; null for a pre-workflow deal. */
@@ -82,6 +83,8 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
         closed_at: true,
         contract_type: true,
         verification_status: true,
+        correction_reason: true,
+        abandon_reason: true,
         accepted_offer_amount: true,
         tenant_confirmation_status: true,
         variance_approved_at: true,
@@ -99,27 +102,16 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
       take: 200,
     });
 
-    // Rejection reasons live on AuditLog, not a transaction column — fetch only
-    // for the rejected subset (rejectDeal, finance.ts).
-    const rejectedIds = transactions.filter((t) => t.verification_status === 'rejected').map((t) => t.id);
-    const rejectionNotes = rejectedIds.length
-      ? await prisma.auditLog.findMany({
-          where: { entity_type: 'listing_transaction', entity_id: { in: rejectedIds }, action: 'verification_rejected' },
-          select: { entity_id: true, note: true, created_at: true },
-          orderBy: { created_at: 'desc' },
-        })
-      : [];
-    const reasonByTxn = new Map<string, string | null>();
-    for (const r of rejectionNotes) {
-      if (!reasonByTxn.has(r.entity_id)) reasonByTxn.set(r.entity_id, r.note);
-    }
-
     const rows: AdvisorDealRow[] = transactions.map((t) => {
       let stage: AdvisorDealStage;
       let holdReason: string | null = null;
       if (t.verification_status === 'verified') {
         stage = 'completed';
-      } else if (t.verification_status === 'rejected') {
+      } else if (
+        t.verification_status === 'rejected' ||
+        t.verification_status === 'correction_requested' ||
+        t.verification_status === 'abandoned'
+      ) {
         stage = 'rejected';
       } else {
         const hold = integrityHoldReason({
@@ -139,7 +131,8 @@ export async function getAdvisorDeals(): Promise<{ data: AdvisorDealRow[] | null
         id: t.id,
         stage,
         holdReason,
-        rejectionReason: t.verification_status === 'rejected' ? (reasonByTxn.get(t.id) ?? null) : null,
+        rejectionReason:
+          stage === 'rejected' ? (t.verification_status === 'abandoned' ? t.abandon_reason : t.correction_reason) : null,
         listing: {
           id: t.listing.id,
           title: t.listing.title,

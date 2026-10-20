@@ -23,5 +23,8 @@ export const DEAL_CLOSE_MESSAGES: Record<string, string> = {
   code_already_consumed: 'This Agreement code has already been used on another deal.',
   code_not_bound: 'This agreement has no Agreement code bound to it. Re-photograph it with the code printed on the form.',
   agreement_not_ready: 'No completed Agreement (signed + photographed) exists for this offer yet.',
+  deal_not_found: 'Deal not found.',
+  deal_not_correctable: 'This deal is not waiting for a correction.',
+  reason_required: 'A reason is required.',
   code_mismatch: 'This is not the Agreement code that was recorded when the form was photographed.',
 };

@@ -3,7 +3,7 @@
   "info": {
     "title": "Gezalink REST API",
     "version": "1.0.0",
-    "description": "The REST surface the two Expo apps use, replacing PostgREST.\n\n**87 RPC routes** plus the five direct table/view reads.\n\nGenerated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live\nPostgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not\nedit this file — run `pnpm --filter @Gezalink/api-server generate:openapi`.\n\n### Envelope\n\n```\n200 → { \"data\": <T>,  \"error\": null }\n4xx → { \"data\": null, \"error\": \"<code>\", \"message\": \"<code>\" }\n```\n\n`error` carries the bare `RAISE EXCEPTION` code from the SQL function, verbatim. Both\nmobile apps use that string as a key into their own copy maps, so it is stable API.\n\n### Response payloads are not schematised\n\nEvery function builds its own JSON with `jsonb_build_object` in its body, and the API\npasses it through untouched so payloads stay byte-identical to what PostgREST returned.\nEach operation names its Postgres return type; the inner shape is not derivable from the\ncatalog and is deliberately not guessed at here."
+    "description": "The REST surface the two Expo apps use, replacing PostgREST.\n\n**89 RPC routes** plus the five direct table/view reads.\n\nGenerated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live\nPostgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not\nedit this file — run `pnpm --filter @Gezalink/api-server generate:openapi`.\n\n### Envelope\n\n```\n200 → { \"data\": <T>,  \"error\": null }\n4xx → { \"data\": null, \"error\": \"<code>\", \"message\": \"<code>\" }\n```\n\n`error` carries the bare `RAISE EXCEPTION` code from the SQL function, verbatim. Both\nmobile apps use that string as a key into their own copy maps, so it is stable API.\n\n### Response payloads are not schematised\n\nEvery function builds its own JSON with `jsonb_build_object` in its body, and the API\npasses it through untouched so payloads stay byte-identical to what PostgREST returned.\nEach operation names its Postgres return type; the inner shape is not derivable from the\ncatalog and is deliberately not guessed at here."
   },
   "servers": [
     {
@@ -31,6 +31,275 @@
     }
   },
   "paths": {
+    "/v1/broker/deals/{id}/abandon": {
+      "post": {
+        "operationId": "abandon_deal",
+        "summary": "Abandon a deal awaiting correction: the offer falls through and the listing reopens.",
+        "description": "Calls `public.abandon_deal()` as the caller, with `auth.uid()` set from the session. Passed through from Postgres unchanged (jsonb).",
+        "tags": [
+          "broker"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Bound to the `p_deal_id` argument."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`. Passed through from Postgres unchanged (jsonb).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "description": "Passed through from Postgres unchanged (jsonb)."
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session. `error` is `unauthenticated`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated but not permitted — `not_broker`, `forbidden`, `wrong_owner`, …",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible to the caller — `listing_not_found`, `offer_not_found`, …",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with current state — `slot_taken`, `offer_exists`, `code_already_consumed`. **Do not retry.**",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input — `invalid_input` from validation, or a code like `offer_too_low`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — `rate_limited`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`. Any database error that is not a recognisable RAISE code is replaced with this, so a constraint violation cannot describe the schema to a client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "p_reason"
+                ],
+                "properties": {
+                  "p_reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/owner/activate": {
       "post": {
         "operationId": "become_owner",
@@ -20566,6 +20835,275 @@
                       }
                     ],
                     "description": "Optional — omit the key entirely to use the function default. Sending null sets NULL, which is not the same thing."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/broker/deals/{id}/resubmit": {
+      "post": {
+        "operationId": "resubmit_broker_deal",
+        "summary": "Resubmit a deal that finance sent back for correction.",
+        "description": "Calls `public.resubmit_broker_deal()` as the caller, with `auth.uid()` set from the session. Passed through from Postgres unchanged (jsonb).",
+        "tags": [
+          "broker"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Bound to the `p_deal_id` argument."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`. Passed through from Postgres unchanged (jsonb).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "description": "Passed through from Postgres unchanged (jsonb)."
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session. `error` is `unauthenticated`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated but not permitted — `not_broker`, `forbidden`, `wrong_owner`, …",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible to the caller — `listing_not_found`, `offer_not_found`, …",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with current state — `slot_taken`, `offer_exists`, `code_already_consumed`. **Do not retry.**",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input — `invalid_input` from validation, or a code like `offer_too_low`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — `rate_limited`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`. Any database error that is not a recognisable RAISE code is replaced with this, so a constraint violation cannot describe the schema to a client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "p_payload"
+                ],
+                "properties": {
+                  "p_payload": {
+                    "description": "Opaque JSON, validated inside the SQL function."
                   }
                 }
               }

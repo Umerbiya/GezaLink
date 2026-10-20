@@ -1,5 +1,5 @@
-import type { BrokerDeal, CommissionPreview, DealClosureValues, DealFilterBucket, PaymentAccountRow } from '@/types';
-import { buildCloseDealRequest } from '@/lib/deal-payload';
+import type { BrokerDeal, CommissionPreview, DealClosureValues, DealFilterBucket, DealResubmitValues, PaymentAccountRow } from '@/types';
+import { buildCloseDealRequest, buildResubmitDealRequest } from '@/lib/deal-payload';
 import { rpc, type Result } from './rpc';
 
 /**
@@ -58,4 +58,26 @@ export async function closeDeal(offerId: string, values: DealClosureValues): Pro
     return { data: null, error: e instanceof Error ? e.message : 'Something went wrong.' };
   }
   return rpc<{ transaction_id: string }>('close_broker_deal_v2', request, CLOSE_DEAL_MESSAGES);
+}
+
+/**
+ * The closer fixes a deal City Finance sent back and resubmits it (`resubmit_broker_deal`).
+ * Errors to expect: `deal_not_correctable`, `forbidden`, `invalid_input`.
+ */
+export async function resubmitDeal(dealId: string, values: DealResubmitValues): Promise<Result<{ transaction_id: string }>> {
+  let request;
+  try {
+    request = buildResubmitDealRequest(dealId, values);
+  } catch (e) {
+    return { data: null, error: e instanceof Error ? e.message : 'Something went wrong.' };
+  }
+  return rpc<{ transaction_id: string }>('resubmit_broker_deal', request);
+}
+
+/** End a deal awaiting correction (`abandon_deal`): the offer falls through, the listing reopens. */
+export function abandonDeal(dealId: string, reason: string) {
+  return rpc<{ transaction_id: string; listing_reopened: boolean }>('abandon_deal', {
+    p_deal_id: dealId,
+    p_reason: reason.trim(),
+  });
 }

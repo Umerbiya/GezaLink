@@ -6,7 +6,7 @@
 //
 //   pnpm --filter @Gezalink/api-server generate:client
 //
-// 87 routes. Argument types come from the catalog and therefore cannot
+// 89 routes. Argument types come from the catalog and therefore cannot
 // drift from the database. **Return types are not generated** — every function
 // builds its own JSON in its body and the catalog does not describe that shape, so
 // each call site names its own type (see ./index.ts).
@@ -28,6 +28,7 @@ export type RouteSpec = {
 };
 
 export const ROUTES = {
+  abandon_deal: { method: 'POST', path: '/broker/deals/:id/abandon', auth: 'required', source: 'body', pathBound: { p_deal_id: 'id' }, arrayArgs: [] },
   become_owner: { method: 'POST', path: '/owner/activate', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
   block_broker_slot: { method: 'POST', path: '/broker/slots/block', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
   broker_delete_listing_video: { method: 'DELETE', path: '/broker/video/:mediaId', auth: 'required', source: 'query', pathBound: { p_media_id: 'mediaId' }, arrayArgs: [] },
@@ -103,6 +104,7 @@ export const ROUTES = {
   request_broker_boost: { method: 'POST', path: '/broker/boost/requests', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
   reschedule_broker_showing: { method: 'POST', path: '/broker/showings/:showingId/reschedule', auth: 'required', source: 'body', pathBound: { p_showing_id: 'showingId' }, arrayArgs: [] },
   respond_offer: { method: 'POST', path: '/offers/:id/respond', auth: 'required', source: 'body', pathBound: { p_offer_id: 'id' }, arrayArgs: [] },
+  resubmit_broker_deal: { method: 'POST', path: '/broker/deals/:id/resubmit', auth: 'required', source: 'body', pathBound: { p_deal_id: 'id' }, arrayArgs: [] },
   save_agreement_draft: { method: 'POST', path: '/broker/agreements/draft', auth: 'required', source: 'body', pathBound: {}, arrayArgs: [] },
   set_broker_listing_status: { method: 'PUT', path: '/broker/listings/:id/status', auth: 'required', source: 'body', pathBound: { p_id: 'id' }, arrayArgs: [] },
   start_broker_showing: { method: 'POST', path: '/broker/showings/:showingId/start', auth: 'required', source: 'body', pathBound: { p_showing_id: 'showingId' }, arrayArgs: [] },
@@ -122,6 +124,12 @@ export type RpcName = keyof typeof ROUTES;
 // ---------------------------------------------------------------------------
 // Argument types, one per route
 // ---------------------------------------------------------------------------
+
+/** `POST /broker/deals/:id/abandon` — Abandon a deal awaiting correction: the offer falls through and the listing reopens. */
+export type AbandonDealArgs = {
+  p_deal_id: string | null;
+  p_reason: string | null;
+};
 
 /** `POST /owner/activate` — Grant the signed-in tenant the owner capability (idempotent). Takes no arguments. */
 export type BecomeOwnerArgs = Record<never, never>;
@@ -572,6 +580,12 @@ export type RespondOfferArgs = {
   p_counter_amount?: string | number | null; // optional: omit the key to use the Postgres default; null sets NULL
 };
 
+/** `POST /broker/deals/:id/resubmit` — Resubmit a deal that finance sent back for correction. */
+export type ResubmitBrokerDealArgs = {
+  p_deal_id: string | null;
+  p_payload: unknown | null;
+};
+
 /** `POST /broker/agreements/draft` — Upsert an agreement draft by client draft id. */
 export type SaveAgreementDraftArgs = {
   p_client_draft_id: string | null;
@@ -648,6 +662,7 @@ export type WithdrawOfferArgs = {
 
 /** Every route's argument type, keyed by name. */
 export type RpcArgs = {
+  abandon_deal: AbandonDealArgs;
   become_owner: BecomeOwnerArgs;
   block_broker_slot: BlockBrokerSlotArgs;
   broker_delete_listing_video: BrokerDeleteListingVideoArgs;
@@ -723,6 +738,7 @@ export type RpcArgs = {
   request_broker_boost: RequestBrokerBoostArgs;
   reschedule_broker_showing: RescheduleBrokerShowingArgs;
   respond_offer: RespondOfferArgs;
+  resubmit_broker_deal: ResubmitBrokerDealArgs;
   save_agreement_draft: SaveAgreementDraftArgs;
   set_broker_listing_status: SetBrokerListingStatusArgs;
   start_broker_showing: StartBrokerShowingArgs;

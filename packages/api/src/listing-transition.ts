@@ -71,3 +71,12 @@ export async function setListingDeal(
   await db.$executeRaw`
     SELECT public._set_listing_deal(${listingId}::uuid, ${price === null ? null : price.toString()}::numeric, ${expiresAt}::timestamptz)`;
 }
+
+/**
+ * Throws the SQL error `listing_has_live_deal` while the listing is reserved or has a deal
+ * awaiting verification or correction (P3.2). Call before closing or deleting a listing; the
+ * SQL deletes (`owner_delete_listing`, `delete_broker_listing`) call the same function.
+ */
+export async function assertListingWithdrawable(db: ListingTransitionDb, listingId: string): Promise<void> {
+  await db.$queryRaw`SELECT public._assert_listing_withdrawable(${listingId}::uuid)`;
+}

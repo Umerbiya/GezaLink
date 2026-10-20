@@ -49,7 +49,7 @@ const NO_BROKER_SOURCES = new Set<string>(['owner_self_listed', 'subcity_admin_s
  *    transaction (`fulfillRequirementForDeal` -> `_transition_requirement`), which
  *    runs the terminal cascade: the requirement's other open offers are
  *    withdrawn and its open showings cancelled. Closing a deal does not; a deal
- *    finance has not verified has not fulfilled anything. `rejectDeal` leaves the
+ *    finance has not verified has not fulfilled anything. `requestDealCorrection` leaves the
  *    requirement alone: it stays live, and nothing needs reopening.
  */
 
@@ -747,8 +747,15 @@ async function materializeVerifiedTransaction(params: {
   }
 }
 
-/** Reject / request correction (§5.2). City Finance only. Notifies the closer to resubmit. */
-export async function rejectDeal(transactionId: string, reason: string): Promise<ServerActionResult<{ id: string }>> {
+/**
+ * Send a deal back to its closer for correction (§5.2, P3.1). City Finance only.
+ *
+ * The deal stays in the same row (`offer_id` is UNIQUE) as `correction_requested`; the closer
+ * fixes it with `resubmitDeal` (SQL `resubmit_broker_deal`) or the deal is formally ended with
+ * `abandonDeal` (SQL `abandon_deal`). Nothing is rejected for good any more: `rejected` has no
+ * transition left. The listing is untouched here; abandonment is what reopens it.
+ */
+export async function requestDealCorrection(transactionId: string, reason: string): Promise<ServerActionResult<{ id: string }>> {
   const auth = await authorizeRole('finance.reject');
   if (auth.error) return { data: null, error: auth.error };
 
@@ -770,18 +777,24 @@ export async function rejectDeal(transactionId: string, reason: string): Promise
 
   try {
     await prisma.$transaction(async (tx) => {
-      await mustTransition(transitionDeal(tx, transactionId, 'rejected', 'pending_financial_verification'), 'transitionDeal rejected');
-      // Phase 1: commission rows are created at verification, not close, so a deal
-      // rejected here normally has NONE — this updateMany is a defensive no-op that
-      // also cleans up any rows left by a pre-Phase-1 close. Settled rows are
-      // immutable and untouched.
+      await mustTransition(
+        transitionDeal(tx, transactionId, 'correction_requested', 'pending_financial_verification'),
+        'transitionDeal correction_requested',
+      );
+      await tx.listingTransaction.update({
+        where: { id: transactionId },
+        data: { correction_reason: reason.trim(), correction_requested_at: new Date(), correction_requested_by_id: actor.id },
+      });
+      // Commission rows are created at verification, not close, so a deal sent back here
+      // normally has NONE; this is a defensive no-op that also cleans up any rows left by a
+      // pre-Phase-1 close. Settled rows are immutable and untouched.
       await rejectOpenPayouts(tx, transactionId);
       await notifyInApp(
         {
           recipientId: t.executed_by_id,
-          template: 'deal_rejected',
-          title: 'Deal verification rejected',
-          body: `Your deal closure needs correction: ${reason.trim()}`,
+          template: 'deal_correction_requested',
+          title: 'Deal needs correction',
+          body: `Finance sent your deal closure back for correction: ${reason.trim()}`,
           deepLink: `/admin/transactions/${transactionId}`,
           entityType: 'listing_transaction',
           entityId: transactionId,
@@ -789,14 +802,15 @@ export async function rejectDeal(transactionId: string, reason: string): Promise
         tx,
       );
       await tx.auditLog.create({
-        data: { action: 'verification_rejected', entity_type: 'listing_transaction', entity_id: transactionId, actor_id: actor.id, new_value: { reason: reason.trim() }, note: `Deal rejected: ${reason.trim()}` },
+        data: { action: 'verification_rejected', entity_type: 'listing_transaction', entity_id: transactionId, actor_id: actor.id, new_value: { reason: reason.trim(), status: 'correction_requested' }, note: `Correction requested: ${reason.trim()}` },
       });
     });
     revalidatePath('/admin/finance/verifications');
+    revalidatePath('/admin/transactions');
     return ok({ id: transactionId });
   } catch (e) {
-    console.error('[rejectDeal]', e);
-    return err('INTERNAL', 'Failed to reject the deal.');
+    console.error('[requestDealCorrection]', e);
+    return err('INTERNAL', 'Failed to request a correction.');
   }
 }
 

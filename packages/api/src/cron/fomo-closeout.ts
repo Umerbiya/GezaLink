@@ -15,6 +15,11 @@ export async function processFomoCloseoutCron(): Promise<FomoCloseoutResult> {
       status: { in: ['rented', 'sold'] },
       expires_at: { lte: now },
       deleted_at: null,
+      // P3.1: a deal still awaiting verification or correction can be abandoned, which reopens
+      // the listing. Closing it out from under that would leave nothing to reopen.
+      listing_transaction: {
+        none: { verification_status: { in: ['pending_financial_verification', 'correction_requested'] } },
+      },
     },
     select: { id: true, status: true },
   });

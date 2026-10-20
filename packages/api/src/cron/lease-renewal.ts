@@ -1,5 +1,6 @@
 import prisma from '@Gezalink/database/client';
 import { sendExpoPush } from '../push';
+import { dispatchNotification } from '../notifications';
 
 // ============================================================================
 // LEASE RENEWAL REMINDER CRON SERVICE
@@ -9,19 +10,14 @@ import { sendExpoPush } from '../push';
 //   Trigger: LeaseContract.renewal_due_at <= NOW() AND renewal_status = 'upcoming'
 //   Action:  Notify tenant + SubCity Admin, set renewal_status = 'notified'
 //
-// TENANT RESOLUTION PATH (verified against schema.prisma):
-//   LeaseContract.listing_id
-//     → ListingTransaction (listing_id is @unique — one transaction per listing)
-//       → ShowingRequest[] (the showing(s) linked to this transaction)
-//         → ShowingRequest.client_id  ← this is the tenant's Profile.id
+// TENANT RESOLUTION (P3.4):
+//   LeaseContract.customer_id (set from deal -> offer -> customer when the lease is created)
+//     -> Customer.profile_id            in-app notification + push
+//     -> primary phone contact          SMS, when the customer has no app account
 //
-// We take the FIRST showing request linked to the transaction as the canonical
-// tenant reference. If no ShowingRequest exists (e.g. owner-direct deal), no
-// tenant notification is sent — only the SubCity Admin is notified.
-//
-// SUBCITY ADMIN:
-//   LeaseContract.closing_subcity_admin_id — direct FK to SubCityAdminProfile.id,
-//   which is itself a Profile.id (one-to-one). We notify this profile directly.
+// CLOSER:
+//   LeaseContract.closed_by_id is a Profile id (any staff role or premium broker); they get the
+//   in-app reminder to follow up with the tenant.
 //
 // Advisory lock ID: 2003
 // Schedule: daily at 03:00 UTC  ("0 3 * * *")
@@ -59,23 +55,16 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
     },
     select: {
       id: true,
-      closing_subcity_admin_id: true,
-      listing: {
+      closed_by_id: true,
+      listing: { select: { id: true, title: true } },
+      customer: {
         select: {
-          id: true,
-          title: true,
-          // Join the listing's latest closed transaction (a relisted listing can
-          // have several since Phase 2.8)
-          listing_transaction: {
-            orderBy: { closed_at: 'desc' },
+          profile_id: true,
+          contacts: {
+            where: { kind: 'phone' },
+            orderBy: [{ is_primary: 'desc' }, { created_at: 'asc' }],
             take: 1,
-            select: {
-              showingRequests: {
-                // Take only the first showing to identify the tenant
-                take: 1,
-                select: { customer: { select: { profile_id: true } } },
-              },
-            },
+            select: { value: true },
           },
         },
       },
@@ -91,9 +80,8 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
 
   for (const lease of dueLeases) {
     try {
-      // Resolve the tenant profile ID via the transaction → showing chain
-      const tenantProfileId =
-        lease.listing.listing_transaction[0]?.showingRequests?.[0]?.customer?.profile_id ?? null;
+      const tenantProfileId = lease.customer?.profile_id ?? null;
+      const tenantPhone = lease.customer?.contacts[0]?.value ?? null;
 
       await prisma.$transaction(async (tx) => {
         // Stamp the lease as notified FIRST — if notification inserts fail the
@@ -125,11 +113,11 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
           });
         }
 
-        // ── Notify the SubCity Admin ────────────────────────────────────────
-        if (lease.closing_subcity_admin_id) {
+        // ── Notify whoever closed the deal ────────────────────────────────────────
+        if (lease.closed_by_id) {
           await tx.inAppNotification.create({
             data: {
-              recipient_id: lease.closing_subcity_admin_id,
+              recipient_id: lease.closed_by_id,
               template_id: 'lease_renewal_reminder',
               title: 'Lease Renewal Due',
               body: `A lease for "${lease.listing.title}" is now due for renewal. Follow up with the tenant.`,
@@ -154,6 +142,22 @@ export async function processLeaseRenewalCron(): Promise<LeaseRenewalResult> {
           body: `Your lease for "${lease.listing.title}" is due for renewal.`,
           data: { deepLink: `/listing/${lease.listing.id}`, template: 'lease_renewal_reminder' },
         });
+      }
+
+      // No app account: reach the tenant by SMS on their primary phone. Best effort, like push.
+      if (!tenantProfileId && tenantPhone) {
+        try {
+          await dispatchNotification({
+            template: 'lease_renewal_reminder',
+            channel: 'sms',
+            recipient: tenantPhone,
+            vars: { listing_title: lease.listing.title },
+            entity_type: 'lease_contract',
+            entity_id: lease.id,
+          });
+        } catch (smsErr) {
+          console.error(`[cron/lease-renewal] SMS failed for lease ${lease.id}:`, smsErr);
+        }
       }
 
       notified++;

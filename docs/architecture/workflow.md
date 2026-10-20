@@ -322,7 +322,7 @@ Route rules (`apps/portal/lib/route-rules.ts`) and the sidebar are UX only: they
 | offer.outreach_log / nudge | – | owner | – | – | ✓ | – | – | – | – |
 | offer.ghost_call / resolve_off_platform | scope | owner (customer-side ghosts) | – | – | ✓ | – | – | – | – |
 | lister_task.resolve | scope | owner (own requirement's tasks) | – | – | ✓ | – | – | – | – |
-| reservation.extend | scope | – | scope | – | ✓ | – | – | – | – |
+| reservation.extend | scope | – | scope | scope (City Admin added 2026-10-20: the code always allowed it) | ✓ | – | – | – | – |
 | reservation_conflict.resolve | – | – | scope | scope | ✓ | – | – | – | – |
 | agreement.create | – | when capturer | when capturer | when capturer | **no** | – | premium broker when capturer | ✓ when executor of the completed showing | – |
 | agreement.edit / tenant_signed | – | `filled_by` only | `filled_by` only | `filled_by` only | no | – | `filled_by` only | – | – |
@@ -330,6 +330,8 @@ Route rules (`apps/portal/lib/route-rules.ts`) and the sidebar are UX only: they
 | agreement_code.hold | – | ✓ | ✓ | ✓ | – | – | premium broker | – | – |
 | agreement_code.issue / allocate / void | – | – | – | ✓ (own city) | ✓ | – | – | – | – |
 | deal.close (confirms the bound code; super_admin ✓ is documented support access, accepted 2026-10-08 — Phase 6.2 F2; enforced in SQL by `close_broker_deal_v2` for portal and mobile alike) | – | **never** | designated closer | designated closer | ✓ (support) | – | premium broker when designated closer | – | – |
+| deal.resubmit (after finance asks for a correction; SQL also admits whoever closed it) | – | – | designated closer | designated closer | ✓ (support) | – | premium broker when designated closer | – | – |
+| deal.abandon (a deal awaiting correction; mandatory reason) | – | – | designated closer | ✓ (own city, or as closer) | ✓ (support) | – | premium broker when designated closer | – | – |
 | deal.verify / reject / finance | – | – | – | – | ✓ (manual override) | – | – | – | ✓ |
 | requirement / offer / showing read (oversight) | scope (read) | owner | scope | scope | ✓ | own | own listing | own showings | deal-linked only |
 
@@ -395,6 +397,10 @@ Unchanged integrity controls: tenant confirmation of the closing amount when the
 - `close_broker_deal_v2` is the only deal-close implementation (migration `20261019120000_deal_close_single_sql`): partner-app calls it through `apps/api`, the portal through `transactions.ts#closeListingDeal`, a thin wrapper that calls it as the signed-in user. It admits the designated closer of any role, or a super_admin for support; checks the listing is still closeable (`listing_not_closeable`); records closing price and date, payment channel and reference, seller details, an optional completed showing, and the frozen commission basis; creates the lease for a rental when lease dates are given; and flips the listing to rented or sold with the FOMO expiry. Tenant confirmation is required only when a premium broker closes. It is a commercial, property-side act, so it belongs to the designated closer.
 - City Finance verifies (`finance.ts#verifyDeal`). On verification, `materializeVerifiedTransaction` creates the ledger entries, invoice and payouts (payees: broker, SubCity Admin, City Admin, company; **advisors earn no per-deal commission**), and the deal's requirement is moved to `fulfilled` with the cascade in §3.2.
 - **That hand-off is the single ERPNext integration point** (`job_outbox`). ERPNext itself is not integrated; finance runs inside GezaLink.
+- **A deal finance cannot verify is corrected or abandoned, never stuck** (P3.1, migration `20261021120000_deal_correction`). `requestDealCorrection` moves `pending_financial_verification → correction_requested` in the same row (`offer_id` stays unique) with a reason and the closer is notified. From there: `resubmit_broker_deal` (the designated closer, whoever closed it, or a super_admin for support) updates price, payment channel/account/reference, parties, remarks, documents and lease dates, recomputes the commission from the rule frozen at close, sends the tenant confirmation back to `pending` when the price changed, clears any variance approval, and returns the deal to `pending_financial_verification`; or `abandon_deal` (the same people, plus the City Admin of the listing's city; reason required) ends it: deal `abandoned`, offer `accepted → fell_through`, listing `rented`/`sold` → `active` with the reservation released and backup-queued offers moved up, the agreement code `consumed_on_deal → voided`, the lease deactivated; the requirement stays live. `rejected` keeps its enum value for history but has no transitions; existing rejected deals were moved to `correction_requested`. **Decision (F2):** the listing still becomes `rented`/`sold` at close, not at verification; abandonment is the explicit reversal, and `fomo-closeout` skips a listing whose deal is awaiting verification or correction so the reversal stays possible.
+- **A lease belongs to its deal** (P3.4): `lease_contracts.transaction_id` (unique), `customer_id` and `closed_by_id` (any profile). Renewal reminders go to the customer's app account, or by SMS to their primary phone when they have none, and to whoever closed the deal.
+- **Withdrawing a listing closes the demand side** (P3.2): `owner_delete_listing`, `delete_broker_listing` and the admin close/delete move the listing to `closed` first, which fires the cascade (open offers `rejected`, accepted offers without a deal `fell_through`, unstarted showings cancelled, shortlist rows `unavailable`, advisors told, reservation released). A `reserved` listing, or one with a deal awaiting verification or correction, refuses with `listing_has_live_deal`.
+- **Requirements waiting for an advisor are picked up** (P3.5): SQL `_assign_waiting_requirements` assigns and activates `qualifying` requirements that were qualified with no advisor available. It runs when an advisor is provisioned, reactivated or unblocked, and hourly as the `advisor-backfill` cron.
 - Open item: `agreements.agreed_amount` and `listing_transactions.closing_price` are not reconciled. Tenant confirmation is the integrity signal.
 
 ---
@@ -407,7 +413,7 @@ Unchanged integrity controls: tenant confirmation of the closing amount when the
 |---|---|
 | every 5 min | `inquiry-expiry` (open dial-tap inquiries past `expires_at` → `expired`), jobs drain |
 | every 15 min | `showing-reminder`, `notifications` retry |
-| hourly | `offer-expiry` (reminder / ghost / ghost exit), `requirement-expiry`, `boost-expiry`; then `fomo-closeout`, `notify-saved-searches`, `reserve-expiry` |
+| hourly | `offer-expiry` (reminder / ghost / ghost exit), `requirement-expiry`, `boost-expiry`; then `fomo-closeout`, `advisor-backfill`, `notify-saved-searches`, `reserve-expiry` |
 | daily | `listing-lifecycle`, `lease-renewal`, `media-reconcile` |
 
 - **`requirement-expiry`** (SQL `_expire_stale_requirements`, through `_transition_requirement`): `active`/`paused` with no activity for `requirement_expiry_days` (default 60) and no open offer or showing → `expired`; `new`/`qualifying` untouched for `intake_abandon_days` (default 14) → `expired`; the advisor gets one `requirement_expiring` warning in the last 7 days.

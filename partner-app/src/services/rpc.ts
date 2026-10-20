@@ -57,6 +57,10 @@ const MESSAGES: Record<string, string> = {
   agreement_exists: 'An agreement has already been started for this offer. Open it from the offer instead of creating a new one.',
   agreement_not_ready: 'The agreement for this offer is not ready. It must be signed by both parties and photographed first.',
   deal_exists: 'A deal has already been closed for this offer.',
+  // P3.2: a listing with a reserve or a deal in verification cannot be withdrawn.
+  listing_has_live_deal: 'This listing is reserved or has a deal awaiting verification, so it cannot be removed yet.',
+  // P3.1: deal correction.
+  deal_not_correctable: 'This deal is not waiting for a correction.',
   // P1.3: deal close is one SQL implementation for portal and partner-app.
   listing_not_closeable: 'This listing cannot be closed in its current state. It may already be closed or withdrawn.',
   commission_split_invalid: 'The commission rule for this listing is misconfigured. Contact your City Admin.',

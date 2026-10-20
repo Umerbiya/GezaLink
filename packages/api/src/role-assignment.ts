@@ -1,5 +1,6 @@
 'use server';
 
+import { assignWaitingRequirements } from './domain/waiting-requirements';
 import { revokeAllSessions, syncSessionClaims } from '@Gezalink/auth/admin';
 import { clearRevoked, markRevoked } from '@Gezalink/auth/revocation';
 import { prisma, AssignmentStatus, type UserRole } from '@Gezalink/database';
@@ -231,6 +232,11 @@ async function setAssignment(
       );
     }
 
+    // P3.5: an advisor coming back to `active` takes the requirements that were waiting.
+    if (target.role === 'advisor' && status === AssignmentStatus.active) {
+      await assignWaitingRequirements(null);
+    }
+
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);
     return ok(updated);
@@ -275,7 +281,7 @@ export async function getBlockImpact(profileId: string): Promise<ServerActionRes
   }
 
   const showingStatus = { in: [...ACTIVE_SHOWING_STATUSES] };
-  const pendingDealWhere = { executed_by_id: profileId, verification_status: 'pending_financial_verification' as const };
+  const pendingDealWhere = { executed_by_id: profileId, verification_status: { in: ['pending_financial_verification', 'correction_requested'] as ('pending_financial_verification' | 'correction_requested')[] } };
 
   let activeListings = 0;
   let upcomingShowings = 0;

@@ -31,6 +31,8 @@
  * dev convenience.
  */
 
+import { drain, type DrainStore } from '../../jobs/drain.ts';
+import { JOB_HANDLERS } from '../../jobs/handlers.ts';
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@Gezalink/database';
@@ -102,11 +104,16 @@ const CRON_JOBS: Record<string, CronJob> = {
    * boost-expiry, lease-renewal, fomo-closeout; 2006 notify-saved-searches;
    * 2008 media-reconcile; 2009 inquiry-expiry; 2010 showing-reminder;
    * 2011 offer-expiry; 2012 reserve-expiry; 2013 requirement-expiry (Phase 2.9).
-   * Retired, do not reuse: 2005 (sla-breach), 2007 (mirror-to-r2). Next free: 2014.
+   * Retired, do not reuse: 2005 (sla-breach), 2007 (mirror-to-r2). 2014 advisor-backfill (P3.5). Next free: 2015.
    */
   'requirement-expiry': {
     lockId: 2013,
     load: async () => (await import('@Gezalink/api/cron/requirement-expiry')).runRequirementExpiryCron,
+  },
+  // P3.5: hourly safety net for requirements qualified while no advisor was available.
+  'advisor-backfill': {
+    lockId: 2014,
+    load: async () => (await import('@Gezalink/api/cron/advisor-backfill')).processAdvisorBackfillCron,
   },
   'offer-expiry': {
     lockId: 2011,
@@ -132,6 +139,41 @@ const CRON_JOBS: Record<string, CronJob> = {
   notifications: {
     lockId: 1001,
     load: async () => (await import('@Gezalink/api/cron/notification-retry')).processNotificationRetries,
+  },
+};
+
+/** The Postgres side of the drain. `job_outbox` is service_role-only, so this is plain Prisma. */
+const prismaDrainStore: DrainStore = {
+  async claim(limit) {
+    return prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRawUnsafe<Array<{ id: bigint; kind: string; payload: Record<string, unknown>; attempts: number }>>(
+        `SELECT id, kind, payload, attempts FROM public.job_outbox
+           WHERE done_at IS NULL AND claimed_at IS NULL AND deferred_at IS NULL
+           ORDER BY created_at
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED`,
+        limit,
+      );
+      if (rows.length === 0) return [];
+      await tx.$executeRawUnsafe(
+        `UPDATE public.job_outbox SET claimed_at = now(), attempts = attempts + 1 WHERE id = ANY($1::bigint[])`,
+        rows.map((r) => r.id),
+      );
+      return rows.map((r) => ({ ...r, attempts: r.attempts + 1 }));
+    });
+  },
+  async markDone(id) {
+    await prisma.$executeRawUnsafe(`UPDATE public.job_outbox SET done_at = now(), last_error = NULL WHERE id = $1`, id);
+  },
+  async markDeferred(id, reason) {
+    await prisma.$executeRawUnsafe(
+      `UPDATE public.job_outbox SET deferred_at = now(), claimed_at = NULL, last_error = $2 WHERE id = $1`,
+      id,
+      reason,
+    );
+  },
+  async release(id, error) {
+    await prisma.$executeRawUnsafe(`UPDATE public.job_outbox SET claimed_at = NULL, last_error = $2 WHERE id = $1`, id, error);
   },
 };
 
@@ -247,12 +289,11 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
    * Drain `public.job_outbox` — the durable queue Phase 1 created as the `pg_net`
    * replacement (plan §1.4).
    *
-   * Phase 3 provides the endpoint and the claim/complete protocol; the *handlers*
-   * for each `kind` arrive with the phases that produce them (Phase 6's
-   * `search_index`, the media pipeline's `watermark` if it is ever revived). An
-   * unknown kind is therefore left **unclaimed and counted**, never marked done —
-   * discarding work because this build does not recognise it yet would defeat the
-   * point of making the queue durable.
+   * The claim/handle/complete protocol is `../../jobs/drain.ts`; the kind -> handler
+   * registry is `../../jobs/handlers.ts` (P3.6). An unknown kind is never marked done
+   * (discarding work this build does not recognise would defeat the point of a durable
+   * queue): `erpnext.*` is parked with `deferred_at` for replay, anything else is
+   * released unclaimed and counted.
    *
    * `FOR UPDATE SKIP LOCKED` is what makes two schedulers safe.
    *
@@ -271,46 +312,36 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
     const limit = Math.min(Math.max(Number(body.limit ?? 50), 1), 500);
 
     try {
-      const claimed = await prisma.$transaction(async (tx) => {
-        const rows = await tx.$queryRawUnsafe<Array<{ id: bigint; kind: string }>>(
-          `SELECT id, kind FROM public.job_outbox
-             WHERE done_at IS NULL AND claimed_at IS NULL
-             ORDER BY created_at
-             LIMIT $1
-             FOR UPDATE SKIP LOCKED`,
-          limit,
-        );
-        if (rows.length === 0) return [];
-        await tx.$executeRawUnsafe(
-          `UPDATE public.job_outbox
-              SET claimed_at = now(), attempts = attempts + 1
-            WHERE id = ANY($1::bigint[])`,
-          rows.map((r) => r.id),
-        );
-        return rows;
-      });
-
-      // No handler registry yet — release the claim so the next drain (or the
-      // phase that adds the handler) picks the work up again.
-      if (claimed.length > 0) {
-        await prisma.$executeRawUnsafe(
-          `UPDATE public.job_outbox
-              SET claimed_at = NULL,
-                  last_error = 'no handler registered for this kind in Phase 3'
-            WHERE id = ANY($1::bigint[])`,
-          claimed.map((r) => r.id),
-        );
-      }
-
-      const byKind: Record<string, number> = {};
-      for (const row of claimed) byKind[row.kind] = (byKind[row.kind] ?? 0) + 1;
-
-      return reply.send({
-        data: { claimed: claimed.length, handled: 0, deferred: claimed.length, byKind },
-        error: null,
-      });
+      const result = await drain(prismaDrainStore, JOB_HANDLERS, limit);
+      return reply.send({ data: result, error: null });
     } catch (error) {
       req.log.error({ err: error }, 'job_outbox drain failed');
+      return reply.code(INTERNAL_ERROR.status).send(INTERNAL_ERROR.body);
+    }
+  });
+
+  /**
+   * Monitoring view of the outbox: per kind, how many rows are pending, in flight, done,
+   * deferred (kept for replay) and failing (released with an error). Cron-secret only.
+   */
+  app.get('/jobs/stats', async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!isAuthorizedCron(req)) return reply.code(401).send(UNAUTHORIZED);
+    try {
+      const rows = await prisma.$queryRawUnsafe<
+        Array<{ kind: string; pending: number; in_flight: number; done: number; deferred: number; failing: number; oldest_pending: Date | null }>
+      >(
+        `SELECT kind,
+                count(*) FILTER (WHERE done_at IS NULL AND deferred_at IS NULL AND claimed_at IS NULL)::int AS pending,
+                count(*) FILTER (WHERE done_at IS NULL AND deferred_at IS NULL AND claimed_at IS NOT NULL)::int AS in_flight,
+                count(*) FILTER (WHERE done_at IS NOT NULL)::int AS done,
+                count(*) FILTER (WHERE deferred_at IS NOT NULL AND done_at IS NULL)::int AS deferred,
+                count(*) FILTER (WHERE done_at IS NULL AND deferred_at IS NULL AND last_error IS NOT NULL)::int AS failing,
+                min(created_at) FILTER (WHERE done_at IS NULL AND deferred_at IS NULL) AS oldest_pending
+           FROM public.job_outbox GROUP BY kind ORDER BY kind`,
+      );
+      return reply.send({ data: { kinds: rows }, error: null });
+    } catch (error) {
+      req.log.error({ err: error }, 'job_outbox stats failed');
       return reply.code(INTERNAL_ERROR.status).send(INTERNAL_ERROR.body);
     }
   });

@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { can, type Action, type Actor, type ActorRole } from '../domain/permissions';
+import { can, couldAct, type Action, type Actor, type ActorRole } from '../domain/permissions';
 
 const SRC = join(__dirname, '..');
 
@@ -24,29 +24,14 @@ const MIGRATED = [
   'company-payment-accounts.ts', 'disputes.ts', 'listing-reports.ts', 'system-config.ts',
   'geography.ts', 'subcity-profile.ts', 'reservations.ts', 'listings.ts',
   'media.ts', 'verifications.ts', 'agreements.ts', 'ledger.ts',
+  'documents.ts', 'leases.ts',
 ];
 
 /**
  * Not yet on the matrix; they keep `blockedWriteError()` (P2.3 step 1) and their inline role checks.
  * Migrate one module per change, in the plan's order, and delete it from this list.
  */
-/**
- * documents.ts and leases.ts: every mutating export is on the open-questions list (see the
- * hand-off notes): `uploadDocument` and `renewLease` have no role gate at all today, and
- * `uploadDealDocument` admits standard brokers the deal-close row would refuse.
- */
-const NOT_YET_MIGRATED = [
-  'documents.ts', 'leases.ts',
-];
-
-/**
- * Mutating exports whose permission mapping is a product decision, not a transcription: the
- * code has no gate at all, or its gate disagrees with the matrix row. They keep their current
- * behaviour until the decision is made; each name here is an open question, not an exemption.
- */
-const PENDING_DECISION: Record<string, string[]> = {
-  'reservations.ts': ['extendReservation'],
-};
+const NOT_YET_MIGRATED: string[] = [];
 
 /** Reads and the reconcile preview, which writes nothing; same convention as write-guard.test.ts. */
 const READ_PREFIX = /^(get|list|search|fetch|count|find|load|preview|check|verifyDocumentHash)/;
@@ -70,16 +55,13 @@ function mutatingExports(file: string): { name: string; body: string }[] {
 describe('root-level admin modules are authorized by the matrix', () => {
   for (const file of MIGRATED) {
     it(`${file}: every mutating export reaches the matrix`, () => {
-      const pending = PENDING_DECISION[file] ?? [];
-      const bare = mutatingExports(file)
-        .filter((e) => !pending.includes(e.name) && !MATRIX_ENTRY.test(e.body))
-        .map((e) => e.name);
+      const bare = mutatingExports(file).filter((e) => !MATRIX_ENTRY.test(e.body)).map((e) => e.name);
       expect(bare, `mutating exports in ${file} with no matrix call`).toEqual([]);
     });
   }
 
   it('the not-yet-migrated list only shrinks', () => {
-    expect(NOT_YET_MIGRATED.length).toBe(2);
+    expect(NOT_YET_MIGRATED.length).toBe(0);
     for (const f of NOT_YET_MIGRATED) expect(MIGRATED).not.toContain(f);
   });
 
@@ -217,6 +199,85 @@ describe('P2.3 batch 2: relational rows', () => {
       for (const r of ['subcity_admin', 'city_finance', 'advisor', 'tenant', 'local_broker'] as ActorRole[]) {
         expect(can(asActor(r), 'geography.manage_subcity', { cityId: 'city-1' })).toBe(false);
       }
+    });
+  });
+});
+
+describe('P2.3 final four decisions', () => {
+  const OWN = '00000000-0000-0000-0000-00000000own1';
+  const asActor = (role: ActorRole, extra: Partial<Actor> = {}): Actor => ({ id: OWN, role, assignmentStatus: 'active', ...extra });
+  const STRANGER = 'someone-else';
+
+  describe('lease.renew: the listing\'s closer, its owner or broker, City Admin, Super Admin', () => {
+    it.each(['city_admin', 'super_admin'] as ActorRole[])('%s: allowed on any lease', (role) => {
+      expect(can(asActor(role), 'lease.renew', { listingResponderId: STRANGER, designatedCloserId: STRANGER })).toBe(true);
+    });
+    it('a SubCity Admin only when they are the designated closer', () => {
+      expect(can(asActor('subcity_admin'), 'lease.renew', { designatedCloserId: OWN })).toBe(true);
+      expect(can(asActor('subcity_admin'), 'lease.renew', { designatedCloserId: STRANGER })).toBe(false);
+      expect(can(asActor('subcity_admin'), 'lease.renew', {})).toBe(false);
+    });
+    it('the listing\'s owner or broker (the responder) is allowed; another broker is not', () => {
+      expect(can(asActor('local_broker'), 'lease.renew', { listingResponderId: OWN })).toBe(true);
+      expect(can(asActor('tenant'), 'lease.renew', { listingResponderId: OWN })).toBe(true);
+      expect(can(asActor('local_broker'), 'lease.renew', { listingResponderId: STRANGER })).toBe(false);
+    });
+    it.each(['advisor', 'intake_agent', 'city_finance', 'tenant', 'local_broker'] as ActorRole[])(
+      '%s with no relationship to the listing: denied',
+      (role) => {
+        expect(can(asActor(role), 'lease.renew', { listingResponderId: STRANGER, designatedCloserId: STRANGER })).toBe(false);
+        expect(can(asActor(role), 'lease.renew', {})).toBe(false);
+      },
+    );
+    it('an advisor is denied even as the designated closer (the advisor never closes)', () => {
+      expect(can(asActor('advisor'), 'lease.renew', { designatedCloserId: OWN })).toBe(false);
+    });
+    it('a blocked actor is denied in an allowed role', () => {
+      expect(can({ ...asActor('city_admin'), assignmentStatus: 'blocked' }, 'lease.renew', {})).toBe(false);
+    });
+  });
+
+  describe('document.upload: own listings, or a SubCity / City / Super Admin', () => {
+    it.each(['subcity_admin', 'city_admin', 'super_admin'] as ActorRole[])('%s: allowed on any listing', (role) => {
+      expect(can(asActor(role), 'document.upload', { listingResponderId: STRANGER })).toBe(true);
+    });
+    it.each(['local_broker', 'tenant'] as ActorRole[])('%s: allowed on their own listing only', (role) => {
+      expect(can(asActor(role), 'document.upload', { listingResponderId: OWN })).toBe(true);
+      expect(can(asActor(role), 'document.upload', { listingResponderId: STRANGER })).toBe(false);
+      expect(can(asActor(role), 'document.upload', {})).toBe(false);
+    });
+    it.each(['advisor', 'intake_agent', 'city_finance'] as ActorRole[])('%s: denied on another\'s listing', (role) => {
+      expect(can(asActor(role), 'document.upload', { listingResponderId: STRANGER })).toBe(false);
+    });
+  });
+
+  describe('uploadDealDocument follows deal.close: closers, Premium Brokers and admins; never a standard broker', () => {
+    it.each(['subcity_admin', 'city_admin', 'super_admin'] as ActorRole[])('%s: could close', (role) => {
+      expect(couldAct(asActor(role), 'deal.close')).toBe(true);
+    });
+    it('a Premium Broker could close; a standard-tier broker could not', () => {
+      expect(couldAct(asActor('local_broker', { isPremiumBroker: true }), 'deal.close')).toBe(true);
+      expect(couldAct(asActor('local_broker', { isPremiumBroker: false }), 'deal.close')).toBe(false);
+      expect(couldAct(asActor('local_broker'), 'deal.close')).toBe(false);
+    });
+    it.each(['advisor', 'intake_agent', 'city_finance', 'tenant'] as ActorRole[])('%s: denied', (role) => {
+      expect(couldAct(asActor(role), 'deal.close')).toBe(false);
+    });
+  });
+
+  describe('reservation.extend: City Admin is authorized (workflow.md updated)', () => {
+    it('intake agent, SubCity Admin, City Admin and Super Admin could extend', () => {
+      for (const r of ['intake_agent', 'subcity_admin', 'city_admin', 'super_admin'] as ActorRole[]) {
+        expect(couldAct(asActor(r), 'reservation.extend'), r).toBe(true);
+      }
+    });
+    it('a City Admin is scoped to their own city', () => {
+      const ca = asActor('city_admin', { cityIds: ['city-1'] });
+      expect(can(ca, 'reservation.extend', { cityId: 'city-1' })).toBe(true);
+      expect(can(ca, 'reservation.extend', { cityId: 'city-2' })).toBe(false);
+    });
+    it.each(['advisor', 'city_finance', 'local_broker', 'tenant'] as ActorRole[])('%s: denied', (role) => {
+      expect(couldAct(asActor(role), 'reservation.extend')).toBe(false);
     });
   });
 });

@@ -312,7 +312,8 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
                   l.status::text AS listing_status, l.expires_at > now() AS fomo_set,
                   (SELECT listing_transaction_id FROM showing_requests WHERE id = $2) AS showing_txn,
                   (SELECT count(*)::int FROM lease_contracts lc
-                    WHERE lc.listing_id = l.id AND lc.closing_subcity_admin_id IS NULL
+                    WHERE lc.listing_id = l.id AND lc.transaction_id = t.id
+                      AND lc.closed_by_id = t.executed_by_id AND lc.customer_id IS NOT NULL
                       AND lc.renewal_due_at = lc.lease_end - interval '60 days') AS leases
              FROM listing_transactions t JOIN listings l ON l.id = t.listing_id
             WHERE t.id = $1`,
@@ -482,6 +483,94 @@ describeDb('Phase 2.8 deals (needs DATABASE_URL)', () => {
           ]),
         ),
       ).toBe('invalid_input');
+    });
+    expect(r).toEqual({ ok: true });
+  });
+
+  // ---- P3.1 deal correction / P3.4 lease link --------------------------------
+
+  /** A closed deal, then finance asks for a correction (what finance.ts#requestDealCorrection does). */
+  async function dealInCorrection(extra: Record<string, unknown> = {}) {
+    const s = await scenario();
+    const { serial, agreement } = await capture(s);
+    const deal = await close(w.broker, s.offer, serial, extra);
+    await actAs(tx, null);
+    await tx.query(`SELECT _transition_deal($1, 'correction_requested', 'pending_financial_verification')`, [deal.transaction_id]);
+    return { s, serial, agreement, deal: deal.transaction_id };
+  }
+
+  it('P3.1: a deal sent back is resubmitted by its closer with a new price, and verified afterwards', async () => {
+    const r = await attempt(tx, async () => {
+      const { deal } = await dealInCorrection();
+      expect(
+        await refused(() => rpc(w.unrelatedBroker, `SELECT resubmit_broker_deal($1, '{}'::jsonb) AS r`, [deal])),
+      ).toBe('forbidden');
+      await rpc(w.broker, `SELECT resubmit_broker_deal($1, $2::jsonb) AS r`, [deal, JSON.stringify({ closing_price: '9000', payment_reference: 'REF-2' })]);
+      const t = await one<Record<string, unknown>>(
+        tx,
+        `SELECT verification_status::text AS st, closing_price::text AS price, payment_reference AS ref,
+                total_commission::text AS commission, tenant_confirmation_status::text AS tcs FROM listing_transactions WHERE id = $1`,
+        [deal],
+      );
+      expect(t).toEqual({ st: 'pending_financial_verification', price: '9000.00', ref: 'REF-2', commission: '450.00', tcs: 'pending' });
+      // No longer correctable: a second resubmit is refused.
+      expect(await refused(() => rpc(w.broker, `SELECT resubmit_broker_deal($1, '{}'::jsonb) AS r`, [deal]))).toBe('deal_not_correctable');
+      // Never deal_exists for the resubmit; the price stays immutable outside a correction.
+      expect(await refused(() => tx.query(`UPDATE listing_transactions SET closing_price = 1 WHERE id = $1`, [deal]))).toMatch(/immutable/);
+    });
+    expect(r).toEqual({ ok: true });
+  });
+
+  it('P3.1: abandoning reopens the listing, falls the offer through, promotes the backup and voids the code', async () => {
+    const r = await attempt(tx, async () => {
+      const { s, serial, deal } = await dealInCorrection();
+      const backup = await id(
+        tx,
+        `INSERT INTO offers (listing_id, occupant_count, move_in_date, initial_amount, current_amount, customer_id, requirement_id, status, backup_queued_at)
+         VALUES ($1, 1, current_date, 9000, 9000, $2, $3, 'accepted', now()) RETURNING id`,
+        [s.listing, s.customer, s.requirement],
+      );
+      expect(await refused(() => rpc(w.advisor, `SELECT abandon_deal($1, 'x') AS r`, [deal]))).toBe('forbidden');
+      expect(await refused(() => rpc(w.broker, `SELECT abandon_deal($1, '  ') AS r`, [deal]))).toBe('reason_required');
+      await rpc(w.broker, `SELECT abandon_deal($1, 'tenant walked away') AS r`, [deal]);
+
+      expect(
+        await one<Record<string, unknown>>(
+          tx,
+          `SELECT t.verification_status::text AS deal, t.abandon_reason AS reason, o.status::text AS offer,
+                  l.status::text AS listing, l.is_public AS pub,
+                  (SELECT backup_queued_at IS NULL FROM offers WHERE id = $3) AS backup_live,
+                  (SELECT status::text FROM agreement_codes WHERE serial_number = $2) AS code,
+                  (SELECT agreement_id IS NULL FROM agreement_codes WHERE serial_number = $2) AS code_unlinked
+             FROM listing_transactions t JOIN offers o ON o.id = t.offer_id JOIN listings l ON l.id = t.listing_id
+            WHERE t.id = $1`,
+          [deal, serial, backup],
+        ),
+      ).toEqual({ deal: 'abandoned', reason: 'tenant walked away', offer: 'fell_through', listing: 'active', pub: true, backup_live: true, code: 'voided', code_unlinked: true });
+      // The requirement is left live, and the deal cannot be abandoned twice.
+      expect((await one<{ s: string }>(tx, `SELECT status::text AS s FROM property_requirements WHERE id = $1`, [s.requirement])).s).toBe('active');
+      expect(await refused(() => rpc(w.broker, `SELECT abandon_deal($1, 'again') AS r`, [deal]))).toBe('deal_not_correctable');
+    });
+    expect(r).toEqual({ ok: true });
+  });
+
+  it('P3.4: a rental close by a broker creates a lease linked to the deal and the customer', async () => {
+    const r = await attempt(tx, async () => {
+      const { s, deal } = await dealInCorrection({ lease_start: '2026-11-01', lease_end: '2027-11-01' });
+      expect(
+        await one<Record<string, unknown>>(
+          tx,
+          `SELECT transaction_id, customer_id, closed_by_id FROM lease_contracts WHERE transaction_id = $1`,
+          [deal],
+        ),
+      ).toEqual({ transaction_id: deal, customer_id: s.customer, closed_by_id: w.broker });
+      // Resubmitting with new dates moves the same lease; abandoning deactivates it.
+      await rpc(w.broker, `SELECT resubmit_broker_deal($1, $2::jsonb) AS r`, [deal, JSON.stringify({ lease_start: '2026-12-01', lease_end: '2027-12-01' })]);
+      expect((await one<{ n: number }>(tx, `SELECT count(*)::int AS n FROM lease_contracts WHERE transaction_id = $1`, [deal])).n).toBe(1);
+      await actAs(tx, null);
+      await tx.query(`SELECT _transition_deal($1, 'correction_requested', 'pending_financial_verification')`, [deal]);
+      await rpc(w.broker, `SELECT abandon_deal($1, 'cancelled') AS r`, [deal]);
+      expect((await one<{ a: boolean }>(tx, `SELECT is_active AS a FROM lease_contracts WHERE transaction_id = $1`, [deal])).a).toBe(false);
     });
     expect(r).toEqual({ ok: true });
   });

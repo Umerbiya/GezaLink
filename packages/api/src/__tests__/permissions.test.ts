@@ -216,9 +216,11 @@ describe('matrix structure', () => {
         'customer.read',
         'customer.set_status',
         'customer.update',
+        'deal.abandon',
         'deal.close',
         'deal.finance',
         'deal.reject',
+        'deal.resubmit',
         'deal.verify',
         'follow_up.complete',
         'follow_up.schedule',
@@ -267,7 +269,7 @@ describe('matrix structure', () => {
         // P2.3 step 2 (§2.7): the admin-module rows.
         'finance.verify', 'finance.reject', 'finance.settle', 'finance.adjust', 'payout.approve',
         'payout.settle', 'payout.reject', 'variance.approve', 'deal.manual_override',
-        'adjustment.decide', 'user.manage', 'commission.escalate',
+        'adjustment.decide', 'user.manage', 'commission.escalate', 'lease.renew', 'document.upload',
         'boost.configure', 'boost.review', 'broker_application.review', 'broker.manage', 'broker.set_tier', 'commission_rule.manage', 'commission_rule.propose', 'payment_account.manage', 'geography.manage_city', 'geography.manage_subcity', 'dispute.resolve', 'listing_report.review', 'listing.create', 'listing.edit', 'listing.review', 'listing.close', 'listing.media', 'listing.configure', 'listing.reclassify', 'verification.review', 'verification.upload_identity', 'subcity_profile.manage', 'system_config.edit', 'system_config.edit_financial',
       ].sort(),
     );
@@ -612,6 +614,19 @@ describe('D10 — the advisor captures, the designated closer finalizes', () => 
     expect(can(sca, 'deal.close', { ...agreement, designatedCloserId: 'sca' })).toBe(true);
     expect(can(ACTOR.city_admin, 'deal.close', { ...agreement, designatedCloserId: 'ca' })).toBe(true);
     expect(can(ACTOR.super_admin, 'deal.close', agreement)).toBe(true);
+  });
+
+  it('lets the closer (and a City Admin / super_admin) resubmit and abandon a deal, nobody else', () => {
+    for (const action of ['deal.resubmit', 'deal.abandon'] as Action[]) {
+      expect(can(ACTOR.advisor, action, { ...agreement, designatedCloserId: 'adv' }), `${action} advisor`).toBe(false);
+      expect(can(ACTOR.intake_agent, action, agreement), `${action} intake`).toBe(false);
+      expect(can(ACTOR.subcity_admin, action, agreement), `${action} sca not closer`).toBe(false);
+      expect(can(ACTOR.subcity_admin, action, { ...agreement, designatedCloserId: 'sca' }), `${action} sca closer`).toBe(true);
+      expect(can(ACTOR.super_admin, action, agreement), `${action} super`).toBe(true);
+      expect(can(ACTOR.city_finance, action, { cityId: CITY, designatedCloserId: 'fin' }), `${action} finance`).toBe(false);
+    }
+    expect(can(ACTOR.city_admin, 'deal.resubmit', agreement)).toBe(false);
+    expect(can(ACTOR.city_admin, 'deal.abandon', agreement)).toBe(true);
   });
 
   it('gives a standard broker no custody and no close', () => {

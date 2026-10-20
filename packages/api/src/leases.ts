@@ -5,6 +5,7 @@ import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { blockedWriteError } from './write-guard';
+import { authorizeFor, listingResponderFor } from './domain/authorize';
 
 export async function getLeaseContracts(filters?: { status?: string }) {
   try {
@@ -36,7 +37,7 @@ export async function getLeaseContracts(filters?: { status?: string }) {
       where: whereClause,
       include: {
         listing: { select: { title: true, sub_city: { select: { name: true } } } },
-        closing_subcity_admin: { select: { profile: { select: { full_name: true } } } },
+        closed_by: { select: { full_name: true } },
       },
       orderBy: { renewal_due_at: 'asc' }
     });
@@ -95,8 +96,24 @@ export async function renewLease(leaseId: string, newLeaseStart: Date, newLeaseE
   if (blocked) return blocked;
 
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    const { data: me } = await getMyProfile();
+    if (!me) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+    // `lease.renew`: the listing's designated closer, its owner or broker, a City Admin or a Super
+    // Admin. The facts are loaded first so a stranger learns nothing about whether the lease exists.
+    const facts = await prisma.leaseContract.findUnique({
+      where: { id: leaseId },
+      select: { listing: { select: { id: true, owner_id: true, local_broker_id: true } } },
+    });
+    const closerRows = facts
+      ? await prisma.$queryRaw<{ closer: string | null }[]>`SELECT public._designated_closer(${facts.listing.id}::uuid) AS closer`
+      : [];
+    const auth = await authorizeFor('lease.renew', {
+      listingResponderId: listingResponderFor(me.id, facts?.listing),
+      designatedCloserId: closerRows[0]?.closer ?? null,
+    });
+    if (auth.error) return { data: null, error: auth.error };
+    const actor = auth.data;
 
     await prisma.$transaction(async (tx) => {
       const lease = await tx.leaseContract.findUnique({ where: { id: leaseId } });
@@ -115,7 +132,9 @@ export async function renewLease(leaseId: string, newLeaseStart: Date, newLeaseE
       const newLease = await tx.leaseContract.create({
         data: {
           listing_id: lease.listing_id,
-          closing_subcity_admin_id: lease.closing_subcity_admin_id,
+          // transaction_id is per deal (UNIQUE), so a renewal carries the tenant and closer, not the deal.
+          customer_id: lease.customer_id,
+          closed_by_id: lease.closed_by_id,
           lease_start: newLeaseStart,
           lease_end: newLeaseEnd,
           renewal_due_at: renewalDueAt,

@@ -46,6 +46,7 @@ _transition_requirement(p_id uuid, p_to "RequirementStatus", p_actor uuid, p_rea
 _transition_showing(p_id uuid, p_to "ShowingStatus", p_actor uuid, p_cancel_reason "ShowingCancelReason")|SECURITY DEFINER|postgres
 _update_requirement_criteria(p_requirement uuid, p_patch jsonb, p_actor uuid)|SECURITY DEFINER|postgres
 _warn_expiring_requirements(p_active_days integer, p_warn_days integer)|SECURITY DEFINER|postgres
+abandon_deal(p_deal_id uuid, p_reason text)|SECURITY DEFINER|postgres
 apply_for_broker(p_phone text, p_sub_city_id uuid, p_note text)|SECURITY DEFINER|postgres
 approve_boost(p_id uuid)|SECURITY DEFINER|postgres
 become_owner()|SECURITY DEFINER|postgres
@@ -151,6 +152,7 @@ reschedule_broker_showing(p_showing_id uuid, p_date date, p_slot_index integer)|
 resolve_requirement_advisor(p_requirement uuid)|SECURITY DEFINER|postgres
 respond_offer(p_offer_id uuid, p_action text, p_counter_amount numeric)|SECURITY DEFINER|postgres
 respond_offer_on_behalf(p_offer_id uuid, p_on_behalf_of text, p_action text, p_counter_amount numeric, p_call_outcome text, p_verbal_consent text, p_call_reference text)|SECURITY DEFINER|postgres
+resubmit_broker_deal(p_deal_id uuid, p_payload jsonb)|SECURITY DEFINER|postgres
 save_agreement_draft(p_client_draft_id text, p_payload jsonb)|SECURITY DEFINER|postgres
 set_broker_listing_status(p_id uuid, p_status text)|SECURITY DEFINER|postgres
 set_listing_high_value()|invoker|postgres

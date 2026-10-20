@@ -12,12 +12,15 @@ import { notifyInApp } from './notifications';
 import { deleteStorageObjectsForMedia } from './storage';
 import { BROKER_TIER_BY_SOURCE, type ConstructionStatusValue } from './types';
 import { blockedWriteError } from './write-guard';
-import { setListingDeal, transitionListing } from './listing-transition';
+import { assertListingWithdrawable, setListingDeal, transitionListing } from './listing-transition';
+import { extractPgMessage } from './rpc-error';
 import { authorizeFor, authorizeListing } from './domain/authorize';
 
 // Fallback per-subcity Featured cap used only when the SystemConfiguration
 // singleton row is missing (unseeded env). Mirrors the schema default.
 const DEFAULT_BOOST_CAP = 10;
+const LIVE_DEAL_MESSAGE =
+  'This listing is reserved or has a deal awaiting verification. Abandon or finish the deal first.';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1244,6 +1247,7 @@ export async function closeListing(listingId: string) {
       const existing = await tx.listing.findUnique({ where: { id: listingId } });
       if (!existing) throw new Error('Listing not found');
 
+      await assertListingWithdrawable(tx, listingId);
       await transitionListing(tx, listingId, 'closed');
 
       await tx.auditLog.create({
@@ -1263,6 +1267,9 @@ export async function closeListing(listingId: string) {
     revalidatePath(`/admin/listings/${listingId}`);
     return { data: { id: listingId }, error: null };
   } catch (e: any) {
+    if (extractPgMessage(e) === 'listing_has_live_deal') {
+      return { data: null, error: appError('CONFLICT', LIVE_DEAL_MESSAGE) };
+    }
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -1365,6 +1372,7 @@ export async function deleteListing(listingId: string) {
       // unambiguously (not left showing e.g. "active" with just a hidden
       // deleted_at flag) — same as an explicit Close, just via the delete flow.
       await prisma.$transaction(async (tx) => {
+        await assertListingWithdrawable(tx, listingId);
         await transitionListing(tx, listingId, 'closed');
         await tx.listing.update({
           where: { id: listingId },
@@ -1417,6 +1425,9 @@ export async function deleteListing(listingId: string) {
     revalidatePath('/admin/listings');
     return { data: { id: listingId, hardDeleted: !hasInteractions }, error: null };
   } catch (e: any) {
+    if (extractPgMessage(e) === 'listing_has_live_deal') {
+      return { data: null, error: appError('CONFLICT', LIVE_DEAL_MESSAGE) };
+    }
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

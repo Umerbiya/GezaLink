@@ -1,4 +1,5 @@
 'use server';
+import { assignWaitingRequirements } from './domain/waiting-requirements';
 import { err, appError } from './errors';
 
 import {
@@ -672,6 +673,9 @@ export async function createUser(input: CreateUserInput) {
       return { data: null, error: appError('INTERNAL', `Failed to create user profile: ${txError?.message ?? 'unknown error'}`) };
     }
 
+    // P3.5: a new advisor picks up the requirements that were waiting for one.
+    if (input.role === 'advisor' && input.sub_city_id) await assignWaitingRequirements(input.sub_city_id);
+
     revalidatePath('/admin/users');
     return { data: { id: authUserId }, error: null };
   } catch (e: any) {
@@ -774,6 +778,8 @@ export async function updateUserRole(profileId: string, newRole: AdminRolePicker
       console.error(`[updateUserRole] failed to re-stamp session claims for ${profileId}`, syncError),
     );
 
+    if (advisorSubCityId) await assignWaitingRequirements(advisorSubCityId);
+
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);
     return { data: updated, error: null };
@@ -845,6 +851,10 @@ export async function reactivateUser(profileId: string) {
         },
       });
     });
+
+    // P3.5: a reactivated advisor is available again; backfill every waiting requirement.
+    const reactivated = await prisma.profile.findUnique({ where: { id: profileId }, select: { role: true } });
+    if (reactivated?.role === 'advisor') await assignWaitingRequirements(null);
 
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);

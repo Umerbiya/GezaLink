@@ -24,7 +24,9 @@ export type AppErrorCode =
   // Actor's role assignment is BLOCKED/REVOKED — excluded from new work (§0.1).
   | 'ASSIGNMENT_BLOCKED'
   // Admin role exists but has no city profile row yet — feature should be hidden.
-  | 'NO_CITY_ASSIGNMENT';
+  | 'NO_CITY_ASSIGNMENT'
+  // A named rate limit (public/rate-limit.ts) was exceeded.
+  | 'RATE_LIMITED';
 
 export interface AppError {
   code: AppErrorCode;
@@ -57,6 +59,7 @@ const STATUS_MAP: Record<AppErrorCode, AppError['status']> = {
   REAUTH_REQUIRED: 403,
   ASSIGNMENT_BLOCKED: 403,
   NO_CITY_ASSIGNMENT: 404,
+  RATE_LIMITED: 429,
 };
 
 export function appError(code: AppErrorCode, message?: string): AppError {

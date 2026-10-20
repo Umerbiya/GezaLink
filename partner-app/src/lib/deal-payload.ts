@@ -1,6 +1,6 @@
 import { toMoneyPayload } from '@/lib/money';
 import { normalizeCodeSerial } from '@/lib/agreement-payload';
-import type { DealClosureValues } from '@/types';
+import type { DealClosureValues, DealResubmitValues } from '@/types';
 
 /**
  * The request of `close_broker_deal_v2` (Stage 2.8): the OFFER is explicit — an accepted,
@@ -33,4 +33,20 @@ export function buildCloseDealRequest(offerId: string | null | undefined, values
       agreement_code: normalizeCodeSerial(values.agreement_code),
     },
   };
+}
+
+/**
+ * The request of `resubmit_broker_deal` (P3.1). Only fields the closer actually filled go over
+ * the wire: an absent key keeps the stored value on the server, so a blank input can never wipe
+ * the payment reference. The price is a decimal string for the same reason as the close.
+ */
+export function buildResubmitDealRequest(dealId: string | null | undefined, values: DealResubmitValues) {
+  const id = dealId?.trim();
+  if (!id) throw new Error('A deal is required to resubmit.');
+  const payload: Record<string, string> = {};
+  const price = values.closing_price.trim() ? toMoneyPayload(values.closing_price) : null;
+  if (price) payload.closing_price = price;
+  if (values.payment_reference.trim()) payload.payment_reference = values.payment_reference.trim();
+  if (values.remarks.trim()) payload.remarks = values.remarks.trim();
+  return { p_deal_id: id, p_payload: payload };
 }

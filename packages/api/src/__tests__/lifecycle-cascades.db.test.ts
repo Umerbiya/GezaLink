@@ -311,12 +311,19 @@ describeDb('Phase 2.9 lifecycle cascades (needs DATABASE_URL)', () => {
       });
     }
 
-    it("leaves what is not open alone: an accepted offer, an in-progress showing, a customer's own rejection, a terminal requirement's advisor", async () => {
+    it("leaves what is not open alone: an accepted offer WITH a deal, an in-progress showing, a customer's own rejection, a terminal requirement's advisor", async () => {
       const r = await attempt(tx, async () => {
         const l = await listing(tx, fx.subCity, fx.other, { status: 'under_offer' });
         const req = await requirement();
         const rejected = await shortlist(req, l, 'rejected');
         const accepted = await offer(req, 'accepted', l);
+        // P3.2: an accepted offer that became a deal keeps its status (the deal is the record);
+        // one that never did falls through, asserted in the next test.
+        await tx.query(
+          `INSERT INTO listing_transactions (listing_id, closing_price, closed_at, executed_by_id, listing_source, offer_id)
+           VALUES ($1, 100, now(), $2, 'owner_self_listed', $3)`,
+          [l, fx.advisor, accepted],
+        );
         const mid = await showing(req, 'in_progress', l);
 
         const done = await closedRequirement();
@@ -334,6 +341,17 @@ describeDb('Phase 2.9 lifecycle cascades (needs DATABASE_URL)', () => {
           [done],
         );
         expect(n.n).toBe(0);
+      });
+      expect(r).toEqual({ ok: true });
+    });
+
+    it('P3.2: an accepted offer that never became a deal falls through when the listing goes', async () => {
+      const r = await attempt(tx, async () => {
+        const l = await listing(tx, fx.subCity, fx.other, { status: 'under_offer' });
+        const req = await requirement();
+        const accepted = await offer(req, 'accepted', l);
+        await moveListing(l, 'closed');
+        expect(await status('offers', accepted)).toBe('fell_through');
       });
       expect(r).toEqual({ ok: true });
     });

@@ -178,7 +178,8 @@ export interface ListingFormValues {
   deal_expires_at: string | null;
 }
 
-export type DealBucket = 'pending' | 'active' | 'paid';
+// 'correction' / 'abandoned' arrived with P3.1: finance sent the deal back, or it was ended.
+export type DealBucket = 'pending' | 'active' | 'paid' | 'correction' | 'abandoned';
 export type DealFilterBucket = 'all' | DealBucket;
 export type CommissionStatus = 'pending' | 'approved' | 'payment_submitted' | 'rejected' | 'settled';
 
@@ -206,6 +207,17 @@ export interface BrokerDeal {
   seller_phone: string | null;
   bucket: DealBucket;
   closed_at: string | null;
+  /** Why finance sent the deal back (bucket 'correction'). */
+  correction_reason?: string | null;
+  /** Why the deal was abandoned (bucket 'abandoned'). */
+  abandon_reason?: string | null;
+}
+
+/** The fields a closer may change when resubmitting; blank keeps the current value. */
+export interface DealResubmitValues {
+  closing_price: string;
+  payment_reference: string;
+  remarks: string;
 }
 
 export interface DealClosureValues {

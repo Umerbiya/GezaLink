@@ -1,17 +1,19 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Header } from '@/components/ui/header';
+import { Input } from '@/components/ui/input';
 import { Screen } from '@/components/ui/screen';
 import { LoadingScreen } from '@/components/ui/states';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatDate, formatEtb } from '@/lib/format';
 import { COMMISSION_STATUS_LABEL, PAYMENT_METHODS, commissionTone } from '@/lib/labels';
-import { getBrokerDeal } from '@/services/deals';
+import { isPositiveMoney, sanitizeMoneyInput } from '@/lib/money';
+import { abandonDeal, getBrokerDeal, resubmitDeal } from '@/services/deals';
 import type { BrokerDeal } from '@/types';
 
 const CHANNEL_LABEL = Object.fromEntries(PAYMENT_METHODS.map((m) => [m.value, m.label]));
@@ -52,6 +54,13 @@ export default function DealDetail() {
     <Screen edges="none">
       <Header title="Deal Detail" />
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 32 }}>
+        {deal.bucket === 'correction' ? <CorrectionPanel deal={deal} onDone={load} /> : null}
+        {deal.bucket === 'abandoned' ? (
+          <Section title="Deal ended">
+            <Body>{deal.abandon_reason ?? 'This deal was ended.'}</Body>
+          </Section>
+        ) : null}
+
         {/* Property */}
         <Section title="Property">
           <Body className="font-semibold">{deal.listing_title}</Body>
@@ -132,5 +141,64 @@ function Row({ label, value }: { label: string; value: string }) {
       <Caption className="font-medium text-ink-secondary">{label}</Caption>
       <Caption className="font-semibold text-ink">{value}</Caption>
     </View>
+  );
+}
+
+/**
+ * City Finance sent this deal back (P3.1). The closer can correct the price, the payment
+ * reference or the remarks and resubmit, or end the deal. Ending it is deliberate: it makes the
+ * offer fall through and reopens the listing, so it asks for a reason and a confirmation.
+ */
+function CorrectionPanel({ deal, onDone }: { deal: BrokerDeal; onDone: () => Promise<void> }) {
+  const [price, setPrice] = useState('');
+  const [reference, setReference] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+
+  const priceOk = price.trim() === '' || isPositiveMoney(price);
+
+  const resubmit = async () => {
+    setBusy(true);
+    setError(undefined);
+    const res = await resubmitDeal(deal.transaction_id, { closing_price: price, payment_reference: reference, remarks });
+    setBusy(false);
+    if (res.error) return setError(res.error);
+    Alert.alert('Deal resubmitted', 'City Finance will verify it again.');
+    await onDone();
+  };
+
+  const abandon = () => {
+    if (!reason.trim()) return setError('Please give a reason for ending the deal.');
+    Alert.alert('End this deal?', 'The offer will fall through and the listing will reopen. This cannot be undone.', [
+      { text: 'Keep deal', style: 'cancel' },
+      {
+        text: 'End deal',
+        style: 'destructive',
+        onPress: async () => {
+          setBusy(true);
+          setError(undefined);
+          const res = await abandonDeal(deal.transaction_id, reason);
+          setBusy(false);
+          if (res.error) return setError(res.error);
+          await onDone();
+        },
+      },
+    ]);
+  };
+
+  return (
+    <Section title="Needs your correction">
+      <Body className="font-semibold text-warning">{deal.correction_reason ?? 'City Finance sent this deal back.'}</Body>
+      <Caption>Fill only what needs changing; everything else stays as submitted.</Caption>
+      <Input label="Corrected closing price (ETB)" value={price} onChangeText={(v) => setPrice(sanitizeMoneyInput(v))} keyboardType="numeric" />
+      <Input label="Payment transaction reference" value={reference} onChangeText={setReference} />
+      <Input label="Remarks" value={remarks} onChangeText={setRemarks} multiline />
+      <Button label="Resubmit deal" loading={busy} disabled={busy || !priceOk} onPress={resubmit} />
+      <Input label="Reason for ending the deal" value={reason} onChangeText={setReason} multiline />
+      <Button label="End deal" variant="ghost" disabled={busy} onPress={abandon} />
+      {error ? <Caption className="text-danger">{error}</Caption> : null}
+    </Section>
   );
 }

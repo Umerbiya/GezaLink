@@ -19,7 +19,6 @@ const RESERVE_EXTENSION_MS = 72 * 60 * 60 * 1000;
 // Who may extend a reservation or resolve a tie-break: the managed-marketplace
 // contact center plus the admin chain. Brokers are deliberately excluded — this
 // is an oversight lever, not a party-to-the-deal action.
-const RESERVE_ADMIN_ROLES = ['intake_agent', 'subcity_admin', 'city_admin', 'super_admin'];
 
 /**
  *
@@ -38,11 +37,9 @@ export async function extendReservation(
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
-  const { data: actor } = await getMyProfile();
-  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (!RESERVE_ADMIN_ROLES.includes(actor.role)) {
-    return err('FORBIDDEN', 'You are not permitted to extend reservations.');
-  }
+  const auth = await authorizeCould('reservation.extend');
+  if (auth.error) return { data: null, error: auth.error };
+  const actor = auth.data;
   if (!verbalConsent?.trim()) {
     return err('VALIDATION_ERROR', 'A verbal-consent note is required to extend a reservation on the tenant’s behalf.');
   }

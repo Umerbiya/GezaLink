@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
 import { putStorageObject } from './storage';
 import { blockedWriteError } from './write-guard';
+import { authorizeCould, authorizeFor, listingResponderFor } from './domain/authorize';
 
 export async function getListingDocuments(listingId: string) {
   try {
@@ -79,8 +80,29 @@ export async function uploadDocument(input: {
   if (blocked) return blocked;
 
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    const { data: me } = await getMyProfile();
+    if (!me) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+
+    // `document.upload`: a user attaches documents to their own listings (or to a lease on one);
+    // SubCity, City and Super Admins to any. Each target is authorized on its listing's owner/broker.
+    const targets: { owner_id: string | null; local_broker_id: string | null }[] = [];
+    if (input.listingId) {
+      const l = await prisma.listing.findUnique({ where: { id: input.listingId }, select: { owner_id: true, local_broker_id: true } });
+      if (l) targets.push(l);
+    }
+    if (input.leaseId) {
+      const lc = await prisma.leaseContract.findUnique({
+        where: { id: input.leaseId },
+        select: { listing: { select: { owner_id: true, local_broker_id: true } } },
+      });
+      if (lc) targets.push(lc.listing);
+    }
+    let actor = me as { id: string; role: string };
+    for (const t of targets.length ? targets : [null]) {
+      const auth = await authorizeFor('document.upload', { listingResponderId: listingResponderFor(me.id, t) });
+      if (auth.error) return { data: null, error: auth.error };
+      actor = auth.data;
+    }
 
     if (!input.fileHash) return { data: null, error: appError('VALIDATION_ERROR', 'file_hash is required for all new uploads.') };
     if (!input.listingId && !input.leaseId) return { data: null, error: appError('VALIDATION_ERROR', 'Must attach to listing or lease.') };
@@ -147,11 +169,10 @@ export async function uploadDealDocument(formData: FormData) {
   if (blocked) return blocked;
 
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    if (!['subcity_admin', 'city_admin', 'local_broker', 'super_admin'].includes(actor.role)) {
-      return { data: null, error: appError('FORBIDDEN', 'You are not permitted to close deals') };
-    }
+    // Same people as `deal.close`: a closer (SubCity or City Admin, Premium Broker) or a Super Admin
+    // for support. A standard-tier broker and an advisor are refused.
+    const auth = await authorizeCould('deal.close');
+    if (auth.error) return { data: null, error: auth.error };
 
     const file = formData.get('file');
     if (!(file instanceof File) || file.size === 0) {

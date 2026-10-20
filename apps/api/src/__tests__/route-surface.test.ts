@@ -36,7 +36,7 @@ afterAll(async () => {
 });
 
 describe('route surface / registration', () => {
-  it('registers all 87 RPC routes under /v1', () => {
+  it('registers all 89 RPC routes under /v1', () => {
     const table = app.printRoutes({ commonPrefix: false });
     for (const name of RPC_NAMES) {
       const spec = RPCS[name];
@@ -72,11 +72,11 @@ describe('route surface / registration', () => {
 
 describe('route surface / auth gating', () => {
   it('401s every auth-required route with no session', async () => {
-    // The important one: 82 of 87 routes must refuse an anonymous caller *before*
+    // The important one: 84 of 89 routes must refuse an anonymous caller *before*
     // touching the database. Run over all of them, because a single route missing
     // its check is exactly the defect a spot-check would not find.
     const required = RPC_NAMES.filter((n) => RPCS[n].auth === 'required');
-    expect(required.length).toBe(82);
+    expect(required.length).toBe(84);
 
     const failures: string[] = [];
     for (const name of required) {
@@ -167,9 +167,9 @@ describe('route surface / internal routes', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('registers all twelve cron jobs, including notifications (Phase 9)', async () => {
+  it('registers all thirteen cron jobs, including notifications (Phase 9)', async () => {
     const { CRON_JOB_NAMES } = await import('../routes/internal/index.ts');
-    expect(CRON_JOB_NAMES).toHaveLength(12);
+    expect(CRON_JOB_NAMES).toHaveLength(13);
     // `processNotificationRetries` was extracted into
     // `packages/api/src/cron/notification-retry.ts` (no `'use server'`, no
     // `next/*` import) so it can run here and from `apps/scheduler`. See that
@@ -185,8 +185,8 @@ describe('route surface / internal routes', () => {
       fs.readFileSync(new URL('../routes/internal/index.ts', import.meta.url), 'utf8'),
     );
     const ids = [...source.matchAll(/lockId: (\d+)/g)].map((m) => m[1]);
-    expect(ids).toHaveLength(12);
-    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(12);
+    expect(ids).toHaveLength(13);
+    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(13);
   });
 
   it('refuses a job_outbox drain with no secret', async () => {

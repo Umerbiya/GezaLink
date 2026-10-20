@@ -47,6 +47,7 @@ export type NotificationTemplate =
   | 'showing_cancelled_tenant'
   | 'offer_sla_sms'
   | 'tenant_confirm_amount'
+  | 'lease_renewal_reminder'
   | 'post_showing_offer_prompt';
 
 type TemplateMeta = {
@@ -227,6 +228,11 @@ const TEMPLATE_REGISTRY: Record<NotificationTemplate, TemplateMeta> = {
     body: (v) =>
       `Gezalink: please confirm the agreed monthly rent for "${v.listing_title}" is ${v.amount} ETB. ` +
       `Open the app to confirm or report a mismatch.`,
+  },
+  // P3.4 — the tenant of a lease with no app account is reached by SMS.
+  lease_renewal_reminder: {
+    title: 'Lease renewal reminder',
+    body: (v) => `Gezalink: your lease for "${v.listing_title}" is due for renewal. Please contact your agent to proceed.`,
   },
   // §3 Path A — a showing completed with no offer on record. Prompt the tenant to
   // submit one in-app so the deal has a commission basis + anti-leakage audit trail.

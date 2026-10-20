@@ -351,6 +351,17 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
     params: { p_offer_id: 'id' },
     summary: 'Close a deal against an accepted offer and create the payout.',
   },
+  // P3.1: finance sent a deal back; the closer fixes and resubmits it, or abandons it.
+  resubmit_broker_deal: {
+    method: 'POST', path: '/broker/deals/:id/resubmit', auth: 'required', app: 'partner',
+    params: { p_deal_id: 'id' },
+    summary: 'Resubmit a deal that finance sent back for correction.',
+  },
+  abandon_deal: {
+    method: 'POST', path: '/broker/deals/:id/abandon', auth: 'required', app: 'partner',
+    params: { p_deal_id: 'id' },
+    summary: 'Abandon a deal awaiting correction: the offer falls through and the listing reopens.',
+  },
   // Phase 4.2: the two reads the close-deal screen makes while the broker types, keyed by the
   // same offer and the offer's agreement state.
   list_deal_payment_accounts_v2: {

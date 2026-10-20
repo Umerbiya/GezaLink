@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { CheckCircle2, Clock, Handshake, Wallet } from 'lucide-react-native';
+import { AlertTriangle, CheckCircle2, Clock, Handshake, Wallet, XCircle } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,7 @@ import type { BrokerDeal, DealFilterBucket } from '@/types';
 
 const BUCKETS = [
   { value: 'all', label: 'All' },
+  { value: 'correction', label: 'Fix' },
   { value: 'pending', label: 'Pending' },
   { value: 'active', label: 'Active' },
   { value: 'paid', label: 'Paid' },
@@ -125,7 +126,17 @@ function DealCard({ deal, onPress }: { deal: BrokerDeal; onPress: () => void }) 
       ) : null}
 
       <View className="mt-1 flex-row items-center gap-1.5">
-        {deal.bucket === 'pending' ? (
+        {deal.bucket === 'correction' ? (
+          <>
+            <AlertTriangle size={14} color={colors.warning} strokeWidth={2} />
+            <Caption className="font-semibold text-warning">Needs your correction</Caption>
+          </>
+        ) : deal.bucket === 'abandoned' ? (
+          <>
+            <XCircle size={14} color={colors.ink.muted} strokeWidth={2} />
+            <Caption className="font-semibold text-ink-muted">Deal ended</Caption>
+          </>
+        ) : deal.bucket === 'pending' ? (
           <>
             <Clock size={14} color={colors.warning} strokeWidth={2} />
             <Caption className="font-semibold text-warning">Pending Financial Verification</Caption>

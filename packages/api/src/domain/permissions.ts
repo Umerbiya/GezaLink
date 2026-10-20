@@ -592,7 +592,7 @@ const MATRIX = {
       [SCOPE,            note(OWNER, 'own requirement’s tasks'), NO, NO, YES, NO, NO, NO, NO]),
   'reservation.extend':
     row('reservation.extend', 'write',
-      [SCOPE,            NO,                SCOPE,           NO,             YES,         NO,                NO,            NO,       NO]),
+      [SCOPE,            NO,                SCOPE,           note(SCOPE, 'City Admin added 2026-10-20: the code always allowed it'), YES,         NO,                NO,            NO,       NO]),
   'reservation_conflict.resolve':
     row('reservation_conflict.resolve', 'write',
       [NO,               NO,                SCOPE,           SCOPE,          YES,         NO,                NO,            NO,       NO]),
@@ -635,6 +635,15 @@ const MATRIX = {
   'deal.close':
     row('deal.close (confirms the bound code)', 'write',
       [NO,               note(NEVER, 'D10, D4: never the advisor'), CLOSER, CLOSER, note(YES, 'support'), NO, PB_CLOSER, NO, NO]),
+  // P3.1. The SQL (`resubmit_broker_deal`, `abandon_deal`) is the authority: it also admits the
+  // staff member who closed the deal (`executed_by_id`, the person finance's notice went to),
+  // which the matrix cannot express as a role cell, and a City Admin only of the listing's city.
+  'deal.resubmit':
+    row('deal.resubmit (after finance asks for a correction)', 'write',
+      [NO,               NO,                CLOSER,          CLOSER,         note(YES, 'support'), NO, PB_CLOSER, NO, NO]),
+  'deal.abandon':
+    row('deal.abandon (a deal awaiting correction)', 'write',
+      [NO,               NO,                CLOSER,          note(SCOPE, 'own city, or as closer'), note(YES, 'support'), NO, PB_CLOSER, NO, NO]),
   'deal.verify':
     row('deal.verify / reject / finance', 'write',
       [NO,               NO,                NO,              NO,             note(YES, 'manual override'), NO, NO,         NO,       note(YES, 'not city-scoped in §2.1; finance.ts keeps its own per-deal city check')]),
@@ -762,6 +771,12 @@ const MATRIX = {
     row('subcity_profile.manage', 'write',
       [NO, NO, NO, YES, YES, note(SELF, 'own profile'), NO, NO, NO]),
 
+  'lease.renew':
+    row('lease.renew', 'write',
+      [NO, NO, note(CLOSER, 'when the listing\'s designated closer'), YES, YES, NO, note(PROP, 'owner or broker of the listing'), NO, NO]),
+  'document.upload':
+    row('document.upload', 'write',
+      [NO, NO, YES, YES, YES, NO, note(PROP, 'own listing'), NO, NO]),
   'commission.escalate':
     row('commission.escalate', 'write',
       [NO, NO, NO, NO, NO, note(SELF, 'own commission (the payee)'), NO, NO, NO]),

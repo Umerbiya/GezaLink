@@ -29,7 +29,7 @@ export interface TransactionRow {
   total_commission: string | null;
   closed_at: string | Date;
   listing_source: string;
-  verification_status: 'pending_financial_verification' | 'verified' | 'rejected';
+  verification_status: 'pending_financial_verification' | 'verified' | 'rejected' | 'correction_requested' | 'abandoned';
   listing: {
     title: string;
     property_type: string;
@@ -59,6 +59,9 @@ const SOURCE_LABEL: Record<string, string> = {
   premium_broker_sourced: 'Premium broker',
 };
 
+/** Deals finance sent back, abandoned, or (legacy) rejected: none of them is moving toward verified. */
+const SENT_BACK = new Set<string>(['correction_requested', 'rejected', 'abandoned']);
+
 function VerificationBadge({ status }: { status: TransactionRow['verification_status'] }) {
   if (status === 'verified') {
     return (
@@ -67,10 +70,17 @@ function VerificationBadge({ status }: { status: TransactionRow['verification_st
       </Badge>
     );
   }
-  if (status === 'rejected') {
+  if (status === 'rejected' || status === 'abandoned') {
     return (
       <Badge variant="outline" className="gap-1 border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400">
-        <XCircle className="h-3 w-3" /> Rejected
+        <XCircle className="h-3 w-3" /> {status === 'abandoned' ? 'Abandoned' : 'Rejected'}
+      </Badge>
+    );
+  }
+  if (status === 'correction_requested') {
+    return (
+      <Badge variant="outline" className="gap-1 border-orange-500/20 bg-orange-500/10 text-orange-600 dark:text-orange-400">
+        <Clock className="h-3 w-3" /> Needs correction
       </Badge>
     );
   }
@@ -118,7 +128,7 @@ export function TransactionsTable({
     let closedValue = 0, commission = 0;
     for (const t of transactions) {
       if (t.verification_status === 'verified') verified++;
-      else if (t.verification_status === 'rejected') rejected++;
+      else if (SENT_BACK.has(t.verification_status)) rejected++;
       else pending++;
       closedValue += Number(t.closing_price) || 0;
       commission += Number(t.total_commission) || 0;
@@ -129,7 +139,8 @@ export function TransactionsTable({
   const filtered = useMemo(() => {
     const q = searchInput.trim().toLowerCase();
     return transactions.filter((t) => {
-      if (status !== 'all' && t.verification_status !== status) return false;
+      // The "Needs correction / ended" tile groups every sent-back or ended deal.
+      if (status === 'correction_requested' ? !SENT_BACK.has(t.verification_status) : status !== 'all' && t.verification_status !== status) return false;
       if (purpose !== 'all' && t.listing.purpose !== purpose) return false;
       if (q) {
         const hay = [
@@ -306,12 +317,12 @@ export function TransactionsTable({
           onClick={() => setStatus('pending_financial_verification')}
         />
         <StatTile
-          label="Rejected"
+          label="Needs correction / ended"
           value={stats.rejected}
           icon={XCircle}
           tone="red"
-          active={status === 'rejected'}
-          onClick={() => setStatus('rejected')}
+          active={status === 'correction_requested'}
+          onClick={() => setStatus('correction_requested')}
         />
       </div>
 

@@ -25,6 +25,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_sub_city: 'Choose a valid location.',
   invalid_coordinates: 'The map location is invalid. Please pick a point on the map.',
   not_found: 'This listing no longer exists.',
+  listing_has_live_deal: 'This listing is reserved or has a deal being finalised. You can remove it once that is done.',
   forbidden: "You can only manage listings you've created.",
   invalid_status: 'This listing can no longer be changed.',
   invalid_deal_price: 'The discount price must be lower than the asking price.',

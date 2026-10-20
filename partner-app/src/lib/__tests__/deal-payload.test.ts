@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildCloseDealRequest } from '../deal-payload';
+import { buildCloseDealRequest, buildResubmitDealRequest } from '../deal-payload';
 import type { DealClosureValues } from '@/types';
 
 const OFFER = '5f0c1d3a-0000-4000-8000-000000000001';
@@ -49,4 +49,16 @@ test('the closing price goes over the wire as a decimal string, never a float', 
   const { p_payload: p } = buildCloseDealRequest(OFFER, values({ closing_price: '12500.5' }));
   assert.equal(p.closing_price, '12500.50');
   assert.equal(typeof p.closing_price, 'string');
+});
+
+test('a resubmit is keyed by the deal and sends only the fields that were filled', () => {
+  const r = buildResubmitDealRequest(OFFER, { closing_price: '', payment_reference: ' TXN-9 ', remarks: '  ' });
+  assert.equal(r.p_deal_id, OFFER);
+  assert.deepEqual(r.p_payload, { payment_reference: 'TXN-9' });
+});
+
+test('a resubmit price goes over the wire as a decimal string; a missing deal id is refused', () => {
+  const r = buildResubmitDealRequest(OFFER, { closing_price: '9000.5', payment_reference: '', remarks: '' });
+  assert.equal(r.p_payload.closing_price, '9000.50');
+  assert.throws(() => buildResubmitDealRequest('  ', { closing_price: '', payment_reference: '', remarks: '' }), /deal is required/);
 });

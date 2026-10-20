@@ -102,6 +102,8 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   ],
   'reservation_conflict.resolve': ['reservation_conflict.resolve'],
   'deal.close (confirms the bound code)': ['deal.close'],
+  'deal.resubmit (after finance asks for a correction)': ['deal.resubmit'],
+  'deal.abandon (a deal awaiting correction)': ['deal.abandon'],
   'deal.verify / reject / finance': ['deal.verify', 'deal.reject', 'deal.finance'],
   'offers / showings / requirements read (oversight)': ['requirement.read', 'offer.read', 'showing.read'],
   // §2.7 (P2.3 step 2): the admin-module rows.
@@ -139,6 +141,8 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'system_config.edit': ['system_config.edit'],
   'system_config.edit_financial': ['system_config.edit_financial'],
   'commission.escalate': ['commission.escalate'],
+  'lease.renew': ['lease.renew'],
+  'document.upload': ['document.upload'],
   // §2.6's update table only.
   'be assigned as executor (eligibility)': ['showing.be_executor'],
 };
@@ -206,7 +210,7 @@ describe('§2.1 / §2.6 transcription parity', () => {
   const rows = parseRows(md);
 
   it('finds both tables', () => {
-    expect(rows.filter((r) => r.table === '2.1').length).toBe(79); // 46 in §2.1 + 8 + 25 in §2.7
+    expect(rows.filter((r) => r.table === '2.1').length).toBe(83); // 46 in §2.1 + 10 + 27 in §2.7
     expect(rows.filter((r) => r.table === '2.6').length).toBe(5);
   });
 

@@ -311,7 +311,14 @@ enum ContractType {
 enum DealVerificationStatus {
   pending_financial_verification
   verified
+  // Legacy dead end. No transition leads here any more; rows were moved to
+  // correction_requested by 20261021120000_deal_correction.
   rejected
+  // P3.1: finance sent the deal back to the closer. Leaves via resubmit_broker_deal
+  // (-> pending_financial_verification) or abandon_deal (-> abandoned).
+  correction_requested
+  // P3.1: terminal. The offer fell through, the listing reopened, the code was voided.
+  abandoned
 
   @@schema("public")
 }
@@ -952,6 +959,8 @@ model Profile {
   @@index([deleted_at])
   @@map("profiles")
   @@schema("public")
+
+  leases_closed LeaseContract[] @relation("LeaseClosedBy")
 }
 
 model City {
@@ -1111,8 +1120,6 @@ model SubCityAdminProfile {
 
   local_brokers    LocalBrokerProfile[]
   sourced_listings Listing[]
-
-  lease_contracts LeaseContract[]
 
   @@map("subcity_admin_profiles")
   @@schema("public")
@@ -1688,6 +1695,7 @@ model Customer {
   // Phase 1.5
   offers       Offer[]
   showings     ShowingRequest[]
+  leases       LeaseContract[]
 
   @@map("customers")
   @@schema("public")
@@ -2663,6 +2671,15 @@ model ListingTransaction {
   // Mandatory justification when verified_via = manual_override; null otherwise.
   manual_override_reason String?                @db.Text
 
+  // P3.1 correction loop. Profile ids; the FKs are enforced in SQL.
+  correction_reason          String?   @db.Text
+  correction_requested_at    DateTime? @db.Timestamptz(6)
+  correction_requested_by_id String?   @db.Uuid
+  resubmitted_at             DateTime? @db.Timestamptz(6)
+  abandoned_at               DateTime? @db.Timestamptz(6)
+  abandoned_by_id            String?   @db.Uuid
+  abandon_reason             String?   @db.Text
+
   // ==========================================================================
   // §10 PREMIUM-BROKER COMMISSION INTEGRITY (Phase 5)
   // ==========================================================================
@@ -2697,6 +2714,8 @@ model ListingTransaction {
   // The signed-paper Agreement this deal closed against (§9, Phase 2). Reverse
   // of Agreement.transaction_id, set at code consumption (close time).
   agreement             Agreement?
+  // P3.4: the lease this deal created, if it was a rental with dates.
+  lease                 LeaseContract?
   // Workflow rewrite (Phase 1.5) — the requirement this deal fulfilled, if any.
   fulfilled_requirement PropertyRequirement?     @relation("RequirementFulfilledDeal")
 
@@ -3116,8 +3135,14 @@ model LeaseContract {
   listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_lease_listing")
   is_active  Boolean @default(true)
 
-  closing_subcity_admin_id String?              @db.Uuid
-  closing_subcity_admin    SubCityAdminProfile? @relation(fields: [closing_subcity_admin_id], references: [id], onDelete: SetNull, map: "fk_lease_closing_subcity_admin")
+  // P3.4: the deal that created the lease (one lease per deal), the tenant it belongs to
+  // (deal -> offer -> customer) and whoever closed it (any profile; FK enforced in SQL).
+  transaction_id String?             @unique @db.Uuid
+  transaction    ListingTransaction? @relation(fields: [transaction_id], references: [id], onDelete: SetNull, map: "fk_lease_transaction")
+  customer_id    String?             @db.Uuid
+  customer       Customer?           @relation(fields: [customer_id], references: [id], onDelete: SetNull, map: "fk_lease_customer")
+  closed_by_id   String?             @db.Uuid
+  closed_by      Profile?            @relation("LeaseClosedBy", fields: [closed_by_id], references: [id], onDelete: SetNull, map: "fk_lease_closed_by")
 
   lease_start DateTime @db.Timestamptz(6)
   lease_end   DateTime @db.Timestamptz(6)
@@ -3133,6 +3158,7 @@ model LeaseContract {
 
   @@index([renewal_due_at, renewal_status])
   @@index([listing_id, is_active])
+  @@index([customer_id])
   @@map("lease_contracts")
   @@schema("public")
 }

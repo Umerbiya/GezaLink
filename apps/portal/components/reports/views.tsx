@@ -58,7 +58,7 @@ export function ListingsReportView({ initialRows, initialNextCursor }: { initial
 // ── Deals report ─────────────────────────────────────────────────────────────
 
 const DEALS_FILTERS: FilterDef[] = [
-  { key: 'verification_status', label: 'Verification', type: 'select', options: ['pending_financial_verification', 'verified', 'rejected'].map(opt) },
+  { key: 'verification_status', label: 'Verification', type: 'select', options: ['pending_financial_verification', 'verified', 'correction_requested', 'abandoned', 'rejected'].map(opt) },
   { key: 'date_from', label: 'Closed from', type: 'date' },
   { key: 'date_to', label: 'Closed to', type: 'date' },
 ];

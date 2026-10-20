@@ -9,7 +9,7 @@
 // `src/__tests__/registry.test.ts` re-derives these from the same extraction, so
 // a stale copy of this file fails the test suite rather than production.
 //
-// 87 functions. Postgres types in use: boolean, date, integer, jsonb, numeric, text, text[], timestamp with time zone, uuid, uuid[].
+// 89 functions. Postgres types in use: boolean, date, integer, jsonb, numeric, text, text[], timestamp with time zone, uuid, uuid[].
 
 export type PgType =
   | 'boolean'
@@ -36,6 +36,10 @@ export type ReturnKind = 'json' | 'jsonb' | 'text' | 'uuid' | 'void' | 'set';
 export type Signature = { returns: ReturnKind; args: ArgSpec[] };
 
 export const SIGNATURES: Record<string, Signature> = {
+  abandon_deal: { returns: 'jsonb', args: [
+    { name: 'p_deal_id', pgType: 'uuid', required: true },
+    { name: 'p_reason', pgType: 'text', required: true },
+  ] },
   become_owner: { returns: 'text', args: [] },
   block_broker_slot: { returns: 'jsonb', args: [
     { name: 'p_date', pgType: 'date', required: true },
@@ -335,6 +339,10 @@ export const SIGNATURES: Record<string, Signature> = {
     { name: 'p_offer_id', pgType: 'uuid', required: true },
     { name: 'p_action', pgType: 'text', required: true },
     { name: 'p_counter_amount', pgType: 'numeric', required: false },
+  ] },
+  resubmit_broker_deal: { returns: 'jsonb', args: [
+    { name: 'p_deal_id', pgType: 'uuid', required: true },
+    { name: 'p_payload', pgType: 'jsonb', required: true },
   ] },
   save_agreement_draft: { returns: 'jsonb', args: [
     { name: 'p_client_draft_id', pgType: 'text', required: true },

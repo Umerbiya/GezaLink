@@ -75,6 +75,9 @@ export const getPasswordResetLimit = (): Limit | null => limit('password-reset',
  */
 export const getInquirySubmitLimit = (): Limit | null => limit('inquiry-submit', 5, HOUR);
 
+/** Max 5 listing reports per user (or per IP, for a guest) per hour (P3.7). */
+export const getListingReportLimit = (): Limit | null => limit('listing-report', 5, HOUR);
+
 /**
  * The caller's IP, for limits that are not keyed by user.
  *

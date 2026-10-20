@@ -35,10 +35,15 @@ describeDb('P2.1 deal / payout / agreement / agreement-code guards (needs DATABA
             VALUES ($1, $2, 'draft', $3, now()) RETURNING id`, [w.listing, await offer(), w.advisor]);
   let serial = 0;
 
-  const SPEC: Record<Entity, { enumName: string; fn: string; edges: Record<string, string[]>; make: (from: string) => Promise<string>; bare: (row: string, to: string) => Promise<unknown>; skipTo?: string[] }> = {
+  const SPEC: Record<Entity, { enumName: string; fn: string; edges: Record<string, string[]>; skipPairs?: string[]; make: (from: string) => Promise<string>; bare: (row: string, to: string) => Promise<unknown>; skipTo?: string[] }> = {
     deal: {
       enumName: 'DealVerificationStatus', fn: '_transition_deal',
-      edges: { pending_financial_verification: ['verified', 'rejected'] },
+      // P3.1: a deal is sent back (correction_requested) and either resubmitted or abandoned.
+      // `rejected` keeps its enum value for history but has no edge left.
+      edges: {
+        pending_financial_verification: ['verified', 'correction_requested'],
+        correction_requested: ['pending_financial_verification', 'abandoned'],
+      },
       make: () => id(tx, `INSERT INTO listing_transactions (listing_id, closing_price, closed_at, executed_by_id, listing_source)
                           VALUES ($1, 10000, '2026-09-01T00:00:00Z', $2, 'owner_self_listed') RETURNING id`, [w.listing, w.advisor]),
       bare: (r, to) => tx.query(`UPDATE listing_transactions SET verification_status = $2::"DealVerificationStatus" WHERE id = $1`, [r, to]),
@@ -66,7 +71,13 @@ describeDb('P2.1 deal / payout / agreement / agreement-code guards (needs DATABA
         issued: ['allocated_to_actor', 'voided'],
         allocated_to_actor: ['bound_to_agreement', 'voided'],
         bound_to_agreement: ['consumed_on_deal'],
+        // P3.1: abandon_deal voids the code of a dead deal. The edge is real but is walked by
+        // abandon_deal itself (ck_code_bound needs agreement_id cleared in the same statement,
+        // which the single-column function cannot do), so the pair test skips it; the
+        // abandon path is asserted in deals.db.test.ts.
+        consumed_on_deal: ['voided'],
       },
+      skipPairs: ['consumed_on_deal>voided'],
       // Binding sets status and agreement_id in one statement (ck_code_bound), so it is
       // covered by the _bind_agreement_code assertions below, not by this single-column function.
       skipTo: ['bound_to_agreement'],
@@ -124,7 +135,7 @@ describeDb('P2.1 deal / payout / agreement / agreement-code guards (needs DATABA
       const labels = rows.map((r) => r.s);
       for (const from of labels) {
         for (const to of labels) {
-          if (from === to || spec.skipTo?.includes(to)) continue;
+          if (from === to || spec.skipTo?.includes(to) || spec.skipPairs?.includes(`${from}>${to}`)) continue;
           const legal = (spec.edges[from] ?? []).includes(to);
           const r = await attempt(tx, async () => {
             await mode(entity, 'off');

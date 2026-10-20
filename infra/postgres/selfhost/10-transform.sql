@@ -184,14 +184,17 @@ CREATE TABLE public.job_outbox (
   claimed_at  timestamptz,
   done_at     timestamptz,
   attempts    int         NOT NULL DEFAULT 0,
-  last_error  text
+  last_error  text,
+  -- P3.6: parked work (erpnext.* with no integration yet, or a handler that gave up). Never
+  -- claimed again until a person clears it for replay.
+  deferred_at timestamptz
 );
 
 -- Partial index on the only access path the drainer has: oldest unfinished
 -- work of one kind.
 CREATE INDEX job_outbox_pending_idx
   ON public.job_outbox (kind, created_at)
-  WHERE done_at IS NULL;
+  WHERE done_at IS NULL AND deferred_at IS NULL;
 
 -- RLS on, no policy — the same default-deny posture as the other 50 tables
 -- that have no policy. Only service_role (BYPASSRLS) touches it, which is what

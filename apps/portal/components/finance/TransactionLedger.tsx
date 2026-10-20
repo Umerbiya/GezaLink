@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DealCorrectionPanel } from '@/components/finance/DealCorrectionPanel';
 import {
   ArrowLeft, ArrowUpRight, ArrowDownRight, RefreshCcw, Lock,
   FileSignature, ReceiptText, User,
@@ -28,6 +29,8 @@ const VERIFICATION_META: Record<string, { label: string; cls: string }> = {
   pending_financial_verification: { label: 'Pending Financial Verification', cls: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
   verified: { label: 'Verified', cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
   rejected: { label: 'Rejected', cls: 'bg-red-500/10 text-red-400 border-red-500/20' },
+  correction_requested: { label: 'Needs correction', cls: 'bg-orange-500/10 text-orange-400 border-orange-500/20' },
+  abandoned: { label: 'Abandoned', cls: 'bg-red-500/10 text-red-400 border-red-500/20' },
 };
 
 interface LedgerEntry {
@@ -47,6 +50,8 @@ interface LedgerTransaction {
   contract_type: string | null;
   payment_channel: string | null;
   verification_status: string;
+  correction_reason?: string | null;
+  abandon_reason?: string | null;
   buyer_name: string | null;
   buyer_phone: string | null;
   seller_name: string | null;
@@ -104,6 +109,13 @@ export function TransactionLedger({ transaction, ledgerEntries }: { transaction:
           </Link>
         </div>
       </div>
+
+      <DealCorrectionPanel
+        dealId={transaction.id}
+        status={transaction.verification_status}
+        correctionReason={transaction.correction_reason ?? null}
+        abandonReason={transaction.abandon_reason ?? null}
+      />
 
       {/* Deal summary */}
       <Card className="bg-card border-border shadow-none">

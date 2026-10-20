@@ -132,6 +132,108 @@ export async function closeListingDeal(input: {
   }
 }
 
+/**
+ * The closer fixes a deal finance sent back and resubmits it (P3.1). All of it is
+ * `resubmit_broker_deal`: authorization (designated closer, whoever closed it, or a
+ * super_admin for support), validation, the price/commission recompute, the tenant
+ * re-confirmation and the audit row. Every field is optional; absent keeps the current value.
+ */
+export async function resubmitDeal(input: {
+  dealId: string;
+  /** Decimal string, as for the close. */
+  closingPrice?: string;
+  paymentChannel?: 'bank_transfer' | 'telebirr' | 'chapa' | 'cash' | 'wallet';
+  paymentAccountId?: string;
+  paymentReference?: string;
+  buyerName?: string;
+  buyerPhone?: string;
+  sellerName?: string;
+  sellerPhone?: string;
+  remarks?: string;
+  documents?: string[];
+  leaseStart?: Date;
+  leaseEnd?: Date;
+}) {
+  try {
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
+
+    const payload = {
+      closing_price: input.closingPrice?.trim(),
+      payment_channel: input.paymentChannel,
+      payment_account_id: input.paymentAccountId,
+      payment_reference: input.paymentReference,
+      buyer_name: input.buyerName,
+      buyer_phone: input.buyerPhone,
+      seller_name: input.sellerName,
+      seller_phone: input.sellerPhone,
+      remarks: input.remarks,
+      documents: input.documents ?? [],
+      lease_start: iso(input.leaseStart),
+      lease_end: iso(input.leaseEnd),
+    };
+
+    const { data, error } = await callRpc<{ transaction_id: string; tenant_confirmation_required: boolean }>(
+      'resubmit_broker_deal',
+      [
+        { value: input.dealId, cast: 'uuid' },
+        { value: JSON.stringify(payload), cast: 'jsonb' },
+      ],
+    );
+    if (error || !data) {
+      const code = error?.message ?? 'unknown';
+      if (!DEAL_CLOSE_MESSAGES[code] && code !== 'unauthenticated') {
+        console.error('[resubmitDeal] resubmit_broker_deal failed:', error);
+        return err('INTERNAL', 'An unexpected error occurred while resubmitting the deal');
+      }
+      return { data: null, error: domainAppError(code, DEAL_CLOSE_MESSAGES[code] ?? code) };
+    }
+
+    if (data.tenant_confirmation_required) await sendTenantConfirmationSms(data.transaction_id, input.buyerPhone);
+
+    revalidatePath('/admin/finance/verifications');
+    revalidatePath('/admin/transactions');
+    return ok({ transactionId: data.transaction_id });
+  } catch (e) {
+    console.error('[resubmitDeal]', e);
+    return err('INTERNAL', 'An unexpected error occurred while resubmitting the deal');
+  }
+}
+
+/**
+ * Formally end a deal finance sent back (P3.1): the closer, the City Admin of the listing's
+ * city or a super_admin, with a mandatory reason. `abandon_deal` reverses the close in one
+ * transaction: offer fell_through, listing reopened, backup offers moved up, code voided.
+ */
+export async function abandonDeal(dealId: string, reason: string) {
+  try {
+    const active = await assertActiveAssignment();
+    if (active.error) return { data: null, error: active.error };
+    if (!reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required.');
+
+    const { data, error } = await callRpc<{ transaction_id: string; listing_reopened: boolean }>('abandon_deal', [
+      { value: dealId, cast: 'uuid' },
+      { value: reason.trim(), cast: 'text' },
+    ]);
+    if (error || !data) {
+      const code = error?.message ?? 'unknown';
+      if (!DEAL_CLOSE_MESSAGES[code] && code !== 'unauthenticated') {
+        console.error('[abandonDeal] abandon_deal failed:', error);
+        return err('INTERNAL', 'An unexpected error occurred while abandoning the deal');
+      }
+      return { data: null, error: domainAppError(code, DEAL_CLOSE_MESSAGES[code] ?? code) };
+    }
+
+    revalidatePath('/admin/listings');
+    revalidatePath('/admin/finance/verifications');
+    revalidatePath('/admin/transactions');
+    return ok({ transactionId: data.transaction_id, listingReopened: data.listing_reopened });
+  } catch (e) {
+    console.error('[abandonDeal]', e);
+    return err('INTERNAL', 'An unexpected error occurred while abandoning the deal');
+  }
+}
+
 /** Best effort: the in-app prompt was written by the SQL close; this adds the SMS. */
 async function sendTenantConfirmationSms(transactionId: string, fallbackPhone?: string) {
   try {

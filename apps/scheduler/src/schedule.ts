@@ -32,6 +32,7 @@ export const SCHEDULE: ScheduleEntry[] = [
   // Offer SLA ghost ladder runs hourly so 12h/48h/5d transitions fire promptly.
   { cron: '0 * * * *', targets: [job('boost-expiry'), job('offer-expiry'), job('requirement-expiry')] },
   { cron: '15 * * * *', targets: [job('fomo-closeout')] },
+  { cron: '20 * * * *', targets: [job('advisor-backfill')] },
   { cron: '30 * * * *', targets: [job('notify-saved-searches')] },
   { cron: '45 * * * *', targets: [job('reserve-expiry')] },
   { cron: '0 2 * * *', targets: [job('listing-lifecycle')] },

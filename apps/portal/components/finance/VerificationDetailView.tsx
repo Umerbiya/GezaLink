@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { verifyDeal, rejectDeal, verifyDealManualOverride, approveVarianceException, type VerificationDetail } from '@Gezalink/api';
+import { verifyDeal, requestDealCorrection, verifyDealManualOverride, approveVarianceException, type VerificationDetail } from '@Gezalink/api';
 import { formatETB } from '@Gezalink/core-sdk';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -39,7 +39,7 @@ export function VerificationDetailView({ deal, canVerify, isSuperAdmin, canAppro
   const doReject = () => {
     if (!reason.trim()) { setMsg({ text: 'A reason is required.', type: 'error' }); return; }
     startTransition(async () => {
-      const res = await rejectDeal(deal.id, reason.trim());
+      const res = await requestDealCorrection(deal.id, reason.trim());
       if (res.error) { setMsg({ text: res.error.message, type: 'error' }); return; }
       setRejectOpen(false);
       router.push('/admin/finance/verifications');
@@ -65,7 +65,7 @@ export function VerificationDetailView({ deal, canVerify, isSuperAdmin, canAppro
           <h1 className="text-2xl font-bold tracking-tight text-foreground truncate">{deal.listing}</h1>
           <p className="text-sm text-muted-foreground">Closed by {deal.closer} · {new Date(deal.closed_at).toLocaleString()}</p>
         </div>
-        <Badge variant="secondary" className={`ml-auto shrink-0 capitalize ${deal.verification_status === 'verified' ? 'text-emerald-500' : deal.verification_status === 'rejected' ? 'text-red-400' : 'text-amber-500'}`}>
+        <Badge variant="secondary" className={`ml-auto shrink-0 capitalize ${deal.verification_status === 'verified' ? 'text-emerald-500' : (deal.verification_status === 'rejected' || deal.verification_status === 'abandoned') ? 'text-red-400' : 'text-amber-500'}`}>
           {humanize(deal.verification_status)}
         </Badge>
         {deal.verified_via === 'manual_override' && (
@@ -182,7 +182,7 @@ export function VerificationDetailView({ deal, canVerify, isSuperAdmin, canAppro
               <CardContent className="space-y-2">
                 <p className="text-xs text-muted-foreground">Verifying attests the closing price and payment reference were validated against bank records. Irreversible except via a reversal.</p>
                 <Button onClick={() => setReauthOpen(true)} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white">Verify Payment</Button>
-                <Button onClick={() => { setReason(''); setMsg(null); setRejectOpen(true); }} variant="outline" className="w-full border-red-500/40 text-red-400 hover:bg-red-500/10">Reject / request correction</Button>
+                <Button onClick={() => { setReason(''); setMsg(null); setRejectOpen(true); }} variant="outline" className="w-full border-red-500/40 text-red-400 hover:bg-red-500/10">Request correction</Button>
               </CardContent>
             </Card>
           )}
@@ -255,8 +255,8 @@ export function VerificationDetailView({ deal, canVerify, isSuperAdmin, canAppro
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <DialogContent className="bg-background border-border text-foreground">
           <DialogHeader>
-            <DialogTitle className="text-red-400">Reject deal</DialogTitle>
-            <DialogDescription>The closer is notified to correct and resubmit.</DialogDescription>
+            <DialogTitle className="text-red-400">Request a correction</DialogTitle>
+            <DialogDescription>The closer is notified to correct and resubmit, or to end the deal.</DialogDescription>
           </DialogHeader>
           <div className="py-2 space-y-2">
             <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} placeholder="Reason (price mismatch, invalid reference, docs missing…)" className="bg-card border-border" />
@@ -264,7 +264,7 @@ export function VerificationDetailView({ deal, canVerify, isSuperAdmin, canAppro
           <DialogFooter>
             <Button variant="ghost" onClick={() => setRejectOpen(false)} className="text-muted-foreground">Cancel</Button>
             <Button onClick={doReject} disabled={pending} className="bg-red-600 hover:bg-red-700 text-white">
-              {pending && <Loader2 className="h-4 w-4 animate-spin mr-2" />} Reject
+              {pending && <Loader2 className="h-4 w-4 animate-spin mr-2" />} Send back
             </Button>
           </DialogFooter>
         </DialogContent>

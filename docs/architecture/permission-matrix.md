@@ -46,7 +46,7 @@ Extracted unchanged from `docs/new/implementation_plan/stage-2.md` §2.1 and §2
 | offer.outreach_log / nudge | – | owner | – | – | ✓ | – | – | – | – |
 | offer.ghost_call / resolve_off_platform | scope | owner (customer-side ghosts) | – | – | ✓ | – | – | – | – |
 | lister_task.resolve | scope | owner (own requirement's tasks) | – | – | ✓ | – | – | – | – |
-| reservation.extend | scope | – | scope | – | ✓ | – | – | – | – |
+| reservation.extend | scope | – | scope | scope (City Admin added 2026-10-20: the code always allowed it) | ✓ | – | – | – | – |
 | agreement.create / fill / tenant_signed (D10) [1] | – | **when capturer** (owner of the offer's requirement, or executor of the completed showing) | when capturer | when capturer | **no** | – | premium broker when capturer | ✓ when executor of the completed showing | – |
 | agreement.edit (after create) | – | `filled_by` only | `filled_by` only | `filled_by` only | no | – | `filled_by` only | – | – |
 | agreement.owner_signed / photo + bind code | – | `filled_by` | `filled_by` or designated closer | `filled_by` or designated closer | no | – | `filled_by` or designated closer | – | – |
@@ -54,6 +54,8 @@ Extracted unchanged from `docs/new/implementation_plan/stage-2.md` §2.1 and §2
 | agreement_code.issue / allocate / void | – | – | – | ✓ (own city) | ✓ | – | – | – | – |
 | reservation_conflict.resolve | – | – | scope | scope | ✓ | – | – | – | – |
 | deal.close (confirms the bound code) | – | **never** (D10, D4) | designated closer | designated closer | ✓ (support) | – | premium broker when designated closer | – | – |
+| deal.resubmit (after finance asks for a correction) | – | – | designated closer, or whoever closed | designated closer, or whoever closed | ✓ (support) | – | premium broker when designated closer, or who closed | – | – |
+| deal.abandon (a deal awaiting correction) | – | – | designated closer, or whoever closed | ✓ (own city, or as closer) | ✓ (support) | – | premium broker when designated closer, or who closed | – | – |
 | deal.verify / reject / finance | – | – | – | – | ✓ (manual override) | – | – | – | ✓ |
 | offers / showings / requirements read (oversight) | scope (read) | owner | scope | scope | ✓ | own | own listing | own showings | deal-linked only |
 
@@ -106,3 +108,5 @@ These rows are the inline role checks of `finance.ts`, `payouts.ts` and `users.t
 | system_config.edit | – | – | – | ✓ | ✓ | – | – | – | – |
 | system_config.edit_financial | – | – | – | – | ✓ | – | – | – | – |
 | commission.escalate | – | – | – | – | – | ✓ (own commission) | – | – | – |
+| lease.renew | – | – | ✓ (when the listing's designated closer) | ✓ | ✓ | – | ✓ (owner or broker of the listing) | – | – |
+| document.upload | – | – | ✓ | ✓ | ✓ | – | ✓ (own listing) | – | – |
