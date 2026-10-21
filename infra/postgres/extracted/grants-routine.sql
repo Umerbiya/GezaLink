@@ -86,6 +86,8 @@ GRANT EXECUTE ON FUNCTION public.broker_delete_listing_video(p_media_id uuid) TO
 GRANT EXECUTE ON FUNCTION public.broker_request_video_upload(p_listing_id uuid, p_content_type text, p_size_bytes integer) TO anon;
 GRANT EXECUTE ON FUNCTION public.broker_request_video_upload(p_listing_id uuid, p_content_type text, p_size_bytes integer) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.broker_request_video_upload(p_listing_id uuid, p_content_type text, p_size_bytes integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.cancel_guest_offer_draft(p_offer_id uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_guest_offer_draft(p_offer_id uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.cancel_my_requirement(p_requirement_id uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_my_requirement(p_requirement_id uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.cancel_showing(p_showing_id uuid) TO anon;
@@ -236,6 +238,12 @@ GRANT EXECUTE ON FUNCTION public.list_deal_payment_accounts_v2(p_offer_id uuid) 
 GRANT EXECUTE ON FUNCTION public.list_sub_cities() TO anon;
 GRANT EXECUTE ON FUNCTION public.list_sub_cities() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.list_sub_cities() TO service_role;
+GRANT EXECUTE ON FUNCTION public.listing_accepts_offers(p_is_public boolean, p_status "ListingStatus", p_deleted_at timestamp with time zone) TO anon;
+GRANT EXECUTE ON FUNCTION public.listing_accepts_offers(p_is_public boolean, p_status "ListingStatus", p_deleted_at timestamp with time zone) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.listing_accepts_offers(p_is_public boolean, p_status "ListingStatus", p_deleted_at timestamp with time zone) TO service_role;
+GRANT EXECUTE ON FUNCTION public.listing_is_discoverable(p_is_public boolean, p_status "ListingStatus", p_deleted_at timestamp with time zone) TO anon;
+GRANT EXECUTE ON FUNCTION public.listing_is_discoverable(p_is_public boolean, p_status "ListingStatus", p_deleted_at timestamp with time zone) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.listing_is_discoverable(p_is_public boolean, p_status "ListingStatus", p_deleted_at timestamp with time zone) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mark_agreement_owner_signed(p_agreement_id uuid, p_occurred_at timestamp with time zone) TO anon;
 GRANT EXECUTE ON FUNCTION public.mark_agreement_owner_signed(p_agreement_id uuid, p_occurred_at timestamp with time zone) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mark_agreement_owner_signed(p_agreement_id uuid, p_occurred_at timestamp with time zone) TO service_role;

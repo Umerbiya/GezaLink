@@ -21,7 +21,7 @@ CREATE OR REPLACE VIEW public.mobile_listing_media AS
     lm.media_type
    FROM (listing_media lm
      JOIN listings l ON ((l.id = lm.listing_id)))
-  WHERE ((l.is_public = true) AND (l.status = 'active'::"ListingStatus") AND (l.deleted_at IS NULL) AND (lm.status = 'ready'::"MediaAssetStatus"));
+  WHERE (listing_is_discoverable(l.is_public, l.status, l.deleted_at) AND (lm.status = 'ready'::"MediaAssetStatus"));
 CREATE OR REPLACE VIEW public.mobile_listings AS
  SELECT l.id,
     l.title,
@@ -83,7 +83,7 @@ CREATE OR REPLACE VIEW public.mobile_listings AS
      LEFT JOIN profiles o ON ((o.id = l.owner_id)))
      CROSS JOIN LATERAL ( SELECT (((((abs((((('x'::text || substr(md5(((l.id)::text || 'bearing'::text)), 1, 8)))::bit(32))::integer)::bigint) % (100000)::bigint))::double precision / (100000.0)::double precision) * (2)::double precision) * pi()) AS angle,
             ((120.0)::double precision + ((((abs((((('x'::text || substr(md5(((l.id)::text || 'dist'::text)), 1, 8)))::bit(32))::integer)::bigint) % (100000)::bigint))::double precision / (100000.0)::double precision) * (130.0)::double precision)) AS dist_m) j)
-  WHERE ((l.is_public = true) AND (l.status = 'active'::"ListingStatus") AND (l.deleted_at IS NULL));
+  WHERE listing_is_discoverable(l.is_public, l.status, l.deleted_at);
 CREATE OR REPLACE VIEW public.mobile_sub_cities AS
  SELECT sc.id,
     sc.name AS subcity_name,

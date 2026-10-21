@@ -73,6 +73,7 @@ become_owner()|SECURITY DEFINER|postgres
 block_broker_slot(p_date date, p_slot_index integer, p_type text)|SECURITY DEFINER|postgres
 broker_delete_listing_video(p_media_id uuid)|SECURITY DEFINER|postgres
 broker_request_video_upload(p_listing_id uuid, p_content_type text, p_size_bytes integer)|SECURITY DEFINER|postgres
+cancel_guest_offer_draft(p_offer_id uuid)|SECURITY DEFINER|postgres
 cancel_my_requirement(p_requirement_id uuid)|SECURITY DEFINER|postgres
 cancel_showing(p_showing_id uuid)|SECURITY DEFINER|postgres
 capture_signed_agreement(p_offer_id uuid, p_client_draft_id text, p_payload jsonb, p_photo_key text, p_file_hash text, p_code_serial text)|SECURITY DEFINER|postgres
@@ -141,6 +142,8 @@ list_broker_slots(p_from date, p_to date)|SECURITY DEFINER|postgres
 list_cities()|SECURITY DEFINER|postgres
 list_deal_payment_accounts_v2(p_offer_id uuid)|SECURITY DEFINER|postgres
 list_sub_cities()|SECURITY DEFINER|postgres
+listing_accepts_offers(p_is_public boolean, p_status "ListingStatus", p_deleted_at timestamp with time zone)|invoker|postgres
+listing_is_discoverable(p_is_public boolean, p_status "ListingStatus", p_deleted_at timestamp with time zone)|invoker|postgres
 mark_agreement_owner_signed(p_agreement_id uuid, p_occurred_at timestamp with time zone)|SECURITY DEFINER|postgres
 mark_agreement_tenant_signed(p_agreement_id uuid, p_occurred_at timestamp with time zone)|SECURITY DEFINER|postgres
 mark_all_broker_notifications_read()|SECURITY DEFINER|postgres

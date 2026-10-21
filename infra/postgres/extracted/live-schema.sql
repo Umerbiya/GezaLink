@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 5NeJerjTWRET37QM4mA86T6w4buIfcXUZyPya0dZnFjYYCxksgjOrShQLaa7ixw
+\restrict QF9V4pGc3PEeFhpWsuiBODThau8agKHnm7FgIwLRSLeRMFV6eMnsJxdHzEssEGS
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.11 (Debian 17.11-1.pgdg13+2)
@@ -810,7 +810,8 @@ CREATE TYPE public."OnBehalfActionType" AS ENUM (
     'offer_submit',
     'guest_phone_verify',
     'guest_offer_draft',
-    'guest_offer_confirm'
+    'guest_offer_confirm',
+    'guest_offer_cancel'
 );
 
 
@@ -4545,6 +4546,45 @@ end $$;
 
 
 --
+-- Name: cancel_guest_offer_draft(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cancel_guest_offer_draft(p_offer_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_o   record;
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE = 'P0001'; END IF;
+
+  SELECT o.id, o.status, o.listing_id, o.requirement_id, o.current_amount, c.profile_id
+    INTO v_o
+    FROM public.offers o JOIN public.customers c ON c.id = o.customer_id
+   WHERE o.id = p_offer_id
+     FOR UPDATE OF o;
+  IF v_o.id IS NULL OR v_o.status IS DISTINCT FROM 'draft' OR v_o.profile_id IS NOT NULL THEN
+    RAISE EXCEPTION 'offer_draft_not_found' USING ERRCODE = 'P0002';
+  END IF;
+  IF NOT public._guest_offer_authority(v_uid, v_o.requirement_id) THEN
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = 'P0003';
+  END IF;
+
+  UPDATE public.offer_guest_tokens SET used_at = now() WHERE offer_id = p_offer_id AND used_at IS NULL;
+  PERFORM public._transition_offer(p_offer_id, 'withdrawn', v_uid, 'customer_withdrew');
+
+  INSERT INTO public.on_behalf_actions (agent_id, offer_id, listing_id, action_type, on_behalf_of, counter_amount,
+                                        call_outcome, verbal_consent_note)
+  VALUES (v_uid, p_offer_id, v_o.listing_id, 'guest_offer_cancel', 'tenant', v_o.current_amount, 'reached_continuing',
+          'Staff cancelled the unconfirmed guest offer draft; its confirmation link no longer works.');
+
+  RETURN jsonb_build_object('offer_id', p_offer_id, 'state', 'withdrawn');
+END
+$$;
+
+
+--
 -- Name: cancel_my_requirement(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5476,19 +5516,19 @@ BEGIN
   -- Runtime config. ORDER BY created_at DESC, not `id = 'GLOBAL_SETTINGS'`:
   -- system_configuration is append-only-versioned and the current config is the
   -- NEWEST row (deviation 9). Same coalesce defaults as the function this replaces.
-  SELECT coalesce(sc.contact_attempt_ttl_hours, 2),
+  SELECT coalesce(sc.contact_attempt_ttl_hours, 24),
          sc.call_center_phone, sc.company_whatsapp, sc.company_telegram
     INTO v_ttl, v_phone, v_whatsapp, v_telegram
     FROM public.system_configuration sc
    ORDER BY sc.created_at DESC
    LIMIT 1;
-  v_ttl := coalesce(v_ttl, 2);
+  v_ttl := coalesce(v_ttl, 24);
 
   -- Listing must be publicly visible.
   SELECT l.id, l.is_high_value INTO v_listing
     FROM public.listings l
    WHERE l.id = p_listing_id
-     AND l.is_public = true AND l.status = 'active' AND l.deleted_at IS NULL;
+     AND public.listing_is_discoverable(l.is_public, l.status, l.deleted_at);
   IF v_listing.id IS NULL THEN
     RAISE EXCEPTION 'listing_not_found' USING ERRCODE = 'P0002';
   END IF;
@@ -5658,8 +5698,8 @@ BEGIN
 
   SELECT l.id, l.price, l.is_single_unit INTO v_l
     FROM public.listings l
-   WHERE l.id = p_listing_id AND l.is_public = true
-     AND l.status IN ('active', 'under_offer') AND l.deleted_at IS NULL;
+   WHERE l.id = p_listing_id
+     AND public.listing_accepts_offers(l.is_public, l.status, l.deleted_at);
   IF v_l.id IS NULL THEN RAISE EXCEPTION 'listing_not_found' USING ERRCODE = 'P0002'; END IF;
   PERFORM public._check_offer_terms(v_l.price, p_amount, p_occupant_count, p_move_in_date, p_move_in_end);
 
@@ -5736,7 +5776,8 @@ BEGIN
 
   SELECT l.id, l.price, l.is_single_unit INTO v_l
     FROM public.listings l
-   WHERE l.id = p_listing_id AND l.is_public = true AND l.status IN ('active', 'under_offer') AND l.deleted_at IS NULL;
+   WHERE l.id = p_listing_id
+     AND public.listing_accepts_offers(l.is_public, l.status, l.deleted_at);
   IF v_l.id IS NULL THEN RAISE EXCEPTION 'listing_not_found' USING ERRCODE = 'P0002'; END IF;
   PERFORM public._check_offer_terms(v_l.price, p_amount, p_occupant_count, p_move_in_date, p_move_in_end);
 
@@ -7448,6 +7489,24 @@ $$;
 
 
 --
+-- Name: listing_accepts_offers(boolean, public."ListingStatus", timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.listing_accepts_offers(p_is_public boolean, p_status public."ListingStatus", p_deleted_at timestamp with time zone) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$ SELECT p_is_public IS TRUE AND p_status IN ('active', 'under_offer') AND p_deleted_at IS NULL $$;
+
+
+--
+-- Name: listing_is_discoverable(boolean, public."ListingStatus", timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.listing_is_discoverable(p_is_public boolean, p_status public."ListingStatus", p_deleted_at timestamp with time zone) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$ SELECT p_is_public IS TRUE AND p_status = 'active' AND p_deleted_at IS NULL $$;
+
+
+--
 -- Name: mark_agreement_owner_signed(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7636,7 +7695,7 @@ begin
     from public.listings l
     join public.sub_cities sc on sc.id = l.sub_city_id
     left join public.property_metadata pm on pm.id = l.id
-    where l.is_public = true and l.status = 'active' and l.deleted_at is null
+    where public.listing_is_discoverable(l.is_public, l.status, l.deleted_at)
       and (r.last_notified_at is null or l.created_at > r.last_notified_at)
       and (v_types is null or array_length(v_types, 1) is null or l.property_type::text = any (v_types))
       and (r.filters ->> 'purpose' is null or l.purpose::text = (r.filters ->> 'purpose'))
@@ -9591,8 +9650,8 @@ BEGIN
   -- Tier 1: a listing under offer still takes new offers; only `reserved` blocks them.
   SELECT l.id, l.price, l.owner_id, l.local_broker_id, l.is_single_unit, l.purpose INTO v_l
     FROM public.listings l
-   WHERE l.id = p_listing_id AND l.is_public = true
-     AND l.status IN ('active', 'under_offer') AND l.deleted_at IS NULL;
+   WHERE l.id = p_listing_id
+     AND public.listing_accepts_offers(l.is_public, l.status, l.deleted_at);
   IF v_l.id IS NULL THEN RAISE EXCEPTION 'listing_not_found' USING ERRCODE = 'P0002'; END IF;
 
   v_recipient := coalesce(v_l.local_broker_id, v_l.owner_id);
@@ -13508,7 +13567,7 @@ CREATE VIEW public.mobile_listing_media AS
     lm.media_type
    FROM (public.listing_media lm
      JOIN public.listings l ON ((l.id = lm.listing_id)))
-  WHERE ((l.is_public = true) AND (l.status = 'active'::public."ListingStatus") AND (l.deleted_at IS NULL) AND (lm.status = 'ready'::public."MediaAssetStatus"));
+  WHERE (public.listing_is_discoverable(l.is_public, l.status, l.deleted_at) AND (lm.status = 'ready'::public."MediaAssetStatus"));
 
 
 --
@@ -13643,7 +13702,7 @@ CREATE VIEW public.mobile_listings AS
      LEFT JOIN public.profiles o ON ((o.id = l.owner_id)))
      CROSS JOIN LATERAL ( SELECT (((((abs((((('x'::text || substr(md5(((l.id)::text || 'bearing'::text)), 1, 8)))::bit(32))::integer)::bigint) % (100000)::bigint))::double precision / (100000.0)::double precision) * (2)::double precision) * pi()) AS angle,
             ((120.0)::double precision + ((((abs((((('x'::text || substr(md5(((l.id)::text || 'dist'::text)), 1, 8)))::bit(32))::integer)::bigint) % (100000)::bigint))::double precision / (100000.0)::double precision) * (130.0)::double precision)) AS dist_m) j)
-  WHERE ((l.is_public = true) AND (l.status = 'active'::public."ListingStatus") AND (l.deleted_at IS NULL));
+  WHERE public.listing_is_discoverable(l.is_public, l.status, l.deleted_at);
 
 
 --
@@ -14064,7 +14123,7 @@ CREATE TABLE public.system_configuration (
     updated_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     fomo_duration_days integer DEFAULT 5 NOT NULL,
     call_center_phone text,
-    contact_attempt_ttl_hours integer DEFAULT 2 NOT NULL,
+    contact_attempt_ttl_hours integer DEFAULT 24 NOT NULL,
     company_telegram text,
     company_whatsapp text,
     created_at timestamp(6) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -19815,5 +19874,5 @@ ALTER TABLE storage.vector_indexes ENABLE ROW LEVEL SECURITY;
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 5NeJerjTWRET37QM4mA86T6w4buIfcXUZyPya0dZnFjYYCxksgjOrShQLaa7ixw
+\unrestrict QF9V4pGc3PEeFhpWsuiBODThau8agKHnm7FgIwLRSLeRMFV6eMnsJxdHzEssEGS
 
