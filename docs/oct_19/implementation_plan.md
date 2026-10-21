@@ -423,8 +423,9 @@ Each is a decision first; do the code only after the answer.
 | 5: P5.1 | Phases 2–4 shipped; env vars, mobile builds and guard-mode flips open |
 | 6: P6.1 | Committed and verified locally; production deploy open (see below) |
 | 6: P6.3 | Implemented |
-| 6: P6.2, P6.4 | Not implemented |
-| 6: P6.5 | Ratchet exists; falling not started |
+| 6: P6.2 | Implemented (uncommitted); 80 role-string exports remain on a pinned debt list |
+| 6: P6.4 | Not implemented |
+| 6: P6.5 | Ratchet falling (95→94, 176→168); `getErrorMessage` added |
 
 ### P6.1 Commit and ship the Phase 5 work
 - **Objective:** P5.2–P5.7 are 80 uncommitted files plus three migrations (`20261024100000`, `20261024110000`, `20261025100000`) applied to no production database. `infra/postgres/extracted/` has neither `cancel_guest_offer_draft` nor `listing_is_discoverable`, and the committed `phase4`-era copies of those files are what `generated-freshness` compares against.
@@ -439,14 +440,17 @@ Each is a decision first; do the code only after the answer.
 - **Steps:** (1) move the pure senders (`sendExpoPush`, `dispatchNotification`, `dispatchMultiChannel`, `notifyInApp`, `getCurrentSystemConfig`) out of `'use server'` files into plain modules, so they are not Server Actions at all; keep only the session-scoped reads (`getInAppNotifications`, `markSingleRead`, …) as actions. (2) Extend the scan to the root files with the same `// permissions: n/a — <reason>` opt-out and a stale-opt-out failure. (3) Put `broker-integrity`, `reports` and `legacy-records` on matrix rows (`report.read`, `broker_integrity.read`, `legacy.resolve`) with an allow and a deny test, add them to `permission-matrix.md`.
 - **Verify:** the widened scan passes; adding `'use server'` back to `push.ts` fails a test; a blocked city admin is refused by the three reads.
 - **Effort:** M
-- **Status: not implemented.** Already in place: the scan for `actions/`, `public/` (19 modules) and `cron/`; `broker-integrity.ts` and `legacy-records.ts` do check role strings (no matrix row, no assignment check); `reports.ts` scopes through `resolveScope`. Nothing else in the steps exists.
+- **Status (2026-10-21): implemented.** (1) `sendExpoPush` (`push.ts`), `getCurrentSystemConfig` (`system-config-core.ts`) are now plain modules; `dispatchNotification`, `dispatchMultiChannel`, `notifyInApp` moved to the new plain `notify-core.ts`, and the stray `processNotificationRetries` re-export left `notifications.ts`, which keeps only the log viewer and the session-scoped reads. (2) `root-actions-permissions.test.ts` scans every root `'use server'` file with the same `// permissions: n/a — <why>` opt-out and stale-opt-out failure; adding `'use server'` back to `push.ts` fails it (checked). Own-row and authentication exports carry opt-outs. (3) New rows `report.read`, `broker_integrity.read`, `legacy.resolve` (permissions.ts, permission-matrix.md, parity test) with allow/deny tests; the three modules call `authorizeCould` / `authorizeRole`.
+  - **Not done, and why.** 80 exports (mostly admin reads, plus relational mutators such as `blockStaff` and the deal wrappers) still authorize by an inline role string. They are listed in `INLINE_ROLE_CHECK_DEBT` in the new test: it only shrinks (a finished entry fails the stale check) and its length is capped. Moving them onto rows is the P2.3 step-2 work, one module per change.
+  - **Deviation from the Verify line.** "A blocked city admin is refused by the three reads" is not what the matrix does: these are `read` rows and "blocked = read-only" keeps reads (`can()`, CLAUDE.md); `revoked` is refused. The tests pin exactly that. If blocked accounts should lose these three reads, make the rows `write` mode, which would be a product decision.
+  - `broker_integrity.read` keeps today's behaviour (any city admin sees any broker); scoping it to a city is a separate change.
 
 ### P6.3 Repair the failing `api-client` route-count test
 - **Objective:** `packages/api-client/src/index.test.ts:255` asserts "covers 87 routes"; there are 91 (noted in P5.4 as unrelated and left). A permanently red test teaches people to ignore red.
 - **Steps:** derive the count from the generated registry instead of hard-coding it, so the next route cannot break it. Run `pnpm --filter @Gezalink/api-client test` and `type-check:rn`.
 - **Verify:** the suite is green, and adding a route to `http-map.ts` plus `pnpm generate:api` does not require editing the test.
 - **Effort:** XS
-- **Status (2026-10-21): implemented.** The test no longer pins a count (non-empty, every name snake_case); `api-client` 67 passed.
+- **Status (2026-10-21): implemented.** The test no longer pins a count (non-empty, every name snake_case); `api-client` 67 passed, `type-check:rn` clean. The same hard-coded count lived in `apps/api/src/__tests__/registry.test.ts` (`toBe(91)`) and a stale "89 routes" title in `route-surface.test.ts`; both removed (the missing/extra checks already make the set exact), so adding a route to `http-map.ts` needs no test edit.
 
 ### P6.4 Amharic review and credential rotation (human steps, tracked so they are not forgotten)
 - **Objective:** two Phase 5 items are explicitly waiting on a person. (a) The guest-offer Amharic (`guestOffer.*` in `am.json`) was written by the assistant and is the consent screen for Amharic customers. (b) `data.md` is gone from the tree but its shared test password is in history (`50ed930`, `d68a916`, `591ea0d`) on `origin`.
@@ -460,7 +464,7 @@ Each is a decision first; do the code only after the answer.
 - **Steps:** when P6.2 touches a file, fix its `any`s and lower the ratchet constant in the same commit. Add `getErrorMessage(e: unknown)` to `errors.ts` for the `catch` cases. No dedicated sweep.
 - **Verify:** `any-ratchet.test.ts` constants are lower after Phase 6 than before.
 - **Effort:** XS + incremental
-- **Status: ratchet implemented (P5.7), falling not started.** `any-ratchet.test.ts` and the `no-explicit-any` warning exist; `getErrorMessage` does not.
+- **Status (2026-10-21): started.** `getErrorMessage(e, fallback)` added to `errors.ts`; the P6.2 files (`notifications.ts`, `notify-core.ts`, `push.ts`) lost 1 `as any` and 8 `catch (e: any)`; constants now 94 and 168.
 
 ---
 

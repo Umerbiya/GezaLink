@@ -153,7 +153,8 @@ describe('registry / live catalog parity', () => {
       expect(RPCS[name], `${name} not routed`).toBeDefined();
     }
 
-    expect(RPC_NAMES.length).toBe(91);
+    // No pinned count: the missing/extra checks above already make the set exact.
+    expect(RPC_NAMES.length).toBeGreaterThan(0);
   });
 
   it('every registered function exists live', () => {

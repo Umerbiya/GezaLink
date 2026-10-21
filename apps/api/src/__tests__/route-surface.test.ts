@@ -36,7 +36,7 @@ afterAll(async () => {
 });
 
 describe('route surface / registration', () => {
-  it('registers all 89 RPC routes under /v1', () => {
+  it('registers every RPC route under /v1', () => {
     const table = app.printRoutes({ commonPrefix: false });
     for (const name of RPC_NAMES) {
       const spec = RPCS[name];
