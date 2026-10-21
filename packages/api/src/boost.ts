@@ -3,10 +3,10 @@
 import { prisma, type Prisma } from '@Gezalink/database';
 import { revalidatePath } from 'next/cache';
 
-import { appError, ok, err, type ServerActionResult } from './errors';
+import { appError, ok, err, type ServerActionResult, maybeErrorMessage } from './errors';
 import { getMyProfile } from './profile';
 import { getCurrentSystemConfig } from './system-config-core';
-import { notifyInApp } from './notifications';
+import { notifyInApp } from './notify-core';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
 import { validateInput } from './validate-input';
@@ -69,8 +69,8 @@ export async function createBoostPackage(input: BoostPackageInput): Promise<Serv
 
   try {
     await authorizeBoostConfig();
-  } catch (e: any) {
-    return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
+  } catch (e: unknown) {
+    return err(maybeErrorMessage(e) === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
   }
   const parsed = validateInput(boostPackageSchema, input);
   if (parsed.error) return { data: null, error: parsed.error };
@@ -89,8 +89,8 @@ export async function updateBoostPackage(id: string, input: BoostPackageInput): 
 
   try {
     await authorizeBoostConfig();
-  } catch (e: any) {
-    return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
+  } catch (e: unknown) {
+    return err(maybeErrorMessage(e) === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
   }
   const parsed = validateInput(boostPackageSchema, input);
   if (parsed.error) return { data: null, error: parsed.error };
@@ -113,8 +113,8 @@ export async function setBoostPackageActive(id: string, isActive: boolean): Prom
 
   try {
     await authorizeBoostConfig();
-  } catch (e: any) {
-    return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
+  } catch (e: unknown) {
+    return err(maybeErrorMessage(e) === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
   }
   const existing = await prisma.boostPackage.findUnique({ where: { id } });
   if (!existing) return err('NOT_FOUND', 'Boost package not found.');
@@ -161,8 +161,8 @@ export async function createBoostBankAccount(input: BoostBankAccountInput): Prom
 
   try {
     await authorizeBoostConfig();
-  } catch (e: any) {
-    return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost bank accounts.');
+  } catch (e: unknown) {
+    return err(maybeErrorMessage(e) === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost bank accounts.');
   }
   if (!input.bank_name?.trim() || !input.account_name?.trim() || !input.account_number?.trim()) {
     return err('VALIDATION_ERROR', 'Bank name, account name, and account number are required.');
@@ -183,8 +183,8 @@ export async function updateBoostBankAccount(id: string, input: BoostBankAccount
 
   try {
     await authorizeBoostConfig();
-  } catch (e: any) {
-    return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost bank accounts.');
+  } catch (e: unknown) {
+    return err(maybeErrorMessage(e) === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost bank accounts.');
   }
   if (!input.bank_name?.trim() || !input.account_name?.trim() || !input.account_number?.trim()) {
     return err('VALIDATION_ERROR', 'Bank name, account name, and account number are required.');
@@ -209,8 +209,8 @@ export async function setBoostBankAccountActive(id: string, isActive: boolean): 
 
   try {
     await authorizeBoostConfig();
-  } catch (e: any) {
-    return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost bank accounts.');
+  } catch (e: unknown) {
+    return err(maybeErrorMessage(e) === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost bank accounts.');
   }
   const existing = await prisma.boostBankAccount.findUnique({ where: { id } });
   if (!existing) return err('NOT_FOUND', 'Bank account not found.');
@@ -426,8 +426,8 @@ export async function approveBoostRequest(id: string): Promise<ServerActionResul
     revalidatePath('/admin/listings/boost-requests');
     revalidatePath('/admin/listings');
     return ok({ id: record.id });
-  } catch (e: any) {
-    switch (e?.message) {
+  } catch (e: unknown) {
+    switch (maybeErrorMessage(e)) {
       case 'LISTING_NOT_ACTIVE':
         return err('LISTING_NOT_ACTIVE', 'Only active listings can be boosted.');
       case 'ALREADY_BOOSTED':

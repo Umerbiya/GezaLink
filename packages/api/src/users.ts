@@ -1,6 +1,6 @@
 'use server';
 import { assignWaitingRequirements } from './domain/waiting-requirements';
-import { err, appError } from './errors';
+import { err, appError, getErrorCode, maybeErrorMessage } from './errors';
 
 import {
   createAuthUser,
@@ -306,7 +306,7 @@ export async function listUsers(filters?: UserScopeFilters & {
     ]);
 
     return { data: users as UserListItem[], error: null, total };
-  } catch (e: any) {
+  } catch (e: unknown) {
     logger.error({ err: e }, '[users.listUsers] failed');
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred'), total: 0 };
   }
@@ -342,7 +342,7 @@ export async function getUserStats(filters?: UserScopeFilters) {
 
     const stats: UserStats = { total, active: total - deactivated, deactivated, verified, pending };
     return { data: stats, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     logger.error({ err: e }, '[users.getUserStats] failed');
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
@@ -435,7 +435,7 @@ export async function getUserDetail(profileId: string) {
       advisor: rest.advisor && { ...rest.advisor, ...blockOf('advisor') },
     };
     return { data: { profile: { ...withBlock, email }, auditLogs }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -561,9 +561,9 @@ export async function createUser(input: CreateUserInput) {
           emailVerified: true,
         });
         authUserId = created.id;
-      } catch (authError: any) {
+      } catch (authError: unknown) {
         console.error('[createUser] createAuthUser failed', authError);
-        return { data: null, error: appError('INTERNAL', `Auth creation failed: ${authError?.message ?? 'unknown error'}`) };
+        return { data: null, error: appError('INTERNAL', `Auth creation failed: ${maybeErrorMessage(authError) ?? 'unknown error'}`) };
       }
     } else {
       try {
@@ -579,9 +579,9 @@ export async function createUser(input: CreateUserInput) {
         });
         authUserId = user.id;
         await sendInviteEmail(input.email, url, { fullName: input.full_name, invitedByRole: actor.role });
-      } catch (inviteError: any) {
+      } catch (inviteError: unknown) {
         console.error('[createUser] invite failed', inviteError);
-        return { data: null, error: appError('INTERNAL', `Invite failed: ${inviteError?.message ?? 'unknown error'}`) };
+        return { data: null, error: appError('INTERNAL', `Invite failed: ${maybeErrorMessage(inviteError) ?? 'unknown error'}`) };
       }
     }
 
@@ -613,7 +613,7 @@ export async function createUser(input: CreateUserInput) {
         });
 
         if (input.role === 'subcity_admin' && input.sub_city_id) {
-          await (tx as any).subCityAdminProfile.upsert({
+          await tx.subCityAdminProfile.upsert({
             where: { id: authUserId },
             create: { id: authUserId, assigned_sub_city_id: input.sub_city_id },
             update: { assigned_sub_city_id: input.sub_city_id },
@@ -621,7 +621,7 @@ export async function createUser(input: CreateUserInput) {
         }
 
         if (input.role === 'city_admin' && input.city_id) {
-          await (tx as any).cityAdminProfile.upsert({
+          await tx.cityAdminProfile.upsert({
             where: { id: authUserId },
             create: { id: authUserId, assigned_city_id: input.city_id },
             update: { assigned_city_id: input.city_id },
@@ -629,7 +629,7 @@ export async function createUser(input: CreateUserInput) {
         }
 
         if (input.role === 'city_finance' && input.city_id) {
-          await (tx as any).cityFinanceProfile.upsert({
+          await tx.cityFinanceProfile.upsert({
             where: { id: authUserId },
             create: { id: authUserId, assigned_city_id: input.city_id },
             update: { assigned_city_id: input.city_id },
@@ -637,7 +637,7 @@ export async function createUser(input: CreateUserInput) {
         }
 
         if (input.role === 'advisor' && input.sub_city_id) {
-          await (tx as any).advisorProfile.upsert({
+          await tx.advisorProfile.upsert({
             where: { id: authUserId },
             create: { id: authUserId, assigned_sub_city_id: input.sub_city_id },
             update: { assigned_sub_city_id: input.sub_city_id },
@@ -646,7 +646,7 @@ export async function createUser(input: CreateUserInput) {
 
         if (input.role === 'intake_agent' && input.city_id) {
           // intakeCityAssignment has a unique([profile_id, city_id]) constraint — use upsert
-          await (tx as any).intakeCityAssignment.upsert({
+          await tx.intakeCityAssignment.upsert({
             where: { profile_id_city_id: { profile_id: authUserId, city_id: input.city_id } },
             create: { profile_id: authUserId, city_id: input.city_id },
             update: {},
@@ -659,12 +659,12 @@ export async function createUser(input: CreateUserInput) {
             entity_type: 'profile',
             entity_id: authUserId,
             actor_id: actor.id,
-            new_value: { role: input.role, full_name: input.full_name } as any,
+            new_value: { role: input.role, full_name: input.full_name },
             note: `User created with role ${input.role} by ${actor.role}`,
           },
         });
       });
-    } catch (txError: any) {
+    } catch (txError: unknown) {
       // Prisma transaction failed — if we just created a fresh auth user, delete it
       // so the admin can retry with the same email without getting "already registered".
       if (!isOrphan) {
@@ -673,7 +673,7 @@ export async function createUser(input: CreateUserInput) {
         await deleteAuthUser(authUserId);
       }
       console.error('[createUser] Transaction error:', txError);
-      return { data: null, error: appError('INTERNAL', `Failed to create user profile: ${txError?.message ?? 'unknown error'}`) };
+      return { data: null, error: appError('INTERNAL', `Failed to create user profile: ${maybeErrorMessage(txError) ?? 'unknown error'}`) };
     }
 
     // P3.5: a new advisor picks up the requirements that were waiting for one.
@@ -681,7 +681,7 @@ export async function createUser(input: CreateUserInput) {
 
     revalidatePath('/admin/users');
     return { data: { id: authUserId }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -743,7 +743,7 @@ export async function updateUserRole(profileId: string, newRole: AdminRolePicker
         },
       });
       if (advisorSubCityId) {
-        await (tx as any).advisorProfile.upsert({
+        await tx.advisorProfile.upsert({
           where: { id: profileId },
           create: { id: profileId, assigned_sub_city_id: advisorSubCityId },
           update: { assigned_sub_city_id: advisorSubCityId },
@@ -755,8 +755,8 @@ export async function updateUserRole(profileId: string, newRole: AdminRolePicker
           entity_type: 'profile',
           entity_id: profileId,
           actor_id: actor.id,
-          old_value: { role: old.role } as any,
-          new_value: { role: newRole } as any,
+          old_value: { role: old.role },
+          new_value: { role: newRole },
           note: `Role changed from ${old.role} to ${newRole}`,
         },
       });
@@ -786,7 +786,7 @@ export async function updateUserRole(profileId: string, newRole: AdminRolePicker
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);
     return { data: updated, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -824,7 +824,7 @@ export async function deactivateUser(profileId: string) {
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);
     return { data: true, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -862,7 +862,7 @@ export async function reactivateUser(profileId: string) {
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);
     return { data: true, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -914,7 +914,7 @@ export async function updateUserProfile(profileId: string, data: { full_name: st
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);
     return { data: updated, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -960,9 +960,9 @@ export async function updateUserCredentials(
         ...(email ? { email, emailVerified: true } : {}),
         ...(password ? { password } : {}),
       });
-    } catch (updateError: any) {
+    } catch (updateError: unknown) {
       console.error('[updateUserCredentials] updateAuthUser failed', updateError);
-      return { data: null, error: appError('INTERNAL', `Failed to update credentials: ${updateError?.message ?? 'unknown error'}`) };
+      return { data: null, error: appError('INTERNAL', `Failed to update credentials: ${maybeErrorMessage(updateError) ?? 'unknown error'}`) };
     }
 
     await prisma.auditLog.create({
@@ -978,7 +978,7 @@ export async function updateUserCredentials(
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);
     return { data: true, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -1042,9 +1042,9 @@ export async function deleteUserProfile(profileId: string) {
               note: 'User hard-deleted',
             },
           });
-        } catch (delErr: any) {
+        } catch (delErr: unknown) {
           // Fallback to soft delete if FK constraint fails
-          if (delErr.code === 'P2003') {
+          if (getErrorCode(delErr) === 'P2003') {
             await tx.profile.update({
               where: { id: profileId },
               data: { deleted_at: new Date() },
@@ -1074,7 +1074,7 @@ export async function deleteUserProfile(profileId: string) {
 
     revalidatePath('/admin/users');
     return { data: true, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred during deletion');
   }

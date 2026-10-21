@@ -1,6 +1,6 @@
 import 'server-only';
 import { prisma } from '@Gezalink/database';
-import { notifyInApp } from '../notifications';
+import { notifyInApp } from '../notify-core';
 import { logger } from '../logger';
 
 // ============================================================================

@@ -120,7 +120,7 @@ export async function getDashboardMetrics() {
       },
       error: null
     };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -239,7 +239,7 @@ export async function getCityAdminDashboard() {
     };
 
     return { data, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[getCityAdminDashboard]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

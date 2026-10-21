@@ -425,7 +425,7 @@ Each is a decision first; do the code only after the answer.
 | 6: P6.3 | Implemented |
 | 6: P6.2 | Implemented (uncommitted); 80 role-string exports remain on a pinned debt list |
 | 6: P6.4 | Repo side done; both human steps still open (reviewer sign-off, rotation) |
-| 6: P6.5 | Ratchet falling (95→94, 176→168); `getErrorMessage` added |
+| 6: P6.5 | Implemented (uncommitted): `as any` 95→51, `catch (e: any)` 176→0 |
 
 ### P6.1 Commit and ship the Phase 5 work
 - **Objective:** P5.2–P5.7 are 80 uncommitted files plus three migrations (`20261024100000`, `20261024110000`, `20261025100000`) applied to no production database. `infra/postgres/extracted/` has neither `cancel_guest_offer_draft` nor `listing_is_discoverable`, and the committed `phase4`-era copies of those files are what `generated-freshness` compares against.
@@ -466,7 +466,10 @@ Each is a decision first; do the code only after the answer.
 - **Steps:** when P6.2 touches a file, fix its `any`s and lower the ratchet constant in the same commit. Add `getErrorMessage(e: unknown)` to `errors.ts` for the `catch` cases. No dedicated sweep.
 - **Verify:** `any-ratchet.test.ts` constants are lower after Phase 6 than before.
 - **Effort:** XS + incremental
-- **Status (2026-10-21): started.** `getErrorMessage(e, fallback)` added to `errors.ts`; the P6.2 files (`notifications.ts`, `notify-core.ts`, `push.ts`) lost 1 `as any` and 8 `catch (e: any)`; constants now 94 and 168.
+- **Status (2026-10-21): implemented.** `errors.ts` gained `getErrorMessage`, `maybeErrorMessage`, `getErrorCode`, `getErrorName`, `getErrorStack`, `getErrorBodyMessage`. Every `catch (e: any)` is now `unknown` (176 → 0, `CATCH_ANY = 0`, so any new one fails). `as any` went 95 → 51 (`AS_ANY = 51`): the audit-log `old_value`/`new_value`/`payload` casts and the `(tx as any).<profile>` casts were unnecessary and are gone.
+  - **Latent bug the cast was hiding:** `createBroker` passed a possibly-undefined `primary_sub_city_id` to `localBrokerProfile.upsert`; it now returns `VALIDATION_ERROR` when none resolves.
+  - **Remaining 51** are Prisma enum casts of validated string inputs (`listings.ts`, `public/broker.ts`, `public/owner-listings.ts`, `geography.ts` polygon), `notify-core.ts`/`notification-retry.ts` payloads, and `ledger.ts`. They need typed input unions or enum parsers, not a sweep; the ratchet keeps them falling.
+  - Checked: `pnpm type-check` clean, `packages/api` 6382 passed (database suites skipped, no DB attached).
 
 ---
 

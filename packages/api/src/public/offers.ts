@@ -26,6 +26,7 @@ import {
   type OffersPage,
 } from './offers-core';
 import * as Sentry from '@sentry/nextjs';
+import { getErrorName } from '../errors';
 
 /**
  * Tenant offers / negotiation ("Send Offer") — WEB data layer (plan W50).
@@ -397,8 +398,8 @@ export async function getActiveOfferCounts(listingIds: string[]): Promise<Record
     const out: Record<string, number> = {};
     for (const row of (data as OfferCountRow[]) ?? []) out[row.listing_id] = row.offer_count;
     return out;
-  } catch (err: any) {
-    logger.error({ action: 'getActiveOfferCounts', error_type: err?.name });
+  } catch (err: unknown) {
+    logger.error({ action: 'getActiveOfferCounts', error_type: getErrorName(err) });
     return {};
   }
 }

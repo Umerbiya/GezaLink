@@ -2,8 +2,8 @@
 
 import { prisma, Prisma } from '@Gezalink/database';
 
-import { appError, ok, err, type ServerActionResult } from './errors';
-import { getMyProfile } from './profile';
+import { appError, ok, type ServerActionResult } from './errors';
+import { authorizeRole } from './domain/authorize';
 
 /**
  * §10 premium-broker integrity metrics (Phase 5) — QUERYABLE ONLY. Surfaces the
@@ -20,8 +20,6 @@ import { getMyProfile } from './profile';
  * Manual-override verifications are excluded from variance (verified_via filter),
  * so an override can never distort the metric — matching Objective 0's intent.
  */
-
-const OVERSIGHT_ROLES = ['city_admin', 'super_admin', 'city_finance'];
 
 export interface BrokerIntegrityMetrics {
   broker_id: string;
@@ -48,9 +46,8 @@ interface Agg {
 const rate = (num: bigint, den: bigint): number => (den > BigInt(0) ? Number(num) / Number(den) : 0);
 
 export async function getBrokerIntegrityMetrics(brokerId: string): Promise<ServerActionResult<BrokerIntegrityMetrics>> {
-  const { data: actor } = await getMyProfile();
-  if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (!OVERSIGHT_ROLES.includes(actor.role)) return err('FORBIDDEN', 'Oversight roles only.');
+  const auth = await authorizeRole('broker_integrity.read');
+  if (auth.error) return { data: null, error: auth.error };
 
   const rows = await prisma.$queryRaw<Agg[]>(Prisma.sql`
     SELECT

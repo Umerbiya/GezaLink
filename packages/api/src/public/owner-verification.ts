@@ -2,7 +2,7 @@
 
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
-import { dispatchNotification } from '../notifications';
+import { dispatchNotification } from '../notify-core';
 import { getStorageObject, presignStoragePut } from '../storage';
 import crypto from 'crypto';
 import { authorizeOwnerListing } from './owner-authz';
@@ -122,7 +122,7 @@ export async function submitOwnershipDocument(listingId: string, storagePath: st
     }
 
     return { data: undefined };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Submit ownership document error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -151,7 +151,7 @@ export async function getVerificationStatus(listingId: string): Promise<Result<{
         history,
       },
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Get verification status error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }

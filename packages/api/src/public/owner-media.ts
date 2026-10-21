@@ -73,7 +73,7 @@ export async function createOwnerListingMedia(listingId: string, storagePath: st
     });
 
     return { data: { id: media.id } };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Create listing media error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -95,7 +95,7 @@ export async function setOwnerPrimaryMedia(mediaId: string, listingId: string): 
       }),
     ]);
     return { data: undefined };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Set primary media error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -132,7 +132,7 @@ export async function deleteOwnerMedia(mediaId: string, listingId: string): Prom
     }
 
     return { data: undefined };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Delete media error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -164,7 +164,7 @@ export async function getOwnerListingMedia(listingId: string): Promise<Result<an
     }));
 
     return { data: mediaWithPreviews };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Get media error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }

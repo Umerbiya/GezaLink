@@ -11,7 +11,7 @@
  *
  * This reads `legacy_record_map` through the service-role client, which is
  * deny-all under RLS for everyone else, so the authorization is the check below:
- * a signed-in portal staff member, and nothing more. Staff get a destination, not
+ * a signed-in portal staff member on the `legacy.resolve` matrix row, and nothing more. Staff get a destination, not
  * the legacy row. The destination page applies its own scope checks, so a staff
  * member outside the record's city lands on that page's "not found", never on data.
  * `get_legacy_record()` (super_admin, the raw archived snapshot) is not part of this.
@@ -19,8 +19,7 @@
 
 import { prisma } from '@Gezalink/database';
 import { appError, ok, type ServerActionResult } from './errors';
-import { getMyProfile } from './profile';
-import { PORTAL_STAFF_ROLES } from './types';
+import { authorizeRole } from './domain/authorize';
 import { isLegacySourceTable, type LegacyRecordDestination } from './legacy-record-contract';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,9 +39,8 @@ export async function resolveLegacyRecord(
   table: string,
   id: string,
 ): Promise<ServerActionResult<LegacyRecordDestination>> {
-  const { data: actor } = await getMyProfile();
-  if (!actor) return { data: null, error: appError('UNAUTHENTICATED') };
-  if (!PORTAL_STAFF_ROLES.includes(actor.role)) return { data: null, error: appError('FORBIDDEN') };
+  const auth = await authorizeRole('legacy.resolve');
+  if (auth.error) return { data: null, error: auth.error };
 
   if (!isLegacySourceTable(table) || !UUID_RE.test(id)) {
     return { data: null, error: appError('NOT_FOUND', 'Unknown legacy record.') };

@@ -117,6 +117,9 @@ These rows are the inline role checks of `finance.ts`, `payouts.ts` and `users.t
 | owner_listing.media | – | – | – | – | – | – | ✓ (own listing) | – | – |
 | owner_listing.verify (ownership documents) | – | – | – | – | – | – | ✓ (own listing) | – | – |
 | owner_listing.read (own listing, media, boost and verification status) | – | – | – | – | – | – | ✓ (own listing) | – | – |
+| report.read (platform reports) | – | – | – | scope (own city) | ✓ | – | – | – | – |
+| broker_integrity.read (variance / mismatch / dispute rates) | – | – | – | ✓ | ✓ | – | – | – | ✓ |
+| legacy.resolve (old CRM link to its destination) | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | ✓ |
 
 ### Owner self-serve rows (P5.2)
 

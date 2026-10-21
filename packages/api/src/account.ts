@@ -15,7 +15,7 @@ import { prisma } from '@Gezalink/database';
 import { parsePhoneNumber } from 'libphonenumber-js';
 import { revalidatePath } from 'next/cache';
 
-import { appError, err, ok } from './errors';
+import { appError, err, ok, getErrorBodyMessage, getErrorCode, getErrorMessage, maybeErrorMessage } from './errors';
 import type { ServerActionResult } from './errors';
 import { headers } from 'next/headers';
 
@@ -53,6 +53,7 @@ function normalizeEthiopianPhone(phone: string): string {
 // Read: the signed-in user's account (basics + email from the auth session)
 // ---------------------------------------------------------------------------
 
+// permissions: n/a — own rows only: every read and write is keyed on the signed-in user's own id
 export async function getMyAccount() {
   try {
     const { data: { user }, error: sessErr } = await getServerSession();
@@ -92,6 +93,7 @@ export async function getMyAccount() {
 // Update: display name + contact phone
 // ---------------------------------------------------------------------------
 
+// permissions: n/a — own rows only: every read and write is keyed on the signed-in user's own id
 export async function updateMyProfile(input: {
   full_name: string;
   phone_number: string;
@@ -108,8 +110,8 @@ export async function updateMyProfile(input: {
     let phone_number: string;
     try {
       phone_number = normalizeEthiopianPhone(input.phone_number ?? '');
-    } catch (e: any) {
-      return err('VALIDATION_ERROR', e.message);
+    } catch (e: unknown) {
+      return err('VALIDATION_ERROR', getErrorMessage(e));
     }
 
     try {
@@ -130,15 +132,15 @@ export async function updateMyProfile(input: {
             entity_type: 'profile',
             entity_id: caller.id,
             actor_id: caller.id,
-            old_value: before as any,
-            new_value: { full_name, phone_number } as any,
+            old_value: before ?? undefined,
+            new_value: { full_name, phone_number },
             note: 'account_profile_self_update',
           },
         });
       });
-    } catch (e: any) {
+    } catch (e: unknown) {
       // Unique violation on phone_number (another account already uses it).
-      if (e?.code === 'P2002') {
+      if (getErrorCode(e) === 'P2002') {
         return err('CONFLICT', 'That phone number is already in use by another account.');
       }
       throw e;
@@ -156,6 +158,7 @@ export async function updateMyProfile(input: {
 // Update: notification channel preferences
 // ---------------------------------------------------------------------------
 
+// permissions: n/a — own rows only: every read and write is keyed on the signed-in user's own id
 export async function updateMyNotificationPrefs(
   prefs: NotificationPrefs,
 ): Promise<ServerActionResult<NotificationPrefs>> {
@@ -193,6 +196,7 @@ export async function updateMyNotificationPrefs(
 // Update: password (gated by an in-session password re-entry)
 // ---------------------------------------------------------------------------
 
+// permissions: n/a — own rows only: every read and write is keyed on the signed-in user's own id
 export async function changeMyPassword(
   newPassword: string,
 ): Promise<ServerActionResult<true>> {
@@ -219,8 +223,8 @@ export async function changeMyPassword(
       const current = await auth.api.getSession({ headers: await headers() });
       if (!current?.user?.id) return err('UNAUTHORIZED', 'You are not signed in.');
       await setUserPassword(current.user.id, newPassword, { keepSessionToken: current.session?.token });
-    } catch (updateError: any) {
-      const message = updateError?.body?.message ?? updateError?.message;
+    } catch (updateError: unknown) {
+      const message = getErrorBodyMessage(updateError) ?? maybeErrorMessage(updateError);
       return err('VALIDATION_ERROR', message || 'Could not update password.');
     }
 

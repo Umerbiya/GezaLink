@@ -3,7 +3,7 @@
 import { prisma, Prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { authorizeFor } from '../domain/authorize';
-import { dispatchNotification } from '../notifications';
+import { dispatchNotification } from '../notify-core';
 import { transitionListing } from '../listing-transition';
 import { authorizeOwnerListing } from './owner-authz';
 
@@ -65,7 +65,7 @@ export async function createOwnerListingDraft(input: OwnerCreateListingInput): P
     });
 
     return { data: { id: listing.id } };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Create draft error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -134,7 +134,7 @@ export async function updateOwnerListing(id: string, input: OwnerUpdateListingIn
     });
 
     return { data: undefined };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Update listing error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -195,7 +195,7 @@ export async function submitOwnerListingForReview(id: string): Promise<Result> {
     }
 
     return { data: undefined };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Submit listing error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -215,7 +215,7 @@ export async function softDeleteOwnerListing(id: string): Promise<Result> {
     });
 
     return { data: undefined };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Delete listing error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -249,7 +249,7 @@ export async function getOwnerListings(): Promise<Result<any[]>> {
     });
 
     return { data: listings as any[] };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Get listings error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -263,7 +263,7 @@ export async function getOwnerListing(id: string): Promise<Result<any>> {
     const property_metadata = await prisma.propertyMetadata.findUnique({ where: { id } });
 
     return { data: { ...listing, property_metadata } as any };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Get listing error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }

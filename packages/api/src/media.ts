@@ -27,7 +27,7 @@ export async function getListingMedia(listingId: string) {
       }
     });
     return { data: media, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -93,7 +93,7 @@ export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Ar
 
     revalidatePath(`/admin/listings/${listingId}/media`);
     return { data: media, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -129,7 +129,7 @@ export async function reorderMedia(listingId: string, orderedMediaIds: string[])
 
     revalidatePath(`/admin/listings/${listingId}/media`);
     return { data: { success: true }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -164,7 +164,7 @@ export async function setPrimaryMedia(listingId: string, mediaId: string) {
 
     revalidatePath(`/admin/listings/${listingId}/media`);
     return { data: { success: true }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -203,7 +203,7 @@ export async function deleteMedia(listingId: string, mediaId: string) {
 
     revalidatePath(`/admin/listings/${listingId}/media`);
     return { data: { success: true }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -285,7 +285,7 @@ export async function requestVideoUpload(listingId: string, contentType: string,
     const uploadUrl = await presignR2Put(key, contentType, 300);
 
     return { data: { mediaId: media.id, objectKey: key, uploadUrl }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -324,7 +324,7 @@ export async function confirmVideoUpload(mediaId: string) {
 
     revalidatePath(`/admin/listings/${media.listing_id}/media`);
     return { data: updated, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -340,7 +340,7 @@ export async function getListingVideo(listingId: string) {
       select: { id: true, storage_url: true, status: true, size_bytes: true, created_at: true },
     });
     return { data: video, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

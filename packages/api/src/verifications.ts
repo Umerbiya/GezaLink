@@ -19,7 +19,7 @@ export async function getIdentityVerifications(profileId: string) {
       docs.map(async (d) => ({ ...d, document_href: await resolveStorageHref(d.document_url) })),
     );
     return { data: withHref, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -34,7 +34,7 @@ export async function getOwnershipVerifications(listingId?: string) {
       include: { listing: { select: { title: true } } }
     });
     return { data: docs, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -119,7 +119,7 @@ export async function uploadOwnershipDocument(listingId: string, formData: FormD
         entity_type: 'ownership_verification',
         entity_id: verification.id,
         actor_id: actor.id,
-        new_value: { status: 'pending', listing_id: listingId, duplicate_override: overrideDuplicate } as any,
+        new_value: { status: 'pending', listing_id: listingId, duplicate_override: overrideDuplicate },
         note: 'ownership_document_uploaded',
       },
     });
@@ -128,7 +128,7 @@ export async function uploadOwnershipDocument(listingId: string, formData: FormD
     revalidatePath('/admin/listings');
 
     return { data: verification, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -187,7 +187,7 @@ export async function approveOwnership(listingId: string, documentId: string) {
           entity_type: 'ownership_verification',
           entity_id: documentId,
           actor_id: actor.id,
-          new_value: { status: 'verified' } as any,
+          new_value: { status: 'verified' },
           note: 'verification_approved',
         }
       });
@@ -195,7 +195,7 @@ export async function approveOwnership(listingId: string, documentId: string) {
 
     revalidatePath('/admin/listings');
     return { data: { success: true }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -237,7 +237,7 @@ export async function rejectOwnership(listingId: string, documentId: string, rea
           entity_type: 'ownership_verification',
           entity_id: documentId,
           actor_id: actor.id,
-          new_value: { status: 'rejected' } as any,
+          new_value: { status: 'rejected' },
           note: `verification_rejected: ${reason}`,
         }
       });
@@ -245,7 +245,7 @@ export async function rejectOwnership(listingId: string, documentId: string, rea
 
     revalidatePath('/admin/listings');
     return { data: { success: true }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -321,14 +321,14 @@ export async function uploadIdentityDocument(profileId: string, formData: FormDa
         entity_type: 'identity_verification',
         entity_id: verification.id,
         actor_id: profile.id,
-        new_value: { status: 'pending', profile_id: profileId, duplicate_override: overrideDuplicate } as any,
+        new_value: { status: 'pending', profile_id: profileId, duplicate_override: overrideDuplicate },
         note: 'identity_document_uploaded',
       },
     });
 
     revalidatePath(`/admin/users/${profileId}/verify`);
     return { data: verification, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -364,14 +364,14 @@ export async function approveIdentity(documentId: string) {
           entity_type: 'identity_verification',
           entity_id: documentId,
           actor_id: profile.id,
-          new_value: { status: 'verified' } as any,
+          new_value: { status: 'verified' },
         }
       });
     });
 
     revalidatePath('/admin/users');
     return { data: { success: true }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -410,7 +410,7 @@ export async function rejectIdentity(documentId: string, reason: string) {
           entity_type: 'identity_verification',
           entity_id: documentId,
           actor_id: profile.id,
-          new_value: { status: 'rejected' } as any,
+          new_value: { status: 'rejected' },
           note: `verification_rejected: ${reason}`,
         }
       });
@@ -418,7 +418,7 @@ export async function rejectIdentity(documentId: string, reason: string) {
 
     revalidatePath('/admin/users');
     return { data: { success: true }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

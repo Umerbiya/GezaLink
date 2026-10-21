@@ -30,7 +30,7 @@ export async function createOwnerProfile(input: {
         data: { is_owner: true },
       });
       return { data: undefined };
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Owner profile upgrade error:', err);
       return { error: 'INTERNAL_SERVER_ERROR' };
     }
@@ -48,7 +48,7 @@ export async function createOwnerProfile(input: {
     });
 
     return { data: undefined };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Owner profile creation error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -132,7 +132,7 @@ export async function submitIdentityDocument(input: {
     ]);
 
     return { data: undefined };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Submit identity doc error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }

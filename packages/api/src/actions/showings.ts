@@ -27,7 +27,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { type ServerActionResult } from '../errors';
-import { dispatchNotification } from '../notifications';
+import { dispatchNotification } from '../notify-core';
 import { assertActiveAssignment } from '../session-security';
 import { couldAct, resolveActor } from '../domain';
 import { domainFailure } from '../domain/errors';

@@ -7,6 +7,7 @@ import { sanitizeText } from '../sanitize';
 import { logger } from '../logger';
 import { LISTING_DISCOVERABLE } from '../listing-visibility';
 import * as Sentry from '@sentry/nextjs';
+import { getErrorName, getErrorStack } from '../errors';
 
 // ============================================================================
 // TYPES
@@ -393,11 +394,11 @@ export async function searchListings(
         total,
         hadDemoted,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       logger.error({
         action: 'searchListings',
-        error_type: err.name,
-        stack_truncated: err.stack?.slice(0, 500)
+        error_type: getErrorName(err),
+        stack_truncated: getErrorStack(err)?.slice(0, 500)
       });
       Sentry.captureException(err);
       throw err;

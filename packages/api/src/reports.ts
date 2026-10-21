@@ -2,7 +2,7 @@
 
 import { prisma, type Prisma } from '@Gezalink/database';
 import { appError } from './errors';
-import { getMyProfile } from './profile';
+import { authorizeCould } from './domain/authorize';
 
 /**
  * Platform reports (pr.web-portal §1.7). All list reports are cursor-paginated
@@ -19,14 +19,15 @@ interface Paged<T> {
 }
 type ReportResult<T> = Paged<T> | { data: null; nextCursor: null; error: ReturnType<typeof appError> };
 
-async function resolveScope(): Promise<
+async function authorizeReportScope(): Promise<
   | { cityId: string | null; noResults: boolean; error: null }
   | { cityId: null; noResults: false; error: ReturnType<typeof appError> }
 > {
-  const { data: actor } = await getMyProfile();
-  if (!actor || !['super_admin', 'city_admin'].includes(actor.role)) {
-    return { cityId: null, noResults: false, error: appError('UNAUTHORIZED', 'Reports are restricted to admins.') };
-  }
+  // `report.read` grants super_admin everywhere and city_admin "scope (own city)": the matrix
+  // decides who may read reports at all, and the narrowing to the city is done below.
+  const auth = await authorizeCould('report.read');
+  if (auth.error) return { cityId: null, noResults: false, error: auth.error };
+  const actor = auth.data;
   if (actor.role === 'city_admin') {
     const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id }, select: { assigned_city_id: true } });
     // No assigned city → show nothing. Flag it explicitly so callers return an
@@ -68,7 +69,7 @@ export async function getListingsReport(filters?: {
   date_to?: string;
   cursor?: string;
 }): Promise<ReportResult<ListingsReportRow>> {
-  const scope = await resolveScope();
+  const scope = await authorizeReportScope();
   if (scope.error) return { data: null, nextCursor: null, error: scope.error };
   if (scope.noResults) return { data: [], nextCursor: null, error: null };
 
@@ -132,7 +133,7 @@ export async function getDealsReport(filters?: {
   date_to?: string;
   cursor?: string;
 }): Promise<ReportResult<DealsReportRow>> {
-  const scope = await resolveScope();
+  const scope = await authorizeReportScope();
   if (scope.error) return { data: null, nextCursor: null, error: scope.error };
   if (scope.noResults) return { data: [], nextCursor: null, error: null };
 
@@ -192,7 +193,7 @@ export async function getCommissionsReport(filters?: {
   date_to?: string;
   cursor?: string;
 }): Promise<ReportResult<CommissionsReportRow>> {
-  const scope = await resolveScope();
+  const scope = await authorizeReportScope();
   if (scope.error) return { data: null, nextCursor: null, error: scope.error };
   if (scope.noResults) return { data: [], nextCursor: null, error: null };
 
@@ -268,7 +269,7 @@ const LEAK_OFFER = ['submitted', 'countered', 'accepted'] as const;
  * rewrite carry only the latter.
  */
 export async function getLeakageReport(filters?: { cursor?: string }): Promise<ReportResult<LeakageReportRow>> {
-  const scope = await resolveScope();
+  const scope = await authorizeReportScope();
   if (scope.error) return { data: null, nextCursor: null, error: scope.error };
   if (scope.noResults) return { data: [], nextCursor: null, error: null };
 
@@ -344,7 +345,7 @@ export async function getBlockedFallbackReport(filters?: {
   date_from?: string;
   date_to?: string;
 }): Promise<{ data: { rows: FallbackReportRow[]; total: number } | null; error: ReturnType<typeof appError> | null }> {
-  const scope = await resolveScope();
+  const scope = await authorizeReportScope();
   if (scope.error) return { data: null, error: scope.error };
   // City admin with no assigned city → nothing to show.
   if (scope.noResults) return { data: { rows: [], total: 0 }, error: null };

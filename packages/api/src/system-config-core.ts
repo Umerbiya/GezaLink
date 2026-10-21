@@ -10,7 +10,6 @@
  * row whose Decimal fields are not client-serializable — callers that expose it
  * to a client must serialize first (see getSystemConfig).
  */
-'use server';
 import { prisma } from '@Gezalink/database';
 
 /**

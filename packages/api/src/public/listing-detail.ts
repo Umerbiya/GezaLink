@@ -105,6 +105,7 @@ export interface SimilarListing {
 }
 
 import { getServerSession } from '../auth';
+import { getErrorName, getErrorStack } from '../errors';
 
 export async function getListingDetail(id: string, options?: { skipSession?: boolean }): Promise<PublicListingDetail | null> {
   const startTime = Date.now();
@@ -316,11 +317,11 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         direct_phone,
         has_active_showing: !!existingShowing,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       logger.error({
         action: 'getListingDetail',
-        error_type: err.name,
-        stack_truncated: err.stack?.slice(0, 500)
+        error_type: getErrorName(err),
+        stack_truncated: getErrorStack(err)?.slice(0, 500)
       });
       Sentry.captureException(err);
       throw err;

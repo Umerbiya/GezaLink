@@ -43,7 +43,7 @@ export async function getLeaseContracts(filters?: { status?: string }) {
     });
 
     return { data: leases, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -85,7 +85,7 @@ export async function getLeaseDetail(leaseId: string) {
     });
 
     return { data: { ...lease, logs: auditLogs, tenant: showing?.customer ? { full_name: showing.customer.full_name, phone_number: showing.customer.profile?.phone_number ?? null } : undefined }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -148,7 +148,7 @@ export async function renewLease(leaseId: string, newLeaseStart: Date, newLeaseE
           entity_type: 'lease_contract',
           entity_id: leaseId,
           actor_id: actor.id,
-          new_value: { status: 'renewed', next_lease_id: newLease.id } as any,
+          new_value: { status: 'renewed', next_lease_id: newLease.id },
           note: 'Lease renewed for new term'
         }
       });
@@ -161,7 +161,7 @@ export async function renewLease(leaseId: string, newLeaseStart: Date, newLeaseE
             channel: 'in_app',
             template: 'renewal_reminder',
             status: 'queued',
-            payload: { leaseId: newLease.id } as any
+            payload: { leaseId: newLease.id }
           }
         });
       }
@@ -170,7 +170,7 @@ export async function renewLease(leaseId: string, newLeaseStart: Date, newLeaseE
     revalidatePath('/admin/lease-contracts');
     revalidatePath(`/admin/lease-contracts/${leaseId}`);
     return { data: { success: true }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

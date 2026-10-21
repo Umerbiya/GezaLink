@@ -8,7 +8,7 @@ import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { resolveStorageHref } from './storage';
 import { requireRecentReauth } from './session-security';
-import { notifyInApp } from './notifications';
+import { notifyInApp } from './notify-core';
 import { computeCommissionFromRule } from './commission';
 import { integrityHoldReason } from './deal-integrity';
 import { getSystemSettings } from './system-settings';

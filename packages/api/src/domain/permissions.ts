@@ -831,6 +831,21 @@ const MATRIX = {
     row('commission.escalate', 'write',
       [NO, NO, NO, NO, NO, note(SELF, 'own commission (the payee)'), NO, NO, NO]),
 
+  // P6.2: the three root-level reads that authorized by a bare role string.
+  // `report.read`: the platform reports. City Admin is narrowed to their city by the module's
+  // `resolveScope`, so the cell says `scope`; callers use `authorizeCould` and keep that narrowing.
+  'report.read':
+    row('report.read (platform reports)', 'read',
+      [NO, NO, NO, note(SCOPE, 'own city'), YES, NO, NO, NO, NO]),
+  'broker_integrity.read':
+    row('broker_integrity.read (variance / mismatch / dispute rates)', 'read',
+      [NO, NO, NO, YES, YES, NO, NO, NO, YES]),
+  // Resolves an old CRM link to the requirement or inquiry it became. Any portal staff role may ask;
+  // the destination page applies its own scope check, so this returns a path, never a row.
+  'legacy.resolve':
+    row('legacy.resolve (old CRM link to its destination)', 'read',
+      [YES, YES, YES, YES, YES, NO, NO, NO, YES]),
+
   // ── Oversight reads ───────────────────────────────────────────────────────
   'requirement.read':
     row('requirements read (oversight)', 'read',

@@ -4,7 +4,7 @@ import { createAuthUser } from '@Gezalink/auth/admin';
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { authorizeFor } from '../domain/authorize';
-import { dispatchNotification } from '../notifications';
+import { dispatchNotification } from '../notify-core';
 import { transitionListing } from '../listing-transition';
 
 export type Result<T = void> = { data?: T; error?: string };
@@ -256,7 +256,7 @@ export async function createBrokerListingDraft(
     });
 
     return { data: { id: listing.id } };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('createBrokerListingDraft error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }

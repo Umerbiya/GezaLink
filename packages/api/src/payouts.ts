@@ -15,7 +15,7 @@
 
 import { validateInput } from './validate-input';
 import { settlePayoutSchema, rejectPayoutSchema, approvePayoutSchema } from '@Gezalink/core-sdk/validators';
-import { err, ok, appError, type ServerActionResult } from './errors';
+import { err, ok, appError, type ServerActionResult, getErrorMessage, maybeErrorMessage } from './errors';
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
@@ -180,19 +180,19 @@ export async function settlePayout(payoutId: string, bankReferenceId: string): P
 
     revalidatePath('/admin/payouts');
     return ok({ settled: true });
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[settlePayout]', e);
 
-    if (e.message?.startsWith('PAYOUT_NOT_FOUND')) {
+    if (maybeErrorMessage(e)?.startsWith('PAYOUT_NOT_FOUND')) {
       return err('NOT_FOUND', 'Payout request not found');
     }
-    if (e.message?.startsWith('INVALID_TRANSITION')) {
-      return { data: null, error: appError('CONFLICT', e.message) };
+    if (maybeErrorMessage(e)?.startsWith('INVALID_TRANSITION')) {
+      return { data: null, error: appError('CONFLICT', getErrorMessage(e)) };
     }
-    if (e.message?.startsWith('SELF_SETTLEMENT')) {
+    if (maybeErrorMessage(e)?.startsWith('SELF_SETTLEMENT')) {
       return { data: null, error: appError('PAYOUT_SELF_APPROVAL', 'Cannot settle your own payout') };
     }
-    if (e.message?.startsWith('LEDGER_GUARD')) {
+    if (maybeErrorMessage(e)?.startsWith('LEDGER_GUARD')) {
       return { data: null, error: appError('CONFLICT', 'A payout_debit ledger entry already exists for this payee') };
     }
 
@@ -293,14 +293,14 @@ export async function rejectPayout(payoutId: string, reason: string): Promise<Se
 
     revalidatePath('/admin/payouts');
     return ok({ rejected: true });
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[rejectPayout]', e);
 
-    if (e.message?.startsWith('PAYOUT_NOT_FOUND')) return err('NOT_FOUND', 'Payout not found');
-    if (e.message?.startsWith('INVALID_TRANSITION')) {
-      return { data: null, error: appError('CONFLICT', e.message) };
+    if (maybeErrorMessage(e)?.startsWith('PAYOUT_NOT_FOUND')) return err('NOT_FOUND', 'Payout not found');
+    if (maybeErrorMessage(e)?.startsWith('INVALID_TRANSITION')) {
+      return { data: null, error: appError('CONFLICT', getErrorMessage(e)) };
     }
-    if (e.message?.startsWith('SELF_REJECTION')) {
+    if (maybeErrorMessage(e)?.startsWith('SELF_REJECTION')) {
       return { data: null, error: appError('PAYOUT_SELF_APPROVAL', 'Cannot reject your own payout') };
     }
 
@@ -424,7 +424,7 @@ export async function getPayouts(filters?: {
     }));
 
     return { data, total, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[getPayouts]', e);
     return { data: null, total: 0, error: appError('INTERNAL', 'Failed to fetch payouts') };
   }
@@ -497,14 +497,14 @@ export async function approvePayout(payoutIds: string | string[]): Promise<Serve
 
     revalidatePath('/admin/payouts');
     return ok({ approved: true });
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[approvePayout]', e);
 
-    if (e.message?.startsWith('PAYOUT_NOT_FOUND')) return err('NOT_FOUND', 'One or more payouts not found');
-    if (e.message?.startsWith('INVALID_TRANSITION')) {
-      return { data: null, error: appError('CONFLICT', e.message) };
+    if (maybeErrorMessage(e)?.startsWith('PAYOUT_NOT_FOUND')) return err('NOT_FOUND', 'One or more payouts not found');
+    if (maybeErrorMessage(e)?.startsWith('INVALID_TRANSITION')) {
+      return { data: null, error: appError('CONFLICT', getErrorMessage(e)) };
     }
-    if (e.message?.startsWith('SELF_APPROVAL')) {
+    if (maybeErrorMessage(e)?.startsWith('SELF_APPROVAL')) {
       return { data: null, error: appError('PAYOUT_SELF_APPROVAL', 'Cannot approve your own payout') };
     }
 

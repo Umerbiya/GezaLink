@@ -1,5 +1,5 @@
 'use server';
-import { err, appError } from './errors';
+import { err, appError, maybeErrorMessage } from './errors';
 
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
@@ -100,7 +100,7 @@ export async function raiseDispute(input: { subjectType: 'deal' | 'payout'; subj
     revalidatePath('/admin/payouts');
     revalidatePath('/admin/transactions');
     return { data: res.data!, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[raiseDispute]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -148,7 +148,7 @@ export async function getDisputes(filters?: { status?: string }) {
     }));
 
     return { data: serialized, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -212,7 +212,7 @@ export async function getDisputeDetail(disputeId: string) {
       },
       error: null
     };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -373,7 +373,7 @@ export async function resolveDispute(disputeId: string, resolution: string, note
           entity_id: disputeId,
           actor_id: actor.id,
           note: `Resolved as ${resolution}. Note: ${note}`,
-          new_value: { status: resolution, note, splits } as any
+          new_value: { status: resolution, note, splits }
         }
       });
     });
@@ -381,9 +381,9 @@ export async function resolveDispute(disputeId: string, resolution: string, note
     revalidatePath('/admin/disputes');
     revalidatePath(`/admin/disputes/${disputeId}`);
     return { data: { success: true }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[resolveDispute]', e);
-    const msg: string = e?.message ?? '';
+    const msg: string = maybeErrorMessage(e) ?? '';
     if (msg === 'Dispute not found') return err('NOT_FOUND', 'Dispute not found');
     if (msg === 'DISPUTE_ALREADY_RESOLVED') return { data: null, error: appError('CONFLICT', 'Dispute is already resolved') };
     if (msg.startsWith('Unauthorized')) return { data: null, error: appError('FORBIDDEN', msg) };

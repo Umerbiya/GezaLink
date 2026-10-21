@@ -15,7 +15,7 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('../profile', () => ({ getMyProfile: async () => ({ data: h.actor }) }));
 vi.mock('../write-guard', () => ({ blockedWriteError: async () => null }));
 vi.mock('../session-security', () => ({ requireRecentReauth: async () => ({ error: null }) }));
-vi.mock('../notifications', () => ({ notifyInApp: async () => {} }));
+vi.mock('../notify-core', () => ({ notifyInApp: async () => {} }));
 vi.mock('../rpc-core', () => ({
   callRpcAs: async () => { h.writes.push('rpc'); return { data: {}, error: null }; },
 }));

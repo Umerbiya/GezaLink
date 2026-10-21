@@ -76,6 +76,7 @@ const isDynamicServerUsage = (error: unknown): boolean => {
   return e?.digest === 'DYNAMIC_SERVER_USAGE' || Boolean(e?.message?.includes('DYNAMIC_SERVER_USAGE'));
 };
 
+// permissions: n/a — authentication entry point: it reads or ends the caller's own session
 export async function getServerSession(): Promise<{
   data: { user: AuthUser | null };
   error: Error | null;
@@ -106,7 +107,7 @@ export async function getServerSession(): Promise<{
       },
       error: null,
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (isDynamicServerUsage(error)) throw error;
     // Graceful fallback: misconfiguration or an unreachable database →
     // unauthenticated, not a 500 on a public page.
@@ -114,6 +115,7 @@ export async function getServerSession(): Promise<{
   }
 }
 
+// permissions: n/a — authentication entry point: it reads or ends the caller's own session
 export async function signOut(): Promise<void> {
   try {
     await auth.api.signOut({ headers: await headers() });

@@ -4,7 +4,7 @@ import { err, appError } from './errors';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { Prisma } from '@Gezalink/database';
-import { notifyInApp } from './notifications';
+import { notifyInApp } from './notify-core';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
 
@@ -56,7 +56,7 @@ export async function getTransactionLedger(transactionId: string) {
     });
 
     return { data: serialized, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -133,7 +133,7 @@ export async function getMyLedger() {
     }));
 
     return { data: serialized, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -173,6 +173,7 @@ function commissionStatusLabel(status: string): string {
 }
 
 /** The acting user's own commissions across every verified deal, newest first. */
+// permissions: n/a — own payouts only: both reads filter on payee_id = the signed-in user
 export async function getMyCommissions() {
   try {
     const { data: actor } = await getMyProfile();
@@ -211,7 +212,7 @@ export async function getMyCommissions() {
     }));
 
     return { data, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[getMyCommissions]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -249,6 +250,7 @@ export interface PendingCommission {
 }
 
 /** The acting user's own unpaid commissions (pending + payment_submitted), aged. */
+// permissions: n/a — own payouts only: both reads filter on payee_id = the signed-in user
 export async function getMyPendingCommissions() {
   try {
     const { data: actor } = await getMyProfile();
@@ -294,7 +296,7 @@ export async function getMyPendingCommissions() {
     });
 
     return { data, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[getMyPendingCommissions]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -367,7 +369,7 @@ export async function escalateCommission(payoutId: string) {
     }
 
     return { data: { alreadyEscalated: false }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[escalateCommission]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

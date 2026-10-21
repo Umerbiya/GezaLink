@@ -39,6 +39,7 @@ export * from './audit';
 export * from './dashboard';
 export * from './advisor-deals'; // Phase 5 (advisor) — read-only Deal view, scoped through offer → requirement.current_advisor_id
 export * from './notifications';
+export * from './notify-core';
 // NOT re-exported here (Phase 10 finding, phase-10-findings.md §7.3's sibling
 // bug): `./ratelimit` imports `./redis`, which dynamically `import()`s
 // `ioredis` — and `ioredis`'s own bundled JS does plain top-level

@@ -32,7 +32,7 @@ export async function getListingDocuments(listingId: string) {
     }));
 
     return { data: serialized, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -61,7 +61,7 @@ export async function getLeaseDocuments(leaseId: string) {
     }));
 
     return { data: serialized, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -127,7 +127,7 @@ export async function uploadDocument(input: {
         entity_id: doc.id,
         actor_id: actor.id,
         note: `Document type: ${input.docType}`,
-        new_value: { storage_url: input.storageUrl, file_hash: input.fileHash } as any,
+        new_value: { storage_url: input.storageUrl, file_hash: input.fileHash },
       }
     });
 
@@ -135,7 +135,7 @@ export async function uploadDocument(input: {
     if (input.leaseId) revalidatePath(`/admin/lease-contracts/${input.leaseId}/documents`);
 
     return { data: doc, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -200,7 +200,7 @@ export async function uploadDealDocument(formData: FormData) {
     }
 
     return { data: { key, name: file.name }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[uploadDealDocument]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -227,7 +227,7 @@ export async function verifyDocumentHash(documentId: string, currentHash: string
     });
 
     return { data: { isTampered }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

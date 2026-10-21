@@ -1,6 +1,6 @@
 'use server';
 import { z } from 'zod';
-import { err, appError } from './errors';
+import { err, appError, maybeErrorMessage } from './errors';
 
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
@@ -8,7 +8,7 @@ import { getCurrentSystemConfig } from './system-config-core';
 import { requireRecentReauth } from './session-security';
 import { revalidatePath } from 'next/cache';
 import { Prisma } from '@Gezalink/database';
-import { notifyInApp } from './notifications';
+import { notifyInApp } from './notify-core';
 import { deleteStorageObjectsForMedia } from './storage';
 import { BROKER_TIER_BY_SOURCE, type ConstructionStatusValue } from './types';
 import { blockedWriteError } from './write-guard';
@@ -193,7 +193,7 @@ export async function searchOwnerCandidates(query: string) {
       select: { id: true, full_name: true, phone_number: true, is_owner: true },
     });
     return { data: profiles, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[searchOwnerCandidates]', e);
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
@@ -311,7 +311,7 @@ export async function listListings(filters?: {
     }));
 
     return { data: serialized as ListingListItem[], error: null, total };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[listListings]', e);
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred'), total: 0 };
   }
@@ -356,7 +356,7 @@ export async function getListingStats() {
     ]);
 
     return { data: { total, active, pendingVerification, expiringSoon } as ListingStats, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[getListingStats]', e);
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
@@ -405,7 +405,7 @@ export async function getListing(listingId: string) {
       },
       error: null,
     };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -490,7 +490,7 @@ export async function getListingDetail(listingId: string) {
       },
       error: null,
     };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -623,7 +623,7 @@ export async function createListing(input: CreateListingInput) {
           entity_type: 'listing',
           entity_id: newListing.id,
           actor_id: actor.id,
-          new_value: { title: input.title, status: 'draft' } as any,
+          new_value: { title: input.title, status: 'draft' },
           note: 'Listing created as draft',
         },
       });
@@ -633,7 +633,7 @@ export async function createListing(input: CreateListingInput) {
 
     revalidatePath('/admin/listings');
     return { data: { id: listing.id }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -803,7 +803,7 @@ export async function updateListing(listingId: string, input: Partial<CreateList
     revalidatePath(`/admin/listings/${listingId}`);
     revalidatePath('/admin/listings');
     return { data: { id: listingId }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -842,7 +842,7 @@ export async function clearListingDeal(listingId: string) {
     revalidatePath(`/admin/listings/${listingId}/edit`);
     revalidatePath(`/admin/listings/${listingId}`);
     return { data: { id: listingId }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -905,8 +905,8 @@ export async function publishListing(listingId: string) {
           entity_type: 'listing',
           entity_id: listingId,
           actor_id: actor.id,
-          old_value: { status: 'draft' } as any,
-          new_value: { status: 'active' } as any,
+          old_value: { status: 'draft' },
+          new_value: { status: 'active' },
           note: 'Published directly by portal admin — no review queue for portal-created listings',
         },
       });
@@ -915,7 +915,7 @@ export async function publishListing(listingId: string) {
     revalidatePath('/admin/listings');
     revalidatePath(`/admin/listings/${listingId}`);
     return { data: { id: listingId }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -992,8 +992,8 @@ export async function approveListing(listingId: string) {
 
     revalidatePath('/admin/listings');
     return { data: { id: listingId }, error: null };
-  } catch (e: any) {
-    if (e?.message === 'NOT_PENDING') {
+  } catch (e: unknown) {
+    if (maybeErrorMessage(e) === 'NOT_PENDING') {
       return err('CONFLICT', 'This listing is no longer pending verification.');
     }
     console.error('[Error]', e);
@@ -1059,8 +1059,8 @@ export async function rejectListing(listingId: string, reason: string) {
 
     revalidatePath('/admin/listings');
     return { data: { id: listingId }, error: null };
-  } catch (e: any) {
-    const msg = e?.message ?? '';
+  } catch (e: unknown) {
+    const msg = maybeErrorMessage(e) ?? '';
     if (msg === 'Listing is not pending verification') {
       return err('CONFLICT', 'This listing is no longer pending verification.');
     }
@@ -1104,7 +1104,7 @@ export async function renewListing(listingId: string) {
 
     revalidatePath('/admin/listings');
     return { data: { id: listingId }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -1188,8 +1188,8 @@ export async function boostListing(listingId: string) {
 
     revalidatePath('/admin/listings');
     return { data: { id: listingId }, error: null };
-  } catch (e: any) {
-    switch (e?.message) {
+  } catch (e: unknown) {
+    switch (maybeErrorMessage(e)) {
       case 'LISTING_NOT_ACTIVE':
         return { data: null, error: appError('LISTING_NOT_ACTIVE', 'Only active listings can be boosted.') };
       case 'ALREADY_BOOSTED':
@@ -1252,8 +1252,8 @@ export async function unboostListing(listingId: string) {
 
     revalidatePath('/admin/listings');
     return { data: { id: listingId }, error: null };
-  } catch (e: any) {
-    if (e?.message === 'NOT_BOOSTED') {
+  } catch (e: unknown) {
+    if (maybeErrorMessage(e) === 'NOT_BOOSTED') {
       return { data: null, error: appError('CONFLICT', 'Listing is not currently boosted.') };
     }
     console.error('[Error]', e);
@@ -1283,8 +1283,8 @@ export async function closeListing(listingId: string) {
           entity_type: 'listing',
           entity_id: listingId,
           actor_id: actor.id,
-          old_value: { status: existing.status } as any,
-          new_value: { status: 'closed' } as any,
+          old_value: { status: existing.status },
+          new_value: { status: 'closed' },
           note: 'Listing closed by admin',
         },
       });
@@ -1293,7 +1293,7 @@ export async function closeListing(listingId: string) {
     revalidatePath('/admin/listings');
     revalidatePath(`/admin/listings/${listingId}`);
     return { data: { id: listingId }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (extractPgMessage(e) === 'listing_has_live_deal') {
       return { data: null, error: appError('CONFLICT', LIVE_DEAL_MESSAGE) };
     }
@@ -1335,8 +1335,8 @@ export async function reopenListing(listingId: string) {
           entity_type: 'listing',
           entity_id: listingId,
           actor_id: actor.id,
-          old_value: { status: 'closed' } as any,
-          new_value: { status: 'active' } as any,
+          old_value: { status: 'closed' },
+          new_value: { status: 'active' },
           note: 'Listing reactivated by admin',
         },
       });
@@ -1345,8 +1345,8 @@ export async function reopenListing(listingId: string) {
     revalidatePath('/admin/listings');
     revalidatePath(`/admin/listings/${listingId}`);
     return { data: { id: listingId }, error: null };
-  } catch (e: any) {
-    if (e?.message === 'NOT_CLOSED') {
+  } catch (e: unknown) {
+    if (maybeErrorMessage(e) === 'NOT_CLOSED') {
       return { data: null, error: appError('CONFLICT', 'Only closed listings can be reactivated.') };
     }
     console.error('[Error]', e);
@@ -1451,7 +1451,7 @@ export async function deleteListing(listingId: string) {
 
     revalidatePath('/admin/listings');
     return { data: { id: listingId, hardDeleted: !hasInteractions }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (extractPgMessage(e) === 'listing_has_live_deal') {
       return { data: null, error: appError('CONFLICT', LIVE_DEAL_MESSAGE) };
     }
@@ -1514,7 +1514,7 @@ export async function setListingMapVisibility(listingId: string, showMap: boolea
 
     revalidatePath('/admin/listings');
     return { data: { id: listingId, show_map: showMap }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -1583,7 +1583,7 @@ export async function reclassifyAllListings(): Promise<{ data: { updated: number
 
     revalidatePath('/admin/listings');
     return { data: result, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[reclassifyAllListings]', e);
     return { data: null, error: appError('INTERNAL', 'Reclassification failed.') };
   }

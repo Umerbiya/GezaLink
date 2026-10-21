@@ -10,8 +10,8 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = join(__dirname, '..');
 
-const AS_ANY = 95;
-const CATCH_ANY = 176;
+const AS_ANY = 51;
+const CATCH_ANY = 0;
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

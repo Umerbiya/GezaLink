@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import * as Sentry from '@sentry/nextjs';
 
-import { ok, err, type ServerActionResult } from '../errors';
+import { ok, err, type ServerActionResult, getErrorName, getErrorStack } from '../errors';
 import { callRpc } from '../rpc';
 import { logger } from '../logger';
 import { getCurrentSystemConfig } from '../system-config-core';
@@ -130,8 +130,8 @@ export async function getContactChannels(_listingId?: string): Promise<ContactCh
       companyWhatsapp: config.company_whatsapp || null,
       companyTelegram: config.company_telegram || null,
     };
-  } catch (error: any) {
-    logger.error({ action: 'getContactChannels', error_type: error?.name });
+  } catch (error: unknown) {
+    logger.error({ action: 'getContactChannels', error_type: getErrorName(error) });
     return { callCenterPhone: null, companyWhatsapp: null, companyTelegram: null };
   }
 }
@@ -183,11 +183,11 @@ export async function recordContactInquiry(
 
       logger.info({ action: 'recordContactInquiry', success: true, listing_id: listingId });
       return { ok: true, ...channels, inquiryId: data?.inquiry_id };
-    } catch (e: any) {
+    } catch (e: unknown) {
       logger.error({
         action: 'recordContactInquiry',
-        error_type: e?.name,
-        stack_truncated: e?.stack?.slice(0, 500),
+        error_type: getErrorName(e),
+        stack_truncated: getErrorStack(e)?.slice(0, 500),
       });
       Sentry.captureException(e);
       return fallback('INTERNAL');
@@ -312,11 +312,11 @@ export async function submitFindMe(
 
       logger.info({ action: 'submitFindMe', success: true });
       return ok({ requestId: data.request_id, merged: data.merged ?? false });
-    } catch (e: any) {
+    } catch (e: unknown) {
       logger.error({
         action: 'submitFindMe',
-        error_type: e?.name,
-        stack_truncated: e?.stack?.slice(0, 500),
+        error_type: getErrorName(e),
+        stack_truncated: getErrorStack(e)?.slice(0, 500),
       });
       Sentry.captureException(e);
       return err('INTERNAL', 'Could not submit your request. Please try again.');

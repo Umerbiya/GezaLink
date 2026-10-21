@@ -25,6 +25,7 @@ import {
   type AuthErrorCode,
   type ResetChannel,
 } from './auth-core';
+import { getErrorBodyMessage, getErrorCode, maybeErrorMessage } from '../errors';
 
 /**
  * `error` is user-ready English; `code` is the stable machine code the client
@@ -73,7 +74,7 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
     });
 
     return { success: true };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Failed to create tenant profile:', err);
     return fail('generic');
   }
@@ -89,10 +90,10 @@ export async function requestOtpAction(phone: string): Promise<Result> {
     // see `startPasswordReset` below.
     await auth.api.sendPhoneNumberOTP({ body: { phoneNumber: phone } });
     return { success: true };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('OTP request error:', err);
     // Never leaks which field was wrong.
-    return fail(authErrorCode(err?.message ?? err?.body?.message));
+    return fail(authErrorCode(maybeErrorMessage(err) ?? getErrorBodyMessage(err)));
   }
 }
 // permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
@@ -108,7 +109,7 @@ export async function verifyOtpAction(phone: string, token: string): Promise<Res
     if (!result?.user) return fail('invalid_code');
 
     return { success: true, user: result.user };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('OTP verify error:', err);
     return fail('rate_limited');
   }
@@ -153,12 +154,12 @@ export async function signInWithPassword(
           });
     if (!result?.user) return fail('invalid_credentials');
     return { success: true, user: result.user };
-  } catch (err: any) {
+  } catch (err: unknown) {
     // Better Auth throws an APIError rather than returning `{ error }`.
     // `authErrorCode` was extended in Phase 2 to classify its wording — notably
     // "Invalid email or password", which contains the substring "password" and
     // would otherwise be reported to the user as "your password is too weak".
-    const message = err?.body?.message ?? err?.message;
+    const message = getErrorBodyMessage(err) ?? maybeErrorMessage(err);
     console.error('Password sign-in error:', message ?? err);
     return fail(authErrorCode(message));
   }
@@ -198,8 +199,8 @@ export async function startEmailRegistration(email: string): Promise<Result> {
   try {
     await auth.api.sendVerificationOTP({ body: { email: normalized, type: 'sign-in' } });
     return { success: true };
-  } catch (err: any) {
-    const message = err?.body?.message ?? err?.message;
+  } catch (err: unknown) {
+    const message = getErrorBodyMessage(err) ?? maybeErrorMessage(err);
     console.error('Email OTP error:', message ?? err);
     return fail(authErrorCode(message));
   }
@@ -225,8 +226,8 @@ export async function verifyEmailRegistrationOtp(
     });
     if (!result?.user) return fail('invalid_code');
     return { success: true, user: result.user };
-  } catch (err: any) {
-    console.error('verifyEmailRegistrationOtp error:', err?.body?.message ?? err);
+  } catch (err: unknown) {
+    console.error('verifyEmailRegistrationOtp error:', getErrorBodyMessage(err) ?? err);
     return fail('invalid_code');
   }
 }
@@ -283,8 +284,8 @@ export async function completeRegistration(
       },
     });
     return { success: true };
-  } catch (err: any) {
-    if (err?.code === 'P2002') {
+  } catch (err: unknown) {
+    if (getErrorCode(err) === 'P2002') {
       return fail('identity_taken');
     }
     console.error('completeRegistration error:', err);
@@ -358,8 +359,8 @@ export async function startPasswordReset(
     // we deliberately sent nothing above. That silence is the anti-enumeration
     // property: the response must look identical either way.
     return { success: true };
-  } catch (err: any) {
-    console.error('startPasswordReset error:', err?.body?.message ?? err);
+  } catch (err: unknown) {
+    console.error('startPasswordReset error:', getErrorBodyMessage(err) ?? err);
     return { success: true }; // never reveal existence
   }
 }
@@ -401,8 +402,8 @@ export async function verifyResetOtp(
     });
     if (!result?.user) return fail('invalid_code');
     return { success: true, user: result.user };
-  } catch (err: any) {
-    const message = err?.body?.message ?? err?.message;
+  } catch (err: unknown) {
+    const message = getErrorBodyMessage(err) ?? maybeErrorMessage(err);
     console.error('verifyResetOtp error:', message ?? err);
     return fail(authErrorCode(message));
   }
@@ -431,8 +432,8 @@ export async function setNewPassword(password: string): Promise<Result> {
     if (!current?.user?.id) return fail('unauthorized');
     await setUserPassword(current.user.id, password, { keepSessionToken: current.session?.token });
     return { success: true };
-  } catch (err: any) {
-    const message = err?.body?.message ?? err?.message;
+  } catch (err: unknown) {
+    const message = getErrorBodyMessage(err) ?? maybeErrorMessage(err);
     console.error('setNewPassword error:', message ?? err);
     return fail(authErrorCode(message));
   }

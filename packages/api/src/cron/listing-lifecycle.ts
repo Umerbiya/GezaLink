@@ -1,5 +1,5 @@
 import prisma from '@Gezalink/database/client';
-import { notifyInApp } from '../notifications';
+import { notifyInApp } from '../notify-core';
 import { transitionListings } from '../listing-transition';
 
 // ============================================================================

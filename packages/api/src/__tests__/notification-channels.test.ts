@@ -25,7 +25,7 @@ vi.mock('../profile', () => ({ getMyProfile: async () => ({ data: null }) }));
 vi.mock('../push', () => ({ sendExpoPush: async () => {} }));
 vi.mock('../write-guard', () => ({ blockedWriteError: async () => null }));
 
-import { dispatchNotification } from '../notifications';
+import { dispatchNotification } from '../notify-core';
 import { processNotificationRetries, sendViaChannel } from '../cron/notification-retry';
 
 beforeEach(() => {

@@ -2,7 +2,7 @@
 
 import { prisma } from '@Gezalink/database';
 import { getCurrentSystemConfig } from '../system-config-core';
-import { dispatchNotification } from '../notifications';
+import { dispatchNotification } from '../notify-core';
 import { transitionListing } from '../listing-transition';
 import { authorizeOwnerListing } from './owner-authz';
 
@@ -53,7 +53,7 @@ export async function renewListing(listingId: string): Promise<Result> {
     });
 
     return { data: undefined };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Renew listing error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -116,7 +116,7 @@ export async function requestBoost(listingId: string, durationDays: number): Pro
     }
 
     return { data: undefined };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Request boost error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -149,7 +149,7 @@ export async function getBoostStatus(listingId: string): Promise<Result<{
         last_expired: lastExpired,
       },
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Get boost status error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }

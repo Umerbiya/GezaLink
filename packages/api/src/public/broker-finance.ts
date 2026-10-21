@@ -98,7 +98,7 @@ export async function getBrokerCommissions(): Promise<Result<CommissionSummary>>
         history,
       },
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('getBrokerCommissions error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
@@ -130,7 +130,7 @@ export async function getBrokerTransactionDetail(transactionId: string): Promise
     if (transaction.ledger_entries.length === 0) return { error: 'UNAUTHORIZED' };
 
     return { data: transaction };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('getBrokerTransactionDetail error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }

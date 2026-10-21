@@ -74,6 +74,7 @@ function safeEqual(a: string, b: string): boolean {
  * so a finance user whose only recent action is a payout re-auth also gets
  * migrated off the Supabase hash.
  */
+// permissions: n/a — the caller's own session and assignment status, nothing about anyone else
 export async function reauthenticate(password: string): Promise<ServerActionResult<{ expiresAt: number }>> {
   if (!password) return { data: null, error: appError('VALIDATION_ERROR', 'Password is required.') };
 
@@ -109,6 +110,7 @@ export async function reauthenticate(password: string): Promise<ServerActionResu
  * caller has a valid, unexpired sudo cookie bound to their own user id. Call this
  * FIRST in Verify Payment / Confirm Paid / Reversal Approve handlers.
  */
+// permissions: n/a — the caller's own session and assignment status, nothing about anyone else
 export async function requireRecentReauth(): Promise<ServerActionResult<true>> {
   const { data: { user }, error: sessErr } = await getServerSession();
   if (sessErr || !user) {
@@ -141,6 +143,7 @@ export async function requireRecentReauth(): Promise<ServerActionResult<true>> {
 }
 
 /** Invalidate the sudo window (called on sign-out and after a sensitive action, optional). */
+// permissions: n/a — the caller's own session and assignment status, nothing about anyone else
 export async function clearReauth(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(SUDO_COOKIE);
@@ -152,6 +155,7 @@ export async function clearReauth(): Promise<void> {
  * from new work. Call this FIRST in every mutating portal server action. Existing
  * in-flight work is respected elsewhere (it is never routed through new writes).
  */
+// permissions: n/a — the caller's own session and assignment status, nothing about anyone else
 export async function assertActiveAssignment(): Promise<ServerActionResult<true>> {
   const { data: { user }, error } = await getServerSession();
   if (error || !user) {

@@ -128,7 +128,7 @@ export async function listBrokerApplications(filters?: {
     }));
 
     return { data: serialized, error: null, total };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[listBrokerApplications]', e);
     return { data: null, error: appError('INTERNAL', 'Failed to load applications'), total: 0 };
   }
@@ -178,7 +178,7 @@ export async function approveBrokerApplication(applicationId: string) {
         data: { role: 'local_broker' },
       });
 
-      await (tx as any).localBrokerProfile.create({
+      await tx.localBrokerProfile.create({
         data: {
           id: app.applicant_id,
           primary_sub_city_id: app.sub_city_id,
@@ -188,7 +188,7 @@ export async function approveBrokerApplication(applicationId: string) {
         },
       });
 
-      await (tx as any).brokerApplication.update({
+      await tx.brokerApplication.update({
         where: { id: applicationId },
         data: { status: 'approved', reviewed_by_id: actor.id, reviewed_at: new Date() },
       });
@@ -207,7 +207,7 @@ export async function approveBrokerApplication(applicationId: string) {
     revalidatePath('/admin/brokers');
     revalidatePath('/admin/brokers/requests');
     return { data: { id: app.applicant_id }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[approveBrokerApplication]', e);
     return err('INTERNAL', 'Failed to approve application');
   }
@@ -242,7 +242,7 @@ export async function rejectBrokerApplication(applicationId: string, reason: str
           entity_type: 'broker_application',
           entity_id: applicationId,
           actor_id: actor.id,
-          new_value: { status: 'rejected', applicant_id: app.applicant_id, reason: reason ?? null } as any,
+          new_value: { status: 'rejected', applicant_id: app.applicant_id, reason: reason ?? null },
           note: 'Broker application rejected',
         },
       });
@@ -250,7 +250,7 @@ export async function rejectBrokerApplication(applicationId: string, reason: str
 
     revalidatePath('/admin/brokers/requests');
     return { data: true, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[rejectBrokerApplication]', e);
     return err('INTERNAL', 'Failed to reject application');
   }

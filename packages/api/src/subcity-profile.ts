@@ -114,7 +114,7 @@ export async function getSubCityAdminProfile(adminId: string) {
     }
 
     return { data: subProfile, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e instanceof ForbiddenError) {
       return err('FORBIDDEN', 'You are not allowed to manage this profile.');
     }
@@ -145,7 +145,7 @@ export async function updateSubCityPhone(adminId: string, phone: string) {
     }
 
     await prisma.$transaction(async (tx) => {
-      await (tx as any).subCityAdminProfile.update({
+      await tx.subCityAdminProfile.update({
         where: { id: adminId },
         data: { subcity_phone_number: formattedPhone },
       });
@@ -156,7 +156,7 @@ export async function updateSubCityPhone(adminId: string, phone: string) {
           entity_type: 'subcity_admin_profile',
           entity_id: adminId,
           actor_id: caller.id,
-          new_value: { subcity_phone_number: formattedPhone } as any,
+          new_value: { subcity_phone_number: formattedPhone },
           note: `SubCity phone updated by ${caller.id === adminId ? 'owner' : caller.role}`,
         },
       });
@@ -164,7 +164,7 @@ export async function updateSubCityPhone(adminId: string, phone: string) {
 
     revalidatePath('/admin/settings/profile');
     return { data: { subcity_phone_number: formattedPhone }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e instanceof ForbiddenError) {
       return err('FORBIDDEN', 'You are not allowed to manage this profile.');
     }
@@ -225,14 +225,14 @@ export async function updateSubCityBankDetails(
         entity_type: 'subcity_admin_profile',
         entity_id: adminId,
         actor_id: caller.id,
-        new_value: { bank_name: details.bank_name, bank_account_name: details.bank_account_name } as any,
+        new_value: { bank_name: details.bank_name, bank_account_name: details.bank_account_name },
         note: `Bank details updated by ${caller.id === adminId ? 'owner' : caller.role}`,
       },
     });
 
     revalidatePath('/admin/settings/profile');
     return { data: true, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e instanceof ForbiddenError) {
       return err('FORBIDDEN', 'You are not allowed to manage this profile.');
     }
@@ -264,7 +264,7 @@ export async function clearSubCityBankDetails(adminId: string) {
 
     revalidatePath('/admin/settings/profile');
     return { data: true, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e instanceof ForbiddenError) {
       return err('FORBIDDEN', 'You are not allowed to manage this profile.');
     }

@@ -150,6 +150,9 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'owner_listing.media': ['owner_listing.media'],
   'owner_listing.verify (ownership documents)': ['owner_listing.verify'],
   'owner_listing.read (own listing, media, boost and verification status)': ['owner_listing.read'],
+  'report.read (platform reports)': ['report.read'],
+  'broker_integrity.read (variance / mismatch / dispute rates)': ['broker_integrity.read'],
+  'legacy.resolve (old CRM link to its destination)': ['legacy.resolve'],
   // §2.6's update table only.
   'be assigned as executor (eligibility)': ['showing.be_executor'],
 };
@@ -217,7 +220,7 @@ describe('§2.1 / §2.6 transcription parity', () => {
   const rows = parseRows(md);
 
   it('finds both tables', () => {
-    expect(rows.filter((r) => r.table === '2.1').length).toBe(90); // 47 in §2.1 + 10 + 28 in §2.7 + 5 owner self-serve (P5.2)
+    expect(rows.filter((r) => r.table === '2.1').length).toBe(93); // 47 in §2.1 + 10 + 28 in §2.7 + 5 owner self-serve (P5.2) + 3 root reads (P6.2)
     expect(rows.filter((r) => r.table === '2.6').length).toBe(5);
   });
 

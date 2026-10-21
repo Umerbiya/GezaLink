@@ -94,7 +94,7 @@ export async function getListingReports(filters?: { status?: string }) {
     }));
 
     return { data: serialized, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[getListingReports]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -164,7 +164,7 @@ export async function updateListingReportStatus(reportId: string, status: string
 
     revalidatePath('/admin/listing-reports');
     return { data: { success: true }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[updateListingReportStatus]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

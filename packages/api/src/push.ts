@@ -1,4 +1,3 @@
-'use server';
 // ============================================================================
 // EXPO PUSH DELIVERY
 // Reads Expo push tokens registered by the mobile app (device_push_tokens,
@@ -26,6 +25,9 @@ type PushMessage = {
   data?: Record<string, unknown>;
 };
 
+/** The per-user switches in `profiles.notification_prefs`; absent keys mean enabled. */
+type NotificationPrefs = { push_enabled?: boolean } & Partial<Record<'listings' | 'deals' | 'showings' | 'account', boolean>>;
+
 /** Notification category a message belongs to, for per-user preference gating. */
 export type PushCategory = 'listings' | 'deals' | 'showings' | 'account';
 
@@ -46,7 +48,7 @@ async function allowedRecipients(ids: string[], category?: PushCategory): Promis
       where: { id: { in: ids } },
       select: { id: true, notification_prefs: true },
     });
-    const prefById = new Map(profiles.map((p) => [p.id, (p.notification_prefs ?? null) as any]));
+    const prefById = new Map(profiles.map((p) => [p.id, (p.notification_prefs ?? null) as NotificationPrefs | null]));
     return ids.filter((id) => {
       const prefs = prefById.get(id);
       if (!prefs) return true; // no prefs row → all enabled

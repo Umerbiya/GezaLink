@@ -280,6 +280,7 @@ describe('matrix structure', () => {
         'adjustment.decide', 'user.manage', 'commission.escalate', 'lease.renew', 'document.upload',
         'boost.configure', 'boost.review', 'broker_application.review', 'broker.manage', 'broker.set_tier', 'commission_rule.manage', 'commission_rule.propose', 'payment_account.manage', 'geography.manage_city', 'geography.manage_subcity', 'dispute.resolve', 'dispute.raise', 'listing_report.review', 'listing.create', 'listing.edit', 'listing.review', 'listing.close', 'listing.media', 'listing.configure', 'listing.reclassify', 'verification.review', 'verification.upload_identity', 'subcity_profile.manage', 'system_config.edit', 'system_config.edit_financial',
         'owner_listing.create', 'owner_listing.edit', 'owner_listing.media', 'owner_listing.verify', 'owner_listing.read',
+        'report.read', 'broker_integrity.read', 'legacy.resolve',
       ].sort(),
     );
   });

@@ -33,7 +33,7 @@ export async function toggleFavorite(listingId: string) {
       });
       return { data: { status: 'added' }, error: null };
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[toggleFavorite]', e);
     return { data: null, error: 'Failed to toggle favorite' };
   }
@@ -79,7 +79,7 @@ export async function syncGuestFavorites(listingIds: string[]) {
     }
 
     return { data: { synced }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[syncGuestFavorites]', e);
     return { data: null, error: 'Failed to sync favorites' };
   }
@@ -96,7 +96,7 @@ export async function getUserFavorites() {
     });
 
     return { data: favorites.map(f => f.listing_id), error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[getUserFavorites]', e);
     return { data: null, error: 'Failed to get favorites' };
   }

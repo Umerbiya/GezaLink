@@ -3,6 +3,7 @@ import { prisma } from '@Gezalink/database';
 import { reportAlert } from '../observability';
 import { sendEmail } from '../email';
 import { sendSms } from '../sms';
+import { maybeErrorMessage } from '../errors';
 
 // ============================================================================
 // NOTIFICATION RETRY CRON  (migration plan Phase 9, §3.5)
@@ -127,14 +128,14 @@ export async function processNotificationRetries(): Promise<{
       });
 
       retried++;
-    } catch (err: any) {
+    } catch (err: unknown) {
       const newCount = (log as any).retry_count + 1;
       const exhausted = newCount >= MAX_RETRIES;
 
       await prisma.notificationLog.update({
         where: { id: log.id },
         data: {
-          failure_reason: err?.message ?? 'Retry failed',
+          failure_reason: maybeErrorMessage(err) ?? 'Retry failed',
           failed_at: new Date(),
           retry_count: newCount,
           alert_sent: exhausted,
@@ -148,7 +149,7 @@ export async function processNotificationRetries(): Promise<{
           `Channel: ${log.channel}\n` +
           `Recipient: ${log.recipient}\n` +
           `Attempts: ${newCount}/${MAX_RETRIES}\n` +
-          `Reason: ${err?.message ?? 'Unknown'}\n` +
+          `Reason: ${maybeErrorMessage(err) ?? 'Unknown'}\n` +
           `Log ID: ${log.id}\n` +
           `Please investigate immediately.`;
 
@@ -166,7 +167,7 @@ export async function processNotificationRetries(): Promise<{
           channel: log.channel,
           recipient: log.recipient, // scrubbed by reportAlert
           attempts: newCount,
-          reason: err?.message ?? 'Unknown',
+          reason: maybeErrorMessage(err) ?? 'Unknown',
           admins_alerted: delivered,
         });
 

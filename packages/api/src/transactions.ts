@@ -18,7 +18,7 @@ import { err, ok } from './errors';
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
-import { dispatchNotification } from './notifications';
+import { dispatchNotification } from './notify-core';
 import { domainAppError } from './domain/errors';
 import { callRpc } from './rpc';
 import { DEAL_CLOSE_MESSAGES } from './deal-close-messages';
@@ -354,7 +354,7 @@ export async function getTransactions(filters?: { listingId?: string; sub_city_i
     }));
 
     return ok(serialized);
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[getTransactions]', e);
     return err('INTERNAL', 'Failed to fetch transactions');
   }
@@ -425,7 +425,7 @@ export async function getTransaction(transactionId: string) {
     };
 
     return ok(serialized);
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[getTransaction]', e);
     return err('INTERNAL', 'Failed to fetch transaction');
   }

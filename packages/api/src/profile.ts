@@ -6,6 +6,7 @@ import { prisma } from '@Gezalink/database';
 import type { PortalRole } from './types';
 import { logger } from './logger';
 
+// permissions: n/a — returns the caller's own profile; the session is the credential
 export async function getMyProfile() {
   try {
     const { data: { user }, error: authError } = await getServerSession();
@@ -37,7 +38,7 @@ export async function getMyProfile() {
       },
       error: null,
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error({ err: error }, '[profile.getMyProfile] failed');
     return { data: null, error: appError('INTERNAL', 'Failed to fetch profile') };
   }

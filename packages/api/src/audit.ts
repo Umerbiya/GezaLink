@@ -126,7 +126,7 @@ export async function getAuditLogs(filters?: AuditLogFilters) {
     const nextCursor = logs.length === pageSize ? logs[logs.length - 1].id : null;
 
     return { data: serializedLogs, nextCursor, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return { data: null, nextCursor: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }

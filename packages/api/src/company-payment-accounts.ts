@@ -3,7 +3,7 @@
 import { prisma, type CompanyPaymentAccountKind } from '@Gezalink/database';
 import { revalidatePath } from 'next/cache';
 
-import { ok, err, type ServerActionResult } from './errors';
+import { ok, err, type ServerActionResult, maybeErrorMessage } from './errors';
 import { getMyProfile } from './profile';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
@@ -121,8 +121,8 @@ export async function createCompanyPaymentAccount(
 
   try {
     await authorizePaymentAccountAdmin();
-  } catch (e: any) {
-    return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage payment accounts.');
+  } catch (e: unknown) {
+    return err(maybeErrorMessage(e) === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage payment accounts.');
   }
   const validationError = validateInput(input);
   if (validationError) return err('VALIDATION_ERROR', validationError);
@@ -153,8 +153,8 @@ export async function updateCompanyPaymentAccount(
 
   try {
     await authorizePaymentAccountAdmin();
-  } catch (e: any) {
-    return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage payment accounts.');
+  } catch (e: unknown) {
+    return err(maybeErrorMessage(e) === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage payment accounts.');
   }
   const validationError = validateInput(input);
   if (validationError) return err('VALIDATION_ERROR', validationError);
@@ -189,8 +189,8 @@ export async function setCompanyPaymentAccountActive(
 
   try {
     await authorizePaymentAccountAdmin();
-  } catch (e: any) {
-    return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage payment accounts.');
+  } catch (e: unknown) {
+    return err(maybeErrorMessage(e) === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage payment accounts.');
   }
   const existing = await prisma.companyPaymentAccount.findUnique({ where: { id } });
   if (!existing) return err('NOT_FOUND', 'Payment account not found.');

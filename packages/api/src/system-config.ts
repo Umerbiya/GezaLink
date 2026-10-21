@@ -23,7 +23,7 @@ export async function getSystemConfig() {
       },
       error: null
     };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -218,7 +218,7 @@ export async function updateSystemConfig(input: {
       },
       error: null
     };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

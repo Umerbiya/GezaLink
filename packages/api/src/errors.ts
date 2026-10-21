@@ -95,3 +95,54 @@ export function errorMessage(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
   return 'An unexpected error occurred';
 }
+
+/**
+ * The message of whatever a `catch (e: unknown)` caught, for logging or a failure_reason column.
+ * Replaces `catch (e: unknown) { ... e.message }` (any-ratchet.test.ts); `fallback` is used when the
+ * thrown value carries no message of its own.
+ */
+export function getErrorMessage(e: unknown, fallback = 'Unknown error'): string {
+  if (e instanceof Error && e.message) return e.message;
+  if (typeof e === 'string' && e) return e;
+  if (e && typeof e === 'object' && 'message' in e && typeof (e as { message: unknown }).message === 'string') {
+    return (e as { message: string }).message || fallback;
+  }
+  return fallback;
+}
+
+/** `e.message` of a caught value, or `undefined` when it carries none. */
+export function maybeErrorMessage(e: unknown): string | undefined {
+  if (e instanceof Error) return e.message;
+  if (e && typeof e === 'object' && 'message' in e && typeof (e as { message: unknown }).message === 'string') {
+    return (e as { message: string }).message;
+  }
+  return typeof e === 'string' ? e : undefined;
+}
+
+function field(e: unknown, key: string): unknown {
+  return e && typeof e === 'object' ? (e as Record<string, unknown>)[key] : undefined;
+}
+
+/** `e.code` (Prisma `P2002`, pg SQLSTATE, Node errno) of a caught value, if it is a string. */
+export function getErrorCode(e: unknown): string | undefined {
+  const c = field(e, 'code');
+  return typeof c === 'string' ? c : undefined;
+}
+
+/** `e.name` of a caught value, if it is a string. */
+export function getErrorName(e: unknown): string | undefined {
+  const n = field(e, 'name');
+  return typeof n === 'string' ? n : undefined;
+}
+
+/** `e.stack` of a caught value, if it is a string. */
+export function getErrorStack(e: unknown): string | undefined {
+  const st = field(e, 'stack');
+  return typeof st === 'string' ? st : undefined;
+}
+
+/** `e.body.message`: the shape Better Auth's APIError carries. */
+export function getErrorBodyMessage(e: unknown): string | undefined {
+  const m = field(field(e, 'body'), 'message');
+  return typeof m === 'string' ? m : undefined;
+}

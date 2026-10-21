@@ -3,6 +3,7 @@
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { revalidatePath } from 'next/cache';
+import { getErrorCode } from '../errors';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -75,8 +76,8 @@ export async function updateTenantProfile(id: string, fullName: string, email?: 
     revalidatePath('/account');
     revalidatePath('/account/profile');
     return { data: undefined };
-  } catch (err: any) {
-    if (err?.code === 'P2002') return { error: 'EMAIL_IN_USE' };
+  } catch (err: unknown) {
+    if (getErrorCode(err) === 'P2002') return { error: 'EMAIL_IN_USE' };
     console.error('updateTenantProfile error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }

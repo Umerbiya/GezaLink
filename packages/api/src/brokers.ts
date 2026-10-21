@@ -1,5 +1,5 @@
 'use server';
-import { err, appError } from './errors';
+import { err, appError, maybeErrorMessage } from './errors';
 
 import {
   createAuthUser,
@@ -13,7 +13,7 @@ import { markRevoked } from '@Gezalink/auth/revocation';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { portalOrigin, sendInviteEmail } from './email';
-import { notifyInApp } from './notifications';
+import { notifyInApp } from './notify-core';
 import { revalidatePath } from 'next/cache';
 import { BrokerTier } from '@Gezalink/database';
 import { blockedWriteError } from './write-guard';
@@ -154,7 +154,7 @@ export async function listBrokers(filters?: {
     }));
 
     return { data: serialized as BrokerListItem[], error: null, total };
-  } catch (e: any) {
+  } catch (e: unknown) {
     logger.error({ err: e }, '[brokers.listBrokers] failed');
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred'), total: 0 };
   }
@@ -194,7 +194,7 @@ export async function getBrokerStats() {
 
     const stats: BrokerStats = { total, active: total - inactive, inactive, premium, flagged };
     return { data: stats, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     logger.error({ err: e }, '[brokers.getBrokerStats] failed');
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
   }
@@ -263,7 +263,7 @@ export async function getBrokerDetail(brokerId: string) {
     };
 
     return { data: serialized, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -311,6 +311,9 @@ export async function createBroker(input: CreateBrokerInput) {
       if (!ap) return { data: null, error: appError('VALIDATION_ERROR', 'No active SubCity Admin found in the selected sub-city to manage this broker.') };
       managingAdminId = ap.id;
     }
+    if (!assignedSubCityId) {
+      return { data: null, error: appError('VALIDATION_ERROR', 'Primary sub-city must be specified.') };
+    }
 
     // Check duplicate phone
     const existing = await prisma.profile.findUnique({ where: { phone_number: input.phone_number } });
@@ -350,9 +353,9 @@ export async function createBroker(input: CreateBrokerInput) {
           emailVerified: true,
         });
         authUserId = created.id;
-      } catch (authError: any) {
+      } catch (authError: unknown) {
         console.error('[createBroker] createAuthUser failed', authError);
-        return { data: null, error: appError('INTERNAL', `Auth creation failed: ${authError?.message ?? 'unknown error'}`) };
+        return { data: null, error: appError('INTERNAL', `Auth creation failed: ${maybeErrorMessage(authError) ?? 'unknown error'}`) };
       }
     } else {
       try {
@@ -366,9 +369,9 @@ export async function createBroker(input: CreateBrokerInput) {
         });
         authUserId = user.id;
         await sendInviteEmail(input.email, url, { fullName: input.full_name, invitedByRole: actor.role });
-      } catch (inviteError: any) {
+      } catch (inviteError: unknown) {
         console.error('[createBroker] invite failed', inviteError);
-        return { data: null, error: appError('INTERNAL', `Invite failed: ${inviteError?.message ?? 'unknown error'}`) };
+        return { data: null, error: appError('INTERNAL', `Invite failed: ${maybeErrorMessage(inviteError) ?? 'unknown error'}`) };
       }
     }
 
@@ -394,7 +397,7 @@ export async function createBroker(input: CreateBrokerInput) {
           },
         });
 
-        await (tx as any).localBrokerProfile.upsert({
+        await tx.localBrokerProfile.upsert({
           where: { id: authUserId },
           create: {
             id: authUserId,
@@ -418,19 +421,19 @@ export async function createBroker(input: CreateBrokerInput) {
           },
         });
       });
-    } catch (txError: any) {
+    } catch (txError: unknown) {
       if (!isOrphan) {
         console.error('[createBroker] Prisma transaction failed, cleaning up auth user', authUserId);
         // deleteAuthUser logs and swallows, matching the .catch() this replaces.
         await deleteAuthUser(authUserId);
       }
       console.error('[createBroker] Transaction error:', txError);
-      return { data: null, error: appError('INTERNAL', `Failed to create broker profile: ${txError?.message ?? 'unknown error'}`) };
+      return { data: null, error: appError('INTERNAL', `Failed to create broker profile: ${maybeErrorMessage(txError) ?? 'unknown error'}`) };
     }
 
     revalidatePath('/admin/brokers');
     return { data: { id: authUserId }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -448,8 +451,8 @@ export async function updateBrokerTier(brokerId: string, newTier: BrokerTier) {
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
     const updated = await prisma.$transaction(async (tx) => {
-      const old = await (tx as any).localBrokerProfile.findUniqueOrThrow({ where: { id: brokerId } });
-      const result = await (tx as any).localBrokerProfile.update({
+      const old = await tx.localBrokerProfile.findUniqueOrThrow({ where: { id: brokerId } });
+      const result = await tx.localBrokerProfile.update({
         where: { id: brokerId },
         data: { tier: newTier },
       });
@@ -460,8 +463,8 @@ export async function updateBrokerTier(brokerId: string, newTier: BrokerTier) {
           entity_type: 'local_broker',
           entity_id: brokerId,
           actor_id: actor.id,
-          old_value: { tier: old.tier } as any,
-          new_value: { tier: newTier } as any,
+          old_value: { tier: old.tier },
+          new_value: { tier: newTier },
           note: `Tier changed from ${old.tier} to ${newTier}`,
         },
       });
@@ -487,7 +490,7 @@ export async function updateBrokerTier(brokerId: string, newTier: BrokerTier) {
     revalidatePath('/admin/brokers');
     revalidatePath(`/admin/brokers/${brokerId}`);
     return { data: updated.result, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -525,7 +528,7 @@ export async function toggleBrokerStatus(brokerId: string, isActive: boolean) {
           entity_type: 'local_broker',
           entity_id: brokerId,
           actor_id: actor.id,
-          new_value: { is_active: isActive } as any,
+          new_value: { is_active: isActive },
           note: isActive ? 'Broker activated' : 'Broker deactivated',
         },
       });
@@ -533,7 +536,7 @@ export async function toggleBrokerStatus(brokerId: string, isActive: boolean) {
     revalidatePath('/admin/brokers');
     revalidatePath(`/admin/brokers/${brokerId}`);
     return { data: true, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -620,7 +623,7 @@ export async function deleteBroker(brokerId: string) {
             block_reason: 'Broker deleted by admin (archived — has transaction history).',
           },
         });
-        await (tx as any).localBrokerProfile.update({
+        await tx.localBrokerProfile.update({
           where: { id: brokerId },
           data: { is_active: false },
         });
@@ -657,7 +660,7 @@ export async function deleteBroker(brokerId: string) {
     // Hard delete: remove the broker profile and demote the account back to a
     // plain tenant. Listings / showings fall to NULL via their SetNull FKs.
     await prisma.$transaction(async (tx) => {
-      await (tx as any).localBrokerProfile.delete({ where: { id: brokerId } });
+      await tx.localBrokerProfile.delete({ where: { id: brokerId } });
       await tx.profile.update({ where: { id: brokerId }, data: { role: 'tenant' } });
       await tx.auditLog.create({
         data: {
@@ -672,7 +675,7 @@ export async function deleteBroker(brokerId: string) {
 
     revalidatePath('/admin/brokers');
     return { data: { soft: false }, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[deleteBroker]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -687,7 +690,7 @@ export async function toggleComplianceFlag(brokerId: string, isFlagged: boolean)
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
     await prisma.$transaction(async (tx) => {
-      await (tx as any).localBrokerProfile.update({
+      await tx.localBrokerProfile.update({
         where: { id: brokerId },
         data: { compliance_flag: isFlagged },
       });
@@ -720,7 +723,7 @@ export async function toggleComplianceFlag(brokerId: string, isFlagged: boolean)
     revalidatePath('/admin/brokers');
     revalidatePath(`/admin/brokers/${brokerId}`);
     return { data: true, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

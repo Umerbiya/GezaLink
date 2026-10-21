@@ -1,5 +1,5 @@
 'use server';
-import { err, appError } from './errors';
+import { err, appError, getErrorCode } from './errors';
 
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
@@ -90,7 +90,7 @@ export async function listCities() {
       orderBy: { name: 'asc' }
     });
     return { data: cities.map(serializeCity), error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -136,7 +136,7 @@ export async function createCity(input: CityInput) {
 
     revalidatePath('/admin/geography');
     return { data: serializeCity(city), error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -177,7 +177,7 @@ export async function updateCity(id: string, input: CityInput) {
 
     revalidatePath('/admin/geography');
     return { data: serializeCity(city), error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -205,7 +205,7 @@ export async function setCityActive(id: string, isActive: boolean) {
     });
     revalidatePath('/admin/geography');
     return { data: serializeCity(city), error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -235,9 +235,9 @@ export async function deleteCity(id: string) {
 
     revalidatePath('/admin/geography');
     return { data: true, error: null };
-  } catch (e: any) {
-    if (e.code !== 'P2003') logger.error({ err: e }, '[geography.deleteCity] failed');
-    if (e.code === 'P2003') {
+  } catch (e: unknown) {
+    if (getErrorCode(e) !== 'P2003') logger.error({ err: e }, '[geography.deleteCity] failed');
+    if (getErrorCode(e) === 'P2003') {
       return { data: null, error: appError('CONFLICT', 'Cannot delete this city because it contains sub-cities or other dependencies. Mark it inactive instead.') };
     }
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };
@@ -267,7 +267,7 @@ export async function listSubCitiesByCity(cityId: string) {
       orderBy: { name: 'asc' }
     });
     return { data: subCities, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -314,8 +314,8 @@ export async function createSubCity(cityId: string, input: SubCityInput) {
 
     revalidatePath(`/admin/geography/${cityId}`);
     return { data: subCity, error: null };
-  } catch (e: any) {
-    if (e.code === 'P2002') {
+  } catch (e: unknown) {
+    if (getErrorCode(e) === 'P2002') {
       return { data: null, error: appError('CONFLICT', 'That slug is already used in this city.') };
     }
     console.error('[Error]', e);
@@ -359,8 +359,8 @@ export async function updateSubCity(id: string, input: SubCityInput) {
 
     revalidatePath(`/admin/geography/${oldSub.city_id}`);
     return { data: subCity, error: null };
-  } catch (e: any) {
-    if (e.code === 'P2002') {
+  } catch (e: unknown) {
+    if (getErrorCode(e) === 'P2002') {
       return { data: null, error: appError('CONFLICT', 'That slug is already used in this city.') };
     }
     console.error('[Error]', e);
@@ -386,7 +386,7 @@ export async function setSubCityActive(id: string, isActive: boolean) {
     });
     revalidatePath(`/admin/geography/${oldSub.city_id}`);
     return { data: subCity, error: null };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
@@ -418,9 +418,9 @@ export async function deleteSubCity(id: string) {
 
     revalidatePath(`/admin/geography/${result.city_id}`);
     return { data: true, error: null };
-  } catch (e: any) {
-    if (e.code !== 'P2003') logger.error({ err: e }, '[geography.deleteSubCity] failed');
-    if (e.code === 'P2003') {
+  } catch (e: unknown) {
+    if (getErrorCode(e) !== 'P2003') logger.error({ err: e }, '[geography.deleteSubCity] failed');
+    if (getErrorCode(e) === 'P2003') {
       return { data: null, error: appError('CONFLICT', 'Cannot delete this sub-city because it has associated users. Mark it inactive instead.') };
     }
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred') };

@@ -1,6 +1,6 @@
 import 'server-only';
 import { prisma, Prisma } from '@Gezalink/database';
-import { dispatchNotification } from '../notifications';
+import { dispatchNotification } from '../notify-core';
 import { createListerVerificationTask } from '../lister-verification-core';
 import { exitGhostOffer } from '../domain/offers';
 import { getSystemSettings } from '../system-settings';

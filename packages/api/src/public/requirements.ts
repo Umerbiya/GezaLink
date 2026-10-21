@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import * as Sentry from '@sentry/nextjs';
 
-import { ok, err, type ServerActionResult } from '../errors';
+import { ok, err, type ServerActionResult, getErrorName } from '../errors';
 import { callRpc } from '../rpc';
 import { logger } from '../logger';
 import {
@@ -40,8 +40,8 @@ export async function getMyRequirements(): Promise<ServerActionResult<MyRequirem
       return err('INTERNAL', 'Could not load your requests. Please try again.');
     }
     return ok(((data as MyRequirementRow[] | null) ?? []).map(mapMyRequirement));
-  } catch (e: any) {
-    logger.error({ action: 'getMyRequirements', error_type: e?.name });
+  } catch (e: unknown) {
+    logger.error({ action: 'getMyRequirements', error_type: getErrorName(e) });
     Sentry.captureException(e);
     return err('INTERNAL', 'Could not load your requests. Please try again.');
   }
@@ -69,8 +69,8 @@ export async function cancelMyRequirement(requirementId: string): Promise<Server
     }
     logger.info({ action: 'cancelMyRequirement', success: true });
     return ok({ id: requirementId });
-  } catch (e: any) {
-    logger.error({ action: 'cancelMyRequirement', error_type: e?.name });
+  } catch (e: unknown) {
+    logger.error({ action: 'cancelMyRequirement', error_type: getErrorName(e) });
     Sentry.captureException(e);
     return err('INTERNAL', 'Could not cancel your request. Please try again.');
   }

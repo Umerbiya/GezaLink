@@ -1,6 +1,6 @@
 import prisma from '@Gezalink/database/client';
 import { sendExpoPush } from '../push';
-import { dispatchNotification } from '../notifications';
+import { dispatchNotification } from '../notify-core';
 
 // ============================================================================
 // LEASE RENEWAL REMINDER CRON SERVICE

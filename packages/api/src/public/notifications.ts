@@ -3,6 +3,7 @@
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { UNAUTHENTICATED } from './session-errors';
+import { getErrorMessage } from '../errors';
 
 export type PaginatedResult<T = any> = {
   items: T[];
@@ -83,8 +84,8 @@ export async function getNotifications(recipientId: string, cursor?: string): Pr
       items: pageItems,
       nextCursor: hasMore ? pageItems[pageItems.length - 1].id : null
     };
-  } catch (err: any) {
-    return { items: [], error: err.message };
+  } catch (err: unknown) {
+    return { items: [], error: getErrorMessage(err) };
   }
 }
 // permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
