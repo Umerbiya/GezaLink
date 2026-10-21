@@ -4,35 +4,29 @@
     "rent": "Rent",
     "listProperty": "List property",
     "deals": "Deals",
-    "mortgage": "Mortgage",
-    "findBrokers": "Find Brokers",
     "savedHomes": "Saved Homes",
     "savedSearches": "Saved Searches",
     "signUpLogin": "Sign Up / Log In",
-    "agentPortal": "Agent Portal",
-    "downloadApp": "Download App",
     "home": "Home",
     "search": "Search",
     "saved": "Saved",
-    "account": "Account"
+    "account": "Account",
+    "map": "Map"
   },
   "footer": {
     "description": "Ethiopia's most trusted property marketplace. Every listing Karta-verified before it goes live.",
-    "subcities": "Explore by Sub-City",
     "company": "Company",
     "legal": "Legal",
     "contact": "Contact",
     "about": "About Gezalink",
-    "careers": "Careers",
-    "press": "Press",
     "privacy": "Privacy Policy",
     "terms": "Terms of Service",
-    "cookies": "Cookie Policy",
     "rights": "All rights reserved.",
     "explore": "Explore",
-    "forBrokers": "For brokers",
     "faq": "FAQ",
-    "browseInventory": "Browse inventory"
+    "browseInventory": "Browse inventory",
+    "forOwners": "For owners",
+    "trustLine": "Every listing Karta-verified"
   },
   "home": {
     "heroTitle": "Find your way home.",
@@ -45,22 +39,22 @@
     "viewAll": "View all",
     "howItWorks": "How Gezalink Works",
     "howItWorksSubtitle": "Two secure channels — one for buyers, one for owners — both protected by our verification layer.",
-    "readyToList": "Ready to list your property?",
-    "readyToListSubtitle": "Join 500+ owners who trust Gezalink to connect them with verified, pre-screened buyers.",
-    "listForFree": "List for Free",
     "browseInventory": "Browse Inventory",
     "everyListingVerified": "Every listing Karta-verified",
     "statsVerifiedListings": "Verified listings",
     "statsSubcities": "Sub-cities covered",
-    "statsHomeSeekers": "Home seekers",
-    "statsResponse": "Avg. response",
     "stepSearchTitle": "Search",
     "stepSearchBody": "Browse homes for rent or sale across Addis — filter by sub-city, price, and amenities.",
     "stepVerifyTitle": "Verify",
     "stepVerifyBody": "Every listing is Karta-checked against ownership documents before it goes live.",
     "stepMoveTitle": "Move in",
     "stepMoveBody": "Connect with the agent through our verified channel and close with confidence.",
-    "testimonialsTitle": "What our users say"
+    "metaTitle": "Gezalink — Verified homes for rent and sale in Ethiopia",
+    "metaDescription": "Browse Karta-verified apartments, houses and land for rent or sale across Addis Ababa. Every listing is checked before it goes live.",
+    "statsActiveListings": "Homes listed now",
+    "heroVerifiedChip": "Verified listing",
+    "featuredEmptyTitle": "New listings are on their way",
+    "featuredEmptyBody": "There are no featured homes right now. Browse everything that is live, or save a search to hear about new ones."
   },
   "listings": {
     "title": "Search Listings",
@@ -99,7 +93,16 @@
       "areaChip": "Area"
     },
     "searchPlaceholder": "Search by sub-city, neighbourhood or listing ID…",
-    "searchButton": "Search"
+    "searchButton": "Search",
+    "headingAll": "Properties for sale and rent",
+    "headingSale": "Properties for sale",
+    "headingRent": "Properties for rent",
+    "headingQuery": "Results for “{q}”",
+    "metaDescription": "Search Karta-verified homes, apartments, commercial space and land in Addis Ababa. Filter by sub-city, price, bedrooms and amenities.",
+    "resultCount": "{count, plural, =0 {No results} one {# result} other {# results}}",
+    "resultsRegion": "Search results",
+    "noResultsBody": "Try fewer filters or a different area — or let an advisor find it for you.",
+    "clearFilters": "Clear filters"
   },
   "listingDetail": {
     "title": "Listing Details",
@@ -162,7 +165,10 @@
     "available": "Available",
     "constructionReady": "Move-in ready",
     "constructionUnder": "Under construction",
-    "constructionOffPlan": "Off plan"
+    "constructionOffPlan": "Off plan",
+    "metaDescriptionFallback": "{type} {purpose, select, sale {for sale} other {for rent}} in {where}. Karta-verified on GezaLink.",
+    "videoTourName": "{title} — video tour",
+    "videoTourDescription": "Video tour of this {type} in {where}."
   },
   "listingContact": {
     "verifiedBy": "Verified by GezaLink",
@@ -185,7 +191,8 @@
     "telegram": "Telegram",
     "signInOffer": "Sign in to send an offer",
     "signInSchedule": "Sign in to schedule a viewing",
-    "signInTalk": "Sign in to talk to GezaLink"
+    "signInTalk": "Sign in to talk to GezaLink",
+    "waPrefill": "I'm interested in: {title}"
   },
   "card": {
     "forSale": "For Sale",
@@ -202,7 +209,11 @@
     "typeCondo": "Condo",
     "typeCommercial": "Commercial",
     "typeLand": "Land",
-    "imageOf": "Image {index} of {total}"
+    "imageOf": "Image {index} of {total}",
+    "specBeds": "{count, plural, one {# bedroom} other {# bedrooms}}",
+    "specBaths": "{count, plural, one {# bathroom} other {# bathrooms}}",
+    "specKitchens": "{count, plural, one {# kitchen} other {# kitchens}}",
+    "specArea": "{area} square metres"
   },
   "amenities": {
     "title": "Amenities",
@@ -319,7 +330,14 @@
     "emailNotSet": "No email added",
     "accountLabel": "Account",
     "navRequests": "My requests",
-    "cardRequestsBody": "What you are looking for, and where your advisor has got to."
+    "cardRequestsBody": "What you are looking for, and where your advisor has got to.",
+    "savedHomesSubtitle": "Homes you’ve saved, on this device and in your account once you sign in.",
+    "savedLoadError": "Couldn’t load your saved homes",
+    "savedUnavailableBody": "The homes you saved are no longer listed. Browse what’s available now.",
+    "retry": "Try again",
+    "editProfile": "Edit profile",
+    "phoneLabel": "Phone",
+    "emailLabel": "Email"
   },
   "profileForm": {
     "fullName": "Full name",
@@ -363,7 +381,6 @@
     "statusClosed": "Closed",
     "ctaBody": "Reach verified, pre-screened renters and buyers. To start listing, verify your identity — this keeps the marketplace trustworthy for everyone.",
     "appNote": "Get started in the GezaLink app — identity verification and photo upload are built in.",
-    "addInApp": "Add a property in the GezaLink app",
     "noPropertiesBody": "Add your first property from the GezaLink app to see it here.",
     "view": "View",
     "statusChangesRequested": "Changes requested",
@@ -387,7 +404,15 @@
   },
   "map": {
     "title": "Map View",
-    "searchArea": "Search this area"
+    "searchArea": "Search this area",
+    "searchAsMove": "Search as I move the map",
+    "showMap": "Map",
+    "showList": "List",
+    "loadingMap": "Loading map…",
+    "loadError": "Couldn’t load listings for this area",
+    "listRegion": "Listings in view",
+    "mapRegion": "Map",
+    "metaDescription": "Explore verified listings on the map across Addis Ababa’s sub-cities."
   },
   "errors": {
     "notFound": "Page Not Found",
@@ -432,17 +457,17 @@
     "pillarAddisTitle": "Built for Addis",
     "pillarAddisBody": "Sub-city-level search, Amharic and English, and channels Ethiopians actually use.",
     "contactListingNote": "Enquiring about a specific property? Open the listing and tap",
-    "contactListingNoteAction": "Contact agent",
+    "contactListingNoteAction": "Talk to GezaLink",
     "faq1q": "Do I need an account to browse listings?",
     "faq1a": "No. You can search, filter, view listings, save favorites and save searches as a guest. An account is only needed when you want to contact an agent or sync your saved items across devices.",
     "faq2q": "What does “Karta-verified” mean?",
     "faq2a": "Before a listing goes live, our team checks it against ownership (Karta) documentation. It’s our safeguard against fake or duplicate listings.",
     "faq3q": "How do I contact the agent for a property?",
-    "faq3a": "Open a listing and tap “Contact agent”. You’ll sign in with your phone number, and we connect you through GezaLink’s verified WhatsApp/Telegram channel — your details are never shown publicly.",
+    "faq3a": "Open a listing and tap “Talk to GezaLink”. You’ll sign in with your phone number, and we connect you through GezaLink’s verified WhatsApp/Telegram channel — your details are never shown publicly.",
     "faq4q": "Will my saved favorites carry over when I sign in?",
     "faq4a": "Yes. Anything you save as a guest — favorites, saved searches, recently viewed — is merged into your profile the first time you sign in.",
     "faq5q": "How do I list my property?",
-    "faq5a": "Tap “List for free”, verify your identity, and submit your property with photos. Our team reviews and publishes it, and routes enquiries to you.",
+    "faq5a": "Download the GezaLink app, verify your identity and add your property with photos. Our team reviews and publishes it, and routes enquiries to you. On the website, “List property” shows the properties you already have.",
     "contactIntro": "Questions about the platform, a listing, or your account? We’re here to help.",
     "contactEmail": "Email",
     "contactPhone": "Phone",
@@ -450,7 +475,34 @@
     "contactHoursValue": "Mon–Sat, 8:30–17:30 EAT",
     "contactNoteTail": "— we’ll connect you through GezaLink’s verified channel.",
     "aboutP1": "GezaLink is a managed property marketplace for Ethiopia. We connect renters and buyers with verified homes, and route every enquiry through a trusted channel so both sides are protected from fraud and misinformation.",
-    "aboutP2": "Owners and licensed brokers list property; our team verifies ownership before publishing; and renters browse, save and enquire — on the web or in our mobile app — without sharing personal details until they choose to."
+    "aboutP2": "Owners and licensed brokers list property; our team verifies ownership before publishing; and renters browse, save and enquire — on the web or in our mobile app — without sharing personal details until they choose to.",
+    "faqIntro": "Quick answers about browsing, contacting us and listing your property.",
+    "faqMoreTitle": "Still have a question?",
+    "aboutBrowseCta": "Browse verified homes",
+    "terms": {
+      "usingTitle": "Using GezaLink",
+      "usingBody": "GezaLink is a managed marketplace connecting renters and buyers with verified property listings in Ethiopia. By using the platform you agree to use it lawfully and to provide accurate information.",
+      "listingsTitle": "Listings & verification",
+      "listingsBody": "Listings are submitted by owners and licensed brokers and reviewed by our team before publishing. We take reasonable steps to verify ownership but do not guarantee the condition, availability, or legal status of any property.",
+      "contactingTitle": "Contacting agents",
+      "contactingBody": "Enquiries are routed through GezaLink’s verified channels. You agree not to attempt to bypass the platform to circumvent its protections or fees.",
+      "accountsTitle": "Accounts",
+      "accountsBody": "You are responsible for activity under your account and for keeping your phone number and contact details current. We may suspend accounts that violate these terms.",
+      "liabilityTitle": "Liability",
+      "liabilityBody": "GezaLink provides the platform “as is”. To the extent permitted by law, we are not liable for disputes, losses, or damages arising from transactions between users.",
+      "changesTitle": "Changes",
+      "changesBody": "We may update these terms; material changes will be posted here with an updated date."
+    },
+    "privacy": {
+      "collectTitle": "What we collect",
+      "collectBody": "When you contact an agent or create an account we collect your phone number and name. Property enquiries you send are stored so we can route and support them. We process personal data in line with Ethiopia’s Personal Data Protection Proclamation.",
+      "guestTitle": "Browsing as a guest",
+      "guestBody": "You can browse without an account. Your favorites, saved searches and recently-viewed listings are stored only on <em>your device</em> (in your browser), never on our servers, until you choose to sign in — at which point they are merged into your profile. Guest data is automatically cleared after 90 days of inactivity, and you can remove it at any time from your <link>Saved Homes</link> page (“Clear my saved info”).",
+      "useTitle": "How we use your data",
+      "useBody": "To operate the marketplace: verifying listings, routing enquiries to the right agent, preventing fraud and abuse, and improving the service. We do not sell your personal data.",
+      "rightsTitle": "Your rights",
+      "rightsBody": "You may request access to, correction of, or deletion of your account data. Account deletion is available in your <settings>account settings</settings>, or contact <email></email>."
+    }
   },
   "offers": {
     "metaTitle": "My offers · GezaLink",
@@ -731,8 +783,6 @@
     "showLess": "Show less",
     "signOut": "Sign out",
     "clearGuestData": "Clear my saved info from this device",
-    "subscribe": "Subscribe",
-    "emailAddress": "Email address",
     "openMenu": "Open menu",
     "endsIn": "Ends in {remaining}",
     "viewingTodayMinutes": "Today · in {minutes}m",
@@ -759,7 +809,13 @@
     "viewPhoto": "View photo {index}",
     "viewVideo": "View video",
     "loadMore": "Load more",
-    "loadMoreError": "Could not load more listings."
+    "loadMoreError": "Could not load more listings.",
+    "guestDataCleared": "Your saved info was cleared from this device.",
+    "clearGuestDataConfirm": "This removes your saved homes, saved searches and recently viewed listings from this device. It can’t be undone.",
+    "confirmClear": "Clear",
+    "cancel": "Cancel",
+    "toggleTheme": "Toggle light and dark theme",
+    "skipToContent": "Skip to content"
   },
   "savedSearches": {
     "title": "Saved Searches",
@@ -767,7 +823,8 @@
     "emptyBody": "Save a search from the listings page to get back to it in one tap.",
     "startSearching": "Start searching",
     "savedOn": "Saved {date}",
-    "deleteLabel": "Delete saved search"
+    "deleteLabel": "Delete saved search",
+    "subtitle": "Jump back into a search in one tap, or ask an advisor to look for you."
   },
   "findMe": {
     "cta": "Have us find it",
@@ -920,6 +977,25 @@
       "confirmCancel": "Cancel this draft? The customer’s link will stop working.",
       "rateLimited": "Too many links sent for this offer. Try again later.",
       "failed": "Something went wrong. Please try again."
+    }
+  },
+  "report": {
+    "thanks": "Thanks — our team will review this listing.",
+    "submit": "Submit report",
+    "notePlaceholder": "Describe the issue (optional)",
+    "errorValidation": "Choose what is wrong with this listing.",
+    "errorRateLimited": "You have sent a lot of reports. Please try again later.",
+    "errorNotFound": "This listing is no longer available.",
+    "errorGeneric": "Could not send your report. Please try again.",
+    "reason": {
+      "inaccurate_details": "Inaccurate or misleading details",
+      "already_unavailable": "Already rented or sold",
+      "suspected_fraud": "Suspected scam or fraud",
+      "wrong_price": "Wrong or misleading price",
+      "wrong_location": "Wrong location or map",
+      "duplicate": "Duplicate listing",
+      "offensive_content": "Offensive or inappropriate content",
+      "other": "Something else"
     }
   }
 }

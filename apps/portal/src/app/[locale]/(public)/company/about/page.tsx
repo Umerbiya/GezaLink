@@ -2,6 +2,10 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { ShieldCheck, Handshake, MapPin } from 'lucide-react';
 import { JsonLd } from '@/components/marketplace/json-ld';
+import { PageContainer, PageHeader } from '@/components/marketplace/page-shell';
+import { ctaVariants } from '@/components/marketplace/cta';
+import { Link } from '@/i18n/navigation';
+import { SITE_URL, localeAlternates, pageTitle } from '@/lib/seo';
 
 export async function generateMetadata({
   params,
@@ -10,7 +14,11 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'company' });
-  return { title: `${t('aboutTitle')} · Gezalink`, description: t('tagline') };
+  return {
+    title: pageTitle(t('aboutTitle')),
+    description: t('tagline'),
+    alternates: localeAlternates(locale, '/company/about'),
+  };
 }
 
 export default async function AboutPage({
@@ -26,36 +34,47 @@ export default async function AboutPage({
     { icon: ShieldCheck, key: 'Verified' },
     { icon: Handshake, key: 'Agent' },
     { icon: MapPin, key: 'Addis' },
-  ];
+  ] as const;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 lg:px-8">
+    <PageContainer className="max-w-5xl py-12 sm:py-16">
       <JsonLd
         data={{
           '@context': 'https://schema.org',
           '@type': 'Organization',
           name: 'GezaLink',
+          url: SITE_URL,
           description: t('tagline'),
           areaServed: 'Addis Ababa, Ethiopia',
         }}
       />
-      <h1 className="text-3xl font-bold tracking-tight">{t('aboutTitle')}</h1>
-      <p className="mt-4 text-lg text-muted-foreground">{t('tagline')}</p>
+      <PageHeader title={t('aboutTitle')} description={t('tagline')} />
 
-      <div className="mt-6 space-y-4 text-sm leading-relaxed text-muted-foreground">
+      <div className="mt-8 max-w-prose space-y-5 text-base leading-7 text-muted-foreground">
         <p>{t('aboutP1')}</p>
         <p>{t('aboutP2')}</p>
       </div>
 
-      <div className="mt-10 grid gap-4 sm:grid-cols-3">
+      <ul className="mt-12 grid gap-5 sm:grid-cols-3">
         {pillars.map((p) => (
-          <div key={p.key} className="rounded-xl border border-border p-5">
-            <p.icon className="size-6 text-primary" />
-            <h2 className="mt-3 text-sm font-semibold">{t(`pillar${p.key}Title`)}</h2>
-            <p className="mt-1 text-xs text-muted-foreground">{t(`pillar${p.key}Body`)}</p>
-          </div>
+          <li key={p.key} className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+            <span className="grid size-11 place-items-center rounded-xl bg-brand-light text-brand" aria-hidden>
+              <p.icon className="size-5" />
+            </span>
+            <h2 className="mt-4 font-semibold">{t(`pillar${p.key}Title`)}</h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t(`pillar${p.key}Body`)}</p>
+          </li>
         ))}
+      </ul>
+
+      <div className="mt-12 flex flex-wrap gap-3">
+        <Link href="/listings" className={ctaVariants()}>
+          {t('aboutBrowseCta')}
+        </Link>
+        <Link href="/company/contact" className={ctaVariants({ variant: 'outline' })}>
+          {t('contactTitle')}
+        </Link>
       </div>
-    </div>
+    </PageContainer>
   );
 }

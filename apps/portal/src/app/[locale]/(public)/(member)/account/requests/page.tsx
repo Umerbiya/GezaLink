@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getMyRequirements } from '@Gezalink/api/public/requirements';
 import { MyRequestsList } from '@/components/marketplace/my-requests-list';
+import { PageHeader } from '@/components/marketplace/page-shell';
+import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
 
 // Personalised, session-scoped — never cache.
 export const dynamic = 'force-dynamic';
@@ -14,7 +16,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'requests' });
-  return { title: t('metaTitle') };
+  return { title: pageTitle(t('metaTitle')), robots: PRIVATE_ROBOTS };
 }
 
 export default async function AccountRequestsPage({
@@ -34,8 +36,7 @@ export default async function AccountRequestsPage({
 
   return (
     <div>
-      <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
+      <PageHeader title={t('title')} description={t('subtitle')} />
 
       <MyRequestsList initialItems={res.data ?? []} initialError={!!res.error} />
     </div>

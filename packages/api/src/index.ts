@@ -16,7 +16,8 @@ export * from './verifications';
 export * from './transactions';
 export * from './commission';
 export * from './commission-rules';
-export * from './system-config-core';
+// NOT re-exported here: ./system-config-core imports prisma and this barrel is imported by client components.
+// Callers inside packages/api import it by relative path.
 export * from './system-config';
 export * from './listing-offers';
 export * from './reports';
@@ -39,7 +40,9 @@ export * from './audit';
 export * from './dashboard';
 export * from './advisor-deals'; // Phase 5 (advisor) — read-only Deal view, scoped through offer → requirement.current_advisor_id
 export * from './notifications';
-export * from './notify-core';
+// NOT re-exported here: ./notify-core reaches ./cron/notification-retry, which imports 'server-only'.
+// This barrel is imported by client components (NotificationBell), so re-exporting it breaks `next build`.
+// Its only callers are inside packages/api and import it by relative path.
 // NOT re-exported here (Phase 10 finding, phase-10-findings.md §7.3's sibling
 // bug): `./ratelimit` imports `./redis`, which dynamically `import()`s
 // `ioredis` — and `ioredis`'s own bundled JS does plain top-level

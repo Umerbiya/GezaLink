@@ -1,5 +1,7 @@
 'use client';
 
+import { EmptyState } from '@/components/marketplace/page-shell';
+import { ctaVariants } from '@/components/marketplace/cta';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { CircleAlert, Headset, Home, RotateCw, Tag } from 'lucide-react';
@@ -70,31 +72,35 @@ export function MyOffersList({
 
   if (error && items.length === 0) {
     return (
-      <div className="mt-6 grid place-items-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-        <span className="grid size-14 place-items-center rounded-full bg-brand-light text-brand">
-          <CircleAlert className="size-7" />
-        </span>
-        <p className="text-lg font-medium">{t('errorTitle')}</p>
-        <p className="max-w-sm text-sm text-muted-foreground">{t('errorBody')}</p>
-        <Button className="mt-1 gap-2" disabled={retrying} onClick={retry}>
-          <RotateCw className="size-4" /> {retrying ? t('retrying') : t('retry')}
-        </Button>
+      <div role="alert" className="mt-8">
+        <EmptyState
+          icon={CircleAlert}
+          tone="danger"
+          title={t('errorTitle')}
+          body={t('errorBody')}
+          action={
+            <button type="button" className={ctaVariants()} disabled={retrying} onClick={retry}>
+              <RotateCw /> {retrying ? t('retrying') : t('retry')}
+            </button>
+          }
+        />
       </div>
     );
   }
 
   if (items.length === 0) {
     return (
-      <div className="mt-6 grid place-items-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-        <span className="grid size-14 place-items-center rounded-full bg-brand-light text-brand">
-          <Tag className="size-7" />
-        </span>
-        <p className="text-lg font-medium">{t('emptyTitle')}</p>
-        <p className="max-w-sm text-sm text-muted-foreground">{t('emptyBody')}</p>
-        <Link href="/listings" className="mt-1 text-sm font-medium text-primary hover:underline">
-          {t('browse')}
-        </Link>
-      </div>
+      <EmptyState
+        className="mt-8"
+        icon={Tag}
+        title={t('emptyTitle')}
+        body={t('emptyBody')}
+        action={
+          <Link href="/listings" className={ctaVariants()}>
+            {t('browse')}
+          </Link>
+        }
+      />
     );
   }
 

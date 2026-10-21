@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyState } from '@/components/marketplace/page-shell';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Bell, Trash2, CheckCheck } from 'lucide-react';
@@ -14,6 +15,12 @@ import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn, timeAgo } from '@/lib/utils';
 
 const UNDO_SECONDS = 5;
+
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
 
 export interface NotificationItem {
   id: string;
@@ -54,10 +61,7 @@ export function NotificationsList({
 
   const commitDelete = useCallback((id: string) => {
     setItems((prev) => prev.filter((n) => n.id !== id));
-    setPending((prev) => {
-      const { [id]: _gone, ...rest } = prev;
-      return rest;
-    });
+    setPending((prev) => withoutKey(prev, id));
     // The row is already gone locally; if the session expired the delete never
     // landed, so re-auth and re-issue it rather than letting it reappear.
     void deleteNotificationAction(id)
@@ -104,10 +108,7 @@ export function NotificationsList({
       clearInterval(timer);
       delete timers.current[id];
     }
-    setPending((prev) => {
-      const { [id]: _gone, ...rest } = prev;
-      return rest;
-    });
+    setPending((prev) => withoutKey(prev, id));
   }, []);
 
   const open = useCallback(
@@ -142,13 +143,7 @@ export function NotificationsList({
 
   if (items.length === 0) {
     return (
-      <div className="mt-6 grid place-items-center rounded-xl border border-dashed border-border py-16 text-center">
-        <span className="grid size-12 place-items-center rounded-full bg-brand-light text-brand">
-          <Bell className="size-5" />
-        </span>
-        <p className="mt-3 text-sm font-semibold">{t('emptyTitle')}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{t('emptyBody')}</p>
-      </div>
+      <EmptyState className="mt-8" icon={Bell} title={t('emptyTitle')} body={t('emptyBody')} />
     );
   }
 

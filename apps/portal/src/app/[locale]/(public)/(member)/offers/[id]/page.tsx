@@ -4,6 +4,10 @@ import { getTranslations } from 'next-intl/server';
 import { getOfferThread } from '@Gezalink/api/public/offers';
 import { Link } from '@/i18n/navigation';
 import { OfferThreadView } from '@/components/marketplace/offer-thread';
+import { EmptyState } from '@/components/marketplace/page-shell';
+import { ctaVariants } from '@/components/marketplace/cta';
+import { PRIVATE_ROBOTS } from '@/lib/seo';
+import { ArrowLeft, MessageSquareOff } from 'lucide-react';
 
 // Personalised, session-scoped — never cache.
 export const dynamic = 'force-dynamic';
@@ -15,7 +19,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'offers' });
-  return { title: t('metaThreadTitle') };
+  return { title: t('metaThreadTitle'), robots: PRIVATE_ROBOTS };
 }
 
 export default async function OfferThreadPage({
@@ -34,24 +38,29 @@ export default async function OfferThreadPage({
 
   if (!res.data) {
     return (
-      <div className="mx-auto grid max-w-2xl place-items-center gap-4 px-4 py-24 text-center">
-        <p className="font-semibold">{t('threadGone')}</p>
-        <Link href="/offers" className="text-sm font-medium text-primary hover:underline">
-          {t('backToOffersLink')}
-        </Link>
-      </div>
+      <EmptyState
+        icon={MessageSquareOff}
+        tone="muted"
+        title={t('threadGone')}
+        action={
+          <Link href="/offers" className={ctaVariants({ variant: 'outline', size: 'sm' })}>
+            {t('backToOffersLink')}
+          </Link>
+        }
+      />
     );
   }
 
   return (
-    <div>
-      <div className="border-b border-border">
-        <div className="mx-auto max-w-2xl px-4 py-4 sm:px-6">
-          <Link href="/offers" className="text-sm text-muted-foreground hover:text-foreground">
-            ← {t('backToOffers')}
-          </Link>
-          <h1 className="mt-1 text-xl font-bold tracking-tight">{t('threadTitle')}</h1>
-        </div>
+    <div className="max-w-3xl">
+      <div className="border-b border-border pb-4">
+        <Link
+          href="/offers"
+          className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ArrowLeft className="size-4" aria-hidden /> {t('backToOffers')}
+        </Link>
+        <h1 className="mt-2 text-2xl font-bold tracking-[-0.02em]">{t('threadTitle')}</h1>
       </div>
       <OfferThreadView initialThread={res.data} />
     </div>

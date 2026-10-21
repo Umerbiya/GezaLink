@@ -5,6 +5,10 @@ import { getTenantShowings } from '@Gezalink/api/public/showings';
 import { getContactChannels } from '@Gezalink/api/public/inquiries';
 import { AppointmentDetailView } from '@/components/marketplace/appointment-detail-view';
 import { Link } from '@/i18n/navigation';
+import { CalendarX } from 'lucide-react';
+import { EmptyState } from '@/components/marketplace/page-shell';
+import { ctaVariants } from '@/components/marketplace/cta';
+import { PRIVATE_ROBOTS } from '@/lib/seo';
 
 // Personalised, session-scoped — never cache.
 export const dynamic = 'force-dynamic';
@@ -16,7 +20,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'appointments' });
-  return { title: t('metaDetailTitle') };
+  return { title: t('metaDetailTitle'), robots: PRIVATE_ROBOTS };
 }
 
 export default async function AppointmentDetailPage({
@@ -41,15 +45,23 @@ export default async function AppointmentDetailPage({
 
   if (!showing) {
     return (
-      <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 px-4 py-20 text-center">
-        <p className="text-lg font-semibold">{t('notFound')}</p>
-        <p className="text-sm text-muted-foreground">{t('notFoundBody')}</p>
-        <Link href="/appointments" className="text-sm font-medium text-primary hover:underline">
-          ← {t('back')}
-        </Link>
-      </div>
+      <EmptyState
+        icon={CalendarX}
+        tone="muted"
+        title={t('notFound')}
+        body={t('notFoundBody')}
+        action={
+          <Link href="/appointments" className={ctaVariants({ variant: 'outline', size: 'sm' })}>
+            {t('back')}
+          </Link>
+        }
+      />
     );
   }
 
-  return <AppointmentDetailView showing={showing} channels={channels} />;
+  return (
+    <div className="max-w-3xl">
+      <AppointmentDetailView showing={showing} channels={channels} />
+    </div>
+  );
 }

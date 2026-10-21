@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRecentlyViewedStore } from '@/stores/recently-viewed';
 import { hydrateListingCards } from '@/src/app/[locale]/(public)/actions';
 import { PropertyCard } from '@/components/marketplace/property-card';
+import { PageContainer } from '@/components/marketplace/page-shell';
 
 /**
  * Horizontal rail of the guest's recently-viewed listings. Client island —
@@ -32,13 +33,17 @@ export function RecentlyViewedRail({
   if (!hydrated || !data || data.length === 0) return null;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <h2 className="mb-5 text-xl font-bold tracking-tight">{title}</h2>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        {data.slice(0, 5).map((item) => (
-          <PropertyCard key={item.id} data={item} priority={false} />
-        ))}
-      </div>
+    <section aria-labelledby="recently-viewed-title" className="py-12 lg:py-16">
+      <PageContainer>
+        <h2 id="recently-viewed-title" className="mb-6 text-xl font-bold tracking-[-0.01em] sm:text-2xl">
+          {title ?? t('recentlyViewed')}
+        </h2>
+        <div className="grid grid-cols-1 gap-5 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+          {data.slice(0, 5).map((item) => (
+            <PropertyCard key={item.id} data={item} priority={false} density="compact" />
+          ))}
+        </div>
+      </PageContainer>
     </section>
   );
 }

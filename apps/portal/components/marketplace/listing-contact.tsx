@@ -1,5 +1,6 @@
 'use client';
 
+import { tgLink, waLink } from '@/lib/contact-links';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { MessageCircle, Send, Phone, ShieldCheck, Heart, Lock, Tag } from 'lucide-react';
@@ -31,16 +32,6 @@ import { useRouter } from '@/i18n/navigation';
 const WA = '#25D366';
 const TG = '#0088CC'; // mobile token parity (theme/tokens.ts `telegram`)
 
-function waLink(number: string, title: string) {
-  return `https://wa.me/${number.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`I'm interested in: ${title}`)}`;
-}
-function tgLink(handle: string) {
-  const h = handle.trim();
-  // A bare number → phone deep link; a @username / t.me url passes through.
-  if (/^\+?[0-9]+$/.test(h)) return `https://t.me/+${h.replace(/[^0-9]/g, '')}`;
-  if (h.startsWith('http')) return h;
-  return `https://t.me/${h.replace(/^@/, '')}`;
-}
 
 interface Channels {
   wa: string | null;
@@ -59,9 +50,6 @@ export function ListingContact({
   whatsappLink,
   telegramLink,
   directPhone,
-  callCenterPhone,
-  companyWhatsapp,
-  companyTelegram,
 }: {
   listingId: string;
   title: string;
@@ -73,9 +61,6 @@ export function ListingContact({
   whatsappLink: string | null;
   telegramLink: string | null;
   directPhone: string | null;
-  callCenterPhone: string | null;
-  companyWhatsapp: string | null;
-  companyTelegram: string | null;
 }) {
   const t = useTranslations('listingContact');
   const gated = useGatedAction();
@@ -119,7 +104,7 @@ export function ListingContact({
         try {
           const res = await recordContactInquiry(listingId);
           setConnected({
-            wa: res.companyWhatsapp ? waLink(res.companyWhatsapp, title) : null,
+            wa: res.companyWhatsapp ? waLink(res.companyWhatsapp, t('waPrefill', { title })) : null,
             tg: res.companyTelegram ? tgLink(res.companyTelegram) : null,
             tel: res.callCenterPhone ?? null,
           });
@@ -137,7 +122,7 @@ export function ListingContact({
         <a
           key="tel"
           href={`tel:${channels.tel}`}
-          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0E7A57] font-medium text-white hover:opacity-90"
+          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary font-medium text-primary-foreground hover:bg-brand-dark"
         >
           <Phone className="size-4" /> {t('call')}
         </a>
@@ -191,7 +176,7 @@ export function ListingContact({
           {dealActive && dealPrice ? (
             <>
               <div className="flex flex-wrap items-baseline gap-2">
-                <p className="text-3xl font-bold tracking-tight text-[var(--danger)]">{formatEtb(dealPrice, unit)}</p>
+                <p className="text-3xl font-bold tracking-tight text-danger">{formatEtb(dealPrice, unit)}</p>
                 <p className="text-base font-medium text-muted-foreground line-through">{formatEtb(price, unit)}</p>
               </div>
               <div className="flex items-center gap-2">
@@ -214,7 +199,7 @@ export function ListingContact({
             aria-pressed={saved}
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-border px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
-            <Heart className={cn('size-4', saved && 'fill-[var(--danger)] text-[var(--danger)]')} />
+            <Heart className={cn('size-4', saved && 'fill-danger text-danger')} />
             {saved ? t('saved') : t('save')}
           </button>
           <ShareButton title={title} className="flex-1 justify-center" />
@@ -263,7 +248,7 @@ export function ListingContact({
             <div className="min-w-0">
               {dealActive && dealPrice ? (
                 <>
-                  <p className="truncate text-lg font-bold leading-tight text-[var(--danger)]">
+                  <p className="truncate text-lg font-bold leading-tight text-danger">
                     {formatEtb(dealPrice, unit)}{' '}
                     <span className="text-xs font-medium text-muted-foreground line-through">{formatEtb(price)}</span>
                   </p>
@@ -286,7 +271,7 @@ export function ListingContact({
                 aria-label={saved ? t('removeFromSaved') : t('saveHome')}
                 className="grid size-11 shrink-0 place-items-center rounded-full border border-border text-muted-foreground"
               >
-                <Heart className={cn('size-5', saved && 'fill-[var(--danger)] text-[var(--danger)]')} />
+                <Heart className={cn('size-5', saved && 'fill-danger text-danger')} />
               </button>
               {unlocked ? (
                 channelButtons('bar')

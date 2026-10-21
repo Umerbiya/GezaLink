@@ -19,10 +19,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { getListingDetail, getSimilarListings } from '@Gezalink/api/public/listing-detail';
-import { getContactChannels } from '@Gezalink/api/public/inquiries';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
-import { routing } from '@/i18n/routing';
 import { Badge } from '@/components/ui/badge';
 import { formatEtb, formatFloor, priceUnitForPurpose } from '@/lib/utils';
 import { isDiscountActive, discountPercent } from '@/lib/discount';
@@ -40,11 +38,11 @@ import { RecordView } from '@/components/marketplace/record-view';
 import { RecentlyViewedRail } from '@/components/marketplace/recently-viewed-rail';
 import { NegotiationSignal } from '@/components/marketplace/negotiation-signal';
 import { Reveal } from '@/components/marketplace/reveal';
+import { PageContainer } from '@/components/marketplace/page-shell';
+import { SITE_URL, localeAlternates } from '@/lib/seo';
 
 // ISR: cache the public (guest) view; personalised contact reveal is client-side.
 export const revalidate = 300;
-
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.et';
 
 export async function generateMetadata({
   params,
@@ -58,11 +56,12 @@ export async function generateMetadata({
     return { title: tErr('listingNotFoundMeta') };
   }
 
-  const where = `${listing.sub_city.name}, ${listing.city_name}`;
+  const t = await getTranslations({ locale, namespace: 'listingDetail' });
+  const where = [listing.sub_city.name, listing.city_name].filter(Boolean).join(', ');
   const title = `${listing.title} — ${formatEtb(listing.price, priceUnitForPurpose(listing.purpose))} · Gezalink`;
   const description =
     listing.description?.slice(0, 160) ??
-    `${cap(listing.property_type)} ${listing.purpose === 'sale' ? 'for sale' : 'for rent'} in ${where}. Karta-verified on GezaLink.`;
+    t('metaDescriptionFallback', { type: cap(listing.property_type), purpose: listing.purpose, where });
   const ogImage = resolveMediaUrl(
     listing.media.find((m) => m.is_primary)?.watermarked_url ?? listing.media[0]?.watermarked_url,
   );
@@ -70,10 +69,7 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: {
-      canonical: `/${locale}/listings/${id}`,
-      languages: Object.fromEntries(routing.locales.map((l) => [l, `/${l}/listings/${id}`])),
-    },
+    alternates: localeAlternates(locale, `/listings/${id}`),
     openGraph: { title, description, type: 'website', images: ogImage ? [{ url: ogImage }] : [] },
   };
 }
@@ -115,12 +111,8 @@ export default async function ListingDetailPage({
   const listing = await getListingDetail(id, { skipSession: true });
   if (!listing) notFound();
 
-  // Managed-marketplace channels for the "Talk to GezaLink" sheet (high-value
-  // listings). Company-owned numbers only — safe to render into the cached page.
-  const channels = listing.show_direct_contact
-    ? { callCenterPhone: null, companyWhatsapp: null, companyTelegram: null }
-    : await getContactChannels();
-
+  // Managed-listing channels are revealed by `recordContactInquiry` at unlock
+  // time inside ListingContact; nothing to prefetch here (audit A4).
   const similar = await getSimilarListings(id);
   const meta = listing.property_metadata;
   const images = [...listing.media]
@@ -180,7 +172,8 @@ export default async function ListingDetailPage({
   ].filter(Boolean) as { icon: LucideIcon; label: string; names: string[] }[];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12">
+    <>
+    <PageContainer className="pb-28 pt-6 lg:pb-12">
       <RecordView listingId={id} />
 
       <JsonLd
@@ -202,7 +195,12 @@ export default async function ListingDetailPage({
             addressRegion: listing.city_name,
             addressCountry: 'ET',
           },
-          offers: { '@type': 'Offer', price: listing.price, priceCurrency: 'ETB', availability: 'https://schema.org/InStock' },
+          offers: {
+            '@type': 'Offer',
+            price: listing.price,
+            priceCurrency: 'ETB',
+            availability: isReserved ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+          },
         }}
       />
       {listing.video_url && (
@@ -210,10 +208,13 @@ export default async function ListingDetailPage({
           data={{
             '@context': 'https://schema.org',
             '@type': 'VideoObject',
-            name: `${listing.title} — video tour`,
+            name: t('videoTourName', { title: listing.title }),
             description:
               listing.description?.slice(0, 200) ??
-              `Video tour of this ${cap(listing.property_type)} in ${listing.sub_city.name}, ${listing.city_name}.`,
+              t('videoTourDescription', {
+                type: cap(listing.property_type),
+                where: [listing.sub_city.name, listing.city_name].filter(Boolean).join(', '),
+              }),
             ...(images.length ? { thumbnailUrl: images } : {}),
             uploadDate: listing.video_uploaded_at ?? listing.activated_at ?? undefined,
             contentUrl: listing.video_url,
@@ -225,25 +226,35 @@ export default async function ListingDetailPage({
           '@context': 'https://schema.org',
           '@type': 'BreadcrumbList',
           itemListElement: [
-            { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/${locale}` },
-            { '@type': 'ListItem', position: 2, name: 'Listings', item: `${SITE_URL}/${locale}/listings` },
+            { '@type': 'ListItem', position: 1, name: t('breadcrumbHome'), item: `${SITE_URL}/${locale}` },
+            { '@type': 'ListItem', position: 2, name: t('breadcrumbListings'), item: `${SITE_URL}/${locale}/listings` },
             { '@type': 'ListItem', position: 3, name: listing.title },
           ],
         }}
       />
 
       {/* Breadcrumb (truncates on small screens) */}
-      <nav className="mb-4 flex min-w-0 items-center gap-1 text-sm text-muted-foreground" aria-label={tCommon('breadcrumb')}>
-        <Link href="/" className="shrink-0 hover:text-foreground">{t('breadcrumbHome')}</Link>
-        <ChevronRight className="size-3.5 shrink-0" />
-        <Link href="/listings" className="shrink-0 hover:text-foreground">{t('breadcrumbListings')}</Link>
-        <ChevronRight className="size-3.5 shrink-0" />
-        <span className="truncate text-foreground">{listing.title}</span>
+      <nav aria-label={tCommon('breadcrumb')} className="mb-5">
+        <ol className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+          <li className="shrink-0">
+            <Link href="/" className="rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {t('breadcrumbHome')}
+            </Link>
+          </li>
+          <li aria-hidden><ChevronRight className="size-3.5 shrink-0" /></li>
+          <li className="shrink-0">
+            <Link href="/listings" className="rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {t('breadcrumbListings')}
+            </Link>
+          </li>
+          <li aria-hidden><ChevronRight className="size-3.5 shrink-0" /></li>
+          <li className="min-w-0 truncate text-foreground" aria-current="page">{listing.title}</li>
+        </ol>
       </nav>
 
       <div className="grid gap-8 lg:grid-cols-3">
         {/* Left column */}
-        <div className="space-y-8 lg:col-span-2">
+        <div className="space-y-10 lg:col-span-2">
           <ListingGallery images={images} alt={listing.title} video={listing.video_url} />
 
           {/* Title / meta */}
@@ -258,7 +269,7 @@ export default async function ListingDetailPage({
                     </span>
                   )}
                   {dealActive && dealPct != null && (
-                    <span className="rounded-full bg-[var(--danger)] px-2.5 py-0.5 text-xs font-semibold text-white">
+                    <span className="rounded-full bg-danger-solid px-2.5 py-0.5 text-xs font-semibold text-white">
                       -{dealPct}%
                     </span>
                   )}
@@ -335,14 +346,14 @@ export default async function ListingDetailPage({
 
           {listing.description && (
             <section>
-              <h2 className="mb-2 text-lg font-semibold">{t('aboutTitle')}</h2>
+              <h2 className="mb-3 text-xl font-semibold tracking-[-0.01em]">{t('aboutTitle')}</h2>
               <ListingDescription text={listing.description} />
             </section>
           )}
 
           <Reveal>
             <section>
-              <h2 className="mb-4 text-lg font-semibold">{t('detailsTitle')}</h2>
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{t('detailsTitle')}</h2>
               <dl className="grid grid-cols-1 gap-x-8 gap-y-0 sm:grid-cols-2">
                 {details.map((d) => (
                   <div key={d.label} className="flex items-center justify-between border-b border-border py-3 text-sm">
@@ -364,7 +375,7 @@ export default async function ListingDetailPage({
           {neighborhood.length > 0 && (
             <Reveal>
               <section>
-                <h2 className="mb-4 text-lg font-semibold">{t('neighborhoodTitle')}</h2>
+                <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{t('neighborhoodTitle')}</h2>
                 <div className="space-y-4">
                   {neighborhood.map((n) => (
                     <div key={n.label} className="flex items-start gap-3">
@@ -385,7 +396,7 @@ export default async function ListingDetailPage({
           {/* Location */}
           <Reveal>
             <section>
-              <h2 className="mb-4 text-lg font-semibold">{t('locationTitle')}</h2>
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{t('locationTitle')}</h2>
               {listing.lat != null && listing.lng != null ? (
                 <div className="h-64 w-full overflow-hidden rounded-2xl border border-border">
                   <LocationMap lat={listing.lat} lng={listing.lng} showMap={listing.show_map} />
@@ -420,9 +431,6 @@ export default async function ListingDetailPage({
               whatsappLink={listing.whatsapp_link}
               telegramLink={listing.telegram_link}
               directPhone={listing.direct_phone}
-              callCenterPhone={channels.callCenterPhone}
-              companyWhatsapp={channels.companyWhatsapp}
-              companyTelegram={channels.companyTelegram}
             />
           </div>
         </div>
@@ -430,14 +438,14 @@ export default async function ListingDetailPage({
 
       {similar.length > 0 && (
         <Reveal>
-          <section className="mt-16">
-            <h2 className="mb-6 text-2xl font-bold tracking-[-0.02em]">{t('similarTitle')}</h2>
+          <section aria-labelledby="similar-title" className="mt-16 border-t border-border pt-12">
+            <h2 id="similar-title" className="mb-6 text-2xl font-bold tracking-[-0.02em]">{t('similarTitle')}</h2>
             <PropertyGrid items={similar} priorityCount={0} />
           </section>
         </Reveal>
       )}
-
-      <RecentlyViewedRail excludeId={id} />
-    </div>
+    </PageContainer>
+    <RecentlyViewedRail excludeId={id} />
+    </>
   );
 }

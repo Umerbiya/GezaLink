@@ -13,7 +13,8 @@ import { useAuthModalStore } from '@/stores/auth-modal';
  *
  * A missing profile for a signed-in session is a server-side data error (the
  * OAuth callback and OTP flows both create the profile) — the account page
- * surfaces it; we don't gate the header on it.
+ * surfaces it; we don't gate the header on it. Below `sm` the label collapses
+ * to an icon (kept as the accessible name) so the bar fits at 320px.
  */
 export function HeaderAuthButton({
   signInLabel,
@@ -30,16 +31,21 @@ export function HeaderAuthButton({
   // Until the session resolves, render a neutral placeholder to avoid a
   // sign-in ↔ account flash for already-signed-in users.
   if (!ready) {
-    return <div className="h-9 w-24 animate-pulse rounded-full bg-muted" aria-hidden />;
+    return <div className="h-9 w-10 animate-pulse rounded-full bg-muted sm:w-24" aria-hidden />;
   }
+
+  const base =
+    'inline-flex h-9 items-center gap-1.5 rounded-full text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
   if (userId) {
     return (
       <Link
         href="/account"
-        className="flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-muted"
+        aria-label={accountLabel}
+        className={`${base} w-9 justify-center border border-border hover:bg-muted sm:w-auto sm:px-4`}
       >
-        <UserRound className="size-4" /> {accountLabel}
+        <UserRound className="size-4" aria-hidden />
+        <span className="hidden sm:inline">{accountLabel}</span>
       </Link>
     );
   }
@@ -48,9 +54,11 @@ export function HeaderAuthButton({
     <button
       type="button"
       onClick={() => openModal({ reason: t('signInReasonDefault') })}
-      className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
+      aria-label={signInLabel}
+      className={`${base} w-9 justify-center bg-primary text-primary-foreground hover:bg-brand-dark sm:w-auto sm:px-4`}
     >
-      {signInLabel}
+      <UserRound className="size-4 sm:hidden" aria-hidden />
+      <span className="hidden sm:inline">{signInLabel}</span>
     </button>
   );
 }

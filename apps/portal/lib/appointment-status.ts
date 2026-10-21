@@ -25,9 +25,8 @@ export type AppointmentRawStatus = 'requested' | 'confirmed' | 'in_progress' | '
 export type AppointmentStatus = 'upcoming' | 'completed' | 'cancelled';
 
 const NEUTRAL = 'bg-muted text-muted-foreground';
-const GOLD = 'bg-gold-bg text-gold';
 const BRAND = 'bg-brand text-primary-foreground';
-const DANGER = 'bg-[var(--danger)]/10 text-[var(--danger)]';
+const DANGER = 'bg-danger/10 text-danger';
 
 /**
  * A raw status, plus the derived `expired` state — the key set of

@@ -50,7 +50,7 @@ export function FavoriteButton({
         className={cn(
           'transition-colors',
           pop && 'heart-pop',
-          active ? 'fill-[var(--danger)] text-[var(--danger)]' : 'text-foreground',
+          active ? 'fill-danger text-danger' : 'text-foreground',
         )}
         style={{ width: size, height: size }}
       />

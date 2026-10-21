@@ -3,7 +3,10 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Tag } from 'lucide-react';
 import { getDiscountedListings } from '@Gezalink/api/public/search';
 import { splitDiscountSections } from '@/lib/discount';
+import { localeAlternates } from '@/lib/seo';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
+import { EmptyState, PageContainer, PageHeader } from '@/components/marketplace/page-shell';
+import { ctaVariants } from '@/components/marketplace/cta';
 import { Link } from '@/i18n/navigation';
 
 export async function generateMetadata({
@@ -13,7 +16,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'discounts' });
-  return { title: t('metaTitle') };
+  return { title: t('metaTitle'), description: t('subtitle'), alternates: localeAlternates(locale, '/discounts') };
 }
 
 // Deals expire by the clock, not a cron — revalidate often so an expired price
@@ -37,47 +40,40 @@ export default async function DiscountsPage({
   ].filter((s) => s.data.length > 0);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <header>
-        <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--danger)]">
-          {t('eyebrow')}
-        </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight">{t('title')}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
-      </header>
+    <PageContainer className="py-8 lg:py-12">
+      <PageHeader eyebrow={t('eyebrow')} eyebrowClassName="text-danger" title={t('title')} description={t('subtitle')} />
 
       {sections.length === 0 ? (
-        <div className="mt-10 grid place-items-center rounded-xl border border-dashed border-border py-20 text-center">
-          <div className="grid size-16 place-items-center rounded-full bg-[var(--danger)]/10">
-            <Tag className="size-6 text-[var(--danger)]" />
-          </div>
-          <p className="mt-4 text-lg font-medium">{t('emptyTitle')}</p>
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">{t('emptyBody')}</p>
-          <Link
-            href="/listings"
-            className="mt-4 rounded-full bg-brand px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
-          >
-            {t('browseAll')}
-          </Link>
-        </div>
+        <EmptyState
+          className="mt-10"
+          icon={Tag}
+          tone="danger"
+          title={t('emptyTitle')}
+          body={t('emptyBody')}
+          action={
+            <Link href="/listings" className={ctaVariants()}>
+              {t('browseAll')}
+            </Link>
+          }
+        />
       ) : (
-        <div className="mt-8 space-y-12">
-          {sections.map((section) => {
-            return (
-              <section key={section.key}>
-                <div className="mb-4 flex items-center gap-2">
-                  <h2 className="text-xl font-bold tracking-tight">{t(`${section.key}Title`)}</h2>
-                  <span className="rounded-full bg-[var(--danger)]/10 px-2 py-0.5 text-xs font-bold text-[var(--danger)]">
-                    {section.data.length}
-                  </span>
-                </div>
-                <p className="mb-5 text-sm text-muted-foreground">{t(`${section.key}Subtitle`)}</p>
-                <PropertyGrid items={section.data} />
-              </section>
-            );
-          })}
+        <div className="mt-10 space-y-14">
+          {sections.map((section) => (
+            <section key={section.key} aria-labelledby={`deals-${section.key}`}>
+              <div className="mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h2 id={`deals-${section.key}`} className="text-xl font-bold tracking-[-0.01em] sm:text-2xl">
+                  {t(`${section.key}Title`)}
+                </h2>
+                <span className="rounded-full bg-danger-bg px-2.5 py-0.5 text-xs font-bold tabular-nums text-danger">
+                  {section.data.length}
+                </span>
+                <p className="w-full text-sm text-muted-foreground">{t(`${section.key}Subtitle`)}</p>
+              </div>
+              <PropertyGrid items={section.data} />
+            </section>
+          ))}
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 }

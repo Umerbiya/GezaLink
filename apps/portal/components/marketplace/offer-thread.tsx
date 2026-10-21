@@ -15,7 +15,6 @@ import {
 import { recordContactInquiry } from '@Gezalink/api/public/inquiries';
 import { isOfferDraft, offerTurn } from '@Gezalink/api/public/offers-core';
 import type {
-  OccupantType,
   OfferContact,
   OfferEvent,
   OfferThread,
@@ -168,7 +167,7 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
 
   return (
     <>
-      <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 pb-32 sm:px-6">
+      <div className="space-y-5 py-6 pb-32">
         {/* Header card */}
         <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
           <Link href={`/listings/${thread.listingId}`} className="block font-semibold hover:underline">

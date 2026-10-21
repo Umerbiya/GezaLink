@@ -1,5 +1,6 @@
 'use client';
 
+import { tgLink, waLink } from '@/lib/contact-links';
 import Image from 'next/image';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -32,16 +33,6 @@ import { cn, formatEtb, priceUnitForPurpose, formatViewingDate, formatViewingTim
 import { shouldBypassOptimizer } from '@/lib/image-opt';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Link, useRouter } from '@/i18n/navigation';
-
-function waLink(number: string) {
-  return `https://wa.me/${number.replace(/[^0-9]/g, '')}`;
-}
-function tgLink(handle: string) {
-  const h = handle.trim();
-  if (/^\+?[0-9]+$/.test(h)) return `https://t.me/+${h.replace(/[^0-9]/g, '')}`;
-  if (h.startsWith('http')) return h;
-  return `https://t.me/${h.replace(/^@/, '')}`;
-}
 
 /** Horizontal progress stepper: requested → dispatched → scheduled → confirmed → completed. */
 function StageStepper({ current }: { current: string }) {
@@ -123,7 +114,7 @@ export function AppointmentDetailView({
   const canCancel = !cancelled && !completed && !expired && raw !== 'in_progress';
 
   const purposeLabel = showing.listing.purpose === 'sale' ? t('detail.forSale') : t('detail.forRent');
-  const heroTone = cancelled || expired ? 'bg-[var(--danger)]/10 text-[var(--danger)]' : completed ? 'bg-muted text-muted-foreground' : 'bg-brand-light text-brand';
+  const heroTone = cancelled || expired ? 'bg-danger/10 text-danger' : completed ? 'bg-muted text-muted-foreground' : 'bg-brand-light text-brand';
 
   // Split from `handleCancel` so the post-re-auth replay doesn't re-prompt: the
   // tenant already confirmed before the session drift was discovered.
@@ -152,7 +143,7 @@ export function AppointmentDetailView({
   ].filter(Boolean) as { key: string; icon: typeof Phone; label: string; href: string }[];
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="space-y-4">
       <Link href="/appointments" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
         ← {t('back')}
       </Link>
@@ -266,7 +257,7 @@ export function AppointmentDetailView({
 
       {/* Actions */}
       <div className="space-y-3">
-        {error && <p className="text-center text-sm text-[var(--danger)]">{error}</p>}
+        {error && <p className="text-center text-sm text-danger">{error}</p>}
         <Link
           href={`/listings/${showing.listing.id}`}
           className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-full')}
@@ -277,7 +268,7 @@ export function AppointmentDetailView({
           <Button
             variant="outline"
             size="lg"
-            className="w-full border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger)]/10"
+            className="w-full border-danger/40 text-danger hover:bg-danger/10"
             disabled={cancelling}
             onClick={handleCancel}
           >

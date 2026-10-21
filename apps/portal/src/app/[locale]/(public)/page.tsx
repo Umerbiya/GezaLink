@@ -1,17 +1,19 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { ShieldCheck, ArrowRight, Search, KeyRound, Quote, Star } from 'lucide-react';
-import { getFeaturedListings } from '@Gezalink/api/public/search';
+import * as Sentry from '@sentry/nextjs';
+import { ShieldCheck, ArrowRight, Search, KeyRound, Home as HomeIcon } from 'lucide-react';
+import { getFeaturedListings, getMarketplaceStats } from '@Gezalink/api/public/search';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
-import { routing } from '@/i18n/routing';
 import { SearchBar } from '@/components/marketplace/search-bar';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
-import { PropertyGridSkeleton } from '@/components/marketplace/skeletons';
 import { RecentlyViewedRail } from '@/components/marketplace/recently-viewed-rail';
 import { HeroShowcase, type HeroShowcaseImage } from '@/components/marketplace/hero-showcase';
 import { Reveal } from '@/components/marketplace/reveal';
+import { EmptyState, PageContainer } from '@/components/marketplace/page-shell';
+import { ctaVariants } from '@/components/marketplace/cta';
 import { formatEtbCompact, priceUnitForPurpose } from '@/lib/utils';
+import { localeAlternates } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,19 +23,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: 'home' });
   return {
-    alternates: {
-      canonical: `/${locale}`,
-      languages: Object.fromEntries(routing.locales.map((l) => [l, `/${l}`])),
-    },
+    title: t('metaTitle'),
+    description: t('metaDescription'),
+    alternates: localeAlternates(locale, ''),
+    openGraph: { title: t('metaTitle'), description: t('metaDescription'), type: 'website' },
   };
 }
-
-// NOTE (needs backend): these social-proof figures are placeholders. Wire to
-// aggregate queries (verified-listing count, distinct sub-cities, etc.). Values
-// stay numeric; labels come from the i18n catalog (see STATS/STEPS mapping below).
-const STAT_VALUES = ['12,000+', '11', '40,000+', '< 2 hrs'] as const;
-const STAT_LABEL_KEYS = ['statsVerifiedListings', 'statsSubcities', 'statsHomeSeekers', 'statsResponse'] as const;
 
 const STEP_ICONS = [Search, ShieldCheck, KeyRound] as const;
 const STEP_KEYS = [
@@ -41,13 +38,6 @@ const STEP_KEYS = [
   { title: 'stepVerifyTitle', body: 'stepVerifyBody' },
   { title: 'stepMoveTitle', body: 'stepMoveBody' },
 ] as const;
-
-// NOTE (sample copy): replace with real, consented testimonials before launch.
-const TESTIMONIALS = [
-  { quote: 'No fake listings, no runaround. The photos matched the flat exactly, and the agent was already vetted.', name: 'Marta A.', role: 'Rented in Bole' },
-  { quote: 'The Karta check gave me the confidence to buy remotely. Everything was documented and above board.', name: 'Dawit K.', role: 'Bought in Yeka' },
-  { quote: 'Listed three properties and had serious, pre-screened enquiries within days. Worth it.', name: 'Sara T.', role: 'Property owner' },
-];
 
 export default async function HomePage({
   params,
@@ -58,16 +48,22 @@ export default async function HomePage({
   setRequestLocale(locale);
   const t = await getTranslations('home');
 
-  const featured = await getFeaturedListings(8);
+  // A failed featured read degrades to the empty state; it must not take the
+  // whole landing page down with it (stats already return null on error).
+  const [featured, stats] = await Promise.all([
+    getFeaturedListings(8).catch((error: unknown) => {
+      Sentry.captureException(error);
+      return [];
+    }),
+    getMarketplaceStats(),
+  ]);
 
   // Top featured photos feed the hero's parallax visual (doubles as a live preview).
   const heroImages: HeroShowcaseImage[] = featured
     .map((item): HeroShowcaseImage | null => {
       const src = resolveMediaUrl(item.primary_image_url);
       if (!src) return null;
-      const location = item.city_name
-        ? `${item.sub_city.name}, ${item.city_name}`
-        : item.sub_city.name;
+      const location = item.city_name ? `${item.sub_city.name}, ${item.city_name}` : item.sub_city.name;
       return {
         src,
         alt: item.title,
@@ -78,133 +74,147 @@ export default async function HomePage({
     .filter((x): x is HeroShowcaseImage => x !== null)
     .slice(0, 3);
 
+  // Only real, non-zero aggregates are shown (audit A1): no placeholder figures.
+  const nf = new Intl.NumberFormat(locale === 'am' ? 'am-ET' : 'en-US');
+  const statItems = stats
+    ? [
+        { value: stats.activeListings, label: t('statsActiveListings') },
+        { value: stats.verifiedListings, label: t('statsVerifiedListings') },
+        { value: stats.subCities, label: t('statsSubcities') },
+      ].filter((s) => s.value > 0)
+    : [];
+
   return (
     <>
-      {/* ── Hero: split — copy + search on the left, live listing parallax right ─ */}
-      <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-brand-light/40 via-background to-background">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:min-h-[560px] lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-16">
-          {/* Left: headline, search, quick links, inline stats */}
+      {/* ── Hero: copy + search on the left, live listing parallax right ─── */}
+      <section
+        aria-labelledby="home-hero-title"
+        className="relative overflow-hidden border-b border-border bg-gradient-to-b from-brand-light/50 via-background to-background"
+      >
+        <PageContainer className="grid items-center gap-12 py-14 sm:py-16 lg:min-h-[560px] lg:grid-cols-2 lg:py-20">
           <div className="max-w-xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-brand-light/60 px-3 py-1.5 text-xs font-medium text-brand">
-              <ShieldCheck className="size-3.5" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-card/70 px-3 py-1.5 text-xs font-semibold text-brand shadow-sm">
+              <ShieldCheck className="size-3.5" aria-hidden />
               {t('trustedBadge')}
             </span>
-            <h1 className="mt-5 text-4xl font-bold leading-[1.05] tracking-[-0.02em] text-foreground sm:text-5xl lg:text-6xl">
+            <h1
+              id="home-hero-title"
+              className="mt-6 text-4xl font-bold leading-[1.05] tracking-[-0.03em] text-foreground sm:text-5xl lg:text-6xl"
+            >
               {t('heroTitle')}
             </h1>
-            <p className="mt-5 text-lg leading-relaxed text-muted-foreground">{t('heroSubtitle')}</p>
-            <div className="mt-7">
-              <SearchBar placeholder={t('searchPlaceholder')} />
+            <p className="mt-5 max-w-prose text-lg leading-relaxed text-muted-foreground">{t('heroSubtitle')}</p>
+            <div className="mt-8">
+              <SearchBar placeholder={t('searchPlaceholder')} size="lg" />
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
-              <Link href="/listings" className="font-semibold text-brand hover:underline">
-                {t('browseInventory')}
+            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-muted-foreground">
+              <Link href="/listings" className={ctaVariants({ variant: 'link', size: 'none' })}>
+                {t('browseInventory')} <ArrowRight className="size-4" aria-hidden />
               </Link>
               <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="size-4 text-brand" /> {t('everyListingVerified')}
+                <ShieldCheck className="size-4 text-brand" aria-hidden /> {t('everyListingVerified')}
               </span>
             </div>
-            {/* Inline stats (replaces the old full-width trust strip) */}
-            <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-6 sm:grid-cols-4">
-              {STAT_VALUES.map((value, i) => (
-                <div key={STAT_LABEL_KEYS[i]}>
-                  <dt className="text-xl font-bold tracking-tight text-brand sm:text-2xl">{value}</dt>
-                  <dd className="mt-0.5 text-xs text-muted-foreground">{t(STAT_LABEL_KEYS[i])}</dd>
-                </div>
-              ))}
-            </dl>
+
+            {statItems.length > 0 && (
+              <dl className="mt-10 grid grid-cols-3 gap-6 border-t border-border pt-6">
+                {statItems.map((s) => (
+                  <div key={s.label} className="flex flex-col-reverse">
+                    <dt className="mt-1 text-xs leading-snug text-muted-foreground">{s.label}</dt>
+                    <dd className="text-2xl font-bold tabular-nums tracking-tight text-foreground sm:text-3xl">
+                      {nf.format(s.value)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
 
-          {/* Right: parallax listing showcase */}
-          <div className="relative h-[300px] sm:h-[380px] lg:h-[440px]">
-            <HeroShowcase images={heroImages} />
+          <div className="relative h-[300px] sm:h-[380px] lg:h-[460px]">
+            <HeroShowcase images={heroImages} verifiedLabel={t('heroVerifiedChip')} />
           </div>
-        </div>
+        </PageContainer>
       </section>
 
-      {/* ── Featured (pulled up so cards land above the fold) ─────────────── */}
-      <section className="mx-auto max-w-7xl px-4 pb-20 pt-10 sm:px-6 lg:pb-28 lg:pt-14 lg:px-8">
-        <Reveal>
-          <div className="mb-8 flex items-end justify-between gap-4">
-            <div>
-              <h2 className="text-3xl font-bold tracking-[-0.02em]">{t('featuredPremiumHomes')}</h2>
-              <p className="mt-2 max-w-lg text-muted-foreground">{t('featuredSubtitle')}</p>
+      {/* ── Featured ──────────────────────────────────────────────────────── */}
+      <section aria-labelledby="home-featured-title" className="py-16 lg:py-24">
+        <PageContainer>
+          <Reveal>
+            <div className="mb-8 flex items-end justify-between gap-4">
+              <div>
+                <h2 id="home-featured-title" className="text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
+                  {t('featuredPremiumHomes')}
+                </h2>
+                <p className="mt-2 max-w-lg text-muted-foreground">{t('featuredSubtitle')}</p>
+              </div>
+              {featured.length > 0 && (
+                <Link
+                  href="/listings"
+                  className={ctaVariants({ variant: 'outline', size: 'sm', className: 'hidden sm:inline-flex' })}
+                >
+                  {t('viewAll')} <ArrowRight aria-hidden />
+                </Link>
+              )}
             </div>
-            <Link
-              href="/listings"
-              className="hidden shrink-0 items-center gap-1 text-sm font-semibold text-brand hover:underline sm:flex"
-            >
-              {t('viewAll')} <ArrowRight className="size-4" />
-            </Link>
-          </div>
-          {featured.length > 0 ? (
-            <PropertyGrid items={featured} />
-          ) : (
-            <PropertyGridSkeleton count={4} />
-          )}
-        </Reveal>
+            {featured.length > 0 ? (
+              <PropertyGrid items={featured} />
+            ) : (
+              <EmptyState
+                icon={HomeIcon}
+                title={t('featuredEmptyTitle')}
+                body={t('featuredEmptyBody')}
+                action={
+                  <Link href="/listings" className={ctaVariants()}>
+                    {t('browseInventory')}
+                  </Link>
+                }
+              />
+            )}
+            {featured.length > 0 && (
+              <div className="mt-8 text-center sm:hidden">
+                <Link href="/listings" className={ctaVariants({ variant: 'outline' })}>
+                  {t('viewAll')} <ArrowRight aria-hidden />
+                </Link>
+              </div>
+            )}
+          </Reveal>
+        </PageContainer>
       </section>
 
-      {/* ── How it works ─────────────────────────────────────────────────── */}
-      <section className="border-y border-border bg-muted/30">
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:py-28 lg:px-8">
+      {/* ── How it works ──────────────────────────────────────────────────── */}
+      <section aria-labelledby="home-how-title" className="border-y border-border bg-muted/40 py-16 lg:py-24">
+        <PageContainer>
           <Reveal>
             <div className="max-w-2xl">
-              <h2 className="text-3xl font-bold tracking-[-0.02em]">{t('howItWorks')}</h2>
+              <h2 id="home-how-title" className="text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
+                {t('howItWorks')}
+              </h2>
               <p className="mt-2 text-muted-foreground">{t('howItWorksSubtitle')}</p>
             </div>
-            <ol className="mt-12 grid gap-8 sm:grid-cols-3">
+            <ol className="mt-12 grid gap-6 sm:grid-cols-3">
               {STEP_KEYS.map((step, i) => {
                 const Icon = STEP_ICONS[i];
                 return (
-                  <li key={step.title} className="relative">
-                    <span className="text-sm font-semibold tabular-nums text-gold">0{i + 1}</span>
-                    <span className="mt-4 grid size-12 place-items-center rounded-2xl bg-brand-light text-brand">
-                      <Icon className="size-6" />
-                    </span>
-                    <h3 className="mt-4 text-lg font-semibold">{t(step.title)}</h3>
+                  <li key={step.title} className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="grid size-11 place-items-center rounded-xl bg-brand-light text-brand" aria-hidden>
+                        <Icon className="size-5" />
+                      </span>
+                      <span className="text-sm font-semibold tabular-nums text-gold" aria-hidden>
+                        0{i + 1}
+                      </span>
+                    </div>
+                    <h3 className="mt-5 text-lg font-semibold">{t(step.title)}</h3>
                     <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t(step.body)}</p>
                   </li>
                 );
               })}
             </ol>
           </Reveal>
-        </div>
-      </section>
-
-      {/* ── Testimonials ─────────────────────────────────────────────────── */}
-      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:py-28 lg:px-8">
-        <Reveal>
-          <h2 className="text-3xl font-bold tracking-[-0.02em]">{t('testimonialsTitle')}</h2>
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {TESTIMONIALS.map((tst) => (
-              <figure key={tst.name} className="flex flex-col rounded-2xl border border-border bg-card p-6">
-                <Quote className="size-6 text-gold" />
-                <blockquote className="mt-3 flex-1 text-sm leading-relaxed text-foreground/90">
-                  “{tst.quote}”
-                </blockquote>
-                <div className="mt-5 flex items-center gap-1 text-gold" aria-label="5 out of 5 stars">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} className="size-3.5 fill-current" />
-                  ))}
-                </div>
-                <figcaption className="mt-3 flex items-center gap-3">
-                  <span className="grid size-9 place-items-center rounded-full bg-brand-light text-sm font-semibold text-brand">
-                    {tst.name.charAt(0)}
-                  </span>
-                  <span>
-                    <span className="block text-sm font-semibold">{tst.name}</span>
-                    <span className="block text-xs text-muted-foreground">{tst.role}</span>
-                  </span>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </Reveal>
+        </PageContainer>
       </section>
 
       <RecentlyViewedRail />
-
     </>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyState } from '@/components/marketplace/page-shell';
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Calendar, Clock, MapPin, ChevronRight, AlertTriangle, Headset } from 'lucide-react';
@@ -85,10 +86,8 @@ export function AppointmentsList({
 
   if (initialError) {
     return (
-      <div className="mt-6 grid place-items-center rounded-xl border border-dashed border-border py-16 text-center">
-        <AlertTriangle className="size-9 text-muted-foreground" />
-        <p className="mt-3 text-sm font-medium">{t('errorTitle')}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{t('errorBody')}</p>
+      <div role="alert" className="mt-8">
+        <EmptyState icon={AlertTriangle} tone="danger" title={t('errorTitle')} body={t('errorBody')} />
       </div>
     );
   }
@@ -124,13 +123,12 @@ export function AppointmentsList({
 
       {/* List */}
       {visible.length === 0 ? (
-        <div className="mt-4 grid place-items-center rounded-xl border border-dashed border-border py-16 text-center">
-          <span className="grid size-12 place-items-center rounded-full bg-brand-light text-brand">
-            <Calendar className="size-5" />
-          </span>
-          <p className="mt-3 text-sm font-semibold">{t(`empty.${filter}.title`)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{t(`empty.${filter}.hint`)}</p>
-        </div>
+        <EmptyState
+          className="mt-4"
+          icon={Calendar}
+          title={t(`empty.${filter}.title`)}
+          body={t(`empty.${filter}.hint`)}
+        />
       ) : (
         <div className="mt-4 space-y-3">
           {visible.map((s) => (

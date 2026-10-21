@@ -24,7 +24,14 @@ export interface HeroShowcaseImage {
  * (empty inventory). Honors prefers-reduced-motion (renders the resting frame,
  * no loop) and skips pointer parallax on touch devices.
  */
-export function HeroShowcase({ images }: { images: HeroShowcaseImage[] }) {
+export function HeroShowcase({
+  images,
+  verifiedLabel,
+}: {
+  images: HeroShowcaseImage[];
+  /** Translated text for the floating trust chip. */
+  verifiedLabel: string;
+}) {
   const rootRef = useRef<HTMLDivElement>(null);
   // One ref per depth layer; each moves at a different multiplier.
   const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -73,9 +80,9 @@ export function HeroShowcase({ images }: { images: HeroShowcaseImage[] }) {
     return (
       <div
         aria-hidden="true"
-        className="relative h-full min-h-[320px] w-full overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b4633] via-[#0e7a57] to-[#35b488]"
+        className="relative h-full min-h-[320px] w-full overflow-hidden rounded-3xl bg-gradient-to-br from-brand-dark via-brand to-brand/70"
       >
-        <div className="absolute inset-0 grid place-items-center text-white/40">
+        <div className="absolute inset-0 grid place-items-center text-primary-foreground/40">
           <MapPin className="size-16" />
         </div>
       </div>
@@ -116,11 +123,11 @@ export function HeroShowcase({ images }: { images: HeroShowcaseImage[] }) {
         ref={(el) => { layerRefs.current[1] = el; }}
         className="absolute -left-4 top-8 will-change-transform sm:-left-6"
       >
-        <div className="flex items-center gap-2 rounded-2xl border border-white/60 bg-white/90 px-4 py-3 shadow-xl backdrop-blur">
+        <div className="flex items-center gap-2 rounded-2xl border border-border bg-card/95 px-4 py-3 shadow-xl backdrop-blur">
           <span className="grid size-9 place-items-center rounded-xl bg-brand-light text-brand">
             <ShieldCheck className="size-5" />
           </span>
-          <span className="text-sm font-semibold text-foreground">Verified listing</span>
+          <span className="text-sm font-semibold text-card-foreground">{verifiedLabel}</span>
         </div>
       </div>
 

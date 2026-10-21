@@ -1,23 +1,40 @@
 'use client';
 
+import { useState, useSyncExternalStore, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState, useTransition } from 'react';
 import { Flag, Check, Loader2 } from 'lucide-react';
 import { reportListing } from '@Gezalink/api/public/report-listing';
+import { ctaVariants } from '@/components/marketplace/cta';
 
 /** Same keys as the mobile report sheet; the server validates against the same list. */
 const REASONS = [
-  ['inaccurate_details', 'Inaccurate or misleading details'],
-  ['already_unavailable', 'Already rented or sold'],
-  ['suspected_fraud', 'Suspected scam or fraud'],
-  ['wrong_price', 'Wrong or misleading price'],
-  ['wrong_location', 'Wrong location or map'],
-  ['duplicate', 'Duplicate listing'],
-  ['offensive_content', 'Offensive or inappropriate content'],
-  ['other', 'Something else'],
+  'inaccurate_details',
+  'already_unavailable',
+  'suspected_fraud',
+  'wrong_price',
+  'wrong_location',
+  'duplicate',
+  'offensive_content',
+  'other',
 ] as const;
 
+/** Server error codes → copy keys in the `report` namespace. */
+const ERROR_KEYS: Record<string, 'errorValidation' | 'errorRateLimited' | 'errorNotFound' | 'errorGeneric'> = {
+  VALIDATION_ERROR: 'errorValidation',
+  RATE_LIMITED: 'errorRateLimited',
+  NOT_FOUND: 'errorNotFound',
+};
+
 const sentKey = (listingId: string) => `reported:${listingId}`;
+const noopSubscribe = () => () => {};
+
+function readSent(listingId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(sentKey(listingId)) !== null;
+  } catch {
+    return false; // storage blocked: the server stays idempotent for signed-in users
+  }
+}
 
 /**
  * Low-emphasis "Report listing" control. Files a real `listing_reports` row through
@@ -25,26 +42,22 @@ const sentKey = (listingId: string) => `reported:${listingId}`;
  * remembers it for the session so the same page does not offer a second report.
  */
 export function ReportListing({ listingId }: { listingId: string }) {
-  const t = useTranslations('common');
+  const tCommon = useTranslations('common');
+  const t = useTranslations('report');
+  // Server snapshot is `false`, so SSR and hydration agree; the client then
+  // reads sessionStorage without a setState-in-effect round trip.
+  const sentEarlier = useSyncExternalStore(noopSubscribe, () => readSent(listingId), () => false);
+  const [sentNow, setSentNow] = useState(false);
   const [open, setOpen] = useState(false);
-  const [sent, setSent] = useState(false);
   const [reasons, setReasons] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
-    try {
-      if (window.sessionStorage.getItem(sentKey(listingId))) setSent(true);
-    } catch {
-      /* storage blocked: the server stays idempotent for signed-in users */
-    }
-  }, [listingId]);
-
-  if (sent) {
+  if (sentEarlier || sentNow) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Check className="size-3.5 text-primary" /> Thanks — our team will review this listing.
+      <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Check className="size-3.5 text-brand" aria-hidden /> {t('thanks')}
       </span>
     );
   }
@@ -54,9 +67,9 @@ export function ReportListing({ listingId }: { listingId: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-destructive"
+        className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-danger-bg hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <Flag className="size-3.5" /> {t('reportListing')}
+        <Flag className="size-3.5" aria-hidden /> {tCommon('reportListing')}
       </button>
     );
   }
@@ -69,7 +82,7 @@ export function ReportListing({ listingId }: { listingId: string }) {
     startTransition(async () => {
       const res = await reportListing({ listingId, reasons, note: note.trim() || undefined });
       if (res.error) {
-        setError(res.error.message);
+        setError(t(ERROR_KEYS[res.error.code] ?? 'errorGeneric'));
         return;
       }
       try {
@@ -77,43 +90,61 @@ export function ReportListing({ listingId }: { listingId: string }) {
       } catch {
         /* ignore */
       }
-      setSent(true);
+      setSentNow(true);
     });
   };
 
   return (
-    <div className="w-full max-w-sm space-y-2 rounded-lg border border-border p-3 text-xs">
-      <p className="font-medium text-foreground">{t('reportListing')}</p>
-      <div className="space-y-1">
-        {REASONS.map(([key, label]) => (
-          <label key={key} className="flex cursor-pointer items-center gap-2 text-muted-foreground">
-            <input type="checkbox" checked={reasons.includes(key)} onChange={() => toggle(key)} />
-            {label}
+    <fieldset className="w-full max-w-md space-y-3 rounded-2xl border border-border bg-card p-4 text-sm shadow-sm">
+      <legend className="sr-only">{tCommon('reportListing')}</legend>
+      <p className="font-semibold text-foreground" aria-hidden>
+        {tCommon('reportListing')}
+      </p>
+      <div className="grid gap-1.5 sm:grid-cols-2">
+        {REASONS.map((key) => (
+          <label
+            key={key}
+            className="flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-muted-foreground transition-colors hover:bg-muted has-[:checked]:text-foreground"
+          >
+            <input
+              type="checkbox"
+              checked={reasons.includes(key)}
+              onChange={() => toggle(key)}
+              className="mt-0.5 size-4 shrink-0 accent-brand"
+            />
+            {t(`reason.${key}`)}
           </label>
         ))}
       </div>
-      <textarea
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        maxLength={1000}
-        rows={2}
-        placeholder="Describe the issue (optional)"
-        className="w-full rounded-md border border-border bg-background p-2"
-      />
-      {error ? <p className="text-destructive">{error}</p> : null}
-      <div className="flex gap-3">
+      <label className="block">
+        <span className="sr-only">{t('notePlaceholder')}</span>
+        <textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={1000}
+          rows={2}
+          placeholder={t('notePlaceholder')}
+          className="w-full rounded-xl border border-border bg-background p-3 text-sm outline-none transition-[border-color,box-shadow] focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/15"
+        />
+      </label>
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex gap-2">
         <button
           type="button"
           onClick={submit}
           disabled={pending || (reasons.length === 0 && !note.trim())}
-          className="inline-flex items-center gap-1.5 font-medium text-primary disabled:opacity-50"
+          className={ctaVariants({ size: 'sm' })}
         >
-          {pending ? <Loader2 className="size-3.5 animate-spin" /> : null} Submit report
+          {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} {t('submit')}
         </button>
-        <button type="button" onClick={() => setOpen(false)} className="text-muted-foreground">
-          Cancel
+        <button type="button" onClick={() => setOpen(false)} className={ctaVariants({ variant: 'ghost', size: 'sm' })}>
+          {tCommon('cancel')}
         </button>
       </div>
-    </div>
+    </fieldset>
   );
 }

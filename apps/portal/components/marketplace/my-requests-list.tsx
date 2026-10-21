@@ -1,5 +1,7 @@
 'use client';
 
+import { EmptyState } from '@/components/marketplace/page-shell';
+import { ctaVariants } from '@/components/marketplace/cta';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Calendar, CircleAlert, Headset, Phone, Search, Tag } from 'lucide-react';
@@ -12,7 +14,6 @@ import {
   type RequirementStatus,
 } from '@Gezalink/api/public/requirements-core';
 import { Link } from '@/i18n/navigation';
-import { Button } from '@/components/ui/button';
 import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn, timeAgo } from '@/lib/utils';
 import { groupThousands } from '@/lib/offer-status';
@@ -223,29 +224,35 @@ export function MyRequestsList({
   // A failed read must never look like "no requests yet".
   if (initialError && items.length === 0) {
     return (
-      <div className="mt-6 grid place-items-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-        <span className="grid size-14 place-items-center rounded-full bg-brand-light text-brand">
-          <CircleAlert className="size-7" />
-        </span>
-        <p className="text-lg font-medium">{t('errorTitle')}</p>
-        <p className="max-w-sm text-sm text-muted-foreground">{t('errorBody')}</p>
-        <Button className="mt-1" onClick={() => window.location.reload()}>
-          {t('retry')}
-        </Button>
+      <div role="alert" className="mt-8">
+        <EmptyState
+          icon={CircleAlert}
+          tone="danger"
+          title={t('errorTitle')}
+          body={t('errorBody')}
+          action={
+            <button type="button" className={ctaVariants()} onClick={() => window.location.reload()}>
+              {t('retry')}
+            </button>
+          }
+        />
       </div>
     );
   }
 
   if (items.length === 0) {
     return (
-      <div className="mt-6 grid place-items-center rounded-xl border border-dashed border-border py-16 text-center">
-        <Search className="size-10 text-muted-foreground" />
-        <p className="mt-4 text-lg font-medium">{t('emptyTitle')}</p>
-        <p className="mt-1 max-w-sm text-sm text-muted-foreground">{t('emptyBody')}</p>
-        <Link href="/listings" className="mt-4 text-sm font-medium text-primary hover:underline">
-          {t('browse')}
-        </Link>
-      </div>
+      <EmptyState
+        className="mt-8"
+        icon={Search}
+        title={t('emptyTitle')}
+        body={t('emptyBody')}
+        action={
+          <Link href="/listings" className={ctaVariants()}>
+            {t('browse')}
+          </Link>
+        }
+      />
     );
   }
 

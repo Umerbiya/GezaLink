@@ -4,35 +4,29 @@
     "rent": "ተከራይ",
     "listProperty": "ንብረት አስመዝግብ",
     "deals": "ቅናሾች",
-    "mortgage": "ሞርጌጅ",
-    "findBrokers": "ደላላ ፈልግ",
     "savedHomes": "የተቀመጡ ቤቶች",
     "savedSearches": "የተቀመጡ ፍለጋዎች",
     "signUpLogin": "ይመዝገቡ / ይግቡ",
-    "agentPortal": "የወኪል ፖርታል",
-    "downloadApp": "መተግበሪያ አውርድ",
     "home": "ዋና ገጽ",
     "search": "ፈልግ",
     "saved": "የተቀመጡ",
-    "account": "አካውንት"
+    "account": "አካውንት",
+    "map": "ካርታ"
   },
   "footer": {
     "description": "በኢትዮጵያ ታማኝ የሆነ የንብረት ገበያ። እያንዳንዱ ንብረት ወደ ገበያ ከመውጣቱ በፊት በካርታ የተረጋገጠ ነው።",
-    "subcities": "በክፍለ ከተማ ፈልግ",
     "company": "ድርጅት",
     "legal": "ህጋዊ",
     "contact": "ያግኙን",
     "about": "ስለ ኪራይ ሊንክ",
-    "careers": "ስራዎች",
-    "press": "ዜና",
     "privacy": "የግላዊነት ፖሊሲ",
     "terms": "የአገልግሎት ውሎች",
-    "cookies": "የኩኪ ፖሊሲ",
     "rights": "መብቱ በህግ የተጠበቀ ነው።",
     "explore": "ያስሱ",
-    "forBrokers": "ለደላሎች",
     "faq": "ተደጋጋሚ ጥያቄዎች",
-    "browseInventory": "ንብረቶችን ይመልከቱ"
+    "browseInventory": "ንብረቶችን ይመልከቱ",
+    "forOwners": "ለባለቤቶች",
+    "trustLine": "እያንዳንዱ ማስታወቂያ በካርታ የተረጋገጠ"
   },
   "home": {
     "heroTitle": "የሚቀጥለውን ቤትዎን ያግኙ።",
@@ -45,22 +39,22 @@
     "viewAll": "ሁሉንም እይ",
     "howItWorks": "ኪራይ ሊንክ እንዴት እንደሚሰራ",
     "howItWorksSubtitle": "ሁለት ደህንነታቸው የተጠበቀ መስመሮች — አንዱ ለገዢዎች፣ አንዱ ለባለቤቶች — ሁለቱም በማረጋገጫ ንብርብር የተጠበቁ።",
-    "readyToList": "ንብረትዎን ለማስገባት ዝግጁ ነዎት?",
-    "readyToListSubtitle": "ከታመኑ እና ከተረጋገጡ ገዢዎች ጋር ለመገናኘት ኪራይ ሊንክን የሚያምኑ ከ500+ በላይ ባለቤቶችን ይቀላቀሉ።",
-    "listForFree": "በነጻ ያስገቡ",
     "browseInventory": "ንብረቶችን ያስሱ",
     "everyListingVerified": "እያንዳንዱ ንብረት በካርታ የተረጋገጠ",
     "statsVerifiedListings": "የተረጋገጡ ንብረቶች",
     "statsSubcities": "የተሸፈኑ ክፍለ ከተሞች",
-    "statsHomeSeekers": "ቤት ፈላጊዎች",
-    "statsResponse": "አማካይ ምላሽ",
     "stepSearchTitle": "ፈልግ",
     "stepSearchBody": "በአዲስ አበባ ለኪራይ ወይም ለሽያጭ ያሉ ቤቶችን ያስሱ — በክፍለ ከተማ፣ በዋጋ እና በአገልግሎቶች ያጣሩ።",
     "stepVerifyTitle": "አረጋግጥ",
     "stepVerifyBody": "እያንዳንዱ ንብረት ከመውጣቱ በፊት በባለቤትነት ሰነዶች ላይ በካርታ ይረጋገጣል።",
     "stepMoveTitle": "ይግቡ",
     "stepMoveBody": "በተረጋገጠ መስመራችን ከወኪሉ ጋር ይገናኙ እና በልበ ሙሉነት ይዝጉ።",
-    "testimonialsTitle": "ተጠቃሚዎቻችን ምን ይላሉ"
+    "metaTitle": "Gezalink — በኢትዮጵያ ለኪራይና ለሽያጭ የተረጋገጡ ቤቶች",
+    "metaDescription": "በአዲስ አበባ ለኪራይ ወይም ለሽያጭ የቀረቡ በካርታ የተረጋገጡ አፓርትመንቶችን፣ ቤቶችንና መሬቶችን ይመልከቱ። እያንዳንዱ ማስታወቂያ ከመውጣቱ በፊት ይረጋገጣል።",
+    "statsActiveListings": "አሁን የቀረቡ ቤቶች",
+    "heroVerifiedChip": "የተረጋገጠ ማስታወቂያ",
+    "featuredEmptyTitle": "አዳዲስ ማስታወቂያዎች በቅርቡ ይመጣሉ",
+    "featuredEmptyBody": "በአሁኑ ጊዜ የተመረጡ ቤቶች የሉም። ያሉትን ሁሉ ይመልከቱ፣ ወይም አዳዲሶቹን ለማወቅ ፍለጋዎን ያስቀምጡ።"
   },
   "listings": {
     "title": "ንብረቶችን ፈልግ",
@@ -99,7 +93,16 @@
       "areaChip": "ስፋት"
     },
     "searchPlaceholder": "በክፍለ ከተማ፣ በሰፈር ወይም በማስታወቂያ መለያ ይፈልጉ…",
-    "searchButton": "ፈልግ"
+    "searchButton": "ፈልግ",
+    "headingAll": "ለሽያጭና ለኪራይ የቀረቡ ንብረቶች",
+    "headingSale": "ለሽያጭ የቀረቡ ንብረቶች",
+    "headingRent": "ለኪራይ የቀረቡ ንብረቶች",
+    "headingQuery": "የ“{q}” ውጤቶች",
+    "metaDescription": "በአዲስ አበባ በካርታ የተረጋገጡ ቤቶችን፣ አፓርትመንቶችን፣ የንግድ ቦታዎችንና መሬቶችን ይፈልጉ። በክፍለ ከተማ፣ በዋጋ፣ በመኝታ ክፍልና በአገልግሎቶች ያጣሩ።",
+    "resultCount": "{count, plural, =0 {ምንም ውጤት የለም} one {# ውጤት} other {# ውጤቶች}}",
+    "resultsRegion": "የፍለጋ ውጤቶች",
+    "noResultsBody": "ማጣሪያዎችን ይቀንሱ ወይም ሌላ አካባቢ ይሞክሩ — አለበለዚያ አማካሪ እንዲፈልግልዎ ያድርጉ።",
+    "clearFilters": "ማጣሪያዎችን አጽዳ"
   },
   "listingDetail": {
     "title": "የንብረት ዝርዝሮች",
@@ -162,7 +165,10 @@
     "available": "አለ",
     "constructionReady": "ለመግባት ዝግጁ",
     "constructionUnder": "በግንባታ ላይ",
-    "constructionOffPlan": "ከፕላን ውጭ"
+    "constructionOffPlan": "ከፕላን ውጭ",
+    "metaDescriptionFallback": "{where} ውስጥ {purpose, select, sale {ለሽያጭ} other {ለኪራይ}} የቀረበ {type}። በGezaLink በካርታ የተረጋገጠ።",
+    "videoTourName": "{title} — የቪዲዮ ጉብኝት",
+    "videoTourDescription": "{where} ውስጥ ያለው የዚህ {type} የቪዲዮ ጉብኝት።"
   },
   "listingContact": {
     "verifiedBy": "በGezaLink የተረጋገጠ",
@@ -185,7 +191,8 @@
     "telegram": "ቴሌግራም",
     "signInOffer": "ቅናሽ ለመላክ ይግቡ",
     "signInSchedule": "ጉብኝት ለማስያዝ ይግቡ",
-    "signInTalk": "ከGezaLink ጋር ለመነጋገር ይግቡ"
+    "signInTalk": "ከGezaLink ጋር ለመነጋገር ይግቡ",
+    "waPrefill": "ፍላጎት አለኝ፦ {title}"
   },
   "card": {
     "forSale": "ለሽያጭ",
@@ -202,7 +209,11 @@
     "typeCondo": "ኮንዶ",
     "typeCommercial": "ንግድ",
     "typeLand": "መሬት",
-    "imageOf": "ምስል {index} ከ{total}"
+    "imageOf": "ምስል {index} ከ{total}",
+    "specBeds": "{count, plural, one {# መኝታ ክፍል} other {# መኝታ ክፍሎች}}",
+    "specBaths": "{count, plural, one {# መታጠቢያ ቤት} other {# መታጠቢያ ቤቶች}}",
+    "specKitchens": "{count, plural, one {# ወጥ ቤት} other {# ወጥ ቤቶች}}",
+    "specArea": "{area} ካሬ ሜትር"
   },
   "amenities": {
     "title": "አገልግሎቶች",
@@ -319,7 +330,14 @@
     "emailNotSet": "ኢሜይል አልተጨመረም",
     "accountLabel": "አካውንት",
     "navRequests": "My requests",
-    "cardRequestsBody": "What you are looking for, and where your advisor has got to."
+    "cardRequestsBody": "What you are looking for, and where your advisor has got to.",
+    "savedHomesSubtitle": "ያስቀመጧቸው ቤቶች — በዚህ መሣሪያ ላይ፣ ሲገቡም በአካውንትዎ ውስጥ።",
+    "savedLoadError": "የተቀመጡ ቤቶችዎን መጫን አልተቻለም",
+    "savedUnavailableBody": "ያስቀመጧቸው ቤቶች ከአሁን በኋላ አልተዘረዘሩም። አሁን ያሉትን ይመልከቱ።",
+    "retry": "እንደገና ይሞክሩ",
+    "editProfile": "መገለጫ አስተካክል",
+    "phoneLabel": "ስልክ",
+    "emailLabel": "ኢሜል"
   },
   "profileForm": {
     "fullName": "ሙሉ ስም",
@@ -363,7 +381,6 @@
     "statusClosed": "ተዘግቷል",
     "ctaBody": "የተረጋገጡ እና አስቀድመው የተጣሩ ተከራዮችንና ገዢዎችን ያግኙ። ማስታወቂያ ለመጀመር ማንነትዎን ያረጋግጡ — ይህ ገበያውን ለሁሉም አስተማማኝ ያደርገዋል።",
     "appNote": "በGezaLink መተግበሪያ ይጀምሩ — የማንነት ማረጋገጫና የፎቶ መጫኛ በውስጡ አለ።",
-    "addInApp": "በGezaLink መተግበሪያ ንብረት ያክሉ",
     "noPropertiesBody": "የመጀመሪያ ንብረትዎን ከGezaLink መተግበሪያ ያክሉ፤ እዚህ ይታያል።",
     "view": "ይመልከቱ",
     "statusChangesRequested": "ማስተካከያ ተጠይቋል",
@@ -387,7 +404,15 @@
   },
   "map": {
     "title": "በካርታ እይ",
-    "searchArea": "ይህን አካባቢ ፈልግ"
+    "searchArea": "ይህን አካባቢ ፈልግ",
+    "searchAsMove": "ካርታውን ስንቀሳቀስ ፈልግ",
+    "showMap": "ካርታ",
+    "showList": "ዝርዝር",
+    "loadingMap": "ካርታ በመጫን ላይ…",
+    "loadError": "ለዚህ አካባቢ ማስታወቂያዎችን መጫን አልተቻለም",
+    "listRegion": "በእይታ ውስጥ ያሉ ማስታወቂያዎች",
+    "mapRegion": "ካርታ",
+    "metaDescription": "በአዲስ አበባ ክፍለ ከተሞች ያሉ የተረጋገጡ ማስታወቂያዎችን በካርታ ላይ ያስሱ።"
   },
   "errors": {
     "notFound": "ገጹ አልተገኘም",
@@ -432,17 +457,17 @@
     "pillarAddisTitle": "ለአዲስ አበባ የተሰራ",
     "pillarAddisBody": "በክፍለ ከተማ ደረጃ ፍለጋ፣ በአማርኛና በእንግሊዝኛ፣ እና ኢትዮጵያውያን በሚጠቀሙባቸው መንገዶች።",
     "contactListingNote": "ስለ አንድ የተወሰነ ንብረት ይጠይቃሉ? ማስታወቂያውን ከፍተው ይጫኑ",
-    "contactListingNoteAction": "ወኪል ያነጋግሩ",
+    "contactListingNoteAction": "ከGezaLink ጋር ተነጋገር",
     "faq1q": "ማስታወቂያዎችን ለማየት አካውንት ያስፈልገኛል?",
     "faq1a": "አያስፈልግም። እንደ እንግዳ ተጠቃሚ መፈለግ፣ ማጣራት፣ ማስታወቂያዎችን ማየት፣ ተወዳጆችን እና ፍለጋዎችን ማስቀመጥ ይችላሉ። አካውንት የሚያስፈልገው ወኪል ለማነጋገር ወይም የተቀመጡ ነገሮችዎን በተለያዩ መሣሪያዎች ለማመሳሰል ሲፈልጉ ብቻ ነው።",
     "faq2q": "“በካርታ የተረጋገጠ” ማለት ምን ማለት ነው?",
     "faq2a": "ማስታወቂያ ወደ ስራ ከመግባቱ በፊት ቡድናችን ከባለቤትነት (ካርታ) ሰነድ ጋር ያመሳክረዋል። ይህ ከሐሰተኛ ወይም ከተደጋገሙ ማስታወቂያዎች የሚጠብቀን መንገድ ነው።",
     "faq3q": "ለአንድ ንብረት ወኪሉን እንዴት አነጋግራለሁ?",
-    "faq3a": "ማስታወቂያውን ከፍተው “ወኪል ያነጋግሩ” የሚለውን ይጫኑ። በስልክ ቁጥርዎ ይገባሉ፤ እኛም በተረጋገጠው የGezaLink WhatsApp/Telegram መስመር እናገናኝዎታለን — መረጃዎ በአደባባይ አይታይም።",
+    "faq3a": "ማስታወቂያውን ከፍተው “ከGezaLink ጋር ተነጋገር” የሚለውን ይጫኑ። በስልክ ቁጥርዎ ይገባሉ፤ እኛም በተረጋገጠው የGezaLink WhatsApp/Telegram መስመር እናገናኝዎታለን — መረጃዎ በአደባባይ አይታይም።",
     "faq4q": "እንደ እንግዳ ያስቀመጥኳቸው ተወዳጆች ስገባ ይተላለፋሉ?",
     "faq4a": "አዎ። እንደ እንግዳ ያስቀመጡት ሁሉ — ተወዳጆች፣ የተቀመጡ ፍለጋዎች፣ በቅርቡ የታዩ — ለመጀመሪያ ጊዜ ሲገቡ ወደ መገለጫዎ ይዋሃዳል።",
     "faq5q": "ንብረቴን እንዴት አስተዋውቃለሁ?",
-    "faq5a": "“በነጻ ያስተዋውቁ” የሚለውን ይጫኑ፣ ማንነትዎን ያረጋግጡ፣ ንብረትዎን ከፎቶዎች ጋር ያስገቡ። ቡድናችን ገምግሞ ያወጣዋል፤ የሚመጡ ጥያቄዎችንም ወደ እርስዎ ያደርሳል።",
+    "faq5a": "የGezaLink መተግበሪያን ያውርዱ፣ ማንነትዎን ያረጋግጡ፣ ንብረትዎን ከፎቶዎች ጋር ያስገቡ። ቡድናችን ገምግሞ ያወጣዋል፤ የሚመጡ ጥያቄዎችንም ወደ እርስዎ ያደርሳል። በድረ ገጹ ላይ “ንብረት አስመዝግብ” ያሉዎትን ንብረቶች ያሳያል።",
     "contactIntro": "ስለ መድረኩ፣ ስለ ማስታወቂያ ወይም ስለ አካውንትዎ ጥያቄ አለዎት? ልንረዳዎ ዝግጁ ነን።",
     "contactEmail": "ኢሜል",
     "contactPhone": "ስልክ",
@@ -450,7 +475,34 @@
     "contactHoursValue": "ሰኞ–ቅዳሜ፣ 8:30–17:30 (የምስራቅ አፍሪካ ሰዓት)",
     "contactNoteTail": "— በተረጋገጠው የGezaLink መስመር እናገናኝዎታለን።",
     "aboutP1": "GezaLink ለኢትዮጵያ የተዘጋጀ የሚተዳደር የንብረት ገበያ ነው። ተከራዮችንና ገዢዎችን ከተረጋገጡ ቤቶች ጋር እናገናኛለን፤ እያንዳንዱን ጥያቄ በታመነ መስመር በማስተላለፍ ሁለቱንም ወገኖች ከማጭበርበርና ከተሳሳተ መረጃ እንጠብቃለን።",
-    "aboutP2": "ባለቤቶችና ፈቃድ ያላቸው ደላሎች ንብረት ያስተዋውቃሉ፤ ቡድናችን ከማውጣቱ በፊት ባለቤትነቱን ያረጋግጣል፤ ተከራዮችም በድረ ገጹ ወይም በሞባይል መተግበሪያችን ላይ ይመለከታሉ፣ ያስቀምጣሉ እና ይጠይቃሉ — እስከሚፈልጉበት ጊዜ ድረስ የግል መረጃቸውን ሳያጋሩ።"
+    "aboutP2": "ባለቤቶችና ፈቃድ ያላቸው ደላሎች ንብረት ያስተዋውቃሉ፤ ቡድናችን ከማውጣቱ በፊት ባለቤትነቱን ያረጋግጣል፤ ተከራዮችም በድረ ገጹ ወይም በሞባይል መተግበሪያችን ላይ ይመለከታሉ፣ ያስቀምጣሉ እና ይጠይቃሉ — እስከሚፈልጉበት ጊዜ ድረስ የግል መረጃቸውን ሳያጋሩ።",
+    "faqIntro": "ስለ መፈለግ፣ እኛን ስለማግኘትና ንብረትዎን ስለማስተዋወቅ አጭር መልሶች።",
+    "faqMoreTitle": "አሁንም ጥያቄ አለዎት?",
+    "aboutBrowseCta": "የተረጋገጡ ቤቶችን ይመልከቱ",
+    "terms": {
+      "usingTitle": "GezaLinkን መጠቀም",
+      "usingBody": "GezaLink ተከራዮችንና ገዢዎችን በኢትዮጵያ ከሚገኙ የተረጋገጡ የንብረት ማስታወቂያዎች ጋር የሚያገናኝ የሚተዳደር ገበያ ነው። መድረኩን በመጠቀም በሕጋዊ መንገድ ለመጠቀምና ትክክለኛ መረጃ ለመስጠት ተስማምተዋል።",
+      "listingsTitle": "ማስታወቂያዎችና ማረጋገጫ",
+      "listingsBody": "ማስታወቂያዎች በባለቤቶችና ፈቃድ ባላቸው ደላሎች ይቀርባሉ፤ ከመውጣታቸው በፊትም በቡድናችን ይገመገማሉ። ባለቤትነትን ለማረጋገጥ ተገቢውን ጥረት እናደርጋለን፤ ነገር ግን የማንኛውንም ንብረት ሁኔታ፣ መገኘት ወይም ሕጋዊ ደረጃ ዋስትና አንሰጥም።",
+      "contactingTitle": "ወኪሎችን ማነጋገር",
+      "contactingBody": "ጥያቄዎች በGezaLink የተረጋገጡ መስመሮች በኩል ይተላለፋሉ። የመድረኩን ጥበቃዎች ወይም ክፍያዎች ለማለፍ መድረኩን ላለመሻገር ተስማምተዋል።",
+      "accountsTitle": "አካውንቶች",
+      "accountsBody": "በአካውንትዎ ስር ለሚደረጉ እንቅስቃሴዎችና ስልክ ቁጥርዎንና የመገናኛ መረጃዎን ወቅታዊ ለማድረግ ኃላፊነቱ የእርስዎ ነው። እነዚህን ውሎች የሚጥሱ አካውንቶችን ልናግድ እንችላለን።",
+      "liabilityTitle": "ተጠያቂነት",
+      "liabilityBody": "GezaLink መድረኩን “ባለበት ሁኔታ” ያቀርባል። ሕግ በሚፈቅደው መጠን በተጠቃሚዎች መካከል ከሚደረጉ ግብይቶች ለሚነሱ አለመግባባቶች፣ ኪሳራዎች ወይም ጉዳቶች ተጠያቂ አይደለንም።",
+      "changesTitle": "ለውጦች",
+      "changesBody": "እነዚህን ውሎች ልናሻሽል እንችላለን፤ ጉልህ ለውጦች ከተሻሻለው ቀን ጋር እዚህ ይለጠፋሉ።"
+    },
+    "privacy": {
+      "collectTitle": "የምንሰበስበው መረጃ",
+      "collectBody": "ወኪል ሲያነጋግሩ ወይም አካውንት ሲፈጥሩ ስልክ ቁጥርዎንና ስምዎን እንሰበስባለን። የሚልኳቸው የንብረት ጥያቄዎች እንድናስተላልፋቸውና እንድንደግፋቸው ይቀመጣሉ። የግል መረጃን በኢትዮጵያ የግል መረጃ ጥበቃ አዋጅ መሠረት እናስተናግዳለን።",
+      "guestTitle": "እንደ እንግዳ መፈለግ",
+      "guestBody": "ያለ አካውንት መፈለግ ይችላሉ። ተወዳጆችዎ፣ የተቀመጡ ፍለጋዎችና በቅርቡ የታዩ ማስታወቂያዎች ለመግባት እስኪመርጡ ድረስ በ<em>መሣሪያዎ</em> (በአሳሽዎ) ላይ ብቻ ይቀመጣሉ እንጂ በአገልጋዮቻችን ላይ አይቀመጡም — ሲገቡ ወደ መገለጫዎ ይዋሃዳሉ። የእንግዳ መረጃ ለ90 ቀናት ጥቅም ላይ ካልዋለ በራሱ ይሰረዛል፤ በማንኛውም ጊዜ ከ<link>የተቀመጡ ቤቶች</link> ገጽዎ (“የተቀመጠ መረጃዬን አጽዳ”) ማስወገድ ይችላሉ።",
+      "useTitle": "መረጃዎን እንዴት እንጠቀማለን",
+      "useBody": "ገበያውን ለማንቀሳቀስ፦ ማስታወቂያዎችን ለማረጋገጥ፣ ጥያቄዎችን ወደ ትክክለኛው ወኪል ለማስተላለፍ፣ ማጭበርበርንና አላግባብ መጠቀምን ለመከላከል እንዲሁም አገልግሎቱን ለማሻሻል። የግል መረጃዎን አንሸጥም።",
+      "rightsTitle": "መብቶችዎ",
+      "rightsBody": "የአካውንትዎን መረጃ ለማየት፣ ለማስተካከል ወይም ለማስሰረዝ መጠየቅ ይችላሉ። አካውንት መሰረዝ በ<settings>የአካውንት ቅንብሮችዎ</settings> ውስጥ ይገኛል፤ ወይም <email></email> ያግኙ።"
+    }
   },
   "offers": {
     "metaTitle": "የእኔ ጥያቄዎች · GezaLink",
@@ -731,8 +783,6 @@
     "showLess": "ቀንስ",
     "signOut": "ውጣ",
     "clearGuestData": "በዚህ መሣሪያ ላይ የተቀመጠ መረጃዬን አጥፋ",
-    "subscribe": "ይመዝገቡ",
-    "emailAddress": "የኢሜል አድራሻ",
     "openMenu": "ምናሌ ክፈት",
     "endsIn": "በ{remaining} ያበቃል",
     "viewingTodayMinutes": "ዛሬ · በ{minutes} ደቂቃ",
@@ -759,7 +809,13 @@
     "viewPhoto": "ፎቶ {index}ን ይመልከቱ",
     "viewVideo": "ቪዲዮውን ይመልከቱ",
     "loadMore": "Load more",
-    "loadMoreError": "Could not load more listings."
+    "loadMoreError": "Could not load more listings.",
+    "guestDataCleared": "የተቀመጠው መረጃዎ ከዚህ መሣሪያ ተሰርዟል።",
+    "clearGuestDataConfirm": "ይህ የተቀመጡ ቤቶችን፣ የተቀመጡ ፍለጋዎችንና በቅርቡ የታዩ ማስታወቂያዎችን ከዚህ መሣሪያ ያስወግዳል። መመለስ አይቻልም።",
+    "confirmClear": "አጽዳ",
+    "cancel": "ሰርዝ",
+    "toggleTheme": "ብርሃንና ጨለማ ገጽታ ቀይር",
+    "skipToContent": "ወደ ይዘቱ ዝለል"
   },
   "savedSearches": {
     "title": "የተቀመጡ ፍለጋዎች",
@@ -767,7 +823,8 @@
     "emptyBody": "ከማስታወቂያዎች ገጽ ፍለጋን ያስቀምጡ፤ በአንድ ጠቅታ ይመለሱበታል።",
     "startSearching": "ፍለጋ ይጀምሩ",
     "savedOn": "የተቀመጠው {date}",
-    "deleteLabel": "የተቀመጠውን ፍለጋ ሰርዝ"
+    "deleteLabel": "የተቀመጠውን ፍለጋ ሰርዝ",
+    "subtitle": "በአንድ ንክኪ ወደ ፍለጋዎ ይመለሱ፣ ወይም አማካሪ እንዲፈልግልዎ ይጠይቁ።"
   },
   "findMe": {
     "cta": "እንድንፈልግልዎ",
@@ -920,6 +977,25 @@
       "confirmCancel": "ይህን ረቂቅ መሰረዝ ይፈልጋሉ? የደንበኛው ሊንክ መስራት ያቆማል።",
       "rateLimited": "ለዚህ ጥያቄ ብዙ ሊንኮች ተልከዋል። ቆይተው እንደገና ይሞክሩ።",
       "failed": "የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።"
+    }
+  },
+  "report": {
+    "thanks": "እናመሰግናለን — ቡድናችን ይህን ማስታወቂያ ይገመግመዋል።",
+    "submit": "ሪፖርት ላክ",
+    "notePlaceholder": "ችግሩን ይግለጹ (አማራጭ)",
+    "errorValidation": "በዚህ ማስታወቂያ ላይ ያለውን ችግር ይምረጡ።",
+    "errorRateLimited": "ብዙ ሪፖርቶችን ልከዋል። እባክዎ ቆይተው ይሞክሩ።",
+    "errorNotFound": "ይህ ማስታወቂያ ከአሁን በኋላ አይገኝም።",
+    "errorGeneric": "ሪፖርትዎን መላክ አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
+    "reason": {
+      "inaccurate_details": "ትክክል ያልሆነ ወይም አሳሳች መረጃ",
+      "already_unavailable": "አስቀድሞ ተከራይቷል ወይም ተሽጧል",
+      "suspected_fraud": "የማጭበርበር ጥርጣሬ",
+      "wrong_price": "የተሳሳተ ወይም አሳሳች ዋጋ",
+      "wrong_location": "የተሳሳተ አድራሻ ወይም ካርታ",
+      "duplicate": "የተደገመ ማስታወቂያ",
+      "offensive_content": "አጸያፊ ወይም ተገቢ ያልሆነ ይዘት",
+      "other": "ሌላ ነገር"
     }
   }
 }

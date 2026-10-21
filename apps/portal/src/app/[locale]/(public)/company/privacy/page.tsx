@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
+import { PageContainer, PageHeader } from '@/components/marketplace/page-shell';
+import { localeAlternates, pageTitle } from '@/lib/seo';
 
 export async function generateMetadata({
   params,
@@ -9,8 +11,16 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'company' });
-  return { title: `${t('privacyTitle')} · Gezalink`, description: t('tagline') };
+  return {
+    title: pageTitle(t('privacyTitle')),
+    description: t('tagline'),
+    alternates: localeAlternates(locale, '/company/privacy'),
+  };
 }
+
+const LAST_UPDATED = '2026-07-23';
+const SUPPORT_EMAIL = 'support@gezalink.com';
+const LINK_CLASS = 'font-medium text-brand underline-offset-4 hover:underline';
 
 export default async function PrivacyPage({
   params,
@@ -21,50 +31,57 @@ export default async function PrivacyPage({
   setRequestLocale(locale);
   const t = await getTranslations('company');
 
+  const sections = [
+    { key: 'collect', body: t('privacy.collectBody') },
+    {
+      key: 'guest',
+      body: t.rich('privacy.guestBody', {
+        em: (chunks) => <em>{chunks}</em>,
+        link: (chunks) => (
+          <Link href="/favorites" className={LINK_CLASS}>
+            {chunks}
+          </Link>
+        ),
+      }),
+    },
+    { key: 'use', body: t('privacy.useBody') },
+    {
+      key: 'rights',
+      body: t.rich('privacy.rightsBody', {
+        settings: (chunks) => (
+          <Link href="/account/profile" className={LINK_CLASS}>
+            {chunks}
+          </Link>
+        ),
+        email: () => (
+          <a href={`mailto:${SUPPORT_EMAIL}`} className={LINK_CLASS}>
+            {SUPPORT_EMAIL}
+          </a>
+        ),
+      }),
+    },
+  ];
+
   return (
-    <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 lg:px-8">
-      <h1 className="text-3xl font-bold tracking-tight">{t('privacyTitle')}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{t('lastUpdated')} 2026-07-23</p>
-
-      <div className="mt-8 space-y-8 text-sm leading-relaxed text-muted-foreground">
-        <section>
-          <h2 className="text-lg font-semibold text-foreground">What we collect</h2>
-          <p className="mt-2">
-            When you contact an agent or create an account we collect your phone number and name. Property
-            enquiries you send are stored so we can route and support them. We process personal data in
-            line with Ethiopia’s Personal Data Protection Proclamation.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="text-lg font-semibold text-foreground">Browsing as a guest</h2>
-          <p className="mt-2">
-            You can browse without an account. Your favorites, saved searches and recently-viewed listings
-            are stored only on <em>your device</em> (in your browser), never on our servers, until you
-            choose to sign in — at which point they are merged into your profile. Guest data is
-            automatically cleared after 90 days of inactivity, and you can remove it at any time from your{' '}
-            <Link href="/favorites" className="text-primary hover:underline">Saved Homes</Link> page
-            (“Clear my saved info”).
-          </p>
-        </section>
-
-        <section>
-          <h2 className="text-lg font-semibold text-foreground">How we use your data</h2>
-          <p className="mt-2">
-            To operate the marketplace: verifying listings, routing enquiries to the right agent, preventing
-            fraud and abuse, and improving the service. We do not sell your personal data.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="text-lg font-semibold text-foreground">Your rights</h2>
-          <p className="mt-2">
-            You may request access to, correction of, or deletion of your account data. Account deletion is
-            available in your account settings, or contact{' '}
-            <a href="mailto:support@gezalink.com" className="text-primary hover:underline">support@gezalink.com</a>.
-          </p>
-        </section>
+    <PageContainer size="narrow" as="article" className="py-12 sm:py-16">
+      <PageHeader
+        title={t('privacyTitle')}
+        description={
+          <>
+            {t('lastUpdated')} <time dateTime={LAST_UPDATED}>{LAST_UPDATED}</time>
+          </>
+        }
+      />
+      <div className="mt-10 space-y-9">
+        {sections.map((s) => (
+          <section key={s.key} aria-labelledby={`privacy-${s.key}`}>
+            <h2 id={`privacy-${s.key}`} className="text-lg font-semibold tracking-[-0.01em]">
+              {t(`privacy.${s.key}Title`)}
+            </h2>
+            <p className="mt-2.5 max-w-prose text-base leading-7 text-muted-foreground">{s.body}</p>
+          </section>
+        ))}
       </div>
-    </div>
+    </PageContainer>
   );
 }

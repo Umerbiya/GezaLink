@@ -45,11 +45,11 @@ export function NotificationsBell() {
     <Link
       href="/notifications"
       aria-label={count > 0 ? t('bellUnread', { count }) : t('bell')}
-      className="relative rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      className="relative grid size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <Bell className="size-5" />
+      <Bell className="size-5" aria-hidden />
       {count > 0 ? (
-        <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold leading-4 text-white">
+        <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-danger-solid px-1 text-[10px] font-bold leading-4 text-white ring-2 ring-background">
           {count > 9 ? '9+' : count}
         </span>
       ) : null}

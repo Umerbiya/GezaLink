@@ -38,7 +38,7 @@ export function AmenitiesGrid({ flags }: { flags: AmenityFlags }) {
 
   return (
     <section>
-      <h2 className="mb-4 text-lg font-semibold">{t('title')}</h2>
+      <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{t('title')}</h2>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {shown.map((a) => (
           <li

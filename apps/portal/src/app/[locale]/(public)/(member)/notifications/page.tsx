@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { PageHeader } from '@/components/marketplace/page-shell';
+import { PRIVATE_ROBOTS } from '@/lib/seo';
 import { getTranslations } from 'next-intl/server';
 import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
 import { getNotifications } from '@Gezalink/api/public/notifications';
@@ -15,7 +17,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'notificationsCenter' });
-  return { title: t('metaTitle') };
+  return { title: t('metaTitle'), robots: PRIVATE_ROBOTS };
 }
 
 interface RawNotification {
@@ -51,9 +53,8 @@ export default async function NotificationsPage({
   }));
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
+    <div className="max-w-3xl">
+      <PageHeader title={t('title')} description={t('subtitle')} />
 
       <NotificationsList initialItems={items} recipientId={profile.id} />
     </div>

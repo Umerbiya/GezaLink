@@ -1,17 +1,19 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
-
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { RotateCw } from 'lucide-react';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { PropertyGridSkeleton } from '@/components/marketplace/skeletons';
+import { ctaVariants } from '@/components/marketplace/cta';
 import { loadMoreListings } from '@/src/app/[locale]/(public)/listings/actions';
 import type { PropertyCardData, SearchFilters } from '@/lib/marketplace-types';
 
 /**
  * Infinite-scroll continuation for the results page. The first page is SSR'd by
  * the server component above; this appends further cursors, auto-loading when a
- * sentinel scrolls into view (with a manual fallback button).
+ * sentinel scrolls into view (with a manual fallback button). The parent keys it
+ * on the active filters, so a new query starts from a clean slate.
  */
 export function LoadMoreListings({
   filters,
@@ -21,6 +23,7 @@ export function LoadMoreListings({
   initialCursor: string | null;
 }) {
   const t = useTranslations('common');
+  const tErrors = useTranslations('errors');
   const [items, setItems] = useState<PropertyCardData[]>([]);
   const [cursor, setCursor] = useState<string | null>(initialCursor);
   const [loading, setLoading] = useState(false);
@@ -44,7 +47,7 @@ export function LoadMoreListings({
 
   useEffect(() => {
     const node = sentinel.current;
-    if (!node || !cursor) return;
+    if (!node || !cursor || error) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) loadMore();
@@ -53,7 +56,7 @@ export function LoadMoreListings({
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [cursor, loadMore]);
+  }, [cursor, error, loadMore]);
 
   return (
     <>
@@ -64,27 +67,24 @@ export function LoadMoreListings({
       )}
 
       {loading && (
-        <div className="mt-5">
+        <div className="mt-5" aria-busy="true">
           <PropertyGridSkeleton count={4} />
         </div>
       )}
 
       {error && (
-        <div className="mt-6 text-center">
+        <div role="alert" className="mt-8 flex flex-col items-center gap-3 text-center">
           <p className="text-sm text-muted-foreground">{t('loadMoreError')}</p>
-          <button onClick={loadMore} className="mt-2 text-sm font-medium text-primary hover:underline">
-            Retry
+          <button type="button" onClick={loadMore} className={ctaVariants({ variant: 'outline', size: 'sm' })}>
+            <RotateCw /> {tErrors('retry')}
           </button>
         </div>
       )}
 
       {/* Sentinel + manual fallback */}
-      {cursor && !loading && (
-        <div ref={sentinel} className="mt-6 flex justify-center">
-          <button
-            onClick={loadMore}
-            className="rounded-full border border-border px-6 py-2.5 text-sm font-medium hover:bg-muted"
-          >
+      {cursor && !loading && !error && (
+        <div ref={sentinel} className="mt-10 flex justify-center">
+          <button type="button" onClick={loadMore} className={ctaVariants({ variant: 'outline' })}>
             {t('loadMore')}
           </button>
         </div>

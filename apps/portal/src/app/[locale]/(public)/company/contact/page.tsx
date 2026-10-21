@@ -1,7 +1,11 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { Mail, Phone, Clock, MessageCircle } from 'lucide-react';
+import { Mail, Phone, Clock, MessageCircle, Send, ArrowUpRight, type LucideIcon } from 'lucide-react';
+import { getContactChannels } from '@Gezalink/api/public/inquiries';
 import { JsonLd } from '@/components/marketplace/json-ld';
+import { PageContainer, PageHeader } from '@/components/marketplace/page-shell';
+import { SITE_URL, localeAlternates, pageTitle } from '@/lib/seo';
+import { tgLink, telLink, waLink } from '@/lib/contact-links';
 
 export async function generateMetadata({
   params,
@@ -10,8 +14,20 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'company' });
-  return { title: `${t('contactTitle')} · Gezalink`, description: t('tagline') };
+  return {
+    title: pageTitle(t('contactTitle')),
+    description: t('contactIntro'),
+    alternates: localeAlternates(locale, '/company/contact'),
+  };
 }
+
+const SUPPORT_EMAIL = 'support@gezalink.com';
+
+// Channels come from `system_configuration` (staff-editable), so a number
+// change never needs a deploy; refresh at most every 10 minutes.
+export const revalidate = 600;
+
+type Row = { key: string; icon: LucideIcon; label: string; value: string; href?: string; external?: boolean };
 
 export default async function ContactPage({
   params,
@@ -21,54 +37,104 @@ export default async function ContactPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('company');
+  const tContact = await getTranslations('listingContact');
+  // Real, configured numbers only (audit A5): a channel that isn't set is not shown.
+  const channels = await getContactChannels();
 
-  const rows = [
-    { icon: Mail, label: t('contactEmail'), value: 'support@gezalink.com', href: 'mailto:support@gezalink.com' },
-    { icon: Phone, label: t('contactPhone'), value: '+251 11 000 0000', href: 'tel:+251110000000' },
-    { icon: Clock, label: t('contactHours'), value: t('contactHoursValue') },
-  ];
+  const rows: Row[] = [
+    channels.callCenterPhone && {
+      key: 'phone',
+      icon: Phone,
+      label: t('contactPhone'),
+      value: channels.callCenterPhone,
+      href: telLink(channels.callCenterPhone),
+    },
+    channels.companyWhatsapp && {
+      key: 'whatsapp',
+      icon: MessageCircle,
+      label: tContact('whatsapp'),
+      value: channels.companyWhatsapp,
+      href: waLink(channels.companyWhatsapp),
+      external: true,
+    },
+    channels.companyTelegram && {
+      key: 'telegram',
+      icon: Send,
+      label: tContact('telegram'),
+      value: channels.companyTelegram,
+      href: tgLink(channels.companyTelegram),
+      external: true,
+    },
+    { key: 'email', icon: Mail, label: t('contactEmail'), value: SUPPORT_EMAIL, href: `mailto:${SUPPORT_EMAIL}` },
+    { key: 'hours', icon: Clock, label: t('contactHours'), value: t('contactHoursValue') },
+  ].filter(Boolean) as Row[];
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-14 sm:px-6 lg:px-8">
+    <PageContainer size="narrow" className="py-12 sm:py-16">
       <JsonLd
         data={{
           '@context': 'https://schema.org',
           '@type': 'Organization',
           name: 'GezaLink',
+          url: SITE_URL,
           contactPoint: {
             '@type': 'ContactPoint',
             contactType: 'customer support',
-            email: 'support@gezalink.com',
-            telephone: '+251110000000',
+            email: SUPPORT_EMAIL,
+            ...(channels.callCenterPhone ? { telephone: channels.callCenterPhone } : {}),
             areaServed: 'ET',
             availableLanguage: ['en', 'am'],
           },
         }}
       />
-      <h1 className="text-3xl font-bold tracking-tight">{t('contactTitle')}</h1>
-      <p className="mt-3 text-muted-foreground">{t('contactIntro')}</p>
+      <PageHeader title={t('contactTitle')} description={t('contactIntro')} />
 
-      <ul className="mt-8 divide-y divide-border rounded-xl border border-border">
-        {rows.map((r) => (
-          <li key={r.label} className="flex items-center gap-3 p-4">
-            <r.icon className="size-5 text-muted-foreground" />
-            <span className="w-16 text-sm text-muted-foreground">{r.label}</span>
-            {r.href ? (
-              <a href={r.href} className="text-sm font-medium hover:text-primary">{r.value}</a>
-            ) : (
-              <span className="text-sm font-medium">{r.value}</span>
-            )}
-          </li>
-        ))}
+      <ul className="mt-10 grid gap-3 sm:grid-cols-2">
+        {rows.map((r) => {
+          const body = (
+            <>
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-light text-brand" aria-hidden>
+                <r.icon className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-medium uppercase tracking-wider text-muted-foreground">{r.label}</span>
+                <span className="mt-0.5 block truncate font-semibold text-foreground">{r.value}</span>
+              </span>
+              {r.href && (
+                <ArrowUpRight
+                  className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-brand"
+                  aria-hidden
+                />
+              )}
+            </>
+          );
+          const cls =
+            'group flex h-full items-center gap-3.5 rounded-2xl border border-border bg-card p-4 shadow-sm transition-[border-color,box-shadow] duration-200';
+          return (
+            <li key={r.key}>
+              {r.href ? (
+                <a
+                  href={r.href}
+                  {...(r.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                  className={`${cls} hover:border-brand/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+                >
+                  {body}
+                </a>
+              ) : (
+                <div className={cls}>{body}</div>
+              )}
+            </li>
+          );
+        })}
       </ul>
 
-      <div className="mt-6 flex items-start gap-2 rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
-        <MessageCircle className="mt-0.5 size-4 shrink-0 text-primary" />
+      <div className="mt-8 flex items-start gap-3 rounded-2xl border border-brand/20 bg-brand-light/60 p-5 text-sm leading-relaxed text-foreground/85">
+        <MessageCircle className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden />
         <p>
-          {t('contactListingNote')} <strong>{t('contactListingNoteAction')}</strong>{' '}
+          {t('contactListingNote')} <strong className="font-semibold text-foreground">{t('contactListingNoteAction')}</strong>{' '}
           {t('contactNoteTail')}
         </p>
       </div>
-    </div>
+    </PageContainer>
   );
 }

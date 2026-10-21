@@ -24,16 +24,18 @@ export function LocaleSwitcher() {
   const suffix = qs ? `?${qs}` : '';
 
   return (
-    <div className="inline-flex items-center rounded-full border border-border p-0.5" role="group" aria-label={t('language')}>
+    <div className="inline-flex items-center rounded-full border border-border bg-card p-0.5" role="group" aria-label={t('language')}>
       {routing.locales.map((locale) => {
         const current = locale === active;
         return (
           <a
             key={locale}
             href={`/${locale}${pathname}${suffix}`}
+            hrefLang={locale}
+            lang={locale}
             aria-current={current ? 'true' : undefined}
             className={cn(
-              'rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
+              'rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               current
                 ? 'bg-foreground text-background'
                 : 'text-muted-foreground hover:text-foreground',

@@ -490,6 +490,49 @@ export async function getActiveDiscountCount(): Promise<number> {
 }
 
 // ============================================================================
+// MARKETPLACE STATS (home-page trust strip)
+// ============================================================================
+
+export interface MarketplaceStats {
+  /** Discoverable listings right now. */
+  activeListings: number;
+  /** Of those, how many carry a verified ownership check. */
+  verifiedListings: number;
+  /** Distinct sub-cities with at least one discoverable listing. */
+  subCities: number;
+}
+
+/**
+ * Real, aggregate figures for the public home page, replacing hard-coded
+ * placeholders (docs/oct_21/audit.md A1). Uses `LISTING_DISCOVERABLE`, so the
+ * counts match exactly what a visitor can browse. Cached for 10 minutes; on a
+ * database error returns `null` and the page simply omits the strip.
+ */
+export const getMarketplaceStats = unstable_cache(
+  async (): Promise<MarketplaceStats | null> => {
+    try {
+      const [activeListings, verifiedListings, subCityRows] = await Promise.all([
+        prisma.listing.count({ where: LISTING_DISCOVERABLE }),
+        prisma.listing.count({
+          where: { ...LISTING_DISCOVERABLE, ownership_verification_status: 'verified' },
+        }),
+        prisma.listing.findMany({
+          where: LISTING_DISCOVERABLE,
+          select: { sub_city_id: true },
+          distinct: ['sub_city_id'],
+        }),
+      ]);
+      return { activeListings, verifiedListings, subCities: subCityRows.length };
+    } catch (error: unknown) {
+      logger.error({ action: 'getMarketplaceStats', error_type: getErrorName(error) });
+      return null;
+    }
+  },
+  ['public-marketplace-stats'],
+  { revalidate: 600 },
+);
+
+// ============================================================================
 // PUBLIC SUB-CITIES (for filter dropdown, no auth required)
 // ============================================================================
 

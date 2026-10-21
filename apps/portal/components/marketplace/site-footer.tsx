@@ -1,26 +1,29 @@
+import { Suspense } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { Facebook, Instagram, Send, ShieldCheck } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { LocaleSwitcher } from '@/components/marketplace/locale-switcher';
 import { BrandIcon } from '@/components/brand/brand-icon';
+import { PageContainer } from '@/components/marketplace/page-shell';
 
 /**
- * Production footer — brand + social, and Explore / Company / Legal / Brokers
- * columns. Placeholder items (Careers, Blog, Cookie Policy, social handles) are
- * flagged in the delivery notes; they point at the nearest existing page for now.
+ * Marketplace footer: brand + social, then Explore / Company / Legal / Owners.
+ * Every link points at a real page (audit A8): no placeholder Careers or Cookie
+ * Policy entries, and no link into the staff dashboard (brokers use the partner
+ * app, not /admin).
  */
 export async function SiteFooter() {
   const footer = await getTranslations('footer');
   const nav = await getTranslations('nav');
 
-  const columns: { heading: string; links: { label: string; href: string; external?: boolean }[] }[] = [
+  const columns: { heading: string; links: { label: string; href: string }[] }[] = [
     {
       heading: footer('explore'),
       links: [
         { label: nav('buy'), href: '/listings?purpose=sale' },
         { label: nav('rent'), href: '/listings?purpose=rent' },
-        { label: nav('listProperty'), href: '/owner' },
-        { label: nav('search'), href: '/map' },
+        { label: nav('deals'), href: '/discounts' },
+        { label: nav('map'), href: '/map' },
         { label: footer('browseInventory'), href: '/listings' },
       ],
     },
@@ -30,7 +33,6 @@ export async function SiteFooter() {
         { label: footer('about'), href: '/company/about' },
         { label: footer('contact'), href: '/company/contact' },
         { label: footer('faq'), href: '/company/faq' },
-        { label: footer('careers'), href: '/company/contact' },
       ],
     },
     {
@@ -38,14 +40,14 @@ export async function SiteFooter() {
       links: [
         { label: footer('terms'), href: '/company/terms' },
         { label: footer('privacy'), href: '/company/privacy' },
-        { label: footer('cookies'), href: '/company/privacy' },
       ],
     },
     {
-      heading: footer('forBrokers'),
+      heading: footer('forOwners'),
       links: [
         { label: nav('listProperty'), href: '/owner' },
-        { label: nav('agentPortal'), href: '/admin' },
+        { label: nav('savedHomes'), href: '/favorites' },
+        { label: nav('savedSearches'), href: '/saved-searches' },
       ],
     },
   ];
@@ -57,62 +59,70 @@ export async function SiteFooter() {
   ];
 
   return (
-    <footer className="border-t border-border bg-muted/40">
-      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+    <footer className="mt-auto border-t border-border bg-muted/40">
+      <PageContainer className="py-14 lg:py-16">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-6">
           {/* Brand */}
-          <div className="lg:col-span-2">
+          <div className="sm:col-span-2">
             <span className="flex items-center gap-2 text-xl font-bold tracking-tight">
               <BrandIcon variant="light" className="size-7 shrink-0 dark:hidden" />
-              <BrandIcon variant="dark" className="size-7 shrink-0 hidden dark:block" />
-              <span>Geza<span className="text-brand">link</span></span>
+              <BrandIcon variant="dark" className="hidden size-7 shrink-0 dark:block" />
+              <span>
+                Geza<span className="text-brand">link</span>
+              </span>
             </span>
-            <p className="mt-3 max-w-xs text-sm text-muted-foreground">{footer('description')}</p>
-            <div className="mt-5 flex gap-2">
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">{footer('description')}</p>
+            <ul className="mt-5 flex gap-2">
               {socials.map(({ label, href, Icon }) => (
-                <a
-                  key={label}
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={label}
-                  className="grid size-9 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:border-brand hover:text-brand"
-                >
-                  <Icon className="size-4" />
-                </a>
+                <li key={label}>
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={label}
+                    className="grid size-9 place-items-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Icon className="size-4" aria-hidden />
+                  </a>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
 
           {columns.map((col) => (
-            <div key={col.heading}>
-              <h3 className="text-sm font-semibold">{col.heading}</h3>
+            <nav key={col.heading} aria-label={col.heading}>
+              <h2 className="text-sm font-semibold text-foreground">{col.heading}</h2>
               <ul className="mt-4 space-y-2.5">
                 {col.links.map((l) => (
-                  <li key={l.label}>
-                    <Link href={l.href} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+                  <li key={l.href}>
+                    <Link
+                      href={l.href}
+                      className="rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                       {l.label}
                     </Link>
                   </li>
                 ))}
               </ul>
-            </div>
+            </nav>
           ))}
         </div>
 
         {/* Bottom bar */}
-        <div className="mt-14 flex flex-col items-center justify-between gap-4 border-t border-border pt-6 sm:flex-row">
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-border pt-6 sm:flex-row">
           <p className="text-xs text-muted-foreground">
             © {new Date().getFullYear()} Gezalink. {footer('rights')}
           </p>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-4">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <ShieldCheck className="size-3.5 text-brand" /> Every listing Karta-verified
+              <ShieldCheck className="size-3.5 text-brand" aria-hidden /> {footer('trustLine')}
             </span>
-            <LocaleSwitcher />
+            <Suspense fallback={null}>
+              <LocaleSwitcher />
+            </Suspense>
           </div>
         </div>
-      </div>
+      </PageContainer>
     </footer>
   );
 }

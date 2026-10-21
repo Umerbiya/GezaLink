@@ -86,6 +86,10 @@ html:lang(am) {
   --color-gold: var(--gold);
   --color-gold-bg: var(--gold-bg);
   --color-ink-muted: var(--ink-muted);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-solid: var(--danger-solid);
+  --color-gold-solid: var(--gold-solid);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -168,8 +172,17 @@ html:lang(am) {
    MARKETPLACE BRAND THEME  (public consumer site only — admin keeps neutral)
    Brand tokens mirror the mobile app's tokens.ts so web + app stay consistent.
    Scoped to `.marketplace` so it never bleeds into the admin surface.
+
+   `body:has(.marketplace)` carries the same tokens to overlays: Base UI mounts
+   Sheet / Dialog / Select / Menu portals on <body>, outside the `.marketplace`
+   div, so without it the auth modal and filter sheet render in the neutral
+   admin theme. Admin pages have no `.marketplace` element and are unaffected.
+
+   `--danger-solid` / `--gold-solid` are fills for white badge text that meet
+   WCAG AA (≥4.5:1) in both themes; `--danger` / `--gold` are for text and tints.
    ══════════════════════════════════════════════════════════════════════════ */
-.marketplace {
+.marketplace,
+body:has(.marketplace) {
   --background: #fafaf8;   /* neutral-bg */
   --foreground: #1a1a1c;   /* ink */
   --card: #ffffff;
@@ -198,13 +211,16 @@ html:lang(am) {
   --gold-bg: #fbf3e2;
   --danger: #e5484d;
   --danger-bg: #fdecec;
+  --danger-solid: #c4262c;
+  --gold-solid: #8a5f0f;
 
   font-family: var(--font-display), var(--font-sans), sans-serif;
   color: var(--foreground);
   background-color: var(--background);
 }
 
-.dark .marketplace {
+.dark .marketplace,
+.dark body:has(.marketplace) {
   --background: #0d0f0e;   /* warm near-black */
   --foreground: #f0f0ee;
   --card: #181b19;
@@ -233,10 +249,13 @@ html:lang(am) {
   --gold-bg: #2b2414;
   --danger: #ff6b70;
   --danger-bg: #2b1818;
+  --danger-solid: #c4262c;
+  --gold-solid: #8a5f0f;
 }
 
 /* Amharic marketplace pages keep Ethiopic coverage, then the display face. */
-html:lang(am) .marketplace {
+html:lang(am) .marketplace,
+html:lang(am) body:has(.marketplace) {
   font-family: var(--font-ethiopic), var(--font-display), var(--font-sans);
 }
 
