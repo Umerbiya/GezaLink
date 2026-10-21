@@ -17,7 +17,7 @@
  * Usage (from repo root):
  *   export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && nvm use 20
  *   cd apps/portal && set -a && source .env && set +a
- *   npx tsx ../../scripts/sync-auth-users.ts
+ *   SEED_ACCOUNT_PASSWORD='<16+ random chars>' npx tsx ../../scripts/sync-auth-users.ts
  */
 
 import { prisma } from '@Gezalink/database';
@@ -34,6 +34,14 @@ if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
   process.exit(1);
 }
 
+// The shared test password used to be hard-coded here (and sits in git history), so it
+// is public. Supply a fresh one per environment; never commit it. P6.4.
+const TEST_PASSWORD = process.env.SEED_ACCOUNT_PASSWORD;
+if (!TEST_PASSWORD || TEST_PASSWORD.length < 16) {
+  console.error('\n❌  Set SEED_ACCOUNT_PASSWORD (at least 16 chars, unique to this environment).');
+  process.exit(1);
+}
+
 const AUTH_URL = `${SUPABASE_URL}/auth/v1/admin`;
 const HEADERS = {
   'Content-Type': 'application/json',
@@ -45,12 +53,12 @@ const HEADERS = {
 // distinct role — both the owner and plain tenant seed accounts now share role="tenant",
 // so `isOwner` is required to disambiguate which mock profile row to match below.
 const TEST_ACCOUNTS = [
-  { email: 'superadmin@Gezalink.test', password: 'Gezalink@2025', role: 'super_admin' },
-  { email: 'cityadmin@Gezalink.test', password: 'Gezalink@2025', role: 'city_admin' },
-  { email: 'subcityadmin@Gezalink.test', password: 'Gezalink@2025', role: 'subcity_admin' },
-  { email: 'broker@Gezalink.test', password: 'Gezalink@2025', role: 'local_broker' },
-  { email: 'owner@Gezalink.test', password: 'Gezalink@2025', role: 'tenant', isOwner: true },
-  { email: 'tenant@Gezalink.test', password: 'Gezalink@2025', role: 'tenant', isOwner: false },
+  { email: 'superadmin@Gezalink.test', password: TEST_PASSWORD, role: 'super_admin' },
+  { email: 'cityadmin@Gezalink.test', password: TEST_PASSWORD, role: 'city_admin' },
+  { email: 'subcityadmin@Gezalink.test', password: TEST_PASSWORD, role: 'subcity_admin' },
+  { email: 'broker@Gezalink.test', password: TEST_PASSWORD, role: 'local_broker' },
+  { email: 'owner@Gezalink.test', password: TEST_PASSWORD, role: 'tenant', isOwner: true },
+  { email: 'tenant@Gezalink.test', password: TEST_PASSWORD, role: 'tenant', isOwner: false },
 ];
 
 // ── Admin REST helpers ─────────────────────────────────────────────────────

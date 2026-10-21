@@ -26,3 +26,10 @@ Committed on `chore/phase-5-owner-authz-validation-leftovers`. Applied to the **
 3. Portal host: `REDIS_URL`, `EMAIL_FROM`, `RESEND_API_KEY` before it restarts.
 4. Ship both mobile builds; have the Amharic guest-offer copy reviewed.
 5. After 7 clean days of `infra/scripts/check-transition-violations.sh`, flip `workflow_guard_mode` to `enforce`: listing, then deal and payout, then agreement and code.
+
+## P6.4 sign-off record (human steps)
+
+| Item | State |
+|---|---|
+| Amharic `guestOffer.*` review | **Pending.** Sheet: `amharic_review_guestoffer.md`. Reviewer: ______ Date: ______ |
+| Test-account password rotation | **Pending.** Repo no longer hard-codes it (`scripts/sync-auth-users.ts` takes `SEED_ACCOUNT_PASSWORD`). Rotate or delete the `*@Gezalink.test` accounts per environment: ______ |

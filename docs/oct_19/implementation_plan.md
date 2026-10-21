@@ -424,7 +424,7 @@ Each is a decision first; do the code only after the answer.
 | 6: P6.1 | Committed and verified locally; production deploy open (see below) |
 | 6: P6.3 | Implemented |
 | 6: P6.2 | Implemented (uncommitted); 80 role-string exports remain on a pinned debt list |
-| 6: P6.4 | Not implemented |
+| 6: P6.4 | Repo side done; both human steps still open (reviewer sign-off, rotation) |
 | 6: P6.5 | Ratchet falling (95→94, 176→168); `getErrorMessage` added |
 
 ### P6.1 Commit and ship the Phase 5 work
@@ -457,7 +457,9 @@ Each is a decision first; do the code only after the answer.
 - **Steps:** (a) a native speaker reviews `guestOffer.confirm`, `.panel`, `.draft`, signs off in `phase5_status.md`, and the strings ship only after. (b) Decide: rewrite history (needs everyone to re-clone) or rotate. Rotation is the minimum: change the password of the six `*@Gezalink.test` accounts on any reachable environment, or delete them.
 - **Verify:** reviewer's name and date recorded; the old password no longer signs in anywhere.
 - **Effort:** XS (waiting on people)
-- **Status: not implemented.** The Amharic strings exist (assistant-written, unreviewed). `data.md` is untracked and gitignored but still in history; no rotation recorded.
+- **Status (2026-10-21): repo side done, human steps open.** Nothing below is signed off: no reviewer is recorded and no rotation has happened.
+  - (a) `amharic_review_guestoffer.md` lists all 65 `guestOffer.*` keys as English / Amharic / correction rows with a blank sign-off block. The strings are still assistant-written and unreviewed. Open: a native speaker fills the sheet, corrections go into `am.json`, and the reviewer's name and date are copied into `phase5_status.md`. Release gate: do not ship the mobile/web release until then.
+  - (b) New finding: the password was not only in history. `scripts/sync-auth-users.ts` (tracked) hard-coded `Gezalink@2025` for the six accounts. It now requires `SEED_ACCOUNT_PASSWORD` (16+ chars) and the literal is gone from the tree (`grep -rn "Gezalink@2025"` is empty). History still holds it (`Gezalink@2025` here, `KirayLink@2025` in the earliest commits), so it must be treated as public. Open: on every reachable environment, including production, change the password of or delete `superadmin|cityadmin|subcityadmin|broker|owner|tenant@Gezalink.test` (and the `@kiraylink.test` variants), then check each one fails to sign in with the old password. Not run from here: the root `.env` points at production, so that is yours to do or to say go on. History was not rewritten.
 
 ### P6.5 Make the type-debt ratchet fall
 - **Objective:** P5.7 froze the count (95 `as any`, 176 `catch (e: any)`, 308 lint warnings) but nothing makes it fall, and `notifications.ts`, `push.ts` and the finance modules carry many of them.
