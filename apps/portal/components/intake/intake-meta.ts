@@ -89,6 +89,8 @@ export function formatEtb(value: string | number | null | undefined): string {
  */
 const ERROR_COPY: Record<string, string> = {
   forbidden: "You can't do that on this record.",
+  offer_draft_not_found: 'That draft is no longer waiting for the customer.',
+  link_rate_limited: 'Too many links sent for this offer. Try again later.',
   inquiry_already_handled: 'Someone has already handled this inquiry. Refresh to see the outcome.',
   inquiry_not_found: 'That inquiry no longer exists.',
   requirement_not_found: 'That requirement no longer exists.',

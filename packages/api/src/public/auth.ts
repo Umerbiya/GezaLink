@@ -34,7 +34,7 @@ import {
 export type Result = { success: boolean; error?: string; code?: AuthErrorCode };
 
 const fail = (code: AuthErrorCode): Result => ({ success: false, error: authMessage(code), code });
-
+// permissions: n/a — writes the session user's own tenant profile row; the user id comes from the session, never from the argument's authority
 export async function createTenantProfile(userId: string, fullName: string): Promise<Result> {
   const session = await getServerSession();
 
@@ -78,7 +78,7 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
     return fail('generic');
   }
 }
-
+// permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function requestOtpAction(phone: string): Promise<Result> {
   try {
     await checkRateLimit(getOtpRequestLimit());
@@ -95,7 +95,7 @@ export async function requestOtpAction(phone: string): Promise<Result> {
     return fail(authErrorCode(err?.message ?? err?.body?.message));
   }
 }
-
+// permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function verifyOtpAction(phone: string, token: string): Promise<Result & { user?: any }> {
   try {
     await checkRateLimit(getOtpVerifyLimit(), phone);
@@ -126,6 +126,7 @@ export async function verifyOtpAction(phone: string, token: string): Promise<Res
  * carry a synthetic email they must never be addressed by, so the identifier is
  * resolved to a user first and then signed in through the matching endpoint.
  */
+// permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function signInWithPassword(
   identifier: string,
   password: string,
@@ -169,6 +170,7 @@ export async function signInWithPassword(
  * Start phone registration: sends an SMS OTP, creating the auth user if needed.
  * (Same underlying grant as `requestOtpAction`; named for the registration flow.)
  */
+// permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function startPhoneRegistration(phone: string): Promise<Result> {
   const normalized = normalizePhone(phone);
   if (!normalized) return fail('invalid_phone');
@@ -182,6 +184,7 @@ export async function startPhoneRegistration(phone: string): Promise<Result> {
  * registration entry point. `verifyEmailRegistrationOtp` is what actually creates
  * the account (the `emailOTP` plugin creates on verify, not on send).
  */
+// permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function startEmailRegistration(email: string): Promise<Result> {
   const normalized = email.trim().toLowerCase();
   if (!isValidEmail(normalized)) return fail('invalid_email');
@@ -203,6 +206,7 @@ export async function startEmailRegistration(email: string): Promise<Result> {
 }
 
 /** Verify the email registration OTP; establishes a session on success. */
+// permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function verifyEmailRegistrationOtp(
   email: string,
   token: string,
@@ -232,6 +236,7 @@ export async function verifyEmailRegistrationOtp(
  * create the tenant Profile. Derives phone/email from the just-verified session
  * (whichever channel the user registered with). Requires an active session.
  */
+// permissions: n/a — completes the session user's own profile; the user id comes from the session
 export async function completeRegistration(
   userId: string,
   input: { fullName: string; password: string },
@@ -294,6 +299,7 @@ export async function completeRegistration(
  * success for a non-existent account (anti-enumeration); only real rate-limit /
  * transport failures surface an error.
  */
+// permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function startPasswordReset(
   channel: ResetChannel,
   identifier: string,
@@ -359,6 +365,7 @@ export async function startPasswordReset(
 }
 
 /** Verify the reset OTP for the chosen channel; establishes a session on success. */
+// permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function verifyResetOtp(
   channel: ResetChannel,
   identifier: string,
@@ -402,6 +409,7 @@ export async function verifyResetOtp(
 }
 
 /** Set a new password on the (reset-verified) authenticated session. */
+// permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function setNewPassword(password: string): Promise<Result> {
   const session = await getServerSession();
   if (!session.data.user) return fail('unauthorized');

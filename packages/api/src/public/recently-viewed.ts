@@ -14,6 +14,7 @@ import { getServerSession } from '../auth';
  * listings the profile hasn't already recorded. Existing rows are left untouched
  * (server `viewed_at` is authoritative and never downgraded).
  */
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function syncGuestRecentlyViewed(listingIds: string[]) {
   try {
     const { data: session } = await getServerSession();
@@ -57,6 +58,7 @@ export async function syncGuestRecentlyViewed(listingIds: string[]) {
 }
 
 /** Record (or bump) a single listing view for the signed-in profile. */
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function recordView(listingId: string) {
   try {
     const { data: session } = await getServerSession();
@@ -77,6 +79,7 @@ export async function recordView(listingId: string) {
 }
 
 /** Most-recent-first listing IDs for the signed-in profile (max 50). */
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function listRecentlyViewed() {
   try {
     const { data: session } = await getServerSession();

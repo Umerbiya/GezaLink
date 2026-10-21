@@ -56,6 +56,7 @@ async function assertTenantSession() {
  * once it is `in_progress` — called as the signed-in user, so the web and the
  * mobile apps share one implementation.
  */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add; the showing must belong to the caller's customer and not be in_progress
 export async function cancelShowing(showingId: string): Promise<Result> {
   const { user, error } = await assertTenantSession();
   if (error || !user) return { error };
@@ -66,7 +67,7 @@ export async function cancelShowing(showingId: string): Promise<Result> {
   if (res.error) return { error: res.error.message };
   return { data: undefined };
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (customer.profile_id = session user, reads only)
 export async function getTenantShowings(): Promise<Result<TenantShowing[]>> {
   const { user, error } = await assertTenantSession();
   if (error || !user) return { error };

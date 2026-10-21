@@ -209,6 +209,35 @@ describeDb('P3.3 guest offers (needs DATABASE_URL)', () => {
     expect(r).toEqual({ ok: true });
   });
 
+  it('P5.3: cancelling a draft voids its link, withdraws the offer, is logged, and is refused for outsiders', async () => {
+    const r = await attempt(tx, async () => {
+      const g = await guest();
+      await issue(g.requirement, w.advisor, '616161');
+      await verify(w.advisor, g.requirement, '616161');
+      const d = await draft(w.advisor, g);
+      await actAs(tx, null);
+      const token = 'f'.repeat(43);
+      await tx.query(`SELECT _issue_offer_guest_token($1, $2, $3)`, [d.offer_id, w.advisor, token]);
+
+      await actAs(tx, w.broker);
+      expect(await attempt(tx, () => one(tx, `SELECT cancel_guest_offer_draft($1) AS r`, [d.offer_id]))).toEqual({ ok: false, error: 'forbidden' });
+
+      await actAs(tx, w.advisor);
+      expect((await one<{ r: { state: string } }>(tx, `SELECT cancel_guest_offer_draft($1) AS r`, [d.offer_id])).r.state).toBe('withdrawn');
+      await actAs(tx, null);
+      const o = await one<{ status: string; close_reason: string }>(tx, `SELECT status::text, close_reason::text FROM offers WHERE id = $1`, [d.offer_id]);
+      expect(o).toMatchObject({ status: 'withdrawn', close_reason: 'customer_withdrew' });
+      expect(await attempt(tx, () => one(tx, `SELECT get_guest_offer_for_token($1) AS r`, [token]))).toEqual({ ok: false, error: 'guest_token_invalid' });
+      expect(await attempt(tx, () => one(tx, `SELECT confirm_guest_offer($1) AS r`, [token]))).toEqual({ ok: false, error: 'guest_token_invalid' });
+      const logged = await tx.query(`SELECT 1 FROM on_behalf_actions WHERE offer_id = $1 AND action_type = 'guest_offer_cancel'`, [d.offer_id]);
+      expect(logged.rowCount).toBe(1);
+
+      await actAs(tx, w.advisor);
+      expect(await attempt(tx, () => one(tx, `SELECT cancel_guest_offer_draft($1) AS r`, [d.offer_id]))).toEqual({ ok: false, error: 'offer_draft_not_found' });
+    });
+    expect(r).toEqual({ ok: true });
+  });
+
   it('contact exchange is unchanged: a confirmed guest offer is still gated by get_offer_contact (not accepted)', async () => {
     const r = await attempt(tx, async () => {
       const g = await guest();

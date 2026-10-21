@@ -11,7 +11,11 @@ export default defineConfig([
   {
     files: ["src/**/*.ts"],
     languageOptions: { parser: tseslint.parser },
+    plugins: { "@typescript-eslint": tseslint.plugin },
     rules: {
+      // P5.7: a warning, not an error. The count of the two commonest forms is ratcheted by
+      // src/__tests__/any-ratchet.test.ts; fix them as modules are touched, no dedicated sweep.
+      "@typescript-eslint/no-explicit-any": "warn",
       "no-restricted-syntax": [
         "error",
         {

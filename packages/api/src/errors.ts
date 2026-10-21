@@ -34,6 +34,8 @@ export interface AppError {
   code: AppErrorCode;
   message: string;
   status: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500;
+  /** Field-level messages for a VALIDATION_ERROR, keyed by dotted path (P5.4). */
+  fields?: Record<string, string>;
 }
 
 export type ServerActionResult<T> = 
@@ -65,11 +67,12 @@ const STATUS_MAP: Record<AppErrorCode, AppError['status']> = {
   VARIANCE_APPROVAL_REQUIRED: 409,
 };
 
-export function appError(code: AppErrorCode, message?: string): AppError {
+export function appError(code: AppErrorCode, message?: string, fields?: Record<string, string>): AppError {
   return {
     code,
     message: message ?? code.toLowerCase().replace(/_/g, ' '),
     status: STATUS_MAP[code],
+    ...(fields ? { fields } : {}),
   };
 }
 

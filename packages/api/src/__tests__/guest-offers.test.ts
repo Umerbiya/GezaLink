@@ -125,3 +125,59 @@ describe('draftOfferForGuest', () => {
     expect(await guest.draftOfferForGuest(input, advisor)).toEqual({ offerId: 'off-2', linkSent: false });
   });
 });
+
+describe('P5.3 resend, cancel and link state', () => {
+  const OFFER = '00000000-0000-4000-8000-0000000000aa';
+
+  it('resend issues a fresh link through the limiter and refuses a broker first', async () => {
+    findOffer.mockResolvedValue({ requirement_id: REQ });
+    queryRaw.mockResolvedValue([{ r: { phone: '+251911223344', amount: '9000', listing_title: 'Bole 2BR' } }]);
+    expect(await guest.resendGuestOfferLink(OFFER, advisor)).toEqual({ sentTo: '+251…344' });
+    expect(checkRateLimit).toHaveBeenCalledTimes(1);
+    expect(sendAuthOtpSms).toHaveBeenCalledTimes(1);
+
+    vi.clearAllMocks();
+    findOffer.mockResolvedValue({ requirement_id: REQ });
+    await expect(guest.resendGuestOfferLink(OFFER, broker)).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(checkRateLimit).not.toHaveBeenCalled();
+    expect(sendAuthOtpSms).not.toHaveBeenCalled();
+  });
+
+  it('resend maps the limiter to link_rate_limited and sends nothing', async () => {
+    findOffer.mockResolvedValue({ requirement_id: REQ });
+    checkRateLimit.mockRejectedValueOnce(new Error('limit'));
+    await expect(guest.resendGuestOfferLink(OFFER, advisor)).rejects.toMatchObject({ code: 'link_rate_limited' });
+    expect(queryRaw).not.toHaveBeenCalled();
+    expect(sendAuthOtpSms).not.toHaveBeenCalled();
+  });
+
+  it('cancel calls the SQL function as the actor; a broker or foreign intake agent is refused before it', async () => {
+    findOffer.mockResolvedValue({ requirement_id: REQ });
+    callRpcAs.mockResolvedValue({ data: { offer_id: OFFER, state: 'withdrawn' }, error: null });
+    expect(await guest.cancelGuestOfferDraft(OFFER, advisor)).toEqual({ offerId: OFFER });
+    expect(callRpcAs.mock.calls[0][1]).toBe('cancel_guest_offer_draft');
+
+    callRpcAs.mockClear();
+    for (const who of [broker, intakeElsewhere]) {
+      await expect(guest.cancelGuestOfferDraft(OFFER, who)).rejects.toBeInstanceOf(PermissionDeniedError);
+    }
+    expect(callRpcAs).not.toHaveBeenCalled();
+  });
+
+  it('cancel passes a SQL refusal through verbatim', async () => {
+    findOffer.mockResolvedValue({ requirement_id: REQ });
+    callRpcAs.mockResolvedValue({ data: null, error: { message: 'offer_draft_not_found' } });
+    await expect(guest.cancelGuestOfferDraft(OFFER, advisor)).rejects.toMatchObject({ code: 'offer_draft_not_found' });
+  });
+
+  it('lists link state: live, expired and never issued', async () => {
+    const future = new Date(Date.now() + 3600_000);
+    const past = new Date(Date.now() - 3600_000);
+    queryRaw.mockResolvedValue([
+      { offer_id: 'a', expires_at: future }, { offer_id: 'b', expires_at: past }, { offer_id: 'c', expires_at: null },
+    ]);
+    const links = await guest.listGuestOfferLinks(REQ, advisor);
+    expect(links.map((l) => [l.offerId, l.live, l.expiresAt === null])).toEqual([['a', true, false], ['b', false, false], ['c', false, true]]);
+    await expect(guest.listGuestOfferLinks(REQ, broker)).rejects.toBeInstanceOf(PermissionDeniedError);
+  });
+});

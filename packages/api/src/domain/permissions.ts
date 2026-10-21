@@ -168,6 +168,12 @@ export interface Actor {
   subCityIds?: readonly string[];
   /** `local_broker_profiles.tier = 'premium'` — the only broker tier that executes or closes. */
   isPremiumBroker?: boolean;
+  /**
+   * `profiles.is_owner` — the self-serve owner capability flag (a tenant who lists their own
+   * property). Only `loadActor` sets it; an actor built from the session profile alone has none,
+   * so `owner_capability` cells deny it (fail-closed).
+   */
+  isOwner?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -348,6 +354,8 @@ export type RuleKind =
   | 'premium_broker_closer'
   /** `city_finance` reading a row attached to a deal. */
   | 'deal_linked'
+  /** The actor carries the `profiles.is_owner` capability flag (self-serve owner listing). */
+  | 'owner_capability'
   /** The actor's own calendar. */
   | 'own_calendar'
   /** A broker's own calendar, managed from partner-app. */
@@ -380,6 +388,7 @@ const PB_EXEC: Rule = { kind: 'premium_broker_executor' };
 const PB_CAPTURER: Rule = { kind: 'premium_broker_capturer' };
 const PB_CLOSER: Rule = { kind: 'premium_broker_closer' };
 const DEAL_LINKED: Rule = { kind: 'deal_linked' };
+const OWNER_CAP: Rule = { kind: 'owner_capability' };
 const OWN_CAL: Rule = { kind: 'own_calendar' };
 const BROKER_CAL: Rule = { kind: 'broker_own_calendar' };
 const COVER: Rule = { kind: 'advisor_owner_or_cover' };
@@ -563,10 +572,14 @@ const MATRIX = {
   // draft for the guest. Standard brokers (and every other role) are refused. SQL
   // `_guest_offer_authority` enforces the same set.
   'offer.guest_verify':
-    row('offer.guest_verify / guest_draft (phone-only customer)', 'write',
+    row('offer.guest_verify / guest_draft / guest_cancel (phone-only customer)', 'write',
       [SCOPE,            OWNER,             NO,              SCOPE,          YES,         NO,                NO,            NO,       NO]),
   'offer.guest_draft':
-    row('offer.guest_verify / guest_draft (phone-only customer)', 'write',
+    row('offer.guest_verify / guest_draft / guest_cancel (phone-only customer)', 'write',
+      [SCOPE,            OWNER,             NO,              SCOPE,          YES,         NO,                NO,            NO,       NO]),
+  // P5.3 — cancel an unconfirmed guest draft: same people as drafting it.
+  'offer.guest_cancel':
+    row('offer.guest_verify / guest_draft / guest_cancel (phone-only customer)', 'write',
       [SCOPE,            OWNER,             NO,              SCOPE,          YES,         NO,                NO,            NO,       NO]),
   'offer.confirm_draft':
     row('offer.confirm_draft', 'write',
@@ -793,6 +806,27 @@ const MATRIX = {
   'document.upload':
     row('document.upload', 'write',
       [NO, NO, YES, YES, YES, NO, note(PROP, 'own listing'), NO, NO]),
+  // ── Owner self-serve (P5.2): `public/owner-*.ts` ───────────────────────────
+  // The owner is the property side of their own listing. No staff column grants any of these:
+  // staff reach a listing through `listing.*`, and these actions are the owner's own surface
+  // (the code they replace compared `owner_id` / `local_broker_id` to the session user and
+  // nothing else). The responder passed in `ResourceScope` is the listing's owner or its
+  // assigned broker, whichever the actor is (`listingResponderFor`), so a stranger never matches.
+  'owner_listing.create':
+    row('owner_listing.create', 'write',
+      [NO, NO, NO, NO, NO, NO, note(OWNER_CAP, 'a tenant with the owner flag'), NO, NO]),
+  'owner_listing.edit':
+    row('owner_listing.edit (update / submit / renew / boost request / delete)', 'write',
+      [NO, NO, NO, NO, NO, NO, note(PROP, 'own listing'), NO, NO]),
+  'owner_listing.media':
+    row('owner_listing.media', 'write',
+      [NO, NO, NO, NO, NO, NO, note(PROP, 'own listing'), NO, NO]),
+  'owner_listing.verify':
+    row('owner_listing.verify (ownership documents)', 'write',
+      [NO, NO, NO, NO, NO, NO, note(PROP, 'own listing'), NO, NO]),
+  'owner_listing.read':
+    row('owner_listing.read (own listing, media, boost and verification status)', 'read',
+      [NO, NO, NO, NO, NO, NO, note(PROP, 'own listing'), NO, NO]),
   'commission.escalate':
     row('commission.escalate', 'write',
       [NO, NO, NO, NO, NO, note(SELF, 'own commission (the payee)'), NO, NO, NO]),
@@ -973,6 +1007,8 @@ function evaluate(rule: Rule, actor: Actor, r: ResourceScope): boolean {
       return isPremiumBroker(actor) && isDesignatedCloser(actor, r);
     case 'deal_linked':
       return r.dealLinked === true;
+    case 'owner_capability':
+      return actor.isOwner === true;
     case 'own_calendar':
       return (r.calendarOwnerId ?? actor.id) === actor.id;
     case 'broker_own_calendar':
@@ -1081,6 +1117,8 @@ export function couldAct(actor: Actor, action: Action): boolean {
         return !NON_CAPTURER_ROLES.includes(actor.role);
       case 'broker_own_calendar':
         return actor.role === 'local_broker';
+      case 'owner_capability':
+        return actor.isOwner === true;
       default:
         // `customer_self`, `property_side`, `filled_by`, … are open to any role;
         // whether this actor actually stands in the relationship is `can()`'s

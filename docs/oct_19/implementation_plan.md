@@ -26,6 +26,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   3. Update CLAUDE.md: "two callers" → one.
 - **Verify:** `pnpm --filter @Gezalink/portal build` and `type-check` pass. `pnpm dev:api` + `pnpm dev:scheduler` still log successful runs for all 12 jobs. `curl :3000/api/cron/offer-expiry` → 404.
 - **Effort:** XS
+- **Status (2026-10-21): Implemented. `apps/portal/src/app/api/` has no `cron/`; crons run only in `apps/api` via `apps/scheduler`.**
 
 ### P1.2 Remove dead and pretend-success code
 - **Objective:** remove code that either cannot work or misleads operators (audit §2.2).
@@ -33,6 +34,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 - **Steps:** delete; `pnpm type-check`; grep both mobile apps for any reference by name; update the `index.ts` barrel.
 - **Verify:** `pnpm type-check && pnpm test && pnpm build` are green. The `/admin/commission` redirect works in both locales.
 - **Effort:** XS
+- **Status (2026-10-21): Implemented. `payments.ts` and the scratch files named in the plan are gone (checked by `ls`).**
 
 ### P1.3 Collapse the deal-close implementation to SQL
 - **Objective:** E1. One deal-close implementation (`close_broker_deal_v2`) and one closer cascade (`_designated_closer`). The portal calls the SQL function as the signed-in user through the existing `packages/api/src/rpc.ts` bridge (`SET LOCAL ROLE` + claims), exactly as `public/offers.ts` does for offers.
@@ -45,6 +47,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   5. `pnpm generate:api`.
 - **Verify:** the existing close tests are re-pointed at the new action. A manual run closes a rental and a sale from the portal as (a) the SubCity Admin closer, (b) City Admin as the cascade fallback, (c) super_admin support, and (d) a non-closer advisor, which must fail `FORBIDDEN`/`not_designated_closer`. The resulting `listing_transactions` row is field-for-field equivalent to a partner-app close. `grep -n resolveDealCloser packages/` → nothing.
 - **Effort:** M
+- **Status (2026-10-21): Implemented. One SQL `close_broker_deal_v2`; the portal calls it through `transactions.ts#closeListingDeal`.**
 
 ### P1.4 Remove client-triggered notification endpoints
 - **Objective:** D2/C1/H3. Notifications are emitted by the state change, not by a client asking afterwards. This closes the push-spam hole and covers portal-originated actions.
@@ -55,6 +58,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   3. Remove the client calls in both apps.
 - **Verify:** a test where user A calls `POST /v1/offers/<B's offer>/notify` → no push sent (no-op). An advisor counter-offer from the portal produces an Expo push to the customer's device token (staging device, or assert the `sendExpoPush` mock is called from the drain handler). An offer submitted from marketplace-app still pushes exactly once.
 - **Effort:** M
+- **Status (2026-10-21): Implemented. Offer and showing pushes are sent server-side (`notify-offer.ts`, `notify-showing.ts`); the client notify endpoint is a no-op.**
 
 ### P1.5 Finish or abandon the half-migrations
 - **Objective:** audit §2.1. Every pair below should end the phase with one side.
@@ -65,6 +69,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   - **`/dashboard/*` deep links**: change the 7 writers (`transactions.ts:423`, `ledger.ts:357`, `finance.ts:726,780,913,979`, `domain/showings.ts:540`) to `/admin/...`. Keep the translator in `apps/portal/lib/notification-link.ts` for historical rows only, with a comment saying so.
 - **Verify:** `grep -rn "isRpcPorted\|auth-migrate\|_offer_actor_label\|'/dashboard/" apps packages marketplace-app/src partner-app/src` → only the documented historical translator. Both apps pass `npx tsc --noEmit` and their test suites. `pnpm generate:api` leaves no diff after the commit.
 - **Effort:** S per item (the 1.1.0 item is gated on store adoption)
+- **Status (2026-10-21): Implemented. The auth bridge was deleted 2026-10-19; the only `/dashboard/` and `auth-migrate` hits left are the documented historical translator (`notification-link.ts`) and one test.**
 
 ### P1.6 Consolidate duplicated client helpers
 - **Objective:** audit §2.5. One implementation each of phone normalization, media URL resolution, renewal math, video validation and status labels. The mobile copies have already drifted.
@@ -75,6 +80,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   3. Point both apps and `core-sdk` at it. Run the shared MSISDN fixture (`packages/core-sdk/src/__fixtures__/msisdn.json`) against the shared phone module too.
 - **Verify:** both mobile test suites and `pnpm test` pass. The fixture test runs against the shared module. `find marketplace-app/src partner-app/src -name 'phone.ts' -o -name 'media-url.ts'` → only thin re-exports, or nothing.
 - **Effort:** M
+- **Status (2026-10-21): Implemented. Phone, media URL, money, video validation and renewal helpers live once in `packages/api-client/src/shared/`.**
 
 ### P1.7 Repository and doc hygiene
 - **Objective:** stop stale documents from misleading the next reader (audit §5.5).
@@ -91,6 +97,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 ## Phase 2: Core data model & architecture flexibility
 
 *Goal: put the guardrails the workflow core already has around the rest of the system, and make authorization uniform.*
+- **Status (2026-10-21): Implemented. The stray root files are gone and CLAUDE.md has a Documentation section pointing at archived docs (commit `3ddd570`).**
 
 ### P2.1 Transition guards for listing, agreement, deal verification, payout and agreement code
 - **Objective:** A2/F1/F2/audit §3.2. Reuse `workflow_transitions` and the `gezalink.transition` session-variable guard so that no writer (TS, SQL, psql) can make an illegal status jump. This is the foundation for P3.1 and P3.2.
@@ -102,6 +109,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   4. Switch the trigger to `RAISE EXCEPTION 'illegal_transition'`.
 - **Verify:** a new vitest suite `__tests__/listing-transition-guard.test.ts` that (a) attempts a raw `prisma.listing.update({status:'active'})` on a `rented` listing and expects `illegal_transition`, (b) checks that each sanctioned path still works. The `workflow_transition_violations` table is empty for 7 days before enforcement. `infra/scripts/verify-schema-drift.sh` is clean.
 - **Effort:** L (the biggest task in the plan; split it per entity: listing first, then deal + payout, then agreement + code)
+- **Status (2026-10-21): Implemented in log mode for listing, deal, payout, agreement and agreement code (`phase2_status.md`). Open: the `enforce` flip after 7 clean days of `check-transition-violations.sh`.**
 
 ### P2.2 One agreement per offer, keyed by the offer only
 - **Objective:** E2/E4. Prevent two live agreements for one offer, and stop storing facts that can be derived from the offer.
@@ -123,6 +131,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   3. Widen `actions-permissions.test.ts` to scan root-level and `public/*` `'use server'` files, with an explicit allowlist for read-only or public exports.
 - **Verify:** after step 1, a test with a `blocked` city_finance → `verifyDeal` returns `ASSIGNMENT_BLOCKED`. Repeat for one mutating action per module. After step 2, the widened scan test passes with an empty allowlist for mutating actions. Each new matrix row has an allow test and a deny test.
 - **Effort:** step 1 XS; step 2 L (spread across PRs)
+- **Status (2026-10-21): Implemented (`phase2_status.md`; `public/*` and cron added by P5.2). Remaining: root-level `'use server'` files, see P6.2.**
 
 ### P2.4 One source for staff assignment status (prepare for multi-role)
 - **Objective:** audit §3.1. Remove the 6 copies of `assignment_status` and the legacy `is_active` flags, and make room for one person holding more than one staff role without a second account.
@@ -135,6 +144,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   5. *Out of scope here:* actually letting one profile hold two roles in the UI. This task only removes the blocker.
 - **Verify:** `verify-workflow-backfill.sh`-style counts: rows in `staff_assignments` = the sum of the per-role tables + intake assignments. The block/revoke tests pass. A revoked advisor's requirements are still handed over (`role-assignment.ts:185`). The middleware deny-list still blocks immediately.
 - **Effort:** L
+- **Status (2026-10-21): Implemented (`20261020140000`, `20261020150000`); per-role `is_active` kept as a documented product flag (P5.6).**
 
 ### P2.5 Split reservation and promotion state out of `Listing`
 - **Objective:** audit §3.3. Make the reserve lifecycle and the promotions their own rows with history, so `Listing` stops being where every feature adds columns.
@@ -142,6 +152,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 - **Steps:** add `listing_reservations(listing_id, agreement_id, reserved_at, deadline_at, extended_by_id, released_at, release_reason)` and `listing_promotions(listing_id, kind, price, starts_at, ends_at)`. Dual-write for one release, switch readers, then drop the columns. Keep `is_boosted` denormalized for search.
 - **Verify:** the reserve-expiry and fomo-closeout cron tests pass against the new tables. A tenant signature creates exactly one active reservation row. The extension sets `extended_by_id` and is refused on a second attempt (`reservation_extension_used` semantics preserved).
 - **Effort:** M. **Optional:** do it only if P4 adds another reserve or promotion feature. Otherwise defer it, and keep only this task's design notes.
+- **Status (2026-10-21): Implemented (`20261020160000`).**
 
 ### P2.6 A reproducible database baseline and an honest CI
 - **Objective:** audit §5.4. CI's fresh-database job cannot pass, and nothing can rebuild prod from the repo. Replace the replay with a baseline that matches the real database.
@@ -159,6 +170,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 ## Phase 3: Closing end-to-end workflow gaps
 
 *Goal: every business flow has a forward path and a recovery path, with no database edits needed.*
+- **Status (2026-10-21): Implemented: baseline, `roles.sql`, `api-ci.yml`, fixed `portal-ci.yml`; applied to production by P5.1.**
 
 ### P3.1 Deal correction after finance rejection
 - **Objective:** F1/F2. A rejected deal goes back to the closer for correction and resubmission, or is formally abandoned, which reopens the listing and releases the offer. Today it is a dead end.
@@ -182,6 +194,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   3. Change `offers_listing_id_fkey` to `ON DELETE RESTRICT` (H5).
 - **Verify:** SQL tests: (a) a listing with a submitted offer and a confirmed showing → owner deletes → the offer is `withdrawn` with reason, the showing is `cancelled`, the slot is released, the advisor gets an in-app notification; (b) a `reserved` listing → delete raises `listing_has_live_deal`. Add the error copy to the marketplace and partner maps.
 - **Effort:** M (after P2.1)
+- **Status (2026-10-21): Implemented (`20261021140000`, incl. `offers_listing_id_fkey` → RESTRICT).**
 
 ### P3.3 Offers for phone-only customers
 - **Objective:** D1. Let an advisor run a negotiation for a customer who has no app account, while keeping the anti-leakage and tenant-confirmation guarantees.
@@ -193,6 +206,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   4. Contact exchange (`get_offer_contact`) stays gated on the agreement being `filled`, unchanged.
 - **Verify:** a test where an advisor drafts for a guest with a verified phone → an SMS token is issued → token confirm → the offer becomes `submitted` with an `on_behalf_actions` row. A guest without a verified phone → `customer_phone_unverified`. The existing `customer_not_registered` tests are updated to the new code (add the new code; do not rename the old one, since mobile maps index it).
 - **Effort:** L
+- **Status (2026-10-21): Implemented 2026-10-22 (`20261022100000`, `…110000`); recovery actions and copy added by P5.3.**
 
 ### P3.4 Leases created by every close and linked to the deal
 - **Objective:** G1/G2/E3. Every rental deal gets a lease linked to the deal and the customer, so renewal reminders reach the tenant.
@@ -200,6 +214,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 - **Steps:** migration adding the columns and backfilling `transaction_id` from the listing's latest deal before the lease start, `customer_id` from `deal → offer → customer`. Replace the FK to `SubCityAdminProfile` with one to `profiles` (fixes E3 at the schema level). Rewrite the tenant lookup in `lease-renewal` as `lease.customer.profile_id`, falling back to an SMS to the customer's primary phone when there is no profile.
 - **Verify:** close a rental from partner-app → a `lease_contracts` row exists with `transaction_id` and `customer_id`. Close one from the portal as City Admin → succeeds (no FK error). Set `renewal_due_at` to the past and run `POST /internal/cron/lease-renewal` → the tenant gets in-app + SMS, and the SubCity Admin gets in-app.
 - **Effort:** M
+- **Status (2026-10-21): Implemented (`20261021110000`).**
 
 ### P3.5 Requirements awaiting an advisor are picked up automatically
 - **Objective:** B1. When an advisor is provisioned or unblocked, waiting requirements in their scope are assigned without a manual re-qualify.
@@ -207,6 +222,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 - **Steps:** add SQL `_assign_waiting_requirements(p_sub_city_id)`: for qualified requirements in `new` with no advisor in that scope (oldest first), call the resolver and `_transition_requirement(→ active)`. Call it after provisioning or unblocking an advisor, and hourly as a safety net.
 - **Verify:** a test where a requirement is qualified with no advisor → it stays `new` → an advisor is provisioned in the sub-city → the requirement is `active` with that advisor and a `requirement_advisor_events` row `initial_assignment`. The intake dashboard's `noAdvisorAvailable` drops to 0.
 - **Effort:** S
+- **Status (2026-10-21): Implemented (`20261021150000`, hourly `advisor-backfill` cron).**
 
 ### P3.6 Make the ERPNext outbox honest
 - **Objective:** F3. Either process `job_outbox` or stop filling it.
@@ -214,6 +230,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 - **Steps:** add a handler registry (`kind → handler`). Register the push handlers from P1.4. For ERPNext kinds with no integration yet, add a `deferred` status: the drain marks them `deferred_at` once and stops re-claiming them, so they are kept for later replay instead of churning every 5 minutes. Add an `/internal/jobs/stats` endpoint for monitoring.
 - **Verify:** after a drain, rows of kind `erpnext.*` have `deferred_at` set and are not re-claimed. Push rows are `done_at`. A unit test covers the claim → handle → done and claim → no handler → deferred paths.
 - **Effort:** S
+- **Status (2026-10-21): Implemented (`20261021160000`, handler registry and drain). No producer writes `job_outbox` yet.**
 
 ### P3.7 Wire the web listing report
 - **Objective:** audit §2.2. The web "Report listing" button currently does nothing while claiming it worked.
@@ -224,6 +241,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 ---
 
 ## Phase 4: Completing partial features & polish
+- **Status (2026-10-21): Implemented (`public/report-listing.ts`).**
 
 ### P4.1 Staff security hardening
 - **Objective:** H2/H4. Credential theft alone must not reach money or user administration.
@@ -235,6 +253,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   4. Remove the auth-migrate bridge on schedule (P1.5).
 - **Verify:** a super_admin login with the correct password and no code → `needs2fa`. Six wrong passwords for one account from rotating IPs → locked. Starting the portal with `NODE_ENV=production` and no `REDIS_URL` → the process exits with a clear message.
 - **Effort:** S
+- **Status (2026-10-21): Implemented (`phase4_status.md`). Open at deploy: `REDIS_URL`, `EMAIL_FROM`, `RESEND_API_KEY` on the portal host.**
 
 ### P4.2 Notification channels that tell the truth
 - **Objective:** audit §4.2. Stubs must not record success, and failure alerts must reach a human.
@@ -242,6 +261,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 - **Steps:** decide per channel: implement it (Telegram Bot API is about one file; WhatsApp needs a BSP contract) or **disable** it, in which case the dispatcher throws `channel_not_configured` and the log row records `failed` with that reason. Route super-admin failure alerts through SMS and email (both real today).
 - **Verify:** with Telegram unconfigured, a Telegram notification → `NotificationLog.status = failed`, `error = channel_not_configured`. Forcing 3 SMS failures → the super_admin gets an alert email (Resend test mode / mock asserted).
 - **Effort:** S (disable) / M (implement Telegram)
+- **Status (2026-10-21): Implemented by disabling Telegram/WhatsApp; failures alert super admins by SMS and email.**
 
 ### P4.3 Agreement capture in one sitting, and a shorter close
 - **Objective:** audit §2.3 / E5. Cut field steps without losing evidence.
@@ -251,6 +271,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   2. In `close_broker_deal_v2`, skip serial re-entry when `auth.uid() = agreements.filled_by_id = designated closer` (the code is already bound by the same person). Keep it required otherwise.
 - **Verify:** partner-app flow: one "Signed paper captured" submit → agreement `photo_uploaded` with 4 events, reserve set. Closing as the same person without a serial succeeds. Closing as a different closer without a serial → `code_not_entered` (new code). The step-wise path still works.
 - **Effort:** M
+- **Status (2026-10-21): Implemented (`20261023100000`, partner-app card).**
 
 ### P4.4 Agreed-amount reconciliation gate
 - **Objective:** E6. Large unexplained gaps between the paper amount and the declared closing price should not reach payout unreviewed.
@@ -258,6 +279,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 - **Steps:** at close, compute the variance between `agreements.agreed_amount` and `closing_price` and store it on the deal. `verifyDeal` refuses when `|variance| > tolerance` and there is no `variance_approved_at` (`variance_approval_required`).
 - **Verify:** close with agreed 20,000 and closing 15,000 → verify returns `variance_approval_required` → a City Admin approves with a reason → verify succeeds, and the audit row shows both.
 - **Effort:** S
+- **Status (2026-10-21): Implemented (`20261023110000`).**
 
 ### P4.5 Settings that do something, and constants that are settings
 - **Objective:** F4 / audit §3.6.
@@ -265,6 +287,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 - **Steps:** remove `company_commission_percentage` from the UI and schema (the commission comes from `CommissionRule`, and the UI should link there). Add `offer_reminder_hours`, `offer_ghost_hours`, `ghost_exit_calls`, `ghost_exit_days`, `offer_counter_cap`, `reserve_ttl_hours`, `lease_renewal_lead_days`, `requirement_budget_band_pct`, each defaulting to today's value. Read them through one cached, typed accessor (`getSystemConfig()`, 60 s cache) in TS and a `_cfg(key)` SQL helper.
 - **Verify:** changing `offer_ghost_hours` to 1 in staging makes an idle offer show `ghost_at` on the next `offer-expiry` run. The config page has no commission-percentage field. A snapshot test of `getSystemConfig()` defaults equals today's constants.
 - **Effort:** M
+- **Status (2026-10-21): Implemented (`20261023110000`).**
 
 ### P4.6 Owner surface on the web: fix it or scope it
 - **Objective:** A4/A5.
@@ -279,6 +302,7 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 - **Steps:** add `subject_type ∈ {showing, deal, payout}` + `subject_id`. Keep `showing_request_id` for existing rows. Make `frozen_amount` optional (only commission disputes freeze money). Add a "Raise dispute" action on the deal and payout detail pages for City Admin, City Finance and the payee, with a matrix row.
 - **Verify:** raising a dispute on a verified deal's broker payout puts the payout on hold (`dispute_hold` ledger entry), and resolution releases it. Showing-bypass auto-disputes still work.
 - **Effort:** M
+- **Status (2026-10-21): Implemented (`20261023120000`, `…130000`).**
 
 ### P4.8 Type and error-handling cleanup in the touched modules
 - **Objective:** audit §5.3/§5.6. Stop `as any` and blanket `catch` from hiding real errors.
@@ -292,30 +316,47 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
 ## Phase 5: Close-out, coverage and the items the first four phases left open
 
 *Goal: get the work shipped and make the guarantees the plan claims actually hold everywhere. Phases 1–4 are implemented on the replica (type-check clean, `packages/api` 5476 passed with the database suites skipped). Nothing below is a new feature. It is what a re-check on 2026-10-24 found unfinished, unenforced or stale.*
+- **Status (2026-10-21): Implemented: `prisma as any` 0 and linted; remaining `any` is P5.7 / P6.5.**
 
 ### P5.1 Commit and ship Phases 2–4 to production
 - **Objective:** none of Phases 2–4 is in production, and ~110 files are uncommitted, so one bad `checkout` loses a month of work. `apps/api`'s `generated-freshness` test fails until the regenerated files are committed.
 - **Steps:** (1) commit per phase on separate branches (never `checkout`/`restore`/`reset` over the tree; copy it out first). (2) Production order from `phase2_status.md`, `phase3_status.md` and `phase4_status.md`: resolve duplicate agreements → `prisma migrate resolve --applied 00000000000000_baseline` (inline `DIRECT_URL`) → `migrate deploy` (enum migrations commit before their dependants) → re-extract `infra/postgres/extracted/` → `pnpm generate:api` → commit. (3) Set `REDIS_URL`, `EMAIL_FROM`, `RESEND_API_KEY` before the portal restarts (it refuses to boot without Redis, and three staff roles cannot log in without email). (4) Ship both mobile builds. (5) After 7 clean days of `infra/scripts/check-transition-violations.sh`, flip `workflow_guard_mode` to `enforce` per entity: listing first, then deal and payout, then agreement and code.
 - **Verify:** `migrate status` clean on production; `verify-schema-drift.sh` clean; `apps/api` suite 318/318; `workflow_transition_violations` empty for 7 days before each flip.
 - **Effort:** M (mostly operations)
+- **Status (2026-10-21): partly implemented.** Done on production 2026-10-20: dump, baseline resolve, `migrate deploy` of 22 migrations, re-extract, `generate:api`. Open: portal env vars, mobile builds, `workflow_guard_mode` flips, and the Phase 5 commit (P6.1).
 
 ### P5.2 Put `public/*` and the cron/outbox entry points under the same scan as `actions/*`
 - **Objective:** H6 and the plan's own P2.3 step 3. `actions-permissions.test.ts` scans only `actions/`. Of 24 `'use server'` files in `packages/api/src/public/`, 3 reference the matrix; the rest authorize ad hoc (session presence plus ownership). No known hole, but nothing stops one appearing.
 - **Steps:** extend the scan to `public/*`, with an explicit `// permissions: n/a — <why>` opt-out for genuinely public reads. Move the owner-side mutating actions (`owner-listings`, `owner-lifecycle`, `owner-verification`, broker listing actions) onto matrix rows with an allow and a deny test each. Add the rows to `permission-matrix.md`.
 - **Verify:** the widened scan passes; deleting an `assertCan` from one `public/` mutation fails it.
 - **Effort:** M
+- **Status (2026-10-20): done on the working tree, uncommitted.** `public-actions-permissions.test.ts` scans the 19 `'use server'` modules in `public/` (every export reaches the matrix or carries `// permissions: n/a — <reason>`, reason required, a stale opt-out fails) and the 13 cron modules (none `'use server'`, each registered behind the secret-guarded `/internal/cron/:job`). Five new rows `owner_listing.create|edit|media|verify|read` (allow and deny in `owner-authorization.test.ts`, rows in `permission-matrix.md`); owner actions go through `public/owner-authz.ts`, broker listing actions through `listing.create` / `listing.edit`, identity upload through `verification.upload_identity`. Removing the call from `softDeleteOwnerListing` fails the scan (checked). 58 functions opted out with reasons; 4 verified as session-confined by reading them.
+  - **Behaviour changes:** a blocked or revoked owner or broker can no longer write through these actions (the matrix refuses writes while blocked, as F5 intended); denial is returned as `UNAUTHORIZED`, as before. `generateIdentityUploadUrl` now requires a profile row.
+  - **Found on the way:** `public/submit-media.ts#uploadPublicSubmissionFile` was an anonymous, unthrottled write to R2 with no caller in the repo. It now takes the existing file-upload limit (10/h per IP). Deleting it outright is the better fix if the `/submit` flow is gone; that is your call.
 
 ### P5.3 Finish what P3.3 left out
 - **Objective:** guest offers shipped English-only and without recovery actions (`phase3_status.md` §P3.3 notes). `am.json` has no guest-offer strings, so the confirm page is English for Amharic customers, who are the people this feature serves.
 - **Steps:** add `en`/`am` copy for the confirm page and `GuestOfferPanel` (the page is the guest's consent screen, so have the Amharic reviewed by a speaker, not machine-translated). Add `cancelGuestOfferDraft` (matrix row, allow and deny test) and a "Resend link" button wired to the existing `resendGuestOfferLink` (rate-limited). Show token expiry in the panel.
 - **Verify:** both locales render; cancelling a draft invalidates its token (`get_guest_offer_for_token` → expired/cancelled); resend issues a new token and voids the old one.
 - **Effort:** S
+- **Status (2026-10-20): done on the working tree, uncommitted; the two migrations are not applied anywhere yet.**
+  - **Copy:** new `guestOffer` namespace (`confirm`, `panel`, `draft`) in `en.json` and `am.json`; the confirm page (incl. page title and the expiry line), `GuestOfferConfirm` and `GuestOfferPanel` read from it, dates and amounts use the active locale. **The Amharic was written by the assistant, not a speaker: it still needs the review this task asks for before it ships.** Staff error text from `describeError` stays English (shared with the rest of admin).
+  - **Cancel:** migrations `20261024100000` (enum `guest_offer_cancel`, also added with the three P3.3 values to `schema.prisma`) and `20261024110000` (`cancel_guest_offer_draft`: same `_guest_offer_authority`, draft of an account-less customer only, voids live tokens, `draft → withdrawn` via `_transition_offer` with `customer_withdrew`, logged in `on_behalf_actions`). Matrix row `offer.guest_cancel` (same cells as `guest_draft`, doc row and parity map updated); action `cancelGuestOfferDraft`.
+  - **Resend and expiry:** `resendGuestOfferLink` now goes through a per-offer limiter (`link_rate_limited`); the old action had none. `getGuestOfferLinks` feeds the Offers tab, where each guest draft shows its link expiry with "Resend link" and "Cancel draft".
+  - **Tests:** unit tests for resend, limiter, cancel allow and deny, and link state; `guest-offers.db.test.ts` has a cancel case (token voided, offer withdrawn, action logged, outsider refused). **The DB case was not run** (no replica attached; root `.env` points at production). `pnpm type-check` clean; `packages/api` 5920 passed, `apps/api` 282 passed.
+  - **Still to do at deploy:** `migrate deploy` the two migrations, then re-extract `infra/postgres/extracted/`.
 
 ### P5.4 Validate money-moving input at the boundary
 - **Objective:** audit §5.2. Only 2 of 72 root-level modules in `packages/api/src` import `zod`; `finance.ts#requestAdjustment` still takes `amount: string` unchecked. SQL CHECKs are the last line, but users then see raw SQL codes.
 - **Steps:** schemas (in `core-sdk`, where the validators live) for: `requestAdjustment`, `submitCommissionPayment`, `confirmCommissionPaid`, payout actions, `approveVarianceException`, commission-rule create/propose, boost approval, `resolveDispute`, `raiseDispute`. Money as a decimal string with `money.ts`. Also confirm the audit-coverage gaps the old `TO_BE_IMPLEMENTED.md` listed (verification decisions, broker tier changes, listing edits) each write an `audit_logs` row, and add a test that fails if a mutating action in those modules writes none.
 - **Verify:** a negative, non-numeric or over-precision amount returns a field-level `VALIDATION` error before any SQL runs; audit-row test passes.
 - **Effort:** M
+- **Status (2026-10-20): done on the working tree, uncommitted.**
+  - **Schemas:** `core-sdk/src/validators/finance-input.ts` (`moneyAmount`: decimal string, ≤13 integer digits and ≤2 decimals, no `Number` round-trip, over-precision rejected rather than rounded; `fractionField` for commission shares, split sum checked in integer ten-thousandths). Covers `requestAdjustment`, `submitCommissionPayment`, `confirmCommissionPaid`, `approveVarianceException`, `settlePayout`/`rejectPayout`/`approvePayout`, `createCommissionRule`/`proposeCommissionOverride`, boost package create/update and approve/reject, `raiseDispute`, `resolveDispute` (split amounts now money-validated). IDs must be UUIDs.
+  - **Boundary:** `packages/api/src/validate-input.ts#validateInput` runs after authorization and before any SQL, returning `VALIDATION_ERROR` with a new optional `AppError.fields` (path → message). SQL codes still pass through unchanged where SQL decides.
+  - **Audit gaps found and fixed** (scan found six mutating actions with no `audit_logs` row): `updateListing`, `clearListingDeal`, `toggleBrokerStatus`, `rejectBrokerApplication`, `uploadOwnershipDocument`, `uploadIdentityDocument`. Verification approve/reject and `updateBrokerTier` already wrote rows.
+  - **Tests:** `finance-input.test.ts` (42), `money-input-boundary.test.ts` (database is a recorder; any write fails), `audit-coverage.test.ts` (scans five modules; opt-out `// audit: n/a — <reason>`). `disputes-resolve.test.ts` now uses a real UUID. `pnpm type-check` clean; `packages/api` 5972 passed, `core-sdk` 114, `apps/api` 282.
+  - **Not done / noted:** `approveBoostRequest` takes only an id, so only the id is validated. The pre-existing `api-client` test "covers 87 routes" fails (91 routes); unrelated to this task, not touched.
 
 ### P5.5 Reconcile documents that now contradict the code
 - **Objective:** the plan's own rule is that stale docs mislead (P1.7). Found stale:
@@ -325,6 +366,11 @@ Effort key: **XS** < ½ day · **S** ≈ 1 day · **M** 2–3 days · **L** ≈ 
   - CLAUDE.md "Pending, not yet applied" paragraph: after P5.1, replace it with the real state.
 - **Verify:** `grep -rn "deferred to v2\|Open decisions" docs todo_v2.md` finds nothing that the code contradicts; `git ls-files data.md` is empty.
 - **Effort:** XS
+- **Status (2026-10-20): done on the working tree, uncommitted.**
+  - `todo_v2.md`: the 2FA design section is deleted; only the three deploy-time items remain (email delivery, `REDIS_URL`, revoke existing privileged sessions).
+  - `phase2_status.md`: decisions 1–4 marked resolved, pointing at the matrix rows and code that settled them. No named approver exists in the repo, so none is recorded. Decision 5 (`is_active`) stays open and moves to P5.6.
+  - `data.md`: untracked and gitignored (`.gitignore:86`; `git ls-files data.md` is empty), removed from the tree by `591ea0d`. **It is still in history** (`50ed930`, `d68a916`) with the shared test password for six seeded accounts. Not rewritten: the branches are on `origin`, so that is your call. Rotate if any of those accounts (`*@Gezalink.test`) exist on a reachable environment.
+  - CLAUDE.md: no "Pending, not yet applied" paragraph remains; the "Production state" paragraph already describes the real state after P5.1.
 
 ### P5.6 Decide and settle the leftovers that were noted but never scheduled
 Each is a decision first; do the code only after the answer.
@@ -334,12 +380,24 @@ Each is a decision first; do the code only after the answer.
 - **Web owner offer response (P4.6 option b):** the RPCs exist; decide whether owners without the app need it. If yes, it is an M-sized task of its own.
 - **Overlapping unavailable statuses (A3):** four axes answer "can a customer act on this listing". Not worth a schema change now; add a single `listing_is_discoverable()` SQL function and make the four apps' filters call or mirror it, so the next status cannot be forgotten in one place.
 - **Effort:** S in total once decided, except option b (M).
+- **Status (2026-10-20): done on the working tree, uncommitted; migration `20261025100000_settle_leftovers` applied to the replica only (by psql, not `migrate deploy`: the replica still carries the pre-baseline history).**
+  - **B2 decided: raise to 24 h.** Schema default and SQL fallback are 24; the migration appends a new `system_configuration` version at 24 only when the newest row is still at the old default of 2, so an operator's deliberate value is untouched (the table is append-only, so nothing is updated in place). Test: TTL ≥ SLA in `settled-decisions.test.ts`. `workflow.md` states the policy.
+  - **B3 decided: the names are permanent.** Released mobile builds read `call_center_phone` from the `create_inquiry` output, so a rename buys nothing and breaks them. Documented on both columns in `schema.prisma` and in the `verify-legacy-sweep.sh` header (they were already exempt).
+  - **`is_active` decided: a documented product flag.** Availability, not authority: noted on all five profile models in `schema.prisma`; `settled-decisions.test.ts` fails if `permissions.ts`, `actor.ts` or `write-guard.ts` ever read it. P2.4 decision 5 is closed.
+  - **Web owner offer response: not built.** P4.6 already chose option (a), read-only with a deep link into the app; nothing in the repo shows owners without the app. Reopen on evidence, as its own M task.
+  - **A3 done.** SQL `listing_is_discoverable` and `listing_accepts_offers` (the second adds `under_offer`, which keeps taking offers). Used by `mobile_listings`, `mobile_listing_media`, `create_inquiry`, `draft_offer`, `draft_offer_for_guest`, `submit_offer` and `notify_saved_search_matches`; the bodies are the live definitions with only the predicate replaced. TypeScript mirrors them in `packages/api/src/listing-visibility.ts` (`LISTING_DISCOVERABLE`, `isListingDiscoverable`, …) and search, listing detail, shortlist and showings use it. `listing-visibility.db.test.ts` checks SQL against TypeScript for every `ListingStatus` and that `mobile_listings` is exactly the discoverable set; `listing-visibility.test.ts` fails if the raw predicate is written out again. Behaviour is unchanged: every call site returns what it returned before.
+  - **Verification:** `pnpm type-check` clean; `packages/api` 6423 passed with the replica attached. One failure, `guest-offers.db.test.ts` (cancel case from P5.3): the replica does not have P5.3's two migrations (`cancel_guest_offer_draft` is absent), so it is not caused by this task; it was "not run" in P5.3 for the same reason.
+  - **At deploy:** `migrate deploy` this migration with P5.3's two, then re-extract `infra/postgres/extracted/` (it still shows the old predicates and the 2 h fallback) and run `pnpm generate:api`.
 
 ### P5.7 Type and catch debt that P4.8 deliberately scoped out
 - **Objective:** P4.8's target (`prisma as any` → 0) is met and linted. 91 other `as any` and ~167 `catch (error: any)` remain in non-test `packages/api/src`.
 - **Steps:** add `no-explicit-any` as `warn` for `packages/api`, then ratchet: a test that records the current count and fails on any increase. Fix as modules are touched. No dedicated sweep.
 - **Verify:** the ratchet test is green and the count only falls.
 - **Effort:** XS (ratchet) + incremental
+- **Status (2026-10-21): ratchet done on the working tree, uncommitted; the incremental fixing is by design left open.**
+  - `packages/api/eslint.config.mjs` adds `@typescript-eslint/no-explicit-any` as `warn` (0 errors, 308 warnings today; `pnpm lint` still passes).
+  - `src/__tests__/any-ratchet.test.ts` counts non-comment `as any` (95) and `catch (e: any)` (176) in non-test source. It fails on any increase, and also when the count falls without the constant being lowered, so the ratchet cannot rot.
+  - The 91/~167 in the plan were approximate; the measured numbers above are the baseline.
 
 ### Explicitly not scheduled (revisit on a trigger, not a date)
 | Item | Trigger |
@@ -348,6 +406,61 @@ Each is a decision first; do the code only after the answer.
 | Split `packages/api` into domain and portal-actions (§3.8) | Another consumer besides the portal and `apps/api` needs the domain layer without Next |
 | Regions or woredas above `City → SubCity` (§3.7) | A second geography level is signed off |
 | Simplify the two-tier reserve (§2.3) | Production `reservation_conflicts` stays near zero for a quarter |
+
+---
+
+## Phase 6: Ship Phase 5, and close what the Phase 5 re-check found
+
+*Goal: Phase 5's code is on the working tree only, and a re-check on 2026-10-21 found guarantees the plan states but the code does not yet hold. Nothing here is a new feature. Findings were verified by reading the code; the full suites were not re-run for this review, so P6.1 re-runs them.*
+
+**Implementation status at 2026-10-21** (Phases 1–4 per their status docs; Phase 5 per the per-task Status lines above):
+
+| Phase | State |
+|---|---|
+| 1–4 | Implemented, committed, and migrated to production (P5.1) |
+| 5: P5.2, P5.3, P5.4, P5.5, P5.6 | Implemented on the working tree, uncommitted; 3 migrations not deployed |
+| 5: P5.7 | Ratchet implemented; fixing is incremental by design |
+| 5: P5.1 | Phases 2–4 shipped; env vars, mobile builds and guard-mode flips open |
+| 6: P6.1 | Committed and verified locally; production deploy open (see below) |
+| 6: P6.3 | Implemented |
+| 6: P6.2, P6.4 | Not implemented |
+| 6: P6.5 | Ratchet exists; falling not started |
+
+### P6.1 Commit and ship the Phase 5 work
+- **Objective:** P5.2–P5.7 are 80 uncommitted files plus three migrations (`20261024100000`, `20261024110000`, `20261025100000`) applied to no production database. `infra/postgres/extracted/` has neither `cancel_guest_offer_draft` nor `listing_is_discoverable`, and the committed `phase4`-era copies of those files are what `generated-freshness` compares against.
+- **Steps:** (1) copy the tree out, then commit P5.2–P5.7 on their own branch (never `checkout`/`restore`/`reset` over it). (2) Re-run `pnpm type-check`, `pnpm test`, and `infra/scripts/verify-phase3.sh` with a database attached; the P5.3 cancel case in `guest-offers.db.test.ts` was never run. (3) `migrate deploy` the three migrations to production (inline `DIRECT_URL`), re-extract `infra/postgres/extracted/`, `pnpm generate:api`, commit. (4) Still open from P5.1: portal host `REDIS_URL`, `EMAIL_FROM`, `RESEND_API_KEY`; both mobile builds; `workflow_guard_mode` flips after 7 clean days, in the order listing, deal and payout, agreement and code. (5) Write `phase5_status.md` (the other phases have one) and fold the per-task "Status" paragraphs into it.
+- **Verify:** `migrate status` clean on production; `verify-schema-drift.sh` clean; all suites green including database suites; `git status` clean.
+- **Effort:** M (operations)
+- **Status (2026-10-21): partly implemented.** Done: Phases 2–4 in production (P5.1). P5.2–P5.7 committed on `chore/phase-5-owner-authz-validation-leftovers`; type-check clean, `pnpm test` green, database suites 443/443 on the replica with a superuser (incl. the P5.3 cancel case); `phase5_status.md` written. **Not done (production):** `migrate deploy` of the three Phase 5 migrations, re-extract and `generate:api`, portal env vars, mobile builds, guard-mode flips. `verify-phase3.sh` still fails its database leg: its app-role connection cannot `SET ROLE postgres` (21 tests in the P2.1/P2.4 suites).
+
+### P6.2 Put the root-level `'use server'` files under the authorization scan
+- **Objective:** the plan's own definition of done says every `'use server'` file, including the root, is scanned. It is not: `actions-permissions.test.ts` reads `actions/`, `public-actions-permissions.test.ts` reads `public/` and `cron/`. 40 root files are `'use server'`, and six have no matrix, assignment or validation call: `auth.ts`, `broker-integrity.ts`, `push.ts`, `legacy-records.ts`, `reports.ts`, `system-config-core.ts`.
+- **Concrete exposures:** `push.ts#sendExpoPush`, and `notifications.ts#dispatchNotification`, `dispatchMultiChannel` and `notifyInApp`, are exported from `'use server'` files and take a recipient and a body with no caller check. Today they are imported only by server code, so nothing reaches them, but the audit's D2 (client-triggered push spam) comes back the moment a client component imports one. `broker-integrity.ts` and `legacy-records.ts` authorize by role string only (no `assertActiveAssignment`, so H1's "blocked = read-only" is still unenforced for reads that expose data to a blocked account).
+- **Steps:** (1) move the pure senders (`sendExpoPush`, `dispatchNotification`, `dispatchMultiChannel`, `notifyInApp`, `getCurrentSystemConfig`) out of `'use server'` files into plain modules, so they are not Server Actions at all; keep only the session-scoped reads (`getInAppNotifications`, `markSingleRead`, …) as actions. (2) Extend the scan to the root files with the same `// permissions: n/a — <reason>` opt-out and a stale-opt-out failure. (3) Put `broker-integrity`, `reports` and `legacy-records` on matrix rows (`report.read`, `broker_integrity.read`, `legacy.resolve`) with an allow and a deny test, add them to `permission-matrix.md`.
+- **Verify:** the widened scan passes; adding `'use server'` back to `push.ts` fails a test; a blocked city admin is refused by the three reads.
+- **Effort:** M
+- **Status: not implemented.** Already in place: the scan for `actions/`, `public/` (19 modules) and `cron/`; `broker-integrity.ts` and `legacy-records.ts` do check role strings (no matrix row, no assignment check); `reports.ts` scopes through `resolveScope`. Nothing else in the steps exists.
+
+### P6.3 Repair the failing `api-client` route-count test
+- **Objective:** `packages/api-client/src/index.test.ts:255` asserts "covers 87 routes"; there are 91 (noted in P5.4 as unrelated and left). A permanently red test teaches people to ignore red.
+- **Steps:** derive the count from the generated registry instead of hard-coding it, so the next route cannot break it. Run `pnpm --filter @Gezalink/api-client test` and `type-check:rn`.
+- **Verify:** the suite is green, and adding a route to `http-map.ts` plus `pnpm generate:api` does not require editing the test.
+- **Effort:** XS
+- **Status (2026-10-21): implemented.** The test no longer pins a count (non-empty, every name snake_case); `api-client` 67 passed.
+
+### P6.4 Amharic review and credential rotation (human steps, tracked so they are not forgotten)
+- **Objective:** two Phase 5 items are explicitly waiting on a person. (a) The guest-offer Amharic (`guestOffer.*` in `am.json`) was written by the assistant and is the consent screen for Amharic customers. (b) `data.md` is gone from the tree but its shared test password is in history (`50ed930`, `d68a916`, `591ea0d`) on `origin`.
+- **Steps:** (a) a native speaker reviews `guestOffer.confirm`, `.panel`, `.draft`, signs off in `phase5_status.md`, and the strings ship only after. (b) Decide: rewrite history (needs everyone to re-clone) or rotate. Rotation is the minimum: change the password of the six `*@Gezalink.test` accounts on any reachable environment, or delete them.
+- **Verify:** reviewer's name and date recorded; the old password no longer signs in anywhere.
+- **Effort:** XS (waiting on people)
+- **Status: not implemented.** The Amharic strings exist (assistant-written, unreviewed). `data.md` is untracked and gitignored but still in history; no rotation recorded.
+
+### P6.5 Make the type-debt ratchet fall
+- **Objective:** P5.7 froze the count (95 `as any`, 176 `catch (e: any)`, 308 lint warnings) but nothing makes it fall, and `notifications.ts`, `push.ts` and the finance modules carry many of them.
+- **Steps:** when P6.2 touches a file, fix its `any`s and lower the ratchet constant in the same commit. Add `getErrorMessage(e: unknown)` to `errors.ts` for the `catch` cases. No dedicated sweep.
+- **Verify:** `any-ratchet.test.ts` constants are lower after Phase 6 than before.
+- **Effort:** XS + incremental
+- **Status: ratchet implemented (P5.7), falling not started.** `any-ratchet.test.ts` and the `no-explicit-any` warning exist; `getErrorMessage` does not.
 
 ---
 
@@ -375,6 +488,9 @@ Phase 4 (≈2 weeks)  P4.1 security hardening (pull 2FA-for-finance forward if a
 Phase 5 (≈2 weeks)  P5.1 commit + ship ◄ do first, everything else is cheaper on a committed tree
                     P5.5 doc reconcile (same day)   P5.3 guest-offer copy   P5.2 public/* scan
                     P5.4 validation                 P5.6 decisions          P5.7 ratchet
+Phase 6 (≈1 week)  P6.1 commit + ship Phase 5 ◄ do first
+                    P6.2 root scan + de-export senders   P6.3 api-client test
+                    P6.4 Amharic review + rotate (people)   P6.5 ratchet falls
 ```
 
 **Pull-forward exceptions** (security S1s that should not wait for their phase):
@@ -392,3 +508,4 @@ Phase 5 (≈2 weeks)  P5.1 commit + ship ◄ do first, everything else is cheape
 - No stub records success.
 - Everything above is committed, deployed to production and covered by CI (Phase 5).
 - Every `'use server'` file, in `actions/`, `public/` and the root, is under the authorization scan.
+- Phase 5 is committed and deployed, and every root `'use server'` file is under the scan (Phase 6).

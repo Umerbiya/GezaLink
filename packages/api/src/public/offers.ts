@@ -70,6 +70,7 @@ async function notifyOffer(offerId: string): Promise<void> {
 // ── Writes ────────────────────────────────────────────────────────────────────
 
 /** Tenant submits a new offer; returns the new offer id. */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function submitOffer(input: OfferInput): Promise<OfferResult<{ offerId: string }>> {
   return Sentry.startSpan({ name: 'submitOffer', op: 'function' }, async () => {
     const parsed = offerInputSchema.safeParse(input);
@@ -102,6 +103,7 @@ export async function submitOffer(input: OfferInput): Promise<OfferResult<{ offe
 }
 
 /** Accept / decline / counter — by whichever party's turn it is. Returns the new state. */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function respondToOffer(
   offerId: string,
   action: 'accept' | 'decline' | 'counter',
@@ -130,6 +132,7 @@ export async function respondToOffer(
 }
 
 /** Tenant withdraws a still-pending offer. */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function withdrawOffer(offerId: string): Promise<OfferResult<true>> {
   if (!z.string().uuid().safeParse(offerId).success) {
     return { error: OFFER_ERROR_MESSAGES.offer_not_found, code: 'offer_not_found' };
@@ -150,6 +153,7 @@ export async function withdrawOffer(offerId: string): Promise<OfferResult<true>>
  * covers somebody else's draft, a missing one and one that is no longer a draft —
  * deliberately one answer, so nothing leaks about an offer that is not yours.
  */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function confirmOfferDraft(offerId: string): Promise<OfferResult<true>> {
   if (!z.string().uuid().safeParse(offerId).success) {
     return { error: OFFER_ERROR_MESSAGES.offer_draft_not_found, code: 'offer_draft_not_found' };
@@ -170,6 +174,7 @@ export async function confirmOfferDraft(offerId: string): Promise<OfferResult<tr
  * `withdraw_offer` accepts a draft and closes it `customer_withdrew`, and — since
  * the property side never saw a draft — notifies only the advisor.
  */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function declineOfferDraft(offerId: string): Promise<OfferResult<true>> {
   return withdrawOffer(offerId);
 }
@@ -178,6 +183,7 @@ export async function declineOfferDraft(offerId: string): Promise<OfferResult<tr
  * Report that an *accepted* arrangement fell through before the lease. Distinct
  * from a decline — the listing reopens for new offers. Either party may report it.
  */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function reportFallThrough(offerId: string): Promise<OfferResult<true>> {
   if (!z.string().uuid().safeParse(offerId).success) {
     return { error: OFFER_ERROR_MESSAGES.offer_not_found, code: 'offer_not_found' };
@@ -217,6 +223,7 @@ interface MyOfferRow {
  * The tenant's "My offers" list, keyset-paginated (never offset): the cursor is
  * the last row's (updatedAt, id). A short page (< PAGE_SIZE) means the end.
  */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function getMyOffers(cursor?: OffersCursor | null): Promise<OfferResult<OffersPage>> {
   const { data: { user } } = await getServerSession();
   if (!user) return { error: OFFER_ERROR_MESSAGES.unauthenticated, code: 'unauthenticated' };
@@ -289,6 +296,7 @@ interface OfferThreadRow {
 }
 
 /** Full negotiation thread (header + event history), party-scoped by the RPC. */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function getOfferThread(offerId: string): Promise<OfferResult<OfferThread>> {
   if (!z.string().uuid().safeParse(offerId).success) {
     return { error: OFFER_ERROR_MESSAGES.offer_not_found, code: 'offer_not_found' };
@@ -341,6 +349,7 @@ export async function getOfferThread(offerId: string): Promise<OfferResult<Offer
 }
 
 /** Post-acceptance contact routing (direct phone vs. managed call center). */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function getOfferContact(offerId: string): Promise<OfferResult<OfferContact>> {
   if (!z.string().uuid().safeParse(offerId).success) {
     return { error: OFFER_ERROR_MESSAGES.offer_not_found, code: 'offer_not_found' };
@@ -369,6 +378,7 @@ interface OfferCountRow {
  * anon + authenticated. Returns a plain record keyed by listing id (serializable
  * across the action boundary); listings with zero live offers are omitted.
  */
+// permissions: n/a — public by design: the "N people negotiating" badge on listing cards is an aggregate count with no PII, served to guests by the get_public_offer_counts RPC
 export async function getActiveOfferCounts(listingIds: string[]): Promise<Record<string, number>> {
   const valid = listingIds.filter((id) => z.string().uuid().safeParse(id).success);
   if (valid.length === 0) return {};

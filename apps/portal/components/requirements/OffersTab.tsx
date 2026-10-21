@@ -3,7 +3,7 @@ import type { OfferQueueRow } from '@Gezalink/api/domain/offers';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { NewOfferPanel, type OfferListingChoice } from '@/components/offers/NewOfferPanel';
-import { GuestOfferPanel } from '@/components/offers/GuestOfferPanel';
+import { GuestOfferPanel, GuestDraftActions } from '@/components/offers/GuestOfferPanel';
 import { RespondOnBehalfPanel } from '@/components/offers/OfferOnBehalfPanel';
 import { OFFER_STATE_LABEL, OFFER_STATE_VARIANT } from '@/components/offers/offer-meta';
 import { formatEtb } from '@/components/intake/intake-meta';
@@ -27,7 +27,7 @@ export interface OffersCan {
  * this tab is the advisor's. Intake and SubCity admins do it on the offer page.
  */
 export function OffersTab({
-  requirementId, offers, listings, defaults, can, closed,
+  requirementId, offers, listings, defaults, can, closed, guestLinks,
 }: {
   requirementId: string;
   offers: OfferQueueRow[];
@@ -35,6 +35,8 @@ export function OffersTab({
   defaults: { occupantCount: number | null; moveInFrom: string | null; amount: string | null };
   can: OffersCan;
   closed: boolean;
+  /** Link state for guest drafts, keyed by offer id; only present for a viewer who may act on them. */
+  guestLinks?: Record<string, { expiresAt: string | null; live: boolean }>;
 }) {
   const byListing = new Map<string, { title: string; rows: OfferQueueRow[] }>();
   for (const o of offers) {
@@ -74,6 +76,9 @@ export function OffersTab({
                     <span className="flex flex-wrap items-center gap-2">
                       {o.ghost && <Badge variant="destructive">Gone quiet</Badge>}
                       <Badge variant={OFFER_STATE_VARIANT[o.state] ?? 'outline'}>{OFFER_STATE_LABEL[o.state] ?? o.state}</Badge>
+                      {!closed && can.guestOffer && o.state === 'draft' && guestLinks && o.id in guestLinks && (
+                        <GuestDraftActions offerId={o.id} link={guestLinks[o.id]} />
+                      )}
                       {!closed && can.respondForCustomer && o.state === 'countered' && (
                         <RespondOnBehalfPanel offerId={o.id} party="tenant" currentAmount={o.currentAmount} />
                       )}

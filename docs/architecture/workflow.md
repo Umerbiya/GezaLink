@@ -89,7 +89,7 @@ Nothing else stores a current advisor, a current executor or a current status. I
 ### 2.2 Inquiry
 
 - Channels (`InquiryChannel`): `contact_property`, `send_offer`, `find_me`, `phone_call`, `whatsapp`, `telegram`, `walk_in`.
-- `customer_id` is null until the person is identified (a guest dial tap). Dial taps carry `expires_at` (`system_configuration.contact_attempt_ttl_hours`). `contact_value`, `device_id` and `ip` support rate limiting and identification.
+- `customer_id` is null until the person is identified (a guest dial tap). Dial taps carry `expires_at` (`system_configuration.contact_attempt_ttl_hours`, default 24 h, never shorter than `intake_sla_minutes`, so a tap made after hours is still open when intake starts). `contact_value`, `device_id` and `ip` support rate limiting and identification.
 - `message` (the customer's own words) and `terms_accepted_at` (consent record) live here.
 - Handling outcome (`InquiryOutcome`): `linked` (attached to a requirement), `unreachable`, `spam`, `expired`. `handled_by_id` is null when the system handled it (auto-link, expiry).
 - Every entry point converges on `create_inquiry` / `domain/inquiries.ts` → customer find-or-create → requirement find-or-create (§6.1).

@@ -23,7 +23,7 @@ export type CommissionSummary = {
   settled_this_month: string;
   history: any[]; // The table data
 };
-
+// permissions: n/a — a broker's own commissions: assertBrokerSession requires a local_broker profile and every aggregate is filtered by that broker's id (reads only)
 export async function getBrokerCommissions(): Promise<Result<CommissionSummary>> {
   const { user, broker, error } = await assertBrokerSession();
   if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };
@@ -103,7 +103,8 @@ export async function getBrokerCommissions(): Promise<Result<CommissionSummary>>
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
 }
-
+// permissions: n/a — a broker's own commissions: assertBrokerSession requires a local_broker profile and every aggregate is filtered by that broker's id (reads only)
+// permissions: n/a — a broker's own transaction: assertBrokerSession requires a local_broker profile and the row is refused unless the broker has a ledger entry on it (reads only)
 export async function getBrokerTransactionDetail(transactionId: string): Promise<Result<any>> {
   const { user, broker, error } = await assertBrokerSession();
   if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };

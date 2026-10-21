@@ -226,14 +226,26 @@ export async function rejectBrokerApplication(applicationId: string, reason: str
     if (!app) return { data: null, error: appError('NOT_FOUND', 'Application not found') };
     if (app.status !== 'pending') return { data: null, error: appError('VALIDATION_ERROR', 'Application is not pending') };
 
-    await prisma.brokerApplication.update({
-      where: { id: applicationId },
-      data: {
-        status: 'rejected',
-        rejection_reason: reason,
-        reviewed_by_id: actor.id,
-        reviewed_at: new Date(),
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.brokerApplication.update({
+        where: { id: applicationId },
+        data: {
+          status: 'rejected',
+          rejection_reason: reason,
+          reviewed_by_id: actor.id,
+          reviewed_at: new Date(),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'verification_rejected',
+          entity_type: 'broker_application',
+          entity_id: applicationId,
+          actor_id: actor.id,
+          new_value: { status: 'rejected', applicant_id: app.applicant_id, reason: reason ?? null } as any,
+          note: 'Broker application rejected',
+        },
+      });
     });
 
     revalidatePath('/admin/brokers/requests');

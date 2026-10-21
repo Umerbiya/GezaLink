@@ -565,6 +565,11 @@ enum OnBehalfActionType {
   // `verbal_consent_note` holds the required attempt-disposition note and
   // `call_outcome` the reached/unreachable result. 3 attempts → terminal exit.
   ghost_call_attempt
+  // P3.3 / P5.3: offers for a phone-only customer (OTP read-back, SMS-link confirm, cancel).
+  guest_phone_verify
+  guest_offer_draft
+  guest_offer_confirm
+  guest_offer_cancel
 
   @@schema("public")
 }
@@ -1028,6 +1033,9 @@ model CityAdminProfile {
   bank_account_number String?
   bank_name           String?
 
+  /// Availability flag, NOT authority (P5.6, P2.4 decision 5). Whether this person may act is
+  /// `staff_assignments.status` (mirrored to `profiles.assignment_status`); `can()` never reads this.
+  /// It drives the Active/Inactive toggle, rep and broker pickers and `get_broker_context`.
   is_active Boolean @default(true)
 
   // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
@@ -1048,6 +1056,9 @@ model CityFinanceProfile {
   assigned_city_id String @db.Uuid
   assigned_city    City   @relation(fields: [assigned_city_id], references: [id])
 
+  /// Availability flag, NOT authority (P5.6, P2.4 decision 5). Whether this person may act is
+  /// `staff_assignments.status` (mirrored to `profiles.assignment_status`); `can()` never reads this.
+  /// It drives the Active/Inactive toggle, rep and broker pickers and `get_broker_context`.
   is_active Boolean @default(true)
 
   // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
@@ -1111,6 +1122,9 @@ model SubCityAdminProfile {
   bank_account_number String?
   bank_name           String?
 
+  /// Availability flag, NOT authority (P5.6, P2.4 decision 5). Whether this person may act is
+  /// `staff_assignments.status` (mirrored to `profiles.assignment_status`); `can()` never reads this.
+  /// It drives the Active/Inactive toggle, rep and broker pickers and `get_broker_context`.
   is_active Boolean @default(true)
 
   // Set by City Admin to restrict this SubCity Admin from NEW showing
@@ -1146,6 +1160,9 @@ model AdvisorProfile {
   assigned_sub_city_id String  @db.Uuid
   assigned_sub_city    SubCity @relation(fields: [assigned_sub_city_id], references: [id])
 
+  /// Availability flag, NOT authority (P5.6, P2.4 decision 5). Whether this person may act is
+  /// `staff_assignments.status` (mirrored to `profiles.assignment_status`); `can()` never reads this.
+  /// It drives the Active/Inactive toggle, rep and broker pickers and `get_broker_context`.
   is_active Boolean @default(true)
 
   // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
@@ -1182,6 +1199,9 @@ model LocalBrokerProfile {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
+  /// Availability flag, NOT authority (P5.6, P2.4 decision 5). Whether this person may act is
+  /// `staff_assignments.status` (mirrored to `profiles.assignment_status`); `can()` never reads this.
+  /// It drives the Active/Inactive toggle, rep and broker pickers and `get_broker_context`.
   is_active       Boolean @default(true)
   compliance_flag Boolean @default(false)
 
@@ -3549,6 +3569,10 @@ model SystemConfiguration {
 
   /// Managed-marketplace call center number tenants dial via "Call GezaLink"
   /// on high-value (>= anti_leakage_threshold_etb) listings (pr.md Stage 1–2).
+  ///
+  /// The `call_center_` name is permanent (P5.6, audit B3): released mobile builds read
+  /// `call_center_phone` from the `create_inquiry` output, so renaming it would break them for no gain.
+  /// `verify-legacy-sweep.sh` exempts it by name; intake is the team that answers it.
   call_center_phone String?
 
   /// Company WhatsApp number/link
@@ -3557,8 +3581,9 @@ model SystemConfiguration {
   /// Company Telegram link/username
   company_telegram String?
 
-  /// Hours a pending dial-tap inquiry stays alive before the sweep cron expires it.
-  contact_attempt_ttl_hours Int @default(2)
+  /// Hours a pending dial-tap inquiry stays alive before the sweep cron expires it. 24 h, the same as
+  /// intake_sla_minutes, so a tap made after working hours is still open when intake starts (P5.6, B2).
+  contact_attempt_ttl_hours Int @default(24)
 
   /// Workflow rewrite (Phase 2.4). Minutes a PropertyRequirement may sit in
   /// `new`/`qualifying` before the intake inbox calls it overdue. Derived at read
@@ -3601,7 +3626,8 @@ model SystemConfiguration {
   /// Intake team working hours. Shape:
   /// { timezone: string, start: "HH:MM", end: "HH:MM", days: number[] (0=Sun..6=Sat) }.
   /// Display-only today — nothing reads this to gate intake or SLA math. Deliberately NOT
-  /// per-user (unlike Profile.notification_prefs): it is the team's shift.
+  /// per-user (unlike Profile.notification_prefs): it is the team's shift. Permanent column name,
+  /// same reason as call_center_phone.
   call_center_working_hours Json?
 
   // Who created this version (Super Admin / City Admin). Soft FK to profiles.id.

@@ -24,7 +24,7 @@ async function limited(): Promise<boolean> {
     return true;
   }
 }
-
+// permissions: n/a — token-bearer endpoint for a guest with no account: the single-use token is the authorization, rate limited, and verified in SQL
 export async function getGuestOffer(token: string): Promise<ServerActionResult<GuestOfferSummary>> {
   if (!TOKEN.test(token ?? '')) return domainFailure(new DomainError('guest_token_invalid'), 'getGuestOffer');
   if (await limited()) return err('RATE_LIMITED', 'Too many attempts. Please try again later.');
@@ -34,7 +34,7 @@ export async function getGuestOffer(token: string): Promise<ServerActionResult<G
     return domainFailure(e, 'getGuestOffer');
   }
 }
-
+// permissions: n/a — token-bearer endpoint for a guest with no account: the single-use token is the authorization, rate limited, and verified in SQL
 export async function confirmGuestOffer(token: string): Promise<ServerActionResult<{ offerId: string }>> {
   if (!TOKEN.test(token ?? '')) return domainFailure(new DomainError('guest_token_invalid'), 'confirmGuestOffer');
   if (await limited()) return err('RATE_LIMITED', 'Too many attempts. Please try again later.');

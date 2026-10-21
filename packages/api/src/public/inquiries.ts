@@ -121,6 +121,7 @@ async function clientIp(): Promise<string | null> {
  * company-wide, and taking the argument now means the per-city routing Stage 3.7
  * may want does not change the signature at every call site.
  */
+// permissions: n/a — deliberately open to guests (a contact tap or find-me form has no account); rate limited by IP and written through SECURITY DEFINER RPCs that validate input
 export async function getContactChannels(_listingId?: string): Promise<ContactChannels> {
   try {
     const config = await getCurrentSystemConfig();
@@ -144,6 +145,7 @@ export async function getContactChannels(_listingId?: string): Promise<ContactCh
  * transaction (D5). A guest gets an open inquiry with a TTL and no customer:
  * nothing is typed on this path, so there is no key to dedupe on.
  */
+// permissions: n/a — deliberately open to guests (a contact tap or find-me form has no account); rate limited by IP and written through SECURITY DEFINER RPCs that validate input
 export async function recordContactInquiry(
   listingId: string,
   deviceId?: string,
@@ -231,6 +233,7 @@ function isoDate(v: string | null | undefined): string | null {
  * `find_me` Inquiry linked to it.
  *
  */
+// permissions: n/a — deliberately open to guests (a contact tap or find-me form has no account); rate limited by IP and written through SECURITY DEFINER RPCs that validate input
 export async function submitFindMe(
   input: SubmitFindMeInput,
 ): Promise<ServerActionResult<{ requestId: string; merged: boolean }>> {

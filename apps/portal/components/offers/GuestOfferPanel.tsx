@@ -2,7 +2,10 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { draftOfferForGuest, sendGuestOfferOtp, verifyGuestOfferOtp } from '@Gezalink/api/actions/guest-offers';
+import { useLocale, useTranslations } from 'next-intl';
+import {
+  cancelGuestOfferDraft, draftOfferForGuest, resendGuestOfferLink, sendGuestOfferOtp, verifyGuestOfferOtp,
+} from '@Gezalink/api/actions/guest-offers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,11 +16,11 @@ import type { OfferListingChoice } from '@/components/offers/NewOfferPanel';
 
 type Step = 'code' | 'verify' | 'offer' | 'done';
 
-const OTP_REASONS: Record<string, string> = {
-  otp_invalid: 'That code is not right.',
-  otp_expired: 'That code has expired. Send a new one.',
-  otp_attempts_exceeded: 'Too many wrong attempts. Send a new code.',
-  otp_not_requested: 'No code has been sent yet. Send one first.',
+const OTP_REASON_KEY: Record<string, string> = {
+  otp_invalid: 'otpInvalid',
+  otp_expired: 'otpExpired',
+  otp_attempts_exceeded: 'otpAttempts',
+  otp_not_requested: 'otpNotRequested',
 };
 
 /**
@@ -34,6 +37,7 @@ export function GuestOfferPanel({
   listings: OfferListingChoice[];
   defaults: { occupantCount: number | null; moveInFrom: string | null; amount: string | null };
 }) {
+  const t = useTranslations('guestOffer.panel');
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>('code');
@@ -63,11 +67,11 @@ export function GuestOfferPanel({
 
   const verify = () => {
     setError(null);
-    if (!/^\d{6}$/.test(code.trim())) { setError('Enter the 6-digit code the customer read to you.'); return; }
+    if (!/^\d{6}$/.test(code.trim())) { setError(t('errCodeFormat')); return; }
     start(async () => {
       const res = await verifyGuestOfferOtp(requirementId, code.trim());
       if (res.error) { setError(describeError(res.error)); return; }
-      if (!res.data.verified) { setError(OTP_REASONS[res.data.reason] ?? 'The code could not be verified.'); return; }
+      if (!res.data.verified) { setError(t((OTP_REASON_KEY[res.data.reason] ?? 'otpGeneric') as 'otpGeneric')); return; }
       setStep('offer');
     });
   };
@@ -75,11 +79,11 @@ export function GuestOfferPanel({
   const draft = () => {
     setError(null);
     const occ = Number.parseInt(occupants, 10);
-    if (!listingId) { setError('Choose the listing.'); return; }
-    if (!amount.trim()) { setError('Enter the offer amount.'); return; }
-    if (!moveIn) { setError('Enter the move-in date.'); return; }
-    if (!Number.isFinite(occ) || occ < 1) { setError('Enter a valid occupant count.'); return; }
-    if (!consent.trim()) { setError('A verbal-consent note is required.'); return; }
+    if (!listingId) { setError(t('errListing')); return; }
+    if (!amount.trim()) { setError(t('errAmount')); return; }
+    if (!moveIn) { setError(t('errMoveIn')); return; }
+    if (!Number.isFinite(occ) || occ < 1) { setError(t('errOccupants')); return; }
+    if (!consent.trim()) { setError(t('errConsent')); return; }
     start(async () => {
       const res = await draftOfferForGuest({
         requirementId, listingId, amount: amount.trim(), occupantCount: occ, moveInDate: moveIn,
@@ -88,14 +92,12 @@ export function GuestOfferPanel({
       });
       if (res.error) {
         setError(res.error.message === 'customer_phone_unverified'
-          ? 'The phone is not verified (or the verification is older than 30 minutes). Start again from the code.'
+          ? t('errUnverified')
           : describeError(res.error));
         if (res.error.message === 'customer_phone_unverified') setStep('code');
         return;
       }
-      setNote(res.data.linkSent
-        ? 'Draft saved. The customer was texted a link to confirm it (valid 24 hours).'
-        : 'Draft saved, but the confirmation SMS could not be sent. Resend it from the offer page.');
+      setNote(res.data.linkSent ? t('draftSent') : t('draftNotSent'));
       setStep('done');
       router.refresh();
     });
@@ -108,38 +110,38 @@ export function GuestOfferPanel({
 
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}><PhoneCall className="h-3.5 w-3.5" /> Offer for customer without an account</Button>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}><PhoneCall className="h-3.5 w-3.5" /> {t('open')}</Button>
       <Dialog open={open} onOpenChange={reset}>
         <DialogContent className="border-border bg-background text-foreground">
           <DialogHeader>
-            <DialogTitle>Offer for a customer without an account</DialogTitle>
+            <DialogTitle>{t('title')}</DialogTitle>
             <DialogDescription>
-              {step === 'code' && 'We text a one-time code to the customer. They read it to you on the call: that is their consent.'}
-              {step === 'verify' && `A code was sent to ${sentTo}. Type what the customer reads to you.`}
-              {step === 'offer' && 'Phone verified. Prepare the offer: the customer confirms it from a link we text them.'}
-              {step === 'done' && 'Done.'}
+              {step === 'code' && t('stepCode')}
+              {step === 'verify' && t('stepVerify', { phone: sentTo })}
+              {step === 'offer' && t('stepOffer')}
+              {step === 'done' && t('stepDone')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-1">
             {step === 'verify' && (
-              <Input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} placeholder="6-digit code" className="bg-card border-border" />
+              <Input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} placeholder={t('codePlaceholder')} className="bg-card border-border" />
             )}
             {step === 'offer' && (
               <>
                 <select value={listingId} onChange={(e) => setListingId(e.target.value)} className="h-9 w-full rounded-md border border-border bg-card px-2 text-sm text-foreground">
-                  <option value="">Which listing?</option>
+                  <option value="">{t('chooseListing')}</option>
                   {listings.map((l) => <option key={l.listingId} value={l.listingId}>{l.title}</option>)}
                 </select>
                 <div className="grid grid-cols-2 gap-3">
-                  <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (ETB)" className="bg-card border-border" />
-                  <Input inputMode="numeric" value={occupants} onChange={(e) => setOccupants(e.target.value)} placeholder="Occupants" className="bg-card border-border" />
+                  <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={t('amountPlaceholder')} className="bg-card border-border" />
+                  <Input inputMode="numeric" value={occupants} onChange={(e) => setOccupants(e.target.value)} placeholder={t('occupantsPlaceholder')} className="bg-card border-border" />
                   <Input type="date" value={moveIn} onChange={(e) => setMoveIn(e.target.value)} className="bg-card border-border" />
-                  <Input inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} placeholder="Lease months (optional)" className="bg-card border-border" />
+                  <Input inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} placeholder={t('monthsPlaceholder')} className="bg-card border-border" />
                 </div>
                 <Textarea value={consent} onChange={(e) => setConsent(e.target.value)} rows={3} className="bg-card border-border"
-                  placeholder="Verbal consent: when you spoke, and that they agreed to this offer (required)" />
-                <Input value={callRef} onChange={(e) => setCallRef(e.target.value)} placeholder="Call reference (optional)" className="bg-card border-border" />
+                  placeholder={t('consentPlaceholder')} />
+                <Input value={callRef} onChange={(e) => setCallRef(e.target.value)} placeholder={t('callRefPlaceholder')} className="bg-card border-border" />
               </>
             )}
             {step === 'done' && note && <p className="text-sm text-foreground">{note}</p>}
@@ -147,18 +149,73 @@ export function GuestOfferPanel({
           </div>
 
           <DialogFooter>
-            <Button variant="ghost" onClick={() => reset(false)} disabled={pending}>{step === 'done' ? 'Close' : 'Cancel'}</Button>
-            {step === 'code' && <Button onClick={send} disabled={pending}>{pending && <Loader2 className="h-4 w-4 animate-spin" />} Text the code</Button>}
+            <Button variant="ghost" onClick={() => reset(false)} disabled={pending}>{step === 'done' ? t('close') : t('cancel')}</Button>
+            {step === 'code' && <Button onClick={send} disabled={pending}>{pending && <Loader2 className="h-4 w-4 animate-spin" />} {t('sendCode')}</Button>}
             {step === 'verify' && (
               <>
-                <Button variant="outline" onClick={send} disabled={pending}>Send a new code</Button>
-                <Button onClick={verify} disabled={pending}>{pending && <Loader2 className="h-4 w-4 animate-spin" />} Verify</Button>
+                <Button variant="outline" onClick={send} disabled={pending}>{t('sendNewCode')}</Button>
+                <Button onClick={verify} disabled={pending}>{pending && <Loader2 className="h-4 w-4 animate-spin" />} {t('verify')}</Button>
               </>
             )}
-            {step === 'offer' && <Button onClick={draft} disabled={pending}>{pending && <Loader2 className="h-4 w-4 animate-spin" />} Draft and text the link</Button>}
+            {step === 'offer' && <Button onClick={draft} disabled={pending}>{pending && <Loader2 className="h-4 w-4 animate-spin" />} {t('draftAndSend')}</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/**
+ * The row controls for a guest draft that is waiting for the customer (P5.3): when the link expires,
+ * "Resend link" (texts a new one and voids the old, rate-limited) and "Cancel draft" (withdraws the
+ * draft, voids the link). Both are matrix-gated server-side; the page only offers them to someone
+ * who `can.guestOffer`.
+ */
+export function GuestDraftActions({ offerId, link }: { offerId: string; link: { expiresAt: string | null; live: boolean } | null }) {
+  const t = useTranslations('guestOffer.draft');
+  const locale = useLocale();
+  const router = useRouter();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+
+  const expiry = !link || !link.expiresAt
+    ? t('noLink')
+    : link.live
+      ? t('expires', { when: new Date(link.expiresAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })
+      : t('expired');
+
+  const resend = () => {
+    setMsg(null);
+    start(async () => {
+      const res = await resendGuestOfferLink(offerId);
+      if (res.error) {
+        setMsg({ ok: false, text: res.error.code === 'RATE_LIMITED' ? t('rateLimited') : describeError(res.error) });
+        return;
+      }
+      setMsg({ ok: true, text: t('resent', { phone: res.data.sentTo }) });
+      router.refresh();
+    });
+  };
+
+  const cancel = () => {
+    if (!window.confirm(t('confirmCancel'))) return;
+    setMsg(null);
+    start(async () => {
+      const res = await cancelGuestOfferDraft(offerId);
+      if (res.error) { setMsg({ ok: false, text: describeError(res.error) }); return; }
+      setMsg({ ok: true, text: t('cancelled') });
+      router.refresh();
+    });
+  };
+
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className={link?.live ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'}>{expiry}</span>
+      <Button size="sm" variant="outline" onClick={resend} disabled={pending}>
+        {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {t('resend')}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={cancel} disabled={pending}>{t('cancel')}</Button>
+      {msg && <span role="status" className={msg.ok ? 'basis-full text-xs text-muted-foreground' : 'basis-full text-xs text-destructive'}>{msg.text}</span>}
+    </span>
   );
 }

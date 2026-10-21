@@ -514,9 +514,21 @@ export async function toggleBrokerStatus(brokerId: string, isActive: boolean) {
       }
     }
 
-    await prisma.localBrokerProfile.update({
-      where: { id: brokerId },
-      data: { is_active: isActive },
+    await prisma.$transaction(async (tx) => {
+      await tx.localBrokerProfile.update({
+        where: { id: brokerId },
+        data: { is_active: isActive },
+      });
+      await tx.auditLog.create({
+        data: {
+          action: 'admin_override',
+          entity_type: 'local_broker',
+          entity_id: brokerId,
+          actor_id: actor.id,
+          new_value: { is_active: isActive } as any,
+          note: isActive ? 'Broker activated' : 'Broker deactivated',
+        },
+      });
     });
     revalidatePath('/admin/brokers');
     revalidatePath(`/admin/brokers/${brokerId}`);

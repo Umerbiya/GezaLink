@@ -734,6 +734,22 @@ export async function updateListing(listingId: string, input: Partial<CreateList
 
       if (dealChange) await setListingDeal(tx, listingId, dealChange.price, dealChange.expiresAt);
 
+      // Field names only (a description can be long); the price is the one value worth keeping.
+      await tx.auditLog.create({
+        data: {
+          action: 'listing_edit',
+          entity_type: 'listing',
+          entity_id: listingId,
+          actor_id: actor.id,
+          old_value: priceDecimal ? ({ price: existing.price.toString() } as any) : undefined,
+          new_value: {
+            fields: Object.entries(input).filter(([, v]) => v !== undefined).map(([k]) => k),
+            ...(priceDecimal ? { price: priceDecimal.toString() } : {}),
+          } as any,
+          note: 'listing_updated',
+        },
+      });
+
       // Always upsert property_metadata — create if missing, update if present
       await tx.propertyMetadata.upsert({
         where: { id: listingId },
@@ -810,7 +826,18 @@ export async function clearListingDeal(listingId: string) {
     const existing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!existing || existing.deleted_at) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
 
-    await setListingDeal(prisma, listingId, null, null);
+    await prisma.$transaction(async (tx) => {
+      await setListingDeal(tx, listingId, null, null);
+      await tx.auditLog.create({
+        data: {
+          action: 'listing_edit',
+          entity_type: 'listing',
+          entity_id: listingId,
+          actor_id: actor.id,
+          note: 'listing_deal_cleared',
+        },
+      });
+    });
 
     revalidatePath(`/admin/listings/${listingId}/edit`);
     revalidatePath(`/admin/listings/${listingId}`);

@@ -5,6 +5,7 @@ import { unstable_cache } from 'next/cache';
 import { checkRateLimit, getSearchApiLimit } from './rate-limit';
 import { sanitizeText } from '../sanitize';
 import { logger } from '../logger';
+import { LISTING_DISCOVERABLE } from '../listing-visibility';
 import * as Sentry from '@sentry/nextjs';
 
 // ============================================================================
@@ -169,9 +170,7 @@ export function buildWhere(
   includeDemoted: boolean
 ): Prisma.ListingWhereInput {
   const where: Prisma.ListingWhereInput = {
-    status: 'active',
-    is_public: true,
-    deleted_at: null,
+    ...LISTING_DISCOVERABLE,
     // When includeDemoted=false, exclude demoted listings
     // When includeDemoted=true, include all (for no-results fallback)
     ...(includeDemoted ? {} : { is_demoted: false }),
@@ -361,9 +360,7 @@ export async function searchListings(
       if (normalTotal > 0 && !cursor) {
         const demotedRows = await prisma.listing.findMany({
           where: {
-            status: 'active',
-            is_public: true,
-            deleted_at: null,
+            ...LISTING_DISCOVERABLE,
             is_demoted: true,
             ...(filters.purpose ? { purpose: filters.purpose } : {}),
             ...(filters.sub_city_id ? { sub_city_id: filters.sub_city_id } : {}),
@@ -420,9 +417,7 @@ export async function searchListings(
  */
 export async function getFeaturedListings(limit = 8): Promise<SearchListingResult[]> {
   const base = {
-    status: 'active' as const,
-    is_public: true,
-    deleted_at: null,
+    ...LISTING_DISCOVERABLE,
     is_demoted: false,
   };
   // Boosted first, then boost recency, then newest activation (matches the
@@ -469,9 +464,7 @@ export async function getDiscountedListings(limit = 48): Promise<SearchListingRe
   const now = new Date();
   const rows = await prisma.listing.findMany({
     where: {
-      status: 'active',
-      is_public: true,
-      deleted_at: null,
+      ...LISTING_DISCOVERABLE,
       is_demoted: false,
       promotions: { some: { kind: 'deal', cleared_at: null, ends_at: { gt: now } } },
     },
@@ -488,9 +481,7 @@ export async function getDiscountedListings(limit = 48): Promise<SearchListingRe
 export async function getActiveDiscountCount(): Promise<number> {
   return prisma.listing.count({
     where: {
-      status: 'active',
-      is_public: true,
-      deleted_at: null,
+      ...LISTING_DISCOVERABLE,
       is_demoted: false,
       promotions: { some: { kind: 'deal', cleared_at: null, ends_at: { gt: new Date() } } },
     },
@@ -525,9 +516,7 @@ export async function searchAutocomplete(q: string) {
   // Search listings using search_vector_tokens fallback to ILIKE
   const listings = await prisma.listing.findMany({
     where: {
-      status: 'active',
-      is_public: true,
-      deleted_at: null,
+      ...LISTING_DISCOVERABLE,
       OR: [
         { title: { contains: query, mode: 'insensitive' } },
         { description: { contains: query, mode: 'insensitive' } }

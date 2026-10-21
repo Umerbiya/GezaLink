@@ -3,6 +3,7 @@
 import { createAuthUser } from '@Gezalink/auth/admin';
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
+import { authorizeFor } from '../domain/authorize';
 import { dispatchNotification } from '../notifications';
 import { transitionListing } from '../listing-transition';
 
@@ -109,7 +110,7 @@ export type BrokerDashboard = {
     pending_payout: string;
   };
 };
-
+// permissions: n/a — a broker's own dashboard: assertBrokerSession pins the role to local_broker and every count is filtered by the session broker id (reads only)
 export async function getBrokerDashboard(): Promise<Result<BrokerDashboard>> {
   const { user, broker, error } = await assertBrokerSession();
   if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };
@@ -174,7 +175,7 @@ export async function getBrokerDashboard(): Promise<Result<BrokerDashboard>> {
 // ─────────────────────────────────────────────
 // Listings
 // ─────────────────────────────────────────────
-
+// permissions: n/a — a broker's own listing list: assertBrokerSession pins the role and the query filters on the session broker id (reads only)
 export async function getBrokerListings(): Promise<Result<any[]>> {
   const { user, broker, error } = await assertBrokerSession();
   if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };
@@ -224,6 +225,10 @@ export async function createBrokerListingDraft(
 ): Promise<Result<{ id: string }>> {
   const { user, broker, error } = await assertBrokerSession();
   if (error || !user || !broker) return { error: error || 'UNAUTHORIZED' };
+
+  // `listing.create`, a broker creating their own: the draft's `local_broker_id` is the caller.
+  const auth = await authorizeFor('listing.create', { listingResponderId: broker.id });
+  if (auth.error) return { error: 'UNAUTHORIZED' };
 
   const flagged = assertNotFlagged(broker.compliance_flag);
   if (flagged) return flagged;
@@ -300,7 +305,8 @@ export async function updateBrokerListing(
 
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.local_broker_id !== broker.id) return { error: 'UNAUTHORIZED' };
+  const auth = await authorizeFor('listing.edit', { listingResponderId: listing.local_broker_id });
+  if (auth.error) return { error: 'UNAUTHORIZED' };
   if (listing.status === 'closed') return { error: 'CANNOT_EDIT_CLOSED_LISTING' };
 
   const isDraft = listing.status === 'draft';
@@ -360,7 +366,8 @@ export async function submitBrokerListingForReview(listingId: string): Promise<R
 
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.local_broker_id !== broker.id) return { error: 'UNAUTHORIZED' };
+  const auth = await authorizeFor('listing.edit', { listingResponderId: listing.local_broker_id });
+  if (auth.error) return { error: 'UNAUTHORIZED' };
   if (listing.status !== 'draft') return { error: 'INVALID_STATUS' };
 
   const autoApprove = broker.tier === 'verified' || broker.tier === 'premium';
@@ -427,7 +434,8 @@ export async function getBrokerListing(listingId: string): Promise<Result<any>> 
     });
 
     if (!listing) return { error: 'NOT_FOUND' };
-    if (listing.local_broker_id !== broker.id) return { error: 'UNAUTHORIZED' };
+    const auth = await authorizeFor('owner_listing.read', { listingResponderId: listing.local_broker_id });
+    if (auth.error) return { error: 'UNAUTHORIZED' };
     if (listing.deleted_at) return { error: 'NOT_FOUND' };
 
     return { data: listing };

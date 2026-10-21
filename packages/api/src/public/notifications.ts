@@ -26,7 +26,7 @@ async function assertUser(recipientId: string) {
   if (user.id !== recipientId) return { user: null, error: 'UNAUTHORIZED' };
   return { user, error: undefined };
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
 export async function markNotificationRead(id: string): Promise<MutationResult> {
   const { data: { user } } = await getServerSession();
   if (!user) return { error: UNAUTHENTICATED };
@@ -37,7 +37,7 @@ export async function markNotificationRead(id: string): Promise<MutationResult> 
   });
   return {};
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
 export async function markAllNotificationsRead(recipientId: string): Promise<MutationResult> {
   const { error } = await assertUser(recipientId);
   if (error) return { error };
@@ -48,7 +48,7 @@ export async function markAllNotificationsRead(recipientId: string): Promise<Mut
   });
   return {};
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
 export async function deleteNotification(id: string): Promise<MutationResult> {
   const { data: { user } } = await getServerSession();
   if (!user) return { error: UNAUTHENTICATED };
@@ -60,7 +60,7 @@ export async function deleteNotification(id: string): Promise<MutationResult> {
   });
   return {};
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
 export async function getNotifications(recipientId: string, cursor?: string): Promise<PaginatedResult> {
   try {
     const auth = await assertUser(recipientId);
@@ -87,7 +87,7 @@ export async function getNotifications(recipientId: string, cursor?: string): Pr
     return { items: [], error: err.message };
   }
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
 export async function getUnreadCount(recipientId: string): Promise<number> {
   try {
     const { error } = await assertUser(recipientId);

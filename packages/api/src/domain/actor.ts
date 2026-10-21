@@ -59,7 +59,7 @@ type ActorReader = Pick<
 export async function loadActor(profileId: string, tx: ActorReader = prisma): Promise<Actor | null> {
   const profile = await tx.profile.findUnique({
     where: { id: profileId },
-    select: { id: true, role: true, assignment_status: true, deleted_at: true },
+    select: { id: true, role: true, assignment_status: true, deleted_at: true, is_owner: true },
   });
   if (!profile || profile.deleted_at) return null;
 
@@ -68,6 +68,7 @@ export async function loadActor(profileId: string, tx: ActorReader = prisma): Pr
     id: profile.id,
     role,
     assignmentStatus: profile.assignment_status as AssignmentStatusValue,
+    ...(profile.is_owner ? { isOwner: true } : {}),
   };
 
   // `super_admin` is the only unscoped role (permissions.ts `inRoleScope`), so

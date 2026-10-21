@@ -29,7 +29,7 @@ const CANCEL_MESSAGES: Record<string, string> = {
   requirement_not_active: 'This request is already closed.',
   unauthenticated: 'Please sign in to continue.',
 };
-
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function getMyRequirements(): Promise<ServerActionResult<MyRequirement[]>> {
   try {
     const { data, error } = await callRpc<MyRequirementRow[]>('get_my_requirements');
@@ -52,6 +52,7 @@ export async function getMyRequirements(): Promise<ServerActionResult<MyRequirem
  * `_transition_requirement`, which cascades to the requirement's open offers,
  * showings and follow-ups and tells the advisor — nothing to do here but call it.
  */
+// permissions: n/a — authorized in SQL: the SECURITY DEFINER function resolves the caller from auth.uid() (_actor_customer / party check), so the matrix has nothing further to add
 export async function cancelMyRequirement(requirementId: string): Promise<ServerActionResult<{ id: string }>> {
   if (!z.string().uuid().safeParse(requirementId).success) {
     return err('VALIDATION_ERROR', CANCEL_MESSAGES.requirement_not_found);

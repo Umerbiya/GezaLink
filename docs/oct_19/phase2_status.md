@@ -11,13 +11,13 @@ All of it is applied to the **self-hosted replica only**; nothing has touched pr
 | P2.5 reservations and promotions | Done (`20261020160000`): `listing_reservations`, `listing_promotions`; the 7 columns dropped from `listings`; mobile RPC and `mobile_listings` output unchanged. |
 | P2.6 baseline + CI | Done: `00000000000000_baseline`, `infra/postgres/ci/roles.sql`, `generate-baseline.sh`, `api-ci.yml`, fixed `portal-ci.yml`. A fresh `postgres:17` builds from the repo (13 migrations after the baseline) and passes packages/api (5502 tests) and apps/api (304, 0 skipped). |
 
-## Open decisions (need an answer, not more code)
-P2.3 left these on a documented list rather than guess:
-1. `leases.ts#renewLease` has **no role check at all**: any signed-in user can renew any lease.
-2. `documents.ts#uploadDocument` has **no role check at all**: any signed-in user can attach a document to any listing or lease.
-3. `documents.ts#uploadDealDocument` admits a **standard-tier broker**; the `deal.close` row only admits a premium broker. Which is right?
-4. `reservations.ts#extendReservation` allows intake agent, SubCity Admin, **City Admin** and Super Admin; the `reservation.extend` matrix row (from the design doc) has City Admin as `–`. Code or doc?
-5. Per-role `is_active` (brokers' Active/Inactive toggle, rep pickers, `get_broker_context` for the mobile app) is a live product feature, not a copy of assignment status. Fold it into `staff_assignments` or keep it?
+## Decisions (resolved 2026-10-20 in P5.5, except 5)
+P2.3 left these on a documented list rather than guess. The code and `docs/architecture/permission-matrix.md` have since settled 1–4. The decision is recorded in the matrix and the code, not in a named approval; if the business disagrees, change the matrix row and its test.
+1. `leases.ts#renewLease`: **resolved**. Matrix row `lease.renew`: designated closer, subcity admin, city admin, owner or broker of the listing.
+2. `documents.ts#uploadDocument`: **resolved**. Matrix row `document.upload`: staff with listing scope and the owner of the listing.
+3. `documents.ts#uploadDealDocument`: **resolved**. It authorizes with `deal.close`, so a standard-tier broker is refused and only the closer qualifies.
+4. `reservations.ts#extendReservation`: **resolved, code was right**. Matrix row `reservation.extend` now lists City Admin ("added 2026-10-20: the code always allowed it").
+5. Per-role `is_active`: **resolved in P5.6, kept as a documented product flag.** It is availability (broker Active/Inactive toggle, pickers, `get_broker_context`), not authority; the schema says so on each profile model and a test fails if the permission layer reads it.
 
 ## Production actions, in order
 1. Resolve duplicate agreements per offer, if any (none on 2026-10-20).

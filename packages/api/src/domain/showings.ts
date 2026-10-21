@@ -52,6 +52,7 @@ import { callRpcAs } from '../rpc-core';
 import { getCurrentSystemConfig } from '../system-config-core';
 import { findAgreementEntry, type AgreementEntry } from './agreement-capture';
 import { type Db } from './customers';
+import { isListingDiscoverable } from '../listing-visibility';
 import { DomainError } from './errors';
 import { assertCan, can, couldAct, type Actor, type ResourceScope, type ShowingStatusValue } from './permissions';
 import { requirementFacts, requirementScopeOf } from './requirements';
@@ -435,7 +436,7 @@ export async function bookShowing(
       select: { id: true, title: true, status: true, is_public: true, is_high_value: true, deleted_at: true },
     });
     if (!listing || listing.deleted_at) throw new DomainError('listing_not_found');
-    if (listing.status !== 'active' || !listing.is_public) {
+    if (!isListingDiscoverable(listing)) {
       throw new DomainError('listing_not_active', { detail: `listing ${listing.id} is ${listing.status}` });
     }
     if (!listing.is_high_value) {

@@ -13,6 +13,8 @@
  * Idempotency guards are applied at the start of every transition.
  */
 
+import { validateInput } from './validate-input';
+import { settlePayoutSchema, rejectPayoutSchema, approvePayoutSchema } from '@Gezalink/core-sdk/validators';
 import { err, ok, appError, type ServerActionResult } from './errors';
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
@@ -44,9 +46,9 @@ export async function settlePayout(payoutId: string, bankReferenceId: string): P
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
-    if (!bankReferenceId?.trim()) {
-      return err('VALIDATION_ERROR', 'Bank reference ID is required');
-    }
+    const parsed = validateInput(settlePayoutSchema, { payoutId, bankReferenceId });
+    if (parsed.error) return { data: null, error: parsed.error };
+    bankReferenceId = parsed.data.bankReferenceId;
 
     const cityAdmin = await prisma.cityAdminProfile.findUnique({
       where: { id: actor.id },
@@ -217,9 +219,9 @@ export async function rejectPayout(payoutId: string, reason: string): Promise<Se
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
-    if (!reason?.trim()) {
-      return err('VALIDATION_ERROR', 'A rejection reason is required');
-    }
+    const parsed = validateInput(rejectPayoutSchema, { payoutId, reason });
+    if (parsed.error) return { data: null, error: parsed.error };
+    reason = parsed.data.reason;
 
     await prisma.$transaction(async (tx) => {
       const payout = await tx.payoutRequest.findUnique({
@@ -444,7 +446,9 @@ export async function approvePayout(payoutIds: string | string[]): Promise<Serve
     const { data: actor } = await getMyProfile();
     if (!actor) return err('UNAUTHORIZED', 'Unauthorized');
 
-    const ids = Array.isArray(payoutIds) ? payoutIds : [payoutIds];
+    const parsed = validateInput(approvePayoutSchema, { payoutIds: Array.isArray(payoutIds) ? payoutIds : [payoutIds] });
+    if (parsed.error) return { data: null, error: parsed.error };
+    const ids = parsed.data.payoutIds;
 
     await prisma.$transaction(async (tx) => {
       for (const id of ids) {

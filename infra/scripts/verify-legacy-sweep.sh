@@ -13,7 +13,8 @@
 #      `contact_attempt_id` / `property_request_id` response keys, and the offline-draft `lead_id` alias.
 #   4. `system_configuration` columns that name a contact channel, and the company call-center phone
 #      config (`callCenterPhone`, `call_center_phone`, `call_center_working_hours`,
-#      `contact_attempt_ttl_hours`). OAuth / React "callback" is not the retired Callback table.
+#      `contact_attempt_ttl_hours`). These names are PERMANENT, not pending a rename (P5.6, audit B3):
+#      released mobile builds read `call_center_phone` from the RPC output. OAuth / React "callback" is not the retired Callback table.
 #   5. Tests whose whole point is asserting that a legacy thing is GONE (they have to name it).
 #   6. `legacy_record_map` / `legacy_crm_archive` source-table strings in the extracted functions.
 set -uo pipefail

@@ -38,7 +38,7 @@ Extracted unchanged from `docs/new/implementation_plan/stage-2.md` §2.1 and §2
 | calendar.manage_own | – | ✓ | ✓ | ✓ | – | – | broker (partner-app) | – | – |
 | showing.flag_bypass | – | – | scope | scope | ✓ | – | – | – | – |
 | offer.draft | – | owner | – | – | – | – | – | – | – |
-| offer.guest_verify / guest_draft (phone-only customer) | scope (own city) | owner | – | scope (own city) | ✓ | – | – | – | – |
+| offer.guest_verify / guest_draft / guest_cancel (phone-only customer) | scope (own city) | owner | – | scope (own city) | ✓ | – | – | – | – |
 | offer.confirm_draft | – | – | – | – | – | own | – | – | – |
 | offer.submit | – | owner (on behalf, consent) | – | – | – | own | – | – | – |
 | offer.customer_side_respond (counter/accept/reject/withdraw) | – | owner (on behalf, consent) | – | – | – | own | – | – | – |
@@ -112,3 +112,14 @@ These rows are the inline role checks of `finance.ts`, `payouts.ts` and `users.t
 | commission.escalate | – | – | – | – | – | ✓ (own commission) | – | – | – |
 | lease.renew | – | – | ✓ (when the listing's designated closer) | ✓ | ✓ | – | ✓ (owner or broker of the listing) | – | – |
 | document.upload | – | – | ✓ | ✓ | ✓ | – | ✓ (own listing) | – | – |
+| owner_listing.create | – | – | – | – | – | – | ✓ (a tenant with the owner flag) | – | – |
+| owner_listing.edit (update / submit / renew / boost request / delete) | – | – | – | – | – | – | ✓ (own listing) | – | – |
+| owner_listing.media | – | – | – | – | – | – | ✓ (own listing) | – | – |
+| owner_listing.verify (ownership documents) | – | – | – | – | – | – | ✓ (own listing) | – | – |
+| owner_listing.read (own listing, media, boost and verification status) | – | – | – | – | – | – | ✓ (own listing) | – | – |
+
+### Owner self-serve rows (P5.2)
+
+`owner_listing.*` are the owner's own surface (`public/owner-*.ts`), not a second copy of `listing.*`: no staff column grants them, because staff reach a listing through `listing.*` and `listing.*` deliberately never admitted a tenant owner. The property-side cell is the listing's *responder as the actor stands to it*: the owner, or the assigned broker where the action always allowed one (media, verification, renew, boost), and the owner alone for editing, submitting and deleting (`ownerOnly` in `public/owner-authz.ts`). `owner_listing.create` has no listing yet, so its cell is the `is_owner` capability flag (`Actor.isOwner`, loaded by `loadActor`). Broker listing actions in `public/broker.ts` use `listing.create` / `listing.edit` with `local_broker_id` as the responder.
+
+`public/*` Server Actions that are not on a row opt out with `// permissions: n/a — <reason>` (authentication entry points, rows confined to the signed-in user, SQL-authorized RPCs, guest endpoints). `public-actions-permissions.test.ts` requires one or the other for every export.

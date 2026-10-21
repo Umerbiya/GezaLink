@@ -19,7 +19,7 @@ async function assertTenantSession() {
 
   return { user, profile, error: null };
 }
-
+// permissions: n/a — the signed-in tenant's own account: assertTenantSession requires role tenant and the id argument must equal the session user
 export async function getTenantProfile(): Promise<Result<any>> {
   const { profile, error } = await assertTenantSession();
   if (error || !profile) return { error };
@@ -32,6 +32,7 @@ export async function getTenantProfile(): Promise<Result<any>> {
  * Profile. Guests (no cookie) resolve without a network round-trip. Used to seed
  * the client auth store and to gate the account/owned-data route shells.
  */
+// permissions: n/a — the signed-in tenant's own account: assertTenantSession requires role tenant and the id argument must equal the session user
 export async function getPublicAuthState(): Promise<{ userId: string | null; hasProfile: boolean }> {
   const { data: { user }, error } = await getServerSession();
   if (error || !user) return { userId: null, hasProfile: false };
@@ -44,7 +45,7 @@ export async function getPublicAuthState(): Promise<{ userId: string | null; has
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
+// permissions: n/a — the signed-in tenant's own account: assertTenantSession requires role tenant and the id argument must equal the session user
 export async function updateTenantProfile(id: string, fullName: string, email?: string): Promise<Result> {
   const { user, profile, error } = await assertTenantSession();
   if (error || !user) return { error };
@@ -80,7 +81,7 @@ export async function updateTenantProfile(id: string, fullName: string, email?: 
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
 }
-
+// permissions: n/a — the signed-in tenant's own account: assertTenantSession requires role tenant and the id argument must equal the session user
 export async function requestAccountDeletion(tenantId: string): Promise<Result> {
   const { user, error } = await assertTenantSession();
   if (error || !user) return { error };

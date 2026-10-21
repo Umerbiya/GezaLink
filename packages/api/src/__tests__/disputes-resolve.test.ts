@@ -36,8 +36,10 @@ vi.mock('@Gezalink/database', () => {
 
 import { resolveDispute } from '../disputes';
 
+const DISPUTE_ID = '11111111-1111-4111-8111-111111111111';
+
 const payoutDispute = (over: Record<string, unknown> = {}) => ({
-  id: 'd1', subject_type: 'payout', subject_id: 'p1', city_id: 'city-1', status: 'pending',
+  id: DISPUTE_ID, subject_type: 'payout', subject_id: 'p1', city_id: 'city-1', status: 'pending',
   frozen_amount: '250.00', showing_request: null, ...over,
 });
 
@@ -50,7 +52,7 @@ beforeEach(() => {
 
 describe('resolveDispute by subject (P4.7)', () => {
   it('payout_released lifts the hold with a dispute_release to the payee and leaves the payout alone', async () => {
-    const res = await resolveDispute('d1', 'payout_released', 'Checked, the amount is right');
+    const res = await resolveDispute(DISPUTE_ID, 'payout_released', 'Checked, the amount is right');
     expect(res.error).toBeNull();
     expect(h.ledger).toHaveBeenCalledWith({
       data: expect.objectContaining({ recipient_id: 'broker-1', entry_type: 'dispute_release', transaction_id: 't1' }),
@@ -59,7 +61,7 @@ describe('resolveDispute by subject (P4.7)', () => {
   });
 
   it('payout_rejected lifts the hold and rejects the payout', async () => {
-    const res = await resolveDispute('d1', 'payout_rejected', 'Broker is flagged');
+    const res = await resolveDispute(DISPUTE_ID, 'payout_rejected', 'Broker is flagged');
     expect(res.error).toBeNull();
     expect(h.ledger).toHaveBeenCalledTimes(1);
     expect(h.transitionPayout).toHaveBeenCalledWith(expect.anything(), 'p1', 'rejected');
@@ -67,37 +69,37 @@ describe('resolveDispute by subject (P4.7)', () => {
   });
 
   it('a deal dispute closes with no_action and moves no money', async () => {
-    h.dispute = { id: 'd2', subject_type: 'deal', subject_id: 't1', city_id: 'city-1', status: 'pending', frozen_amount: null, showing_request: null };
-    const res = await resolveDispute('d2', 'no_action', 'Looked into it');
+    h.dispute = { id: DISPUTE_ID, subject_type: 'deal', subject_id: 't1', city_id: 'city-1', status: 'pending', frozen_amount: null, showing_request: null };
+    const res = await resolveDispute(DISPUTE_ID, 'no_action', 'Looked into it');
     expect(res.error).toBeNull();
     expect(h.ledger).not.toHaveBeenCalled();
   });
 
   it('refuses a resolution that does not fit the subject, before anything is written', async () => {
-    const res = await resolveDispute('d1', 'refunded_to_tenant', 'wrong kind');
+    const res = await resolveDispute(DISPUTE_ID, 'refunded_to_tenant', 'wrong kind');
     expect(res.error?.code).toBe('VALIDATION_ERROR');
     expect(h.disputeUpdate).not.toHaveBeenCalled();
     expect(h.ledger).not.toHaveBeenCalled();
-    h.dispute = { id: 'd2', subject_type: 'deal', subject_id: 't1', city_id: 'city-1', status: 'pending', frozen_amount: null, showing_request: null };
-    expect((await resolveDispute('d2', 'split', 'x')).error?.code).toBe('VALIDATION_ERROR');
+    h.dispute = { id: DISPUTE_ID, subject_type: 'deal', subject_id: 't1', city_id: 'city-1', status: 'pending', frozen_amount: null, showing_request: null };
+    expect((await resolveDispute(DISPUTE_ID, 'split', 'x')).error?.code).toBe('VALIDATION_ERROR');
   });
 
   it('a City Admin cannot resolve another city’s dispute', async () => {
     h.cityAdminCity = 'city-2';
-    const res = await resolveDispute('d1', 'payout_released', 'nope');
+    const res = await resolveDispute(DISPUTE_ID, 'payout_released', 'nope');
     expect(res.error?.code).toBe('FORBIDDEN');
     expect(h.disputeUpdate).not.toHaveBeenCalled();
   });
 
   it('a SubCity Admin cannot resolve a deal or payout dispute', async () => {
     h.actor = { id: 'sub-1', role: 'subcity_admin', assignmentStatus: 'active' };
-    const res = await resolveDispute('d1', 'payout_released', 'nope');
+    const res = await resolveDispute(DISPUTE_ID, 'payout_released', 'nope');
     expect(res.error?.code).toBe('FORBIDDEN');
   });
 
   it('an already resolved dispute is a conflict', async () => {
     h.dispute = payoutDispute({ status: 'payout_released' });
-    const res = await resolveDispute('d1', 'payout_released', 'again');
+    const res = await resolveDispute(DISPUTE_ID, 'payout_released', 'again');
     expect(res.error?.code).toBe('CONFLICT');
   });
 });

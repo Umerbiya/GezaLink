@@ -14,6 +14,8 @@ import { appError, ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
+import { validateInput } from './validate-input';
+import { createCommissionRuleSchema, proposeCommissionOverrideSchema } from '@Gezalink/core-sdk/validators';
 
 /**
  * Versioned commission-rule administration (pr.web-portal §1.4).
@@ -158,21 +160,15 @@ export async function createCommissionRule(
   if (auth.error) return { data: null, error: auth.error };
   const actor = auth.data;
 
-  const total = new Decimal(input.totalCommissionPct || '0');
-  const company = new Decimal(input.companyPct || '0');
-  const city = new Decimal(input.cityPct || '0');
-  const subcity = new Decimal(input.subcityPct || '0');
-  const broker = new Decimal(input.brokerPct || '0');
+  const parsed = validateInput(createCommissionRuleSchema, input);
+  if (parsed.error) return { data: null, error: parsed.error };
+  const total = new Decimal(parsed.data.totalCommissionPct);
+  const company = new Decimal(parsed.data.companyPct);
+  const city = new Decimal(parsed.data.cityPct);
+  const subcity = new Decimal(parsed.data.subcityPct);
+  const broker = new Decimal(parsed.data.brokerPct);
 
-  if (total.lte(0) || total.gt(1)) {
-    return err('VALIDATION_ERROR', 'Total commission must be a fraction between 0 and 1 (e.g. 0.05 = 5%).');
-  }
-  const split = company.plus(city).plus(subcity).plus(broker);
-  if (!split.equals(1)) {
-    return err('VALIDATION_ERROR', `Split fractions must sum to exactly 1.0000 (got ${split.toFixed(4)}).`);
-  }
-
-  const cityId = input.cityId ?? null;
+  const cityId = parsed.data.cityId ?? null;
   const now = new Date();
 
   try {
@@ -297,22 +293,18 @@ function serializeProposal(
 }
 
 /** Validate the total (0,1] + split fractions summing to 1. Returns typed decimals or an error. */
-function validateSplit(input: {
-  totalCommissionPct: string; companyPct: string; cityPct: string; subcityPct: string; brokerPct: string;
-}) {
-  const total = new Decimal(input.totalCommissionPct || '0');
-  const company = new Decimal(input.companyPct || '0');
-  const city = new Decimal(input.cityPct || '0');
-  const subcity = new Decimal(input.subcityPct || '0');
-  const broker = new Decimal(input.brokerPct || '0');
-  if (total.lte(0) || total.gt(1)) {
-    return { error: appError('VALIDATION_ERROR', 'Total commission must be a fraction between 0 and 1 (e.g. 0.05 = 5%).') };
-  }
-  const sum = company.plus(city).plus(subcity).plus(broker);
-  if (!sum.equals(1)) {
-    return { error: appError('VALIDATION_ERROR', `Split fractions must sum to exactly 1.0000 (got ${sum.toFixed(4)}).`) };
-  }
-  return { total, company, city, subcity, broker, error: null as null };
+function validateSplit(input: ProposeCommissionOverrideInput) {
+  const parsed = validateInput(proposeCommissionOverrideSchema, input);
+  if (parsed.error) return { error: parsed.error };
+  return {
+    total: new Decimal(parsed.data.totalCommissionPct),
+    company: new Decimal(parsed.data.companyPct),
+    city: new Decimal(parsed.data.cityPct),
+    subcity: new Decimal(parsed.data.subcityPct),
+    broker: new Decimal(parsed.data.brokerPct),
+    reason: parsed.data.reason ?? null,
+    error: null as null,
+  };
 }
 
 export interface ProposeCommissionOverrideInput {
@@ -354,7 +346,7 @@ export async function proposeCommissionOverride(
         city_pct: v.city.toFixed(4),
         subcity_pct: v.subcity.toFixed(4),
         broker_pct: v.broker.toFixed(4),
-        reason: input.reason ?? null,
+        reason: v.reason,
         proposed_by_id: actor.id,
       },
     });

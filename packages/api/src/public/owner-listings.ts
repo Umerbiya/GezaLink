@@ -2,8 +2,10 @@
 
 import { prisma, Prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
+import { authorizeFor } from '../domain/authorize';
 import { dispatchNotification } from '../notifications';
 import { transitionListing } from '../listing-transition';
+import { authorizeOwnerListing } from './owner-authz';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -41,8 +43,9 @@ export async function createOwnerListingDraft(input: OwnerCreateListingInput): P
   const { data: { user }, error: sessionError } = await getServerSession();
   if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
 
-  const profile = await prisma.profile.findUnique({ where: { id: user.id } });
-  if (!profile || !profile.is_owner) return { error: 'UNAUTHORIZED' };
+  // `owner_listing.create`: the actor must carry the owner flag (`loadActor` reads `is_owner`).
+  const auth = await authorizeFor('owner_listing.create');
+  if (auth.error) return { error: 'UNAUTHORIZED' };
 
   try {
     const listing = await prisma.listing.create({
@@ -69,12 +72,8 @@ export async function createOwnerListingDraft(input: OwnerCreateListingInput): P
 }
 
 export async function updateOwnerListing(id: string, input: OwnerUpdateListingInput): Promise<Result> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
-
-  const listing = await prisma.listing.findUnique({ where: { id } });
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
+  const { listing, error: authError } = await authorizeOwnerListing('owner_listing.edit', id, { ownerOnly: true });
+  if (authError) return { error: authError };
 
   const isDraft = listing.status === 'draft';
   const isActive = listing.status === 'active';
@@ -142,15 +141,13 @@ export async function updateOwnerListing(id: string, input: OwnerUpdateListingIn
 }
 
 export async function submitOwnerListingForReview(id: string): Promise<Result> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
+  const { user, listing, error: authError } = await authorizeOwnerListing('owner_listing.edit', id, { ownerOnly: true });
+  if (authError) return { error: authError };
 
+  // Still needed for the premium-tier identity gate below, and kept as the owner-flag check the
+  // action always made.
   const profile = await prisma.profile.findUnique({ where: { id: user.id } });
   if (!profile || !profile.is_owner) return { error: 'UNAUTHORIZED' };
-
-  const listing = await prisma.listing.findUnique({ where: { id } });
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
   if (listing.status !== 'draft') return { error: 'INVALID_STATUS' };
 
   if (listing.listing_tier === 'tier_2_premium' && profile.identity_verification_status !== 'verified') {
@@ -205,12 +202,8 @@ export async function submitOwnerListingForReview(id: string): Promise<Result> {
 }
 
 export async function softDeleteOwnerListing(id: string): Promise<Result> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
-
-  const listing = await prisma.listing.findUnique({ where: { id } });
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
+  const { error: authError } = await authorizeOwnerListing('owner_listing.edit', id, { ownerOnly: true });
+  if (authError) return { error: authError };
 
   try {
     await prisma.listing.update({
@@ -227,7 +220,7 @@ export async function softDeleteOwnerListing(id: string): Promise<Result> {
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (owner_id = session user, reads only)
 export async function getOwnerListings(): Promise<Result<any[]>> {
   const { data: { user }, error: sessionError } = await getServerSession();
   if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
@@ -263,21 +256,13 @@ export async function getOwnerListings(): Promise<Result<any[]>> {
 }
 
 export async function getOwnerListing(id: string): Promise<Result<any>> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
+  const { listing, error: authError } = await authorizeOwnerListing('owner_listing.read', id, { ownerOnly: true });
+  if (authError) return { error: authError };
 
   try {
-    const listing = await prisma.listing.findUnique({
-      where: { id },
-      include: {
-        property_metadata: true,
-      },
-    });
+    const property_metadata = await prisma.propertyMetadata.findUnique({ where: { id } });
 
-    if (!listing) return { error: 'NOT_FOUND' };
-    if (listing.owner_id !== user.id) return { error: 'UNAUTHORIZED' };
-
-    return { data: listing as any };
+    return { data: { ...listing, property_metadata } as any };
   } catch (err: any) {
     console.error('Get listing error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };

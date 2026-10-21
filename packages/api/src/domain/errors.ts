@@ -82,6 +82,7 @@ const CODE_STATUS: Record<string, AppErrorCode> = {
   not_found: 'NOT_FOUND',
   guest_token_invalid: 'NOT_FOUND',
   otp_rate_limited: 'RATE_LIMITED',
+  link_rate_limited: 'RATE_LIMITED',
   shortlist_entry_not_found: 'NOT_FOUND',
 
   // Malformed input — a field is wrong, not the state.

@@ -82,7 +82,7 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'calendar.manage_own': ['calendar.manage_own'],
   'showing.flag_bypass': ['showing.flag_bypass'],
   'offer.draft': ['offer.draft'],
-  'offer.guest_verify / guest_draft (phone-only customer)': ['offer.guest_verify', 'offer.guest_draft'],
+  'offer.guest_verify / guest_draft / guest_cancel (phone-only customer)': ['offer.guest_verify', 'offer.guest_draft', 'offer.guest_cancel'],
   'offer.confirm_draft': ['offer.confirm_draft'],
   'offer.submit': ['offer.submit'],
   'offer.customer_side_respond (counter/accept/reject/withdraw)': ['offer.customer_side_respond'],
@@ -145,6 +145,11 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'commission.escalate': ['commission.escalate'],
   'lease.renew': ['lease.renew'],
   'document.upload': ['document.upload'],
+  'owner_listing.create': ['owner_listing.create'],
+  'owner_listing.edit (update / submit / renew / boost request / delete)': ['owner_listing.edit'],
+  'owner_listing.media': ['owner_listing.media'],
+  'owner_listing.verify (ownership documents)': ['owner_listing.verify'],
+  'owner_listing.read (own listing, media, boost and verification status)': ['owner_listing.read'],
   // §2.6's update table only.
   'be assigned as executor (eligibility)': ['showing.be_executor'],
 };
@@ -212,7 +217,7 @@ describe('§2.1 / §2.6 transcription parity', () => {
   const rows = parseRows(md);
 
   it('finds both tables', () => {
-    expect(rows.filter((r) => r.table === '2.1').length).toBe(85); // 47 in §2.1 + 10 + 28 in §2.7
+    expect(rows.filter((r) => r.table === '2.1').length).toBe(90); // 47 in §2.1 + 10 + 28 in §2.7 + 5 owner self-serve (P5.2)
     expect(rows.filter((r) => r.table === '2.6').length).toBe(5);
   });
 

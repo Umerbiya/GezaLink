@@ -38,7 +38,7 @@ const InputSchema = z.object({
   reasons: z.array(z.enum(LISTING_REPORT_REASONS)).max(LISTING_REPORT_REASONS.length),
   note: z.string().trim().max(1000).optional(),
 });
-
+// permissions: n/a — open to guests by design (anyone may report a listing); rate limited and de-duplicated per reporter, and written through the report_listing RPC
 export async function reportListing(input: {
   listingId: string;
   reasons: string[];

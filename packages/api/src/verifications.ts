@@ -113,6 +113,17 @@ export async function uploadOwnershipDocument(listingId: string, formData: FormD
       data: { ownership_verification_status: 'pending' }
     });
 
+    await prisma.auditLog.create({
+      data: {
+        action: 'status_change',
+        entity_type: 'ownership_verification',
+        entity_id: verification.id,
+        actor_id: actor.id,
+        new_value: { status: 'pending', listing_id: listingId, duplicate_override: overrideDuplicate } as any,
+        note: 'ownership_document_uploaded',
+      },
+    });
+
     revalidatePath(`/admin/listings/${listingId}/edit`);
     revalidatePath('/admin/listings');
 
@@ -302,6 +313,17 @@ export async function uploadIdentityDocument(profileId: string, formData: FormDa
     await prisma.profile.update({
       where: { id: profileId },
       data: { identity_verification_status: 'pending' }
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        action: 'status_change',
+        entity_type: 'identity_verification',
+        entity_id: verification.id,
+        actor_id: profile.id,
+        new_value: { status: 'pending', profile_id: profileId, duplicate_override: overrideDuplicate } as any,
+        note: 'identity_document_uploaded',
+      },
     });
 
     revalidatePath(`/admin/users/${profileId}/verify`);

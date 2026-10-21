@@ -2,10 +2,11 @@
 
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
+import { authorizeFor } from '../domain/authorize';
 import { presignStoragePut } from '../storage';
 
 export type Result<T = void> = { data?: T; error?: string };
-
+// permissions: n/a — self-service: grants the session user's own is_owner flag and nothing else, which is a product choice, not a role decision
 export async function createOwnerProfile(input: {
   fullName: string;
 }): Promise<Result> {
@@ -60,6 +61,10 @@ export async function generateIdentityUploadUrl(input: {
   const { data: { user }, error: sessionError } = await getServerSession();
   if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
 
+  // `verification.upload_identity`, own profile: the key below is minted under the caller's id.
+  const auth = await authorizeFor('verification.upload_identity', { customerProfileId: user.id });
+  if (auth.error) return { error: 'UNAUTHORIZED' };
+
   // Allowed types
   if (!['image/jpeg', 'image/png', 'application/pdf'].includes(input.contentType)) {
     return { error: 'INVALID_FILE_TYPE' };
@@ -95,6 +100,11 @@ export async function submitIdentityDocument(input: {
   const { data: { user }, error: sessionError } = await getServerSession();
   if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
 
+  const auth = await authorizeFor('verification.upload_identity', { customerProfileId: user.id });
+  if (auth.error) return { error: 'UNAUTHORIZED' };
+
+  // The matrix cell is "own profile" for any role; this action has only ever served owners, so
+  // the flag stays as the narrower precondition.
   const profile = await prisma.profile.findUnique({
     where: { id: user.id },
   });

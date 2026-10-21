@@ -71,6 +71,8 @@ const ACTOR: Record<Column, Actor> = {
     id: 'pb',
     role: 'local_broker',
     isPremiumBroker: true,
+    // Also an owner, so the `owner_capability` cell has an actor that can satisfy it.
+    isOwner: true,
     cityIds: [CITY],
     subCityIds: [SUBCITY],
   }),
@@ -111,6 +113,8 @@ function satisfy(rule: Rule, a: Actor): ResourceScope | null {
     case 'always':
     case 'premium_broker':
       return {};
+    case 'owner_capability':
+      return a.isOwner ? {} : null;
     case 'scope':
       return scoped;
     case 'scope_while':
@@ -160,7 +164,7 @@ function satisfy(rule: Rule, a: Actor): ResourceScope | null {
  * an unconditional `✓` and the role-only premium-broker custody cell survive a
  * resource that matches nothing.
  */
-const RESOURCE_INDEPENDENT = new Set(['always', 'premium_broker']);
+const RESOURCE_INDEPENDENT = new Set(['always', 'premium_broker', 'owner_capability']);
 
 function expectedUnderMismatch(action: Action, a: Actor): boolean {
   const def = PERMISSION_MATRIX[action];
@@ -176,6 +180,7 @@ function expectedUnderMismatch(action: Action, a: Actor): boolean {
     if (!RESOURCE_INDEPENDENT.has(rule.kind)) return false;
     // The premium-broker custody cell is role-only, so it needs the role.
     if (rule.kind === 'premium_broker') return a.role === 'local_broker' && a.isPremiumBroker === true;
+    if (rule.kind === 'owner_capability') return a.isOwner === true;
     return true;
   });
 }
@@ -230,6 +235,7 @@ describe('matrix structure', () => {
         'offer.customer_side_respond',
         'offer.draft',
         'offer.ghost_call',
+        'offer.guest_cancel',
         'offer.guest_draft',
         'offer.guest_verify',
         'offer.nudge',
@@ -273,6 +279,7 @@ describe('matrix structure', () => {
         'payout.settle', 'payout.reject', 'variance.approve', 'deal.manual_override',
         'adjustment.decide', 'user.manage', 'commission.escalate', 'lease.renew', 'document.upload',
         'boost.configure', 'boost.review', 'broker_application.review', 'broker.manage', 'broker.set_tier', 'commission_rule.manage', 'commission_rule.propose', 'payment_account.manage', 'geography.manage_city', 'geography.manage_subcity', 'dispute.resolve', 'dispute.raise', 'listing_report.review', 'listing.create', 'listing.edit', 'listing.review', 'listing.close', 'listing.media', 'listing.configure', 'listing.reclassify', 'verification.review', 'verification.upload_identity', 'subcity_profile.manage', 'system_config.edit', 'system_config.edit_financial',
+        'owner_listing.create', 'owner_listing.edit', 'owner_listing.media', 'owner_listing.verify', 'owner_listing.read',
       ].sort(),
     );
   });
@@ -631,9 +638,9 @@ describe('D10 — the advisor captures, the designated closer finalizes', () => 
     expect(can(ACTOR.city_admin, 'deal.abandon', agreement)).toBe(true);
   });
 
-  it('P3.3: guest-offer actions are for the owning advisor, intake / City Admin in their city and super_admin only', () => {
+  it('P3.3 / P5.3: guest-offer actions (verify, draft, cancel) are for the owning advisor, intake / City Admin in their city and super_admin only', () => {
     const own = { cityId: CITY, currentAdvisorId: 'adv', requirementStatus: 'active' as const };
-    for (const action of ['offer.guest_verify', 'offer.guest_draft'] as Action[]) {
+    for (const action of ['offer.guest_verify', 'offer.guest_draft', 'offer.guest_cancel'] as Action[]) {
       expect(can(ACTOR.advisor, action, own), `${action} owning advisor`).toBe(true);
       expect(can(ACTOR.advisor, action, { ...own, currentAdvisorId: 'someone-else' }), `${action} other advisor`).toBe(false);
       expect(can(ACTOR.intake_agent, action, own), `${action} intake in city`).toBe(true);

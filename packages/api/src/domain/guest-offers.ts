@@ -185,6 +185,61 @@ export async function sendGuestOfferLink(offerId: string, actor: Actor, db: Db =
   return { sentTo: maskPhone(issued.phone) };
 }
 
+/**
+ * "Resend link" on a guest draft. Each send texts the customer and voids the previous link, so it is
+ * limited per offer (the OTP-request limit, 5 per hour class) to stop a staff screen being used as
+ * an SMS cannon at one phone.
+ */
+export async function resendGuestOfferLink(offerId: string, actor: Actor, db: Db = prisma): Promise<{ sentTo: string }> {
+  const offer = await db.offer.findUnique({ where: { id: offerId }, select: { requirement_id: true } });
+  if (!offer?.requirement_id) throw new DomainError('offer_draft_not_found');
+  // Ask the matrix before spending a limiter token on someone who could not send anyway.
+  assertCan(actor, 'offer.guest_draft', await requirementScopeFor(db, offer.requirement_id));
+  try {
+    await checkRateLimit(getOtpRequestLimit(), `guest-offer-link:${offerId}`);
+  } catch {
+    throw new DomainError('link_rate_limited');
+  }
+  return sendGuestOfferLink(offerId, actor, db);
+}
+
+/**
+ * Withdraws an unconfirmed guest draft and voids its link. Afterwards `get_guest_offer_for_token`
+ * and `confirm_guest_offer` answer `guest_token_invalid`, and a new draft for the listing is allowed.
+ */
+export async function cancelGuestOfferDraft(offerId: string, actor: Actor, db: Db = prisma): Promise<{ offerId: string }> {
+  const offer = await db.offer.findUnique({ where: { id: offerId }, select: { requirement_id: true } });
+  if (!offer?.requirement_id) throw new DomainError('offer_draft_not_found');
+  assertCan(actor, 'offer.guest_cancel', await requirementScopeFor(db, offer.requirement_id));
+  await rpcAsActor(actor, 'cancel_guest_offer_draft', { p_offer_id: { value: offerId, cast: 'uuid' } });
+  return { offerId };
+}
+
+export interface GuestOfferLink {
+  offerId: string;
+  /** Expiry of the newest unused link; null when none was ever issued or it was voided. */
+  expiresAt: string | null;
+  /** True while that link can still be opened. */
+  live: boolean;
+}
+
+/** The guest drafts on a requirement and where their confirmation link stands (secrets never leave SQL). */
+export async function listGuestOfferLinks(requirementId: string, actor: Actor, db: Db = prisma): Promise<GuestOfferLink[]> {
+  assertCan(actor, 'offer.guest_draft', await requirementScopeFor(db, requirementId));
+  const rows = await prisma.$queryRaw<{ offer_id: string; expires_at: Date | null }[]>`
+    SELECT o.id AS offer_id,
+           (SELECT t.expires_at FROM public.offer_guest_tokens t
+             WHERE t.offer_id = o.id AND t.used_at IS NULL ORDER BY t.created_at DESC LIMIT 1) AS expires_at
+      FROM public.offers o JOIN public.customers c ON c.id = o.customer_id
+     WHERE o.requirement_id = ${requirementId}::uuid AND o.status = 'draft' AND c.profile_id IS NULL`;
+  const now = Date.now();
+  return rows.map((r) => ({
+    offerId: r.offer_id,
+    expiresAt: r.expires_at ? new Date(r.expires_at).toISOString() : null,
+    live: r.expires_at ? new Date(r.expires_at).getTime() > now : false,
+  }));
+}
+
 // ---------------------------------------------------------------------------
 // The public confirm page (no actor: the token is the credential)
 // ---------------------------------------------------------------------------

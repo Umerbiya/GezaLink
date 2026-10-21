@@ -6,6 +6,7 @@ import { deleteStorageObjects, presignStoragePut } from '../storage';
 import { resolveListingMediaUrl } from '../media-url';
 import { isAllowedImageMimeType } from '../sanitize';
 import { checkRateLimit, getFileUploadLimit } from './rate-limit';
+import { authorizeOwnerListing } from './owner-authz';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -20,9 +21,8 @@ export async function generateOwnerMediaUploadUrl(listingId: string, mimeType: s
     return { error: 'RATE_LIMIT_EXCEEDED' };
   }
 
-  const listing = await prisma.listing.findUnique({ where: { id: listingId } });
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
+  const { error: authError } = await authorizeOwnerListing('owner_listing.media', listingId);
+  if (authError) return { error: authError };
 
   // Validate MIME type against whitelist (not just extension)
   if (!isAllowedImageMimeType(mimeType)) {
@@ -52,12 +52,8 @@ export async function generateOwnerMediaUploadUrl(listingId: string, mimeType: s
 }
 
 export async function createOwnerListingMedia(listingId: string, storagePath: string): Promise<Result<{ id: string }>> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
-
-  const listing = await prisma.listing.findUnique({ where: { id: listingId } });
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
+  const { user, listing, error: authError } = await authorizeOwnerListing('owner_listing.media', listingId);
+  if (authError) return { error: authError };
 
   try {
     // Check if this is the first media, make it primary if so
@@ -84,12 +80,8 @@ export async function createOwnerListingMedia(listingId: string, storagePath: st
 }
 
 export async function setOwnerPrimaryMedia(mediaId: string, listingId: string): Promise<Result> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
-
-  const listing = await prisma.listing.findUnique({ where: { id: listingId } });
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
+  const { listing, error: authError } = await authorizeOwnerListing('owner_listing.media', listingId);
+  if (authError) return { error: authError };
 
   try {
     await prisma.$transaction([
@@ -110,12 +102,8 @@ export async function setOwnerPrimaryMedia(mediaId: string, listingId: string): 
 }
 
 export async function deleteOwnerMedia(mediaId: string, listingId: string): Promise<Result> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
-
-  const listing = await prisma.listing.findUnique({ where: { id: listingId } });
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
+  const { listing, error: authError } = await authorizeOwnerListing('owner_listing.media', listingId);
+  if (authError) return { error: authError };
 
   try {
     const media = await prisma.listingMedia.findUnique({ where: { id: mediaId } });
@@ -151,12 +139,8 @@ export async function deleteOwnerMedia(mediaId: string, listingId: string): Prom
 }
 
 export async function getOwnerListingMedia(listingId: string): Promise<Result<any[]>> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
-
-  const listing = await prisma.listing.findUnique({ where: { id: listingId } });
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
+  const { listing, error: authError } = await authorizeOwnerListing('owner_listing.read', listingId);
+  if (authError) return { error: authError };
 
   try {
     const media = await prisma.listingMedia.findMany({

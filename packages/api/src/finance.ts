@@ -17,6 +17,13 @@ import { domainAppError } from './domain/errors';
 import { extractPgMessage } from './rpc-error';
 import { blockedWriteError } from './write-guard';
 import { authorizeRole } from './domain/authorize';
+import { validateInput } from './validate-input';
+import {
+  requestAdjustmentSchema,
+  approveVarianceExceptionSchema,
+  submitCommissionPaymentSchema,
+  confirmCommissionPaidSchema,
+} from '@Gezalink/core-sdk/validators';
 import { mustTransition, rejectOpenPayouts, transitionAgreement, transitionDeal, transitionPayout } from './status-transition';
 
 /**
@@ -384,7 +391,9 @@ export async function approveVarianceException(transactionId: string, reason: st
 
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
-  if (!reason?.trim()) return err('VALIDATION_ERROR', 'A justification is required to approve a variance exception.');
+  const parsed = validateInput(approveVarianceExceptionSchema, { transactionId, reason });
+  if (parsed.error) return { data: null, error: parsed.error };
+  reason = parsed.data.reason;
 
   const reauth = await requireRecentReauth();
   if (reauth.error) return { data: null, error: reauth.error };
@@ -919,10 +928,10 @@ export async function submitCommissionPayment(payoutId: string, input: SubmitPay
   const scope = await resolveFinanceScope();
   if ('error' in scope) return { data: null, error: scope.error };
 
-  if (!input.payment_reference?.trim()) return err('VALIDATION_ERROR', 'A payment transaction reference is required.');
-  const date = new Date(input.payment_date);
-  if (isNaN(date.getTime())) return err('VALIDATION_ERROR', 'Enter a valid payment date.');
-  if (date.getTime() > Date.now()) return err('VALIDATION_ERROR', 'Payment date cannot be in the future.');
+  const parsed = validateInput(submitCommissionPaymentSchema, { payoutId, ...input });
+  if (parsed.error) return { data: null, error: parsed.error };
+  const date = new Date(parsed.data.payment_date);
+  const { payment_channel, payment_reference } = parsed.data;
 
   const reauth = await requireRecentReauth();
   if (reauth.error) return { data: null, error: reauth.error };
@@ -936,14 +945,14 @@ export async function submitCommissionPayment(payoutId: string, input: SubmitPay
   if (!payout) return err('NOT_FOUND', 'Commission not found.');
   if (payout.status !== 'pending') return { data: null, error: appError('CONFLICT', 'This commission is not awaiting payment.') };
 
-  const remarks = input.remarks?.trim() || null;
+  const remarks = parsed.data.remarks || null;
 
   try {
     await prisma.$transaction(async (tx) => {
       await mustTransition(transitionPayout(tx, payoutId, 'payment_submitted', 'pending'), 'transitionPayout payment_submitted');
       await tx.payoutRequest.update({
         where: { id: payoutId },
-        data: { payment_channel: input.payment_channel, payment_reference: input.payment_reference.trim(), payment_date: date, remarks },
+        data: { payment_channel, payment_reference, payment_date: date, remarks },
       });
       await tx.auditLog.create({
         data: {
@@ -951,7 +960,7 @@ export async function submitCommissionPayment(payoutId: string, input: SubmitPay
           entity_type: 'payout_request',
           entity_id: payoutId,
           actor_id: actor.id,
-          new_value: { amount: payout.amount.toString(), recipient_type: payout.payout_type, payment_channel: input.payment_channel, payment_reference: input.payment_reference.trim(), payment_date: date.toISOString(), remarks },
+          new_value: { amount: payout.amount.toString(), recipient_type: payout.payout_type, payment_channel, payment_reference, payment_date: date.toISOString(), remarks },
           note: 'Commission payment submitted',
         },
       });
@@ -975,6 +984,9 @@ export async function confirmCommissionPaid(payoutId: string): Promise<ServerAct
 
   const scope = await resolveFinanceScope();
   if ('error' in scope) return { data: null, error: scope.error };
+
+  const parsed = validateInput(confirmCommissionPaidSchema, { payoutId });
+  if (parsed.error) return { data: null, error: parsed.error };
 
   const reauth = await requireRecentReauth();
   if (reauth.error) return { data: null, error: reauth.error };
@@ -1146,16 +1158,10 @@ export async function requestAdjustment(transactionId: string, input: { amount: 
 
   const scope = await resolveFinanceScope();
   if ('error' in scope) return { data: null, error: scope.error };
-  if (!input.reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required.');
 
-  let amount: string;
-  try {
-    const d = new (await import('decimal.js')).default(input.amount);
-    if (d.isZero()) return err('VALIDATION_ERROR', 'Adjustment amount cannot be zero.');
-    amount = d.toFixed(2);
-  } catch {
-    return err('VALIDATION_ERROR', 'Enter a valid amount (may be negative).');
-  }
+  const parsed = validateInput(requestAdjustmentSchema, { transactionId, ...input });
+  if (parsed.error) return { data: null, error: parsed.error };
+  const { amount, reason: adjustmentReason } = parsed.data;
 
   const reauth = await requireRecentReauth();
   if (reauth.error) return { data: null, error: reauth.error };
@@ -1166,7 +1172,7 @@ export async function requestAdjustment(transactionId: string, input: { amount: 
   if (!t) return err('NOT_FOUND', 'Deal not found.');
 
   const row = await prisma.ledgerAdjustment.create({
-    data: { transaction_id: transactionId, kind: 'adjustment', amount, recipient_id: input.recipient_id ?? null, reason: input.reason.trim(), requested_by_id: actor.id },
+    data: { transaction_id: transactionId, kind: 'adjustment', amount, recipient_id: input.recipient_id ?? null, reason: adjustmentReason, requested_by_id: actor.id },
     select: { id: true },
   });
   await prisma.auditLog.create({ data: { action: 'admin_override', entity_type: 'ledger_adjustment', entity_id: row.id, actor_id: actor.id, new_value: { kind: 'adjustment', amount, transaction_id: transactionId }, note: 'Adjustment requested' } });

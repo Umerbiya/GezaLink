@@ -5,6 +5,7 @@ import { getServerSession } from '../auth';
 import { dispatchNotification } from '../notifications';
 import { getStorageObject, presignStoragePut } from '../storage';
 import crypto from 'crypto';
+import { authorizeOwnerListing } from './owner-authz';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -25,12 +26,8 @@ export type Result<T = void> = { data?: T; error?: string };
  */
 
 export async function generateOwnershipUploadUrl(listingId: string, mimeType: string): Promise<Result<{ signedUrl: string, storagePath: string }>> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
-
-  const listing = await prisma.listing.findUnique({ where: { id: listingId } });
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
+  const { listing, error: authError } = await authorizeOwnerListing('owner_listing.verify', listingId);
+  if (authError) return { error: authError };
 
   if (!['image/jpeg', 'image/png', 'application/pdf'].includes(mimeType)) {
     return { error: 'INVALID_FILE_TYPE' };
@@ -50,12 +47,8 @@ export async function generateOwnershipUploadUrl(listingId: string, mimeType: st
 }
 
 export async function submitOwnershipDocument(listingId: string, storagePath: string): Promise<Result> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
-
-  const listing = await prisma.listing.findUnique({ where: { id: listingId } });
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
+  const { user, listing, error: authError } = await authorizeOwnerListing('owner_listing.verify', listingId);
+  if (authError) return { error: authError };
 
   try {
     // 1. Read the object back to hash it server-side. The client uploaded it
@@ -136,16 +129,8 @@ export async function submitOwnershipDocument(listingId: string, storagePath: st
 }
 
 export async function getVerificationStatus(listingId: string): Promise<Result<{ currentStatus: string, history: any[] }>> {
-  const { data: { user }, error: sessionError } = await getServerSession();
-  if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
-
-  const listing = await prisma.listing.findUnique({
-    where: { id: listingId },
-    select: { owner_id: true, local_broker_id: true, ownership_verification_status: true },
-  });
-
-  if (!listing) return { error: 'NOT_FOUND' };
-  if (listing.owner_id !== user.id && listing.local_broker_id !== user.id) return { error: 'UNAUTHORIZED' };
+  const { listing, error: authError } = await authorizeOwnerListing('owner_listing.read', listingId);
+  if (authError) return { error: authError };
 
   try {
     const history = await prisma.ownershipVerification.findMany({

@@ -2,6 +2,7 @@ import 'server-only';
 import { prisma } from '@Gezalink/database';
 import { z } from 'zod';
 import { logger } from '../logger';
+import { LISTING_DISCOVERABLE } from '../listing-visibility';
 import { resolveMediaUrl } from '../media-url';
 import { jitterCoord } from '../geo-obfuscation';
 import * as Sentry from '@sentry/nextjs';
@@ -345,9 +346,7 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
       property_type: currentListing.property_type,
       purpose: currentListing.purpose,
       sub_city_id: currentListing.sub_city_id,
-      status: 'active',
-      is_public: true,
-      deleted_at: null,
+      ...LISTING_DISCOVERABLE,
       is_demoted: false, // Don't show demoted listings in similar
     },
     select: {
@@ -412,9 +411,7 @@ export async function getListingCardsByIds(ids: string[]): Promise<SimilarListin
   const rows = await prisma.listing.findMany({
     where: {
       id: { in: validIds },
-      status: 'active',
-      is_public: true,
-      deleted_at: null,
+      ...LISTING_DISCOVERABLE,
     },
     select: {
       id: true,
@@ -460,7 +457,7 @@ export async function getListingCardsByIds(ids: string[]): Promise<SimilarListin
 
 export async function getAllActiveListingIds() {
   return await prisma.listing.findMany({
-    where: { status: 'active', is_public: true, deleted_at: null },
+    where: { ...LISTING_DISCOVERABLE },
     select: { id: true, updated_at: true, is_boosted: true },
   });
 }

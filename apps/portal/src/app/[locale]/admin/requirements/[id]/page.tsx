@@ -9,6 +9,7 @@ import {
 } from '@Gezalink/api/actions/advisor';
 import { getShowings } from '@Gezalink/api/actions/showings';
 import { getOffersQueue } from '@Gezalink/api/actions/offers';
+import { getGuestOfferLinks } from '@Gezalink/api/actions/guest-offers';
 import { BackButton } from '@/components/ui/back-button';
 import { WORKSPACE_TABS } from '@/components/advisor/advisor-meta';
 import { WorkspaceHeader, type SiblingRequirement } from '@/components/requirements/WorkspaceHeader';
@@ -106,6 +107,10 @@ export default async function RequirementPage({ params, searchParams }: PageProp
     case 'offers': {
       const [offers, shortlist] = await Promise.all([getOffersQueue(null, { requirementId: id }), getShortlist(id)]);
       if (offers.error || !offers.data) return <Failed what="the offers" message={offers.error?.message} />;
+      // Link state for guest drafts (expiry, resend, cancel); a failed read only hides those controls.
+      const guestLinks = detail.can.guestOffer && offers.data.some((o) => o.state === 'draft')
+        ? Object.fromEntries(((await getGuestOfferLinks(id)).data ?? []).map((l) => [l.offerId, { expiresAt: l.expiresAt, live: l.live }]))
+        : undefined;
       body = (
         <OffersTab
           requirementId={id}
@@ -116,6 +121,7 @@ export default async function RequirementPage({ params, searchParams }: PageProp
           defaults={{ occupantCount: detail.criteria.occupantCount, moveInFrom: detail.criteria.moveInFrom, amount: detail.criteria.budgetMax }}
           can={{ draft: detail.can.draftOffer, guestOffer: detail.can.guestOffer, submit: detail.can.submitOffer, respondForCustomer: detail.can.respondForCustomer }}
           closed={closed}
+          guestLinks={guestLinks}
         />
       );
       break;

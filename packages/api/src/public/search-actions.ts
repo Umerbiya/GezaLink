@@ -3,7 +3,7 @@
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { revalidatePath } from 'next/cache';
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function saveSearchAction(filtersJson: string, rawParams: string) {
   try {
     const { data: { user }, error } = await getServerSession();

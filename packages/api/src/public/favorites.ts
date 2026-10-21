@@ -2,7 +2,7 @@
 
 import { prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses; guests are handled client-side, not here
 export async function toggleFavorite(listingId: string) {
   try {
     const { data: session } = await getServerSession();
@@ -38,7 +38,7 @@ export async function toggleFavorite(listingId: string) {
     return { data: null, error: 'Failed to toggle favorite' };
   }
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses; guests are handled client-side, not here
 export async function syncGuestFavorites(listingIds: string[]) {
   try {
     const { data: session } = await getServerSession();
@@ -84,7 +84,7 @@ export async function syncGuestFavorites(listingIds: string[]) {
     return { data: null, error: 'Failed to sync favorites' };
   }
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses; guests are handled client-side, not here
 export async function getUserFavorites() {
   try {
     const { data: session } = await getServerSession();

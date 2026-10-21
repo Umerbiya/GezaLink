@@ -9,6 +9,8 @@ import { getCurrentSystemConfig } from './system-config-core';
 import { notifyInApp } from './notifications';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
+import { validateInput } from './validate-input';
+import { boostPackageSchema, boostRequestIdSchema, rejectBoostRequestSchema } from '@Gezalink/core-sdk/validators';
 
 /**
  * Boost admin backend — pricing tiers, bank accounts, and the owner
@@ -70,15 +72,12 @@ export async function createBoostPackage(input: BoostPackageInput): Promise<Serv
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
   }
-  if (!input.label?.trim()) return err('VALIDATION_ERROR', 'A label is required.');
-  if (!Number.isInteger(input.duration_days) || input.duration_days <= 0) {
-    return err('VALIDATION_ERROR', 'Duration must be a positive number of days.');
-  }
-  const price = Number(input.price_etb);
-  if (!Number.isFinite(price) || price <= 0) return err('VALIDATION_ERROR', 'Price must be a positive amount.');
+  const parsed = validateInput(boostPackageSchema, input);
+  if (parsed.error) return { data: null, error: parsed.error };
+  const pkg = parsed.data;
 
   const row = await prisma.boostPackage.create({
-    data: { label: input.label.trim(), duration_days: input.duration_days, price_etb: price, sort_order: input.sort_order ?? 0 },
+    data: { label: pkg.label, duration_days: pkg.duration_days, price_etb: pkg.price_etb, sort_order: pkg.sort_order ?? 0 },
   });
   revalidatePath('/admin/system-config/boost-packages');
   return ok({ id: row.id });
@@ -93,19 +92,16 @@ export async function updateBoostPackage(id: string, input: BoostPackageInput): 
   } catch (e: any) {
     return err(e.message === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAUTHORIZED', 'Only Super Admin can manage boost pricing.');
   }
-  if (!input.label?.trim()) return err('VALIDATION_ERROR', 'A label is required.');
-  if (!Number.isInteger(input.duration_days) || input.duration_days <= 0) {
-    return err('VALIDATION_ERROR', 'Duration must be a positive number of days.');
-  }
-  const price = Number(input.price_etb);
-  if (!Number.isFinite(price) || price <= 0) return err('VALIDATION_ERROR', 'Price must be a positive amount.');
+  const parsed = validateInput(boostPackageSchema, input);
+  if (parsed.error) return { data: null, error: parsed.error };
+  const pkg = parsed.data;
 
   const existing = await prisma.boostPackage.findUnique({ where: { id } });
   if (!existing) return err('NOT_FOUND', 'Boost package not found.');
 
   await prisma.boostPackage.update({
     where: { id },
-    data: { label: input.label.trim(), duration_days: input.duration_days, price_etb: price, sort_order: input.sort_order ?? existing.sort_order },
+    data: { label: pkg.label, duration_days: pkg.duration_days, price_etb: pkg.price_etb, sort_order: pkg.sort_order ?? existing.sort_order },
   });
   revalidatePath('/admin/system-config/boost-packages');
   return ok({ id });
@@ -359,6 +355,9 @@ export async function approveBoostRequest(id: string): Promise<ServerActionResul
   const scope = await resolveBoostScope();
   if ('error' in scope) return { data: null, error: scope.error };
 
+  const parsed = validateInput(boostRequestIdSchema, { id });
+  if (parsed.error) return { data: null, error: parsed.error };
+
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
 
@@ -459,6 +458,10 @@ export async function rejectBoostRequest(id: string, reason?: string): Promise<S
   if (gate.error) return { data: null, error: gate.error };
   const scope = await resolveBoostScope();
   if ('error' in scope) return { data: null, error: scope.error };
+
+  const rejection = validateInput(rejectBoostRequestSchema, { id, reason });
+  if (rejection.error) return { data: null, error: rejection.error };
+  reason = rejection.data.reason;
 
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');

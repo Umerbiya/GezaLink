@@ -2,6 +2,7 @@
 
 import { putStorageObject } from '../storage';
 import { isAllowedImageMimeType } from '../sanitize';
+import { checkRateLimit, getFileUploadLimit } from './rate-limit';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -39,7 +40,16 @@ const EXT_BY_MIME: Record<string, string> = {
  * `/submissions/*`. Anyone with the key could have read an ownership proof. The
  * prefix split in `../storage.ts` is what makes the old comment true.
  */
+// permissions: n/a — open to guests by design (the public submission form has no account); rate limited, size and MIME checked, and keys are minted here under submissions/
 export async function uploadPublicSubmissionFile(formData: FormData): Promise<Result<{ path: string }>> {
+  // Anonymous callers are keyed by IP (`checkRateLimit` falls back to it): without a limit this
+  // was an unauthenticated write to the object store, 5 MB at a time.
+  try {
+    await checkRateLimit(getFileUploadLimit());
+  } catch {
+    return { error: 'RATE_LIMIT_EXCEEDED' };
+  }
+
   const file = formData.get('file');
   const kind = (formData.get('kind') as string) === 'document' ? 'document' : 'photo';
 

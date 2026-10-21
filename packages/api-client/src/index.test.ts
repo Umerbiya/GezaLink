@@ -252,8 +252,13 @@ describe('client / the result shape Phase 8 depends on', () => {
 });
 
 describe('client / the generated route table', () => {
-  it('covers 87 routes', () => {
-    expect(Object.keys(ROUTES)).toHaveLength(87);
+  // The count is not pinned: the table is generated from apps/api's registry, and
+  // a freshness test there fails if it is stale, so a hard-coded number only
+  // breaks every time a route is added.
+  it('is non-empty and every route name is a snake_case RPC name', () => {
+    const names = Object.keys(ROUTES);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(name).toMatch(/^[a-z][a-z0-9_]*$/);
   });
 
   it('marks exactly the five guest routes public', () => {

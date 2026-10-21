@@ -13,7 +13,7 @@ interface SavedSearchDraftInput {
   name: string;
   filters: unknown;
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function syncGuestSavedSearches(drafts: SavedSearchDraftInput[]) {
   try {
     const { data: session } = await getServerSession();
@@ -52,7 +52,7 @@ export async function syncGuestSavedSearches(drafts: SavedSearchDraftInput[]) {
     return { data: null, error: 'Failed to sync saved searches' };
   }
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function listSavedSearches() {
   try {
     const { data: session } = await getServerSession();
@@ -68,7 +68,7 @@ export async function listSavedSearches() {
     return { data: null, error: 'Failed to load saved searches' };
   }
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function createSavedSearch(input: { name: string; filters: unknown }) {
   try {
     const { data: session } = await getServerSession();
@@ -87,7 +87,7 @@ export async function createSavedSearch(input: { name: string; filters: unknown 
     return { data: null, error: 'Failed to create saved search' };
   }
 }
-
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function deleteSavedSearch(id: string) {
   try {
     const { data: session } = await getServerSession();

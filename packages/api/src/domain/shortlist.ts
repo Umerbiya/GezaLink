@@ -35,6 +35,7 @@ import {
   type RequirementListingStatus,
 } from '@Gezalink/database';
 
+import { LISTING_DISCOVERABLE, isListingDiscoverable } from '../listing-visibility';
 import { DomainError } from './errors';
 import { assertCan, type Actor } from './permissions';
 import { type Db } from './customers';
@@ -98,10 +99,8 @@ export interface MatchCriteria {
  */
 export function buildMatchWhere(c: MatchCriteria, excludeListingIds: readonly string[]): Prisma.ListingWhereInput {
   const where: Prisma.ListingWhereInput = {
-    // The marketplace's visibility triple (public/search.ts#buildWhere).
-    status: 'active',
-    is_public: true,
-    deleted_at: null,
+    // The marketplace's visibility triple (listing-visibility.ts).
+    ...LISTING_DISCOVERABLE,
     // "Managed" — the only stock an advisor can book a showing on
     // (the old `swapLeadProperty` refused anything else).
     is_high_value: true,
@@ -300,7 +299,7 @@ export async function suggestListing(
       select: { id: true, status: true, is_public: true, is_high_value: true, deleted_at: true, sub_city: { select: { city_id: true } } },
     });
     if (!listing || listing.deleted_at) throw new DomainError('listing_not_found');
-    if (listing.status !== 'active' || !listing.is_public) {
+    if (!isListingDiscoverable(listing)) {
       throw new DomainError('listing_not_active', { detail: `listing ${listing.id} is ${listing.status}` });
     }
     if (!listing.is_high_value) {

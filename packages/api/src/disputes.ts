@@ -7,6 +7,8 @@ import { revalidatePath } from 'next/cache';
 import Decimal from 'decimal.js';
 import { blockedWriteError } from './write-guard';
 import { authorizeCould, authorizeFor } from './domain/authorize';
+import { validateInput } from './validate-input';
+import { raiseDisputeSchema, resolveDisputeSchema } from '@Gezalink/core-sdk/validators';
 import { callRpcAs } from './rpc-core';
 import { domainAppError } from './domain/errors';
 import { transitionPayout } from './status-transition';
@@ -79,6 +81,10 @@ export async function raiseDispute(input: { subjectType: 'deal' | 'payout'; subj
   try {
     const auth = await authorizeCould('dispute.raise');
     if (auth.error) return { data: null, error: auth.error };
+
+    const parsed = validateInput(raiseDisputeSchema, input);
+    if (parsed.error) return { data: null, error: parsed.error };
+    input = parsed.data;
 
     const res = await callRpcAs<{ id: string; subject_type: string; frozen_amount: string | null }>(
       { id: auth.data.id },
@@ -221,7 +227,14 @@ export async function resolveDispute(disputeId: string, resolution: string, note
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
-    if (!note?.trim()) return { data: null, error: appError('VALIDATION_ERROR', 'Resolution note is required') };
+    const parsed = validateInput(resolveDisputeSchema, { disputeId, resolution, note, splits });
+    if (parsed.error) return { data: null, error: parsed.error };
+    note = parsed.data.note;
+    // Money stays a two-decimal string through validation; the ledger code below takes numbers.
+    splits = parsed.data.splits && {
+      tenant: parsed.data.splits.tenant === undefined ? undefined : Number(parsed.data.splits.tenant),
+      platform: parsed.data.splits.platform === undefined ? undefined : Number(parsed.data.splits.platform),
+    };
 
     await prisma.$transaction(async (tx) => {
       const dispute = await tx.dispute.findUnique({ where: { id: disputeId }, include: { showing_request: { include: { listing: true, customer: true } } } });
