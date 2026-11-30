@@ -7,7 +7,6 @@ import {
   BedDouble,
   Building,
   Building2,
-  CalendarClock,
   Camera,
   Car,
   Check,
@@ -21,7 +20,6 @@ import {
   GraduationCap,
   HardHat,
   Handshake,
-  Headset,
   Heart,
   Home,
   Hospital,
@@ -65,7 +63,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ListingGallery } from '@/components/listing-gallery';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { DiscountCountdown } from '@/components/ui/discount-countdown';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
@@ -77,7 +74,6 @@ import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { discountPercent, isDiscountActive } from '@/services/listings';
-import { recordContactInquiry } from '@/services/contact';
 import { fetchActiveOfferCounts } from '@/services/api/deals-repo';
 import { fetchSupabaseListingById } from '@/services/api/listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -225,7 +221,6 @@ export default function ListingDetailScreen() {
   const colors = useThemeColors();
   const { colorScheme } = useColorScheme();
   const { t } = useTranslation();
-  const [calling, setCalling] = useState<'call' | 'whatsapp' | 'telegram' | 'schedule' | null>(null);
   const [showOffer, setShowOffer] = useState(false);
   const [showContact, setShowContact] = useState(false);
   const [showReport, setShowReport] = useState(false);
@@ -384,80 +379,6 @@ export default function ListingDetailScreen() {
     });
   };
 
-  // Managed marketplace: high-value listings expose only a "Call GezaLink" button.
-  // Record an inquiry (which, signed in, also opens or extends the customer's requirement),
-  // then launch the dialer to the call center — intake qualifies it once the customer calls.
-  const handleCallGezaLink = async () => {
-    if (calling) return;
-    setCalling('call');
-    try {
-      const res = await recordContactInquiry(listing.id);
-      trackEvent({ name: 'contact_agent_submitted', listingId: listing.id });
-      await Linking.openURL(`tel:${res.callCenterPhone}`).catch(() =>
-        Alert.alert(
-          t('appointments.callFailed'),
-          t('appointments.callFailedBody', { phone: res.callCenterPhone }),
-        ),
-      );
-    } finally {
-      setCalling(null);
-    }
-  };
-
-  const handleWhatsappGezaLink = async () => {
-    if (calling) return;
-    setCalling('whatsapp');
-    try {
-      const res = await recordContactInquiry(listing.id);
-      trackEvent({ name: 'contact_agent_submitted', listingId: listing.id, channel: 'whatsapp' });
-      if (res.companyWhatsapp) {
-        let waUrl = res.companyWhatsapp;
-        if (!waUrl.startsWith('http')) waUrl = `https://wa.me/${waUrl.replace(/\D/g, '')}`;
-        await openUrl(waUrl, linkErrorTitle, linkErrorBody);
-      } else {
-        Alert.alert(t('listing.notConfigured'), t('listing.whatsappNotConfigured'));
-      }
-    } finally {
-      setCalling(null);
-    }
-  };
-
-  const handleTelegramGezaLink = async () => {
-    if (calling) return;
-    setCalling('telegram');
-    try {
-      const res = await recordContactInquiry(listing.id);
-      trackEvent({ name: 'contact_agent_submitted', listingId: listing.id, channel: 'telegram' });
-      if (res.companyTelegram) {
-        await openTelegram(res.companyTelegram, linkErrorTitle, linkErrorBody);
-      } else {
-        Alert.alert(t('listing.notConfigured'), t('listing.telegramNotConfigured'));
-      }
-    } finally {
-      setCalling(null);
-    }
-  };
-
-  // "Schedule Viewing" is a managed-marketplace affordance: the customer's advisor books the
-  // tour, so we record the inquiry and dial the call center just like a direct call —
-  // only the telemetry channel differs so scheduling intent is measurable.
-  const handleScheduleViewing = async () => {
-    if (calling) return;
-    setCalling('schedule');
-    try {
-      const res = await recordContactInquiry(listing.id);
-      trackEvent({ name: 'contact_agent_submitted', listingId: listing.id, channel: 'schedule' });
-      await Linking.openURL(`tel:${res.callCenterPhone}`).catch(() =>
-        Alert.alert(
-          t('appointments.callFailed'),
-          t('appointments.callFailedBody', { phone: res.callCenterPhone }),
-        ),
-      );
-    } finally {
-      setCalling(null);
-    }
-  };
-
   const handleSendOffer = () => {
     if (!user) {
       Alert.alert('Sign in required', 'Please sign in to send an offer.');
@@ -465,47 +386,6 @@ export default function ListingDetailScreen() {
     }
     setShowOffer(true);
   };
-
-  // Channel colours use an 8-digit hex (≈10% alpha) so the leading icon sits on a
-  // translucent tint of its own platform colour inside the contact sheet.
-  const gezaLinkContactActions: ContactSheetAction[] = [
-    {
-      key: 'call',
-      icon: Phone,
-      label: t('listing.callAdvisor'),
-      hint: t('listing.callAdvisorHint'),
-      loading: calling === 'call',
-      onPress: handleCallGezaLink,
-    },
-    {
-      key: 'whatsapp',
-      icon: MessageCircle,
-      label: t('listing.whatsapp'),
-      hint: t('listing.whatsappHint'),
-      tone: colors.whatsapp,
-      toneBg: `${colors.whatsapp}1A`,
-      loading: calling === 'whatsapp',
-      onPress: handleWhatsappGezaLink,
-    },
-    {
-      key: 'telegram',
-      icon: Send,
-      label: t('listing.telegram'),
-      hint: t('listing.telegramHint'),
-      tone: colors.telegram,
-      toneBg: `${colors.telegram}1A`,
-      loading: calling === 'telegram',
-      onPress: handleTelegramGezaLink,
-    },
-    {
-      key: 'schedule',
-      icon: CalendarClock,
-      label: t('listing.scheduleViewing'),
-      hint: t('listing.scheduleViewingHint'),
-      loading: calling === 'schedule',
-      onPress: handleScheduleViewing,
-    },
-  ];
 
   // Below the anti-leakage threshold the lister is contacted directly (no GezaLink
   // mediation), so the sheet surfaces whichever direct channels the lister exposes.
@@ -597,7 +477,6 @@ export default function ListingDetailScreen() {
                 <Heading level="h2" className="text-danger">
                   {formatPriceCompact(listing.discountPrice as number, listing.priceUnit)}
                 </Heading>
-                <DiscountCountdown expiresAt={listing.discountExpiresAt as string} />
               </View>
             ) : (
               <Heading level="h2">{formatPriceCompact(listing.price, listing.priceUnit)}</Heading>
@@ -806,24 +685,15 @@ export default function ListingDetailScreen() {
         className="absolute inset-x-0 bottom-0 border-t border-card-border bg-neutral-bg px-5 pt-3"
       >
         {gated ? (
-          <View className="flex-row items-center gap-3">
-            <Button
-              label={t('listing.talkToGezaLink')}
-              variant="secondary"
-              size="lg"
-              className="flex-[2]"
-              leftIcon={<Headset size={18} color={colors.brand.primary} strokeWidth={2} />}
-              onPress={() => setShowContact(true)}
-            />
-            <Button
-              label={t('listing.sendOffer')}
-              variant="primary"
-              size="lg"
-              className="flex-[3]"
-              leftIcon={<Tag size={18} color={colors.white} strokeWidth={2} />}
-              onPress={handleSendOffer}
-            />
-          </View>
+          // The "Talk to GezaLink" inquiry entry point is hidden (v2 S1.1); the offer stays until Stage 5.
+          <Button
+            label={t('listing.sendOffer')}
+            variant="primary"
+            size="lg"
+            fullWidth
+            leftIcon={<Tag size={18} color={colors.white} strokeWidth={2} />}
+            onPress={handleSendOffer}
+          />
         ) : (
           // Direct-lister case (below the anti-leakage threshold): no managed offer, so a
           // single full-width primary opens the direct-contact channels.
@@ -851,37 +721,13 @@ export default function ListingDetailScreen() {
         />
       ) : null}
 
-      {showContact ? (
-        gated ? (
-          <ContactSheet
-            title={t('listing.talkToGezaLink')}
-            subtitle={t('listing.contactSheetSubtitle')}
-            actions={gezaLinkContactActions}
-            showTrustFooter
-            disclosure={
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/legal', params: { tab: 'terms' } })}
-              >
-                <Caption className="text-[11px] leading-[15px] text-ink-muted">
-                  {t('listing.bypassDisclosure')}{' '}
-                  <Caption className="text-[11px] font-semibold text-brand-primary">
-                    {t('listing.seeTerms')}
-                  </Caption>
-                  .
-                </Caption>
-              </Pressable>
-            }
-            onClose={() => setShowContact(false)}
-          />
-        ) : (
-          <ContactSheet
-            title={t('listing.contactDirectTitle')}
-            subtitle={t('listing.contactDirectSubtitle')}
-            actions={directContactActions}
-            onClose={() => setShowContact(false)}
-          />
-        )
+      {showContact && !gated ? (
+        <ContactSheet
+          title={t('listing.contactDirectTitle')}
+          subtitle={t('listing.contactDirectSubtitle')}
+          actions={directContactActions}
+          onClose={() => setShowContact(false)}
+        />
       ) : null}
 
       {showReport ? (

@@ -99,7 +99,13 @@ const nextConfig: NextConfig = {
     const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
     return [
       // Phase 3.7 renamed the customer's "My enquiries" (leads) to "My property requests".
-      { source: '/:locale(en|am)/account/leads', destination: '/:locale/account/requests', permanent: false },
+      { source: '/:locale(en|am)/account/leads', destination: '/:locale/account', permanent: false },
+      // v2 S1.1: the customer-requirement surfaces are hidden. The pages stay in the tree until S1.3 deletes them, but nothing reaches them.
+      { source: '/:locale(en|am)/account/requests', destination: '/:locale/account', permanent: false },
+      // Discounts become a sort on the listings page (removal-inventory §3; the sort itself arrives with Stage 3).
+      { source: '/:locale(en|am)/discounts', destination: '/:locale/listings?sort=price_reduced', permanent: true },
+      // Guest offers are gone (R3). A token in an old SMS or email lands on the marketplace.
+      { source: '/:locale(en|am)/offer-confirm/:token*', destination: '/:locale/listings', permanent: false },
       // The retired leads list (Phase 3.4 deleted it): the admin home routes each role onward.
       { source: '/:locale(en|am)/admin/leads', destination: '/:locale/admin', permanent: false },
       { source: '/:locale(en|am)/admin/leads/:id', destination: '/:locale/admin/legacy/leads/:id', permanent: false },

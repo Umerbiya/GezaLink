@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { LayoutGrid, MessageSquare, Tag, Calendar, Heart, Search, Bell, User, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, Tag, Calendar, Heart, Search, Bell, User, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { buttonVariants } from '@/components/ui/button';
@@ -11,7 +11,6 @@ const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean
   { href: '/account', labelKey: 'navOverview', icon: LayoutGrid, exact: true },
   { href: '/offers', labelKey: 'navOffers', icon: Tag },
   { href: '/appointments', labelKey: 'navViewings', icon: Calendar },
-  { href: '/account/requests', labelKey: 'navRequests', icon: MessageSquare },
   { href: '/notifications', labelKey: 'navNotifications', icon: Bell },
   { href: '/favorites', labelKey: 'navSavedHomes', icon: Heart },
   { href: '/saved-searches', labelKey: 'navSavedSearches', icon: Search },

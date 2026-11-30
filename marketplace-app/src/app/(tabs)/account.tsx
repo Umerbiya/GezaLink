@@ -4,10 +4,8 @@ import { useEffect, useState } from 'react';
 import {
   Bell,
   Bookmark,
-  CalendarDays,
   ChevronRight,
   CircleDollarSign,
-  ClipboardList,
   FileText,
   Home,
   Info,
@@ -16,7 +14,6 @@ import {
   ShieldCheck,
   Smartphone,
   Sun,
-  Tag,
   User,
 } from 'lucide-react-native';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
@@ -25,14 +22,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { getEmail, getFirstName, getFullName, getPhone } from '@/lib/user';
-import { useAppointments } from '@/providers/appointments-provider';
 import { useAuth } from '@/providers/auth-provider';
-import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useNotifications } from '@/providers/notifications-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useTheme } from '@/providers/theme-provider';
-import { buildDiscountSections } from '@/services/listings';
 import { getMyAvatarUrl, resolveAvatarUrl } from '@/services/api/media-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
@@ -92,17 +86,8 @@ function MenuRow({ item, first, last }: { item: MenuItem; first: boolean; last: 
 export default function AccountScreen() {
   const router = useRouter();
   const { user, signOut, isBroker } = useAuth();
-  const { getByFilter } = useAppointments();
-  const upcomingAppointments = getByFilter('upcoming');
   const { searches } = useSavedSearches();
   const { unreadCount } = useNotifications();
-  const { listings } = useListings();
-  // Mirrors the Discounts screen's own section split (buildDiscountSections), so the badge/hint
-  // here always agrees with what tapping through to /discounts actually shows.
-  const discountSections = buildDiscountSections(listings);
-  const endingSoonCount = discountSections.find((s) => s.key === 'endingSoon')?.data.length ?? 0;
-  const priceDropsCount = discountSections.find((s) => s.key === 'priceDrops')?.data.length ?? 0;
-  const activeDiscountsCount = endingSoonCount + priceDropsCount;
   const { t, locale, setLocale } = useTranslation();
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
@@ -140,37 +125,6 @@ export default function AccountScreen() {
             onPress: () => router.push('/owner'),
           } as MenuItem,
         ]),
-    {
-      icon: ClipboardList,
-      label: t('requests.title'),
-      hint: t('requests.menuHint'),
-      onPress: () => router.push('/requests'),
-    },
-    {
-      icon: CalendarDays,
-      label: 'My appointments',
-      hint:
-        upcomingAppointments.length > 0
-          ? `${upcomingAppointments.length} upcoming`
-          : 'Track your property viewings',
-      onPress: () => router.push('/appointments'),
-    },
-    {
-      icon: Tag,
-      label: 'Discounts',
-      hint:
-        endingSoonCount > 0
-          ? t(endingSoonCount === 1 ? 'discovery.discountsEndingSoonOne' : 'discovery.discountsEndingSoonOther', {
-              count: endingSoonCount,
-            })
-          : activeDiscountsCount > 0
-            ? t(activeDiscountsCount === 1 ? 'discovery.discountsActiveOne' : 'discovery.discountsActiveOther', {
-                count: activeDiscountsCount,
-              })
-            : 'Limited-time price drops & featured picks',
-      badge: activeDiscountsCount,
-      onPress: () => router.push('/discounts'),
-    },
     {
       icon: CircleDollarSign,
       label: 'My offers',

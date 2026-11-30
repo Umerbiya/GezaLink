@@ -27,17 +27,28 @@ function job(name: string): ScheduleTarget {
 const drain: ScheduleTarget = { kind: 'drain', path: '/jobs/drain' };
 
 export const SCHEDULE: ScheduleEntry[] = [
-  { cron: '*/5 * * * *', targets: [job('inquiry-expiry'), drain] },
+  { cron: '*/5 * * * *', targets: [drain] },
   { cron: '*/15 * * * *', targets: [job('showing-reminder'), job('notifications')] },
   // Offer SLA ghost ladder runs hourly so 12h/48h/5d transitions fire promptly.
-  { cron: '0 * * * *', targets: [job('boost-expiry'), job('offer-expiry'), job('requirement-expiry')] },
-  { cron: '15 * * * *', targets: [job('fomo-closeout')] },
-  { cron: '20 * * * *', targets: [job('advisor-backfill')] },
+  { cron: '0 * * * *', targets: [job('boost-expiry'), job('offer-expiry')] },
   { cron: '30 * * * *', targets: [job('notify-saved-searches')] },
-  { cron: '45 * * * *', targets: [job('reserve-expiry')] },
   { cron: '0 2 * * *', targets: [job('listing-lifecycle')] },
-  { cron: '0 3 * * *', targets: [job('lease-renewal')] },
   { cron: '0 5 * * *', targets: [job('media-reconcile')] },
+];
+
+/**
+ * v2 S1.1: crons for removed features. They are off the schedule but still served by `apps/api`
+ * (`CRON_JOBS`), so the code is intact until S1.4 deletes it together with the job registrations.
+ * `schedule.test.ts` requires scheduled ∪ disabled to equal what `apps/api` serves, so a job cannot be
+ * dropped from the schedule by accident or linger here after its code is gone.
+ */
+export const DISABLED_JOB_NAMES: readonly string[] = [
+  'advisor-backfill',
+  'fomo-closeout',
+  'inquiry-expiry',
+  'lease-renewal',
+  'requirement-expiry',
+  'reserve-expiry',
 ];
 
 /** Every job name this table dispatches, for the parity test against `apps/api`. */

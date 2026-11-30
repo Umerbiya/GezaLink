@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { updateSystemConfig, reclassifyAllListings } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -184,8 +183,7 @@ export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps)
         </div>
 
         <div className="rounded-md border border-border bg-background/50 p-3 text-xs text-muted-foreground">
-          Commission rates are not set here. Every deal&apos;s commission comes from the versioned rules on the{' '}
-          <Link href="/admin/commission/rules" className="font-medium text-indigo-400 underline underline-offset-2">Commission rules</Link> page.
+          Commission rates are not set here. Every deal&apos;s commission comes from the versioned commission rules.
         </div>
 
         <div className="space-y-2">

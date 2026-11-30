@@ -5,7 +5,7 @@ import {
   Card, CardContent, CardHeader, CardTitle, CardDescription,
 } from '@/components/ui/card';
 import {
-  User, Landmark, SlidersHorizontal, Percent, CreditCard, ChevronRight,
+  User, Landmark, SlidersHorizontal, CreditCard, ChevronRight,
 } from 'lucide-react';
 
 export const metadata = {
@@ -50,13 +50,6 @@ const HUB_ENTRIES: HubEntry[] = [
     description: 'Company commission %, anti-leakage threshold, and the per-subcity boost cap.',
     href: '/admin/system-config',
     icon: SlidersHorizontal,
-    roles: ['super_admin'],
-  },
-  {
-    title: 'Commission Settings',
-    description: 'Commission split percentages and source-based rules.',
-    href: '/admin/commission/rules',
-    icon: Percent,
     roles: ['super_admin'],
   },
   {

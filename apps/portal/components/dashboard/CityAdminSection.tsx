@@ -29,10 +29,10 @@ export function CityAdminSection({ data }: { data: CityAdminDashboard }) {
       {hasAlerts && (
         <div className="grid gap-3 sm:grid-cols-2">
           {alerts.requirementsNeedReassignment > 0 && (
-            <Link href="/admin/requirements?needsReassignment=1" className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400 hover:bg-red-500/15">
+            <div className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
               <UserX className="h-4 w-4 shrink-0" />
               <span><strong>{alerts.requirementsNeedReassignment}</strong> requirement(s) are with an advisor who is blocked or revoked.</span>
-            </Link>
+            </div>
           )}
           {alerts.dealsPendingOverSla > 0 && (
             <div className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
@@ -122,10 +122,10 @@ export function CityAdminSection({ data }: { data: CityAdminDashboard }) {
               <p className="text-sm text-muted-foreground">No open requirements.</p>
             ) : (
               data.requirementsByStatus.map((s) => (
-                <Link key={s.status} href={`/admin/requirements?status=${s.status}`} className="flex items-center justify-between text-sm hover:text-foreground">
+                <div key={s.status} className="flex items-center justify-between text-sm">
                   <span className="capitalize text-muted-foreground">{humanize(s.status)}</span>
                   <span className="font-medium text-foreground">{s.count}</span>
-                </Link>
+                </div>
               ))
             )}
           </CardContent>

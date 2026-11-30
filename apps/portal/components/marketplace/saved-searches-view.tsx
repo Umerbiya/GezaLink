@@ -6,7 +6,6 @@ import { useSavedSearchesStore } from '@/stores/saved-searches';
 import { useAuthStore } from '@/stores/auth';
 import { filtersToQuery } from '@/lib/search-params';
 import { Link } from '@/i18n/navigation';
-import { FindMeDialog } from '@/components/marketplace/find-me-dialog';
 import { EmptyState } from '@/components/marketplace/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -79,9 +78,6 @@ export function SavedSearchesView() {
             />
           </Link>
           <div className="flex items-center gap-2 border-t border-border pt-3 sm:border-0 sm:pt-0">
-            {/* Per-search: the brief is already written, so this turns the
-                passive "tell me if one appears" into "go and look for it". */}
-            <FindMeDialog filters={s.filters} savedSearchId={s.id} />
             <Button
               variant="ghost"
               size="icon-md"

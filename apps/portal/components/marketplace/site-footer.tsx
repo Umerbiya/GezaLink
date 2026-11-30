@@ -46,7 +46,6 @@ export async function SiteFooter() {
       links: [
         { label: nav('buy'), href: '/listings?purpose=sale' },
         { label: nav('rent'), href: '/listings?purpose=rent' },
-        { label: nav('deals'), href: '/discounts' },
         { label: nav('map'), href: '/map' },
         { label: footer('browseInventory'), href: '/listings' },
       ],

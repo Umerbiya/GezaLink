@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { MessageSquare, Tag, Calendar, Bell, Heart, Search, ArrowRight, BadgeCheck, Phone, Mail, ShieldCheck } from 'lucide-react';
+import { Tag, Calendar, Bell, Heart, Search, ArrowRight, BadgeCheck, Phone, Mail, ShieldCheck } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
 import { Link } from '@/i18n/navigation';
@@ -24,7 +24,6 @@ export default async function AccountOverviewPage({ params }: { params: Promise<
   const cards = [
     { href: '/offers', icon: Tag, title: t('navOffers'), body: t('cardOffersBody') },
     { href: '/appointments', icon: Calendar, title: t('navViewings'), body: t('cardViewingsBody') },
-    { href: '/account/requests', icon: MessageSquare, title: t('navRequests'), body: t('cardRequestsBody') },
     { href: '/notifications', icon: Bell, title: t('navNotifications'), body: t('cardNotificationsBody') },
     { href: '/favorites', icon: Heart, title: t('navSavedHomes'), body: t('cardSavedHomesBody') },
     { href: '/saved-searches', icon: Search, title: t('navSavedSearches'), body: t('cardSavedSearchesBody') },

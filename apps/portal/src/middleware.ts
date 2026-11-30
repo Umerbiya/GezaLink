@@ -3,7 +3,7 @@ import createMiddleware from 'next-intl/middleware';
 import { hasSessionCookie, readPortalSession } from '@Gezalink/auth/session-cookie';
 import { checkRevoked, isRevocationListConfigured } from '@Gezalink/auth/revocation';
 import { routing } from '@/i18n/routing';
-import { isRouteAllowed, PORTAL_ROLES } from '@/lib/route-rules';
+import { isRemovedAdminRoute, isRouteAllowed, PORTAL_ROLES } from '@/lib/route-rules';
 
 /**
  * Unified Proxy — locale routing (public + admin) + admin RBAC.
@@ -18,13 +18,12 @@ import { isRouteAllowed, PORTAL_ROLES } from '@/lib/route-rules';
  *      free of a network round-trip.
  *   3. Admin paths (`/{locale}/admin/*`) additionally enforce RBAC.
  *
- * Route → Allowed roles (locale-stripped):
- *   /admin/payouts        → super_admin, city_finance
+ * Route → Allowed roles (locale-stripped), the full table is `ROUTE_RULES`:
  *   /admin/geography      → super_admin
- *   /admin/commission     → super_admin
  *   /admin/system-config  → super_admin
- *   /admin/users          → super_admin, city_admin
+ *   /admin/users          → super_admin, city_admin, subcity_admin
  *   /admin/*              → any portal staff role
+ *   removed v1 surfaces   → 404 for everyone (`REMOVED_ADMIN_PREFIXES`)
  *   /auth/*               → public (authed staff bounce to /{locale}/admin)
  *
  * ---------------------------------------------------------------------------
@@ -209,6 +208,13 @@ export async function middleware(request: NextRequest) {
     // revocation takes effect immediately rather than at the next cache refresh.
     if (await isRevoked(request, access)) {
       return NextResponse.redirect(loginUrl('revoked'));
+    }
+
+    // Surfaces v2 removed (S1.1): a 404 for every role. Rewritten to the marketplace catch-all, which calls
+    // `notFound()`, so the status is a real 404 and the chrome is the same as for any unknown URL. Checked
+    // after the session so a guest still goes to login rather than learning which routes used to exist.
+    if (isRemovedAdminRoute(rest)) {
+      return NextResponse.rewrite(new URL(`/${locale}/not-found`, request.url), { status: 404 });
     }
 
     // Fine-grained route enforcement on the locale-stripped path. The table and

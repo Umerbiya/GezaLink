@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { ALL_STAFF, PORTAL_ROLES, ROUTE_RULES, isRouteAllowed, resolveRouteRule } from './route-rules';
+import {
+  ALL_STAFF,
+  PORTAL_ROLES,
+  REMOVED_ADMIN_PREFIXES,
+  ROUTE_RULES,
+  isRemovedAdminRoute,
+  isRouteAllowed,
+  resolveRouteRule,
+} from './route-rules';
 
 /**
  * Migration plan §2.8: "All 30+ ROUTE_RULES verified per role — table-driven test,
@@ -11,7 +19,9 @@ import { ALL_STAFF, PORTAL_ROLES, ROUTE_RULES, isRouteAllowed, resolveRouteRule 
  * REST lookup). It did not change which roles may reach which routes — and this
  * file is what makes that claim checkable rather than asserted.
  *
- * Three kinds of check, because the table has three ways to go wrong:
+ * v2 S1.1 cut the table down to the surfaces v2 keeps and moved the removed ones into
+ * `REMOVED_ADMIN_PREFIXES` (a 404 for every role). Three kinds of check, because the table has three ways
+ * to go wrong:
  *
  *   1. every rule admits exactly the roles it lists, and refuses the rest;
  *   2. ordering — several rules exist ONLY to precede a broader one, and a
@@ -23,8 +33,18 @@ import { ALL_STAFF, PORTAL_ROLES, ROUTE_RULES, isRouteAllowed, resolveRouteRule 
 const ALL_ROLES = [...PORTAL_ROLES] as string[];
 
 describe('ROUTE_RULES — every rule, every role', () => {
-  it('has a rule for every admin surface plus the catch-all', () => {
-    expect(ROUTE_RULES.length).toBeGreaterThanOrEqual(30);
+  it('has a rule for every kept admin surface plus the catch-all', () => {
+    expect(ROUTE_RULES.map((r) => r.prefix)).toEqual([
+      '/admin/listings',
+      '/admin/geography',
+      '/admin/system-config',
+      '/admin/users/tenants',
+      '/admin/users',
+      '/admin/audit',
+      '/admin/notifications',
+      '/admin/listing-reports',
+      '/admin',
+    ]);
     // The catch-all must be last, or it shadows everything after it.
     expect(ROUTE_RULES[ROUTE_RULES.length - 1]).toEqual({ prefix: '/admin', allowed: ALL_STAFF });
   });
@@ -53,127 +73,52 @@ describe('ROUTE_RULES — every rule, every role', () => {
 });
 
 describe('first-match-wins ordering', () => {
-  /**
-   * Each of these pairs exists because a narrower rule must be consulted before a
-   * broader one. They are the cases the table's own "must precede" comments call
-   * out, and they are the ones a reordering would silently break — the broader
-   * rule would simply start matching, and the narrower grant or restriction would
-   * vanish with no error.
-   */
-  const cases: Array<{ path: string; allowed: string[]; denied: string[]; why: string }> = [
-    {
-      path: '/admin/commission/proposals',
-      allowed: ['super_admin', 'city_admin'],
-      denied: ['city_finance', 'subcity_admin', 'advisor', 'intake_agent'],
-      why: 'city_admin may propose overrides; /admin/commission itself is super_admin only',
-    },
-    {
-      path: '/admin/users/tenants',
-      allowed: ['super_admin', 'city_admin'],
-      denied: ['subcity_admin', 'city_finance', 'advisor', 'intake_agent'],
-      why: 'the tenant directory is carved OUT of the broader /admin/users grant to subcity_admin',
-    },
-    {
-      path: '/admin/reports/intake',
-      allowed: ['super_admin', 'city_admin', 'intake_agent'],
-      denied: ['city_finance', 'subcity_admin', 'advisor'],
-      why: 'intake agents get their own self-scoped numbers; /admin/reports excludes them',
-    },
-    {
-      path: '/admin/reports/requirements',
-      allowed: ['super_admin', 'city_admin'],
-      denied: ['city_finance', 'subcity_admin', 'advisor', 'intake_agent'],
-      why: 'the requirement funnel is management-only, narrower than the /admin/reports catalog',
-    },
-    {
-      path: '/admin/finance/verifications',
-      allowed: ['super_admin', 'city_finance'],
-      denied: ['city_admin', 'subcity_admin', 'advisor', 'intake_agent'],
-      why: 'finance-only actions are narrower than the /admin/finance tree',
-    },
-    {
-      path: '/admin/intake/settings',
-      allowed: ['super_admin'],
-      denied: ['intake_agent', 'advisor', 'city_admin', 'subcity_admin', 'city_finance'],
-      why: 'team SLA settings are super_admin only, inside an intake-accessible tree',
-    },
-    {
-      path: '/admin/intake/inquiries/abc',
-      allowed: ['super_admin', 'intake_agent'],
-      denied: ['advisor', 'city_admin', 'subcity_admin', 'city_finance'],
-      why: 'nested intake pages fall through to the intake rule, not the catch-all',
-    },
-  ];
+  it('/admin/users/tenants is carved OUT of the broader /admin/users grant to subcity_admin', () => {
+    for (const role of ['super_admin', 'city_admin']) expect(isRouteAllowed('/admin/users/tenants', role), role).toBe(true);
+    for (const role of ['subcity_admin', 'city_finance', 'advisor', 'intake_agent']) {
+      expect(isRouteAllowed('/admin/users/tenants', role), role).toBe(false);
+    }
+    expect(isRouteAllowed('/admin/users/administrative', 'subcity_admin')).toBe(true);
+  });
 
-  for (const { path, allowed, denied, why } of cases) {
-    it(`${path} — ${why}`, () => {
-      for (const role of allowed) expect(isRouteAllowed(path, role), `${path} / ${role}`).toBe(true);
-      for (const role of denied) expect(isRouteAllowed(path, role), `${path} / ${role}`).toBe(false);
-    });
-  }
+  it('nested listing pages fall under the /admin/listings rule, not the catch-all', () => {
+    expect(resolveRouteRule('/admin/listings/abc')?.prefix).toBe('/admin/listings');
+    expect(isRouteAllowed('/admin/listings/abc', 'advisor')).toBe(false);
+  });
 });
 
-/**
- * stage-3.md Phase 3.1 route map: one assertion per row, covering the allowed set
- * AND which rule matched. The concrete path (with a dynamic segment where the map
- * has one) is resolved, so a row cannot pass by landing on the `/admin` catch-all.
- */
-describe('Phase 3.1 route map', () => {
-  const CRM = ['intake_agent', 'advisor', 'subcity_admin', 'city_admin', 'super_admin'];
-  const rows: Array<{ path: string; matches: string; allowed: string[] }> = [
-    { path: '/admin/intake', matches: '/admin/intake', allowed: ['intake_agent', 'super_admin'] },
-    { path: '/admin/intake/inquiries/abc', matches: '/admin/intake', allowed: ['intake_agent', 'super_admin'] },
-    { path: '/admin/intake/settings', matches: '/admin/intake/settings', allowed: ['super_admin'] },
-    { path: '/admin/customers', matches: '/admin/customers', allowed: CRM },
-    { path: '/admin/customers/abc', matches: '/admin/customers', allowed: CRM },
-    { path: '/admin/requirements', matches: '/admin/requirements', allowed: CRM },
-    { path: '/admin/requirements/abc', matches: '/admin/requirements', allowed: CRM },
-    { path: '/admin/offers', matches: '/admin/offers', allowed: CRM },
-    { path: '/admin/offers/abc', matches: '/admin/offers', allowed: CRM },
-    { path: '/admin/follow-ups', matches: '/admin/follow-ups', allowed: ['intake_agent', 'advisor', 'super_admin'] },
-    { path: '/admin/activity', matches: '/admin/activity', allowed: CRM },
-    { path: '/admin/advisor', matches: '/admin/advisor', allowed: ['advisor', 'city_admin', 'subcity_admin', 'super_admin'] },
-    { path: '/admin/advisor/deals', matches: '/admin/advisor', allowed: ['advisor', 'city_admin', 'subcity_admin', 'super_admin'] },
-    { path: '/admin/advisor/reports', matches: '/admin/advisor', allowed: ['advisor', 'city_admin', 'subcity_admin', 'super_admin'] },
-    { path: '/admin/showings', matches: '/admin/showings', allowed: ['advisor', 'subcity_admin', 'city_admin', 'super_admin'] },
-    { path: '/admin/showings/abc', matches: '/admin/showings', allowed: ['advisor', 'subcity_admin', 'city_admin', 'super_admin'] },
-    { path: '/admin/schedule', matches: '/admin/schedule', allowed: ['advisor', 'subcity_admin', 'city_admin', 'super_admin'] },
-    { path: '/admin/schedule/showings/abc', matches: '/admin/schedule', allowed: ['advisor', 'subcity_admin', 'city_admin', 'super_admin'] },
-    { path: '/admin/listings/abc/close', matches: '/admin/listings', allowed: ['subcity_admin', 'city_admin', 'super_admin'] },
-    { path: '/admin/agreements/abc', matches: '/admin/agreements', allowed: ['advisor', 'subcity_admin', 'city_admin', 'super_admin'] },
-    { path: '/admin/agreement-codes', matches: '/admin/agreement-codes', allowed: ['city_admin', 'super_admin'] },
-    { path: '/admin/lister-verification', matches: '/admin/lister-verification', allowed: ['intake_agent', 'advisor', 'super_admin'] },
-    { path: '/admin/reports/requirements', matches: '/admin/reports/requirements', allowed: ['super_admin', 'city_admin'] },
-    { path: '/admin/reports/intake', matches: '/admin/reports/intake', allowed: ['super_admin', 'city_admin', 'intake_agent'] },
-    { path: '/admin/lease-contracts', matches: '/admin/lease-contracts', allowed: ['city_admin', 'subcity_admin', 'super_admin'] },
-    { path: '/admin/legacy/leads/abc', matches: '/admin/legacy', allowed: ALL_STAFF },
-  ];
+/** v2 S1.1: the routes inventory §2 marks "Delete" are hidden for everyone. */
+describe('removed admin routes (S1.1)', () => {
+  const KEPT = ['/admin/listings', '/admin/listing-reports', '/admin/users', '/admin/geography', '/admin/system-config', '/admin/settings', '/admin/audit', '/admin/notifications', '/admin/unauthorized', '/admin'];
 
-  for (const { path, matches, allowed } of rows) {
-    it(`${path} → rule ${matches}`, () => {
-      expect(resolveRouteRule(path)?.prefix, `which rule matched ${path}`).toBe(matches);
-      for (const role of ALL_ROLES) {
-        expect(isRouteAllowed(path, role), `${path} / ${role}`).toBe(allowed.includes(role));
-      }
-    });
-  }
-
-  it('advisor is allowed on /admin/schedule/** and /admin/showings/** (D6)', () => {
-    expect(isRouteAllowed('/admin/schedule', 'advisor')).toBe(true);
-    expect(isRouteAllowed('/admin/schedule/anything', 'advisor')).toBe(true);
-    expect(isRouteAllowed('/admin/showings', 'advisor')).toBe(true);
-    expect(isRouteAllowed('/admin/showings/abc', 'advisor')).toBe(true);
+  it('every removed prefix, and anything under it, is removed', () => {
+    for (const prefix of REMOVED_ADMIN_PREFIXES) {
+      expect(isRemovedAdminRoute(prefix), prefix).toBe(true);
+      expect(isRemovedAdminRoute(`${prefix}/`), prefix).toBe(true);
+      expect(isRemovedAdminRoute(`${prefix}/abc/edit`), prefix).toBe(true);
+    }
   });
 
-  it('super_admin has explicit reach to Showings and Schedule, not just the catch-all', () => {
-    expect(resolveRouteRule('/admin/showings')?.allowed).toContain('super_admin');
-    expect(resolveRouteRule('/admin/schedule')?.allowed).toContain('super_admin');
+  it('covers the whole §2 delete list', () => {
+    for (const name of [
+      'advisor', 'intake', 'customers', 'requirements', 'follow-ups', 'schedule', 'showings', 'offers', 'agreements',
+      'agreement-codes', 'transactions', 'payouts', 'commission', 'finance', 'lease-contracts', 'reservation-conflicts',
+      'lister-verification', 'disputes', 'legacy', 'brokers', 'reports',
+    ]) {
+      expect(isRemovedAdminRoute(`/admin/${name}`), name).toBe(true);
+    }
   });
 
-  it('the retired call-center and leads trees have no rule of their own', () => {
-    for (const path of ['/admin/call-center', '/admin/leads', '/admin/reports/call-center']) {
-      const prefix = resolveRouteRule(path)?.prefix;
-      expect(['/admin', '/admin/reports'], `${path} → ${prefix}`).toContain(prefix);
+  it('a kept route is never removed, and a removed prefix does not swallow a longer sibling', () => {
+    for (const path of KEPT) expect(isRemovedAdminRoute(path), path).toBe(false);
+    expect(isRemovedAdminRoute('/admin/listings/abc/close')).toBe(false);
+    expect(isRemovedAdminRoute('/admin/finance-x')).toBe(false);
+    expect(isRemovedAdminRoute('/admin/reportsx')).toBe(false);
+  });
+
+  it('no ROUTE_RULES entry admits a removed route by name', () => {
+    for (const rule of ROUTE_RULES) {
+      expect(isRemovedAdminRoute(rule.prefix), rule.prefix).toBe(false);
     }
   });
 });

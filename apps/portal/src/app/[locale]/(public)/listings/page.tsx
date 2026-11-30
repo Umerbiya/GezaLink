@@ -2,11 +2,10 @@ import type { Metadata } from 'next';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import { SearchX } from 'lucide-react';
 import * as Sentry from '@sentry/nextjs';
-import { searchListings, getActiveDiscountCount, getPublicSubCities } from '@Gezalink/api/public/search';
+import { searchListings, getPublicSubCities } from '@Gezalink/api/public/search';
 import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
 import { localeAlternates, pageTitle } from '@/lib/seo';
 import type { SearchFilters } from '@/lib/marketplace-types';
-import { FindMeSearchButton } from '@/components/marketplace/find-me-dialog';
 import { ListingsToolbar } from '@/components/marketplace/listings-toolbar';
 import { ExploreStrip } from '@/components/marketplace/explore-strip';
 import { ResultsSummary } from '@/components/marketplace/results-summary';
@@ -61,9 +60,8 @@ export default async function ListingsPage({
   const t = await getTranslations('listings');
 
   const filters = parseSearchFilters(await searchParams);
-  const [{ items, nextCursor, total }, discountCount, subCities] = await Promise.all([
+  const [{ items, nextCursor, total }, subCities] = await Promise.all([
     searchListings(filters, undefined),
-    getActiveDiscountCount(),
     // The area filter degrades to "not offered" rather than failing the whole page.
     getPublicSubCities().catch((error: unknown) => {
       Sentry.captureException(error);
@@ -78,11 +76,10 @@ export default async function ListingsPage({
 
       <ListingsToolbar subCities={subCities} className="mt-2" />
 
-      <ExploreStrip discountCount={discountCount} />
+      <ExploreStrip />
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <ResultsSummary total={total} sort={filters.sort} />
-        {total > 0 && <FindMeSearchButton triggerStyle="link" />}
       </div>
 
       <section className="mt-4" aria-label={t('resultsRegion')}>
@@ -93,14 +90,9 @@ export default async function ListingsPage({
             title={t('noResults')}
             body={t('noResultsBody')}
             action={
-              <>
-                {/* The one moment the customer has just proved they can't find it
-                    themselves: offer the advisor-led search. */}
-                <FindMeSearchButton />
-                <Link href="/listings" className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
-                  {t('clearFilters')}
-                </Link>
-              </>
+              <Link href="/listings" className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
+                {t('clearFilters')}
+              </Link>
             }
           />
         ) : (

@@ -4,9 +4,13 @@ import { isKnownRoute } from '@/lib/deep-link';
 
 describe('isKnownRoute', () => {
   it('opens the screens the workflow notifications point at', () => {
-    expect(isKnownRoute('/requests')).toBe(true);
     expect(isKnownRoute('/offers/7b2c')).toBe(true); // offer_draft_ready
-    expect(isKnownRoute('/appointments/9a1d')).toBe(true);
+  });
+
+  it('refuses the surfaces v2 S1.1 hides (requests, appointments, discounts)', () => {
+    for (const path of ['/requests', '/requests?from=push', '/appointments', '/appointments/9a1d', '/discounts']) {
+      expect([path, isKnownRoute(path)]).toEqual([path, false]);
+    }
   });
 
   it('refuses staff links that share the in_app_notifications table', () => {
@@ -16,7 +20,7 @@ describe('isKnownRoute', () => {
   });
 
   it('ignores a query string and rejects a bare dynamic prefix', () => {
-    expect(isKnownRoute('/requests?from=push')).toBe(true);
+    expect(isKnownRoute('/account?from=push')).toBe(true);
     expect(isKnownRoute('/offers/')).toBe(false);
   });
 });

@@ -19,7 +19,6 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { AdvisorRequirementsCard } from './AdvisorRequirementsCard';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
 import { RoleBadge, StatusBadge, VerificationBadge, UserAvatar, ROLE_LABELS, formatDate } from './user-meta';
 import { cn } from '@/lib/utils';
@@ -458,11 +457,6 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                 {accessError && <p className="text-xs text-destructive">{accessError}</p>}
               </CardContent>
             </Card>
-          )}
-
-          {/* Live requirements + "Reassign all" — admins and a sub-city's own admin; the server re-checks. */}
-          {profile.role === 'advisor' && ['super_admin', 'city_admin', 'subcity_admin'].includes(actorRole) && (
-            <AdvisorRequirementsCard advisorId={profile.id} />
           )}
 
           {/* Identity Verification Panel */}

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { SCHEDULE, SCHEDULED_JOB_NAMES } from '../schedule.ts';
+import { DISABLED_JOB_NAMES, SCHEDULE, SCHEDULED_JOB_NAMES } from '../schedule.ts';
 
 // Parity against apps/api's CRON_JOBS, read as text (not imported) so this
 // test needs neither a database nor Fastify — the same reasoning
@@ -18,9 +18,21 @@ function apiCronJobNames(): string[] {
 }
 
 describe('schedule', () => {
-  it('dispatches every job apps/api serves, and no others', () => {
+  it('dispatches every job apps/api serves except the disabled ones, and no others', () => {
     const apiJobs = apiCronJobNames();
-    expect(new Set(SCHEDULED_JOB_NAMES)).toEqual(new Set(apiJobs));
+    expect(new Set([...SCHEDULED_JOB_NAMES, ...DISABLED_JOB_NAMES])).toEqual(new Set(apiJobs));
+  });
+
+  it('never schedules a disabled job (v2 S1.1)', () => {
+    for (const name of DISABLED_JOB_NAMES) expect(SCHEDULED_JOB_NAMES, name).not.toContain(name);
+    expect([...DISABLED_JOB_NAMES].sort()).toEqual([
+      'advisor-backfill',
+      'fomo-closeout',
+      'inquiry-expiry',
+      'lease-renewal',
+      'requirement-expiry',
+      'reserve-expiry',
+    ]);
   });
 
   it('schedules each job exactly once', () => {

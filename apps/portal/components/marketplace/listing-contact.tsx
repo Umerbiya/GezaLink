@@ -12,7 +12,6 @@ import { cn, formatEtb, priceUnitForPurpose } from '@/lib/utils';
 import { tgLink, waLink } from '@/lib/contact-links';
 import { useGatedAction } from '@/hooks/use-gated-action';
 import { OfferSheet } from '@/components/marketplace/offer-sheet';
-import { DiscountCountdown } from '@/components/marketplace/discount-countdown';
 import { isDiscountActive } from '@/lib/discount';
 import { useRouter } from '@/i18n/navigation';
 
@@ -129,7 +128,7 @@ export function ListingContact({
       {/* Desktop rail */}
       <Card className="hidden gap-4 rounded-2xl py-5 shadow-sm lg:flex">
         <CardContent className="space-y-4 px-5">
-          <Price price={price} dealPrice={dealPrice} dealExpiresAt={dealExpiresAt} dealActive={dealActive} unit={unit} label={purposeLabel} variant="rail" />
+          <Price price={price} dealPrice={dealPrice} dealActive={dealActive} unit={unit} label={purposeLabel} variant="rail" />
           {canOffer && (
             <Button size="touch" shape="pill" className="w-full" onClick={openOffer}>
               <Tag aria-hidden /> {t('sendOffer')}
@@ -142,7 +141,7 @@ export function ListingContact({
       {/* Mobile bar: price + one primary action. */}
       <MobileBar>
         <div className="min-w-0 flex-1">
-          <Price price={price} dealPrice={dealPrice} dealExpiresAt={dealExpiresAt} dealActive={dealActive} unit={unit} label={purposeLabel} variant="bar" />
+          <Price price={price} dealPrice={dealPrice} dealActive={dealActive} unit={unit} label={purposeLabel} variant="bar" />
         </div>
         {canOffer ? (
           <>
@@ -231,7 +230,6 @@ function MobileBar({ children }: { children: React.ReactNode }) {
 function Price({
   price,
   dealPrice,
-  dealExpiresAt,
   dealActive,
   unit,
   label,
@@ -239,7 +237,6 @@ function Price({
 }: {
   price: string;
   dealPrice: string | null;
-  dealExpiresAt: string | null;
   dealActive: boolean;
   unit: ReturnType<typeof priceUnitForPurpose>;
   label: string;
@@ -255,7 +252,6 @@ function Price({
         <p className={cn(headline, 'text-danger-text')}>{formatEtb(dealPrice, unit)}</p>
         <p className={cn('flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground', !rail && 'flex-nowrap truncate')}>
           <span className={cn(struck, 'text-xs')}>{formatEtb(price, unit)}</span>
-          {dealExpiresAt && <DiscountCountdown expiresAt={dealExpiresAt} />}
         </p>
       </div>
     );

@@ -21,7 +21,6 @@ import { cn, formatEtbCompact, priceUnitForPurpose } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { FavoriteButton } from '@/components/marketplace/favorite-button';
 import { CardImageCarousel } from '@/components/marketplace/card-image-carousel';
-import { DiscountCountdown } from '@/components/marketplace/discount-countdown';
 import { SafeImage } from '@/components/marketplace/safe-image';
 import { isDiscountActive, discountPercent } from '@/lib/discount';
 import { isNewListing } from '@/lib/listing-age';
@@ -191,11 +190,6 @@ export function PropertyCard({
               </Badge>
             )}
           </div>
-          {dealActive && data.deal_expires_at && (
-            <div className="mt-1">
-              <DiscountCountdown expiresAt={data.deal_expires_at} />
-            </div>
-          )}
 
           <Heading className="mt-1.5 line-clamp-1 text-[0.9375rem] font-semibold text-foreground">{data.title}</Heading>
           <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">

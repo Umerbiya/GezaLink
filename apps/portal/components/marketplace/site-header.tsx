@@ -35,7 +35,6 @@ export async function SiteHeader() {
   const items: HeaderNavItem[] = [
     { href: '/listings?purpose=sale', label: nav('buy'), pathname: '/listings', purpose: 'sale' },
     { href: '/listings?purpose=rent', label: nav('rent'), pathname: '/listings', purpose: 'rent' },
-    { href: '/discounts', label: nav('deals'), pathname: '/discounts' },
     { href: '/map', label: nav('map'), pathname: '/map' },
   ];
 

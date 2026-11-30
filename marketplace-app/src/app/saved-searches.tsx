@@ -1,11 +1,9 @@
 import { useRouter } from 'expo-router';
 import { Bell, BellOff, Bookmark, Search, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
 import { Pressable, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ErrorView } from '@/components/errors/error-view';
-import { FindMeSheet } from '@/components/find-me-sheet';
 import { AnimatedItem } from '@/components/ui/animated-item';
 import { EmptyState } from '@/components/ui/empty-state';
 import { IconButton } from '@/components/ui/icon-button';
@@ -22,13 +20,11 @@ function SavedSearchRow({
   onApply,
   onToggleNotify,
   onDelete,
-  onFindMe,
 }: {
   search: SavedSearch;
   onApply: () => void;
   onToggleNotify: () => void;
   onDelete: () => void;
-  onFindMe: () => void;
 }) {
   const colors = useThemeColors();
   const { t } = useTranslation();
@@ -74,13 +70,6 @@ function SavedSearchRow({
           </Caption>
         </Pressable>
         <View className="flex-row items-center gap-2">
-          {/* Turns this row's passive "tell me if one appears" into "go and look
-              for it" — the same pairing the web saved-searches list offers. */}
-          <IconButton
-            accessibilityLabel={t('findMe.cta')}
-            onPress={onFindMe}
-            icon={<Search size={18} color={colors.brand.primary} strokeWidth={2} />}
-          />
           <Switch
             value={search.notify}
             onValueChange={onToggleNotify}
@@ -103,9 +92,6 @@ export default function SavedSearchesScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { searches, hydrated, errorKind, retry, retrying, removeSearch, toggleNotify } = useSavedSearches();
-  // Which row (if any) has the find-me sheet open. Holds the search itself so the
-  // sheet can show what is being looked for and cite the saved search it came from.
-  const [findMeFor, setFindMeFor] = useState<SavedSearch | null>(null);
 
   const applySearch = (search: SavedSearch) =>
     router.push({ pathname: '/search', params: { filters: JSON.stringify(search.filters) } });
@@ -143,20 +129,12 @@ export default function SavedSearchesScreen() {
                 onApply={() => applySearch(search)}
                 onToggleNotify={() => toggleNotify(search.id)}
                 onDelete={() => removeSearch(search.id)}
-                onFindMe={() => setFindMeFor(search)}
               />
             </AnimatedItem>
           ))}
         </ScrollView>
       )}
 
-      {findMeFor ? (
-        <FindMeSheet
-          filters={findMeFor.filters}
-          savedSearchId={findMeFor.id}
-          onClose={() => setFindMeFor(null)}
-        />
-      ) : null}
     </SafeAreaView>
   );
 }

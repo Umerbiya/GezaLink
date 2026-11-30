@@ -3,8 +3,6 @@ import { MapPin, ShieldCheck, CalendarClock, Hash, Tag } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { ListingActions } from '@/components/marketplace/listing-actions';
-import { DiscountCountdown } from '@/components/marketplace/discount-countdown';
-import { NegotiationSignal } from '@/components/marketplace/negotiation-signal';
 import { formatEtb, type PriceUnit } from '@/lib/utils';
 
 /** The image of a listing at a glance never needs more than this many state badges. */
@@ -28,7 +26,6 @@ export async function ListingHeader({
   dealPct,
   price,
   dealPrice,
-  dealExpiresAt,
   dealActive,
   unit,
   pricePerSqm,
@@ -98,7 +95,6 @@ export async function ListingHeader({
             <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="text-3xl font-bold tabular-nums text-danger-text sm:text-4xl">{formatEtb(dealPrice, unit)}</span>
               <span className="text-base font-medium tabular-nums text-muted-foreground line-through">{formatEtb(price, unit)}</span>
-              {dealExpiresAt && <DiscountCountdown expiresAt={dealExpiresAt} className="text-sm" />}
             </p>
           </>
         ) : (
@@ -124,7 +120,6 @@ export async function ListingHeader({
           </span>
         )}
       </div>
-      {negotiable && <NegotiationSignal listingId={id} />}
 
       {/* Demotion notice (§5.3) — still available, just less prominent. */}
       {demoted && (

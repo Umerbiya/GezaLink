@@ -4,7 +4,6 @@ import { useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { DiscountsItem } from '@/components/marketplace/discounts-banner';
 import { NextViewingItem, useNextViewing } from '@/components/marketplace/next-viewing-banner';
 import { GUEST_KEYS, readGuest, writeGuest } from '@/lib/guest-storage';
 
@@ -23,16 +22,16 @@ const isDismissed = () => {
 };
 
 /**
- * One dismissible strip for the two things worth interrupting a search with: a viewing in the next
- * 24 h and live price drops. Renders nothing when neither applies. The server render shows the
+ * One dismissible strip for the one thing worth interrupting a search with: a viewing in the next
+ * 24 h (the price-drop item is hidden since v2 S1.1). Renders nothing without one. The server render shows the
  * strip; a dismissal read from local storage hides it after hydration.
  */
-export function ExploreStrip({ discountCount }: { discountCount: number }) {
+export function ExploreStrip() {
   const t = useTranslations('listings');
   const viewing = useNextViewing();
   const dismissed = useSyncExternalStore(subscribe, isDismissed, () => false);
 
-  if (dismissed || (!viewing && discountCount <= 0)) return null;
+  if (dismissed || !viewing) return null;
 
   const dismiss = () => {
     writeGuest(GUEST_KEYS.dismissed, {
@@ -46,7 +45,6 @@ export function ExploreStrip({ discountCount }: { discountCount: number }) {
     <section aria-label={t('exploreStripAria')} className="relative mt-4">
       <div className="grid gap-3 pr-10 sm:grid-cols-2">
         {viewing && <NextViewingItem viewing={viewing.viewing} now={viewing.now} />}
-        {discountCount > 0 && <DiscountsItem count={discountCount} />}
       </div>
       <Button
         type="button"
