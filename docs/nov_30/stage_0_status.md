@@ -112,3 +112,29 @@ Verification was local instead: `pnpm type-check` clean, `pnpm lint` 0 errors, `
 - **The S0.4 guardrails are not in place yet**: no lint rule keeps bare `prisma` out of `modules/**`, and no test yet scans contract handlers for `assertCan`.
 - `domain/{permissions,authorize,actor,errors}.ts` are shims; delete them with `domain/*` in Stage 1.
 - CI could not run (billing lock, see S0.1); verification above is local.
+
+## S0.4 Guardrails
+
+**Shipped**
+
+| Guard | What | Proof it can fail |
+|---|---|---|
+| Lint: no bare prisma in `modules/**` | `packages/api/eslint.config.mjs`: `@typescript-eslint/no-restricted-imports` on `@Gezalink/database` and `@Gezalink/database/*` for `src/modules/**`, `*.db.test.ts` exempt. `import()` and `require()` are not seen by that rule, so `no-restricted-syntax` closes them (and repeats the `prisma as any` selector, because a later config block replaces the earlier one). | Six bad forms (named, default-from-subpath, re-export, namespace, dynamic import, require) all error; a type-only import, a `*.db.test.ts` and a file outside `modules/` do not. Kept permanently as `modules-prisma-lint.test.ts`, which lints in-memory text through the real config, so no bad file sits in the tree. |
+| Test: actions and contract handlers reach the matrix | `__tests__/permission-scan.ts` (TypeScript-AST scanner that follows calls through relative imports, `import * as ns`, `@Gezalink/api/modules/<m>` and `index.ts` re-exports) and `__tests__/modules-permissions.test.ts`. Rule: each export of `modules/*/actions.ts` and each entry of `HANDLERS` reaches `assertCan` / `assertCouldAct` / `authorize*`, or carries `// permissions: n/a — <reason ≥15 chars>`; a stale opt-out fails; a handler must delegate into a `modules/<m>` service; `HANDLERS` keys must equal the contract registry. | In the real tree: a bad `actions.ts` export and a handler into a non-authorizing service both failed the suite (2 failures), then both were reverted. In the suite: 15 fixture cases written to a temp dir (no assert, assert only in a comment or string, only a boolean `can()`, opt-out with no reason, stale opt-out, arrow-function export, value/default/re-export in `actions.ts`, handler with inline logic). |
+| Helper: `assertTransitionGuarded` | `db-harness.ts`. Asserts the table has an enabled `fn_guard_status_transition` trigger, that a bare `UPDATE … SET status` raises `illegal_transition`, and that the sanctioned write succeeds exactly on an edge of `workflow_transitions`. Runs the probe in `enforce` mode whatever `workflow_guard_mode` says, inside a rolled-back savepoint. Used by `assert-transition-guarded.db.test.ts` on `customers` and `listings` (a `log`-mode entity). | Throws for: no trigger, a DISABLED trigger, a look-alike trigger function that allows everything, a factory that returns a row in the wrong status. On the real `customers` table with `trg_customer_transition_guard` disabled in the transaction it throws `DISABLED`. A correctly guarded look-alike table passes, so the fixtures fail for the stated reason. |
+
+**Verification** (2026-11-30): `pnpm type-check`, `pnpm lint` (0 errors; warnings are the existing ones), `pnpm test` all green; `pnpm generate:api` leaves `packages/api-client` and `apps/api` unchanged. With the self-host Postgres attached (`localhost:55433`, superuser URL, not production): `assert-transition-guarded`, `listing-transition-guard`, `transition-guards`, `money-side-transition-guards` and the two new `modules-*` suites, 118 tests, pass.
+
+### Deviations from the plan
+
+- **`assertTransitionGuarded(tx, table, from, to, rowIn)`, not `(table, from, to)`.** The helper has to UPDATE a real row, and no generic code can build a row that satisfies each table's CHECKs, so the caller passes a factory `rowIn(from)`. It also needs the transaction.
+- **The helper needs a superuser session** (`SET LOCAL ROLE postgres`, to put the entity in `enforce` for the probe). Against `gezalink_app` it fails with `permission denied to set role "postgres"`; the existing `listing-transition-guard.db.test.ts` does the same, so use `postgres://postgres:…@localhost:55433/gezalink` as `verify-phase3.sh`'s `SUPER_URL` does. Without `DATABASE_URL` the suite skips.
+- **The permission scan is a new AST scanner, not an edit of the regex scan.** `public-actions-permissions.test.ts` is unchanged: a regex over a function's text cannot follow `action → service → assertCan`, and rewriting the v1 scan would change the verdict on 19 `public/*` modules for no v2 gain. The opt-out syntax, the reason rule and the stale-opt-out rule are the same. Two differences on purpose: the boolean `can()` / `couldAct()` do not count (a function that ignores their answer would pass), and comments and strings never count.
+- **Every `modules/*/actions.ts` is still `export {}`**, so today the action half of the scan has nothing to check beyond "nothing unanalyzable". The contract handlers (2) are the live subject. The proof of the action half is the real-tree failure and the fixtures above.
+- **Layers skipped:** DB migration, core-sdk, `apps/api` routes, portal, mobile, i18n (no user-visible strings, no new error codes).
+
+### Open
+
+- **`core/actor.ts` and `core/authorize.ts` still import the bare prisma client**, and the lint rule does not cover `core/` (the plan scoped it to `modules/**`). `loadActor` is the S0.3 known gap (`authenticated` has no grant on `profiles`); the S1.6 roles work is where it goes away.
+- The scan proves an export *reaches* an authorization call by name, not that the call asks about the right resource, and a callee that authorizes something unrelated would satisfy it. The per-key allow and deny tests remain the proof of that.
+- CI could not run (billing lock, see S0.1); verification above is local.

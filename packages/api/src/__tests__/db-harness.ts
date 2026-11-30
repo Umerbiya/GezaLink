@@ -234,3 +234,109 @@ export async function listing(
      opts.status ?? 'active'],
   );
 }
+
+// ---------------------------------------------------------------------------------------------
+// v2 S0.4: assertTransitionGuarded
+// ---------------------------------------------------------------------------------------------
+
+const IDENT = /^[a-z_][a-z0-9_]*$/;
+
+/**
+ * The guard-trigger test every status table needs, in one call.
+ *
+ * Asserts, for `table` moving from `from` to `to`:
+ *   1. the table has an enabled `fn_guard_status_transition` trigger (an unguarded table fails here);
+ *   2. a BARE `UPDATE … SET status` is refused with `illegal_transition`, whether or not the edge
+ *      exists, because only the sanctioned `_transition_*` writers set `gezalink.transition`;
+ *   3. the same UPDATE under the sanctioned flag succeeds exactly when `workflow_transitions` lists
+ *      the edge, and is refused with `illegal_transition` when it does not.
+ *
+ * The guard runs in `enforce` mode for the probe whatever `workflow_guard_mode` says, because a
+ * `log`-mode entity would let a bare write through by design and the question here is whether the
+ * guard CAN refuse. That needs `SET LOCAL ROLE postgres`, like `listing-transition-guard.db.test.ts`.
+ * Everything runs in a savepoint that is rolled back, so the caller's transaction is left as it was.
+ *
+ * `rowIn(from)` builds ONE row of `table` already in status `from`, satisfying every CHECK, and
+ * returns its id. It is the only part the helper cannot know. An INSERT does not fire the guard,
+ * so the row may be inserted straight into `from`.
+ *
+ * Throws on any failure, with the reason; returns nothing. Use `await expect(…).resolves` or just
+ * `await` it inside an `it`.
+ */
+export async function assertTransitionGuarded(
+  tx: Tx,
+  table: string,
+  from: string,
+  to: string,
+  rowIn: (from: string) => Promise<string>,
+  opts: { idColumn?: string } = {},
+): Promise<void> {
+  const idColumn = opts.idColumn ?? 'id';
+  const label = `assertTransitionGuarded(${table}, ${from} -> ${to})`;
+  if (![table, idColumn].every((n) => IDENT.test(n))) throw new Error(`${label}: unsafe identifier`);
+  if (from === to) throw new Error(`${label}: from and to are the same status (the guard ignores a no-op)`);
+
+  // 1. the guard exists and is on.
+  const { rows: guards } = await tx.query<{ def: string; enabled: string }>(
+    `SELECT pg_get_triggerdef(t.oid) AS def, t.tgenabled::text AS enabled
+       FROM pg_trigger t
+      WHERE t.tgrelid = to_regclass($1) AND NOT t.tgisinternal
+        AND t.tgfoid = 'public.fn_guard_status_transition'::regproc`,
+    [`public.${table}`],
+  );
+  if (guards.length === 0) throw new Error(`${label}: public.${table} has no fn_guard_status_transition trigger, so any writer can change its status`);
+  const parsed = /fn_guard_status_transition\('([^']+)',\s*'([^']+)'\)/.exec(guards[0].def);
+  if (!parsed) throw new Error(`${label}: cannot read the guard's entity and column from: ${guards[0].def}`);
+  const [, entity, column] = parsed;
+  if (!IDENT.test(column)) throw new Error(`${label}: unsafe status column "${column}"`);
+  if (guards.every((g) => g.enabled === 'D')) throw new Error(`${label}: the guard trigger on public.${table} is DISABLED`);
+
+  const { rows: colType } = await tx.query<{ t: string }>(
+    `SELECT format_type(a.atttypid, a.atttypmod) AS t FROM pg_attribute a
+      WHERE a.attrelid = to_regclass($1) AND a.attname = $2 AND NOT a.attisdropped`,
+    [`public.${table}`, column],
+  );
+  if (colType.length === 0) throw new Error(`${label}: public.${table} has no column ${column}`);
+
+  const { rows: edges } = await tx.query(
+    `SELECT 1 FROM workflow_transitions WHERE entity = $1 AND from_status = $2 AND to_status = $3`,
+    [entity, from, to],
+  );
+  const isEdge = edges.length > 0;
+
+  const probe = async (viaSanctionedWriter: boolean) => {
+    let setupFailure: Error | null = null;
+    let rowId = '';
+    const result = await attempt(tx, async () => {
+      try {
+        const role = (await one<{ r: string }>(tx, `SELECT quote_ident(current_user) AS r`)).r;
+        await tx.query('SET LOCAL ROLE postgres');
+        await tx.query(`UPDATE workflow_guard_mode SET mode = 'enforce' WHERE entity = $1`, [entity]);
+        await tx.query(`SET LOCAL ROLE ${role}`);
+        rowId = await rowIn(from);
+        const { rows } = await tx.query<{ s: string }>(`SELECT ${column}::text AS s FROM public.${table} WHERE ${idColumn} = $1`, [rowId]);
+        if (rows[0]?.s !== from) throw new Error(`rowIn('${from}') returned a row in status '${rows[0]?.s ?? '(not found)'}'`);
+      } catch (e) {
+        setupFailure = e as Error;
+        throw e;
+      }
+      if (viaSanctionedWriter) await tx.query(`SELECT set_config('gezalink.transition', $1, true)`, [entity]);
+      await tx.query(`UPDATE public.${table} SET ${column} = $1::${colType[0].t} WHERE ${idColumn} = $2`, [to, rowId]);
+    });
+    if (setupFailure) throw new Error(`${label}: could not build a row in '${from}': ${(setupFailure as Error).message}`);
+    return result;
+  };
+
+  // 2. a bare write is refused, edge or not.
+  const bare = await probe(false);
+  if (bare.ok) throw new Error(`${label}: a bare UPDATE of ${table}.${column} was NOT refused; the ${entity} guard is not enforcing`);
+  if (!/illegal_transition/.test(bare.error)) throw new Error(`${label}: the bare UPDATE failed, but not with illegal_transition: ${bare.error}`);
+
+  // 3. the sanctioned writer succeeds on an edge and only on an edge.
+  const viaWriter = await probe(true);
+  if (isEdge && !viaWriter.ok) throw new Error(`${label}: ${from} -> ${to} is an edge of '${entity}' but the sanctioned write was refused: ${viaWriter.error}`);
+  if (!isEdge && viaWriter.ok) throw new Error(`${label}: ${from} -> ${to} is NOT an edge of '${entity}' but the sanctioned write succeeded`);
+  if (!isEdge && !/illegal_transition/.test((viaWriter as { error: string }).error)) {
+    throw new Error(`${label}: the non-edge was refused, but not with illegal_transition: ${(viaWriter as { error: string }).error}`);
+  }
+}
