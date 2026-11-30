@@ -15,6 +15,7 @@ import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 
 import { RPCS, RPC_NAMES } from '../rpc/registry.ts';
+import { PARTNER_RETIRED_RPCS } from '../rpc/retired.ts';
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
@@ -89,7 +90,9 @@ describe('route surface / auth gating', () => {
         url,
         ...(spec.inputSource === 'body' ? { payload: {} } : {}),
       });
-      if (res.statusCode !== 401) failures.push(`${name}: ${spec.method} ${url} → ${res.statusCode}`);
+      // Partner-app's retired RPCs answer 410 before the session check (`rpc/retired.ts`, S1.2).
+      const expected = PARTNER_RETIRED_RPCS.has(name) ? 410 : 401;
+      if (res.statusCode !== expected) failures.push(`${name}: ${spec.method} ${url} → ${res.statusCode}`);
     }
     expect(failures).toEqual([]);
   });

@@ -6,4 +6,11 @@ Priority areas: badge names and tooltips (they must not imply that a paid badge 
 
 | Phase | Key | English | Amharic (draft) | Reviewer note |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| S1.2 | `sunset.title` (partner-app) | GezaLink Partner has moved | GezaLink Partner ተዛውሯል | |
+| S1.2 | `sunset.body` | Manage your listings in the GezaLink app. Sign in with the same phone number or email and password you use here. | ዝርዝሮችዎን በGezaLink መተግበሪያ ያስተዳድሩ። እዚህ የሚጠቀሙትን ተመሳሳይ ስልክ ቁጥር ወይም ኢሜይል እና የይለፍ ቃል ይጠቀሙ። | |
+| S1.2 | `sunset.openStore` | Get the GezaLink app | የGezaLink መተግበሪያን ያግኙ | |
+| S1.2 | `sunset.openWebsite` | Open gezalink.com | gezalink.com ን ይክፈቱ | |
+| S1.2 | `sunset.help` | Need help? Contact {email} | እርዳታ ይፈልጋሉ? {email} ን ያግኙ | |
+| S1.2 | `v1_partner_sunset_notice` email subject | GezaLink Partner has moved to the GezaLink app | GezaLink Partner ወደ GezaLink መተግበሪያ ተዛውሯል | Draft in `partner_sunset.md`; not sent |
+| S1.2 | `v1_partner_sunset_notice` email body | (see `partner_sunset.md`) | (see `partner_sunset.md`) | Check "ተዛውሯል" reads as "moved to another place", not "was transferred" |
+| S1.2 | `v1_partner_sunset_notice` SMS | GezaLink Partner has moved. Manage your listings in the GezaLink app with the same phone number or email and password: {app_link} | GezaLink Partner ተዛውሯል። ዝርዝሮችዎን በGezaLink መተግበሪያ በተመሳሳይ ስልክ ቁጥር ወይም ኢሜይል እና የይለፍ ቃል ያስተዳድሩ፦ {app_link} | SMS length |

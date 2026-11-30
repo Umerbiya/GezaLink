@@ -171,6 +171,9 @@ const CONFLICT = new Set([
 
 const RATE_LIMITED = new Set(['rate_limited']);
 
+/** 410 — the feature is retired for good; the client must upgrade (partner-app sunset, S1.2). */
+const GONE = new Set(['gone_upgrade_required']);
+
 /**
  * Everything else a function raises is bad input: `invalid_amount`,
  * `offer_too_low`, `invalid_title`, `deal_expiry_in_past`, `contact_required`,
@@ -184,6 +187,7 @@ export function statusForCode(code: string): number {
   if (NOT_FOUND.has(code)) return 404;
   if (CONFLICT.has(code)) return 409;
   if (RATE_LIMITED.has(code)) return 429;
+  if (GONE.has(code)) return 410;
   return DEFAULT_STATUS;
 }
 
@@ -258,3 +262,6 @@ export function fromThrown(error: unknown, log: (msg: string) => void = () => {}
 }
 
 export const UNAUTHENTICATED_ERROR: HttpError = raiseError('unauthenticated');
+
+/** 410 for a retired route (`rpc/retired.ts`). Answered before auth and before the database. */
+export const GONE_ERROR: HttpError = raiseError('gone_upgrade_required');

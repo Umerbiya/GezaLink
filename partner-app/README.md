@@ -1,3 +1,12 @@
+# GezaLink Partner — final release (sunset)
+
+> **Retired (v2 plan S1.2, decision D3).** Version 1.2.0 is the last release: it shows one screen,
+> "GezaLink Partner has moved", with a link to the main GezaLink app. Brokers sign in there with the
+> same account. Release and removal steps: `docs/nov_30/partner_sunset.md`. This directory is deleted
+> once that build is live in the stores.
+
+---
+
 # GezaLink Partner — Broker Mobile App
 
 A dedicated, standalone Expo app for **brokers only** (distinct from the tenant-facing

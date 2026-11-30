@@ -121,6 +121,14 @@ const en = {
   'onboarding.badge.viewing': 'Viewing',
   'onboarding.badge.dealClosed': 'Deal Closed',
   'onboarding.badge.growth': 'Growth',
+
+  // Sunset notice (v2 plan S1.2)
+  'sunset.title': 'GezaLink Partner has moved',
+  'sunset.body':
+    'Manage your listings in the GezaLink app. Sign in with the same phone number or email and password you use here.',
+  'sunset.openStore': 'Get the GezaLink app',
+  'sunset.openWebsite': 'Open gezalink.com',
+  'sunset.help': 'Need help? Contact {email}',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -226,6 +234,13 @@ const am: Partial<Record<TranslationKey, string>> = {
   'onboarding.badge.viewing': 'ጉብኝት',
   'onboarding.badge.dealClosed': 'ስምምነት ተዘግቷል',
   'onboarding.badge.growth': 'እድገት',
+
+  // Sunset notice (v2 plan S1.2)
+  'sunset.title': 'GezaLink Partner ተዛውሯል',
+  'sunset.body': 'ዝርዝሮችዎን በGezaLink መተግበሪያ ያስተዳድሩ። እዚህ የሚጠቀሙትን ተመሳሳይ ስልክ ቁጥር ወይም ኢሜይል እና የይለፍ ቃል ይጠቀሙ።',
+  'sunset.openStore': 'የGezaLink መተግበሪያን ያግኙ',
+  'sunset.openWebsite': 'gezalink.com ን ይክፈቱ',
+  'sunset.help': 'እርዳታ ይፈልጋሉ? {email} ን ያግኙ',
 };
 
 export const translations: Record<Locale, Partial<Record<TranslationKey, string>>> = {

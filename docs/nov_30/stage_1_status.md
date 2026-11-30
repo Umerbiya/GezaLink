@@ -27,3 +27,32 @@
 
 - Ship the marketplace-app update as `X.Y`, then raise `MOBILE_MIN_VERSION_MARKETPLACE`.
 - i18n keys for the hidden surfaces are still in `en.json` / `am.json` and `src/i18n/messages.ts`; S1.3 / S1.4 remove them.
+
+## S1.2 Sunset partner-app
+
+**Status: blocked on human steps (`Phase-Blocked: S1.2`).** Everything that can be done without store access or the owner's confirmation is in; the deletion is deliberately not. Runbook, drafts and the order of operations: `docs/nov_30/partner_sunset.md`.
+
+**Shipped**
+
+| Layer | What |
+|---|---|
+| partner-app 1.2.0 | `src/app/` is now two files: a root layout with no auth, push, version gate or API client, and one "GezaLink Partner has moved" screen (en + am) with a store button (`src/lib/sunset.ts`, tested). Every other route was deleted, so an old `gezalinkpartner://deal/...` link has nothing to open. Version bumped to 1.2.0 (a native change); location, camera, microphone permissions and the image-picker, location and video plugins dropped. |
+| apps/api | The 41 partner-only RPCs (`rpc/retired.ts`, inventory §5 "Delete (broker and partner)") answer `410 gone_upgrade_required` before auth, validation or the database. `errors.ts` maps the code to 410. `partner-retired.test.ts` covers every route, signed in or not, and checks that nothing marketplace-app calls is on the list. `route-surface.test.ts` expects 410 for those routes. |
+| Notice | `v1_partner_sunset_notice` email and SMS, en + am, drafted in `partner_sunset.md`. Not sent. Amharic strings are in `amharic_review.md`. |
+
+**Not done, needs a human**
+
+- Build and submit 1.2.0 (`eas build` / `eas submit`; commands in the runbook). Not run: it touches the app stores.
+- Set `MAIN_APP_IOS_APP_ID` in `partner-app/src/lib/sunset.ts`. The main app has no App Store id in the repo, so iOS shows a website button until it is set.
+- Send the notice to the two brokers.
+- Set `MOBILE_MIN_VERSION_PARTNER=1.2.0` once the build is live.
+- Unpublish the store listings 30 days after the build is live.
+- **Then** tell the agent the build shipped: it deletes `partner-app/`, `.github/workflows/partner-ci.yml`, the partner references in `packages/api-client` (`file:` consumers, docs, comments) and `apps/api` tests that read `partner-app/src` (`registry.test.ts`, `error-contract.test.ts`), and rewrites the CLAUDE.md repo overview.
+
+### Deviations from the plan
+
+- **Deletion is a separate, later step.** The plan lists the final build and the deletion under one heading, but the final build is made from `partner-app/`. The prompt for this phase says to delete only after the owner confirms the build shipped.
+- **`get_broker_status` is not retired.** It matches inventory §5's `get_broker_*`, but marketplace-app's sign-in bootstrap calls it (`auth-service.ts`). It stays in the compatibility window with the marketplace-only RPCs. The notification-prefs RPCs stay too (inventory §5 "keep").
+- **No client copy for `gone_upgrade_required`.** The apps' error maps are pinned to codes SQL raises (`error-contract.test.ts`), and the only caller of these routes is partner-app. The new final build makes no API calls, and older installs show the generic message until `MOBILE_MIN_VERSION_PARTNER` is raised.
+- **`/v1/documents/presign` is untouched.** All three of its purposes were partner-only, but it is a route, not an RPC. S1.5 decides whether it goes.
+- **`http-map.ts` and the generated client / OpenAPI are unchanged.** The 410 is an overlay; S1.5 removes the entries.
