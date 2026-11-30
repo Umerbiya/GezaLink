@@ -1,37 +1,121 @@
 name: Lighthouse CI
 
+# Phase 0 of docs/UI/public_web/impelementation_plan.md.
+#
+# The previous version built `--filter public-web`, an app that was merged into apps/portal, so it
+# could not produce a signal. This one builds the portal against a throwaway database and measures
+# the public marketplace (/en, /en/listings, /en/listings/<seed id>) on a mobile and a desktop profile.
+#
+# The budgets in lighthouserc.cjs are blocking (Phase 5.10): a run that misses LCP, CLS, accessibility
+# or best-practices fails the job. The trigger is still MANUAL ONLY, because this workflow has not
+# yet had a green run on GitHub (the first one will probably need small fixes: seed data, start
+# command). Add a `pull_request` trigger, paths `apps/portal/**` and `packages/ui-web/**`, once it is
+# green on two consecutive manual runs; until then a red PR check would mean "the workflow is
+# broken", not "the page regressed".
+
 on:
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: lighthouse-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lighthouse:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gezalink_lh
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/gezalink_lh
+      # The portal refuses to boot in production unless the pooled URL names port 6543 with
+      # pgbouncer=true (packages/database/src/client.ts), so a pgbouncer container sits in front
+      # of the service database below.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:6543/gezalink_lh?pgbouncer=true&connection_limit=1
+      REDIS_URL: redis://localhost:6379
+      BETTER_AUTH_SECRET: lighthouse-ci-placeholder-secret-not-for-production
+      BETTER_AUTH_URL: http://localhost:3000
+      PORTAL_ORIGIN: http://localhost:3000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      CRON_SECRET: ci-placeholder-secret
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
-          
-      - name: Install pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 9
-          run_install: false
-          
+          cache: pnpm
+
       - name: Install dependencies
-        run: pnpm install
-        
-      - name: Build Next.js app
-        run: pnpm build --filter public-web
-        
-      - name: Run Lighthouse CI
+        run: pnpm install --frozen-lockfile
+
+      - name: Create the roles and auth shim
+        run: psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f infra/postgres/ci/roles.sql
+
+      - name: Apply migrations
+        run: pnpm --filter @Gezalink/database exec prisma migrate deploy
+
+      - name: Seed
+        run: pnpm db:seed
+        env:
+          DATABASE_URL: ${{ env.DIRECT_URL }}
+
+      - name: Start pgbouncer
         run: |
-          npm install -g @lhci/cli@0.13.x
-          lhci autorun
+          docker run -d --name pgbouncer --network host \
+            -e DB_HOST=127.0.0.1 -e DB_PORT=5432 \
+            -e DB_USER=postgres -e DB_PASSWORD=postgres -e DB_NAME=gezalink_lh \
+            -e AUTH_TYPE=plain -e POOL_MODE=transaction -e LISTEN_PORT=6543 \
+            edoburu/pgbouncer:latest
+          for i in $(seq 1 20); do pg_isready -h 127.0.0.1 -p 6543 && exit 0; sleep 1; done
+          docker logs pgbouncer
+          exit 1
+
+      - name: Build portal
+        run: pnpm --filter @Gezalink/portal build
+
+      - name: Start portal
+        run: |
+          pnpm --filter @Gezalink/portal start > portal.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:3000/en && exit 0; sleep 2; done
+          cat portal.log
+          exit 1
+
+      - name: Find a listing to measure
+        run: |
+          id=$(psql "$DIRECT_URL" -Atc "select id from listings where status = 'active' and is_public order by created_at limit 1")
+          echo "LHCI_LISTING_ID=$id" >> "$GITHUB_ENV"
+          echo "listing for the detail page: ${id:-none found}"
+
+      - name: Lighthouse (mobile)
+        run: npx --yes @lhci/cli@0.14.x autorun --config=lighthouserc.cjs
         env:
           LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}
-          # Need a fake or real DB for build to succeed? 
-          # Assuming we can run the built app with mocked DB or skip DB calls on initial render.
+
+      - name: Lighthouse (desktop)
+        run: npx --yes @lhci/cli@0.14.x autorun --config=lighthouserc.cjs --collect.settings.preset=desktop
+        env:
+          LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}
+
+      - name: Portal log
+        if: always()
+        run: tail -n 100 portal.log || true
