@@ -260,6 +260,7 @@ enum AuditAction {
   showing_executor_changed
   requirement_status_changed
   customer_merge_review
+  feature_flag_changed // v2: a feature_flags row was inserted, edited or deleted
   customer_status_changed
   customer_updated
   customer_merged
@@ -3236,6 +3237,26 @@ model AuditLog {
   @@index([actor_id])
   @@index([created_at])
   @@map("audit_logs")
+  @@schema("public")
+}
+
+// ============================================================================
+// FEATURE FLAGS (v2 S0.2)
+// ============================================================================
+
+// One row per flag, read through `list_feature_flags()` (SECURITY DEFINER) and evaluated in
+// packages/api/src/modules/admin/flags.ts. `audience` narrows who an enabled flag is on for:
+// `{}` = everyone; `roles`, `profile_ids` and `percent` are OR-ed. `updated_by` is a soft
+// reference to profiles.id (like AuditLog.actor_id). Writes are audited by trg_feature_flags_audit.
+model FeatureFlag {
+  key         String   @id
+  enabled     Boolean  @default(false)
+  audience    Json     @default("{}")
+  description String   @default("")
+  updated_by  String?  @db.Uuid
+  updated_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("feature_flags")
   @@schema("public")
 }
 

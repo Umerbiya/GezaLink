@@ -99,3 +99,6 @@ export type {
   SeverityLevel,
 } from './telemetry';
 
+// ── Feature flags (v2 S0.2) ─────────────────────────────────────────────────
+export { FLAG_KEYS, featureFlagAudienceSchema, appConfigSchema } from './feature-flags';
+export type { FlagKey, FeatureFlagAudience, AppConfig } from './feature-flags';

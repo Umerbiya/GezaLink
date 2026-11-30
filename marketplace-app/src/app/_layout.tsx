@@ -21,6 +21,7 @@ import { MaintenanceProvider, useMaintenance } from '@/providers/maintenance-pro
 import { NetworkProvider } from '@/providers/network-provider';
 import { NotificationsProvider } from '@/providers/notifications-provider';
 import { OnboardingProvider, useOnboarding } from '@/providers/onboarding-provider';
+import { RemoteConfigProvider } from '@/providers/remote-config-provider';
 import { SavedSearchesProvider } from '@/providers/saved-searches-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -140,6 +141,7 @@ export default function RootLayout() {
             <NetworkProvider>
             <MaintenanceProvider>
             <AuthProvider>
+            <RemoteConfigProvider>
           <OnboardingProvider>
           <ListingsProvider>
             <FavoritesProvider>
@@ -158,6 +160,7 @@ export default function RootLayout() {
             </FavoritesProvider>
           </ListingsProvider>
           </OnboardingProvider>
+            </RemoteConfigProvider>
             </AuthProvider>
             </MaintenanceProvider>
             </NetworkProvider>

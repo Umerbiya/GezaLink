@@ -1,6 +1,6 @@
 # `admin` module (M7)
 
-Staff console services, audit trail, feature flags, system configuration and the city / sub-city reference data.
+Staff console services, audit trail, feature flags (`flags.ts`, S0.2: `isEnabled`, 30 s cache, audience = roles | profile_ids | percent, OR-ed), system configuration and the city / sub-city reference data.
 
 | | |
 |---|---|
