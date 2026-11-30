@@ -33,7 +33,7 @@
 | Phase | Title | Status | Updated | Commits |
 |---|---|---|---|---|
 | S1.1 | Hide removed surfaces behind flags | ✅ Done | 2026-11-30 | `db7bf11` |
-| S1.2 | Sunset partner-app | ⬜ Not started |  |  |
+| S1.2 | Sunset partner-app | ⛔ Blocked | 2026-11-30 | `016bffc` `e42644b` |
 | S1.3 | Delete portal admin and public code | ⬜ Not started |  |  |
 | S1.4 | Delete packages/api workflow code | ⬜ Not started |  |  |
 | S1.5 | Reduce apps/api | ⬜ Not started |  |  |
