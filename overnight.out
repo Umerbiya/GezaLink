@@ -1,0 +1,31 @@
+nohup: ignoring input
+[2026-11-30 22:20:25] ========================================
+[2026-11-30 22:20:25] START phase S0.6 (implementation_plan/stage-0-foundations.md)
+[2026-11-30 22:20:25] ========================================
+S0.6 is done and committed. Commit `c587f17` carries `Phase-Done: S0.6`, and `STATUS.md` now shows S0.6 as ✅. I didn't start the next phase.
+
+- **Event:** `apps/api` logs one `endpoint_called` line per answered `/v1/*` request. It records the route pattern (not the URL), kind, status, app, app version, platform and a sample-rate weight. The code is in `apps/api/src/observability/endpoint-usage.ts`, and the unit tests are in `apps/api/src/__tests__/endpoint-usage.test.ts`.
+- **Sampling:** `ENDPOINT_CALLED_SAMPLE_RATE` defaults to 0.25 in production and 1 elsewhere. Setting it to 0 turns the event off.
+- **App version:** `@Gezalink/api-client` now takes an `app: { name, version, platform }` option and sends it as `x-app-*` headers. Both Expo apps pass their build version. The server limits each value to a short safe token. A missing header shows as `unknown`.
+- **Script:** `infra/scripts/v1-endpoint-usage.sh` reads log files (`.gz` too), stdin or `--docker api`. It prints estimated calls per route per app version over 7 days (`--days` changes that), weighted by the sample rate. It also has filters, `--json`, and a warning when it finds no events.
+- **Docs:** I added an S0.6 section to `docs/nov_30/stage_0_status.md`.
+
+**Checks:**
+- `verify-v2-stage.sh 0` passes in full: type-check, lint, tests, generated files, marketplace-app, 460 database tests and a boot probe.
+- The extra `apps/api` and `api-client` suites pass, and the partner-app tests pass.
+
+**Things to know:**
+- **Version counts start late.** Shipped mobile builds don't send the version header yet, so everything reads `unknown / unknown` until a build with this change is released. Per-route counts are valid now.
+- **Log retention.** The script only sees as much history as the `api` container logs keep. I didn't check whether the VPS retains 7 days.
+- **S0.5's "unexplained 500" has a cause.** `stop_api` in `verify-v2-stage.sh` kills the `pnpm` wrapper but not the `node` process under it, so each run leaves a server on `:4398`. The next run's own server fails with `EADDRINUSE`, and its probes get answered by the old server, whose scratch database is gone.
+  - That is what made `GET /v1/locations/cities` return 500 in two of my runs. It passed after I killed the orphan.
+  - I didn't fix the script. Until then, check `ss -ltnp | grep :4398` before a gate run. I also left the gate's orphan servers cleaned up.
+- **Left untouched:** your uncommitted `docs/nov_30/prompt.md` and `scripts/overnight-v2.sh` edits, and `overnight.out`.
+- **Commit trailer:** `Phase-Done: S0.6` isn't the very last line, because the attribution `Co-Authored-By` line follows it. `pnpm v2:status` still read it correctly. A follow-up commit, `2508edb`, regenerates `STATUS.md`.
+
+The `cloudflare` and `dtfms` MCP servers need authorizing before they can be used, and the `gcloud` and `playwright` servers timed out connecting. None were needed here.
+
+> Gezalink@1.0.0 v2:status /home/umer/Desktop/GezaLink/propertylink
+> node --import tsx scripts/v2-status.ts
+
+STATUS.md unchanged.

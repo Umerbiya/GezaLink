@@ -12,7 +12,6 @@ mkdir -p "$LOG_DIR"
 
 # Ordered queue: "ID|PLAN_FILE|TYPE"
 QUEUE=(
-  "S0.5|implementation_plan/stage-0-foundations.md|phase"
   "S0.6|implementation_plan/stage-0-foundations.md|phase"
   "0|implementation_plan/stage-0-foundations.md|gate"
 

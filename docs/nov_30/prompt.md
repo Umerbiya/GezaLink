@@ -50,7 +50,7 @@ Done when: `git status` is clean on `v2/main` and CI is green.
 Trailer: Phase-Done: S0.1
 ```
 
-### S0.2 Feature flags
+### S0.2 Feature flags 
 
 ```text
 Implement phase S0.2 of the Gezalink v2 plan: docs/nov_30/implementation_plan/stage-0-foundations.md §S0.2. Apply the Standard rules in docs/nov_30/prompt.md.
