@@ -32,7 +32,7 @@ export function NegotiationSignal({ listingId }: { listingId: string }) {
   if (!count || count <= 0) return null;
 
   return (
-    <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-brand">
+    <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-brand-text">
       <Handshake className="size-4 shrink-0" />
       {t('negotiating', { count })}
     </p>

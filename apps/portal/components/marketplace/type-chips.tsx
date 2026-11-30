@@ -4,8 +4,8 @@ import { useTranslations } from 'next-intl';
 import { House, Building2, Building, Store, Trees, LayoutGrid, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useRouter, usePathname } from '@/i18n/navigation';
+import { ChoiceGroup, type Choice } from '@/components/marketplace/choice-group';
 import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
-import { cn } from '@/lib/utils';
 import type { SearchPropertyType } from '@/lib/marketplace-types';
 
 /** Labels reuse the shared `card.*` catalog (see FilterSheet / FilterChips). */
@@ -17,11 +17,13 @@ const TYPES: { value: SearchPropertyType; key: string; icon: LucideIcon }[] = [
   { value: 'land', key: 'typeLand', icon: Trees },
 ];
 
+type ChipValue = SearchPropertyType | 'all';
+
 /**
- * Explore-style quick property-type chips (E1). Toggles membership of
- * `property_type` in the URL so the row stays in sync with the full filter sheet;
- * "All" clears the type filter entirely. Selecting a type resets pagination by
- * navigating fresh (no cursor carried).
+ * Quick property-type chips. Toggles membership of `property_type` in the URL so the row stays in
+ * sync with the filter sheet; "All" clears the type filter. Selecting a type navigates fresh (no
+ * cursor carried). A single scrolling row on narrow screens, fading out at the right edge to say
+ * there is more.
  */
 export function TypeChips() {
   const t = useTranslations('card');
@@ -35,27 +37,40 @@ export function TypeChips() {
   const go = (types: SearchPropertyType[]) =>
     router.push({ pathname, query: filtersToQuery({ ...f, property_type: types }) });
 
-  const toggle = (value: SearchPropertyType) =>
-    go(selected.includes(value) ? selected.filter((t) => t !== value) : [...selected, value]);
-
-  const chip = (active: boolean) =>
-    cn(
-      'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors',
-      active
-        ? 'border-brand bg-brand text-primary-foreground'
-        : 'border-border bg-background text-muted-foreground hover:bg-muted',
-    );
+  const choices: Choice<ChipValue>[] = [
+    {
+      value: 'all',
+      label: (
+        <>
+          <LayoutGrid aria-hidden /> {tListings('filters.any')}
+        </>
+      ),
+    },
+    ...TYPES.map(({ value, key, icon: Icon }) => ({
+      value,
+      label: (
+        <>
+          <Icon aria-hidden /> {t(key)}
+        </>
+      ),
+    })),
+  ];
 
   return (
-    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <button type="button" onClick={() => go([])} className={chip(selected.length === 0)}>
-        <LayoutGrid className="size-4" /> {tListings('filters.any')}
-      </button>
-      {TYPES.map(({ value, key, icon: Icon }) => (
-        <button key={value} type="button" onClick={() => toggle(value)} className={chip(selected.includes(value))}>
-          <Icon className="size-4" /> {t(key)}
-        </button>
-      ))}
+    <div className="-mx-4 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] [scrollbar-width:none] sm:mx-0 sm:px-0 sm:[mask-image:none] [&::-webkit-scrollbar]:hidden">
+      <ChoiceGroup<ChipValue>
+        multiple
+        pill
+        choices={choices}
+        value={selected.length ? selected : ['all']}
+        onChange={(next) => {
+          const hadAll = selected.length === 0;
+          if (next.includes('all') && !hadAll) return go([]);
+          go(next.filter((v): v is SearchPropertyType => v !== 'all'));
+        }}
+        aria-label={tListings('filters.propertyType')}
+        className="w-max flex-nowrap [&>*]:gap-1.5"
+      />
     </div>
   );
 }

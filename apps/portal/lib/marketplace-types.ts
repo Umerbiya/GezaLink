@@ -72,6 +72,8 @@ export interface PropertyCardData {
   ownership_verification_status?: string;
   /** Listing lifecycle status; a Sold/Rented card badge shows for non-active rows (L10). */
   status?: string;
+  /** ISO activation time; drives the card's "New" badge. */
+  activated_at?: string | null;
 }
 
 /** A guest saved search awaiting sync to `SavedSearch` on login (§2.6). */

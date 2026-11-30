@@ -2,17 +2,25 @@
 
 import { useTranslations } from 'next-intl';
 
-import { useState } from 'react';
-import { Share2, Check } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Share2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
 
 /**
  * Share control. Uses the native share sheet where available (mobile), otherwise
- * copies the current URL to the clipboard with inline confirmation.
+ * copies the current URL to the clipboard and confirms with a toast.
+ * `iconOnly` drops the visible label (the accessible name stays) for tight action clusters.
  */
-export function ShareButton({ title, className }: { title: string; className?: string }) {
+export function ShareButton({
+  title,
+  className,
+  iconOnly = false,
+}: {
+  title: string;
+  className?: string;
+  iconOnly?: boolean;
+}) {
   const t = useTranslations('common');
-  const [copied, setCopied] = useState(false);
 
   const onShare = async () => {
     const url = typeof window !== 'undefined' ? window.location.href : '';
@@ -26,25 +34,24 @@ export function ShareButton({ title, className }: { title: string; className?: s
     }
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      toast.success(t('linkCopied'));
     } catch {
       /* clipboard blocked — no-op */
     }
   };
 
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      size={iconOnly ? 'icon-md' : 'md'}
+      shape="pill"
       onClick={onShare}
-      aria-label={copied ? t('linkCopied') : t('share')}
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-        className,
-      )}
+      aria-label={t('share')}
+      className={className}
     >
-      {copied ? <Check className="size-4 text-primary" /> : <Share2 className="size-4" />}
-      {copied ? t('copied') : t('shareShort')}
-    </button>
+      <Share2 aria-hidden />
+      {iconOnly ? null : t('shareShort')}
+    </Button>
   );
 }

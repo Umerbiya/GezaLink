@@ -11,7 +11,8 @@
     "search": "ፈልግ",
     "saved": "የተቀመጡ",
     "account": "አካውንት",
-    "map": "ካርታ"
+    "map": "ካርታ",
+    "savedHomesCount": "የተቀመጡ ቤቶች ({count})"
   },
   "footer": {
     "description": "በኢትዮጵያ ታማኝ የሆነ የንብረት ገበያ። እያንዳንዱ ንብረት ወደ ገበያ ከመውጣቱ በፊት በካርታ የተረጋገጠ ነው።",
@@ -24,9 +25,10 @@
     "rights": "መብቱ በህግ የተጠበቀ ነው።",
     "explore": "ያስሱ",
     "faq": "ተደጋጋሚ ጥያቄዎች",
-    "browseInventory": "ንብረቶችን ይመልከቱ",
+    "browseInventory": "ሁሉንም ቤቶች ያስሱ",
     "forOwners": "ለባለቤቶች",
-    "trustLine": "እያንዳንዱ ማስታወቂያ በካርታ የተረጋገጠ"
+    "trustLine": "እያንዳንዱ ማስታወቂያ በካርታ የተረጋገጠ",
+    "getTheApp": "መተግበሪያውን ያውርዱ"
   },
   "home": {
     "heroTitle": "የሚቀጥለውን ቤትዎን ያግኙ።",
@@ -54,7 +56,15 @@
     "statsActiveListings": "አሁን የቀረቡ ቤቶች",
     "heroVerifiedChip": "የተረጋገጠ ማስታወቂያ",
     "featuredEmptyTitle": "አዳዲስ ማስታወቂያዎች በቅርቡ ይመጣሉ",
-    "featuredEmptyBody": "በአሁኑ ጊዜ የተመረጡ ቤቶች የሉም። ያሉትን ሁሉ ይመልከቱ፣ ወይም አዳዲሶቹን ለማወቅ ፍለጋዎን ያስቀምጡ።"
+    "featuredEmptyBody": "በአሁኑ ጊዜ የተመረጡ ቤቶች የሉም። ያሉትን ሁሉ ይመልከቱ፣ ወይም አዳዲሶቹን ለማወቅ ፍለጋዎን ያስቀምጡ።",
+    "browseByTypeTitle": "በንብረት ዓይነት ያስሱ",
+    "typeCount": "{count, plural, one {# ዝርዝር} other {# ዝርዝሮች}}",
+    "popularAreasTitle": "ተወዳጅ አካባቢዎች",
+    "areaCount": "{count, plural, one {# ዝርዝር} other {# ዝርዝሮች}}",
+    "exploreMap": "ካርታውን ያስሱ",
+    "ownerBandTitle": "ንብረትዎን በGezaLink ያስመዝግቡ",
+    "ownerBandBody": "የተረጋገጡ ተከራዮችንና ገዢዎችን ያግኙ። የካርታ ማረጋገጫው ገበያው ለሁሉም ታማኝ እንዲሆን ያደርጋል።",
+    "ownerBandCta": "ንብረት ያስመዝግቡ"
   },
   "listings": {
     "title": "ንብረቶችን ፈልግ",
@@ -90,7 +100,19 @@
       "from": "ከ{amount} ጀምሮ",
       "bedsPlus": "{count}+ መኝታ",
       "bathsPlus": "{count}+ መታጠቢያ",
-      "areaChip": "ስፋት"
+      "areaChip": "ስፋት",
+      "showHomes": "{count, plural, =0 {ምንም ቤት አልተገኘም} one {# ቤት አሳይ} other {# ቤቶችን አሳይ}}",
+      "matchCount": "{count, plural, =0 {ምንም ቤት አይመጥንም} one {# ቤት ይመጥናል} other {# ቤቶች ይመጥናሉ}}",
+      "presetUnder": "ከ{amount} በታች",
+      "presetOver": "ከ{amount} በላይ",
+      "rangeError": "ዝቅተኛው ከከፍተኛው መብለጥ የለበትም።",
+      "activeCount": "{count, plural, one {# ንቁ ማጣሪያ} other {# ንቁ ማጣሪያዎች}}",
+      "pickPurposeForPrice": "ፈጣን የዋጋ ክልል ለማግኘት ግዛ ወይም ተከራይ ይምረጡ።",
+      "pricePresets": "የዋጋ ክልሎች",
+      "searchAreas": "አካባቢ ፈልግ",
+      "noAreas": "ምንም አካባቢ አልተገኘም",
+      "activeAria": "ንቁ ማጣሪያዎች",
+      "removeChip": "“{label}”ን አስወግድ"
     },
     "searchPlaceholder": "በክፍለ ከተማ፣ በሰፈር ወይም በማስታወቂያ መለያ ይፈልጉ…",
     "searchButton": "ፈልግ",
@@ -102,7 +124,27 @@
     "resultCount": "{count, plural, =0 {ምንም ውጤት የለም} one {# ውጤት} other {# ውጤቶች}}",
     "resultsRegion": "የፍለጋ ውጤቶች",
     "noResultsBody": "ማጣሪያዎችን ይቀንሱ ወይም ሌላ አካባቢ ይሞክሩ — አለበለዚያ አማካሪ እንዲፈልግልዎ ያድርጉ።",
-    "clearFilters": "ማጣሪያዎችን አጽዳ"
+    "clearFilters": "ማጣሪያዎችን አጽዳ",
+    "purposeAria": "ግዛ ወይም ተከራይ",
+    "purposeAll": "ሁሉም",
+    "purposeBuy": "ግዛ",
+    "purposeRent": "ተከራይ",
+    "searchFor": "“{q}” ፈልግ",
+    "suggestionsAria": "የፍለጋ ጥቆማዎች",
+    "suggestAreas": "አካባቢዎች",
+    "suggestListings": "ዝርዝሮች",
+    "suggestRecent": "የቅርብ ጊዜ ፍለጋዎች",
+    "suggestLoading": "በመፈለግ ላይ…",
+    "suggestCount": "{count, plural, one {# ጥቆማ} other {# ጥቆማዎች}} አሉ",
+    "suggestNone": "ምንም ጥቆማ የለም",
+    "viewAria": "የውጤት እይታ",
+    "viewGrid": "ዝርዝር",
+    "viewMap": "ካርታ",
+    "homesCount": "{count, plural, =0 {ምንም ቤት የለም} one {# ቤት} other {# ቤቶች}}",
+    "sortedBy": "የተደረደረው፦ {sort}",
+    "loadedOf": "{loaded} ከ{total}",
+    "exploreStripAria": "ቅናሾች እና መጪ ጉብኝቶች",
+    "dismiss": "ዝጋ"
   },
   "listingDetail": {
     "title": "የንብረት ዝርዝሮች",
@@ -113,7 +155,6 @@
     "verifiedBadge": "በካርታ የተረጋገጠ",
     "premiumBadge": "ፕሪሚየም ንብረት",
     "breadcrumbHome": "ዋና ገጽ",
-    "breadcrumbListings": "ንብረቶች",
     "forSale": "ለሽያጭ",
     "forRent": "ለኪራይ",
     "sold": "ተሽጧል",
@@ -129,7 +170,6 @@
     "postedMonths": "ከ{count} ወራት በፊት ተለጠፈ",
     "specBeds": "{count} መኝታ",
     "specBaths": "{count} መታጠቢያ",
-    "specKitchens": "{count} ኩሽና",
     "demotionNotice": "ይህ ንብረት አሮጌ ስለሆነ ከተለዩት ውስጥ አይታይም፣ ግን አሁንም ይገኛል። ወቅታዊ ተገኝነትን ለማረጋገጥ አስተዋዋቂውን ያግኙ።",
     "kartaVerifiedTitle": "ይህ ንብረት በካርታ ተረጋግጧል።",
     "kartaVerifiedBody": "የባለቤትነት ሰነዶች ወደ ገበያ ከመውጣቱ በፊት በቡድናችን ተመርምረዋል{suffix}።",
@@ -144,40 +184,32 @@
     "mapExact": "ካርታው የንብረቱን መገኛ ያሳያል።",
     "mapApprox": "ካርታው ግምታዊ አካባቢን ያሳያል — ትክክለኛው አድራሻ የግላዊነት ጥበቃ ለማድረግ ከወኪሉ ጋር ከተገናኙ በኋላ ይጋራል።",
     "similarTitle": "ተመሳሳይ ንብረቶች",
-    "labelPropertyType": "የንብረት ዓይነት",
-    "labelListingType": "የዝርዝር ዓይነት",
-    "labelBedrooms": "መኝታ ቤቶች",
-    "labelBathrooms": "መታጠቢያ ቤቶች",
     "labelKitchens": "ኩሽናዎች",
-    "labelArea": "ስፋት",
     "labelFloor": "ፎቅ",
     "labelConstruction": "ግንባታ",
     "labelWoreda": "ወረዳ",
-    "labelFurnishing": "የቤት ዕቃ",
-    "labelParking": "ማቆሚያ",
-    "labelNegotiable": "ተደራዳሪ",
-    "labelPricePerSqm": "ዋጋ በካሬ ሜትር",
-    "valueForSale": "ለሽያጭ",
-    "valueForRent": "ለኪራይ",
-    "notSpecified": "አልተገለጸም",
-    "furnished": "የቤት ዕቃ ያለው",
-    "unfurnished": "የቤት ዕቃ የሌለው",
-    "available": "አለ",
     "constructionReady": "ለመግባት ዝግጁ",
     "constructionUnder": "በግንባታ ላይ",
     "constructionOffPlan": "ከፕላን ውጭ",
     "metaDescriptionFallback": "{where} ውስጥ {purpose, select, sale {ለሽያጭ} other {ለኪራይ}} የቀረበ {type}። በGezaLink በካርታ የተረጋገጠ።",
     "videoTourName": "{title} — የቪዲዮ ጉብኝት",
-    "videoTourDescription": "{where} ውስጥ ያለው የዚህ {type} የቪዲዮ ጉብኝት።"
+    "videoTourDescription": "{where} ውስጥ ያለው የዚህ {type} የቪዲዮ ጉብኝት።",
+    "pricePerSqm": "{price} በካሬ ሜትር",
+    "sectionNavAria": "በዚህ ገጽ ላይ",
+    "navOverview": "አጠቃላይ እይታ",
+    "navDetails": "ዝርዝሮች",
+    "navAmenities": "አገልግሎቶች",
+    "navLocation": "መገኛ",
+    "navSimilar": "ተመሳሳይ",
+    "moreActions": "ተጨማሪ ድርጊቶች",
+    "factsAria": "ዋና ዋና መረጃዎች",
+    "openInMaps": "በካርታ ክፈት",
+    "viewLargerMap": "ካርታውን አስፋ",
+    "mapPreviewAria": "የንብረቱ መገኛ ካርታ"
   },
   "listingContact": {
-    "verifiedBy": "በGezaLink የተረጋገጠ",
-    "kartaChecked": "በካርታ የተረጋገጠ ንብረት",
-    "kartaCheckedRouted": "በካርታ የተረጋገጠ · ግንኙነት በደህንነት ይመራል",
     "forSale": "ለሽያጭ",
     "forRent": "ለኪራይ",
-    "save": "አስቀምጥ",
-    "saved": "ተቀምጧል",
     "saveHome": "ቤት አስቀምጥ",
     "removeFromSaved": "ከተቀመጡ አስወግድ",
     "sendOffer": "ቅናሽ ላክ",
@@ -192,7 +224,12 @@
     "signInOffer": "ቅናሽ ለመላክ ይግቡ",
     "signInSchedule": "ጉብኝት ለማስያዝ ይግቡ",
     "signInTalk": "ከGezaLink ጋር ለመነጋገር ይግቡ",
-    "waPrefill": "ፍላጎት አለኝ፦ {title}"
+    "waPrefill": "ፍላጎት አለኝ፦ {title}",
+    "contactCta": "ያግኙ",
+    "contactOptions": "የመገናኛ አማራጮች",
+    "connectError": "ማገናኘት አልተቻለም። ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።",
+    "retry": "እንደገና ሞክር",
+    "connectedAnnounce": "የመገናኛ አማራጮች አሁን ይገኛሉ።"
   },
   "card": {
     "forSale": "ለሽያጭ",
@@ -213,7 +250,9 @@
     "specBeds": "{count, plural, one {# መኝታ ክፍል} other {# መኝታ ክፍሎች}}",
     "specBaths": "{count, plural, one {# መታጠቢያ ቤት} other {# መታጠቢያ ቤቶች}}",
     "specKitchens": "{count, plural, one {# ወጥ ቤት} other {# ወጥ ቤቶች}}",
-    "specArea": "{area} ካሬ ሜትር"
+    "specArea": "{area} ካሬ ሜትር",
+    "new": "አዲስ",
+    "photosOf": "የ{title} ፎቶዎች"
   },
   "amenities": {
     "title": "አገልግሎቶች",
@@ -289,7 +328,8 @@
       "unauthorized": "ክፍለ ጊዜዎ አብቅቷል። እባክዎ እንደገና ይግቡ።",
       "generic": "የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።",
       "send_failed": "ኮዱን መላክ አልተቻለም።"
-    }
+    },
+    "channelLabel": "በስልክ ወይም በኢሜል"
   },
   "account": {
     "title": "የእኔ አካውንት",
@@ -329,8 +369,8 @@
     "identityUnverified": "ያልተረጋገጠ",
     "emailNotSet": "ኢሜይል አልተጨመረም",
     "accountLabel": "አካውንት",
-    "navRequests": "My requests",
-    "cardRequestsBody": "What you are looking for, and where your advisor has got to.",
+    "navRequests": "የንብረት ጥያቄዎቼ",
+    "cardRequestsBody": "የሚፈልጉትን ንብረትና አማካሪዎ እስካሁን የደረሰበትን ደረጃ ይመልከቱ።",
     "savedHomesSubtitle": "ያስቀመጧቸው ቤቶች — በዚህ መሣሪያ ላይ፣ ሲገቡም በአካውንትዎ ውስጥ።",
     "savedLoadError": "የተቀመጡ ቤቶችዎን መጫን አልተቻለም",
     "savedUnavailableBody": "ያስቀመጧቸው ቤቶች ከአሁን በኋላ አልተዘረዘሩም። አሁን ያሉትን ይመልከቱ።",
@@ -395,7 +435,11 @@
     "statusTemporarilyClosed": "ለጊዜው ተዘግቷል",
     "manageInApp": "በመተግበሪያው ያስተዳድሩ",
     "manageInAppNote": "ንብረት መፍጠር፣ ማስተካከል፣ ፎቶ መጫንና ለቅናሾች ምላሽ መስጠት የሚከናወነው በGezaLink መተግበሪያ ነው። ይህ ገጽ የንብረቶችዎ የማየት ብቻ እይታ ነው።",
-    "changesRequestedNote": "የገምጋሚ ማስታወሻ፡ {reason}"
+    "changesRequestedNote": "የገምጋሚ ማስታወሻ፡ {reason}",
+    "getApp": "የGezaLink ባለቤት መተግበሪያን ያግኙ",
+    "desktopHint": "ማስታወቂያ የሚለጠፈው በGezaLink መተግበሪያ ነው። ይህን ገጽ በስልክዎ ይክፈቱ፣ ወይም ይጠይቁን እና የማውረጃ ሊንኩን እንልክልዎታለን።",
+    "askForLink": "የመተግበሪያውን ሊንክ ይጠይቁ",
+    "howVerificationWorks": "ማረጋገጫ እንዴት እንደሚሰራ"
   },
   "broker": {
     "title": "የደላላ ዳሽቦርድ",
@@ -412,7 +456,9 @@
     "loadError": "ለዚህ አካባቢ ማስታወቂያዎችን መጫን አልተቻለም",
     "listRegion": "በእይታ ውስጥ ያሉ ማስታወቂያዎች",
     "mapRegion": "ካርታ",
-    "metaDescription": "በአዲስ አበባ ክፍለ ከተሞች ያሉ የተረጋገጡ ማስታወቂያዎችን በካርታ ላይ ያስሱ።"
+    "metaDescription": "በአዲስ አበባ ክፍለ ከተሞች ያሉ የተረጋገጡ ማስታወቂያዎችን በካርታ ላይ ያስሱ።",
+    "searching": "በመፈለግ ላይ…",
+    "nearMe": "በአቅራቢያዬ"
   },
   "errors": {
     "notFound": "ገጹ አልተገኘም",
@@ -431,7 +477,7 @@
     "genericErrorBody": "እባክዎ ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።",
     "listingNotFound": "ማስታወቂያው አልተገኘም",
     "listingNotFoundBody": "ይህ ማስታወቂያ ተከራይቶ፣ ተሽጦ ወይም ተነስቶ ሊሆን ይችላል። እዚህ ነገሮች በፍጥነት ይለወጣሉ።",
-    "browseInventory": "ንብረቶችን ይመልከቱ",
+    "browseAllHomes": "ሁሉንም ቤቶች ያስሱ",
     "noListingsInArea": "በዚህ አካባቢ ማስታወቂያ የለም",
     "noListingsInAreaBody": "ተጨማሪ ለማየት ካርታውን ያስፉ ወይም ያንቀሳቅሱ።",
     "browseAllListings": "ሁሉንም ማስታወቂያዎች ይመልከቱ",
@@ -502,7 +548,30 @@
       "useBody": "ገበያውን ለማንቀሳቀስ፦ ማስታወቂያዎችን ለማረጋገጥ፣ ጥያቄዎችን ወደ ትክክለኛው ወኪል ለማስተላለፍ፣ ማጭበርበርንና አላግባብ መጠቀምን ለመከላከል እንዲሁም አገልግሎቱን ለማሻሻል። የግል መረጃዎን አንሸጥም።",
       "rightsTitle": "መብቶችዎ",
       "rightsBody": "የአካውንትዎን መረጃ ለማየት፣ ለማስተካከል ወይም ለማስሰረዝ መጠየቅ ይችላሉ። አካውንት መሰረዝ በ<settings>የአካውንት ቅንብሮችዎ</settings> ውስጥ ይገኛል፤ ወይም <email></email> ያግኙ።"
-    }
+    },
+    "contactFormTitle": "መልእክት ይላኩልን",
+    "contactFormIntro": "ጥያቄዎን ይጻፉ፤ ለመላክ ዝግጁ ሆኖ በኢሜል መተግበሪያዎ (ወይም በዋትስአፕ) እንከፍትልዎታለን።",
+    "contactFormName": "ስም",
+    "contactFormPhone": "ስልክ",
+    "contactFormMessage": "መልእክት",
+    "contactFormMessageRequired": "እባክዎ መጀመሪያ መልእክት ይጻፉ።",
+    "contactFormHandoff": "በራስዎ መተግበሪያ ውስጥ “ላክ” እስኪጫኑ ድረስ በኛ በኩል ምንም አይቀመጥም።",
+    "contactFormSendEmail": "በኢሜል ላክ",
+    "contactFormSendWhatsapp": "በዋትስአፕ ላክ",
+    "contactFormOpened": "መልእክትዎ በኢሜል መተግበሪያዎ ወይም በዋትስአፕ ተዘጋጅቷል። ምንም ካልተከፈተ በቀጥታ ወደ {email} ይጻፉ።",
+    "contactFormSubject": "የGezaLink ጥያቄ",
+    "faqJumpLabel": "ወደ ርዕስ ዝለል",
+    "faqGroupBrowse": "ማሰስ እና አካውንትዎ",
+    "faqGroupVerify": "ማረጋገጫ እና አስተማማኝነት",
+    "faqGroupContact": "መገናኘት እና ጉብኝት",
+    "faqGroupOwners": "ለባለቤቶች",
+    "aboutVerifyTitle": "ማረጋገጫ እንዴት እንደሚሰራ",
+    "aboutVerifySubmitTitle": "ባለቤቶች ሰነዶችን ያቀርባሉ",
+    "aboutVerifySubmitBody": "ባለቤቶችና ደላሎች ንብረቱን ከፎቶዎችና ከባለቤትነት (ካርታ) ሰነዶቹ ጋር ያስገባሉ።",
+    "aboutVerifyCheckTitle": "ቡድናችን ይመረምራል",
+    "aboutVerifyCheckBody": "ማስታወቂያው ከመታየቱ በፊት ከባለቤትነት ሰነዶቹ ጋር እናመሳክራለን።",
+    "aboutVerifyPublishTitle": "በማረጋገጫ ምልክት ይታተማል",
+    "aboutVerifyPublishBody": "የጸደቁ ማስታወቂያዎች ይታተማሉ፤ የካርታ-ተረጋግጧል ምልክትም ይኖራቸዋል።"
   },
   "offers": {
     "metaTitle": "የእኔ ጥያቄዎች · GezaLink",
@@ -535,8 +604,8 @@
       "closed": "ተዘግቷል",
       "fellThrough": "ሳይሳካ ቀርቷል",
       "expired": "ጊዜው አልፏል",
-      "toConfirm": "To confirm",
-      "followingUp": "We are following up"
+      "toConfirm": "ማረጋገጫ ይፈልጋል",
+      "followingUp": "እየተከታተልን ነው"
     },
     "sheet": {
       "title": "ጥያቄ ይላኩ",
@@ -610,19 +679,19 @@
       "acceptConfirm": "{amount} ብር ይቀበላሉ?",
       "withdraw": "ጥያቄውን አንሳ",
       "withdrawConfirm": "በመጠባበቅ ላይ ያለውን ጥያቄዎን ያነሳሉ?",
-      "advisorDrafted": "{name} prepared this offer for you.",
-      "advisorFollowingUp": "{name} is following up with the owner.",
-      "advisorHere": "{name} is here to help.",
-      "closedTitle": "This offer was closed",
+      "advisorDrafted": "{name} ይህን ጥያቄ አዘጋጅቶልዎታል።",
+      "advisorFollowingUp": "{name} ከባለቤቱ ጋር እየተከታተለ ነው።",
+      "advisorHere": "{name} ሊረዳዎት ዝግጁ ነው።",
+      "closedTitle": "ይህ ጥያቄ ተዘግቷል",
       "closeReason": {
-        "competing_offer_won": "Another offer on this property was accepted.",
-        "listing_unavailable": "This property is no longer available.",
-        "requirement_closed": "The property request this offer belonged to was closed, so the offer was closed too."
+        "competing_offer_won": "በዚህ ንብረት ላይ ሌላ ጥያቄ ተቀባይነት አግኝቷል።",
+        "listing_unavailable": "ይህ ንብረት ከአሁን በኋላ አይገኝም።",
+        "requirement_closed": "ይህ ጥያቄ የተመሠረተበት የንብረት ጥያቄ ስለተዘጋ ጥያቄውም ተዘግቷል።"
       },
-      "draftPrompt": "{name} prepared an offer of {amount} ETB for you. Confirm it to send it to the owner.",
-      "draftConfirm": "Confirm and send",
-      "draftDecline": "Decline",
-      "draftDeclineConfirm": "Decline this offer? Your advisor will be told."
+      "draftPrompt": "{name} የ{amount} ብር ጥያቄ አዘጋጅቶልዎታል። ወደ ባለቤቱ ለመላክ ያረጋግጡት።",
+      "draftConfirm": "አረጋግጥና ላክ",
+      "draftDecline": "አልቀበልም",
+      "draftDeclineConfirm": "ይህን ጥያቄ አይቀበሉም? አማካሪዎ ይነገረዋል።"
     },
     "event": {
       "you": "እርስዎ",
@@ -719,11 +788,13 @@
       "cancelConfirm": "ይህን ጉብኝት ይሰርዛሉ? ይህ መመለስ አይቻልም።",
       "cancelError": "ይህን ጉብኝት መሰረዝ አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
       "needHelp": "እገዛ ይፈልጋሉ? ጥሪ ማዕከሉን ይደውሉ",
-      "advisor": "Your advisor",
-      "ledBy": "Led by",
-      "callAdvisor": "Call {name}"
+      "advisor": "አማካሪዎ",
+      "ledBy": "የሚመራው",
+      "callAdvisor": "{name}ን ይደውሉ"
     },
-    "advisor": "Your advisor: {name}"
+    "advisor": "አማካሪዎ፦ {name}",
+    "filterLabel": "ጉብኝቶችን አጣራ",
+    "retry": "እንደገና ሞክር"
   },
   "notificationsCenter": {
     "metaTitle": "ማሳወቂያዎች · GezaLink",
@@ -770,7 +841,11 @@
     "endingSoonTitle": "በቅርቡ የሚያልቁ",
     "endingSoonSubtitle": "እነዚህ የዋጋ ቅናሾች በሚቀጥሉት 24 ሰዓታት ውስጥ ያበቃሉ።",
     "priceDropsTitle": "የዋጋ ቅናሾች",
-    "priceDropsSubtitle": "በቅርቡ የተቀነሱ — ቅናሹ ከማብቃቱ በፊት ይያዙ።"
+    "priceDropsSubtitle": "በቅርቡ የተቀነሱ — ቅናሹ ከማብቃቱ በፊት ይያዙ።",
+    "sortEnding": "በቅርቡ የሚያልቅ",
+    "sortDiscount": "ትልቁ ቅናሽ",
+    "sortPrice": "ዋጋ፦ ከዝቅተኛ ወደ ከፍተኛ",
+    "sortAria": "ቅናሾችን ደርድር"
   },
   "common": {
     "share": "ይህን ማስታወቂያ ያጋሩ",
@@ -808,14 +883,19 @@
     "playVideoTour": "የቪዲዮ ጉብኝት አጫውት",
     "viewPhoto": "ፎቶ {index}ን ይመልከቱ",
     "viewVideo": "ቪዲዮውን ይመልከቱ",
-    "loadMore": "Load more",
-    "loadMoreError": "Could not load more listings.",
+    "loadMore": "ተጨማሪ ጫን",
+    "loadMoreError": "ተጨማሪ ማስታወቂያዎችን መጫን አልተቻለም።",
     "guestDataCleared": "የተቀመጠው መረጃዎ ከዚህ መሣሪያ ተሰርዟል።",
     "clearGuestDataConfirm": "ይህ የተቀመጡ ቤቶችን፣ የተቀመጡ ፍለጋዎችንና በቅርቡ የታዩ ማስታወቂያዎችን ከዚህ መሣሪያ ያስወግዳል። መመለስ አይቻልም።",
     "confirmClear": "አጽዳ",
     "cancel": "ሰርዝ",
     "toggleTheme": "ብርሃንና ጨለማ ገጽታ ቀይር",
-    "skipToContent": "ወደ ይዘቱ ዝለል"
+    "skipToContent": "ወደ ይዘቱ ዝለል",
+    "close": "ዝጋ",
+    "savedToFavorites": "ወደ ተቀመጡ ቤቶች ታክሏል",
+    "removedFromFavorites": "ከተቀመጡ ቤቶች ተወግዷል",
+    "undo": "ቀልብስ",
+    "notificationsRegion": "ማሳወቂያዎች"
   },
   "savedSearches": {
     "title": "የተቀመጡ ፍለጋዎች",
@@ -842,69 +922,79 @@
     "successBody": "ቡድናችን የሚስማማ ንብረት ፈልጎ በሰጡን ስልክ ቁጥር ይደውልልዎታል።",
     "done": "ተጠናቋል",
     "close": "ዝጋ",
-    "privacy": "የመገኛ መረጃዎን የምንጠቀመው ስለዚህ ጥያቄ ለማግኘት ብቻ ነው።"
+    "privacy": "የመገኛ መረጃዎን የምንጠቀመው ስለዚህ ጥያቄ ለማግኘት ብቻ ነው።",
+    "errors": {
+      "contactRequired": "ልንደውልልዎ እንድንችል ስልክ፣ ዋትስአፕ ወይም ቴሌግራም ያስገቡ።",
+      "rateLimited": "በጣም ብዙ ጥያቄዎች። እባክዎ ትንሽ ቆይተው ይሞክሩ።",
+      "areaRequired": "የት እንደምንፈልግ እንድናውቅ አካባቢ ይምረጡ።",
+      "invalidPhone": "ይህ ስልክ ቁጥር ትክክል አይመስልም።",
+      "invalidTelegram": "ይህ የቴሌግራም ስም ትክክል አይመስልም።",
+      "briefEmpty": "ምን እንደሚፈልጉ ይንገሩን።",
+      "invalidDetails": "እባክዎ መረጃውን ያረጋግጡና እንደገና ይሞክሩ።",
+      "generic": "ጥያቄዎን መላክ አልተቻለም። እባክዎ እንደገና ይሞክሩ።"
+    }
   },
   "requests": {
-    "metaTitle": "My property requests",
-    "title": "My property requests",
-    "subtitle": "What you are looking for, and how it is going.",
-    "sentAgo": "Sent {when}",
+    "metaTitle": "የንብረት ጥያቄዎቼ",
+    "title": "የንብረት ጥያቄዎቼ",
+    "subtitle": "የሚፈልጉትንና እስካሁን ያለበትን ሁኔታ ይመልከቱ።",
+    "sentAgo": "ተልኳል {when}",
     "status": {
-      "new": "Received",
-      "qualifying": "Being reviewed",
-      "active": "Searching",
-      "paused": "Paused",
-      "fulfilled": "Found a home",
-      "cancelled": "Cancelled",
-      "expired": "Expired"
+      "new": "ደርሶናል",
+      "qualifying": "በመገምገም ላይ",
+      "active": "በመፈለግ ላይ",
+      "paused": "ቆሟል",
+      "fulfilled": "ቤት ተገኝቷል",
+      "cancelled": "ተሰርዟል",
+      "expired": "ጊዜው አልፏል"
     },
     "statusBody": {
-      "new": "We have your request. An advisor will pick it up shortly.",
-      "qualifying": "An advisor is getting in touch to understand what you need.",
-      "active": "Your advisor is shortlisting properties and arranging viewings.",
-      "paused": "Your request is on hold. Your advisor will be in touch."
+      "new": "ጥያቄዎ ደርሶናል። አማካሪ በቅርቡ ይረከባል።",
+      "qualifying": "አማካሪ ፍላጎትዎን ለመረዳት እያነጋገረዎት ነው።",
+      "active": "አማካሪዎ ንብረቶችን እየመረጠና ጉብኝቶችን እያዘጋጀ ነው።",
+      "paused": "ጥያቄዎ ለጊዜው ቆሟል። አማካሪዎ ያነጋግርዎታል።"
     },
     "closeReason": {
-      "found_elsewhere": "You found a place elsewhere.",
-      "budget_mismatch": "Closed because the budget did not match the market.",
-      "no_longer_looking": "You are no longer looking.",
-      "could_not_contact": "We could not reach you.",
-      "customer_cancelled": "You cancelled this request.",
-      "merged": "Merged into another request.",
-      "other": "This request is closed."
+      "found_elsewhere": "ሌላ ቦታ አግኝተዋል።",
+      "budget_mismatch": "በጀቱ ከገበያው ጋር ስላልተመጣጠነ ተዘግቷል።",
+      "no_longer_looking": "ከአሁን በኋላ አይፈልጉም።",
+      "could_not_contact": "ልናገኝዎት አልቻልንም።",
+      "customer_cancelled": "ይህን ጥያቄ ሰርዘዋል።",
+      "merged": "ከሌላ ጥያቄ ጋር ተዋህዷል።",
+      "other": "ይህ ጥያቄ ተዘግቷል።"
     },
     "type": {
-      "house": "house",
-      "apartment": "apartment",
-      "condo": "condo",
-      "commercial": "commercial space",
-      "land": "land",
-      "any": "property"
+      "house": "ቤት",
+      "apartment": "አፓርትመንት",
+      "condo": "ኮንዶሚኒየም",
+      "commercial": "የንግድ ቦታ",
+      "land": "መሬት",
+      "any": "ንብረት"
     },
     "summary": {
-      "what": "{purpose, select, rent {{type} for rent} sale {{type} for sale} other {{type}}}",
-      "beds": "{count, plural, one {# bedroom} other {# bedrooms}}",
-      "budgetRange": "{min} – {max} ETB",
-      "budgetMax": "up to {max} ETB",
-      "budgetMin": "from {min} ETB",
-      "none": "Property request"
+      "what": "{purpose, select, rent {ለኪራይ የቀረበ {type}} sale {ለሽያጭ የቀረበ {type}} other {{type}}}",
+      "beds": "{count, plural, one {# መኝታ ክፍል} other {# መኝታ ክፍሎች}}",
+      "budgetRange": "{min} – {max} ብር",
+      "budgetMax": "እስከ {max} ብር",
+      "budgetMin": "ከ{min} ብር",
+      "none": "የንብረት ጥያቄ"
     },
-    "advisorTitle": "Your advisor: {name}",
-    "advisorBody": "Your advisor handles your search, viewings and offers.",
-    "callAdvisor": "Call {name}",
-    "noAdvisorYet": "An advisor has not been assigned yet.",
-    "showings": "Viewings: {open} open of {total}",
-    "offers": "Offers: {open} open of {total}",
-    "shortlisted": "{count, plural, one {# shortlisted property} other {# shortlisted properties}}",
-    "cancel": "Cancel request",
-    "cancelling": "Cancelling…",
-    "cancelConfirm": "Cancel this request? Your open viewings and offers will be closed.",
-    "errorTitle": "We could not load your requests",
-    "errorBody": "Check your connection and try again.",
-    "retry": "Try again",
-    "emptyTitle": "No requests yet",
-    "emptyBody": "Tell us what you are looking for and an advisor will take it from there.",
-    "browse": "Browse properties"
+    "advisorTitle": "አማካሪዎ፦ {name}",
+    "advisorBody": "አማካሪዎ ፍለጋዎን፣ ጉብኝቶችንና ጥያቄዎችን ያስተናግዳል።",
+    "callAdvisor": "{name}ን ይደውሉ",
+    "noAdvisorYet": "እስካሁን አማካሪ አልተመደበም።",
+    "showings": "ጉብኝቶች፦ ከ{total} {open} ክፍት",
+    "offers": "ጥያቄዎች፦ ከ{total} {open} ክፍት",
+    "shortlisted": "{count, plural, one {# የተመረጠ ንብረት} other {# የተመረጡ ንብረቶች}}",
+    "cancel": "ጥያቄውን ሰርዝ",
+    "cancelling": "በመሰረዝ ላይ…",
+    "cancelConfirm": "ይህን ጥያቄ ይሰርዛሉ? ክፍት ጉብኝቶችና ጥያቄዎችም ይዘጋሉ።",
+    "errorTitle": "ጥያቄዎችዎን መጫን አልተቻለም",
+    "errorBody": "ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።",
+    "retry": "እንደገና ይሞክሩ",
+    "emptyTitle": "እስካሁን ጥያቄ የለም",
+    "emptyBody": "የሚፈልጉትን ይንገሩን፤ አማካሪ ቀጥሎ ይረከባል።",
+    "browse": "ንብረቶችን ያስሱ"
   },
   "guestOffer": {
     "confirm": {
@@ -997,5 +1087,12 @@
       "offensive_content": "አጸያፊ ወይም ተገቢ ያልሆነ ይዘት",
       "other": "ሌላ ነገር"
     }
+  },
+  "gallery": {
+    "showAll": "ሁሉንም ፎቶዎች አሳይ",
+    "photoCounter": "{current} ከ{total}",
+    "photoAlt": "{title} — ፎቶ {index} ከ{total}",
+    "prev": "ቀዳሚ ፎቶ",
+    "next": "ቀጣይ ፎቶ"
   }
 }

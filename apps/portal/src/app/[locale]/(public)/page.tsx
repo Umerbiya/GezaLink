@@ -2,20 +2,25 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import * as Sentry from '@sentry/nextjs';
 import { ShieldCheck, ArrowRight, Search, KeyRound, Home as HomeIcon } from 'lucide-react';
-import { getFeaturedListings, getMarketplaceStats } from '@Gezalink/api/public/search';
+import { getFeaturedListings, getHomeFacets, getMarketplaceStats } from '@Gezalink/api/public/search';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
-import { SearchBar } from '@/components/marketplace/search-bar';
+import { HeroSearch } from '@/components/marketplace/hero-search';
+import { BrowseByType } from '@/components/marketplace/browse-by-type';
+import { PopularAreas } from '@/components/marketplace/popular-areas';
+import { ListPropertyBand } from '@/components/marketplace/list-property-band';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { RecentlyViewedRail } from '@/components/marketplace/recently-viewed-rail';
 import { HeroShowcase, type HeroShowcaseImage } from '@/components/marketplace/hero-showcase';
 import { Reveal } from '@/components/marketplace/reveal';
 import { EmptyState, PageContainer } from '@/components/marketplace/page-shell';
-import { ctaVariants } from '@/components/marketplace/cta';
-import { formatEtbCompact, priceUnitForPurpose } from '@/lib/utils';
+import { buttonVariants } from '@/components/ui/button';
+import { cn, formatEtbCompact, priceUnitForPurpose } from '@/lib/utils';
 import { localeAlternates } from '@/lib/seo';
 
-export const dynamic = 'force-dynamic';
+// Statically generated and refreshed every minute: the featured grid and stats are public and
+// identical for every visitor, so there is no reason to read two tables on every request.
+export const revalidate = 60;
 
 export async function generateMetadata({
   params,
@@ -50,16 +55,17 @@ export default async function HomePage({
 
   // A failed featured read degrades to the empty state; it must not take the
   // whole landing page down with it (stats already return null on error).
-  const [featured, stats] = await Promise.all([
+  const [featured, stats, facets] = await Promise.all([
     getFeaturedListings(8).catch((error: unknown) => {
       Sentry.captureException(error);
       return [];
     }),
     getMarketplaceStats(),
+    getHomeFacets(),
   ]);
 
-  // Top featured photos feed the hero's parallax visual (doubles as a live preview).
-  const heroImages: HeroShowcaseImage[] = featured
+  // The first featured listing with a photo is the hero visual (and a live preview of the inventory).
+  const heroImage = featured
     .map((item): HeroShowcaseImage | null => {
       const src = resolveMediaUrl(item.primary_image_url);
       if (!src) return null;
@@ -71,8 +77,7 @@ export default async function HomePage({
         location,
       };
     })
-    .filter((x): x is HeroShowcaseImage => x !== null)
-    .slice(0, 3);
+    .find((x): x is HeroShowcaseImage => x !== null);
 
   // Only real, non-zero aggregates are shown (audit A1): no placeholder figures.
   const nf = new Intl.NumberFormat(locale === 'am' ? 'am-ET' : 'en-US');
@@ -93,31 +98,28 @@ export default async function HomePage({
       >
         <PageContainer className="grid items-center gap-12 py-14 sm:py-16 lg:min-h-[560px] lg:grid-cols-2 lg:py-20">
           <div className="max-w-xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-card/70 px-3 py-1.5 text-xs font-semibold text-brand shadow-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-card/70 px-3 py-1.5 text-xs font-semibold text-brand-text shadow-sm">
               <ShieldCheck className="size-3.5" aria-hidden />
               {t('trustedBadge')}
             </span>
             <h1
               id="home-hero-title"
-              className="mt-6 text-4xl font-bold leading-[1.05] tracking-[-0.03em] text-foreground sm:text-5xl lg:text-6xl"
+              className="mt-6 text-4xl font-bold heading-display text-foreground sm:text-5xl lg:text-6xl"
             >
               {t('heroTitle')}
             </h1>
             <p className="mt-5 max-w-prose text-lg leading-relaxed text-muted-foreground">{t('heroSubtitle')}</p>
             <div className="mt-8">
-              <SearchBar placeholder={t('searchPlaceholder')} size="lg" />
+              <HeroSearch placeholder={t('searchPlaceholder')} />
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-muted-foreground">
-              <Link href="/listings" className={ctaVariants({ variant: 'link', size: 'none' })}>
+            <div className="mt-5 text-sm">
+              <Link href="/listings" className={cn(buttonVariants({ variant: 'brand-link', shape: 'pill' }), 'h-auto px-0 py-0')}>
                 {t('browseInventory')} <ArrowRight className="size-4" aria-hidden />
               </Link>
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="size-4 text-brand" aria-hidden /> {t('everyListingVerified')}
-              </span>
             </div>
 
             {statItems.length > 0 && (
-              <dl className="mt-10 grid grid-cols-3 gap-6 border-t border-border pt-6">
+              <dl className="mt-10 grid grid-cols-1 gap-6 border-t border-border pt-6 min-[420px]:grid-cols-3">
                 {statItems.map((s) => (
                   <div key={s.label} className="flex flex-col-reverse">
                     <dt className="mt-1 text-xs leading-snug text-muted-foreground">{s.label}</dt>
@@ -131,7 +133,7 @@ export default async function HomePage({
           </div>
 
           <div className="relative h-[300px] sm:h-[380px] lg:h-[460px]">
-            <HeroShowcase images={heroImages} verifiedLabel={t('heroVerifiedChip')} />
+            <HeroShowcase image={heroImage} />
           </div>
         </PageContainer>
       </section>
@@ -139,10 +141,9 @@ export default async function HomePage({
       {/* ── Featured ──────────────────────────────────────────────────────── */}
       <section aria-labelledby="home-featured-title" className="py-16 lg:py-24">
         <PageContainer>
-          <Reveal>
             <div className="mb-8 flex items-end justify-between gap-4">
               <div>
-                <h2 id="home-featured-title" className="text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
+                <h2 id="home-featured-title" className="text-2xl font-bold heading-1 sm:text-3xl">
                   {t('featuredPremiumHomes')}
                 </h2>
                 <p className="mt-2 max-w-lg text-muted-foreground">{t('featuredSubtitle')}</p>
@@ -150,7 +151,7 @@ export default async function HomePage({
               {featured.length > 0 && (
                 <Link
                   href="/listings"
-                  className={ctaVariants({ variant: 'outline', size: 'sm', className: 'hidden sm:inline-flex' })}
+                  className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill', className: 'hidden sm:inline-flex' })}
                 >
                   {t('viewAll')} <ArrowRight aria-hidden />
                 </Link>
@@ -164,7 +165,7 @@ export default async function HomePage({
                 title={t('featuredEmptyTitle')}
                 body={t('featuredEmptyBody')}
                 action={
-                  <Link href="/listings" className={ctaVariants()}>
+                  <Link href="/listings" className={buttonVariants({ size: 'md', shape: 'pill' })}>
                     {t('browseInventory')}
                   </Link>
                 }
@@ -172,21 +173,26 @@ export default async function HomePage({
             )}
             {featured.length > 0 && (
               <div className="mt-8 text-center sm:hidden">
-                <Link href="/listings" className={ctaVariants({ variant: 'outline' })}>
+                <Link href="/listings" className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
                   {t('viewAll')} <ArrowRight aria-hidden />
                 </Link>
               </div>
             )}
-          </Reveal>
         </PageContainer>
       </section>
+
+      <BrowseByType
+        counts={facets ? Object.fromEntries(facets.types.map((x) => [x.type, x.count])) : null}
+      />
+
+      <PopularAreas areas={facets?.areas ?? []} />
 
       {/* ── How it works ──────────────────────────────────────────────────── */}
       <section aria-labelledby="home-how-title" className="border-y border-border bg-muted/40 py-16 lg:py-24">
         <PageContainer>
           <Reveal>
             <div className="max-w-2xl">
-              <h2 id="home-how-title" className="text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
+              <h2 id="home-how-title" className="text-2xl font-bold heading-1 sm:text-3xl">
                 {t('howItWorks')}
               </h2>
               <p className="mt-2 text-muted-foreground">{t('howItWorksSubtitle')}</p>
@@ -197,10 +203,10 @@ export default async function HomePage({
                 return (
                   <li key={step.title} className="rounded-2xl border border-border bg-card p-6 shadow-sm">
                     <div className="flex items-center justify-between">
-                      <span className="grid size-11 place-items-center rounded-xl bg-brand-light text-brand" aria-hidden>
+                      <span className="grid size-11 place-items-center rounded-xl bg-brand-light text-brand-text" aria-hidden>
                         <Icon className="size-5" />
                       </span>
-                      <span className="text-sm font-semibold tabular-nums text-gold" aria-hidden>
+                      <span className="text-sm font-semibold tabular-nums text-gold-text" aria-hidden>
                         0{i + 1}
                       </span>
                     </div>
@@ -213,6 +219,8 @@ export default async function HomePage({
           </Reveal>
         </PageContainer>
       </section>
+
+      <ListPropertyBand />
 
       <RecentlyViewedRail />
     </>

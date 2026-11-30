@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { AlertTriangle, RotateCw } from 'lucide-react';
 import * as Sentry from '@sentry/nextjs';
 import { EmptyState, PageContainer } from '@/components/marketplace/page-shell';
-import { ctaVariants } from '@/components/marketplace/cta';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 
 /**
@@ -36,14 +36,15 @@ export function RouteError({
         <EmptyState
           icon={AlertTriangle}
           tone="danger"
+          as="h1"
           title={t(titleKey)}
           body={t('genericErrorBody')}
           action={
             <>
-              <button type="button" onClick={retry} className={ctaVariants()}>
+              <Button type="button" onClick={retry} size="md" shape="pill">
                 <RotateCw /> {t('retry')}
-              </button>
-              <Link href="/" className={ctaVariants({ variant: 'outline' })}>
+              </Button>
+              <Link href="/" className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
                 {t('goHome')}
               </Link>
             </>

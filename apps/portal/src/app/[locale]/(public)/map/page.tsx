@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import * as Sentry from '@sentry/nextjs';
+import { getPublicSubCities } from '@Gezalink/api/public/search';
 import { localeAlternates, pageTitle } from '@/lib/seo';
 import { MapLoading } from '@/components/marketplace/map-loading';
 import { MapView } from './map-view';
@@ -25,9 +27,13 @@ export async function generateMetadata({
 export default async function MapPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const subCities = await getPublicSubCities().catch((error: unknown) => {
+    Sentry.captureException(error);
+    return [];
+  });
   return (
     <Suspense fallback={<div className="h-[calc(100dvh-4rem)]"><MapLoading /></div>}>
-      <MapView />
+      <MapView subCities={subCities} />
     </Suspense>
   );
 }

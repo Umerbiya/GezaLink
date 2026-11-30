@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter, Geist, Noto_Sans_Ethiopic, Spline_Sans } from 'next/font/google';
+import { Inter, Noto_Sans_Ethiopic, Spline_Sans } from 'next/font/google';
 import '../globals.css';
 import { cn } from '@/lib/utils';
 import { ThemeProvider } from '@/components/theme-provider';
@@ -9,9 +9,12 @@ import { setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { routing } from '@/i18n/routing';
 
-const geist = Geist({ subsets: ['latin'], variable: '--font-sans' });
-const inter = Inter({ subsets: ['latin'] });
-// Display face for the public marketplace (applied via the `.marketplace` scope).
+// Base face: the admin dashboard and everything outside `.marketplace`. `preload: false`
+// because the public site never renders it (`.marketplace` swaps `--font-sans` to the
+// display face), so public pages must not fetch a second Latin family; admin text still
+// loads it on first use, with Next's size-adjusted fallback keeping the swap invisible.
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', preload: false });
+// The one Latin face of the public marketplace (applied via the `.marketplace` scope).
 const splineSans = Spline_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
@@ -62,7 +65,7 @@ export default async function LocaleLayout({
     <html
       lang={locale}
       suppressHydrationWarning
-      className={cn('font-sans', geist.variable, splineSans.variable, notoEthiopic.variable)}
+      className={cn('font-sans', inter.variable, splineSans.variable, notoEthiopic.variable)}
     >
       <body className={`${inter.className} bg-background text-foreground antialiased`}>
         <ThemeProvider

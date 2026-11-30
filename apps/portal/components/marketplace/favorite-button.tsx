@@ -4,7 +4,9 @@ import { useTranslations } from 'next-intl';
 
 import { useState } from 'react';
 import { Heart } from 'lucide-react';
+import { toast } from 'sonner';
 import { useFavoritesStore } from '@/stores/favorites';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 /**
@@ -28,8 +30,11 @@ export function FavoriteButton({
   const active = hydrated && isFavorite;
 
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="icon-md"
+      shape="pill"
       aria-pressed={active}
       aria-label={active ? t('removeFromSaved') : t('saveHome')}
       onClick={(e) => {
@@ -40,9 +45,14 @@ export function FavoriteButton({
           setTimeout(() => setPop(false), 420);
         }
         toggle(listingId);
+        // One toast per card (id), so rapid taps replace it instead of stacking; Undo flips it back.
+        toast(active ? t('removedFromFavorites') : t('savedToFavorites'), {
+          id: `favorite-${listingId}`,
+          action: { label: t('undo'), onClick: () => toggle(listingId) },
+        });
       }}
       className={cn(
-        'grid size-9 place-items-center rounded-full bg-background/85 text-foreground shadow-sm ring-1 ring-black/5 backdrop-blur transition hover:scale-105 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'bg-background/85 text-foreground shadow-sm ring-1 ring-black/5 backdrop-blur hover:scale-105 hover:bg-background',
         className,
       )}
     >
@@ -54,6 +64,6 @@ export function FavoriteButton({
         )}
         style={{ width: size, height: size }}
       />
-    </button>
+    </Button>
   );
 }

@@ -3,8 +3,10 @@
 import { UserRound } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { useAuthStore } from '@/stores/auth';
 import { useAuthModalStore } from '@/stores/auth-modal';
+import { cn } from '@/lib/utils';
 
 /**
  * Header auth entry, driven by the server-validated auth store. Two states:
@@ -13,8 +15,10 @@ import { useAuthModalStore } from '@/stores/auth-modal';
  *
  * A missing profile for a signed-in session is a server-side data error (the
  * OAuth callback and OTP flows both create the profile) — the account page
- * surfaces it; we don't gate the header on it. Below `sm` the label collapses
- * to an icon (kept as the accessible name) so the bar fits at 320px.
+ * surfaces it; we don't gate the header on it. The label collapses to an icon
+ * (kept as the accessible name) below `sm` so the bar fits at 320px, and again
+ * between `md` and `lg`, where the nav links, saved-homes and list-property
+ * controls share the row.
  */
 export function HeaderAuthButton({
   signInLabel,
@@ -31,34 +35,35 @@ export function HeaderAuthButton({
   // Until the session resolves, render a neutral placeholder to avoid a
   // sign-in ↔ account flash for already-signed-in users.
   if (!ready) {
-    return <div className="h-9 w-10 animate-pulse rounded-full bg-muted sm:w-24" aria-hidden />;
+    return <div className="h-10 w-10 animate-pulse rounded-full bg-muted sm:w-28 md:w-10 lg:w-28" aria-hidden />;
   }
 
-  const base =
-    'inline-flex h-9 items-center gap-1.5 rounded-full text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+  // Icon-only (square) except where the label fits: sm..md, and lg and up.
+  const shape = 'size-10 p-0 sm:max-md:w-auto sm:max-md:px-4 lg:w-auto lg:px-4';
+  const label = 'hidden sm:max-md:inline lg:inline';
 
   if (userId) {
     return (
       <Link
         href="/account"
         aria-label={accountLabel}
-        className={`${base} w-9 justify-center border border-border hover:bg-muted sm:w-auto sm:px-4`}
+        className={cn(buttonVariants({ variant: 'outline' }), 'h-10 gap-1.5 rounded-full text-sm font-semibold', shape)}
       >
         <UserRound className="size-4" aria-hidden />
-        <span className="hidden sm:inline">{accountLabel}</span>
+        <span className={label}>{accountLabel}</span>
       </Link>
     );
   }
 
   return (
-    <button
+    <Button
       type="button"
       onClick={() => openModal({ reason: t('signInReasonDefault') })}
       aria-label={signInLabel}
-      className={`${base} w-9 justify-center bg-primary text-primary-foreground hover:bg-brand-dark sm:w-auto sm:px-4`}
+      className={cn('h-10 gap-1.5 rounded-full text-sm font-semibold hover:bg-brand-dark', shape)}
     >
-      <UserRound className="size-4 sm:hidden" aria-hidden />
-      <span className="hidden sm:inline">{signInLabel}</span>
-    </button>
+      <UserRound className="size-4 sm:max-md:hidden lg:hidden" aria-hidden />
+      <span className={label}>{signInLabel}</span>
+    </Button>
   );
 }

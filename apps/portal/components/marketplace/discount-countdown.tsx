@@ -36,7 +36,7 @@ export function DiscountCountdown({ expiresAt, className }: { expiresAt: string;
   if (remainingMs <= 0) return null;
 
   return (
-    <span className={cn('text-xs font-semibold text-danger', className)}>
+    <span className={cn('text-xs font-semibold text-danger-text', className)}>
       {t('endsIn', { remaining: formatRemaining(remainingMs) })}
     </span>
   );

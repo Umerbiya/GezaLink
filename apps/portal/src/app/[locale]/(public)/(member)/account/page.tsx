@@ -58,13 +58,13 @@ export default async function AccountOverviewPage({ params }: { params: Promise<
           <span
             className={cn(
               'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold',
-              verified ? 'bg-brand-light text-brand' : 'bg-muted text-muted-foreground',
+              verified ? 'bg-brand-light text-brand-text' : 'bg-muted text-muted-foreground',
             )}
           >
             {verified ? <BadgeCheck className="size-3.5" aria-hidden /> : <ShieldCheck className="size-3.5" aria-hidden />}
             {verified ? t('identityVerified') : t('identityUnverified')}
           </span>
-          <Link href="/account/profile" className="text-sm font-semibold text-brand hover:underline">
+          <Link href="/account/profile" className="rounded-sm text-sm font-semibold text-brand-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
             {t('editProfile')}
           </Link>
         </div>
@@ -77,12 +77,12 @@ export default async function AccountOverviewPage({ params }: { params: Promise<
               href={c.href}
               className="group flex h-full flex-col rounded-2xl border border-border bg-card p-5 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:hover:translate-y-0"
             >
-              <span className="grid size-10 place-items-center rounded-xl bg-brand-light text-brand" aria-hidden>
+              <span className="grid size-10 place-items-center rounded-xl bg-brand-light text-brand-text" aria-hidden>
                 <c.icon className="size-5" />
               </span>
               <h2 className="mt-4 flex items-center gap-1.5 font-semibold">
                 {c.title}
-                <ArrowRight className="size-4 -translate-x-1 text-brand opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" aria-hidden />
+                <ArrowRight className="size-4 -translate-x-1 text-brand-text opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" aria-hidden />
               </h2>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{c.body}</p>
             </Link>

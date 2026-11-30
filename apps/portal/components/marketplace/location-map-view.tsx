@@ -26,16 +26,20 @@ function createExactPin(): HTMLDivElement {
  * Listing-location map. When `showMap` is true the API returned the exact pin and
  * we render a precise marker; otherwise the coordinate is deterministically
  * jittered server-side and we render only a generalized-area circle — the true
- * location is never derivable. Default-exported for the ssr:false dynamic import.
+ * location is never derivable. `interactive` turns on pan/zoom and the zoom control (the
+ * "larger map" dialog); the inline preview stays static. The OSM/OpenFreeMap attribution is
+ * always shown, compact (audit C-09). Default-exported for the ssr:false dynamic import.
  */
 export default function LocationMapView({
   lat,
   lng,
   showMap = false,
+  interactive = false,
 }: {
   lat: number;
   lng: number;
   showMap?: boolean;
+  interactive?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -47,9 +51,10 @@ export default function LocationMapView({
       style: MAP_STYLE,
       center: [lng, lat],
       zoom: 14,
-      interactive: false,
-      attributionControl: false,
+      interactive,
+      attributionControl: { compact: true },
     });
+    if (interactive) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
     map.on('load', () => {
       if (showMap) {
@@ -70,7 +75,7 @@ export default function LocationMapView({
       resizeObserver.disconnect();
       map.remove();
     };
-  }, [lat, lng, showMap]);
+  }, [lat, lng, showMap, interactive]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 }

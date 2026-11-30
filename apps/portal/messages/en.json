@@ -11,7 +11,8 @@
     "search": "Search",
     "saved": "Saved",
     "account": "Account",
-    "map": "Map"
+    "map": "Map",
+    "savedHomesCount": "Saved homes ({count})"
   },
   "footer": {
     "description": "Ethiopia's most trusted property marketplace. Every listing Karta-verified before it goes live.",
@@ -24,9 +25,10 @@
     "rights": "All rights reserved.",
     "explore": "Explore",
     "faq": "FAQ",
-    "browseInventory": "Browse inventory",
+    "browseInventory": "Browse all homes",
     "forOwners": "For owners",
-    "trustLine": "Every listing Karta-verified"
+    "trustLine": "Every listing Karta-verified",
+    "getTheApp": "Get the app"
   },
   "home": {
     "heroTitle": "Find your way home.",
@@ -39,7 +41,7 @@
     "viewAll": "View all",
     "howItWorks": "How Gezalink Works",
     "howItWorksSubtitle": "Two secure channels — one for buyers, one for owners — both protected by our verification layer.",
-    "browseInventory": "Browse Inventory",
+    "browseInventory": "Browse all homes",
     "everyListingVerified": "Every listing Karta-verified",
     "statsVerifiedListings": "Verified listings",
     "statsSubcities": "Sub-cities covered",
@@ -54,7 +56,15 @@
     "statsActiveListings": "Homes listed now",
     "heroVerifiedChip": "Verified listing",
     "featuredEmptyTitle": "New listings are on their way",
-    "featuredEmptyBody": "There are no featured homes right now. Browse everything that is live, or save a search to hear about new ones."
+    "featuredEmptyBody": "There are no featured homes right now. Browse everything that is live, or save a search to hear about new ones.",
+    "browseByTypeTitle": "Browse by property type",
+    "typeCount": "{count, plural, one {# listing} other {# listings}}",
+    "popularAreasTitle": "Popular areas",
+    "areaCount": "{count, plural, one {# listing} other {# listings}}",
+    "exploreMap": "Explore the map",
+    "ownerBandTitle": "List your property on GezaLink",
+    "ownerBandBody": "Reach verified, pre-screened renters and buyers. Karta verification keeps the marketplace trustworthy for everyone.",
+    "ownerBandCta": "List your property"
   },
   "listings": {
     "title": "Search Listings",
@@ -90,7 +100,19 @@
       "from": "From {amount}",
       "bedsPlus": "{count}+ bed",
       "bathsPlus": "{count}+ bath",
-      "areaChip": "Area"
+      "areaChip": "Area",
+      "showHomes": "{count, plural, =0 {No homes match} one {Show # home} other {Show # homes}}",
+      "matchCount": "{count, plural, =0 {No homes match} one {# home matches} other {# homes match}}",
+      "presetUnder": "Under {amount}",
+      "presetOver": "Over {amount}",
+      "rangeError": "Minimum can’t be higher than maximum.",
+      "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
+      "pickPurposeForPrice": "Choose Buy or Rent for quick price ranges.",
+      "pricePresets": "Price ranges",
+      "searchAreas": "Search areas",
+      "noAreas": "No areas found",
+      "activeAria": "Active filters",
+      "removeChip": "Remove “{label}”"
     },
     "searchPlaceholder": "Search by sub-city, neighbourhood or listing ID…",
     "searchButton": "Search",
@@ -102,7 +124,27 @@
     "resultCount": "{count, plural, =0 {No results} one {# result} other {# results}}",
     "resultsRegion": "Search results",
     "noResultsBody": "Try fewer filters or a different area — or let an advisor find it for you.",
-    "clearFilters": "Clear filters"
+    "clearFilters": "Clear filters",
+    "purposeAria": "Buy or rent",
+    "purposeAll": "All",
+    "purposeBuy": "Buy",
+    "purposeRent": "Rent",
+    "searchFor": "Search for “{q}”",
+    "suggestionsAria": "Search suggestions",
+    "suggestAreas": "Areas",
+    "suggestListings": "Listings",
+    "suggestRecent": "Recent searches",
+    "suggestLoading": "Searching…",
+    "suggestCount": "{count, plural, one {# suggestion} other {# suggestions}} available",
+    "suggestNone": "No suggestions",
+    "viewAria": "Results view",
+    "viewGrid": "Grid",
+    "viewMap": "Map",
+    "homesCount": "{count, plural, =0 {No homes} one {# home} other {# homes}}",
+    "sortedBy": "Sorted by {sort}",
+    "loadedOf": "{loaded} of {total}",
+    "exploreStripAria": "Deals and upcoming viewings",
+    "dismiss": "Dismiss"
   },
   "listingDetail": {
     "title": "Listing Details",
@@ -113,7 +155,6 @@
     "verifiedBadge": "Karta Verified",
     "premiumBadge": "Premium Listing",
     "breadcrumbHome": "Home",
-    "breadcrumbListings": "Listings",
     "forSale": "For Sale",
     "forRent": "For Rent",
     "sold": "Sold",
@@ -129,7 +170,6 @@
     "postedMonths": "Posted {count, plural, one {# month} other {# months}} ago",
     "specBeds": "{count, plural, one {# Bed} other {# Beds}}",
     "specBaths": "{count, plural, one {# Bath} other {# Baths}}",
-    "specKitchens": "{count, plural, one {# Kitchen} other {# Kitchens}}",
     "demotionNotice": "This listing is older and no longer featured, but it’s still available. Contact the lister to check current availability.",
     "kartaVerifiedTitle": "This listing is Karta-verified.",
     "kartaVerifiedBody": "Ownership documents were checked by our team before it went live{suffix}.",
@@ -144,40 +184,32 @@
     "mapExact": "The map shows the property’s location.",
     "mapApprox": "The map shows an approximate area — exact address is shared after you connect with the agent, to protect everyone’s privacy.",
     "similarTitle": "Similar listings",
-    "labelPropertyType": "Property type",
-    "labelListingType": "Listing type",
-    "labelBedrooms": "Bedrooms",
-    "labelBathrooms": "Bathrooms",
     "labelKitchens": "Kitchens",
-    "labelArea": "Area",
     "labelFloor": "Floor",
     "labelConstruction": "Construction",
     "labelWoreda": "Woreda",
-    "labelFurnishing": "Furnishing",
-    "labelParking": "Parking",
-    "labelNegotiable": "Negotiable",
-    "labelPricePerSqm": "Price per m²",
-    "valueForSale": "For sale",
-    "valueForRent": "For rent",
-    "notSpecified": "Not specified",
-    "furnished": "Furnished",
-    "unfurnished": "Unfurnished",
-    "available": "Available",
     "constructionReady": "Move-in ready",
     "constructionUnder": "Under construction",
     "constructionOffPlan": "Off plan",
     "metaDescriptionFallback": "{type} {purpose, select, sale {for sale} other {for rent}} in {where}. Karta-verified on GezaLink.",
     "videoTourName": "{title} — video tour",
-    "videoTourDescription": "Video tour of this {type} in {where}."
+    "videoTourDescription": "Video tour of this {type} in {where}.",
+    "pricePerSqm": "{price} per m²",
+    "sectionNavAria": "On this page",
+    "navOverview": "Overview",
+    "navDetails": "Details",
+    "navAmenities": "Amenities",
+    "navLocation": "Location",
+    "navSimilar": "Similar",
+    "moreActions": "More actions",
+    "factsAria": "Key facts",
+    "openInMaps": "Open in Maps",
+    "viewLargerMap": "View larger map",
+    "mapPreviewAria": "Map of the property’s location"
   },
   "listingContact": {
-    "verifiedBy": "Verified by GezaLink",
-    "kartaChecked": "Karta-checked listing",
-    "kartaCheckedRouted": "Karta-checked · contact routed securely",
     "forSale": "For sale",
     "forRent": "For rent",
-    "save": "Save",
-    "saved": "Saved",
     "saveHome": "Save home",
     "removeFromSaved": "Remove from saved",
     "sendOffer": "Send Offer",
@@ -192,7 +224,12 @@
     "signInOffer": "Sign in to send an offer",
     "signInSchedule": "Sign in to schedule a viewing",
     "signInTalk": "Sign in to talk to GezaLink",
-    "waPrefill": "I'm interested in: {title}"
+    "waPrefill": "I'm interested in: {title}",
+    "contactCta": "Contact",
+    "contactOptions": "Contact options",
+    "connectError": "We couldn’t connect you. Check your connection and try again.",
+    "retry": "Try again",
+    "connectedAnnounce": "Contact options are now available."
   },
   "card": {
     "forSale": "For Sale",
@@ -213,7 +250,9 @@
     "specBeds": "{count, plural, one {# bedroom} other {# bedrooms}}",
     "specBaths": "{count, plural, one {# bathroom} other {# bathrooms}}",
     "specKitchens": "{count, plural, one {# kitchen} other {# kitchens}}",
-    "specArea": "{area} square metres"
+    "specArea": "{area} square metres",
+    "new": "New",
+    "photosOf": "Photos of {title}"
   },
   "amenities": {
     "title": "Amenities",
@@ -289,7 +328,8 @@
       "unauthorized": "Your session has expired. Please sign in again.",
       "generic": "Something went wrong. Please try again.",
       "send_failed": "Could not send the code."
-    }
+    },
+    "channelLabel": "Use phone or email"
   },
   "account": {
     "title": "My Account",
@@ -395,7 +435,11 @@
     "statusTemporarilyClosed": "Temporarily closed",
     "manageInApp": "Manage in the app",
     "manageInAppNote": "Creating and editing listings, photos and responding to offers happen in the GezaLink app. This page is a read-only view of your properties.",
-    "changesRequestedNote": "Reviewer note: {reason}"
+    "changesRequestedNote": "Reviewer note: {reason}",
+    "getApp": "Get the GezaLink Owner app",
+    "desktopHint": "Listing happens in the GezaLink app. Open this page on your phone, or ask us and we will send you the download link.",
+    "askForLink": "Ask for the app link",
+    "howVerificationWorks": "How verification works"
   },
   "broker": {
     "title": "Broker Dashboard",
@@ -412,7 +456,9 @@
     "loadError": "Couldn’t load listings for this area",
     "listRegion": "Listings in view",
     "mapRegion": "Map",
-    "metaDescription": "Explore verified listings on the map across Addis Ababa’s sub-cities."
+    "metaDescription": "Explore verified listings on the map across Addis Ababa’s sub-cities.",
+    "searching": "Searching…",
+    "nearMe": "Near me"
   },
   "errors": {
     "notFound": "Page Not Found",
@@ -431,7 +477,7 @@
     "genericErrorBody": "Please check your connection and try again.",
     "listingNotFound": "Listing not found",
     "listingNotFoundBody": "This listing may have been rented, sold, or taken down. It happens fast around here.",
-    "browseInventory": "Browse inventory",
+    "browseAllHomes": "Browse all homes",
     "noListingsInArea": "No listings in this area",
     "noListingsInAreaBody": "Zoom out or pan the map to explore more.",
     "browseAllListings": "Browse all listings",
@@ -502,7 +548,30 @@
       "useBody": "To operate the marketplace: verifying listings, routing enquiries to the right agent, preventing fraud and abuse, and improving the service. We do not sell your personal data.",
       "rightsTitle": "Your rights",
       "rightsBody": "You may request access to, correction of, or deletion of your account data. Account deletion is available in your <settings>account settings</settings>, or contact <email></email>."
-    }
+    },
+    "contactFormTitle": "Send us a message",
+    "contactFormIntro": "Write your question and we will open your email app (or WhatsApp) with it ready to send.",
+    "contactFormName": "Name",
+    "contactFormPhone": "Phone",
+    "contactFormMessage": "Message",
+    "contactFormMessageRequired": "Write a message first.",
+    "contactFormHandoff": "Nothing is stored on our side until you press send in your own app.",
+    "contactFormSendEmail": "Send by email",
+    "contactFormSendWhatsapp": "Send on WhatsApp",
+    "contactFormOpened": "Your message is ready in your email app or WhatsApp. If nothing opened, write to {email} directly.",
+    "contactFormSubject": "GezaLink enquiry",
+    "faqJumpLabel": "Jump to a topic",
+    "faqGroupBrowse": "Browsing and your account",
+    "faqGroupVerify": "Verification and trust",
+    "faqGroupContact": "Contacting and viewing",
+    "faqGroupOwners": "For owners",
+    "aboutVerifyTitle": "How verification works",
+    "aboutVerifySubmitTitle": "Owners submit documents",
+    "aboutVerifySubmitBody": "Owners and brokers add the property with photos and its ownership (Karta) documents.",
+    "aboutVerifyCheckTitle": "Our team checks them",
+    "aboutVerifyCheckBody": "We check the listing against the ownership documents before anything goes live.",
+    "aboutVerifyPublishTitle": "Published with a verified mark",
+    "aboutVerifyPublishBody": "Approved listings go live and carry the Karta-verified mark."
   },
   "offers": {
     "metaTitle": "My offers · GezaLink",
@@ -723,7 +792,9 @@
       "ledBy": "Led by",
       "callAdvisor": "Call {name}"
     },
-    "advisor": "Your advisor: {name}"
+    "advisor": "Your advisor: {name}",
+    "filterLabel": "Filter viewings",
+    "retry": "Try again"
   },
   "notificationsCenter": {
     "metaTitle": "Notifications · GezaLink",
@@ -770,7 +841,11 @@
     "endingSoonTitle": "Ending soon",
     "endingSoonSubtitle": "These price drops expire within the next 24 hours.",
     "priceDropsTitle": "Price drops",
-    "priceDropsSubtitle": "Recently reduced — grab them before the deal ends."
+    "priceDropsSubtitle": "Recently reduced — grab them before the deal ends.",
+    "sortEnding": "Ending soon",
+    "sortDiscount": "Biggest discount",
+    "sortPrice": "Price: low to high",
+    "sortAria": "Sort deals"
   },
   "common": {
     "share": "Share this listing",
@@ -815,7 +890,12 @@
     "confirmClear": "Clear",
     "cancel": "Cancel",
     "toggleTheme": "Toggle light and dark theme",
-    "skipToContent": "Skip to content"
+    "skipToContent": "Skip to content",
+    "close": "Close",
+    "savedToFavorites": "Saved to your homes",
+    "removedFromFavorites": "Removed from saved homes",
+    "undo": "Undo",
+    "notificationsRegion": "Notifications"
   },
   "savedSearches": {
     "title": "Saved Searches",
@@ -842,7 +922,17 @@
     "successBody": "Our team will look for a match and call you on the number you gave us.",
     "done": "Done",
     "close": "Close",
-    "privacy": "We only use your contact details to reach you about this request."
+    "privacy": "We only use your contact details to reach you about this request.",
+    "errors": {
+      "contactRequired": "Enter a phone, WhatsApp or Telegram contact so we can reach you.",
+      "rateLimited": "Too many requests. Please wait a little and try again.",
+      "areaRequired": "Choose an area so we know where to look.",
+      "invalidPhone": "That phone number does not look right.",
+      "invalidTelegram": "That Telegram handle does not look right.",
+      "briefEmpty": "Tell us what you are looking for.",
+      "invalidDetails": "Please check the details and try again.",
+      "generic": "We could not send your request. Please try again."
+    }
   },
   "requests": {
     "metaTitle": "My property requests",
@@ -997,5 +1087,12 @@
       "offensive_content": "Offensive or inappropriate content",
       "other": "Something else"
     }
+  },
+  "gallery": {
+    "showAll": "Show all photos",
+    "photoCounter": "{current} of {total}",
+    "photoAlt": "{title} — photo {index} of {total}",
+    "prev": "Previous photo",
+    "next": "Next photo"
   }
 }

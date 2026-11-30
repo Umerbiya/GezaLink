@@ -1,20 +1,44 @@
-import { Suspense } from 'react';
+import { unstable_cache } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
-import { Facebook, Instagram, Send, ShieldCheck } from 'lucide-react';
+import { Clock, Facebook, Instagram, Mail, Phone, Send, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { getContactChannels } from '@Gezalink/api/public/inquiries';
 import { Link } from '@/i18n/navigation';
 import { LocaleSwitcher } from '@/components/marketplace/locale-switcher';
 import { BrandIcon } from '@/components/brand/brand-icon';
+import { BrandWordmark } from '@/components/brand/brand-wordmark';
 import { PageContainer } from '@/components/marketplace/page-shell';
+import { StoreBadges, configuredStores } from '@/components/marketplace/store-badges';
+import { telLink } from '@/lib/contact-links';
+import { BRAND_NAME, SOCIAL_LINKS, SUPPORT_EMAIL, type SocialKey } from '@/lib/site-config';
+import { cn } from '@/lib/utils';
+
+const SOCIAL_ICONS: Record<SocialKey, { label: string; Icon: LucideIcon }> = {
+  telegram: { label: 'Telegram', Icon: Send },
+  facebook: { label: 'Facebook', Icon: Facebook },
+  instagram: { label: 'Instagram', Icon: Instagram },
+};
+
+// The same source as /company/contact (`system_configuration`, staff-editable). Cached because the
+// footer is on every public page; the public layout's `revalidate` is what refreshes a static page.
+const getFooterChannels = unstable_cache(() => getContactChannels(), ['footer-contact-channels'], {
+  revalidate: 600,
+});
+
+const linkClass =
+  'rounded-sm text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
 
 /**
- * Marketplace footer: brand + social, then Explore / Company / Legal / Owners.
+ * Marketplace footer: brand + social, then Explore / Company / Legal / Owners / Contact.
  * Every link points at a real page (audit A8): no placeholder Careers or Cookie
  * Policy entries, and no link into the staff dashboard (brokers use the partner
- * app, not /admin).
+ * app, not /admin). Socials and app-store badges render only when a URL is configured
+ * (`lib/site-config.ts`).
  */
 export async function SiteFooter() {
   const footer = await getTranslations('footer');
   const nav = await getTranslations('nav');
+  const company = await getTranslations('company');
+  const channels = await getFooterChannels();
 
   const columns: { heading: string; links: { label: string; href: string }[] }[] = [
     {
@@ -52,53 +76,63 @@ export async function SiteFooter() {
     },
   ];
 
-  const socials = [
-    { label: 'Telegram', href: 'https://t.me/gezalink', Icon: Send },
-    { label: 'Facebook', href: 'https://facebook.com/gezalink', Icon: Facebook },
-    { label: 'Instagram', href: 'https://instagram.com/gezalink', Icon: Instagram },
+  const socials = (Object.keys(SOCIAL_ICONS) as SocialKey[]).flatMap((key) =>
+    SOCIAL_LINKS[key] ? [{ ...SOCIAL_ICONS[key], href: SOCIAL_LINKS[key] as string }] : [],
+  );
+  const hasStores = configuredStores().length > 0;
+
+  const contact: { key: string; Icon: LucideIcon; text: string; href?: string }[] = [
+    ...(channels.callCenterPhone
+      ? [{ key: 'phone', Icon: Phone, text: channels.callCenterPhone, href: telLink(channels.callCenterPhone) }]
+      : []),
+    { key: 'email', Icon: Mail, text: SUPPORT_EMAIL, href: `mailto:${SUPPORT_EMAIL}` },
+    { key: 'hours', Icon: Clock, text: company('contactHoursValue') },
   ];
 
   return (
     <footer className="mt-auto border-t border-border bg-muted/40">
       <PageContainer className="py-14 lg:py-16">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-[minmax(0,1.5fr)_repeat(5,minmax(0,1fr))]">
           {/* Brand */}
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 md:col-span-3 lg:col-span-1">
             <span className="flex items-center gap-2 text-xl font-bold tracking-tight">
               <BrandIcon variant="light" className="size-7 shrink-0 dark:hidden" />
               <BrandIcon variant="dark" className="hidden size-7 shrink-0 dark:block" />
-              <span>
-                Geza<span className="text-brand">link</span>
-              </span>
+              <BrandWordmark />
             </span>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">{footer('description')}</p>
-            <ul className="mt-5 flex gap-2">
-              {socials.map(({ label, href, Icon }) => (
-                <li key={label}>
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={label}
-                    className="grid size-9 place-items-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <Icon className="size-4" aria-hidden />
-                  </a>
-                </li>
-              ))}
-            </ul>
+            {socials.length > 0 ? (
+              <ul className="mt-5 flex gap-2">
+                {socials.map(({ label, href, Icon }) => (
+                  <li key={label}>
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={label}
+                      className="grid size-10 place-items-center rounded-full border border-border bg-card text-muted-foreground transition-colors outline-none hover:border-brand hover:text-brand-text focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                      <Icon className="size-4" aria-hidden />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {hasStores ? (
+              <div className="mt-5">
+                <p className="text-sm font-semibold text-foreground">{footer('getTheApp')}</p>
+                <StoreBadges className="mt-3" />
+              </div>
+            ) : null}
           </div>
 
           {columns.map((col) => (
             <nav key={col.heading} aria-label={col.heading}>
-              <h2 className="text-sm font-semibold text-foreground">{col.heading}</h2>
+              <p className="text-balance text-sm font-semibold text-foreground">{col.heading}</p>
               <ul className="mt-4 space-y-2.5">
                 {col.links.map((l) => (
                   <li key={l.href}>
-                    <Link
-                      href={l.href}
-                      className="rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
+                    <Link href={l.href} className={linkClass}>
                       {l.label}
                     </Link>
                   </li>
@@ -106,20 +140,36 @@ export async function SiteFooter() {
               </ul>
             </nav>
           ))}
+
+          <div>
+            <p className="text-balance text-sm font-semibold text-foreground">{footer('contact')}</p>
+            <ul className="mt-4 space-y-2.5">
+              {contact.map(({ key, Icon, text, href }) => (
+                <li key={key} className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  {href ? (
+                    <a href={href} className={cn(linkClass, 'break-words')}>
+                      {text}
+                    </a>
+                  ) : (
+                    <span className="break-words">{text}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
         {/* Bottom bar */}
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-border pt-6 sm:flex-row">
           <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} Gezalink. {footer('rights')}
+            © {new Date().getFullYear()} {BRAND_NAME}. {footer('rights')}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <ShieldCheck className="size-3.5 text-brand" aria-hidden /> {footer('trustLine')}
+              <ShieldCheck className="size-3.5 text-brand-text" aria-hidden /> {footer('trustLine')}
             </span>
-            <Suspense fallback={null}>
-              <LocaleSwitcher />
-            </Suspense>
+            <LocaleSwitcher />
           </div>
         </div>
       </PageContainer>

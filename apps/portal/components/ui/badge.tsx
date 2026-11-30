@@ -19,10 +19,23 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // Marketplace semantics (tokens exist in the `.marketplace` scope only). Text is the
+        // `*-text` token so small type clears 4.5:1 on its own tint in both themes.
+        success: "bg-brand-light text-brand-text",
+        warning: "bg-gold-bg text-gold-text",
+        deal: "bg-danger-bg text-danger-text",
+        muted: "bg-muted text-muted-foreground",
+      },
+      // `md` is the original 20 px badge. Sizes are merged over the base height by `cn` below.
+      size: {
+        sm: "h-4 px-1.5 text-[0.6875rem]",
+        md: "",
+        lg: "h-6 px-2.5 text-sm",
       },
     },
     defaultVariants: {
       variant: "default",
+      size: "md",
     },
   }
 )
@@ -30,6 +43,7 @@ const badgeVariants = cva(
 function Badge({
   className,
   variant = "default",
+  size = "md",
   render,
   ...props
 }: useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
@@ -37,7 +51,7 @@ function Badge({
     defaultTagName: "span",
     props: mergeProps<"span">(
       {
-        className: cn(badgeVariants({ variant }), className),
+        className: cn(badgeVariants({ variant, size }), className),
       },
       props
     ),
@@ -45,6 +59,7 @@ function Badge({
     state: {
       slot: "badge",
       variant,
+      size,
     },
   })
 }

@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 
 /**
  * Layout primitives shared by every `(public)` page, so container widths,
@@ -51,11 +52,11 @@ export function PageHeader({
     <header className={cn('flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between', className)}>
       <div className="min-w-0">
         {eyebrow ? (
-          <p className={cn('text-xs font-semibold uppercase tracking-[0.12em] text-brand', eyebrowClassName)}>
+          <p className={cn('text-xs font-semibold uppercase tracking-[0.12em] text-brand-text', eyebrowClassName)}>
             {eyebrow}
           </p>
         ) : null}
-        <h1 className={cn('text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-3xl', eyebrow && 'mt-1.5')}>
+        <h1 className={cn('text-2xl font-bold heading-1 text-foreground sm:text-3xl', eyebrow && 'mt-1.5')}>
           {title}
         </h1>
         {description ? (
@@ -67,12 +68,17 @@ export function PageHeader({
   );
 }
 
+/**
+ * Built on shadcn `Empty`. `as` is the title's heading level: `h2` inside a page that already
+ * has an `h1` (the default), `h1` when the empty state *is* the page (404, invalid link).
+ */
 export function EmptyState({
   icon: Icon,
   title,
   body,
   action,
   tone = 'brand',
+  as = 'h2',
   className,
 }: {
   icon: LucideIcon;
@@ -80,29 +86,31 @@ export function EmptyState({
   body?: React.ReactNode;
   action?: React.ReactNode;
   tone?: 'brand' | 'danger' | 'muted';
+  as?: 'h1' | 'h2' | 'h3';
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        'flex flex-col items-center rounded-2xl border border-dashed border-border bg-card/60 px-6 py-16 text-center sm:py-20',
-        className,
-      )}
-    >
-      <span
-        className={cn(
-          'grid size-14 place-items-center rounded-full',
-          tone === 'brand' && 'bg-brand-light text-brand',
-          tone === 'danger' && 'bg-danger-bg text-danger',
-          tone === 'muted' && 'bg-muted text-muted-foreground',
-        )}
-        aria-hidden
-      >
-        <Icon className="size-6" />
-      </span>
-      <p className="mt-5 text-lg font-semibold text-foreground">{title}</p>
-      {body ? <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted-foreground">{body}</p> : null}
-      {action ? <div className="mt-6 flex flex-wrap items-center justify-center gap-3">{action}</div> : null}
-    </div>
+    <Empty className={cn('rounded-2xl border bg-card/60 px-6 py-16 sm:py-20', className)}>
+      <EmptyHeader className="max-w-sm gap-1.5">
+        <EmptyMedia
+          className={cn(
+            'mb-3.5 size-14 rounded-full',
+            tone === 'brand' && 'bg-brand-light text-brand-text',
+            tone === 'danger' && 'bg-danger-bg text-danger-text',
+            tone === 'muted' && 'bg-muted text-muted-foreground',
+          )}
+          aria-hidden
+        >
+          <Icon className="size-6" />
+        </EmptyMedia>
+        <EmptyTitle as={as} className="text-lg font-semibold text-foreground">
+          {title}
+        </EmptyTitle>
+        {body ? <EmptyDescription className="max-w-sm">{body}</EmptyDescription> : null}
+      </EmptyHeader>
+      {action ? (
+        <EmptyContent className="max-w-none flex-row flex-wrap justify-center gap-3">{action}</EmptyContent>
+      ) : null}
+    </Empty>
   );
 }

@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Mail, Phone, Clock, MessageCircle, Send, ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { getContactChannels } from '@Gezalink/api/public/inquiries';
+import { ContactForm } from '@/components/marketplace/contact-form';
 import { JsonLd } from '@/components/marketplace/json-ld';
 import { PageContainer, PageHeader } from '@/components/marketplace/page-shell';
 import { SITE_URL, localeAlternates, pageTitle } from '@/lib/seo';
 import { tgLink, telLink, waLink } from '@/lib/contact-links';
+import { SUPPORT_EMAIL } from '@/lib/site-config';
 
 export async function generateMetadata({
   params,
@@ -20,8 +22,6 @@ export async function generateMetadata({
     alternates: localeAlternates(locale, '/company/contact'),
   };
 }
-
-const SUPPORT_EMAIL = 'support@gezalink.com';
 
 // Channels come from `system_configuration` (staff-editable), so a number
 // change never needs a deploy; refresh at most every 10 minutes.
@@ -93,7 +93,7 @@ export default async function ContactPage({
         {rows.map((r) => {
           const body = (
             <>
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-light text-brand" aria-hidden>
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-light text-brand-text" aria-hidden>
                 <r.icon className="size-5" />
               </span>
               <span className="min-w-0 flex-1">
@@ -102,7 +102,7 @@ export default async function ContactPage({
               </span>
               {r.href && (
                 <ArrowUpRight
-                  className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-brand"
+                  className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-brand-text"
                   aria-hidden
                 />
               )}
@@ -128,8 +128,10 @@ export default async function ContactPage({
         })}
       </ul>
 
+      <ContactForm email={SUPPORT_EMAIL} whatsapp={channels.companyWhatsapp} />
+
       <div className="mt-8 flex items-start gap-3 rounded-2xl border border-brand/20 bg-brand-light/60 p-5 text-sm leading-relaxed text-foreground/85">
-        <MessageCircle className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden />
+        <MessageCircle className="mt-0.5 size-5 shrink-0 text-brand-text" aria-hidden />
         <p>
           {t('contactListingNote')} <strong className="font-semibold text-foreground">{t('contactListingNoteAction')}</strong>{' '}
           {t('contactNoteTail')}

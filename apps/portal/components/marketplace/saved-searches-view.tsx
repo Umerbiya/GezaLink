@@ -8,8 +8,8 @@ import { filtersToQuery } from '@/lib/search-params';
 import { Link } from '@/i18n/navigation';
 import { FindMeDialog } from '@/components/marketplace/find-me-dialog';
 import { EmptyState } from '@/components/marketplace/page-shell';
-import { Skeleton } from '@/components/marketplace/skeletons';
-import { ctaVariants } from '@/components/marketplace/cta';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Button, buttonVariants } from '@/components/ui/button';
 
 export function SavedSearchesView() {
   const t = useTranslations('savedSearches');
@@ -45,7 +45,7 @@ export function SavedSearchesView() {
         title={t('emptyTitle')}
         body={t('emptyBody')}
         action={
-          <Link href="/listings" className={ctaVariants()}>
+          <Link href="/listings" className={buttonVariants({ size: 'md', shape: 'pill' })}>
             {t('startSearching')}
           </Link>
         }
@@ -64,7 +64,7 @@ export function SavedSearchesView() {
             href={{ pathname: '/listings', query: filtersToQuery(s.filters) }}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-light text-brand" aria-hidden>
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-light text-brand-text" aria-hidden>
               <Search className="size-4" />
             </span>
             <span className="min-w-0">
@@ -74,7 +74,7 @@ export function SavedSearchesView() {
               </span>
             </span>
             <ArrowRight
-              className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand"
+              className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-text"
               aria-hidden
             />
           </Link>
@@ -82,14 +82,16 @@ export function SavedSearchesView() {
             {/* Per-search: the brief is already written, so this turns the
                 passive "tell me if one appears" into "go and look for it". */}
             <FindMeDialog filters={s.filters} savedSearchId={s.id} />
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon-md"
+              shape="pill"
               aria-label={t('deleteLabel')}
               onClick={() => remove(s.id)}
-              className="ml-auto grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-danger-bg hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:ml-0"
+              className="ms-auto text-muted-foreground hover:bg-danger-bg hover:text-danger-text sm:ms-0"
             >
-              <Trash2 className="size-4" aria-hidden />
-            </button>
+              <Trash2 aria-hidden />
+            </Button>
           </div>
         </li>
       ))}

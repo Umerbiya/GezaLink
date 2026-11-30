@@ -11,6 +11,7 @@ import {
 } from '@Gezalink/api/public/notifications';
 import { resolveNotificationHref } from '@/lib/notification-link';
 import { useRouter } from '@/i18n/navigation';
+import { Button } from '@/components/ui/button';
 import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn, timeAgo } from '@/lib/utils';
 
@@ -151,13 +152,9 @@ export function NotificationsList({
     <div className="mt-6">
       {hasUnread ? (
         <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => void markAll()}
-            className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-light"
-          >
-            <CheckCheck className="size-4" /> {t('markAllRead')}
-          </button>
+          <Button variant="ghost" size="md" shape="pill" className="text-brand-text" onClick={() => void markAll()}>
+            <CheckCheck aria-hidden /> {t('markAllRead')}
+          </Button>
         </div>
       ) : null}
 
@@ -171,13 +168,9 @@ export function NotificationsList({
                 className="flex items-center justify-between rounded-xl border border-border bg-card p-4"
               >
                 <span className="text-sm text-muted-foreground">{t('deleted')}</span>
-                <button
-                  type="button"
-                  onClick={() => undoDelete(n.id)}
-                  className="text-sm font-semibold text-brand hover:underline"
-                >
+                <Button variant="brand-link" size="md" className="font-semibold" onClick={() => undoDelete(n.id)}>
                   {t('undo', { seconds: remaining })}
-                </button>
+                </Button>
               </div>
             );
           }
@@ -189,10 +182,10 @@ export function NotificationsList({
                 n.is_read ? 'border-border bg-card' : 'border-brand/30 bg-brand/[0.06]',
               )}
             >
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={() => void open(n)}
-                className="min-w-0 flex-1 text-left"
+                className="h-auto min-w-0 flex-1 flex-col items-stretch justify-start gap-0 whitespace-normal rounded-lg p-1 text-start font-normal"
               >
                 <div className="flex items-center gap-2">
                   {!n.is_read ? <span className="size-2 shrink-0 rounded-full bg-brand" /> : null}
@@ -200,15 +193,16 @@ export function NotificationsList({
                   <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(n.created_at)}</span>
                 </div>
                 {n.body ? <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{n.body}</p> : null}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-md"
                 aria-label={t('deleteLabel')}
                 onClick={() => requestDelete(n.id)}
-                className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"
+                className="shrink-0 text-muted-foreground hover:bg-danger-bg hover:text-danger-text"
               >
-                <Trash2 className="size-4" />
-              </button>
+                <Trash2 aria-hidden />
+              </Button>
             </div>
           );
         })}

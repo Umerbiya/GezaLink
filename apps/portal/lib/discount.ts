@@ -61,3 +61,17 @@ export function splitDiscountSections<T extends DiscountItem>(
 
   return { endingSoon, priceDrops };
 }
+
+export type DealSort = 'ending' | 'discount' | 'price';
+
+/**
+ * Re-order one `/discounts` section on the visitor's say-so: soonest expiry, biggest cut, or
+ * lowest deal price. Pure and non-mutating; items without an active deal sort last.
+ */
+export function sortDeals<T extends DiscountItem>(items: T[], sort: DealSort, now: number = Date.now()): T[] {
+  const expiry = (i: DiscountItem) => (i.deal_expires_at ? new Date(i.deal_expires_at).getTime() : Infinity);
+  const pct = (i: DiscountItem) => discountPercent(toDeal(i), now) ?? -1;
+  const dealPrice = (i: DiscountItem) => (i.deal_price != null ? Number(i.deal_price) : Infinity);
+  const by = { ending: (a: T, b: T) => expiry(a) - expiry(b), discount: (a: T, b: T) => pct(b) - pct(a), price: (a: T, b: T) => dealPrice(a) - dealPrice(b) }[sort];
+  return [...items].sort(by);
+}

@@ -31,6 +31,7 @@ import {
 import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn, formatEtb, priceUnitForPurpose, formatViewingDate, formatViewingTime } from '@/lib/utils';
 import { shouldBypassOptimizer } from '@/lib/image-opt';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Link, useRouter } from '@/i18n/navigation';
 
@@ -76,7 +77,7 @@ function StageStepper({ current }: { current: string }) {
 function DetailRow({ icon: Icon, label, value }: { icon: typeof Calendar; label: string; value: string }) {
   return (
     <div className="flex items-center gap-3 py-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-light text-brand">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-light text-brand-text">
         <Icon className="size-4" />
       </span>
       <div className="min-w-0">
@@ -114,7 +115,7 @@ export function AppointmentDetailView({
   const canCancel = !cancelled && !completed && !expired && raw !== 'in_progress';
 
   const purposeLabel = showing.listing.purpose === 'sale' ? t('detail.forSale') : t('detail.forRent');
-  const heroTone = cancelled || expired ? 'bg-danger/10 text-danger' : completed ? 'bg-muted text-muted-foreground' : 'bg-brand-light text-brand';
+  const heroTone = cancelled || expired ? 'bg-danger/10 text-danger' : completed ? 'bg-muted text-muted-foreground' : 'bg-brand-light text-brand-text';
 
   // Split from `handleCancel` so the post-re-auth replay doesn't re-prompt: the
   // tenant already confirmed before the session drift was discovered.
@@ -144,7 +145,7 @@ export function AppointmentDetailView({
 
   return (
     <div className="space-y-4">
-      <Link href="/appointments" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
+      <Link href="/appointments" className="inline-flex items-center gap-1 rounded-sm text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
         ← {t('back')}
       </Link>
 
@@ -158,7 +159,7 @@ export function AppointmentDetailView({
           <p className="mt-1 text-sm text-muted-foreground">{t(`stage.${stage.key}.description`)}</p>
         </div>
         {!cancelled && !expired && (
-          <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-brand-light px-3 py-1.5 text-xs font-semibold text-brand">
+          <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-brand-light px-3 py-1.5 text-xs font-semibold text-brand-text">
             <Calendar className="size-3.5" />
             {formatViewingDate(showing.scheduled_at)} · {formatViewingTime(showing.scheduled_at)}
           </span>
@@ -179,9 +180,9 @@ export function AppointmentDetailView({
                 href={c.href}
                 target={c.key === 'call' ? undefined : '_blank'}
                 rel="noopener noreferrer"
-                className="flex flex-1 flex-col items-center gap-1.5 rounded-lg border border-border py-3 text-xs font-semibold hover:bg-muted"
+                className="flex min-h-11 flex-1 flex-col items-center gap-1.5 rounded-lg border border-border py-3 text-xs font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <c.icon className="size-5 text-brand" />
+                <c.icon className="size-5 text-brand-text" />
                 {c.label}
               </a>
             ))}
@@ -199,7 +200,7 @@ export function AppointmentDetailView({
       {/* Listing summary */}
       <Link
         href={`/listings/${showing.listing.id}`}
-        className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3 transition-shadow hover:shadow-md"
+        className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3 outline-none transition-shadow hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-muted">
           {showing.listing.cover_image ? (
@@ -225,7 +226,7 @@ export function AppointmentDetailView({
               {showing.listing.subcity}, {showing.listing.city}
             </span>
           </p>
-          <p className="mt-0.5 text-xs font-bold text-brand">
+          <p className="mt-0.5 text-xs font-bold text-brand-text">
             {formatEtb(showing.listing.price, priceUnitForPurpose(showing.listing.purpose))} · {purposeLabel}
           </p>
         </div>
@@ -257,7 +258,11 @@ export function AppointmentDetailView({
 
       {/* Actions */}
       <div className="space-y-3">
-        {error && <p className="text-center text-sm text-danger">{error}</p>}
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
         <Link
           href={`/listings/${showing.listing.id}`}
           className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-full')}
@@ -268,7 +273,7 @@ export function AppointmentDetailView({
           <Button
             variant="outline"
             size="lg"
-            className="w-full border-danger/40 text-danger hover:bg-danger/10"
+            className="w-full border-danger/40 text-danger-text hover:bg-danger/10"
             disabled={cancelling}
             onClick={handleCancel}
           >
@@ -286,7 +291,7 @@ export function AppointmentDetailView({
         {channels.callCenterPhone && (
           <a
             href={`tel:${channels.callCenterPhone}`}
-            className="flex items-center justify-center gap-1.5 py-1 text-xs text-muted-foreground hover:text-foreground"
+            className="flex items-center justify-center gap-1.5 rounded-sm py-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <Phone className="size-3.5" /> {t('detail.needHelp')}
           </a>

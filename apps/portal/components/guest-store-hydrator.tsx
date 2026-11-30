@@ -5,6 +5,7 @@ import { useFavoritesStore } from '@/stores/favorites';
 import { useRecentlyViewedStore } from '@/stores/recently-viewed';
 import { useSavedSearchesStore } from '@/stores/saved-searches';
 import { useContactInfoStore } from '@/stores/contact-info';
+import { useRecentSearchesStore } from '@/stores/recent-searches';
 
 /**
  * Rehydrates every guest store from localStorage after mount. Runs client-side
@@ -17,6 +18,7 @@ export function GuestStoreHydrator() {
     useRecentlyViewedStore.getState().hydrate();
     useSavedSearchesStore.getState().hydrate();
     useContactInfoStore.getState().hydrate();
+    useRecentSearchesStore.getState().hydrate();
   }, []);
 
   return null;

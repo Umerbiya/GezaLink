@@ -20,6 +20,7 @@ import type {
   OfferThread,
 } from '@Gezalink/api/public/offers-core';
 import { Link } from '@/i18n/navigation';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useSessionRecovery } from '@/hooks/use-session-recovery';
@@ -170,13 +171,13 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
       <div className="space-y-5 py-6 pb-32">
         {/* Header card */}
         <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
-          <Link href={`/listings/${thread.listingId}`} className="block font-semibold hover:underline">
+          <Link href={`/listings/${thread.listingId}`} className="block rounded-sm font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
             {thread.listingTitle}
           </Link>
           <div className="flex items-end justify-between gap-3">
             <div>
               <p className="text-xs text-muted-foreground">{t('thread.currentOffer')}</p>
-              <p className="text-2xl font-bold text-brand">
+              <p className="text-2xl font-bold text-brand-text">
                 {t('amountEtb', { amount: groupThousands(thread.currentAmount) })}
               </p>
               <p className="text-xs text-muted-foreground">
@@ -210,7 +211,7 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
               {thread.advisorPhone && (
                 <a
                   href={`tel:${thread.advisorPhone}`}
-                  className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline"
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-brand-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   <Phone className="size-3.5" /> {t('thread.callAdvisor')}
                 </a>
@@ -223,8 +224,8 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
         {thread.state === 'accepted' && (
           <div className="space-y-3 rounded-2xl border border-brand bg-brand-light p-4">
             <div className="flex items-center gap-2">
-              <Check className="size-4 text-brand" strokeWidth={2.5} />
-              <p className="font-semibold text-brand">{t('thread.accepted')}</p>
+              <Check className="size-4 text-brand-text" strokeWidth={2.5} />
+              <p className="font-semibold text-brand-text">{t('thread.accepted')}</p>
             </div>
             {contact?.mode === 'direct' ? (
               <>
@@ -253,9 +254,10 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
             )}
 
             {/* Fall-through — either party can report an accepted arrangement collapsed. */}
-            <button
-              type="button"
-              className="w-full border-t border-brand/20 pt-3 text-center text-xs font-semibold text-muted-foreground underline"
+            <Button
+              variant="ghost"
+              size="md"
+              className="w-full text-xs font-semibold text-muted-foreground underline"
               onClick={() => {
                 if (
                   window.confirm(
@@ -269,7 +271,7 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
               }}
             >
               {t('thread.fellThroughAction')}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -322,9 +324,13 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
 
       {/* Action bar (O4) */}
       {(isMyTurn || canWithdraw || canConfirmDraft) && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 py-3 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-(--z-bar) border-t border-border bg-background/95 px-4 py-3 backdrop-blur">
           <div className="mx-auto max-w-2xl">
-            {error && <p className="mb-2 text-center text-sm text-destructive">{error}</p>}
+            {error && (
+              <Alert variant="destructive" className="mb-2">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
             {countering ? (
               <div className="space-y-3">
                 <div>

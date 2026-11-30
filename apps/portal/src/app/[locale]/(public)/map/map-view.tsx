@@ -10,15 +10,13 @@ import { cn } from '@/lib/utils';
 import type { Bounds } from '@/lib/search-filters-schema';
 import { PropertyCard } from '@/components/marketplace/property-card';
 import { PropertyCardSkeleton } from '@/components/marketplace/skeletons';
-import { SearchBar } from '@/components/marketplace/search-bar';
-import { TypeChips } from '@/components/marketplace/type-chips';
-import { FilterSheet } from '@/components/marketplace/filter-sheet';
-import { FilterChips } from '@/components/marketplace/filter-chips';
+import { ListingsToolbar } from '@/components/marketplace/listings-toolbar';
 import { SortMenu } from '@/components/marketplace/sort-menu';
-import { SaveSearchButton } from '@/components/marketplace/save-search-button';
 import { MapLoading } from '@/components/marketplace/map-loading';
 import { EmptyState } from '@/components/marketplace/page-shell';
-import { ctaVariants } from '@/components/marketplace/cta';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Link } from '@/i18n/navigation';
 import { fetchMapView } from './actions';
 import type { MapPin } from '@Gezalink/api/public/map';
@@ -39,7 +37,7 @@ const ListingMap = dynamic(() => import('@Gezalink/ui-web/web/ListingMap'), {
  * A failed fetch keeps the last good results and shows an inline alert with a
  * retry, so a network blip is never mistaken for "no listings here" (audit A7).
  */
-export function MapView() {
+export function MapView({ subCities }: { subCities: { id: string; name: string }[] }) {
   const t = useTranslations('map');
   const tErrors = useTranslations('errors');
   const locale = useLocale() as 'en' | 'am';
@@ -128,22 +126,14 @@ export function MapView() {
           view === 'map' && 'hidden lg:flex',
         )}
       >
-        <div className="shrink-0 space-y-3 border-b border-border bg-background/95 px-4 py-4 backdrop-blur sm:px-5">
-          <SearchBar />
-          <TypeChips />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <FilterSheet />
-              <p className="text-sm text-muted-foreground" aria-live="polite">
-                {hasSearched ? tErrors('resultsInArea', { count: total }) : tErrors('searchingArea')}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <SaveSearchButton />
-              <SortMenu />
-            </div>
+        <div className="shrink-0 border-b border-border bg-background/95 px-4 pb-3 backdrop-blur sm:px-5">
+          <ListingsToolbar variant="map" subCities={subCities} />
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              {hasSearched ? tErrors('resultsInArea', { count: total }) : tErrors('searchingArea')}
+            </p>
+            <SortMenu />
           </div>
-          <FilterChips />
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-5 lg:pb-5">
@@ -157,9 +147,9 @@ export function MapView() {
                 <p className="font-medium text-foreground">{t('loadError')}</p>
                 <p className="mt-0.5 text-muted-foreground">{tErrors('genericErrorBody')}</p>
               </div>
-              <button type="button" onClick={retry} className={ctaVariants({ variant: 'outline', size: 'sm' })}>
+              <Button type="button" onClick={retry} variant="outline" size="md" shape="pill">
                 <RotateCw /> {tErrors('retry')}
-              </button>
+              </Button>
             </div>
           )}
 
@@ -176,7 +166,7 @@ export function MapView() {
               title={tErrors('noListingsInArea')}
               body={tErrors('noListingsInAreaBody')}
               action={
-                <Link href="/listings" className={ctaVariants({ variant: 'outline', size: 'sm' })}>
+                <Link href="/listings" className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
                   {tErrors('browseAllListings')}
                 </Link>
               }
@@ -189,7 +179,7 @@ export function MapView() {
               )}
             >
               {listings.map((item, i) => (
-                <PropertyCard key={item.id} data={item} priority={i < 4} />
+                <PropertyCard key={item.id} data={item} priority={i < 4} sizes="map-pane" headingLevel="h2" />
               ))}
             </div>
           )}
@@ -201,36 +191,48 @@ export function MapView() {
         aria-label={t('mapRegion')}
         className={cn('relative min-h-0 flex-1', view === 'list' && 'hidden lg:block')}
       >
-        <ListingMap pins={pins} onBoundsChange={onBoundsChange} isLoading={loading} locale={locale} />
+        <ListingMap
+          pins={pins}
+          onBoundsChange={onBoundsChange}
+          isLoading={loading}
+          locale={locale}
+          labels={{ searching: t('searching'), nearMe: t('nearMe') }}
+        />
 
         {/* Search-as-I-move controls (top-center overlay) */}
-        <div className="pointer-events-none absolute inset-x-0 top-3 z-[500] flex flex-col items-center gap-2 px-4">
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-(--z-map-ui) flex flex-col items-center gap-2 px-4">
           {!autoSearch && showRedo && (
-            <button
+            <Button
               type="button"
               onClick={retry}
-              className={ctaVariants({ size: 'sm', className: 'pointer-events-auto shadow-lg' })}
+              size="md"
+              shape="pill"
+              className="pointer-events-auto shadow-lg"
             >
               {t('searchArea')}
-            </button>
+            </Button>
           )}
-          <label className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full border border-border bg-card/95 px-3.5 py-2 text-xs font-medium text-card-foreground shadow-md backdrop-blur">
-            <input type="checkbox" checked={autoSearch} onChange={handleToggleAuto} className="size-3.5 accent-brand" />
-            {t('searchAsMove')}
-          </label>
+          <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-border bg-card/95 py-1.5 pr-4 pl-3 shadow-md backdrop-blur">
+            <Switch
+              id="map-search-as-move"
+              checked={autoSearch}
+              onCheckedChange={handleToggleAuto}
+              className="data-[state=checked]:bg-primary dark:data-[state=checked]:bg-primary"
+            />
+            <Label htmlFor="map-search-as-move" className="cursor-pointer text-xs font-medium text-card-foreground">
+              {t('searchAsMove')}
+            </Label>
+          </div>
         </div>
       </section>
 
       {/* ---- Mobile list/map toggle ---- */}
-      <button
+      <Button
         type="button"
         onClick={() => setView((v) => (v === 'list' ? 'map' : 'list'))}
-        aria-pressed={view === 'map'}
-        className={ctaVariants({
-          size: 'md',
-          className:
-            'fixed bottom-6 left-1/2 z-[600] -translate-x-1/2 bg-foreground text-background shadow-xl hover:bg-foreground/90 lg:hidden',
-        })}
+        size="md"
+        shape="pill"
+        className="fixed bottom-6 left-1/2 z-(--z-bar) -translate-x-1/2 bg-foreground text-background shadow-xl hover:bg-foreground/90 lg:hidden"
       >
         {view === 'list' ? (
           <>
@@ -241,7 +243,7 @@ export function MapView() {
             <List aria-hidden /> {t('showList')}
           </>
         )}
-      </button>
+      </Button>
     </div>
   );
 }

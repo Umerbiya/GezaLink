@@ -2,7 +2,10 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Car, Zap, Droplets, MoveVertical, ShieldCheck, Sun, Sofa, Plus, type LucideIcon } from 'lucide-react';
+import { Car, Zap, Droplets, MoveVertical, ShieldCheck, Sun, Sofa, Plus, Minus, type LucideIcon } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { cn } from '@/lib/utils';
 
 type AmenityFlags = {
   has_parking?: boolean;
@@ -25,42 +28,67 @@ const CONFIG: { key: keyof AmenityFlags; labelKey: string; icon: LucideIcon }[] 
 ];
 
 const LIMIT = 6;
+/** Hiding one or two items behind "+N more" costs a tap and saves nothing: show up to this many outright. */
+const SHOW_ALL_UP_TO = 8;
 
-/** Icon grid of the listing's amenities, with a "+N more" expander. */
+const TRIGGER = cn(buttonVariants({ variant: 'brand-link', size: 'md' }), 'mt-3 h-auto gap-1 px-0 py-1 font-semibold');
+const LIST = 'grid grid-cols-2 gap-3 sm:grid-cols-3';
+
+function AmenityItem({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+  return (
+    <li className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 py-3 text-sm font-medium">
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-light text-brand-text">
+        <Icon className="size-4" aria-hidden />
+      </span>
+      {label}
+    </li>
+  );
+}
+
+/** Icon grid of the listing's amenities, with a "+N more" expander past a few items. */
 export function AmenitiesGrid({ flags }: { flags: AmenityFlags }) {
   const t = useTranslations('amenities');
-  const [expanded, setExpanded] = useState(false);
+  const tc = useTranslations('common');
+  const [open, setOpen] = useState(false);
   const items = CONFIG.filter((c) => flags[c.key]);
   if (items.length === 0) return null;
 
-  const shown = expanded ? items : items.slice(0, LIMIT);
-  const rest = items.length - LIMIT;
+  const limit = items.length <= SHOW_ALL_UP_TO ? items.length : LIMIT;
+  const head = items.slice(0, limit);
+  const rest = items.slice(limit);
 
   return (
     <section>
-      <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{t('title')}</h2>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {shown.map((a) => (
-          <li
-            key={a.labelKey}
-            className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 py-3 text-sm font-medium"
-          >
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-light text-brand">
-              <a.icon className="size-4" />
-            </span>
-            {t(a.labelKey)}
-          </li>
-        ))}
-      </ul>
-      {rest > 0 && !expanded && (
-        <button
-          type="button"
-          onClick={() => setExpanded(true)}
-          className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
-        >
-          <Plus className="size-4" /> {t('moreCount', { count: rest })}
-        </button>
-      )}
+      <h2 className="mb-4 text-xl font-semibold heading-2">{t('title')}</h2>
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <ul className={LIST}>
+          {head.map((a) => (
+            <AmenityItem key={a.labelKey} icon={a.icon} label={t(a.labelKey)} />
+          ))}
+        </ul>
+        {rest.length > 0 && (
+          <>
+            <CollapsibleContent>
+              <ul className={cn(LIST, 'mt-3')}>
+                {rest.map((a) => (
+                  <AmenityItem key={a.labelKey} icon={a.icon} label={t(a.labelKey)} />
+                ))}
+              </ul>
+            </CollapsibleContent>
+            <CollapsibleTrigger className={TRIGGER}>
+              {open ? (
+                <>
+                  <Minus className="size-4" aria-hidden /> {tc('showLess')}
+                </>
+              ) : (
+                <>
+                  <Plus className="size-4" aria-hidden /> {t('moreCount', { count: rest.length })}
+                </>
+              )}
+            </CollapsibleTrigger>
+          </>
+        )}
+      </Collapsible>
     </section>
   );
 }

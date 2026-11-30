@@ -18,6 +18,8 @@ export const GUEST_KEYS = {
   favorites: 'Gezalink_guest_favorites',
   savedSearches: 'Gezalink_guest_saved_searches',
   recentlyViewed: 'Gezalink_guest_recently_viewed',
+  recentSearches: 'Gezalink_guest_recent_searches',
+  dismissed: 'Gezalink_guest_dismissed',
   contactInfo: 'Gezalink_guest_contact_info',
 } as const;
 

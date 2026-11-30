@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { BookmarkPlus, Check } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
 import { useSavedSearchesStore } from '@/stores/saved-searches';
 import { parseSearchFilters, activeFilterCount } from '@/lib/search-params';
 
@@ -22,21 +24,19 @@ export function SaveSearchButton() {
   const filters = parseSearchFilters(searchParams);
   const hasCriteria = activeFilterCount(filters) > 0 || Boolean(filters.q);
 
+  if (!hasCriteria) return null;
+
   const onSave = () => {
     add(filters);
+    toast.success(t('searchSaved'));
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
 
   return (
-    <button
-      type="button"
-      disabled={!hasCriteria || saved}
-      onClick={onSave}
-      className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50"
-    >
-      {saved ? <Check className="size-4 text-primary" /> : <BookmarkPlus className="size-4" />}
+    <Button type="button" variant="ghost" size="md" shape="pill" disabled={saved} onClick={onSave} className="text-sm">
+      {saved ? <Check className="text-brand-text" aria-hidden /> : <BookmarkPlus aria-hidden />}
       {saved ? t('searchSaved') : t('saveSearch')}
-    </button>
+    </Button>
   );
 }

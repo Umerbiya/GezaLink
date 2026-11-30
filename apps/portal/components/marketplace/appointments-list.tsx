@@ -3,7 +3,7 @@
 import { EmptyState } from '@/components/marketplace/page-shell';
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Calendar, Clock, MapPin, ChevronRight, AlertTriangle, Headset } from 'lucide-react';
+import { Calendar, Clock, MapPin, ChevronRight, AlertTriangle, Headset, RotateCw } from 'lucide-react';
 import type { TenantShowing } from '@Gezalink/api/public/showings';
 import {
   type AppointmentFilter,
@@ -11,7 +11,9 @@ import {
   showingDisplayStage,
 } from '@/lib/appointment-status';
 import { cn, formatViewingDate, formatViewingTime } from '@/lib/utils';
-import { Link } from '@/i18n/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
+import { Button } from '@/components/ui/button';
+import { ChoiceGroup } from '@/components/marketplace/choice-group';
 
 const FILTERS: AppointmentFilter[] = ['all', 'upcoming', 'expired', 'completed', 'cancelled'];
 
@@ -23,9 +25,9 @@ function AppointmentRow({ showing }: { showing: TenantShowing }) {
   return (
     <Link
       href={`/appointments/${showing.id}`}
-      className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 transition-shadow hover:shadow-md"
+      className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 outline-none transition-shadow hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-light text-brand">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-light text-brand-text">
         <StageIcon className="size-4" />
       </span>
       <div className="min-w-0 flex-1">
@@ -46,7 +48,7 @@ function AppointmentRow({ showing }: { showing: TenantShowing }) {
             <MapPin className="size-3.5" /> {showing.listing.subcity}
           </span>
           {showing.advisor && (
-            <span className="flex items-center gap-1 text-brand">
+            <span className="flex items-center gap-1 text-brand-text">
               <Headset className="size-3.5" />
               {t('advisor', { name: showing.advisor.name.trim().split(/\s+/)[0] })}
             </span>
@@ -71,6 +73,7 @@ export function AppointmentsList({
   initialError: boolean;
 }) {
   const t = useTranslations('appointments');
+  const router = useRouter();
   const [filter, setFilter] = useState<AppointmentFilter>('all');
 
   const counts = useMemo(() => {
@@ -87,7 +90,17 @@ export function AppointmentsList({
   if (initialError) {
     return (
       <div role="alert" className="mt-8">
-        <EmptyState icon={AlertTriangle} tone="danger" title={t('errorTitle')} body={t('errorBody')} />
+        <EmptyState
+          icon={AlertTriangle}
+          tone="danger"
+          title={t('errorTitle')}
+          body={t('errorBody')}
+          action={
+            <Button size="md" shape="pill" onClick={() => router.refresh()}>
+              <RotateCw aria-hidden /> {t('retry')}
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -95,31 +108,28 @@ export function AppointmentsList({
   return (
     <div className="mt-6">
       {/* Filter tabs */}
-      <div className="flex gap-1 overflow-x-auto pb-1">
-        {FILTERS.map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setFilter(f)}
-            className={cn(
-              'flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors',
-              filter === f
-                ? 'bg-brand text-primary-foreground'
-                : 'bg-muted text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {t(`filter.${f}`)}
-            <span
-              className={cn(
-                'rounded-full px-1.5 text-xs font-semibold',
-                filter === f ? 'bg-white/20' : 'bg-background/70',
-              )}
-            >
-              {counts[f]}
-            </span>
-          </button>
-        ))}
-      </div>
+      <ChoiceGroup
+        pill
+        aria-label={t('filterLabel')}
+        value={[filter]}
+        onChange={([next]) => next && setFilter(next)}
+        choices={FILTERS.map((f) => ({
+          value: f,
+          label: (
+            <>
+              {t(`filter.${f}`)}
+              <span
+                className={cn(
+                  'ms-1.5 rounded-full px-1.5 text-xs font-semibold',
+                  filter === f ? 'bg-white/20' : 'bg-muted',
+                )}
+              >
+                {counts[f]}
+              </span>
+            </>
+          ),
+        }))}
+      />
 
       {/* List */}
       {visible.length === 0 ? (

@@ -7,7 +7,7 @@ import { AppointmentDetailView } from '@/components/marketplace/appointment-deta
 import { Link } from '@/i18n/navigation';
 import { CalendarX } from 'lucide-react';
 import { EmptyState } from '@/components/marketplace/page-shell';
-import { ctaVariants } from '@/components/marketplace/cta';
+import { buttonVariants } from '@/components/ui/button';
 import { PRIVATE_ROBOTS } from '@/lib/seo';
 
 // Personalised, session-scoped — never cache.
@@ -46,12 +46,13 @@ export default async function AppointmentDetailPage({
   if (!showing) {
     return (
       <EmptyState
+        as="h1"
         icon={CalendarX}
         tone="muted"
         title={t('notFound')}
         body={t('notFoundBody')}
         action={
-          <Link href="/appointments" className={ctaVariants({ variant: 'outline', size: 'sm' })}>
+          <Link href="/appointments" className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
             {t('back')}
           </Link>
         }

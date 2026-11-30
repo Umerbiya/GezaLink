@@ -3,6 +3,8 @@
 import { useState, useTransition } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Check, Loader2 } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { confirmGuestOffer } from '@Gezalink/api/public/guest-offer-confirm';
 import type { GuestOfferSummary } from '@Gezalink/api/domain/guest-offers';
 
@@ -53,17 +55,20 @@ export function GuestOfferConfirm({ token, offer }: { token: string; offer: Gues
         {offer.moveInDate && <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{t('moveIn')}</dt><dd className="font-medium">{new Date(offer.moveInDate).toLocaleDateString(locale)}</dd></div>}
         {offer.leaseDurationMonths && <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{t('lease')}</dt><dd className="font-medium">{t('leaseMonths', { count: offer.leaseDurationMonths })}</dd></div>}
       </dl>
-      {!offer.listingAvailable && <p className="text-sm text-destructive">{t('unavailable')}</p>}
+      {!offer.listingAvailable && (
+        <Alert variant="destructive">
+          <AlertDescription>{t('unavailable')}</AlertDescription>
+        </Alert>
+      )}
       <p className="text-xs text-muted-foreground">{t('expires', { when })}</p>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      <button
-        type="button"
-        onClick={confirm}
-        disabled={pending || !offer.listingAvailable}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
-      >
-        {pending && <Loader2 className="size-4 animate-spin" />} {t('confirmButton')}
-      </button>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <Button size="touch" className="w-full" onClick={confirm} disabled={pending || !offer.listingAvailable}>
+        {pending && <Loader2 className="animate-spin" aria-hidden />} {t('confirmButton')}
+      </Button>
     </div>
   );
 }

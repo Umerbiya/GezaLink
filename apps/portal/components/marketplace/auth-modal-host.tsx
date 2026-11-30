@@ -13,6 +13,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { ChoiceGroup } from '@/components/marketplace/choice-group';
 import { Input } from '@/components/ui/input';
 import {
   verifyOtpAction,
@@ -74,6 +75,7 @@ type AuthResult = { success: boolean; error?: string; code?: AuthErrorCode };
  */
 export function AuthModalHost() {
   const t = useTranslations('auth');
+  const tCommon = useTranslations('common');
   const open = useAuthModalStore((s) => s.open);
   const reason = useAuthModalStore((s) => s.reason);
   const storeMode = useAuthModalStore((s) => s.mode);
@@ -292,7 +294,7 @@ export function AuthModalHost() {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-sm" closeLabel={tCommon('close')}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -316,16 +318,17 @@ export function AuthModalHost() {
                 onKeyDown={(e) => e.key === 'Enter' && identifier && password && submitSignIn()}
               />
               <div className="flex justify-end">
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="md"
+                  className="text-xs text-muted-foreground"
                   onClick={() => {
                     setIdentifier('');
                     setStep('forgot_start');
                   }}
-                  className="text-xs text-muted-foreground hover:text-foreground"
                 >
                   {t('forgotLink')}
-                </button>
+                </Button>
               </div>
               <Button className="w-full" disabled={loading || !identifier || !password} onClick={submitSignIn}>
                 {loading ? t('signingIn') : t('signInAction')}
@@ -339,13 +342,9 @@ export function AuthModalHost() {
 
               <div className="pt-1 text-center text-sm text-muted-foreground">
                 {t('newHere')}{' '}
-                <button
-                  type="button"
-                  onClick={() => setStep('reg_channel')}
-                  className="font-medium text-primary hover:underline"
-                >
+                <Button variant="brand-link" size="md" className="px-1 font-medium" onClick={() => setStep('reg_channel')}>
                   {t('createAccountLink')}
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -353,10 +352,13 @@ export function AuthModalHost() {
           {/* REGISTER — channel + identifier */}
           {step === 'reg_channel' && (
             <>
-              <div className="flex gap-2">
-                <ChannelChip active={regChannel === 'phone'} onClick={() => setRegChannel('phone')} label={t('phone')} />
-                <ChannelChip active={regChannel === 'email'} onClick={() => setRegChannel('email')} label={t('email')} />
-              </div>
+              <ChannelPicker
+                value={regChannel}
+                onChange={setRegChannel}
+                phoneLabel={t('phone')}
+                emailLabel={t('email')}
+                groupLabel={t('channelLabel')}
+              />
               <Input
                 autoFocus
                 type={regChannel === 'phone' ? 'tel' : 'email'}
@@ -413,10 +415,13 @@ export function AuthModalHost() {
           {/* FORGOT — start */}
           {step === 'forgot_start' && (
             <>
-              <div className="flex gap-2">
-                <ChannelChip active={forgotChannel === 'phone'} onClick={() => setForgotChannel('phone')} label={t('phone')} />
-                <ChannelChip active={forgotChannel === 'email'} onClick={() => setForgotChannel('email')} label={t('email')} />
-              </div>
+              <ChannelPicker
+                value={forgotChannel}
+                onChange={setForgotChannel}
+                phoneLabel={t('phone')}
+                emailLabel={t('email')}
+                groupLabel={t('channelLabel')}
+              />
               <Input
                 autoFocus
                 placeholder={forgotChannel === 'phone' ? t('phonePlaceholder') : t('emailPlaceholder')}
@@ -525,26 +530,34 @@ function OtpStep({
 
 function BackLink({ onClick, label }: { onClick: () => void; label: string }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="w-full text-center text-xs text-muted-foreground hover:text-foreground"
-    >
+    <Button variant="ghost" size="md" className="w-full text-xs text-muted-foreground" onClick={onClick}>
       {label}
-    </button>
+    </Button>
   );
 }
 
-function ChannelChip({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+function ChannelPicker({
+  value,
+  onChange,
+  phoneLabel,
+  emailLabel,
+  groupLabel,
+}: {
+  value: 'phone' | 'email';
+  onChange: (next: 'phone' | 'email') => void;
+  phoneLabel: string;
+  emailLabel: string;
+  groupLabel: string;
+}) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex-1 rounded-md border px-3 py-2 text-sm font-medium ${
-        active ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'
-      }`}
-    >
-      {label}
-    </button>
+    <ChoiceGroup
+      aria-label={groupLabel}
+      value={[value]}
+      onChange={([next]) => next && onChange(next)}
+      choices={[
+        { value: 'phone', label: phoneLabel },
+        { value: 'email', label: emailLabel },
+      ]}
+    />
   );
 }

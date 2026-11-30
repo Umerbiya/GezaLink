@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useRouter, usePathname } from '@/i18n/navigation';
+import { Button } from '@/components/ui/button';
 import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
 import { formatEtb } from '@/lib/utils';
 import type { SearchFilters } from '@/lib/marketplace-types';
@@ -32,8 +33,17 @@ interface Chip {
   next: SearchFilters;
 }
 
-/** Removable pills for the active filters. Hidden when nothing is active. */
-export function FilterChips({ subCityNames }: { subCityNames?: Record<string, string> }) {
+/**
+ * Removable pills for the active filters, with "Clear all". Hidden when nothing is active.
+ * `children` render at the end of the row (the toolbar puts "Save search" there).
+ */
+export function FilterChips({
+  subCityNames,
+  children,
+}: {
+  subCityNames?: Record<string, string>;
+  children?: React.ReactNode;
+}) {
   const t = useTranslations('listings');
   const tCard = useTranslations('card');
   const tAmenity = useTranslations('amenities');
@@ -62,8 +72,8 @@ export function FilterChips({ subCityNames }: { subCityNames?: Record<string, st
       f.min_price != null && f.max_price != null
         ? `${formatEtb(f.min_price)} – ${formatEtb(f.max_price)}`
         : f.max_price != null
-          ? `Up to ${formatEtb(f.max_price)}`
-          : `From ${formatEtb(f.min_price!)}`;
+          ? t('filters.upTo', { amount: formatEtb(f.max_price) })
+          : t('filters.from', { amount: formatEtb(f.min_price!) });
     push('price', label, { min_price: undefined, max_price: undefined });
   }
   if (f.bedrooms != null) {
@@ -79,31 +89,41 @@ export function FilterChips({ subCityNames }: { subCityNames?: Record<string, st
     if (f[key]) push(String(key), tAmenity(AMENITY_KEY[String(key)]), { [key]: undefined });
   }
 
-  if (chips.length === 0) return null;
+  if (chips.length === 0 && !children) return null;
 
   const apply = (next: SearchFilters) =>
     router.push({ pathname, query: filtersToQuery({ ...next, sort: f.sort, q: f.q }) });
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('filters.activeAria')}>
       {chips.map((c) => (
-        <button
+        <Button
           key={c.key}
           type="button"
+          variant="secondary"
+          size="sm"
+          shape="pill"
           onClick={() => apply(c.next)}
-          className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 py-1 pl-3 pr-2 text-xs font-medium hover:bg-muted"
+          aria-label={t('filters.removeChip', { label: c.label })}
+          // 28 px visible, 40 px hit area: the pseudo-element is the extra reach.
+          className="relative h-7 gap-1 pr-2 pl-3 text-xs after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-['']"
         >
           {c.label}
-          <X className="size-3.5 text-muted-foreground" />
-        </button>
+          <X className="text-muted-foreground" aria-hidden />
+        </Button>
       ))}
-      <button
-        type="button"
-        onClick={() => router.push({ pathname, query: f.q ? { q: f.q } : {} })}
-        className="text-xs font-medium text-primary hover:underline"
-      >
-        {t('filters.clearAll')}
-      </button>
+      {chips.length > 0 && (
+        <Button
+          type="button"
+          variant="brand-link"
+          size="sm"
+          onClick={() => router.push({ pathname, query: f.q ? { q: f.q } : {} })}
+          className="relative h-7 px-1 text-xs after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-['']"
+        >
+          {t('filters.clearAll')}
+        </Button>
+      )}
+      {children}
     </div>
   );
 }

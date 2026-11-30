@@ -1,14 +1,13 @@
 'use client';
 
 import { EmptyState } from '@/components/marketplace/page-shell';
-import { ctaVariants } from '@/components/marketplace/cta';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { CircleAlert, Headset, Home, RotateCw, Tag } from 'lucide-react';
 import { getMyOffers } from '@Gezalink/api/public/offers';
 import type { MyOffer, OffersCursor } from '@Gezalink/api/public/offers-core';
 import { Link } from '@/i18n/navigation';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { cn, timeAgo } from '@/lib/utils';
 import { myOfferStatusPill, groupThousands } from '@/lib/offer-status';
@@ -79,9 +78,9 @@ export function MyOffersList({
           title={t('errorTitle')}
           body={t('errorBody')}
           action={
-            <button type="button" className={ctaVariants()} disabled={retrying} onClick={retry}>
+            <Button type="button" size="md" shape="pill" disabled={retrying} onClick={retry}>
               <RotateCw /> {retrying ? t('retrying') : t('retry')}
-            </button>
+            </Button>
           }
         />
       </div>
@@ -96,7 +95,7 @@ export function MyOffersList({
         title={t('emptyTitle')}
         body={t('emptyBody')}
         action={
-          <Link href="/listings" className={ctaVariants()}>
+          <Link href="/listings" className={buttonVariants({ size: 'md', shape: 'pill' })}>
             {t('browse')}
           </Link>
         }
@@ -113,7 +112,7 @@ export function MyOffersList({
           <Link
             key={offer.id}
             href={`/offers/${offer.id}`}
-            className="flex gap-3 rounded-xl border border-border p-3 transition-shadow hover:shadow-md"
+            className="flex gap-3 rounded-xl border border-border p-3 outline-none transition-shadow hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             {offer.coverUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -123,13 +122,13 @@ export function MyOffersList({
                 className="size-[72px] shrink-0 rounded-lg object-cover"
               />
             ) : (
-              <span className="grid size-[72px] shrink-0 place-items-center rounded-lg bg-brand-light text-brand">
+              <span className="grid size-[72px] shrink-0 place-items-center rounded-lg bg-brand-light text-brand-text">
                 <Home className="size-6" />
               </span>
             )}
             <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
               <p className="truncate text-sm font-semibold">{offer.listingTitle}</p>
-              <p className="text-sm font-bold text-brand">
+              <p className="text-sm font-bold text-brand-text">
                 {t('amountEtb', { amount: groupThousands(offer.currentAmount) })}
               </p>
               <div className="flex items-center gap-2">
@@ -139,7 +138,7 @@ export function MyOffersList({
                 <span className="text-xs text-muted-foreground">{timeAgo(offer.updatedAt)}</span>
               </div>
               {advisor && (
-                <span className="flex items-center gap-1 text-xs text-brand">
+                <span className="flex items-center gap-1 text-xs text-brand-text">
                   <Headset className="size-3" /> {t('advisor', { name: advisor })}
                 </span>
               )}

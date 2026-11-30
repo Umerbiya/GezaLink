@@ -1,23 +1,22 @@
-import { cn } from '@/lib/utils';
+import { Skeleton } from '@/components/ui/skeleton';
 
-/** Base shimmer block. */
-export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-md bg-muted motion-reduce:animate-none', className)} aria-hidden />;
-}
-
-/** Matches PropertyCard's footprint so the grid doesn't reflow on load. */
+/**
+ * Matches `PropertyCard`'s footprint tier for tier (price, title, location, specs), so the grid
+ * does not reflow when the cards arrive.
+ */
 export function PropertyCardSkeleton() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card">
+    <div className="overflow-hidden rounded-2xl border border-border bg-card" aria-hidden>
       <Skeleton className="aspect-[4/3] w-full rounded-none" />
-      <div className="space-y-2.5 p-4">
-        <Skeleton className="h-6 w-1/2" />
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-3.5 w-1/2" />
-        <div className="flex gap-3 border-t border-border pt-3">
-          <Skeleton className="h-3.5 w-8" />
-          <Skeleton className="h-3.5 w-8" />
-          <Skeleton className="h-3.5 w-14" />
+      <div className="p-4">
+        <Skeleton className="h-7 w-2/5" />
+        <Skeleton className="mt-2 h-[1.4rem] w-4/5" />
+        <Skeleton className="mt-1.5 h-5 w-3/5" />
+        <div className="mt-3 flex items-center gap-4 border-t border-border pt-3">
+          <Skeleton className="h-5 w-16" />
+          <Skeleton className="h-5 w-9" />
+          <Skeleton className="h-5 w-9" />
+          <Skeleton className="h-5 w-14" />
         </div>
       </div>
     </div>
@@ -30,6 +29,26 @@ export function PropertyGridSkeleton({ count = 8 }: { count?: number }) {
       {Array.from({ length: count }).map((_, i) => (
         <PropertyCardSkeleton key={i} />
       ))}
+    </div>
+  );
+}
+
+/** The `/listings` toolbar's footprint: control row, type chips, then the results line. */
+export function ListingsToolbarSkeleton() {
+  return (
+    <div aria-hidden>
+      <div className="flex flex-wrap items-center gap-2 py-3 md:gap-3">
+        <Skeleton className="h-10 w-48 rounded-full" />
+        <Skeleton className="order-last h-10 w-full rounded-full md:order-none md:w-auto md:min-w-72 md:flex-1" />
+        <Skeleton className="h-10 w-28 rounded-lg" />
+        <Skeleton className="h-10 w-[180px] rounded-lg" />
+        <Skeleton className="ml-auto h-10 w-32 rounded-full md:ml-0" />
+      </div>
+      <div className="mt-1 flex gap-2 overflow-hidden">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <Skeleton key={i} className="h-10 w-24 shrink-0 rounded-full" />
+        ))}
+      </div>
     </div>
   );
 }

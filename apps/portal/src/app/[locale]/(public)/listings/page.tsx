@@ -1,23 +1,19 @@
 import type { Metadata } from 'next';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import { SearchX } from 'lucide-react';
-import { searchListings, getActiveDiscountCount } from '@Gezalink/api/public/search';
+import * as Sentry from '@sentry/nextjs';
+import { searchListings, getActiveDiscountCount, getPublicSubCities } from '@Gezalink/api/public/search';
 import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
 import { localeAlternates, pageTitle } from '@/lib/seo';
 import type { SearchFilters } from '@/lib/marketplace-types';
-import { SearchBar } from '@/components/marketplace/search-bar';
-import { FilterSheet } from '@/components/marketplace/filter-sheet';
-import { SortMenu } from '@/components/marketplace/sort-menu';
-import { SaveSearchButton } from '@/components/marketplace/save-search-button';
 import { FindMeSearchButton } from '@/components/marketplace/find-me-dialog';
-import { FilterChips } from '@/components/marketplace/filter-chips';
-import { TypeChips } from '@/components/marketplace/type-chips';
-import { DiscountsBanner } from '@/components/marketplace/discounts-banner';
-import { NextViewingBanner } from '@/components/marketplace/next-viewing-banner';
+import { ListingsToolbar } from '@/components/marketplace/listings-toolbar';
+import { ExploreStrip } from '@/components/marketplace/explore-strip';
+import { ResultsSummary } from '@/components/marketplace/results-summary';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { LoadMoreListings } from '@/components/marketplace/load-more-listings';
 import { EmptyState, PageContainer } from '@/components/marketplace/page-shell';
-import { ctaVariants } from '@/components/marketplace/cta';
+import { buttonVariants } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 
 type ListingsT = Awaited<ReturnType<typeof getTranslations<'listings'>>>;
@@ -65,43 +61,31 @@ export default async function ListingsPage({
   const t = await getTranslations('listings');
 
   const filters = parseSearchFilters(await searchParams);
-  const [{ items, nextCursor, total }, discountCount] = await Promise.all([
+  const [{ items, nextCursor, total }, discountCount, subCities] = await Promise.all([
     searchListings(filters, undefined),
     getActiveDiscountCount(),
+    // The area filter degrades to "not offered" rather than failing the whole page.
+    getPublicSubCities().catch((error: unknown) => {
+      Sentry.captureException(error);
+      return [];
+    }),
   ]);
   const filterKey = JSON.stringify(filtersToQuery(filters));
 
   return (
     <PageContainer className="py-8 lg:py-10">
-      <header>
-        <h1 className="text-2xl font-bold tracking-[-0.02em] sm:text-3xl">{headingFor(filters, t)}</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground" aria-live="polite">
-          {t('resultCount', { count: total })}
-        </p>
-      </header>
+      <h1 className="text-2xl font-bold heading-1 sm:text-3xl">{headingFor(filters, t)}</h1>
 
-      {/* Toolbar */}
-      <div className="mt-6 space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-        <SearchBar />
-        <TypeChips />
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <FilterSheet />
-          <div className="flex flex-wrap items-center gap-2">
-            <SaveSearchButton />
-            <FindMeSearchButton />
-            <SortMenu />
-          </div>
-        </div>
-        <FilterChips />
+      <ListingsToolbar subCities={subCities} className="mt-2" />
+
+      <ExploreStrip discountCount={discountCount} />
+
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <ResultsSummary total={total} sort={filters.sort} />
+        {total > 0 && <FindMeSearchButton triggerStyle="link" />}
       </div>
 
-      {/* Explore banners — imminent viewing (client island, guest-safe) + live deals */}
-      <div className="mt-5 grid gap-3 empty:hidden sm:grid-cols-2">
-        <NextViewingBanner />
-        <DiscountsBanner count={discountCount} />
-      </div>
-
-      <section className="mt-8" aria-label={t('resultsRegion')}>
+      <section className="mt-4" aria-label={t('resultsRegion')}>
         {total === 0 ? (
           <EmptyState
             icon={SearchX}
@@ -113,7 +97,7 @@ export default async function ListingsPage({
                 {/* The one moment the customer has just proved they can't find it
                     themselves: offer the advisor-led search. */}
                 <FindMeSearchButton />
-                <Link href="/listings" className={ctaVariants({ variant: 'outline', size: 'sm' })}>
+                <Link href="/listings" className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
                   {t('clearFilters')}
                 </Link>
               </>
@@ -121,10 +105,16 @@ export default async function ListingsPage({
           />
         ) : (
           <>
-            <PropertyGrid items={items} />
+            <PropertyGrid items={items} headingLevel="h2" />
             {/* Keyed on the filters: a new query remounts it, dropping pages
                 appended for the previous one (audit A3). */}
-            <LoadMoreListings key={filterKey} filters={filters} initialCursor={nextCursor} />
+            <LoadMoreListings
+              key={filterKey}
+              filters={filters}
+              initialCursor={nextCursor}
+              initialCount={items.length}
+              total={total}
+            />
           </>
         )}
       </section>

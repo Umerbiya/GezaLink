@@ -6,6 +6,7 @@ import { CalendarCheck, ChevronRight } from 'lucide-react';
 import { getTenantShowings, type TenantShowing } from '@Gezalink/api/public/showings';
 import { coarseStatus, toRawStatus, isShowingExpired } from '@/lib/appointment-status';
 import { Link } from '@/i18n/navigation';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -39,13 +40,11 @@ function whenLabel(
 }
 
 /**
- * Today's Viewing banner (E8) — the tenant's next viewing within 24h, on the
- * browse feed. A client island so guest browsing stays network-free: it only
- * fetches session-scoped showings after mount, and renders nothing for guests
- * (the action returns an auth error) or when no viewing is imminent.
+ * The tenant's next viewing within 24h (E8). A client-side fetch after mount, so guest browsing
+ * stays network-free: guests (the action returns an auth error) and tenants with nothing imminent
+ * get `null`.
  */
-export function NextViewingBanner() {
-  const t = useTranslations('common');
+export function useNextViewing(): { viewing: TenantShowing; now: number } | null {
   // `now` is captured with the viewing (when it was fetched) so render stays pure.
   const [found, setFound] = useState<{ viewing: TenantShowing; now: number } | null>(null);
 
@@ -64,26 +63,29 @@ export function NextViewingBanner() {
     };
   }, []);
 
-  if (!found) return null;
-  const { viewing, now } = found;
+  return found;
+}
 
+export function NextViewingItem({ viewing, now }: { viewing: TenantShowing; now: number }) {
+  const t = useTranslations('common');
   return (
-    <Link
-      href={`/appointments/${viewing.id}`}
-      className="flex items-center gap-3 rounded-2xl border border-brand/20 bg-brand/[0.06] p-4 transition-colors hover:bg-brand/10"
+    <Item
+      variant="outline"
+      className="border-brand/25 bg-brand/[0.06] hover:bg-brand/10"
+      render={<Link href={`/appointments/${viewing.id}`} />}
     >
-      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand/15">
-        <CalendarCheck className="size-5 text-brand" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-bold uppercase tracking-wider text-brand">
+      <ItemMedia variant="icon" className="size-10 rounded-full bg-brand/15 text-brand-text">
+        <CalendarCheck aria-hidden />
+      </ItemMedia>
+      <ItemContent>
+        <ItemDescription className="text-[11px] font-bold uppercase tracking-wider text-brand-text">
           {whenLabel(t, viewing.scheduled_at as string, now)}
-        </span>
-        <span className="mt-0.5 block truncate text-sm font-semibold text-foreground">
-          {viewing.listing.title}
-        </span>
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
-    </Link>
+        </ItemDescription>
+        <ItemTitle className="text-foreground">{viewing.listing.title}</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
+      </ItemActions>
+    </Item>
   );
 }

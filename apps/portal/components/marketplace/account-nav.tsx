@@ -1,8 +1,10 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { LayoutGrid, MessageSquare, Tag, Calendar, Heart, Search, Bell, User, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
+import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean }[] = [
@@ -17,17 +19,29 @@ const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean
 ];
 
 /**
- * Account navigation: a horizontal, scrollable tab row on small screens and a
- * vertical list in the desktop sidebar. Marks the current section with
- * `aria-current="page"`.
+ * Account navigation: a horizontally scrolling row on small screens (edge-faded so it reads as
+ * scrollable) and a vertical list in the desktop sidebar. These are page links, not panels, so
+ * it stays a `nav` with `aria-current="page"` rather than `Tabs` (a tablist promises panels and
+ * arrow-key roving that navigation does not have). The current item is scrolled into view on
+ * load so "Profile" is not hidden off the right edge.
  */
 export function AccountNav() {
   const t = useTranslations('account');
   const pathname = usePathname(); // locale-stripped
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    listRef.current
+      ?.querySelector<HTMLElement>('[aria-current="page"]')
+      ?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, [pathname]);
 
   return (
     <nav aria-label={t('accountLabel')}>
-      <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden">
+      <ul
+        ref={listRef}
+        className="-mx-1 flex gap-1 overflow-x-auto px-1 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] [scrollbar-width:none] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
+      >
         {ITEMS.map((item) => {
           const active = item.exact
             ? pathname === item.href
@@ -38,13 +52,14 @@ export function AccountNav() {
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  buttonVariants({ variant: 'ghost', size: 'md' }),
+                  'w-full justify-start gap-2.5 px-3 font-medium',
                   active
-                    ? 'bg-brand-light text-brand'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    ? 'bg-brand-light text-brand-text hover:bg-brand-light hover:text-brand-text dark:hover:bg-brand-light'
+                    : 'text-muted-foreground',
                 )}
               >
-                <item.icon className="size-4" aria-hidden />
+                <item.icon aria-hidden />
                 {t(item.labelKey)}
               </Link>
             </li>

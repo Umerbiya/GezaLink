@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { PageContainer, PageHeader } from '@/components/marketplace/page-shell';
 import { localeAlternates, pageTitle } from '@/lib/seo';
+import { SUPPORT_EMAIL } from '@/lib/site-config';
 
 export async function generateMetadata({
   params,
@@ -19,8 +20,8 @@ export async function generateMetadata({
 }
 
 const LAST_UPDATED = '2026-07-23';
-const SUPPORT_EMAIL = 'support@gezalink.com';
-const LINK_CLASS = 'font-medium text-brand underline-offset-4 hover:underline';
+const LINK_CLASS =
+  'rounded-sm font-medium text-brand-text underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50';
 
 export default async function PrivacyPage({
   params,
@@ -75,7 +76,7 @@ export default async function PrivacyPage({
       <div className="mt-10 space-y-9">
         {sections.map((s) => (
           <section key={s.key} aria-labelledby={`privacy-${s.key}`}>
-            <h2 id={`privacy-${s.key}`} className="text-lg font-semibold tracking-[-0.01em]">
+            <h2 id={`privacy-${s.key}`} className="text-lg font-semibold heading-2">
               {t(`privacy.${s.key}Title`)}
             </h2>
             <p className="mt-2.5 max-w-prose text-base leading-7 text-muted-foreground">{s.body}</p>

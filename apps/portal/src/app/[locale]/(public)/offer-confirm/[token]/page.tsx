@@ -28,7 +28,8 @@ export default async function OfferConfirmPage({
         <EmptyState
           icon={LinkIcon}
           tone="muted"
-          title={<span role="heading" aria-level={1}>{t('invalidTitle')}</span>}
+          as="h1"
+        title={t('invalidTitle')}
           body={res.error.code === 'RATE_LIMITED' ? t('rateLimited') : t('invalidBody')}
         />
       ) : (

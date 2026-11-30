@@ -35,12 +35,12 @@ export function RecentlyViewedRail({
   return (
     <section aria-labelledby="recently-viewed-title" className="py-12 lg:py-16">
       <PageContainer>
-        <h2 id="recently-viewed-title" className="mb-6 text-xl font-bold tracking-[-0.01em] sm:text-2xl">
+        <h2 id="recently-viewed-title" className="mb-6 text-xl font-bold heading-2 sm:text-2xl">
           {title ?? t('recentlyViewed')}
         </h2>
         <div className="grid grid-cols-1 gap-5 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
           {data.slice(0, 5).map((item) => (
-            <PropertyCard key={item.id} data={item} priority={false} density="compact" />
+            <PropertyCard key={item.id} data={item} priority={false} density="compact" sizes="rail" />
           ))}
         </div>
       </PageContainer>

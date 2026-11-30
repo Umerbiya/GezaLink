@@ -1,7 +1,8 @@
 'use client';
 
 import { EmptyState } from '@/components/marketplace/page-shell';
-import { ctaVariants } from '@/components/marketplace/cta';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Calendar, CircleAlert, Headset, Phone, Search, Tag } from 'lucide-react';
@@ -26,7 +27,7 @@ import { groupThousands } from '@/lib/offer-status';
  * and tells the advisor.
  */
 
-const GOLD = 'bg-gold-bg text-gold';
+const GOLD = 'bg-gold-bg text-gold-text';
 const BRAND = 'bg-brand text-primary-foreground';
 const MUTED = 'bg-muted text-muted-foreground';
 
@@ -74,7 +75,7 @@ function summaryLine(t: Translator, r: MyRequirement): string {
 
 function Count({ icon: Icon, href, label }: { icon: typeof Tag; href: string; label: string }) {
   return (
-    <Link href={href} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+    <Link href={href} className="flex items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
       <Icon className="size-3.5" /> {label}
     </Link>
   );
@@ -145,7 +146,7 @@ function RequestCard({
             <a
               href={`tel:${advisor.phone}`}
               aria-label={t('callAdvisor', { name: advisorFirstName ?? advisor.name })}
-              className="grid size-9 shrink-0 place-items-center rounded-full border border-brand/30 text-brand hover:bg-background"
+              className="grid size-10 shrink-0 place-items-center rounded-full border border-brand/30 text-brand-text outline-none hover:bg-background focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <Phone className="size-4" />
             </a>
@@ -176,19 +177,24 @@ function RequestCard({
           </span>
         )}
         {open && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="md"
             disabled={busy}
-            className="ml-auto text-xs font-medium text-muted-foreground underline hover:text-foreground disabled:opacity-50"
+            className="ms-auto text-xs text-muted-foreground underline"
             onClick={() => {
               if (window.confirm(t('cancelConfirm'))) void confirmedCancel();
             }}
           >
             {busy ? t('cancelling') : t('cancel')}
-          </button>
+          </Button>
         )}
       </div>
-      {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+      {error && (
+        <Alert variant="destructive" className="mt-2">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
     </li>
   );
 }
@@ -231,9 +237,9 @@ export function MyRequestsList({
           title={t('errorTitle')}
           body={t('errorBody')}
           action={
-            <button type="button" className={ctaVariants()} onClick={() => window.location.reload()}>
+            <Button type="button" size="md" shape="pill" onClick={() => window.location.reload()}>
               {t('retry')}
-            </button>
+            </Button>
           }
         />
       </div>
@@ -248,7 +254,7 @@ export function MyRequestsList({
         title={t('emptyTitle')}
         body={t('emptyBody')}
         action={
-          <Link href="/listings" className={ctaVariants()}>
+          <Link href="/listings" className={buttonVariants({ size: 'md', shape: 'pill' })}>
             {t('browse')}
           </Link>
         }

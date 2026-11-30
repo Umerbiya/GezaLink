@@ -34,8 +34,12 @@ export function SortMenu() {
   };
 
   return (
-    <Select value={current} onValueChange={onChange}>
-      <SelectTrigger className="w-[180px]" aria-label={t('sortAria')}>
+    <Select
+      items={OPTIONS.map((o) => ({ value: o.value, label: t(o.key) }))}
+      value={current}
+      onValueChange={onChange}
+    >
+      <SelectTrigger size="md" className="w-[180px]" aria-label={t('sortAria')}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

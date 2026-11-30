@@ -8,7 +8,7 @@ import { hydrateListingCards } from '@/src/app/[locale]/(public)/actions';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { PropertyGridSkeleton } from '@/components/marketplace/skeletons';
 import { EmptyState } from '@/components/marketplace/page-shell';
-import { ctaVariants } from '@/components/marketplace/cta';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 
 /**
@@ -36,9 +36,9 @@ export function FavoritesView() {
           tone="danger"
           title={t('savedLoadError')}
           action={
-            <button type="button" onClick={() => refetch()} className={ctaVariants({ variant: 'outline', size: 'sm' })}>
+            <Button type="button" onClick={() => refetch()} variant="outline" size="md" shape="pill">
               {t('retry')}
-            </button>
+            </Button>
           }
         />
       </div>
@@ -53,7 +53,7 @@ export function FavoritesView() {
         title={t('noSavedTitle')}
         body={ids.length === 0 ? t('noSavedBody') : t('savedUnavailableBody')}
         action={
-          <Link href="/listings" className={ctaVariants()}>
+          <Link href="/listings" className={buttonVariants({ size: 'md', shape: 'pill' })}>
             {t('browseListings')}
           </Link>
         }

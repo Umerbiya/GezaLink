@@ -5,7 +5,7 @@ import { getOfferThread } from '@Gezalink/api/public/offers';
 import { Link } from '@/i18n/navigation';
 import { OfferThreadView } from '@/components/marketplace/offer-thread';
 import { EmptyState } from '@/components/marketplace/page-shell';
-import { ctaVariants } from '@/components/marketplace/cta';
+import { buttonVariants } from '@/components/ui/button';
 import { PRIVATE_ROBOTS } from '@/lib/seo';
 import { ArrowLeft, MessageSquareOff } from 'lucide-react';
 
@@ -39,11 +39,12 @@ export default async function OfferThreadPage({
   if (!res.data) {
     return (
       <EmptyState
+        as="h1"
         icon={MessageSquareOff}
         tone="muted"
         title={t('threadGone')}
         action={
-          <Link href="/offers" className={ctaVariants({ variant: 'outline', size: 'sm' })}>
+          <Link href="/offers" className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
             {t('backToOffersLink')}
           </Link>
         }
@@ -60,7 +61,7 @@ export default async function OfferThreadPage({
         >
           <ArrowLeft className="size-4" aria-hidden /> {t('backToOffers')}
         </Link>
-        <h1 className="mt-2 text-2xl font-bold tracking-[-0.02em]">{t('threadTitle')}</h1>
+        <h1 className="mt-2 text-2xl font-bold heading-1">{t('threadTitle')}</h1>
       </div>
       <OfferThreadView initialThread={res.data} />
     </div>

@@ -43,8 +43,8 @@ export default async function TermsPage({
         {SECTIONS.map((key, i) => (
           <li key={key}>
             <section aria-labelledby={`terms-${key}`}>
-              <h2 id={`terms-${key}`} className="flex gap-3 text-lg font-semibold tracking-[-0.01em]">
-                <span className="tabular-nums text-brand" aria-hidden>{i + 1}.</span>
+              <h2 id={`terms-${key}`} className="flex gap-3 text-lg font-semibold heading-2">
+                <span className="tabular-nums text-brand-text" aria-hidden>{i + 1}.</span>
                 {t(`terms.${key}Title`)}
               </h2>
               <p className="mt-2.5 max-w-prose pl-7 text-base leading-7 text-muted-foreground">{t(`terms.${key}Body`)}</p>

@@ -1,15 +1,18 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CalendarDays, Check, Minus, PawPrint, Plus } from 'lucide-react';
+import { CalendarDays, Minus, PawPrint, Plus } from 'lucide-react';
 import { submitOffer } from '@Gezalink/api/public/offers';
 import type { OccupantType } from '@Gezalink/api/public/offers-core';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useSessionRecovery } from '@/hooks/use-session-recovery';
-import { cn } from '@/lib/utils';
+import { ChoiceGroup } from '@/components/marketplace/choice-group';
 
 /**
  * Tenant "Send an offer" sheet (plan W51) — web parity with the mobile
@@ -55,8 +58,14 @@ export function OfferSheet({
   onSubmitted: (offerId: string) => void;
 }) {
   const t = useTranslations('offers');
+  const tCommon = useTranslations('common');
   const recoverSession = useSessionRecovery();
   const today = useMemo(() => todayISO(), []);
+  const amountId = useId();
+  const occupantsId = useId();
+  const moveInId = useId();
+  const leaseId = useId();
+  const occupantTypeId = useId();
   const minOffer = Math.round(Number(listingPrice) * MIN_OFFER_FRACTION);
 
   const [amountText, setAmountText] = useState('');
@@ -115,6 +124,7 @@ export function OfferSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
+        closeLabel={tCommon('close')}
         className="mx-auto max-h-[92dvh] w-full gap-0 overflow-y-auto rounded-t-2xl p-0 sm:max-w-lg"
       >
         <SheetHeader className="border-b border-border px-5 py-4">
@@ -123,8 +133,9 @@ export function OfferSheet({
 
         <div className="flex flex-col gap-6 px-5 py-5">
           {/* Amount */}
-          <Section title={isRent ? t('sheet.amountLabelRent') : t('sheet.amountLabel')}>
+          <Section id={amountId} title={isRent ? t('sheet.amountLabelRent') : t('sheet.amountLabel')}>
             <Input
+              aria-labelledby={amountId}
               inputMode="numeric"
               placeholder={t('sheet.amountPlaceholder')}
               value={amountText ? groupThousands(amountText) : ''}
@@ -144,22 +155,22 @@ export function OfferSheet({
           </Section>
 
           {/* Occupants */}
-          <Section title={t('sheet.occupantsLabel')}>
-            <div className="flex w-fit items-center gap-4 rounded-lg border border-border px-2 py-1.5">
+          <Section id={occupantsId} title={t('sheet.occupantsLabel')}>
+            <div role="group" aria-labelledby={occupantsId} className="flex w-fit items-center gap-2 rounded-lg border border-border p-1">
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-touch"
                 aria-label={t('sheet.fewerOccupants')}
                 onClick={() => setOccupants((n) => Math.max(1, n - 1))}
               >
                 <Minus className="size-4" />
               </Button>
-              <span className="min-w-6 text-center text-lg font-bold">{occupants}</span>
+              <span className="min-w-8 text-center text-lg font-bold tabular-nums" aria-live="polite">{occupants}</span>
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-touch"
                 aria-label={t('sheet.moreOccupants')}
                 onClick={() => setOccupants((n) => Math.min(50, n + 1))}
               >
@@ -169,8 +180,8 @@ export function OfferSheet({
           </Section>
 
           {/* Move-in window */}
-          <Section title={t('sheet.moveInLabel')}>
-            <div className="flex flex-col gap-2 sm:flex-row">
+          <Section id={moveInId} title={t('sheet.moveInLabel')}>
+            <div role="group" aria-labelledby={moveInId} className="flex flex-col gap-2 sm:flex-row">
               <label className="flex-1 text-xs text-muted-foreground">
                 {t('sheet.earliest')}
                 <div className="relative mt-1">
@@ -205,8 +216,9 @@ export function OfferSheet({
 
           {/* Lease duration — rentals only */}
           {isRent && (
-            <Section title={t('sheet.leaseLabel')}>
+            <Section id={leaseId} title={t('sheet.leaseLabel')}>
               <Input
+                aria-labelledby={leaseId}
                 inputMode="numeric"
                 placeholder={t('sheet.leasePlaceholder')}
                 value={leaseText}
@@ -218,60 +230,37 @@ export function OfferSheet({
             </Section>
           )}
 
-          {/* Occupant type */}
-          <Section title={t('sheet.occupantTypeLabel')}>
-            <div className="flex flex-wrap gap-2">
-              {OCCUPANT_TYPES.map((o) => {
-                const active = occupantType === o;
-                return (
-                  <button
-                    key={o}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setOccupantType((cur) => (cur === o ? undefined : o))}
-                    className={cn(
-                      'rounded-full border px-4 py-2 text-sm font-medium transition-colors',
-                      active
-                        ? 'border-brand bg-brand text-primary-foreground'
-                        : 'border-border text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {t(`occupantType.${o}`)}
-                  </button>
-                );
-              })}
-            </div>
+          {/* Occupant type (optional: pressing the chosen one clears it) */}
+          <Section id={occupantTypeId} title={t('sheet.occupantTypeLabel')}>
+            <ChoiceGroup<OccupantType>
+              aria-labelledby={occupantTypeId}
+              pill
+              allowEmpty
+              className="[&_[data-slot=toggle-group-item]]:h-11"
+              choices={OCCUPANT_TYPES.map((o) => ({ value: o, label: t(`occupantType.${o}`) }))}
+              value={occupantType ? [occupantType] : []}
+              onChange={(next) => setOccupantType(next[0])}
+            />
           </Section>
 
           {/* Pets */}
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={hasPets}
-            onClick={() => setHasPets((p) => !p)}
-            className="flex items-center gap-3 rounded-lg border border-border px-4 py-3 text-left"
-          >
-            <span className="grid size-9 place-items-center rounded-full bg-brand-light text-brand">
-              <PawPrint className="size-4" />
+          <Label className="min-h-11 cursor-pointer gap-3 rounded-lg border border-border px-4 py-3 has-data-checked:border-primary">
+            <span className="grid size-9 place-items-center rounded-full bg-brand-light text-brand-text">
+              <PawPrint className="size-4" aria-hidden />
             </span>
             <span className="flex-1 font-medium">{t('sheet.hasPets')}</span>
-            <span
-              className={cn(
-                'grid size-6 place-items-center rounded-md border',
-                hasPets ? 'border-brand bg-brand text-primary-foreground' : 'border-border',
-              )}
-            >
-              {hasPets && <Check className="size-4" strokeWidth={3} />}
-            </span>
-          </button>
+            <Checkbox checked={hasPets} onCheckedChange={(v) => setHasPets(v === true)} />
+          </Label>
 
           <p className="text-xs text-muted-foreground">{t('sheet.privacyNote')}</p>
 
           {error && (
-            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           )}
 
-          <Button size="lg" className="h-11 w-full" disabled={!canSubmit} onClick={submit}>
+          <Button size="touch" shape="pill" className="w-full" disabled={!canSubmit} onClick={submit}>
             {submitting ? t('sheet.sending') : t('sheet.send')}
           </Button>
         </div>
@@ -280,10 +269,11 @@ export function OfferSheet({
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** A labelled group: the title carries `id`, which the control (or its group) names itself by. */
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">{title}</p>
+      <p id={id} className="text-xs font-medium uppercase tracking-widest text-muted-foreground">{title}</p>
       {children}
     </div>
   );
