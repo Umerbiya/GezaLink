@@ -138,3 +138,96 @@ Verification was local instead: `pnpm type-check` clean, `pnpm lint` 0 errors, `
 - **`core/actor.ts` and `core/authorize.ts` still import the bare prisma client**, and the lint rule does not cover `core/` (the plan scoped it to `modules/**`). `loadActor` is the S0.3 known gap (`authenticated` has no grant on `profiles`); the S1.6 roles work is where it goes away.
 - The scan proves an export *reaches* an authorization call by name, not that the call asks about the right resource, and a callee that authorizes something unrelated would satisfy it. The per-key allow and deny tests remain the proof of that.
 - CI could not run (billing lock, see S0.1); verification above is local.
+
+## S0.5 Gate scripts and environments
+
+**Shipped**
+
+| What | Where |
+|---|---|
+| Stage gate runner | `infra/scripts/verify-v2-stage.sh <N> [--hooks-only] [--skip-mobile]` |
+| Per-stage hooks (empty placeholders, `exit 0`) | `infra/scripts/v2-gates/stage-{0..7}.sh` |
+| Helpers for hooks (`pass` / `fail` / `warn` / `skip` / `info` / `summary`) | `infra/scripts/v2-gates/lib.sh` |
+| Dev-replica refresh and staging target | documented below; nothing provisioned |
+
+### The gate script
+
+`verify-v2-stage.sh N` runs every step even after a failure, then prints a summary and exits non-zero if anything failed.
+
+- **A. Standard verification:** `pnpm type-check`, `pnpm lint`, `pnpm test`; `pnpm generate:api` must change nothing in `packages/api-client` or `apps/api`; `marketplace-app` `tsc`, `eslint`, `npm test`.
+- **B. Database-backed suites.** `pnpm test` does not pass `DATABASE_URL` through turbo, so every `*.db.test.ts` skips itself and looks like a pass. This section starts a throwaway `postgres:17` container (what CI's service container is; needs docker), builds a database the way CI does (`infra/postgres/ci/roles.sql`, then `prisma migrate deploy` and `migrate status` with `DIRECT_URL` set inline to that database, banner checked), runs the `apps/api` suite and the `packages/api` `*.db.test.ts` suites with zero skips allowed, **boots `apps/api` under `tsx --conditions=react-server`** and probes `/health`, `/v1/config`, `/v1/locations/cities` and the 401 on `/internal/cron/*`, then removes the container. `V2_GATE_DB=require` makes an unreachable database a failure (use it for a real stage exit); the default `auto` only warns. `V2_GATE_PG_URL` points it at an existing local superuser URL instead, refusing a non-local host.
+- **C. Stage hook:** runs `infra/scripts/v2-gates/stage-N.sh` as a subprocess (`STAGE` and `REPO` exported); its exit code is its verdict. A missing hook is a **FAIL**, not a skip. A hook that prints nothing is flagged as a placeholder. Later stages fill their hook in as they ship: new matrix keys, guard-trigger probes, flag state, `workflow_guard_mode`.
+
+The plan wrote `verify-v2-stage<N>.sh` in one place and `verify-v2-stage.sh <N>` is what was asked; this is the latter.
+
+**The generated-artefact check compares before and after.** `git diff --exit-code` cannot tell "stale" from "not committed yet", so the script snapshots `git status` and the diff hash of those two paths, regenerates, and fails only if the snapshot changed. If those paths had uncommitted changes to begin with it passes with a WARN.
+
+**What the gate found the first time it ran** (both fixed in `1b4e5c1`, a separate commit from the gate itself):
+
+1. **`apps/api` could not start** since S0.3. `core/index.ts` re-exported `permissions.ts` with `export *`; Node's static named-import check cannot see those names, so `tsx --conditions=react-server src/index.ts` died with `does not provide an export named 'isPermissionDenied'` (imported by `routes/v1/contracts.ts`). vitest and Next resolve it, so every suite was green. The exports are named now, and `apps/api/src/__tests__/node-esm-load.test.ts` loads the contract routes in a real Node child process (verified to fail against the old form).
+2. **`direct-reads.test.ts` was stale** since P5.6 (it asserted `is_public = true` inline in the `mobile_listings` view, which now calls `listing_is_discoverable()`). It pins the call and the function body instead, so the privacy predicates stay covered.
+
+### Dev-replica refresh
+
+**What the replica is, which the plan's wording ("refreshed from production") hides.** `build-dev-replica.sh` restores `infra/postgres/extracted/live-schema.sql`, a `--schema-only` dump (public, auth, storage), plus the extracted grants, into the `gezalink-dev-postgres` container (`localhost:55432`, user `gezalink`). It then applies every Prisma migration dated **after** `EXTRACTION.txt`'s `extracted_at_utc` and records all of them in `_prisma_migrations`. **No production data is copied**, and the only step that reads production is the extraction. Today `extracted_at_utc` is `2026-10-21T06:56:19Z`.
+
+**The replica is stale right now** (measured 2026-11-30): it has no `ba_user` (Better Auth), no `job_outbox`, `auth.users` is still a table, 54 recorded migrations ending `20260925170000_advisor_case_workspace`, zero rows, and `feature_flags` only because S0.2 was applied by `psql`. The checked-in `live-schema.sql` does contain `ba_user`, so a rebuild fixes this. The **self-host database** (`localhost:55433`) is stale in a different way: Better Auth and 23 profiles, but 24 migrations ending `20261008110000` and no `feature_flags`. **Neither can run the current portal or api.** The gate does not use either (see B).
+
+Refresh, in order:
+
+```bash
+# 1. Local only. Start the containers if they are not up.
+docker compose -f infra/docker-compose.dev.yml up -d
+
+# 2. Touches PRODUCTION (read-only catalog queries and a schema-only pg_dump).
+#    Ask first. DIRECT_URL is set on this one command; do not `source` the root .env
+#    into your shell, and do not export it.
+DIRECT_URL='<production session-mode URL>' infra/scripts/extract-live-sql.sh
+git diff --stat infra/postgres/extracted/      # commit the diff; it is the record of drift
+
+# 3. Local only. DESTRUCTIVE to the replica: drops and recreates public, auth, storage.
+#    It reads DEV_DATABASE_URL (default localhost:55432), never DIRECT_URL or a .env file.
+infra/scripts/build-dev-replica.sh
+
+# 4. Check it. Run WITHOUT DIRECT_URL: sections B and C of the drift script use it to
+#    read production, and are skipped when it is unset, which is what you want here.
+infra/scripts/verify-schema-drift.sh
+```
+
+Rules that follow from this:
+
+- **Re-extract after every production deploy** before rebuilding. The script applies every migration newer than the extraction, so a migration production already has and the dump already contains is applied a second time.
+- **Any Prisma CLI command aimed at a replica needs `DIRECT_URL` inline**, because `packages/database/prisma.config.ts` loads the root `.env` (production) and dotenv never overrides a variable that is already set:
+  `DIRECT_URL='postgres://gezalink:devpassword@localhost:55432/gezalink' pnpm --filter @Gezalink/database exec prisma migrate status`. Check the `Datasource … at localhost` line in the output before trusting anything.
+- **`pnpm db:seed` is not safe with a bare environment.** `prisma/run-seed.ts` copies `DIRECT_URL` over `DATABASE_URL`, so under the root `.env` it seeds production. Always set `DIRECT_URL` inline.
+- `build-dev-replica.sh` has no guard on `DEV_DATABASE_URL`: it drops schemas on whatever it is given. Never export that variable from a production shell.
+
+Not run in this phase: step 2 touches production, and step 3 would discard the replica's current state (the S0.2 `psql` rehearsal). Neither was needed for the script, and both want your go-ahead.
+
+### Staging target (portal + api + scheduler)
+
+**Not provisioned.** It needs a host that is reachable from phones, which costs money, so nothing was created. Design and what is already known:
+
+- **Shape: `infra/docker-compose.prod.yml`, unchanged, with staging env files.** It already runs `postgres`, `pgbouncer`, `redis`, `api`, `portal` and `scheduler`, builds the three apps from the repo, and has the health checks. Staging is that stack with its own `infra/env/{api,portal,scheduler}.env` (copies of the `.example` files; `BETTER_AUTH_SECRET` identical across api and portal, `CRON_SECRET` identical across api and scheduler) and its own origin, e.g. `api.staging.<domain>` and `staging.<domain>`, with `AUTH_COOKIE_DOMAIN` on the shared apex. `NODE_ENV=production` makes `DATABASE_URL` go through pgbouncer on `:6543`, so the stack cannot be shortened to "the apps straight at the replica".
+- **Database: the refreshed dev replica's content, in the stack's own `postgres` service**, restored with the same two steps `build-dev-replica.sh` does (dump restore, then migrations newer than the extraction), then `infra/scripts/provision-selfhost-db.sh` for `gezalink_app`, which is what pgbouncer logs in as. The replica container on `localhost:55432` has no `gezalink_app` role and is not reachable from a host elsewhere; it stays the local dev database. Data on staging is seed data (`pnpm db:seed` with `DIRECT_URL` inline), not a production copy: personal data stays out.
+- **Disposable and separate:** its own R2 buckets (or a `staging/` prefix policy decided first) and its own email/SMS credentials, so a staging write cannot reach a production bucket or a real person. `R2_*` is a hard failure when unset, so this has to be settled before the first boot.
+- **Mobile preview builds:** `marketplace-app/eas.json`'s `preview` profile sets only `EXPO_PUBLIC_WEB_BASE_URL` (the old Workers URL) and `EXPO_PUBLIC_MEDIA_CDN_BASE`. `EXPO_PUBLIC_API_BASE_URL` is not in `eas.json`, so it comes from an EAS environment or secret that was not inspected. A staging preview build needs it pointed at the staging api, and the web URL at the staging portal.
+- **Local equivalent, free, today:** `pnpm dev:portal`, `pnpm dev:api`, `pnpm dev:scheduler` against a database built the way the gate builds one (`infra/postgres/ci/roles.sql` then `prisma migrate deploy` with `DIRECT_URL` inline). Useful for the portal and api; not reachable from a phone off the LAN.
+
+**Decision for you before anything is provisioned:** which host (the existing VPS that is meant to run production, a second small VPS, or a managed service), and the monthly cost you accept. I have not created, priced or reserved anything.
+
+### Deviations from the plan
+
+- **`DIRECT_URL` is not what `build-dev-replica.sh` reads.** It takes `DEV_DATABASE_URL`. `DIRECT_URL` inline applies to `extract-live-sql.sh` (which needs production's URL) and to every Prisma command. Documented as it is, not changed.
+- **The gate's database is a throwaway container, not the replica.** The plan implied running against the replica. Both local databases are stale, and a suite that passes on stale state says nothing about the tree under test. The provisioned self-host cluster also cannot stand in for CI: the migrations (`20261020110000`, `20261020120000`) hand ownership to `gezalink_owner` when that role exists, and on that cluster it does (with no grants in a new database), so every `SECURITY DEFINER` function in a scratch database there fails with `permission denied` for `service_role`. A fresh cluster behaves like CI's.
+- **Two real defects fixed outside S0.5's scope** (see "What the gate found"), because the new boot check cannot pass without them.
+- **Staging was documented, not built**: provisioning costs money (you asked to be consulted first). The plan's "so mobile preview builds can point at it" is therefore not met yet.
+- **Layers skipped:** DB migration, core-sdk, api module, apps/api routes, portal, mobile, i18n. A script and documentation phase; no user-visible strings or error codes.
+
+### Open
+
+- Staging host decision (above) and the staging env files, R2 and email/SMS accounts.
+- Refresh both local databases when next needed (steps 2-3 above need your go-ahead).
+- `stage-N.sh` hooks are placeholders until their stages fill them in.
+- **CI still cannot run** (billing lock, see S0.1). `verify-v2-stage.sh` is the local substitute for the `api-ci` job, and found problems CI would have. Neither `api-ci` nor `portal-ci` has been observed green on this tree.
+- `marketplace-app` is checked by the gate but `partner-app` is not (it is retired in S1.2).

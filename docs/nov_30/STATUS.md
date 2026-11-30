@@ -24,7 +24,7 @@
 | S0.2 | Feature flags | ✅ Done | 2026-11-30 | `6d65653` `13091ab` |
 | S0.3 | Module scaffold and contract pipeline (R6, R7) | ✅ Done | 2026-11-30 | `2c1594d` `c3b32d2` `ad64342` |
 | S0.4 | Guardrails | ✅ Done | 2026-11-30 | `cbe2daf` `4b5c7f1` |
-| S0.5 | Gate scripts and environments | ⬜ Not started |  |  |
+| S0.5 | Gate scripts and environments | 🟡 In progress | 2026-11-30 | `f8c29a9` |
 | S0.6 | Observability for the change | ⬜ Not started |  |  |
 | Gate | Stage 0 exit gate | ⬜ Not passed |  | |
 
