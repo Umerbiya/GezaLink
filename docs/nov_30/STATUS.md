@@ -7,7 +7,7 @@
 
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
-| 0 | [foundations](implementation_plan/stage-0-foundations.md) | `██████████` 100% | 6/6 | 🟡 phases done, gate pending |
+| 0 | [foundations](implementation_plan/stage-0-foundations.md) | `██████████` 100% | 6/6 | ✅ 2026-11-30 |
 | 1 | [decommission operations, the brokerage workflow and partner-app](implementation_plan/stage-1-decommission.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 2 | [data model reset and migration](implementation_plan/stage-2-data-model.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 3 | [listings core (lifecycle, moderation, verification, badges, dashboard)](implementation_plan/stage-3-listings-core.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
@@ -26,7 +26,7 @@
 | S0.4 | Guardrails | ✅ Done | 2026-11-30 | `cbe2daf` `4b5c7f1` |
 | S0.5 | Gate scripts and environments | ✅ Done | 2026-11-30 | `f8c29a9` `b4161ae` |
 | S0.6 | Observability for the change | ✅ Done | 2026-11-30 | `c587f17` |
-| Gate | Stage 0 exit gate | ⬜ Not passed |  | |
+| Gate | Stage 0 exit gate | ✅ Passed | 2026-11-30 | |
 
 ## Stage 1: decommission operations, the brokerage workflow and partner-app
 

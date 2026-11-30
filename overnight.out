@@ -29,3 +29,38 @@ The `cloudflare` and `dtfms` MCP servers need authorizing before they can be use
 > node --import tsx scripts/v2-status.ts
 
 STATUS.md unchanged.
+[v2/overnight-20261130 0775620] chore(v2): update status tracker after S0.6
+ 3 files changed, 32 insertions(+), 2 deletions(-)
+ create mode 100644 overnight.out
+ mode change 100644 => 100755 scripts/overnight-v2.sh
+[2026-11-30 23:03:27] DONE phase S0.6.
+[2026-11-30 23:03:27] ========================================
+[2026-11-30 23:03:27] START gate 0 (implementation_plan/stage-0-foundations.md)
+[2026-11-30 23:03:27] ========================================
+The Stage 0 exit gate passes, and I committed it as `537dd17` on `v2/overnight-20261130` with `Gate-Passed: 0` as the last line. I didn't start Stage 1.
+
+**Hosted CI wasn't run.** The exit gate says "CI green", but every GitHub Actions run on the repo ends in `startup_failure` because the account is locked for billing (recorded in `stage_0_status.md` S0.1). I treated `verify-v2-stage.sh 0` as the local substitute, so no CI run has been seen green on this tree. If you need the literal CI check, clear the lock and open a PR from `v2/main` into `main`.
+
+**Gate script:** `V2_GATE_DB=require infra/scripts/verify-v2-stage.sh 0` finished with 19 passed, 0 warnings, 0 skipped and 0 failed.
+- **Standard checks:** `pnpm type-check`, `pnpm lint` and `pnpm test` pass, and `pnpm generate:api` leaves the tree unchanged. The `marketplace-app` `tsc`, `eslint` and `jest` also pass.
+- **Database checks, on a throwaway Postgres 17:** `prisma migrate deploy` applied 29 migrations and `migrate status` is clean. The `apps/api` suite and the 460 `packages/api` database tests ran with none skipped.
+- **API boot probes:** `apps/api` boots and answers `/health`. `/v1/config` and `/v1/locations/cities` return 200, and `/internal/cron/*` without the secret returns 401.
+
+**Regressions:** none, so I changed no code.
+
+**Exit-gate criteria beyond the script:**
+- **Clean tree, `v2/main`:** `v2/main` exists and is an ancestor of `HEAD`. The only dirty file is `overnight.out`, the overnight runner's log, which I left out of the commit.
+- **Flags:** they are readable from the api (`/v1/config`), the portal (`apps/portal/lib/flags.ts` and `components/flag.tsx`) and the mobile app (`marketplace-app/src/config/remote-config.ts`). Toggling is by SQL, as the plan allows.
+- **Contract round-trip:** the `locations.listCities` contract is called by `marketplace-app`'s `fetchCities()` and covered by its jest test. No screen calls it yet.
+- **Lint and authz scans:** `modules-prisma-lint.test.ts` and `modules-permissions.test.ts` run in the suite.
+- **v1 usage recording:** `endpoint-usage.test.ts` and `v1-endpoint-usage-script.test.ts` pass. Per-version counts show as `unknown` until a mobile build that sends the version header ships.
+
+**Not done, and none of it blocks the gate:**
+- Staging isn't provisioned. It needs a host decision from you.
+- The two feature-flag migrations aren't applied to production.
+- `stage-0.sh` is still a placeholder hook that always exits 0, so the script doesn't check the plan's criteria itself. I verified them by hand above.
+
+> Gezalink@1.0.0 v2:status /home/umer/Desktop/GezaLink/propertylink
+> node --import tsx scripts/v2-status.ts
+
+STATUS.md updated.
