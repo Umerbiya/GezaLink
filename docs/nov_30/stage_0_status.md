@@ -75,3 +75,40 @@ Verification was local instead: `pnpm type-check` clean, `pnpm lint` 0 errors, `
 - The two migrations were rehearsed on the **dev replica only** (`localhost:55432`), applied there by `psql`, so the replica's `_prisma_migrations` does not list them. **They have not been applied to production**; that needs your go-ahead and a `pg_dump` first.
 - `infra/postgres/extracted/` has not been re-extracted, so it does not yet list `list_feature_flags()`, `current_profile_role()` or `feature_flags`. Re-extract after the production deploy.
 - Flags are not yet used by any screen. The first consumers are S1.1 (hide removed surfaces) and S3.x.
+
+## S0.3 Module scaffold and contract pipeline (R6, R7)
+
+**Shipped**
+
+| Layer | What |
+|---|---|
+| DB | None. The pilot reads through the existing `list_cities()` / `list_sub_cities()` functions. |
+| core-sdk | `src/contracts/`: `defineEndpoint({ method, path, auth, input, output, errors })` (zod), `locations.ts` (the pilot), `index.ts` (the registry, keyed `<module>.<name>`), `./contracts` export. Definition-time checks: strict input, path params must be input keys, snake_case error codes, only `GET` may be public. |
+| api core | `packages/api/src/core/{permissions,authorize,actor,errors}.ts` (moved with `git mv`), `core/tx.ts` (`Tx`), `core/index.ts`. `domain/{permissions,authorize,actor,errors}.ts` are one-line `export *` re-exports, so no importer changed. Exports `./core`, `./core/tx`, `./modules/*`. |
+| api modules | `modules/{identity,listings,discovery,billing,engagement,notifications,admin}/` with `service.ts`, `queries.ts`, `transitions.ts`, `actions.ts`, `index.ts`, `README.md` (ownership and rules from master plan §4). Only `admin` has code: the locations service. |
+| apps/api | `routes/v1/contracts.ts`: one loop registers every contract. Order: handler from a typed map (a missing handler is a compile error) → 401 → strict zod input → `withUser(identity, tx => service(tx, actor, input))` → zod output (a service that breaks its contract is a 500, never forwarded) → error mapping. `GET /v1/locations/cities` and `GET /v1/locations/sub-cities`; the `/v1/geography/*` RPC aliases are untouched. |
+| generators | `pnpm generate:api` now also runs `generate:contracts`, which writes `packages/api-client/src/contracts.generated.ts` (route table, input types, **output types**, error codes; no imports). `generate-openapi.ts` adds the contract operations with real request and response schemas. Both go through `zod/v4`'s `toJSONSchema`; the TS emitter (`apps/api/scripts/contract-schema.ts`) throws on any schema it does not support. |
+| api-client | `client.contract(name, input?)`, typed from the generated file, same `{ data, error }` shape as `call()`. Still dependency-free; `type-check:rn` passes. |
+| marketplace-app | `fetchCities()` in `services/api/geography-repo.ts` calls `locations.listCities` (jest test added). |
+| tests | `core-sdk` contracts (9), `api-client` contract calls (4), `apps/api` `contracts.test.ts` (registration, 422 before the database, error mapping, and with a database the parity of both contract endpoints against the RPC aliases), the stale-artefact test for `contracts.generated.ts`, `modules-scaffold.test.ts` (files present, shims are the same bindings), admin locations service tests. |
+
+**Verification** (2026-11-30): `pnpm type-check`, `pnpm lint` (0 errors, warnings unchanged), `pnpm test` all green; `pnpm generate:api` leaves the tree clean; `pnpm --filter @Gezalink/api-client type-check:rn` passes; `marketplace-app` `tsc`, `eslint`, `npm test` (158) pass. The database-backed `contracts.test.ts` and `generated-freshness.test.ts` were run against the local self-host Postgres (`localhost:55433`, not production): 15/15, and the pilot returns 8 cities and 8 sub-cities, identical to the RPC aliases.
+
+### Deviations from the plan
+
+- **The pilot calls the SQL functions, not Prisma tables.** `anon` and `authenticated` hold no grant on `cities` / `sub_cities`, so `tx.city.findMany` would fail with `42501`. `modules/admin/queries.ts` is the one place that changes when Stage 2 re-homes the tables.
+- **`defineEndpoint` uses `zod/v4`** (inside the installed zod 3.25), because only v4 emits JSON Schema, which the type generator and OpenAPI are built from. Existing code keeps `zod` v3. Ids in the pilot are `z.guid()`, not `z.uuid()`: v4's `uuid` insists on an RFC version nibble and would turn a seeded id into a 500.
+- **`apps/api` gained a `@Gezalink/core-sdk` dependency** (workspace link; the lockfile diff is that one line).
+- **Output is validated at runtime**, unlike the 89 RPCs (which stay byte-identical pass-through). Deliberate: a contract states its shape.
+- **No permission-matrix key.** Both pilot reads are public reference data and carry `// permissions: n/a`. The v2 matrix is rewritten in S1.6.
+- **`fetchCities()` has no screen caller today**, so the pilot is exercised by its jest test and the API test, not by a screen. `fetchSubCities()` was not moved: it reads the all-sub-cities direct read with a different shape, and the contract returns active sub-cities only, which would change the owner screens' behaviour.
+- **Layers skipped:** DB migration, portal web, portal admin and i18n (no user-visible strings, no new error codes).
+- **`owner-authorization.test.ts`** mocked `../domain/actor`, which `core/authorize.ts` bypasses once it imports `./actor` directly; it now mocks `../core/actor` (fixed in `c3b32d2`). The three `vi.mock('../domain/…')` paths in other tests keep working because their subjects still import through the re-exports.
+- **Process:** this session was interrupted and S0.3's files were committed as `c3b32d2` (`wip(v2): S0.3 …`, trailer `Phase`) so S0.2 could build on them. This phase's final commit carries `Phase-Done: S0.3`.
+
+### Open
+
+- **First `required` contract must solve the actor load.** `authenticated` has no grant on `profiles`, so `loadActor` inside `withUser` fails with `42501` (also the reason `current_profile_role()` exists). `routes/v1/contracts.ts` says so; resolve through a `SECURITY DEFINER` reader or the S1.6 roles work, and prove it with a `*.db.test.ts`.
+- **The S0.4 guardrails are not in place yet**: no lint rule keeps bare `prisma` out of `modules/**`, and no test yet scans contract handlers for `assertCan`.
+- `domain/{permissions,authorize,actor,errors}.ts` are shims; delete them with `domain/*` in Stage 1.
+- CI could not run (billing lock, see S0.1); verification above is local.

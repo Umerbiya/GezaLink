@@ -22,8 +22,15 @@
  * Nothing in this file calls `prisma` directly. The `actor` is loaded *inside* the
  * transaction, for signed-in callers of `auth: 'required'` endpoints only; a public
  * endpoint gets `actor = null`, because a guest and a signed-in reader see the same
- * rows. (The first `required` contract must prove `loadActor` reads under the
- * `authenticated` role in a `*.db.test.ts` before relying on it.)
+ * rows.
+ *
+ * **Known gap, hit by the first `required` contract.** `authenticated` holds no grant on
+ * `profiles` and the role tables (S0.2 found this: `stage_0_status.md`), so `loadActor`
+ * run inside `withUser` fails with `42501`. Every `required` endpoint therefore needs
+ * the actor to come from a `SECURITY DEFINER` reader (the way `current_profile_role()`
+ * serves flags) or from a grant added in the Stage 1 roles work (S1.6). Prove it with a
+ * `*.db.test.ts` on the first `required` contract; do not hand the endpoint a bare
+ * `prisma` read to get round it.
  *
  * Errors keep the v1 envelope and the v1 rule that codes are API: a thrown
  * `DomainError` is passed through as its bare code, a denied `assertCan` is

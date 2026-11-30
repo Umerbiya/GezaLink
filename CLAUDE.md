@@ -190,6 +190,10 @@ Exports are split into `domain/*` (the workflow: permissions, customers, inquiri
 
 Error codes are API: the bare `RAISE EXCEPTION` text is passed through verbatim in both `error` and `message`, because all six client-side copy maps in the two Expo apps index on it. Never rewrite or prettify one.
 
+### v2 contract-first endpoints and modules (S0.3)
+
+New v2 endpoints are **contract-first** (decision R7), not `http-map.ts` entries: declare `defineEndpoint({ method, path, auth, input, output, errors })` in `packages/core-sdk/src/contracts/<module>.ts`, register it in that folder's `index.ts`, add its handler to `HANDLERS` in `apps/api/src/routes/v1/contracts.ts` (a missing one is a compile error), then `pnpm generate:api`. That emits `packages/api-client/src/contracts.generated.ts` (typed `client.contract('<module>.<name>', input)`) and the OpenAPI entries; a test fails if it is stale. The handler is a one-liner into `packages/api/src/modules/<module>/service.ts`, which runs inside `withUser` and takes `(tx, actor, input)`. Module layout and ownership: `docs/nov_30/master_plan.md` §4 and each module's `README.md`. The kernel (`PERMISSION_MATRIX`, `authorize`, `actor`, `DomainError`) is `packages/api/src/core/`; `domain/{permissions,authorize,actor,errors}.ts` are re-export shims until Stage 1. Known gap: `loadActor` cannot run under `withUser` (`authenticated` has no grant on `profiles`) — see `docs/nov_30/stage_0_status.md` S0.3 Open.
+
 ### Portal deploys as a Node standalone container, not Cloudflare Workers or Vercel
 
 Phase 7 of `docs/api/migration-to-rest-api.md` moved the portal off Cloudflare Workers: Workers cannot reach the self-hosted VPS Postgres without a Hyperdrive binding, which would have kept a Cloudflare dependency on the database path. `next.config.ts` sets `output: 'standalone'`; `apps/portal/Dockerfile` (built from the repo root) copies `.next/standalone` into a `node:22-alpine` image and runs `node apps/portal/server.js`. There is no `wrangler.jsonc`, `cron-entry.ts`, `vercel.json`, or `@opennextjs/cloudflare` dependency anymore — `apps/scheduler` → `apps/api` replaced the old Cron Triggers dispatch table.
