@@ -20,7 +20,7 @@
 
 | Phase | Title | Status | Updated | Commits |
 |---|---|---|---|---|
-| S0.1 | Clean working tree and freeze v1 feature work | ⬜ Not started |  |  |
+| S0.1 | Clean working tree and freeze v1 feature work | 🟡 In progress | 2026-11-30 | `c013762` |
 | S0.2 | Feature flags | ⬜ Not started |  |  |
 | S0.3 | Module scaffold and contract pipeline (R6, R7) | ⬜ Not started |  |  |
 | S0.4 | Guardrails | ⬜ Not started |  |  |
