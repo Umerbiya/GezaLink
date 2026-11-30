@@ -22,7 +22,8 @@ import { callRpc } from '../rpc';
 import { checkRateLimit, getListingReportLimit } from './rate-limit';
 
 /** The mobile report sheet's keys (`marketplace-app/src/components/report-sheet.tsx`). Keep in step. */
-export const LISTING_REPORT_REASONS = [
+// Not exported: a 'use server' module may only export async functions.
+const LISTING_REPORT_REASONS = [
   'inaccurate_details',
   'already_unavailable',
   'suspected_fraud',

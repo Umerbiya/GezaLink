@@ -5,9 +5,7 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./components/button": "./src/components/button.tsx",
     "./utils": "./src/utils.ts",
-    "./tailwind.config": "./tailwind.config.js",
     "./web/ListingMap": "./src/web/ListingMap.tsx",
     "./web/geo": "./src/web/geo.ts",
     "./web/search-params": "./src/web/search-params.ts",
@@ -15,7 +13,6 @@
   },
   "dependencies": {
     "@Gezalink/api": "workspace:*",
-    "@radix-ui/react-slot": "^1.1.0",
     "autoprefixer": "^10.4.14",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",

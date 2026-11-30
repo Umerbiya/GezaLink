@@ -407,6 +407,36 @@ export async function searchListings(
 }
 
 // ============================================================================
+// FILTERED COUNT (filter sheet "Show n homes")
+// ============================================================================
+
+/**
+ * How many listings `searchListings(filters)` would report as `total` on its
+ * first page, so the filter sheet's "Show n homes" matches what Apply shows.
+ * Same fallback: when nothing matches without demoted listings, demoted ones count.
+ * Returns `null` when rate limited or on a database error: the caller then shows
+ * the plain "Show results" label rather than a wrong number.
+ */
+export async function countListings(filters: SearchFilters): Promise<number | null> {
+  try {
+    await checkRateLimit(getSearchApiLimit());
+  } catch {
+    return null;
+  }
+  if (filters.q) {
+    filters = { ...filters, q: sanitizeText(filters.q, { maxLength: 200, stripTags: true }) };
+  }
+  try {
+    const normal = await prisma.listing.count({ where: buildWhere(filters, false) });
+    if (normal > 0) return normal;
+    return await prisma.listing.count({ where: buildWhere(filters, true) });
+  } catch (err: unknown) {
+    logger.error({ action: 'countListings', error_type: getErrorName(err) });
+    return null;
+  }
+}
+
+// ============================================================================
 // FEATURED (home-page hero feed)
 // ============================================================================
 
@@ -549,13 +579,71 @@ export const getPublicSubCities = unstable_cache(
 );
 
 // ============================================================================
+// HOME FACETS (browse by type / popular areas)
+// ============================================================================
+
+export interface HomeFacets {
+  types: { type: SearchPropertyType; count: number }[];
+  areas: { id: string; name: string; count: number }[];
+}
+
+/**
+ * Discoverable-listing counts per property type and the busiest sub-cities, for
+ * the home page's "Browse by type" and "Popular areas" tiles. Built on
+ * `LISTING_DISCOVERABLE`, so a tile's count matches what its link then shows.
+ * Cached for 10 minutes; `null` on a database error and the home page omits both
+ * sections.
+ */
+export const getHomeFacets = unstable_cache(
+  async (): Promise<HomeFacets | null> => {
+    try {
+      const [byType, bySubCity] = await Promise.all([
+        prisma.listing.groupBy({ by: ['property_type'], where: LISTING_DISCOVERABLE, _count: { _all: true } }),
+        prisma.listing.groupBy({
+          by: ['sub_city_id'],
+          where: LISTING_DISCOVERABLE,
+          _count: { _all: true },
+          orderBy: { _count: { sub_city_id: 'desc' } },
+          take: 6,
+        }),
+      ]);
+      const names = await prisma.subCity.findMany({
+        where: { id: { in: bySubCity.map((r) => r.sub_city_id) } },
+        select: { id: true, name: true },
+      });
+      const nameById = new Map(names.map((n) => [n.id, n.name]));
+      return {
+        types: byType.map((r) => ({ type: r.property_type as SearchPropertyType, count: r._count._all })),
+        areas: bySubCity.flatMap((r) => {
+          const name = nameById.get(r.sub_city_id);
+          return name ? [{ id: r.sub_city_id, name, count: r._count._all }] : [];
+        }),
+      };
+    } catch (error: unknown) {
+      logger.error({ action: 'getHomeFacets', error_type: getErrorName(error) });
+      return null;
+    }
+  },
+  ['public-home-facets'],
+  { revalidate: 600 },
+);
+
+// ============================================================================
 // AUTOCOMPLETE SEARCH
 // ============================================================================
 
 export async function searchAutocomplete(q: string) {
-  if (!q || q.length < 2) return { listings: [], subCities: [] };
+  const empty = { listings: [], subCities: [] };
+  if (!q || q.length < 2) return empty;
 
-  const query = q.trim();
+  try {
+    await checkRateLimit(getSearchApiLimit());
+  } catch {
+    return empty;
+  }
+
+  const query = sanitizeText(q, { maxLength: 100, stripTags: true }).trim();
+  if (query.length < 2) return empty;
 
   // Search listings using search_vector_tokens fallback to ILIKE
   const listings = await prisma.listing.findMany({

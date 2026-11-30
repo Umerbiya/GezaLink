@@ -157,12 +157,24 @@ export interface ListingMapProps {
   onBoundsChange: (bounds: Bounds) => void;
   isLoading?: boolean;
   locale?: 'en' | 'am';
+  /** Control text. The package has no i18n of its own, so the host passes translated strings. */
+  labels?: Partial<MapLabels>;
 }
+
+export interface MapLabels {
+  /** Loading overlay while a search runs. */
+  searching: string;
+  /** Accessible name and tooltip of the "near me" control. */
+  nearMe: string;
+}
+
+const DEFAULT_LABELS: MapLabels = { searching: 'Searching…', nearMe: 'Near me' };
 
 type ClusterProps = { pinId: string; isBoosted: boolean };
 type PopupState = { pin: MapPin; approximate: boolean };
 
-export default function ListingMap({ pins, onBoundsChange, isLoading, locale = 'en' }: ListingMapProps) {
+export default function ListingMap({ pins, onBoundsChange, isLoading, locale = 'en', labels }: ListingMapProps) {
+  const text = { ...DEFAULT_LABELS, ...labels };
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
@@ -391,14 +403,17 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
   const overlay = useMemo(
     () =>
       isLoading ? (
-        <div className="absolute inset-0 z-[1000] flex items-center justify-center bg-white/40 backdrop-blur-[2px]">
+        <div
+          role="status"
+          className="absolute inset-0 z-[calc(var(--z-map-ui,20)+1)] flex items-center justify-center bg-white/40 backdrop-blur-[2px]"
+        >
           <div className="rounded-xl bg-white px-4 py-2 shadow-lg flex items-center gap-2">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#0E7A57] border-t-transparent" />
-            <span className="text-sm font-semibold text-slate-700">Searching...</span>
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#0E7A57] border-t-transparent" aria-hidden />
+            <span className="text-sm font-semibold text-slate-700">{text.searching}</span>
           </div>
         </div>
       ) : null,
-    [isLoading],
+    [isLoading, text.searching],
   );
 
   return (
@@ -407,15 +422,16 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
       <div ref={containerRef} className="h-full w-full outline-none [&_.maplibregl-map]:h-full" />
 
       {/* "Near me" — sits below the zoom control. */}
-      <div className="absolute right-2 top-[92px] z-[400]">
+      <div className="absolute right-2 top-[92px] z-(--z-map-ui)">
         <button
           type="button"
           onClick={handleLocate}
-          className="flex h-8 w-8 items-center justify-center rounded bg-white text-slate-700 shadow-md hover:bg-slate-50 hover:text-[#0E7A57] focus:outline-none disabled:opacity-60"
-          title="Near me"
+          className="flex size-10 items-center justify-center rounded bg-white text-slate-700 shadow-md outline-none hover:bg-slate-50 hover:text-[#0E7A57] focus-visible:ring-[3px] focus-visible:ring-[#0E7A57]/60 disabled:opacity-60"
+          title={text.nearMe}
+          aria-label={text.nearMe}
           disabled={isLocating}
         >
-          <Crosshair size={18} className={isLocating ? 'animate-spin' : ''} />
+          <Crosshair size={18} className={isLocating ? 'animate-spin' : ''} aria-hidden />
         </button>
       </div>
 
