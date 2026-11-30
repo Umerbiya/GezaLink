@@ -72,6 +72,21 @@ describe('generated artefacts are current', () => {
     ).toBe(before);
   });
 
+  it('packages/api-client/src/contracts.generated.ts matches the contracts', () => {
+    // R7: the contract-first half of the client. Generated from the zod schemas in
+    // `packages/core-sdk/src/contracts/`, so editing a contract without rerunning
+    // `pnpm generate:api` fails here instead of shipping a client that describes the
+    // previous shape.
+    const path = join(repoRoot, 'packages/api-client/src/contracts.generated.ts');
+    const before = readFileSync(path, 'utf8');
+    run('scripts/generate-contracts.ts');
+    const after = readFileSync(path, 'utf8');
+    expect(
+      after,
+      'the contract client is stale — run `pnpm generate:api` (or `pnpm --filter @Gezalink/api-server generate:contracts`)',
+    ).toBe(before);
+  });
+
   it('signatures.generated.ts matches the live extraction', () => {
     const path = join(apiRoot, 'src/rpc/signatures.generated.ts');
     const before = readFileSync(path, 'utf8');
@@ -91,6 +106,7 @@ describe('generated artefacts are current', () => {
       'apps/api/openapi.json',
       'apps/api/src/rpc/signatures.generated.ts',
       'packages/api-client/src/generated.ts',
+      'packages/api-client/src/contracts.generated.ts',
     ]);
     expect(clean, `generated files differ from the committed copies:\n${diff}`).toBe(true);
   });

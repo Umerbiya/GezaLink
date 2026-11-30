@@ -45,6 +45,7 @@ import { realtimeBus } from './realtime/bus.ts';
 import { registerInternalRoutes } from './routes/internal/index.ts';
 import { registerSetInitialPasswordRoute } from './routes/v1/auth-set-password.ts';
 import { registerConfigRoutes } from './routes/v1/config.ts';
+import { registerContractRoutes } from './routes/v1/contracts.ts';
 import { registerDirectReads } from './routes/v1/direct-reads.ts';
 import { registerDocumentRoutes } from './routes/v1/documents.ts';
 import { registerEventsRoute } from './routes/v1/events.ts';
@@ -154,6 +155,7 @@ export function build(env: Env = loadEnv()): FastifyInstance {
   app.register(
     async (v1) => {
       await registerRpcRoutes(v1);
+      await registerContractRoutes(v1);
       await registerDirectReads(v1);
       await registerMediaRoutes(v1);
       await registerDocumentRoutes(v1);

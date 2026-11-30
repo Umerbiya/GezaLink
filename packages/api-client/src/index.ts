@@ -48,11 +48,19 @@
  * resolve them), no Node built-ins.
  */
 
+import {
+  CONTRACTS,
+  type ContractInputs,
+  type ContractName,
+  type ContractOutputs,
+  type ContractSpec,
+} from './contracts.generated';
 import { ROUTES, type RpcArgs, type RpcName, type RouteSpec } from './generated';
 
-export { ROUTES };
+export { CONTRACTS, ROUTES };
 export type { RpcArgs, RpcName, RouteSpec };
 export type * from './generated';
+export type * from './contracts.generated';
 
 /**
  * The result shape, identical to `supabase.rpc()`'s.
@@ -156,6 +164,41 @@ function buildBody(spec: RouteSpec, args: Record<string, unknown>): string | und
   return JSON.stringify(body);
 }
 
+/**
+ * URL and body for a contract endpoint (v2, R7). Path keys fill `:name` segments;
+ * the other keys travel in the query string (`GET`, `DELETE`) or the JSON body.
+ * `undefined` is dropped; arrays are comma-joined in a query string.
+ */
+function buildContractRequest(
+  baseUrl: string,
+  name: ContractName,
+  input: Record<string, unknown>,
+): { url: string; body: string | undefined } {
+  // Widened: with few contracts the literal types are too narrow to index with a string.
+  const spec: ContractSpec = CONTRACTS[name];
+  let path: string = spec.path;
+  for (const param of spec.pathParams) {
+    const value = input[param];
+    if (value === undefined || value === null) {
+      throw new Error(`[api-client] ${param} is required in the path of ${name}`);
+    }
+    path = path.replace(`:${param}`, encodeURIComponent(String(value)));
+  }
+  const rest = Object.entries(input).filter(
+    ([key, value]) => !spec.pathParams.includes(key) && value !== undefined,
+  );
+  const url = `${baseUrl.replace(/\/+$/, '')}/v1${path}`;
+
+  if (spec.source === 'body') {
+    return { url, body: JSON.stringify(Object.fromEntries(rest)) };
+  }
+  const query = rest.map(
+    ([key, value]) =>
+      `${encodeURIComponent(key)}=${encodeURIComponent(Array.isArray(value) ? value.map(String).join(',') : String(value))}`,
+  );
+  return { url: query.length > 0 ? `${url}?${query.join('&')}` : url, body: undefined };
+}
+
 export type GezalinkClient = {
   /**
    * Call one RPC by name, with catalog-checked arguments.
@@ -170,6 +213,20 @@ export type GezalinkClient = {
     name: N,
     args?: RpcArgs[N],
   ): Promise<RpcResponse<T>>;
+
+  /**
+   * Call one contract-first endpoint (v2, R7) by name. Input and output are typed from
+   * the contract (`contracts.generated.ts`), and the server enforces both. Resolves to
+   * the same `{ data, error }` result shape as `call`, with the bare error code in
+   * `error.message`.
+   *
+   * @example
+   * const { data, error } = await client.contract('locations.listCities');
+   */
+  contract<N extends ContractName>(
+    name: N,
+    ...args: Record<string, never> extends ContractInputs[N] ? [input?: ContractInputs[N]] : [input: ContractInputs[N]]
+  ): Promise<RpcResponse<ContractOutputs[N]>>;
 
   /**
    * The five direct table/view reads, which are not RPCs.
@@ -274,6 +331,26 @@ export function createGezalinkClient(options: ClientOptions): GezalinkClient {
           data: null,
           error: { message: error instanceof Error ? 'invalid_input' : 'internal_error' },
         } as RpcResponse<T>;
+      }
+    },
+
+    async contract<N extends ContractName>(name: N, ...args: [input?: ContractInputs[N]]) {
+      const spec: ContractSpec | undefined = CONTRACTS[name];
+      if (!spec) {
+        return { data: null, error: { message: 'internal_error' } } as RpcResponse<ContractOutputs[N]>;
+      }
+      try {
+        const { url, body } = buildContractRequest(
+          options.baseUrl,
+          name,
+          (args[0] ?? {}) as Record<string, unknown>,
+        );
+        return await send<ContractOutputs[N]>(spec.method, url, body);
+      } catch (error) {
+        return {
+          data: null,
+          error: { message: error instanceof Error ? 'invalid_input' : 'internal_error' },
+        } as RpcResponse<ContractOutputs[N]>;
       }
     },
 

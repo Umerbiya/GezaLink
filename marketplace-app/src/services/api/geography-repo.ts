@@ -1,9 +1,12 @@
 import { apiClient } from '@/lib/api';
 import type { CityOption, SubCityOption } from '@/types/listing-management';
 
-/** All cities, alphabetically sorted. Used by the city selector in the listing form. */
+/** All cities, alphabetically sorted. Used by the city selector in the listing form.
+ * `GET /v1/locations/cities` — the first contract-first endpoint (v2 R7), typed end to
+ * end from `packages/core-sdk/src/contracts/locations.ts`. The `list_cities` RPC alias
+ * stays registered for builds that still call it. */
 export async function fetchCities(): Promise<CityOption[]> {
-  const { data, error } = await apiClient.call<{ id: string; name: string }[]>('list_cities');
+  const { data, error } = await apiClient.contract('locations.listCities');
   if (error) throw error;
   return (data ?? []).map((r) => ({
     id: r.id,

@@ -106,6 +106,8 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /** The Postgres function this route calls. Set by `registerRpcRoutes`. */
     rpc?: string;
+    /** The contract this route serves (`locations.listCities`). Set by `registerContractRoutes`. */
+    contract?: string;
     /** One-line description, carried from the registry for logs and tooling. */
     summary?: string;
   }

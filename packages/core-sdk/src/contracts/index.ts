@@ -1,0 +1,29 @@
+/**
+ * `@Gezalink/core-sdk/contracts` — every contract-first endpoint (R7).
+ *
+ * Add a module's contracts as one namespace here. The registry key
+ * (`locations.listCities`) is the endpoint's name everywhere: the handler map in
+ * `apps/api`, the generated client's `contract('locations.listCities')`, and the
+ * OpenAPI `operationId`.
+ */
+
+import * as locations from './locations';
+
+export { defineEndpoint, UNIVERSAL_ERRORS, z } from './define';
+export type {
+  Endpoint,
+  EndpointAuth,
+  EndpointSpec,
+  HttpMethod,
+  InputOf,
+  OutputOf,
+  ParsedInputOf,
+} from './define';
+
+export const contracts = {
+  'locations.listCities': locations.listCities,
+  'locations.listSubCities': locations.listSubCities,
+} as const;
+
+export type ContractName = keyof typeof contracts;
+export const CONTRACT_NAMES = Object.keys(contracts) as ContractName[];

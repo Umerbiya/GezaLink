@@ -288,3 +288,44 @@ describe('client / the generated route table', () => {
     expect(calls[0].url).toBe('https://api.gezalink.com/v1/listings?limit=50');
   });
 });
+
+describe('client / contract endpoints (R7)', () => {
+  const rows = [{ id: '00000000-0000-0000-0000-000000000001', name: 'Addis Ababa' }];
+
+  it('calls a no-input GET contract with no query string and returns the typed data', async () => {
+    const { client, calls } = clientWith(ok(rows));
+
+    const result = await client.contract('locations.listCities');
+
+    expect(calls[0].url).toBe('https://api.gezalink.com/v1/locations/cities');
+    expect(calls[0].method).toBe('GET');
+    expect(calls[0].body).toBeUndefined();
+    expect(result).toEqual({ data: rows, error: null });
+    // The output is typed from the contract, not `unknown`.
+    if (result.data) expect(result.data[0].name).toBe('Addis Ababa');
+  });
+
+  it('sends the bearer token like an RPC call does', async () => {
+    const { client, calls } = clientWith(ok(rows), () => 'tok');
+    await client.contract('locations.listSubCities');
+    expect(calls[0].headers.authorization).toBe('Bearer tok');
+  });
+
+  it('returns the bare error code in error.message, same shape as call()', async () => {
+    const { client } = clientWith(() => ({
+      status: 422,
+      body: { data: null, error: 'invalid_input', message: 'invalid_input' },
+    }));
+    expect(await client.contract('locations.listCities')).toEqual({
+      data: null,
+      error: { message: 'invalid_input' },
+    });
+  });
+
+  it('answers internal_error for an unknown contract name instead of throwing', async () => {
+    const { client, calls } = clientWith(ok(rows));
+    const result = await (client.contract as (n: string) => Promise<RpcResponse<unknown>>)('nope.nothing');
+    expect(result).toEqual({ data: null, error: { message: 'internal_error' } });
+    expect(calls).toHaveLength(0);
+  });
+});

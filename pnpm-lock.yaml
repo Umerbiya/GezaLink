@@ -39,6 +39,9 @@ importers:
       '@Gezalink/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@Gezalink/core-sdk':
+        specifier: workspace:*
+        version: link:../../packages/core-sdk
       '@Gezalink/database':
         specifier: workspace:*
         version: link:../../packages/database

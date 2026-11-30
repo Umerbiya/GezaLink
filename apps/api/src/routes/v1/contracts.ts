@@ -1,0 +1,136 @@
+/**
+ * Contract-first routes (v2 decision R7, S0.3).
+ *
+ * Every endpoint declared with `defineEndpoint` in
+ * `packages/core-sdk/src/contracts/` is registered here, by one loop, the way
+ * `rpc-routes.ts` registers the 89 RPCs. The difference is where the handler
+ * comes from: not a Postgres function named in a registry, but a TypeScript
+ * service in `packages/api/src/modules/<module>/service.ts`.
+ *
+ * ---------------------------------------------------------------------------
+ * The order of operations is the security property (same shape as `rpc-routes.ts`)
+ * ---------------------------------------------------------------------------
+ *   1. the handler comes from {@link HANDLERS}, keyed by contract name — never from the request;
+ *   2. `auth: 'required'` → 401 before anything touches the database;
+ *   3. zod validates path + query/body against the contract's (strict) input schema → 422;
+ *   4. `withUser(identity, tx => service(tx, actor, input))` — one transaction, `SET LOCAL ROLE`
+ *      and `request.jwt.claims` applied, so `auth.uid()` and RLS resolve for the caller;
+ *   5. the service authorizes with `assertCan` (a public read says why it does not);
+ *   6. the result is parsed with the contract's `output` schema, so a service that returns the
+ *      wrong shape fails here, loudly, instead of in a mobile build.
+ *
+ * Nothing in this file calls `prisma` directly. The `actor` is loaded *inside* the
+ * transaction, for signed-in callers of `auth: 'required'` endpoints only; a public
+ * endpoint gets `actor = null`, because a guest and a signed-in reader see the same
+ * rows. (The first `required` contract must prove `loadActor` reads under the
+ * `authenticated` role in a `*.db.test.ts` before relying on it.)
+ *
+ * Errors keep the v1 envelope and the v1 rule that codes are API: a thrown
+ * `DomainError` is passed through as its bare code, a denied `assertCan` is
+ * `forbidden`, a bare Postgres `RAISE` code is passed through verbatim, and anything
+ * else becomes `internal_error` and is logged (never forwarded).
+ */
+
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { isDomainError, isPermissionDenied, loadActor, type Actor, type Tx } from '@Gezalink/api/core';
+import { extractPgMessage, withUser } from '@Gezalink/api/rpc-core';
+import * as admin from '@Gezalink/api/modules/admin';
+import {
+  contracts,
+  type ContractName,
+  type OutputOf,
+  type ParsedInputOf,
+} from '@Gezalink/core-sdk/contracts';
+
+import { toRpcIdentity } from '../../context.ts';
+import { fromThrown, raiseError, toHttpError, UNAUTHENTICATED_ERROR, type HttpError } from '../../errors.ts';
+
+type Contracts = typeof contracts;
+
+export type HandlerContext<N extends ContractName> = {
+  tx: Tx;
+  /** `null` for a guest, and for any `auth: 'public'` endpoint. */
+  actor: Actor | null;
+  input: ParsedInputOf<Contracts[N]>;
+};
+
+export type ContractHandler<N extends ContractName> = (ctx: HandlerContext<N>) => Promise<OutputOf<Contracts[N]>>;
+
+/**
+ * One entry per contract, and the type makes a missing one a compile error.
+ * Each is a one-liner into a module service.
+ */
+export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
+  'locations.listCities': ({ tx, actor, input }) => admin.listCities(tx, actor, input),
+  'locations.listSubCities': ({ tx, actor, input }) => admin.listSubCities(tx, actor, input),
+};
+
+/** Map anything a service can throw onto the HTTP envelope. */
+export function errorFor(error: unknown, log: (msg: string) => void): HttpError {
+  if (isDomainError(error)) return raiseError(error.code);
+  if (isPermissionDenied(error)) return raiseError('forbidden');
+  // A SQL `RAISE EXCEPTION 'code'` reaches us as a Prisma raw-query error. Only those are
+  // unwrapped: any other thrown Error is a bug, and its text must never become a wire code.
+  if (error instanceof Error && error.name === 'PrismaClientKnownRequestError') {
+    return toHttpError(extractPgMessage(error), log);
+  }
+  return fromThrown(error, log);
+}
+
+function makeHandler(name: ContractName) {
+  const contract = contracts[name];
+  const handle = HANDLERS[name] as ContractHandler<ContractName>;
+
+  return async function handler(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
+    const identity = req.identity;
+
+    if (contract.auth === 'required' && !identity) {
+      return reply.code(UNAUTHENTICATED_ERROR.status).send(UNAUTHENTICATED_ERROR.body);
+    }
+
+    // Path keys come from `req.params`, the rest from the query (GET, DELETE) or the body.
+    const raw = {
+      ...((contract.source === 'query' ? req.query : req.body) as Record<string, unknown> | undefined),
+      ...(req.params as Record<string, unknown> | undefined),
+    };
+    const parsed = contract.input.safeParse(raw);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return reply.code(422).send({
+        data: null,
+        error: 'invalid_input',
+        message: issue ? `${issue.path.join('.') || 'input'}: ${issue.message}` : 'invalid_input',
+      });
+    }
+
+    try {
+      const data = await withUser(toRpcIdentity(identity), async (tx) => {
+        const actor = identity && contract.auth === 'required' ? await loadActor(identity.id, tx) : null;
+        return handle({ tx, actor, input: parsed.data });
+      });
+      const out = contract.output.safeParse(data);
+      if (!out.success) {
+        // The service broke the contract. Never forward the payload.
+        req.log.error({ contract: name, issues: out.error.issues }, 'contract output validation failed');
+        const mapped = raiseError('internal_error');
+        return reply.code(500).send(mapped.body);
+      }
+      return reply.code(200).send({ data: out.data, error: null });
+    } catch (error) {
+      const mapped = errorFor(error, (m) => req.log.error(m));
+      return reply.code(mapped.status).send(mapped.body);
+    }
+  };
+}
+
+export async function registerContractRoutes(app: FastifyInstance): Promise<void> {
+  for (const name of Object.keys(contracts) as ContractName[]) {
+    const contract = contracts[name];
+    app.route({
+      method: contract.method,
+      url: contract.path,
+      handler: makeHandler(name),
+      config: { contract: name, summary: contract.summary },
+    });
+  }
+}

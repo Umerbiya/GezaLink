@@ -33,7 +33,10 @@ import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { contracts } from '@Gezalink/core-sdk/contracts';
+
 import { RPCS, type PgType, type RpcSpec } from '../src/rpc/registry.ts';
+import { contractNames, inputSchema, outputSchema, type ContractEntry, type JsonSchema } from './contract-schema.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(here, '../openapi.json');
@@ -207,6 +210,80 @@ function operationFor(spec: RpcSpec): Record<string, unknown> {
   return operation;
 }
 
+/**
+ * One contract endpoint (v2 decision R7). Unlike the RPCs these *are* schematised:
+ * the contract's zod schemas are enforced on every request and response, so the
+ * document can state the real shapes.
+ */
+function operationForContract(name: string, c: ContractEntry): Record<string, unknown> {
+  const input = inputSchema(c);
+  const props = input.properties ?? {};
+  const required = new Set(input.required ?? []);
+  const isPath = (key: string): boolean => c.pathParams.includes(key);
+
+  const parameters: Record<string, unknown>[] = Object.keys(props)
+    .filter((key) => isPath(key) || c.source === 'query')
+    .map((key) => ({
+      name: key,
+      in: isPath(key) ? 'path' : 'query',
+      required: isPath(key) || required.has(key),
+      schema: props[key],
+    }));
+
+  const bodyKeys = Object.keys(props).filter((key) => !isPath(key));
+  const errorCodes = c.errors.length > 0 ? ` Endpoint errors: ${c.errors.map((e) => `\`${e}\``).join(', ')}.` : '';
+
+  const operation: Record<string, unknown> = {
+    operationId: name,
+    summary: c.summary,
+    description: `Contract-first endpoint \`${name}\`, served by a TypeScript module service.${errorCodes}`,
+    tags: [c.path.split('/').filter(Boolean)[0]],
+    security: c.auth === 'required' ? [{ bearerAuth: [] }, { sessionCookie: [] }] : [],
+    parameters,
+    responses: {
+      200: {
+        description: '`{ "data": …, "error": null }`',
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['data', 'error'],
+              properties: { data: outputSchema(c), error: { type: 'null' } },
+            },
+          },
+        },
+      },
+      ...(c.auth === 'required'
+        ? { 401: { description: '`unauthenticated`', content: { 'application/json': { schema: ERROR_ENVELOPE } } } }
+        : {}),
+      ...Object.fromEntries(
+        [422, 429, 500].map((status) => [
+          status,
+          {
+            description: { 422: '`invalid_input`', 429: '`rate_limited`', 500: '`internal_error`' }[status as 422 | 429 | 500],
+            content: { 'application/json': { schema: ERROR_ENVELOPE } },
+          },
+        ]),
+      ),
+    },
+  };
+
+  if (c.source === 'body') {
+    const schema: JsonSchema = {
+      type: 'object',
+      additionalProperties: false,
+      required: bodyKeys.filter((k) => required.has(k)),
+      properties: Object.fromEntries(bodyKeys.map((k) => [k, props[k]])),
+    };
+    operation.requestBody = {
+      required: schema.required!.length > 0,
+      content: { 'application/json': { schema } },
+    };
+  }
+
+  return operation;
+}
+
 function main(): void {
   const paths: Record<string, Record<string, unknown>> = {};
 
@@ -216,6 +293,13 @@ function main(): void {
     const url = `/v1${spec.path}`.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, '{$1}');
     paths[url] ??= {};
     paths[url][spec.method.toLowerCase()] = operationFor(spec);
+  }
+
+  for (const name of contractNames()) {
+    const c = contracts[name];
+    const url = `/v1${c.path}`.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, '{$1}');
+    paths[url] ??= {};
+    paths[url][c.method.toLowerCase()] = operationForContract(name, c);
   }
 
   // The five direct table/view reads. Hand-described because they are not RPCs and
@@ -260,7 +344,8 @@ function main(): void {
       description: [
         'The REST surface the two Expo apps use, replacing PostgREST.',
         '',
-        `**${Object.keys(RPCS).length} RPC routes** plus the five direct table/view reads.`,
+        `**${Object.keys(RPCS).length} RPC routes**, the five direct table/view reads, and **${contractNames().length} contract-first endpoints**`,
+        '(v2: schemas in `packages/core-sdk/src/contracts/`, fully typed request and response).',
         '',
         'Generated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live',
         'Postgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not',

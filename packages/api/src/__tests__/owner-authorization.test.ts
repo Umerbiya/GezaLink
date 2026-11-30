@@ -26,7 +26,7 @@ vi.mock('../auth', () => ({ getServerSession: vi.fn(async () => h.session) }));
 vi.mock('../profile', () => ({
   getMyProfile: vi.fn(async () => ({ data: h.profile, error: null })),
 }));
-vi.mock('../domain/actor', () => ({
+vi.mock('../core/actor', () => ({
   loadActor: vi.fn(async (id: string) => ({
     id,
     role: h.profile.role,

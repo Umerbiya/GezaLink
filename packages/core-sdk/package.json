@@ -28,6 +28,10 @@
     "./network": {
       "types": "./src/network/index.ts",
       "default": "./src/network/index.ts"
+    },
+    "./contracts": {
+      "types": "./src/contracts/index.ts",
+      "default": "./src/contracts/index.ts"
     }
   },
   "scripts": {
