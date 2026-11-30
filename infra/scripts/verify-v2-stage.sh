@@ -292,8 +292,13 @@ boot_smoke() {
   pass "apps/api boots and answers /health on :$port"
   local code
   for path in /v1/config /v1/locations/cities; do
-    code="$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://127.0.0.1:$port$path")"
-    if [[ "$code" == 200 ]]; then pass "GET $path is 200"; else fail "GET $path is $code, expected 200"; fi
+    code="$(curl -s -o "$LOGDIR/probe.body" -w '%{http_code}' -m 10 "http://127.0.0.1:$port$path")"
+    if [[ "$code" == 200 ]]; then pass "GET $path is 200"
+    else
+      fail "GET $path is $code, expected 200"
+      info "body: $(head -c 400 "$LOGDIR/probe.body")"
+      grep -E '"level":(50|60)' "$LOGDIR/boot.log" | tail -3 | cut -c1-700 | sed 's/^/        /'
+    fi
   done
   code="$(curl -s -o /dev/null -w '%{http_code}' -m 10 -X POST "http://127.0.0.1:$port/internal/cron/offer-expiry")"
   if [[ "$code" == 401 ]]; then pass "POST /internal/cron/* without the secret is 401"; else fail "cron route without a secret is $code, expected 401"; fi

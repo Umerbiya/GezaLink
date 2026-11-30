@@ -167,6 +167,13 @@ The plan wrote `verify-v2-stage<N>.sh` in one place and `verify-v2-stage.sh <N>`
 1. **`apps/api` could not start** since S0.3. `core/index.ts` re-exported `permissions.ts` with `export *`; Node's static named-import check cannot see those names, so `tsx --conditions=react-server src/index.ts` died with `does not provide an export named 'isPermissionDenied'` (imported by `routes/v1/contracts.ts`). vitest and Next resolve it, so every suite was green. The exports are named now, and `apps/api/src/__tests__/node-esm-load.test.ts` loads the contract routes in a real Node child process (verified to fail against the old form).
 2. **`direct-reads.test.ts` was stale** since P5.6 (it asserted `is_public = true` inline in the `mobile_listings` view, which now calls `listing_is_discoverable()`). It pins the call and the function body instead, so the privacy predicates stay covered.
 
+**Verification** (2026-11-30). The runner was exercised for real, five times, finding and then confirming the two fixes above. On the last full run before this commit (`V2_GATE_DB=require`, mobile included), everything passed: `type-check`, `lint`, `test`; `marketplace-app` tsc, eslint, jest; `prisma migrate deploy` (29 migrations) and `migrate status` on the scratch database; `apps/api` suite (337 passed); `packages/api` db suites (460 passed, none skipped); `apps/api` booted, `/health`, `/v1/config`, `/v1/locations/cities` 200, `/internal/cron/*` without the secret 401. The throwaway container was removed each time. Runner behaviours checked by hand: bad or missing stage number and unknown flag (exit 2), a hook that fails (exit 1), a missing hook (FAIL), a placeholder hook (PASS, flagged), `--hooks-only`.
+
+Two caveats, stated plainly:
+
+- **No single green run on the final tree.** The overnight runner (`scripts/overnight-v2.sh`) started S0.6 in this same working tree at 22:20 while the last run was in progress, so that run's "generated artefacts are stale" FAIL is S0.6's uncommitted edits to `apps/api/src/{env,server}.ts` and `packages/api-client/src/index.ts` landing between the before and after snapshots (the script reported them by name), not drift in a generated file. Every other line of that run was PASS. The gate is not meaningful while another session edits `apps/api` or `packages/api-client`.
+- **One unexplained 500.** In one of the five runs `GET /v1/locations/cities` returned 500 right after the db suites; the previous and the following runs, and eight hand-started boots on a database that had just had both suites run against it, all returned 200. It was not reproduced and the cause is unknown. The script now prints the response body and the server's error-level log lines when a probe fails, so a recurrence leaves evidence; that failure branch itself has not been exercised.
+
 ### Dev-replica refresh
 
 **What the replica is, which the plan's wording ("refreshed from production") hides.** `build-dev-replica.sh` restores `infra/postgres/extracted/live-schema.sql`, a `--schema-only` dump (public, auth, storage), plus the extracted grants, into the `gezalink-dev-postgres` container (`localhost:55432`, user `gezalink`). It then applies every Prisma migration dated **after** `EXTRACTION.txt`'s `extracted_at_utc` and records all of them in `_prisma_migrations`. **No production data is copied**, and the only step that reads production is the extraction. Today `extracted_at_utc` is `2026-10-21T06:56:19Z`.
@@ -231,3 +238,40 @@ Not run in this phase: step 2 touches production, and step 3 would discard the r
 - `stage-N.sh` hooks are placeholders until their stages fill them in.
 - **CI still cannot run** (billing lock, see S0.1). `verify-v2-stage.sh` is the local substitute for the `api-ci` job, and found problems CI would have. Neither `api-ci` nor `portal-ci` has been observed green on this tree.
 - `marketplace-app` is checked by the gate but `partner-app` is not (it is retired in S1.2).
+
+## S0.6 Observability for the change
+
+**Done.** `apps/api` logs one `endpoint_called` event per answered `/v1/*` request, and `infra/scripts/v1-endpoint-usage.sh` turns the log into counts per route per app version. This is the measurement behind the v1 compatibility window: a legacy route can go when no supported app version still calls it.
+
+### What it records
+
+`apps/api/src/observability/endpoint-usage.ts`, an `onResponse` hook registered in `server.ts`. Fields: `route` (the route *pattern*, never the URL, so ids and query strings stay out), `kind` (`rpc` / `contract` / `direct`), `name` (the Postgres function or contract), `method`, `status`, `app`, `app_version`, `platform`, `authed`, `duration_ms`, `sample_rate`. Requests that match no route and everything outside `/v1/` are not logged.
+
+- **App version comes from headers.** `@Gezalink/api-client` takes `app: { name, version, platform }` and sends `x-app-name` / `x-app-version` / `x-app-platform`. `marketplace-app` and `partner-app` pass `Constants.expoConfig.version` and `Platform.OS`. The values are client-supplied, so the server clamps each to a short `[A-Za-z0-9._+-]` token: anything else is `invalid`, a missing header is `unknown`. A build that predates this change shows up as `unknown`, which is itself the answer to "who is still on an old build".
+- **Sampled.** `ENDPOINT_CALLED_SAMPLE_RATE`, default `0.25` in production and `1` elsewhere, `0` disables. Uniform per request, no bias toward errors. Each line carries `sample_rate` and the script weights it by `1/sample_rate`; the `LINES` column shows the raw count behind an estimate.
+- **Level.** The event is `info`; a `LOG_LEVEL` above `info` hides it.
+
+### The script
+
+```bash
+infra/scripts/v1-endpoint-usage.sh --docker api               # compose logs of the api service, last 7 days
+infra/scripts/v1-endpoint-usage.sh --days 14 --kind rpc api.log.gz
+infra/scripts/v1-endpoint-usage.sh --app marketplace --json < api.log
+```
+
+Reads files (`.gz` ok), stdin, or `docker compose logs`. Needs `jq`. Prints a table (route, kind, app, version, estimated calls, raw lines, estimated 5xx, last seen) and a per-app-version rollup. An empty result prints a warning on stderr, because "no traffic" and "events not being logged" look the same.
+
+### Verification
+
+`apps/api/src/__tests__/endpoint-usage.test.ts` (real server, captured log stream: route pattern, version, header clamping, no log for unmatched routes, rate 0, sampling, env parsing), `v1-endpoint-usage-script.test.ts` (weighting, window, grouping, filters, bad usage) and two header tests in `packages/api-client/src/index.test.ts`.
+
+### Deviations from the plan
+
+- **Logs, not a table.** The plan names a "dashboard query or script"; the script reads the log stream rather than a database table. A table would add a write to every request and would be reset by the Stage 2 data migration; the log needs neither. The cost is retention: the script sees only as much history as the log source keeps, so `--days 7` needs seven days of retained api logs.
+- **Header names are new** (`x-app-*`); nothing sent them before.
+
+### Open
+
+- **Retention.** Confirm the VPS keeps at least 7 days of `api` container logs (Docker's default `json-file` driver has no rotation limit unless `docker-compose.prod.yml` sets one; it was not checked on the host).
+- **Shipped builds do not send the header yet**, so until a build containing this change is released, all traffic reads `unknown / unknown`. Counts per *route* are valid immediately; per-*version* counts start accumulating with the next marketplace-app / partner-app release.
+- Staging is still not provisioned (S0.5), so the event has been exercised only in tests and locally.
