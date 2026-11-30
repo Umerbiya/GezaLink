@@ -18,7 +18,8 @@
  * just to read a token already sitting in SecureStore.
  */
 import { createGezalinkClient } from '@Gezalink/api-client';
-import { AppState } from 'react-native';
+import Constants from 'expo-constants';
+import { AppState, Platform } from 'react-native';
 
 import { authClient, getBearerToken } from './auth-client';
 
@@ -33,6 +34,8 @@ if (!apiBaseUrl) {
 export const apiClient = createGezalinkClient({
   baseUrl: apiBaseUrl,
   getToken: getBearerToken,
+  // The server counts calls per route per build (v2 S0.6): that is how the v1 compatibility window ends.
+  app: { name: 'partner', version: Constants.expoConfig?.version, platform: Platform.OS },
 });
 
 AppState.addEventListener('change', (state) => {

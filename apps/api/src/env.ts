@@ -13,10 +13,14 @@
  * runs without.
  */
 
+import { parseSampleRate } from './observability/endpoint-usage.ts';
+
 export type Env = {
   port: number;
   host: string;
   logLevel: string;
+  /** Share of `/v1/*` requests that log an `endpoint_called` event (S0.6). 0 turns it off. */
+  endpointSampleRate: number;
   portalOrigin: string | undefined;
   redisUrl: string | undefined;
   cronSecret: string | undefined;
@@ -98,6 +102,8 @@ export function loadEnv(): Env {
     port: Number(process.env.PORT ?? 4000),
     host: process.env.HOST ?? '0.0.0.0',
     logLevel: process.env.LOG_LEVEL ?? 'info',
+    // Production samples; dev and CI log every call so a test or a smoke run can see its own request.
+    endpointSampleRate: parseSampleRate(process.env.ENDPOINT_CALLED_SAMPLE_RATE, isProduction ? 0.25 : 1),
     portalOrigin: process.env.PORTAL_ORIGIN,
     redisUrl: process.env.REDIS_URL,
     cronSecret: process.env.CRON_SECRET,

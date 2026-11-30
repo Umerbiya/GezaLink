@@ -84,6 +84,12 @@ export type ClientOptions = {
    * render as "please sign in" on a session that is actually fine.
    */
   getToken?: () => string | null | undefined | Promise<string | null | undefined>;
+  /**
+   * Which build is calling, sent as `x-app-name` / `x-app-version` / `x-app-platform` on every request.
+   * The server's `endpoint_called` event (v2 S0.6) groups by it, which is how we know when no supported
+   * build still calls a v1 route. Omit a field and its header is not sent (the server records `unknown`).
+   */
+  app?: { name?: string; version?: string; platform?: string };
   /** Per-request timeout in ms. Default 20s. */
   timeoutMs?: number;
   /** Injected in tests. Defaults to the global. */
@@ -254,6 +260,10 @@ export function createGezalinkClient(options: ClientOptions): GezalinkClient {
   ): Promise<RpcResponse<T>> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (body !== undefined) headers['content-type'] = 'application/json';
+
+    if (options.app?.name) headers['x-app-name'] = options.app.name;
+    if (options.app?.version) headers['x-app-version'] = options.app.version;
+    if (options.app?.platform) headers['x-app-platform'] = options.app.platform;
 
     const token = await options.getToken?.();
     if (token) headers.authorization = `Bearer ${token}`;

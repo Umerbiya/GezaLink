@@ -41,6 +41,7 @@ import { auth } from '@Gezalink/api/auth-server';
 
 import { resolveIdentity, toWebHeaders } from './context.ts';
 import { loadEnv, type Env } from './env.ts';
+import { registerEndpointUsage } from './observability/endpoint-usage.ts';
 import { realtimeBus } from './realtime/bus.ts';
 import { registerInternalRoutes } from './routes/internal/index.ts';
 import { registerSetInitialPasswordRoute } from './routes/v1/auth-set-password.ts';
@@ -55,10 +56,12 @@ import { registerRpcRoutes } from './routes/v1/rpc-routes.ts';
 /** Better Auth's configured basePath. Rewritten onto from `/v1/auth`. */
 const AUTH_BASE_PATH = '/api/auth';
 
-export function build(env: Env = loadEnv()): FastifyInstance {
+export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableStream } = {}): FastifyInstance {
   const app = Fastify({
     logger: {
       level: env.logLevel,
+      // Tests pass a stream to read the structured events back; production writes to stdout.
+      ...(deps.logStream ? { stream: deps.logStream } : {}),
       // Never log a credential or a session. Fastify logs request headers at
       // debug level, and `authorization`/`cookie` are exactly what a bearer token
       // and a session cookie travel in — a debug-level deploy would write live
@@ -88,6 +91,9 @@ export function build(env: Env = loadEnv()): FastifyInstance {
   });
 
   app.get('/health', async () => ({ ok: true }));
+
+  // v2 S0.6: which v1 routes, from which app versions, still get called (the compatibility-window data).
+  registerEndpointUsage(app, { sampleRate: env.endpointSampleRate });
 
   /**
    * Identity, resolved once per `/v1/*` request.

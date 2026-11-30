@@ -329,3 +329,36 @@ describe('client / contract endpoints (R7)', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('app identification headers (v2 S0.6)', () => {
+  function recorded(app?: { name?: string; version?: string; platform?: string }) {
+    const calls: Array<Record<string, string>> = [];
+    const client = createGezalinkClient({
+      baseUrl: 'https://api.gezalink.com',
+      app,
+      fetchImpl: (async (_url: string, init: RequestInit) => {
+        calls.push(init.headers as Record<string, string>);
+        return { ok: true, status: 200, text: async () => JSON.stringify({ data: [], error: null }) } as Response;
+      }) as unknown as typeof fetch,
+    });
+    return { client, calls };
+  }
+
+  it('sends the name, version and platform on every request', async () => {
+    const { client, calls } = recorded({ name: 'marketplace', version: '2.4.1', platform: 'ios' });
+    await client.request('GET', '/v1/config');
+    await client.request('GET', '/v1/config');
+    expect(calls).toHaveLength(2);
+    for (const h of calls) {
+      expect(h['x-app-name']).toBe('marketplace');
+      expect(h['x-app-version']).toBe('2.4.1');
+      expect(h['x-app-platform']).toBe('ios');
+    }
+  });
+
+  it('sends nothing when the app does not identify itself', async () => {
+    const { client, calls } = recorded();
+    await client.request('GET', '/v1/config');
+    expect(Object.keys(calls[0]).filter((k) => k.startsWith('x-app-'))).toEqual([]);
+  });
+});
