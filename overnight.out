@@ -64,3 +64,31 @@ The Stage 0 exit gate passes, and I committed it as `537dd17` on `v2/overnight-2
 > node --import tsx scripts/v2-status.ts
 
 STATUS.md updated.
+[v2/overnight-20261130 739c518] chore(v2): update status tracker after 0
+ 2 files changed, 37 insertions(+), 2 deletions(-)
+[2026-11-30 23:08:37] DONE gate 0.
+[2026-11-30 23:08:37] ========================================
+[2026-11-30 23:08:37] START phase S1.1 (implementation_plan/stage-1-decommission.md)
+[2026-11-30 23:08:37] ========================================
+S1.1 is committed as `db7bf11` with `Phase-Done: S1.1`. `pnpm type-check` and `pnpm test` are green, and marketplace-app passes `tsc`, `eslint` and jest. S1.2 has not been started.
+
+I did not run `pnpm lint` to a clean pass. It reports many existing warnings, so I linted only the files I changed. They have no new errors. The three warnings left in the touched portal files are `no-explicit-any` ones and an unused `listingId` that was already there. I did not run `pnpm generate:api` or `verify-v2-stage.sh`, since nothing in `apps/api` or the generated artefacts changed.
+
+- **Portal admin:** The sidebar lists only the kept routes. Every removed route (inventory §2) now returns a real 404 for all roles. The check runs in the middleware, after the session check, so the page files stay in the tree until S1.3.
+- **Admin pages:** The dashboard no longer redirects advisors and intake agents to removed pages. I took links to removed routes out of the dashboard, settings hub, listing detail and user detail.
+- **Portal public:** `/discounts`, `/offer-confirm/*` and `/account/requests` now redirect. The find-me buttons, deals links, "Requests" nav, discount countdowns and negotiation signal are gone.
+- **Scheduler:** `advisor-backfill`, `fomo-closeout`, `inquiry-expiry`, `lease-renewal`, `requirement-expiry` and `reserve-expiry` are off the schedule. `apps/api` still serves them, and a test checks the two lists stay in step.
+- **marketplace-app:** I removed the entry points for requests, appointments, discounts, find-me and "Talk to GezaLink". Deep links to `/requests`, `/appointments` and `/discounts` are now dropped.
+- **Tests:** The route-rules and sidebar tests are rewritten, with a smoke test for each of the six v1 portal roles. I also updated the scheduler and deep-link tests.
+
+Deviations, also written up in `docs/nov_30/stage_1_status.md`:
+- **Hiding is unconditional, not behind `v2_*` flags.** The seeded flags switch on v2 features and none of them can hide a legacy screen. A rollback is a new build. A "show legacy" flag would need a migration, so say if you want one.
+- **`/listings?sort=price_reduced` doesn't exist yet.** I used the URL the plan names; the listings page ignores the unknown sort until Stage 3.
+- **`min_supported_version` is not raised.** That waits for the app update to reach 80% adoption.
+
+I left `overnight.out` out of the commit. A second commit, `45d1caf`, only regenerates `STATUS.md`.
+
+> Gezalink@1.0.0 v2:status /home/umer/Desktop/GezaLink/propertylink
+> node --import tsx scripts/v2-status.ts
+
+STATUS.md unchanged.
