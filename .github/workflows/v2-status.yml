@@ -1,0 +1,56 @@
+name: v2 status tracker
+
+# Regenerates docs/nov_30/STATUS.md from the plan headings and the `Phase-Done:` /
+# `Phase:` / `Phase-Blocked:` / `Gate-Passed:` commit trailers (scripts/v2-status.ts),
+# and commits the result when it changed. On pull requests it only reports.
+
+on:
+  push:
+    branches: [main, 'v2/main']
+  pull_request:
+    paths:
+      - 'docs/nov_30/implementation_plan/**'
+      - 'scripts/v2-status.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v2-status-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tracker reads the whole history
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # No `pnpm install`: the script needs only tsx, and the workspace postinstall runs prisma generate.
+      - name: Test the tracker
+        run: npx --yes tsx --test scripts/__tests__/v2-status.test.ts
+
+      - name: Regenerate STATUS.md
+        run: npx --yes tsx scripts/v2-status.ts
+
+      - name: Commit if changed
+        if: github.event_name != 'pull_request'
+        run: |
+          if git diff --quiet -- docs/nov_30/STATUS.md; then
+            echo "STATUS.md unchanged"; exit 0
+          fi
+          git config user.name  "gezalink-bot"
+          git config user.email "gezalink-bot@users.noreply.github.com"
+          git add docs/nov_30/STATUS.md
+          git commit -m "docs(v2): update STATUS.md [skip ci]"
+          git push
+
+      - name: Show diff (pull requests)
+        if: github.event_name == 'pull_request'
+        run: git diff --stat -- docs/nov_30/STATUS.md || true
