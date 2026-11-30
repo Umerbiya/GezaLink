@@ -213,10 +213,18 @@ describeDb('direct reads / the public views (needs DATABASE_URL)', () => {
         `SELECT pg_get_viewdef('public.mobile_listings'::regclass, true) AS definition`,
       ),
     )) as Array<{ definition: string }>;
-    const definition = rows[0].definition;
-    expect(definition).toContain('is_public = true');
-    expect(definition).toContain("status = 'active'");
-    expect(definition).toContain('deleted_at IS NULL');
+    // Since P5.6 the three predicates live in one SQL function, `listing_is_discoverable`,
+    // and the view calls it. Both halves are pinned: the view must still call it with the
+    // listing's own columns, and the function must still carry every predicate.
+    expect(rows[0].definition).toContain('listing_is_discoverable(l.is_public, l.status, l.deleted_at)');
+    const fn = (await asServiceRole((tx) =>
+      tx.$queryRawUnsafe(
+        `SELECT pg_get_functiondef('public.listing_is_discoverable(boolean, public."ListingStatus", timestamptz)'::regprocedure) AS definition`,
+      ),
+    )) as Array<{ definition: string }>;
+    expect(fn[0].definition).toContain('p_is_public IS TRUE');
+    expect(fn[0].definition).toContain("p_status = 'active'");
+    expect(fn[0].definition).toContain('p_deleted_at IS NULL');
   });
 
   it('mobile_listings jitters coordinates when show_map is false', async () => {

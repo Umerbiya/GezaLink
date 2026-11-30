@@ -9,7 +9,40 @@
  * these files so existing importers (and their `vi.mock` paths) keep working.
  */
 
-export * from './permissions';
+// Named, not `export *`. Under plain Node (tsx, which is how apps/api runs) a static
+// `import { isPermissionDenied } from '@Gezalink/api/core'` cannot see names that arrive
+// through `export *` of a transpiled module: it throws "does not provide an export named"
+// at start-up, while vitest and the Next bundler resolve it fine. apps/api failed to boot
+// from S0.3 until this was spelled out; verify-v2-stage.sh now boots it.
+export {
+  ACTIONS,
+  COLUMNS,
+  EXECUTING_ROLES,
+  PERMISSION_MATRIX,
+  PermissionDeniedError,
+  RELATIONAL_COLUMNS,
+  ROLE_COLUMNS,
+  assertCan,
+  assertCouldAct,
+  can,
+  couldAct,
+  forbidden,
+  isPermissionDenied,
+  roleColumnFor,
+} from './permissions';
+export type {
+  Action,
+  Actor,
+  ActorRole,
+  AssignmentStatusValue,
+  Column,
+  MatrixRow,
+  RequirementStatusValue,
+  ResourceScope,
+  Rule,
+  RuleKind,
+  ShowingStatusValue,
+} from './permissions';
 export { loadActor, resolveActor } from './actor';
 export {
   DomainError,
