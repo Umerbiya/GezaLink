@@ -27,3 +27,15 @@ Verified before committing A–D: `pnpm type-check` clean, `pnpm lint` 0 errors 
 - `lighthouserc.json` was already staged for deletion before this session started, so its removal landed in `a1821f4` (group B) rather than with the Lighthouse commit `a98c02e` (group C).
 - The `chore(v2): start S0.1` marker was committed after the housekeeping commits rather than before them. No product code was written before it.
 - Fixed a missing space in the root `package.json` (`"generate:api":"pnpm` became `"generate:api": "pnpm`).
+
+### Exit-gate exception: CI not run
+
+The S0.1 exit says "CI green". CI could not run: every GitHub Actions run, including ones from months ago, ends in `startup_failure` with the annotation "The job was not started because your account is locked due to a billing issue" (payment authorization failed; the account has no payment method). Verified 2026-11-30 on runs for `v2/main` (`f0089b2`) and the chore branch (`3f2577d`).
+
+Verification was local instead: `pnpm type-check` clean, `pnpm lint` 0 errors, `pnpm test` green, run on the tree before groups A-D were committed. `git status` is clean on `v2/main`.
+
+**Open follow-up:** once the account lock is cleared, re-run CI. `portal-ci` and `api-ci` push-trigger only on `main` and on pull requests, so open a PR from `v2/main` into `main` to run the full suites. Any failure there is a bug fix on v2/main, not a reopening of S0.1.
+
+### Not done in S0.1
+
+`main` has not been fast-forwarded. It is 99 commits behind the chore branch and needs an explicit go-ahead.
