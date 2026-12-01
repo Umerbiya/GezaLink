@@ -57,7 +57,7 @@
 | Phase | Title | Status | Updated | Commits |
 |---|---|---|---|---|
 | S3.1 | listings module: lifecycle service | ✅ Done | 2026-12-01 | `21fe849` `2a49fdd` |
-| S3.2 | Automated checks | ⬜ Not started |  |  |
+| S3.2 | Automated checks | 🟡 In progress | 2026-12-01 | `162681f` |
 | S3.3 | Moderation queue (admin) | ⬜ Not started |  |  |
 | S3.4 | Verification and badges | ⬜ Not started |  |  |
 | S3.5 | Lister experience: web | ⬜ Not started |  |  |
