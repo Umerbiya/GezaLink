@@ -6,8 +6,10 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
+import { toV2Role } from './core/permissions';
 
-const REVIEW_ROLES = ['super_admin', 'city_admin', 'subcity_admin'];
+/** The v2 roles that triage reports (matrix `report.resolve`). v2 has no geographic scope, so they see every report. */
+const REVIEW_ROLES = ['admin', 'moderator'];
 const VALID_STATUSES = ['pending', 'reviewed', 'action_taken', 'dismissed'];
 
 export interface ListingReportRow {
@@ -25,36 +27,20 @@ export interface ListingReportRow {
 }
 
 /**
- * List tenant-filed listing reports for triage. Scoped by geography: city admins
- * see their city's sub-cities, sub-city admins see their own sub-city, super
- * admins see everything. Pending reports sort first.
+ * List user-filed listing reports for triage, newest first. Admins and moderators see every report: the v2
+ * roles carry no geographic scope (R8). A read, so a suspended moderator keeps it (`report.resolve` is the
+ * write key).
  */
 export async function getListingReports(filters?: { status?: string }) {
   try {
     const { data: actor } = await getMyProfile();
-    if (!actor || !REVIEW_ROLES.includes(actor.role)) {
+    if (!actor || !REVIEW_ROLES.includes(toV2Role(actor.role))) {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
     const where: Prisma.ListingReportWhereInput = {};
     if (filters?.status && filters.status !== '__all__') {
       where.status = filters.status as Prisma.EnumListingReportStatusFilter['equals'];
-    }
-
-    if (actor.role === 'city_admin') {
-      const cityAdmin = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
-      const subcities = cityAdmin
-        ? await prisma.subCity.findMany({
-            where: { city_id: cityAdmin.assigned_city_id },
-            select: { id: true },
-          })
-        : [];
-      where.listing = { sub_city_id: { in: subcities.map((s) => s.id) } };
-    } else if (actor.role === 'subcity_admin') {
-      const subcityAdmin = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
-      where.listing = {
-        sub_city_id: subcityAdmin?.assigned_sub_city_id ?? '00000000-0000-0000-0000-000000000000',
-      };
     }
 
     const reports = await prisma.listingReport.findMany({
@@ -100,13 +86,13 @@ export async function getListingReports(filters?: { status?: string }) {
   }
 }
 
-/** Triage a report: set its status (+ optional review note), scoped by geography. */
+/** Triage a report: set its status (+ optional review note). `report.resolve`: moderator or admin. */
 export async function updateListingReportStatus(reportId: string, status: string, note?: string) {
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeFor('listing_report.review');
+    const auth = await authorizeFor('report.resolve');
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
     if (!VALID_STATUSES.includes(status)) {
@@ -115,27 +101,8 @@ export async function updateListingReportStatus(reportId: string, status: string
 
     const report = await prisma.listingReport.findUnique({
       where: { id: reportId },
-      include: { listing: { select: { sub_city_id: true } } },
     });
     if (!report) return { data: null, error: appError('NOT_FOUND', 'Report not found') };
-
-    if (actor.role === 'subcity_admin') {
-      const sa = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
-      if (!sa || report.listing.sub_city_id !== sa.assigned_sub_city_id) {
-        return { data: null, error: appError('FORBIDDEN', 'Report is outside your sub-city') };
-      }
-    } else if (actor.role === 'city_admin') {
-      const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
-      const sc = ca
-        ? await prisma.subCity.findUnique({
-            where: { id: report.listing.sub_city_id },
-            select: { city_id: true },
-          })
-        : null;
-      if (!ca || !sc || sc.city_id !== ca.assigned_city_id) {
-        return { data: null, error: appError('FORBIDDEN', 'Report is outside your city') };
-      }
-    }
 
     const reviewed = status !== 'pending';
     await prisma.listingReport.update({

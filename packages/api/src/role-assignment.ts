@@ -8,6 +8,8 @@ import { revalidatePath } from 'next/cache';
 import { ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { requireRecentReauth } from './session-security';
+import { authorizeCould, authorizeFor } from './domain/authorize';
+import { toV2Role } from './domain/permissions';
 
 /**
  * Staff block / unblock / revoke (pr.web-portal §0.1, §1.5, §2.3, §2.4).
@@ -138,6 +140,12 @@ async function setAssignment(
   if (target.id === actor.id) {
     return err('VALIDATION_ERROR', 'You cannot change your own access.');
   }
+  // The v2 matrix decides who may reach this at all (S1.6): a moderator suspends plain users, only an admin
+  // suspends or revokes staff, and a former sub-city admin, intake agent or advisor holds no staff power.
+  // `canManageAssignment` below is the v1 hierarchy and only narrows further.
+  const key = status === AssignmentStatus.revoked ? 'staff.manage' : status === AssignmentStatus.blocked ? 'user.suspend' : 'user.reinstate';
+  const gate = await authorizeFor(key, { ownerId: target.id, targetRole: toV2Role(target.role) });
+  if (gate.error) return { data: null, error: gate.error };
   if (!(await canManageAssignment(actor, target as TargetProfile))) {
     return err('FORBIDDEN', 'You are not authorized to manage this user’s access.');
   }
@@ -243,6 +251,10 @@ export interface BlockImpact {
 export async function getBlockImpact(profileId: string): Promise<ServerActionResult<BlockImpact>> {
   const { data: actor } = await getMyProfile();
   if (!actor) return err('UNAUTHORIZED', 'You are not signed in.');
+
+  // Reading the impact of a block is part of blocking: the same key (`user.suspend`, S1.6).
+  const gate = await authorizeCould('user.suspend');
+  if (gate.error) return { data: null, error: gate.error };
 
   const target = await prisma.profile.findUnique({ where: { id: profileId }, select: { id: true, role: true } });
   if (!target) return err('NOT_FOUND', 'User not found.');

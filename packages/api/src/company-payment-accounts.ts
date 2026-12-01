@@ -30,7 +30,7 @@ export interface CompanyPaymentAccountRow {
 
 /** `payment_account.manage` (Super Admin). Throws the codes the callers map. */
 async function authorizePaymentAccountAdmin() {
-  const auth = await authorizeFor('payment_account.manage');
+  const auth = await authorizeFor('bank_account.manage');
   if (auth.error) throw new Error(auth.error.code === 'UNAUTHORIZED' ? 'UNAUTHENTICATED' : 'FORBIDDEN');
   return auth.data;
 }

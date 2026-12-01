@@ -29,6 +29,10 @@
       "types": "./src/network/index.ts",
       "default": "./src/network/index.ts"
     },
+    "./roles": {
+      "types": "./src/roles/index.ts",
+      "default": "./src/roles/index.ts"
+    },
     "./contracts": {
       "types": "./src/contracts/index.ts",
       "default": "./src/contracts/index.ts"

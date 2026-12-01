@@ -10,17 +10,17 @@ import { authorizeFor } from './domain/authorize';
 import { logger } from './logger';
 
 // Reusable function to check super admin
-/** `geography.manage_city` (Super Admin). Throws, as the callers' catch blocks expect. */
+/** `location.manage` (Admin). Throws, as the callers' catch blocks expect. */
 async function authorizeCityAdmin() {
-  const auth = await authorizeFor('geography.manage_city');
+  const auth = await authorizeFor('location.manage');
   if (auth.error) throw new Error(auth.error.code === 'UNAUTHORIZED' ? 'Unauthorized' : 'Forbidden: Super Admin only');
   return auth.data;
 }
 
-/** `geography.manage_subcity`: Super Admin, or a City Admin inside their own city (a `scope` cell). */
-async function authorizeSubCityAdmin(cityId: string) {
-  const auth = await authorizeFor('geography.manage_subcity', { cityId });
-  if (auth.error) throw new Error(auth.error.code === 'UNAUTHORIZED' ? 'Unauthorized' : 'Forbidden: Not authorized for this city');
+/** `location.manage` (Admin). v2 has no per-city scope, so sub-cities are gated like cities. */
+async function authorizeSubCityAdmin() {
+  const auth = await authorizeFor('location.manage');
+  if (auth.error) throw new Error(auth.error.code === 'UNAUTHORIZED' ? 'Unauthorized' : 'Forbidden: Admin only');
   return auth.data;
 }
 
@@ -284,7 +284,7 @@ export async function createSubCity(cityId: string, input: SubCityInput) {
   if (blocked) return blocked;
 
   try {
-    const profile = await authorizeSubCityAdmin(cityId);
+    const profile = await authorizeSubCityAdmin();
 
     const name = input.name?.trim();
     if (!name) return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city name is required.') };
@@ -329,7 +329,7 @@ export async function updateSubCity(id: string, input: SubCityInput) {
 
   try {
     const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
-    const profile = await authorizeSubCityAdmin(oldSub.city_id);
+    const profile = await authorizeSubCityAdmin();
 
     const name = input.name?.trim();
     if (!name) return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city name is required.') };
@@ -375,7 +375,7 @@ export async function setSubCityActive(id: string, isActive: boolean) {
 
   try {
     const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
-    const profile = await authorizeSubCityAdmin(oldSub.city_id);
+    const profile = await authorizeSubCityAdmin();
     const subCity = await prisma.$transaction(async (tx) => {
       const updated = await tx.subCity.update({ where: { id }, data: { is_active: isActive } });
       await logAudit(
@@ -398,7 +398,7 @@ export async function deleteSubCity(id: string) {
 
   try {
     const oldSub = await prisma.subCity.findUniqueOrThrow({ where: { id } });
-    const profile = await authorizeSubCityAdmin(oldSub.city_id);
+    const profile = await authorizeSubCityAdmin();
 
     // Sub-cities referenced by listings can never be deleted — only deactivated,
     // so historical rows keep their reference (§1.2).

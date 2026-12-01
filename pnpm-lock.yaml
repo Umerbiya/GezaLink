@@ -340,6 +340,9 @@ importers:
 
   packages/auth:
     dependencies:
+      '@Gezalink/core-sdk':
+        specifier: workspace:*
+        version: link:../core-sdk
       '@Gezalink/database':
         specifier: workspace:*
         version: link:../database

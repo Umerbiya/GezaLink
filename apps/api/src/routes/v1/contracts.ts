@@ -34,7 +34,7 @@
  *
  * Errors keep the v1 envelope and the v1 rule that codes are API: a thrown
  * `DomainError` is passed through as its bare code, a denied `assertCan` is
- * `forbidden`, a bare Postgres `RAISE` code is passed through verbatim, and anything
+ * `forbidden` (or `account_suspended` for a suspended user), a bare Postgres `RAISE` code is passed through verbatim, and anything
  * else becomes `internal_error` and is logged (never forwarded).
  */
 
@@ -75,7 +75,8 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
 /** Map anything a service can throw onto the HTTP envelope. */
 export function errorFor(error: unknown, log: (msg: string) => void): HttpError {
   if (isDomainError(error)) return raiseError(error.code);
-  if (isPermissionDenied(error)) return raiseError('forbidden');
+  // `account_suspended` when a suspension is the only thing in the way, `forbidden` otherwise (S1.6).
+  if (isPermissionDenied(error)) return raiseError(error.reason);
   // A SQL `RAISE EXCEPTION 'code'` reaches us as a Prisma raw-query error. Only those are
   // unwrapped: any other thrown Error is a bug, and its text must never become a wire code.
   if (error instanceof Error && error.name === 'PrismaClientKnownRequestError') {

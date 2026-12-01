@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
-import { getMyProfile, getInAppNotifications, PORTAL_STAFF_ROLES } from '@Gezalink/api';
+import { getMyProfile, getInAppNotifications } from '@Gezalink/api';
+import { isStaffRole, toV2Role } from '@Gezalink/core-sdk/roles';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { TopBar } from '@/components/layout/TopBar';
 import { BlockedBanner } from '@/components/layout/BlockedBanner';
@@ -18,7 +19,7 @@ export default async function PortalLayout({
     redirect('/auth/login?error=unauthorized');
   }
 
-  if (!PORTAL_STAFF_ROLES.includes(profile.role)) {
+  if (!isStaffRole(toV2Role(profile.role))) {
     redirect('/auth/login?error=unauthorized');
   }
 

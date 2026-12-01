@@ -10,7 +10,6 @@ const h = vi.hoisted(() => ({
   mark: vi.fn(),
 }));
 
-vi.mock('@Gezalink/api', () => ({ PORTAL_STAFF_ROLES: ['super_admin', 'city_admin', 'city_finance', 'subcity_admin', 'intake_agent', 'advisor'] }));
 vi.mock('@Gezalink/api/ratelimit', () => ({ enforceRatelimit: async () => {} }));
 vi.mock('@Gezalink/api/auth-server', () => ({
   auth: {
@@ -46,7 +45,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.role = 'super_admin';
   h.lockedMs = 0;
-  delete process.env.REQUIRE_2FA;
   h.verify.mockResolvedValue({ ok: true, user: { id: 'u1', rawEmail: 'a@x.com' } });
   h.signInEmail.mockResolvedValue(new Response('{}'));
   h.sendOtp.mockResolvedValue({});
@@ -64,13 +62,22 @@ describe('POST /api/auth/login', () => {
     },
   );
 
-  it('keeps the flag for other staff roles', async () => {
-    h.role = 'subcity_admin';
-    expect(await (await POST(req())).json()).toEqual({ needs2fa: false });
-    expect(h.signInEmail).toHaveBeenCalled();
-    process.env.REQUIRE_2FA = 'true';
+  it.each(['admin', 'moderator', 'finance'])('%s (a v2 value) needs the second factor as well', async (role) => {
+    h.role = role;
     expect((await (await POST(req())).json()).needs2fa).toBe(true);
+    expect(h.signInEmail).not.toHaveBeenCalled();
   });
+
+  it.each(['subcity_admin', 'intake_agent', 'advisor', 'tenant'])(
+    '%s lost staff access in v2 (R8): refused at the portal door, with no session and no code',
+    async (role) => {
+      h.role = role;
+      const res = await POST(req());
+      expect(res.status).toBe(403);
+      expect(h.signInEmail).not.toHaveBeenCalled();
+      expect(h.sendOtp).not.toHaveBeenCalled();
+    },
+  );
 
   it('counts a wrong password and refuses a locked account before checking it', async () => {
     h.verify.mockResolvedValue({ ok: false, user: null });

@@ -1,19 +1,20 @@
 /**
- * Oct-19 plan P2.3 step 2: every mutating export of the root-level admin modules is authorized by
- * the matrix, except the modules still on their inline role checks.
+ * Oct-19 plan P2.3 step 2, re-pointed at the v2 matrix in S1.6: every mutating export of the root-level
+ * admin modules is authorized by the matrix, except the modules still on their inline role checks.
  *
  * Two parts:
  *   1. A source scan (widened from `actions/` — deleted in v2 S1.4 — to
  *      the root-level `'use server'` modules). A MIGRATED module's every mutating export must call
  *      one of the matrix entry points. A module not yet migrated is on `NOT_YET_MIGRATED`; that
  *      list may only shrink (its length is pinned), so the scan cannot rot into an excuse.
- *   2. Allow and deny cells for each admin row added by step 2 (`PERMISSION_MATRIX`, §2.7).
+ *   2. The v1 call sites that survive until Stages 2 to 6, each mapped to its v2 key: who gets through, by v1
+ *      role (the mapping `toV2Role()` makes real), and who is refused.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { can, couldAct, type Action, type Actor, type ActorRole } from '../domain/permissions';
+import { actorFromProfile, can, couldAct, type Action, type Actor } from '../core/permissions';
 
 const SRC = join(__dirname, '..');
 
@@ -73,226 +74,81 @@ describe('root-level admin modules are authorized by the matrix', () => {
   });
 });
 
-const actor = (role: ActorRole, assignmentStatus: Actor['assignmentStatus'] = 'active'): Actor => ({
-  id: `00000000-0000-0000-0000-${role.padEnd(12, '0').slice(0, 12)}`,
-  role,
-  assignmentStatus,
-});
+/** A v1 profile row, as `getMyProfile()` returns it, which is what the doors turn into an actor. */
+const asV1 = (role: string, assignment_status = 'active'): Actor => actorFromProfile({ id: `id-${role}`, role, assignment_status });
 
-const ROLES: ActorRole[] = ['intake_agent', 'advisor', 'subcity_admin', 'city_admin', 'super_admin', 'city_finance', 'local_broker', 'tenant'];
+const V1_ROLES = ['super_admin', 'city_admin', 'city_finance', 'subcity_admin', 'intake_agent', 'advisor', 'local_broker', 'tenant'];
 
-/** action → the roles that may do it (every other role is denied). */
-const ALLOWED: Partial<Record<Action, ActorRole[]>> = {
-  'finance.verify': ['city_finance'],
-  'finance.reject': ['city_finance'],
-  'finance.settle': ['city_finance'],
-  'finance.adjust': ['city_finance'],
-  'payout.approve': ['city_finance', 'super_admin'],
-  'payout.settle': ['city_finance'],
-  'payout.reject': ['city_finance'],
-  'variance.approve': ['city_admin', 'super_admin'],
-  'deal.manual_override': ['super_admin'],
-  'adjustment.decide': ['super_admin'],
-  'user.manage': ['subcity_admin', 'city_admin', 'super_admin'],
-  // Batch 2 (role-only rows).
-  'boost.configure': ['super_admin'],
-  'boost.review': ['subcity_admin', 'city_admin', 'super_admin'],
-  'broker_application.review': ['subcity_admin', 'city_admin', 'super_admin'],
-  'broker.manage': ['subcity_admin', 'city_admin', 'super_admin'],
-  'broker.set_tier': ['city_admin', 'super_admin'],
-  'commission_rule.manage': ['super_admin'],
-  'commission_rule.propose': ['city_admin'],
-  'payment_account.manage': ['super_admin'],
-  'geography.manage_city': ['super_admin'],
-  'dispute.resolve': ['subcity_admin', 'city_admin', 'super_admin'],
-  'listing_report.review': ['subcity_admin', 'city_admin', 'super_admin'],
-  'system_config.edit': ['city_admin', 'super_admin'],
-  'system_config.edit_financial': ['super_admin'],
-  'listing.review': ['subcity_admin', 'city_admin', 'super_admin'],
-  'listing.configure': ['city_admin', 'super_admin'],
-  'listing.reclassify': ['super_admin'],
-  'verification.review': ['subcity_admin', 'city_admin', 'super_admin'],
-};
+/**
+ * call site → v2 key → the v1 roles that may do it (every other v1 role is denied). The role-only rows
+ * (`always` / `deny` cells), so `couldAct` and `can` agree and no resource is needed.
+ */
+const ROLE_ONLY: { site: string; action: Action; allowed: string[] }[] = [
+  { site: 'boost.ts: package and bank-account configuration', action: 'catalog.manage', allowed: ['super_admin'] },
+  { site: 'boost.ts: approveBoostRequest (confirms the receipt)', action: 'payment.confirm', allowed: ['super_admin', 'city_finance'] },
+  { site: 'boost.ts: rejectBoostRequest', action: 'payment.reject', allowed: ['super_admin', 'city_finance'] },
+  { site: 'company-payment-accounts.ts', action: 'bank_account.manage', allowed: ['super_admin'] },
+  { site: 'geography.ts: cities and sub-cities', action: 'location.manage', allowed: ['super_admin'] },
+  { site: 'system-config.ts, and reclassifyAllListings', action: 'settings.manage', allowed: ['super_admin'] },
+  { site: 'listing-reports.ts: updateListingReportStatus', action: 'report.resolve', allowed: ['super_admin', 'city_admin'] },
+  { site: 'listings.ts: approveListing', action: 'listing.approve', allowed: ['super_admin', 'city_admin'] },
+  { site: 'listings.ts: rejectListing', action: 'listing.reject', allowed: ['super_admin', 'city_admin'] },
+  { site: 'listings.ts: boostListing / unboostListing', action: 'entitlement.grant', allowed: ['super_admin', 'city_finance'] },
+  { site: 'verifications.ts: approve / reject ownership and identity', action: 'verification.review', allowed: ['super_admin', 'city_admin'] },
+  { site: 'users.ts: create, re-role, edit and delete accounts', action: 'staff.manage', allowed: ['super_admin'] },
+];
 
-describe('P2.3 step 2 rows: allow and deny', () => {
-  for (const [action, allowed] of Object.entries(ALLOWED) as [Action, ActorRole[]][]) {
-    describe(action, () => {
-      for (const role of ROLES) {
+describe('the surviving v1 call sites, on the v2 matrix', () => {
+  for (const { site, action, allowed } of ROLE_ONLY) {
+    describe(`${site} → ${action}`, () => {
+      for (const role of V1_ROLES) {
         const should = allowed.includes(role);
         it(`${role}: ${should ? 'allowed' : 'denied'}`, () => {
-          expect(can(actor(role), action)).toBe(should);
+          expect(can(asV1(role), action, { ownerId: 'someone-else', listingOwnerId: 'someone-else' })).toBe(should);
+          expect(couldAct(asV1(role), action)).toBe(should);
         });
       }
       it('a blocked actor is denied even in an allowed role (blocked = read-only)', () => {
         for (const role of allowed) {
-          expect(can(actor(role, 'blocked'), action), role).toBe(false);
-          expect(can(actor(role, 'revoked'), action), role).toBe(false);
+          expect(can(asV1(role, 'blocked'), action, { ownerId: 'someone-else', listingOwnerId: 'someone-else' }), role).toBe(false);
+          expect(can(asV1(role, 'revoked'), action, { ownerId: 'someone-else', listingOwnerId: 'someone-else' }), role).toBe(false);
         }
       });
     });
   }
-});
 
-describe('P2.3 batch 2: relational rows', () => {
-  const OWN = '00000000-0000-0000-0000-00000000own1';
-  const asActor = (role: ActorRole, id = OWN): Actor => ({ id, role, assignmentStatus: 'active' });
-  const mine = { listingResponderId: OWN };
-  const theirs = { listingResponderId: 'someone-else' };
-
-  describe.each(['listing.create', 'listing.close', 'listing.media'] as Action[])('%s', (action) => {
-    it.each(['subcity_admin', 'city_admin', 'super_admin'] as ActorRole[])('%s: allowed on any listing', (role) => {
-      expect(can(asActor(role), action, theirs)).toBe(true);
-    });
-    it('a broker is allowed on their own listing and denied on another\'s', () => {
-      expect(can(asActor('local_broker'), action, mine)).toBe(true);
-      expect(can(asActor('local_broker'), action, theirs)).toBe(false);
-    });
-    it.each(['tenant', 'advisor', 'intake_agent', 'city_finance'] as ActorRole[])(
-      '%s: denied even on a listing they are the responder of (the portal never admitted them)',
-      (role) => {
-        expect(can(asActor(role), action, mine)).toBe(false);
-      },
-    );
-  });
-
-  describe('listing.edit', () => {
-    it.each(['city_admin', 'super_admin'] as ActorRole[])('%s: allowed on any listing', (role) => {
-      expect(can(asActor(role), 'listing.edit', theirs)).toBe(true);
-    });
-    it('a SubCity Admin only on their own listing', () => {
-      expect(can(asActor('subcity_admin'), 'listing.edit', theirs)).toBe(false);
-      expect(can(asActor('subcity_admin'), 'listing.edit', mine)).toBe(true);
-    });
-    it('a broker only on their own listing; a tenant owner never', () => {
-      expect(can(asActor('local_broker'), 'listing.edit', mine)).toBe(true);
-      expect(can(asActor('local_broker'), 'listing.edit', theirs)).toBe(false);
-      expect(can(asActor('tenant'), 'listing.edit', mine)).toBe(false);
-    });
-  });
-
-  describe('"own profile" rows', () => {
-    it.each(['verification.upload_identity', 'subcity_profile.manage', 'commission.escalate'] as Action[])('%s: self yes, a stranger no', (action) => {
-      expect(can(asActor('tenant'), action, { customerProfileId: OWN })).toBe(true);
-      expect(can(asActor('tenant'), action, { customerProfileId: 'someone-else' })).toBe(false);
-    });
-    it('verification.upload_identity: staff may upload for anyone; subcity_profile.manage: City and Super Admin only', () => {
-      for (const r of ['subcity_admin', 'city_admin', 'super_admin'] as ActorRole[]) {
-        expect(can(asActor(r), 'verification.upload_identity', { customerProfileId: 'x' })).toBe(true);
-      }
-      expect(can(asActor('subcity_admin'), 'subcity_profile.manage', { customerProfileId: 'x' })).toBe(false);
-      expect(can(asActor('city_admin'), 'subcity_profile.manage', { customerProfileId: 'x' })).toBe(true);
-    });
-  });
-
-  describe('geography.manage_subcity', () => {
-    const cityAdmin: Actor = { ...asActor('city_admin'), cityIds: ['city-1'] };
-    it('a City Admin only inside their own city', () => {
-      expect(can(cityAdmin, 'geography.manage_subcity', { cityId: 'city-1' })).toBe(true);
-      expect(can(cityAdmin, 'geography.manage_subcity', { cityId: 'city-2' })).toBe(false);
-      expect(can(cityAdmin, 'geography.manage_subcity', {})).toBe(false);
-    });
-    it('Super Admin anywhere; nobody else', () => {
-      expect(can(asActor('super_admin'), 'geography.manage_subcity', { cityId: 'city-2' })).toBe(true);
-      for (const r of ['subcity_admin', 'city_finance', 'advisor', 'tenant', 'local_broker'] as ActorRole[]) {
-        expect(can(asActor(r), 'geography.manage_subcity', { cityId: 'city-1' })).toBe(false);
+  describe('users.ts: deactivateUser / reactivateUser → user.suspend / user.reinstate', () => {
+    it.each(['user.suspend', 'user.reinstate'] as Action[])('%s: a City Admin (moderator) on a plain user, a Super Admin on anyone, nobody else', (action) => {
+      expect(can(asV1('city_admin'), action, { ownerId: 'x', targetRole: 'user' })).toBe(true);
+      expect(can(asV1('city_admin'), action, { ownerId: 'x', targetRole: 'admin' })).toBe(false);
+      expect(can(asV1('super_admin'), action, { ownerId: 'x', targetRole: 'moderator' })).toBe(true);
+      for (const role of ['city_finance', 'subcity_admin', 'intake_agent', 'advisor', 'local_broker', 'tenant']) {
+        expect(can(asV1(role), action, { ownerId: 'x', targetRole: 'user' }), role).toBe(false);
       }
     });
   });
-});
 
-describe('P2.3 final four decisions', () => {
-  const OWN = '00000000-0000-0000-0000-00000000own1';
-  const asActor = (role: ActorRole, extra: Partial<Actor> = {}): Actor => ({ id: OWN, role, assignmentStatus: 'active', ...extra });
-  const STRANGER = 'someone-else';
-
-  describe('lease.renew: the listing\'s closer, its owner or broker, City Admin, Super Admin', () => {
-    it.each(['city_admin', 'super_admin'] as ActorRole[])('%s: allowed on any lease', (role) => {
-      expect(can(asActor(role), 'lease.renew', { listingResponderId: STRANGER, designatedCloserId: STRANGER })).toBe(true);
-    });
-    it('a SubCity Admin only when they are the designated closer', () => {
-      expect(can(asActor('subcity_admin'), 'lease.renew', { designatedCloserId: OWN })).toBe(true);
-      expect(can(asActor('subcity_admin'), 'lease.renew', { designatedCloserId: STRANGER })).toBe(false);
-      expect(can(asActor('subcity_admin'), 'lease.renew', {})).toBe(false);
-    });
-    it('the listing\'s owner or broker (the responder) is allowed; another broker is not', () => {
-      expect(can(asActor('local_broker'), 'lease.renew', { listingResponderId: OWN })).toBe(true);
-      expect(can(asActor('tenant'), 'lease.renew', { listingResponderId: OWN })).toBe(true);
-      expect(can(asActor('local_broker'), 'lease.renew', { listingResponderId: STRANGER })).toBe(false);
-    });
-    it.each(['advisor', 'intake_agent', 'city_finance', 'tenant', 'local_broker'] as ActorRole[])(
-      '%s with no relationship to the listing: denied',
-      (role) => {
-        expect(can(asActor(role), 'lease.renew', { listingResponderId: STRANGER, designatedCloserId: STRANGER })).toBe(false);
-        expect(can(asActor(role), 'lease.renew', {})).toBe(false);
-      },
-    );
-    it('an advisor is denied even as the designated closer (the advisor never closes)', () => {
-      expect(can(asActor('advisor'), 'lease.renew', { designatedCloserId: OWN })).toBe(false);
-    });
-    it('a blocked actor is denied in an allowed role', () => {
-      expect(can({ ...asActor('city_admin'), assignmentStatus: 'blocked' }, 'lease.renew', {})).toBe(false);
-    });
-  });
-
-  describe('document.upload: own listings, or a SubCity / City / Super Admin', () => {
-    it.each(['subcity_admin', 'city_admin', 'super_admin'] as ActorRole[])('%s: allowed on any listing', (role) => {
-      expect(can(asActor(role), 'document.upload', { listingResponderId: STRANGER })).toBe(true);
-    });
-    it.each(['local_broker', 'tenant'] as ActorRole[])('%s: allowed on their own listing only', (role) => {
-      expect(can(asActor(role), 'document.upload', { listingResponderId: OWN })).toBe(true);
-      expect(can(asActor(role), 'document.upload', { listingResponderId: STRANGER })).toBe(false);
-      expect(can(asActor(role), 'document.upload', {})).toBe(false);
-    });
-    it.each(['advisor', 'intake_agent', 'city_finance'] as ActorRole[])('%s: denied on another\'s listing', (role) => {
-      expect(can(asActor(role), 'document.upload', { listingResponderId: STRANGER })).toBe(false);
-    });
-  });
-
-  describe('uploadDealDocument follows deal.close: closers, Premium Brokers and admins; never a standard broker', () => {
-    it.each(['subcity_admin', 'city_admin', 'super_admin'] as ActorRole[])('%s: could close', (role) => {
-      expect(couldAct(asActor(role), 'deal.close')).toBe(true);
-    });
-    it('a Premium Broker could close; a standard-tier broker could not', () => {
-      expect(couldAct(asActor('local_broker', { isPremiumBroker: true }), 'deal.close')).toBe(true);
-      expect(couldAct(asActor('local_broker', { isPremiumBroker: false }), 'deal.close')).toBe(false);
-      expect(couldAct(asActor('local_broker'), 'deal.close')).toBe(false);
-    });
-    it.each(['advisor', 'intake_agent', 'city_finance', 'tenant'] as ActorRole[])('%s: denied', (role) => {
-      expect(couldAct(asActor(role), 'deal.close')).toBe(false);
-    });
-  });
-
-  describe('reservation.extend: City Admin is authorized (workflow.md updated)', () => {
-    it('intake agent, SubCity Admin, City Admin and Super Admin could extend', () => {
-      for (const r of ['intake_agent', 'subcity_admin', 'city_admin', 'super_admin'] as ActorRole[]) {
-        expect(couldAct(asActor(r), 'reservation.extend'), r).toBe(true);
+  describe('listings.ts, media.ts, documents.ts: the lister’s own listing, and nobody else', () => {
+    const own = { listingOwnerId: 'id-tenant' };
+    const keys: Action[] = ['listing.update', 'listing.submit', 'listing.renew', 'listing.archive', 'listing.mark_rented_sold', 'listing.reopen'];
+    it.each(keys)('%s: the responder is allowed, a stranger and every staff role are not', (action) => {
+      expect(can(asV1('tenant'), action, own)).toBe(true);
+      expect(can(asV1('local_broker', 'active'), action, { listingOwnerId: 'id-local_broker' })).toBe(true);
+      expect(can(asV1('tenant'), action, { listingOwnerId: 'someone-else' })).toBe(false);
+      for (const role of ['super_admin', 'city_admin', 'city_finance']) {
+        expect(can(asV1(role), action, { listingOwnerId: `id-${role}` }), role).toBe(false);
+        expect(can(asV1(role), action, own), role).toBe(false);
       }
     });
-    it('a City Admin is scoped to their own city', () => {
-      const ca = asActor('city_admin', { cityIds: ['city-1'] });
-      expect(can(ca, 'reservation.extend', { cityId: 'city-1' })).toBe(true);
-      expect(can(ca, 'reservation.extend', { cityId: 'city-2' })).toBe(false);
+    it('listing.create: any active user, no staff role', () => {
+      for (const role of ['tenant', 'local_broker', 'advisor', 'subcity_admin', 'intake_agent']) expect(can(asV1(role), 'listing.create'), role).toBe(true);
+      for (const role of ['super_admin', 'city_admin', 'city_finance']) expect(can(asV1(role), 'listing.create'), role).toBe(false);
+      expect(can(asV1('tenant', 'blocked'), 'listing.create')).toBe(false);
     });
-    it.each(['advisor', 'city_finance', 'local_broker', 'tenant'] as ActorRole[])('%s: denied', (role) => {
-      expect(couldAct(asActor(role), 'reservation.extend')).toBe(false);
-    });
-  });
-
-  describe('dispute.raise (P4.7): who could ever raise a deal / payout dispute', () => {
-    it('super admin anywhere; City Admin and City Finance in their own city only', () => {
-      expect(can(asActor('super_admin'), 'dispute.raise')).toBe(true);
-      for (const r of ['city_admin', 'city_finance'] as ActorRole[]) {
-        const a = asActor(r, { cityIds: ['city-1'] });
-        expect(can(a, 'dispute.raise', { cityId: 'city-1' }), r).toBe(true);
-        expect(can(a, 'dispute.raise', { cityId: 'city-2' }), r).toBe(false);
-        expect(couldAct(asActor(r), 'dispute.raise'), r).toBe(true);
-      }
-    });
-    it.each(['intake_agent', 'advisor', 'subcity_admin', 'tenant'] as ActorRole[])('%s: denied', (role) => {
-      expect(couldAct(asActor(role), 'dispute.raise')).toBe(false);
-    });
-    it('a blocked staff member cannot raise', () => {
-      expect(can(asActor('super_admin', { assignmentStatus: 'blocked' }), 'dispute.raise')).toBe(false);
+    it('verification.submit: a user for their own profile only; staff never', () => {
+      expect(can(asV1('tenant'), 'verification.submit', { ownerId: 'id-tenant' })).toBe(true);
+      expect(can(asV1('tenant'), 'verification.submit', { ownerId: 'someone-else' })).toBe(false);
+      expect(can(asV1('city_admin'), 'verification.submit', { ownerId: 'id-city_admin' })).toBe(false);
     });
   });
 });

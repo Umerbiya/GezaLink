@@ -41,6 +41,7 @@
     "clean": "rm -rf node_modules .turbo"
   },
   "dependencies": {
+    "@Gezalink/core-sdk": "workspace:*",
     "@Gezalink/database": "workspace:*",
     "@better-auth/expo": "1.7.6",
     "bcryptjs": "^3.0.2",

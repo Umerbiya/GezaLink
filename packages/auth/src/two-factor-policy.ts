@@ -1,38 +1,27 @@
 /**
  * Which staff must pass the emailed one-time code before a session exists
- * (P4.1, audit H2).
+ * (P4.1, audit H2; re-keyed to the v2 roles in S1.6, spec `roles-and-permissions.md` §1).
  *
- * Money and user administration sit behind these three roles, so a stolen
- * password alone must never reach them, whatever `REQUIRE_2FA` says. The flag
- * stays as the opt-in for every other staff role.
+ * `admin`, `finance` and `moderator` are the three staff roles. Money, moderation and user administration sit
+ * behind them, so a stolen password alone must never reach them. The check runs on the *mapped* role:
+ * `profiles.role` is still the v1 enum until Stage 2, so `super_admin`, `city_finance` and `city_admin` are
+ * mapped with `toV2Role()` (decision R8) and the rule holds before and after the enum migration. The v1
+ * `REQUIRE_2FA` opt-in for the other staff roles is gone with those roles: `subcity_admin`, `intake_agent`
+ * and `advisor` are plain users in v2 and never reach the console.
  *
- * Pure and dependency-free so the login route, the session hook and tests share
- * one definition.
+ * Pure and dependency-free (the role mapping is a pure core-sdk file), so the login route, the session hook
+ * and tests share one definition.
  */
 
-export const MANDATORY_2FA_ROLES: ReadonlySet<string> = new Set([
-  'super_admin',
-  'city_admin',
-  'city_finance',
-]);
+import { STAFF_ROLES, toV2Role } from '@Gezalink/core-sdk/roles';
 
-/** Roles admitted to the portal (kept equal to `PORTAL_STAFF_ROLES` in packages/api). */
-const STAFF_ROLES: ReadonlySet<string> = new Set([
-  'super_admin',
-  'city_admin',
-  'city_finance',
-  'intake_agent',
-  'advisor',
-  'subcity_admin',
-]);
+/** The v2 roles that may only get a session through the emailed-code step: all three staff roles. */
+export const MANDATORY_2FA_ROLES: ReadonlySet<string> = new Set<string>(STAFF_ROLES);
 
-export function requiresSecondFactor(
-  role: string | null | undefined,
-  env: Record<string, string | undefined> = process.env,
-): boolean {
+/** Does a session for this role (a v1 or a v2 value) require the second factor? */
+export function requiresSecondFactor(role: string | null | undefined): boolean {
   if (!role) return false;
-  if (MANDATORY_2FA_ROLES.has(role)) return true;
-  return env.REQUIRE_2FA === 'true' && STAFF_ROLES.has(role);
+  return MANDATORY_2FA_ROLES.has(toV2Role(role));
 }
 
 /**

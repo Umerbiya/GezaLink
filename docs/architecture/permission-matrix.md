@@ -1,128 +1,80 @@
-# Permission matrix (authoritative per-cell table)
+# Permission matrix (v2, authoritative per-cell table)
 
-This is the cell-by-cell table `PERMISSION_MATRIX` (`packages/api/src/domain/permissions.ts`) was transcribed from. `packages/api/src/__tests__/permissions-doc-parity.test.ts` reads this file and fails on any cell where the document and the code disagree on grant vs. deny, apart from the divergences it lists with reasons. `docs/architecture/workflow.md` §5.3 is the readable summary; this file is the one the test checks.
+This is the cell-by-cell table `PERMISSION_MATRIX` (`packages/api/src/core/permissions.ts`) is checked against. `packages/api/src/__tests__/permissions-doc-parity.test.ts` reads this file and fails on any cell where the document and the code disagree on grant vs. deny. It replaces the v1 table (nine columns, 90-odd keys of the brokerage workflow), which is in git history before the S1.6 commit. When you add or change a key, update this table, the matrix and `docs/nov_30/spec/roles-and-permissions.md` §3 together.
 
-Extracted unchanged from `docs/new/implementation_plan/stage-2.md` §2.1 and §2.6 (archived at commit `3ddd570`) on 2026-10-20. When you add or change an action, update this table, the matrix and `workflow.md` §5.3 together.
+Source: `docs/nov_30/spec/roles-and-permissions.md` §3 (S1.6). The deviations from the spec's table are listed at the bottom.
 
-"scope" = intake by `intake_city_assignments`, subcity_admin by sub-city, city_admin by city, advisor by `current_advisor_id`.
+## Reading the table
 
-## §2.1 Actions
+- ✓ = allowed. **own** = only on rows the actor owns or takes part in. `–` = denied.
+- "Seeker" and "lister" are not roles. They are the relationship a `user` has to a listing or thread, and the `user` role is evaluated against **both** user columns; any grant wins. A listing's lister is `listingOwnerId`; the owner of any other row is `ownerId`; a thread, offer or viewing lists its `participantIds`.
+- Staff roles (`admin`, `moderator`, `finance`) own one column each. Staff cannot list, chat or buy, so the two user columns never apply to them.
+- `profiles.role` is still the v1 enum until Stage 2. Every reader maps it with `toV2Role()` (`@Gezalink/core-sdk/roles`, decision R8): `super_admin` → admin, `city_admin` → moderator, `city_finance` → finance, everything else (`subcity_admin`, `intake_agent`, `advisor`, `local_broker`, `tenant`, anything unknown) → user. A v2 value passes through, so the same call works after the enum migration.
 
-| Action | intake_agent | advisor | subcity_admin | city_admin | super_admin | customer (self) | property side | executor | city_finance |
-|---|---|---|---|---|---|---|---|---|---|
-| customer.read (360) | scope | customers with a requirement they currently own | scope | scope | ✓ | own (limited) | – | – | – |
-| customer.create / find | scope | ✓ (for a requirement they own) | – | – | ✓ | via entry RPCs | – | – | – |
-| customer.update (name, contacts, prefs) | scope | own customers | – | – | ✓ | own profile only | – | – | – |
-| customer.set_status | – | – | – | scope | ✓ | – | – | – | – |
-| customer.merge | – | – | – | scope | ✓ | – | – | – | – |
-| inquiry.handle (link / unreachable / spam) | scope | – | – | – | ✓ | – | – | – | – |
-| requirement.create | scope | ✓ (own customer; becomes theirs) | – | – | ✓ | via entry RPCs | – | – | – |
-| requirement.update_criteria | scope while `new/qualifying` | owner while `active/paused` | – | – | ✓ | – | – | – | – |
-| requirement.qualify / activate | scope | – | – | – | ✓ | – | – | – | – |
-| requirement.assign (initial) | scope | – | – | – | ✓ | system | – | – | – |
-| requirement.reassign | only if current advisor blocked/revoked | – (no self-reassign) | advisors of own sub-city | scope | ✓ | – | – | – | – |
-| requirement.pause / resume | – | owner | – | – | ✓ | – | – | – | – |
-| requirement.cancel | scope while `new/qualifying` | owner | scope | scope | ✓ | own (`customer_cancelled`) | – | – | – |
-| requirement.fulfill | system only (deal verified) | | | | | | | | |
-| requirement.expire | system only (cron) | | | | | | | | |
-| requirement.merge / move_listing | scope while `new/qualifying` | owner (both sides) | – | – | ✓ | – | – | – | – |
-| shortlist.write | scope while `new/qualifying` | owner | – | – | ✓ | mark interest/reject on own | – | – | – |
-| activity.log | scope | owner | – | – | ✓ | – | – | – | – |
-| follow_up.schedule | scope | owner | – | – | ✓ | – | – | – | – |
-| follow_up.complete | assignee | assignee | – | – | ✓ | – | – | – | – |
-| showing.book | scope | owner | – | – | ✓ | – (D2) | – | – | – |
-| showing.assign_executor (before start) | scope | owner | scope | scope | ✓ | – | – | – | – |
-| showing.reschedule | scope | owner | – | – | ✓ | – | – | ✓ (any role) | – |
-| showing.cancel | scope | owner | scope | scope | ✓ | own, before `in_progress` | – | `owner_cancelled` only | – |
-| showing.start / verify_otp / complete / no_show / outcome | – | when executor | when executor | when executor | **no** | – | premium broker when executor | ✓ (authorization = being the assigned executor; D6) | – |
-| calendar.manage_own | – | ✓ | ✓ | ✓ | – | – | broker (partner-app) | – | – |
-| showing.flag_bypass | – | – | scope | scope | ✓ | – | – | – | – |
-| offer.draft | – | owner | – | – | – | – | – | – | – |
-| offer.guest_verify / guest_draft / guest_cancel (phone-only customer) | scope (own city) | owner | – | scope (own city) | ✓ | – | – | – | – |
-| offer.confirm_draft | – | – | – | – | – | own | – | – | – |
-| offer.submit | – | owner (on behalf, consent) | – | – | – | own | – | – | – |
-| offer.customer_side_respond (counter/accept/reject/withdraw) | – | owner (on behalf, consent) | – | – | – | own | – | – | – |
-| offer.property_side_respond | on behalf (consent) | **never** | scope, on behalf | – | ✓ on behalf | – | ✓ | – | – |
-| offer.report_fall_through | – | owner | scope | – | ✓ | own | ✓ | – | – |
-| offer.outreach_log / nudge | – | owner | – | – | ✓ | – | – | – | – |
-| offer.ghost_call / resolve_off_platform | scope | owner (customer-side ghosts) | – | – | ✓ | – | – | – | – |
-| lister_task.resolve | scope | owner (own requirement's tasks) | – | – | ✓ | – | – | – | – |
-| reservation.extend | scope | – | scope | scope (City Admin added 2026-10-20: the code always allowed it) | ✓ | – | – | – | – |
-| agreement.create / fill / tenant_signed (D10) [1] | – | **when capturer** (owner of the offer's requirement, or executor of the completed showing) | when capturer | when capturer | **no** | – | premium broker when capturer | ✓ when executor of the completed showing | – |
-| agreement.edit (after create) | – | `filled_by` only | `filled_by` only | `filled_by` only | no | – | `filled_by` only | – | – |
-| agreement.owner_signed / photo + bind code | – | `filled_by` | `filled_by` or designated closer | `filled_by` or designated closer | no | – | `filled_by` or designated closer | – | – |
-| agreement_code.hold (custody; be allocated) | – | ✓ | ✓ | ✓ | – | – | premium broker | – | – |
-| agreement_code.issue / allocate / void | – | – | – | ✓ (own city) | ✓ | – | – | – | – |
-| reservation_conflict.resolve | – | – | scope | scope | ✓ | – | – | – | – |
-| deal.close (confirms the bound code) | – | **never** (D10, D4) | designated closer | designated closer | ✓ (support) | – | premium broker when designated closer | – | – |
-| deal.resubmit (after finance asks for a correction) | – | – | designated closer, or whoever closed | designated closer, or whoever closed | ✓ (support) | – | premium broker when designated closer, or who closed | – | – |
-| deal.abandon (a deal awaiting correction) | – | – | designated closer, or whoever closed | ✓ (own city, or as closer) | ✓ (support) | – | premium broker when designated closer, or who closed | – | – |
-| deal.verify / reject / finance | – | – | – | – | ✓ (manual override) | – | – | – | ✓ |
-| offers / showings / requirements read (oversight) | scope (read) | owner | scope | scope | ✓ | own | own listing | own showings | deal-linked only |
+## Rules that apply to every key
 
-## §2.6 Showing execution
+1. **Status.** `profiles.status` (v1 `assignment_status`, mapped by `toV2Status()`: `blocked` → suspended, `revoked` → deleted). `deleted` is denied everything. `suspended` keeps the read keys and loses every write key; the denial is `account_suspended` (`ASSIGNMENT_BLOCKED` on the portal's `AppError` path).
+2. **Separation of duties.** On a write key a staff member is refused when the row is theirs (`ownerId` or `listingOwnerId` is the actor). So finance cannot confirm an order whose `user_id` is their own profile, and no staff member can suspend or promote themselves. The database rejects the order case as well (Stage 4). `own` cells are exempt: they are the grant that asks for ownership.
+3. **Fail-closed facts.** A rule that needs a fact denies when the caller did not load it.
+4. **A badge is never a permission input.**
 
-| Action | intake_agent | advisor | subcity_admin | city_admin | super_admin | executor |
-|---|---|---|---|---|---|---|
-| showing.book | scope | owner | – | – | ✓ | – |
-| showing.assign_executor (before start) | scope | owner | scope | scope | ✓ | – |
-| be assigned as executor (eligibility) | – | ✓ (own requirement, or cover advisor in the listing's city) | ✓ (listing's sub-city) | ✓ (listing's city) | – | – |
-| showing.start / verify_otp / complete / no_show / outcome | – | **when executor** | **when executor** | **when executor** | **no** (cancel/reassign only) | ✓ |
-| calendar.manage_own | – | ✓ | ✓ | ✓ | – | – |
+## Actions
 
-## §2.7 Admin-module actions (Oct-19 plan P2.3 step 2)
+| Action | user (seeker) | user (lister, own) | moderator | finance | admin |
+|---|---|---|---|---|---|
+| listing.create | ✓ (becomes lister) | ✓ | – | – | – |
+| listing.update / listing.submit | – | own | – | – | – |
+| listing.pause / listing.resume / listing.archive | – | own | – | – | – |
+| listing.mark_rented_sold / listing.reopen | – | own | – | – | – |
+| listing.renew | – | own | – | – | – |
+| listing.approve / listing.reject | – | – | ✓ | – | ✓ |
+| listing.remove (take-down) | – | – | ✓ | – | ✓ |
+| listing.report | ✓ | – (own listing) | – | – | – |
+| report.resolve | – | – | ✓ | – | ✓ |
+| verification.submit | ✓ (own) | ✓ (own) | – | – | – |
+| verification.review / verification.revoke | – | – | ✓ | – | ✓ |
+| conversation.start | ✓ | own (own thread) | – | – | – |
+| message.send | own (own thread) | own (own thread) | – | – | – |
+| conversation.read_reported | – | – | ✓ (only threads with an open report) | – | ✓ |
+| user.block | ✓ | ✓ | – | – | – |
+| offer.submit / offer.withdraw | ✓ | – (own listing) | – | – | – |
+| offer.counter (either side) | ✓ (seeker side) | own (lister side) | – | – | – |
+| offer.accept / offer.decline | – | own | – | – | – |
+| viewing.request / viewing.cancel | ✓ | – (own listing) | – | – | – |
+| viewing.confirm / viewing.decline / viewing.reschedule | – | own | – | – | – |
+| contact.reveal_phone | ✓ | – (own) | – | – | – |
+| order.create | ✓ (own, by construction) | ✓ (own, by construction) | – | – | – |
+| order.cancel / payment.submit_receipt | own | own | – | – | – |
+| payment.confirm / payment.reject | – | – | – | ✓ | ✓ |
+| payment.refund / entitlement.grant | – | – | – | ✓ | ✓ |
+| invoice.read | own | own | – | ✓ | ✓ |
+| catalog.manage / plan.manage / bank_account.manage | – | – | – | – | ✓ |
+| user.suspend / user.reinstate | – | – | ✓ (plain users only) | – | ✓ |
+| staff.manage (grant or revoke staff roles) | – | – | – | – | ✓ |
+| location.manage / settings.manage / feature_flag.manage | – | – | – | – | ✓ |
+| audit.read | – | – | own (own actions) | own (own actions) | ✓ |
+| report.revenue | – | – | – | ✓ | ✓ |
+| analytics.listing (views, leads) | – | own | – | – | ✓ |
 
-These rows are the inline role checks of `finance.ts`, `payouts.ts` and `users.ts`, transcribed unchanged: moving a rule into the matrix must not widen or narrow it. Per-row data scoping (a City Finance user sees their own city's deals) stays in the queries. `user.manage` only says which roles may attempt user administration; the hierarchy of *whom* each may manage (a SubCity Admin provisions advisors of their own sub-city, a City Admin the staff of their city) stays a precondition inside `users.ts`.
+`read` keys (kept by a suspended actor): `conversation.read_reported`, `invoice.read`, `audit.read`, `report.revenue`, `analytics.listing`. Every other key is a write.
 
-| Action | intake_agent | advisor | subcity_admin | city_admin | super_admin | customer (self) | property side | executor | city_finance |
-|---|---|---|---|---|---|---|---|---|---|
-| finance.verify / reject | – | – | – | – | – | – | – | – | ✓ |
-| finance.settle (submit / confirm commission payment) | – | – | – | – | – | – | – | – | ✓ |
-| finance.adjust (request adjustment / reversal) | – | – | – | – | – | – | – | – | ✓ |
-| payout.approve | – | – | – | – | ✓ | – | – | – | ✓ |
-| payout.settle / reject | – | – | – | – | – | – | – | – | ✓ |
-| variance.approve | – | – | – | ✓ | ✓ | – | – | – | – |
-| deal.manual_override / adjustment.decide | – | – | – | – | ✓ | – | – | – | – |
-| user.manage (provision / role / block / edit) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
-| boost.configure (packages, bank accounts) | – | – | – | – | ✓ | – | – | – | – |
-| boost.review (approve / reject) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
-| broker_application.review (approve / reject) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
-| broker.manage (create / status / delete / compliance) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
-| broker.set_tier | – | – | – | ✓ | ✓ | – | – | – | – |
-| commission_rule.manage (create / decide proposals) | – | – | – | – | ✓ | – | – | – | – |
-| commission_rule.propose | – | – | – | ✓ | – | – | – | – | – |
-| payment_account.manage | – | – | – | – | ✓ | – | – | – | – |
-| geography.manage_city | – | – | – | – | ✓ | – | – | – | – |
-| geography.manage_subcity | – | – | – | scope (own city) | ✓ | – | – | – | – |
-| dispute.resolve | – | – | ✓ | ✓ | ✓ | – | – | – | – |
-| dispute.raise (deal / payout) | – | – | – | scope (own city) | ✓ | – | via entry RPCs | – | scope (own city) |
-| listing_report.review | – | – | ✓ | ✓ | ✓ | – | – | – | – |
-| listing.create | – | – | ✓ | ✓ | ✓ | – | ✓ (a broker creating their own) | – | – |
-| listing.edit (update / publish / renew / delete) | – | – | – | ✓ | ✓ | – | ✓ (own listing) | – | – |
-| listing.review (approve / reject / boost / unboost) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
-| listing.close (close / reopen) | – | – | ✓ | ✓ | ✓ | – | ✓ (own listing) | – | – |
-| listing.media (media, ownership documents) | – | – | ✓ | ✓ | ✓ | – | ✓ (own listing) | – | – |
-| listing.configure (map visibility) | – | – | – | ✓ | ✓ | – | – | – | – |
-| listing.reclassify | – | – | – | – | ✓ | – | – | – | – |
-| verification.review (ownership / identity) | – | – | ✓ | ✓ | ✓ | – | – | – | – |
-| verification.upload_identity | – | – | ✓ | ✓ | ✓ | ✓ (own profile) | – | – | – |
-| subcity_profile.manage | – | – | – | ✓ | ✓ | ✓ (own profile) | – | – | – |
-| system_config.edit | – | – | – | ✓ | ✓ | – | – | – | – |
-| system_config.edit_financial | – | – | – | – | ✓ | – | – | – | – |
-| commission.escalate | – | – | – | – | – | ✓ (own commission) | – | – | – |
-| lease.renew | – | – | ✓ (when the listing's designated closer) | ✓ | ✓ | – | ✓ (owner or broker of the listing) | – | – |
-| document.upload | – | – | ✓ | ✓ | ✓ | – | ✓ (own listing) | – | – |
-| owner_listing.create | – | – | – | – | – | – | ✓ (a tenant with the owner flag) | – | – |
-| owner_listing.edit (update / submit / renew / boost request / delete) | – | – | – | – | – | – | ✓ (own listing) | – | – |
-| owner_listing.media | – | – | – | – | – | – | ✓ (own listing) | – | – |
-| owner_listing.verify (ownership documents) | – | – | – | – | – | – | ✓ (own listing) | – | – |
-| owner_listing.read (own listing, media, boost and verification status) | – | – | – | – | – | – | ✓ (own listing) | – | – |
-| report.read (platform reports) | – | – | – | scope (own city) | ✓ | – | – | – | – |
-| broker_integrity.read (variance / mismatch / dispute rates) | – | – | – | ✓ | ✓ | – | – | – | ✓ |
-| legacy.resolve (old CRM link to its destination) | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | ✓ |
+## Where the code is stricter than, or different from, the spec table
 
-### Owner self-serve rows (P5.2)
+Each is a narrowing, never a widening, except where marked.
 
-`owner_listing.*` are the owner's own surface (`public/owner-*.ts`), not a second copy of `listing.*`: no staff column grants them, because staff reach a listing through `listing.*` and `listing.*` deliberately never admitted a tenant owner. The property-side cell is the listing's *responder as the actor stands to it*: the owner, or the assigned broker where the action always allowed one (media, verification, renew, boost), and the owner alone for editing, submitting and deleting (`ownerOnly` in `public/owner-authz.ts`). `owner_listing.create` has no listing yet, so its cell is the `is_owner` capability flag (`Actor.isOwner`, loaded by `loadActor`). Broker listing actions in `public/broker.ts` use `listing.create` / `listing.edit` with `local_broker_id` as the responder.
+1. **`listing.update` / `listing.submit` are split from `listing.create`.** The spec groups the three with a seeker ✓ "(becomes lister)". That fits `create` only: a user who creates a listing is its lister from then on. A seeker editing or submitting somebody else's listing is not a thing, so the seeker cell is `–`.
+2. **`message.send` seeker cell is `own` (own thread).** The spec says ✓ for the seeker; a seeker can send into a thread they take part in, not into anyone's.
+3. **`offer.counter` is one key for both sides.** The spec lists it in both the seeker and the lister row. The seeker cell is "not the listing's lister", the lister cell is "the listing's lister".
+4. **Seeker ✓ means "not the lister of this listing"** for `listing.report`, `offer.*`, `viewing.request/cancel`, `contact.reveal_phone` and `conversation.start`, and needs `listingOwnerId` to be loaded. That is how the spec's "✗ (own listing)" lister cells are enforced. The service still checks that the offer or viewing being withdrawn or cancelled is the actor's own.
+5. **`user.suspend` / `user.reinstate`, moderator cell: plain users only.** The spec says ✓. A moderator pointing it at an admin or at another staff member would be an escalation, so the cell needs `targetRole` and denies staff targets. Admin is unrestricted.
+6. **`conversation.read_reported`, admin cell: ✓**, as in the spec (the "only threads with an open report" restriction sits on the moderator cell). Each read is audit-logged by the service (Stage 5).
+7. **Not in this matrix:** the lister prerequisites of spec §2 (phone verified, account type). They need tables Stage 2 creates and are enforced in the services (S3.1, S5.x), next to the error codes the clients map (`phone_not_verified`, …).
 
-`public/*` Server Actions that are not on a row opt out with `// permissions: n/a — <reason>` (authentication entry points, rows confined to the signed-in user, SQL-authorized RPCs, guest endpoints). `public-actions-permissions.test.ts` requires one or the other for every export.
+## Route rules and 2FA
+
+- Admin routes: `apps/portal/lib/route-rules.ts` (`ROUTE_RULES`, spec §4). The route table is UX plus a coarse first gate; this matrix is the authorization.
+- Sign-in: `packages/auth/src/two-factor-policy.ts`. `admin`, `finance` and `moderator` get a session only through the emailed-code second factor; there is no flag to turn it off. The check runs on the mapped role, so it holds before and after the enum migration.
+
+## Opting out in `public/*` and `modules/*`
+
+`public/*` Server Actions that are not on a row opt out with `// permissions: n/a — <reason>` (authentication entry points, rows confined to the signed-in user, SQL-authorized RPCs, guest endpoints). `public-actions-permissions.test.ts` requires one or the other for every export. `modules-permissions.test.ts` does the same for `modules/*/actions.ts` and the contract handlers.

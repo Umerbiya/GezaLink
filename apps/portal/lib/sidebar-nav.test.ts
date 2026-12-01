@@ -4,6 +4,8 @@ import { PORTAL_ROLES, REMOVED_ADMIN_PREFIXES, isRemovedAdminRoute, isRouteAllow
 import { buildNavSections, visibleNavSections } from './sidebar-nav';
 
 const ROLES = [...PORTAL_ROLES];
+/** The v1 value the session still carries for each staff role. */
+const V1_OF: Record<string, string> = { admin: 'super_admin', moderator: 'city_admin', finance: 'city_finance' };
 
 /** Every route the v2 admin console keeps (removal-inventory §2), as the sidebar may link to it. */
 const KEPT_HREFS = new Set([
@@ -23,6 +25,11 @@ describe('sidebar navigation', () => {
   for (const role of ROLES) {
     const items = visibleNavSections(role).flatMap((s) => s.items);
 
+    it(`${role}: the v1 value the session carries (${V1_OF[role]}) sees the same sidebar`, () => {
+      const hrefs = (r: string) => visibleNavSections(r).flatMap((s) => s.items.map((i) => i.href));
+      expect(hrefs(V1_OF[role])).toEqual(hrefs(role));
+    });
+
     it(`${role}: no href is shown twice`, () => {
       const seen = new Map<string, string>();
       for (const item of items) {
@@ -37,7 +44,7 @@ describe('sidebar navigation', () => {
       }
     });
 
-    // S1.1 exit: "a smoke test as each v1 role shows only the kept routes".
+    // S1.1 exit: "a smoke test as each role shows only the kept routes".
     it(`${role}: shows only kept routes, none of them removed`, () => {
       for (const item of items) {
         expect(KEPT_HREFS.has(item.href), `${role} is shown ${item.href}`).toBe(true);
@@ -53,27 +60,44 @@ describe('sidebar navigation', () => {
     });
   }
 
-  it('only ever names roles that can sign in to the portal', () => {
-    for (const section of buildNavSections('super_admin')) {
+  it('the roles are the three v2 staff roles, and only those are ever named', () => {
+    expect([...ROLES].sort()).toEqual(['admin', 'finance', 'moderator']);
+    for (const section of buildNavSections()) {
       for (const item of section.items) {
         for (const r of item.allowedRoles) expect(PORTAL_ROLES.has(r), `${item.name} names "${r}"`).toBe(true);
       }
     }
   });
 
-  it('every role has at least one entry, and every role keeps the dashboard, notifications and settings', () => {
-    for (const role of ROLES) {
-      const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
-      expect(hrefs, role).toEqual(expect.arrayContaining(['/admin', '/admin/notifications', '/admin/settings']));
+  it('a role that is not staff is shown nothing, including the v1 roles that lost staff access (R8)', () => {
+    for (const role of ['user', 'tenant', 'local_broker', 'subcity_admin', 'intake_agent', 'advisor', 'nonsense', '']) {
+      expect(visibleNavSections(role), role).toEqual([]);
     }
   });
 
-  it('listing moderation is shown to management only', () => {
+  it('every role keeps the dashboard and notifications; only admin is shown settings, system config and audit', () => {
     for (const role of ROLES) {
       const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
-      const mgmt = ['super_admin', 'city_admin', 'subcity_admin'].includes(role);
-      expect(hrefs.includes('/admin/listings'), role).toBe(mgmt);
-      expect(hrefs.includes('/admin/listing-reports'), role).toBe(mgmt);
+      expect(hrefs, role).toEqual(expect.arrayContaining(['/admin', '/admin/notifications']));
+      for (const href of ['/admin/settings', '/admin/system-config', '/admin/audit', '/admin/geography']) {
+        expect(hrefs.includes(href), `${role} / ${href}`).toBe(role === 'admin');
+      }
+    }
+  });
+
+  it('listing moderation is shown to admin and moderator, never to finance', () => {
+    for (const role of ROLES) {
+      const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
+      const moderates = role === 'admin' || role === 'moderator';
+      expect(hrefs.includes('/admin/listings'), role).toBe(moderates);
+      expect(hrefs.includes('/admin/listing-reports'), role).toBe(moderates);
+    }
+  });
+
+  it('the users pages are shown to all three (finance read-only)', () => {
+    for (const role of ROLES) {
+      const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
+      expect(hrefs, role).toEqual(expect.arrayContaining(['/admin/users/administrative', '/admin/users/tenants']));
     }
   });
 });

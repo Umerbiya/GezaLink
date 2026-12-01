@@ -44,27 +44,6 @@ export const ADMIN_ROLES: PortalRole[] = [
   'super_admin',
 ];
 
-/**
- * Roles permitted to sign in to the web portal (pr.web-portal §0.1). This is the
- * single source of truth for portal admission — used by the middleware gate and
- * the (portal) layout guard. Distinct from PORTAL_ROLES above (which enumerates
- * every app role, including tenants/owners who only use the public/mobile apps).
- */
-export const PORTAL_STAFF_ROLES: PortalRole[] = [
-  'super_admin',
-  'city_admin',
-  'city_finance',
-  // Kept identical to PORTAL_ROLES in apps/portal/lib/route-rules.ts: a role admitted
-  // here but not there would pass sign-in and then be bounced by the proxy.
-  'intake_agent',
-  // Advisors work their offer queue in the portal (the §4 resolver cutover is
-  // what starts routing offers to them), so they need portal admission — the
-  // surface they actually reach is narrowed by ROUTE_RULES in the proxy and by
-  // the per-action role gates, not here.
-  'advisor',
-  'subcity_admin',
-];
-
 /** Mirrors the ConstructionStatus enum values from schema.prisma. */
 export const CONSTRUCTION_STATUS_VALUES = ['off_plan', 'under_construction', 'ready_to_move'] as const;
 export type ConstructionStatusValue = (typeof CONSTRUCTION_STATUS_VALUES)[number];

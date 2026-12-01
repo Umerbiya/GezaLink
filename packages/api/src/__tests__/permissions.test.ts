@@ -1,25 +1,18 @@
 /**
- * Phase 2.1 acceptance: 100% of the §2.1 matrix rows are covered, in both
- * directions, for every role.
+ * The v2 permission matrix (S1.6): one allow test and one deny test for every key, then the rules that apply
+ * to all of them.
  *
- * The suite is table-driven from `PERMISSION_MATRIX` itself, so a row added
- * without a rule, or a cell whose rule cannot be satisfied, fails here rather
- * than shipping as a silent deny (or a silent allow).
+ * Four layers:
  *
- * Three layers:
+ * 1. **Structure**: every key has all five cells, and the legacy keys are gone.
+ * 2. **One allow and one deny per key**, from an explicit table (`CASES`), so a key added without a case, or
+ *    a case whose actor cannot satisfy its cell, fails here rather than shipping as a silent deny or allow.
+ * 3. **Sweeps**: with the most permissive facts a resource can carry, every `✗` cell still denies (so staff
+ *    never inherit a user cell, and no role inherits another's), and every other cell grants.
+ * 4. **Named decisions**: status, separation of duties, the moderator's reach on staff, the error a denial
+ *    carries. The rows a future edit is most likely to get wrong.
  *
- * 1. **Structure** — every row has all nine columns, and no relational-column
- *    cell is a bare `always` (that would leak the grant to any actor, since
- *    relational columns are not role-gated).
- * 2. **Generic allow/deny** — for each row × column, a resource built to
- *    satisfy exactly that cell must grant; a resource pointing at a different
- *    city, sub-city, advisor, customer, executor, capturer and closer, with a
- *    terminal requirement status, must not. The expectation under mismatch is
- *    derived independently of `can()` (only `✓` and the role-only premium-broker
- *    custody cell survive it), so the two implementations have to agree.
- * 3. **Named decisions** — the D2/D4/D6/D10 prohibitions and the status-scoped
- *    grants, asserted explicitly, because those are the rows a future edit is
- *    most likely to get wrong.
+ * Grant/deny parity with the document is `permissions-doc-parity.test.ts`.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -28,852 +21,447 @@ import {
   ACTIONS,
   COLUMNS,
   PERMISSION_MATRIX,
-  RELATIONAL_COLUMNS,
-  ROLE_COLUMNS,
+  PermissionDeniedError,
+  actorFromProfile,
   assertCan,
+  assertCouldAct,
   can,
+  columnsFor,
+  couldAct,
+  denialReason,
   forbidden,
   isPermissionDenied,
-  roleColumnFor,
   type Action,
   type Actor,
   type ActorRole,
-  type Column,
   type ResourceScope,
-  type Rule,
-} from '../domain/permissions';
+} from '../core/permissions';
 
-// ---------------------------------------------------------------------------
-// Fixture world: city-A / sc-A1 is "mine", city-Z / sc-Z1 is somebody else's.
-// ---------------------------------------------------------------------------
+const ME = 'me-0000';
+const OTHER = 'other-0000';
 
-const CITY = 'city-A';
-const SUBCITY = 'sc-A1';
-
-const actor = (over: Partial<Actor> & Pick<Actor, 'id' | 'role'>): Actor => ({
-  assignmentStatus: 'active',
-  ...over,
-});
-
-/**
- * One actor per column. The `executor` column's actor is a SubCity Admin scoped
- * to a *different* city, so its own role column can never grant by scope and
- * the executor column is the only thing under test.
- */
-const ACTOR: Record<Column, Actor> = {
-  intake_agent: actor({ id: 'intake', role: 'intake_agent', cityIds: [CITY] }),
-  advisor: actor({ id: 'adv', role: 'advisor', cityIds: [CITY], subCityIds: [SUBCITY] }),
-  subcity_admin: actor({ id: 'sca', role: 'subcity_admin', cityIds: [CITY], subCityIds: [SUBCITY] }),
-  city_admin: actor({ id: 'ca', role: 'city_admin', cityIds: [CITY] }),
-  super_admin: actor({ id: 'sa', role: 'super_admin' }),
-  customer: actor({ id: 'cust', role: 'tenant' }),
-  property_side: actor({
-    id: 'pb',
-    role: 'local_broker',
-    isPremiumBroker: true,
-    // Also an owner, so the `owner_capability` cell has an actor that can satisfy it.
-    isOwner: true,
-    cityIds: [CITY],
-    subCityIds: [SUBCITY],
-  }),
-  executor: actor({ id: 'exec', role: 'subcity_admin', cityIds: ['city-B'], subCityIds: ['sc-B1'] }),
-  city_finance: actor({ id: 'fin', role: 'city_finance', cityIds: [CITY] }),
-};
-
-/** Every scoping field points somewhere this actor is not. */
-const MISMATCH: ResourceScope = {
-  cityId: 'city-Z',
-  subCityId: 'sc-Z1',
-  currentAdvisorId: 'other-advisor',
-  currentAdvisorIds: ['other-advisor'],
-  requirementStatus: 'cancelled',
-  listingResponderId: 'other-owner',
-  customerProfileId: 'other-customer',
-  executorId: 'other-executor',
-  showingStatus: 'in_progress',
-  currentAdvisorStatus: 'active',
-  currentAdvisorSubCityId: 'sc-Z1',
-  assigneeId: 'other-assignee',
-  filledById: 'other-filler',
-  designatedCloserId: 'other-closer',
-  capturerIds: ['other-capturer'],
-  dealLinked: false,
-  calendarOwnerId: 'other-owner',
-};
-
-/** A resource that satisfies exactly `rule` for `a`, or null when the rule never grants. */
-function satisfy(rule: Rule, a: Actor): ResourceScope | null {
-  const scoped: ResourceScope = { cityId: CITY, subCityId: SUBCITY, currentAdvisorId: a.id };
-  switch (rule.kind) {
-    case 'deny':
-    case 'veto':
-    case 'system':
-    case 'rpc_only':
-      return null;
-    case 'always':
-    case 'premium_broker':
-      return {};
-    case 'owner_capability':
-      return a.isOwner ? {} : null;
-    case 'scope':
-      return scoped;
-    case 'scope_while':
-      return { ...scoped, requirementStatus: rule.statuses?.[0] };
-    case 'advisor_owner':
-      return { currentAdvisorId: a.id };
-    case 'advisor_owner_while':
-      return { currentAdvisorId: a.id, requirementStatus: rule.statuses?.[0] };
-    case 'advisor_owner_or_cover':
-      return { currentAdvisorId: a.id };
-    case 'scope_if_advisor_inactive':
-      return { ...scoped, currentAdvisorId: 'other-advisor', currentAdvisorStatus: 'revoked' };
-    case 'subcity_advisors':
-      return { currentAdvisorSubCityId: SUBCITY };
-    case 'customer_self':
-      return { customerProfileId: a.id };
-    case 'customer_self_before_start':
-      return { customerProfileId: a.id, showingStatus: 'confirmed' };
-    case 'property_side':
-    case 'property_side_lister':
-    case 'premium_broker_listing':
-      return { listingResponderId: a.id };
-    case 'executor':
-    case 'premium_broker_executor':
-      return { executorId: a.id };
-    case 'assignee':
-      return { assigneeId: a.id };
-    case 'filled_by':
-    case 'filled_by_or_closer':
-      return { filledById: a.id };
-    case 'capturer':
-    case 'premium_broker_capturer':
-      return { capturerIds: [a.id] };
-    case 'designated_closer':
-    case 'premium_broker_closer':
-      return { designatedCloserId: a.id };
-    case 'deal_linked':
-      return { dealLinked: true };
-    case 'own_calendar':
-    case 'broker_own_calendar':
-      return { calendarOwnerId: a.id };
-  }
-}
-
-/**
- * What `can()` must return against `MISMATCH`, derived without calling it: only
- * an unconditional `✓` and the role-only premium-broker custody cell survive a
- * resource that matches nothing.
- */
-const RESOURCE_INDEPENDENT = new Set(['always', 'premium_broker', 'owner_capability']);
-
-function expectedUnderMismatch(action: Action, a: Actor): boolean {
-  const def = PERMISSION_MATRIX[action];
-  const roleColumn = roleColumnFor(a.role);
-  if (a.assignmentStatus === 'revoked') return false;
-  if (a.assignmentStatus === 'blocked' && def.mode === 'write') return false;
-  if (roleColumn && def.cells[roleColumn].kind === 'veto') return false;
-
-  const applicable: Rule[] = [...RELATIONAL_COLUMNS.map((c) => def.cells[c])];
-  if (roleColumn) applicable.push(def.cells[roleColumn]);
-
-  return applicable.some((rule) => {
-    if (!RESOURCE_INDEPENDENT.has(rule.kind)) return false;
-    // The premium-broker custody cell is role-only, so it needs the role.
-    if (rule.kind === 'premium_broker') return a.role === 'local_broker' && a.isPremiumBroker === true;
-    if (rule.kind === 'owner_capability') return a.isOwner === true;
-    return true;
-  });
-}
-
-const ALL_ROLES: ActorRole[] = [
-  'super_admin',
-  'city_admin',
-  'city_finance',
-  'subcity_admin',
-  'intake_agent',
-  'advisor',
-  'local_broker',
-  'tenant',
-];
+const actor = (role: ActorRole, over: Partial<Actor> = {}): Actor => ({ id: ME, role, status: 'active', ...over });
+const U = actor('user');
+const M = actor('moderator');
+const F = actor('finance');
+const A = actor('admin');
 
 // ---------------------------------------------------------------------------
 // 1. Structure
 // ---------------------------------------------------------------------------
 
-describe('matrix structure', () => {
-  it('is the full §2.1 + §2.7 action set, and only it', () => {
-    expect([...ACTIONS].sort()).toEqual(
-      [
-        'activity.log',
-        'agreement.create',
-        'agreement.edit',
-        'agreement.owner_signed',
-        'agreement.photo',
-        'agreement.tenant_signed',
-        'agreement_code.allocate',
-        'agreement_code.hold',
-        'agreement_code.issue',
-        'agreement_code.void',
-        'calendar.manage_own',
-        'customer.create',
-        'customer.find',
-        'customer.merge',
-        'customer.read',
-        'customer.set_status',
-        'customer.update',
-        'deal.abandon',
-        'deal.close',
-        'deal.finance',
-        'deal.reject',
-        'deal.resubmit',
-        'deal.verify',
-        'follow_up.complete',
-        'follow_up.schedule',
-        'inquiry.handle',
-        'lister_task.resolve',
-        'offer.confirm_draft',
-        'offer.customer_side_respond',
-        'offer.draft',
-        'offer.ghost_call',
-        'offer.guest_cancel',
-        'offer.guest_draft',
-        'offer.guest_verify',
-        'offer.nudge',
-        'offer.outreach_log',
-        'offer.property_side_respond',
-        'offer.read',
-        'offer.report_fall_through',
-        'offer.resolve_off_platform',
-        'offer.submit',
-        'requirement.activate',
-        'requirement.assign',
-        'requirement.cancel',
-        'requirement.create',
-        'requirement.expire',
-        'requirement.fulfill',
-        'requirement.merge',
-        'requirement.move_listing',
-        'requirement.pause',
-        'requirement.qualify',
-        'requirement.read',
-        'requirement.reassign',
-        'requirement.resume',
-        'requirement.update_criteria',
-        'reservation.extend',
-        'reservation_conflict.resolve',
-        'shortlist.write',
-        'showing.assign_executor',
-        'showing.be_executor',
-        'showing.book',
-        'showing.cancel',
-        'showing.complete',
-        'showing.flag_bypass',
-        'showing.no_show',
-        'showing.outcome',
-        'showing.read',
-        'showing.reschedule',
-        'showing.start',
-        'showing.verify_otp',
-        // P2.3 step 2 (§2.7): the admin-module rows.
-        'finance.verify', 'finance.reject', 'finance.settle', 'finance.adjust', 'payout.approve',
-        'payout.settle', 'payout.reject', 'variance.approve', 'deal.manual_override',
-        'adjustment.decide', 'user.manage', 'commission.escalate', 'lease.renew', 'document.upload',
-        'boost.configure', 'boost.review', 'broker_application.review', 'broker.manage', 'broker.set_tier', 'commission_rule.manage', 'commission_rule.propose', 'payment_account.manage', 'geography.manage_city', 'geography.manage_subcity', 'dispute.resolve', 'dispute.raise', 'listing_report.review', 'listing.create', 'listing.edit', 'listing.review', 'listing.close', 'listing.media', 'listing.configure', 'listing.reclassify', 'verification.review', 'verification.upload_identity', 'subcity_profile.manage', 'system_config.edit', 'system_config.edit_financial',
-        'owner_listing.create', 'owner_listing.edit', 'owner_listing.media', 'owner_listing.verify', 'owner_listing.read',
-        'report.read', 'broker_integrity.read', 'legacy.resolve',
-      ].sort(),
-    );
-  });
-
-  it('gives every row all nine columns and a label', () => {
+describe('structure', () => {
+  it('has the 52 keys of spec §3, each with all five cells', () => {
+    expect(ACTIONS).toHaveLength(52);
     for (const action of ACTIONS) {
       const def = PERMISSION_MATRIX[action];
-      expect(def.label, action).toBeTruthy();
-      expect(def.mode === 'read' || def.mode === 'write', action).toBe(true);
-      for (const column of COLUMNS) {
-        expect(def.cells[column], `${action} / ${column}`).toBeTruthy();
-      }
-      expect(Object.keys(def.cells).sort()).toEqual([...COLUMNS].sort());
+      expect(Object.keys(def.cells).sort(), action).toEqual([...COLUMNS].sort());
+      expect(def.label.length, action).toBeGreaterThan(0);
+      expect(['read', 'write']).toContain(def.mode);
     }
   });
 
-  it('never puts a bare ✓ in a relational column', () => {
-    // Relational columns are not role-gated, so an unconditional grant there
-    // would apply to every actor in the system.
-    for (const action of ACTIONS) {
-      for (const column of RELATIONAL_COLUMNS) {
-        expect(PERMISSION_MATRIX[action].cells[column].kind, `${action} / ${column}`).not.toBe('always');
-      }
-    }
+  it('carries no key of the v1 brokerage workflow', () => {
+    const legacy = /^(customer|inquiry|requirement|shortlist|activity|follow_up|showing|calendar|agreement|agreement_code|reservation|reservation_conflict|lister_task|deal|finance|payout|variance|adjustment|boost|broker|broker_application|broker_integrity|commission|commission_rule|payment_account|geography|dispute|listing_report|owner_listing|subcity_profile|system_config|legacy|lease|document)\./;
+    for (const action of ACTIONS) expect(action, action).not.toMatch(legacy);
+    expect(ACTIONS).not.toContain('listing.edit');
+    expect(ACTIONS).not.toContain('listing.review');
+    expect(ACTIONS).not.toContain('user.manage');
   });
 
-  it('marks the system-only rows as reachable by nobody', () => {
-    for (const action of ACTIONS) {
-      const def = PERMISSION_MATRIX[action];
-      if (!def.system) continue;
-      for (const column of COLUMNS) expect(def.cells[column].kind, action).toBe('system');
-    }
+  it('evaluates both user columns for a user, and exactly one column for each staff role', () => {
+    expect(columnsFor('user')).toEqual(['user_seeker', 'user_lister']);
+    expect(columnsFor('moderator')).toEqual(['moderator']);
+    expect(columnsFor('finance')).toEqual(['finance']);
+    expect(columnsFor('admin')).toEqual(['admin']);
+  });
+
+  it('marks the five read keys, and every other key a write', () => {
+    const reads = ACTIONS.filter((a) => PERMISSION_MATRIX[a].mode === 'read').sort();
+    expect(reads).toEqual(['analytics.listing', 'audit.read', 'conversation.read_reported', 'invoice.read', 'report.revenue']);
+  });
+
+  it('denies a key that is not in the matrix', () => {
+    expect(can(A, 'listing.fly' as Action)).toBe(false);
+    expect(couldAct(A, 'listing.fly' as Action)).toBe(false);
   });
 });
 
 // ---------------------------------------------------------------------------
-// 2. Generic allow / deny, every row × every column
+// 2. One allow and one deny per key
 // ---------------------------------------------------------------------------
 
-const NEVER_GRANTS = ['deny', 'veto', 'system', 'rpc_only'];
-
-/**
- * Every role-scope fact satisfied at once, and no relational one: the actor is
- * in city-A and sub-city-A1, owns the requirement, the requirement is live and
- * its advisor is revoked. Nothing points at the actor as customer, responder,
- * executor, assignee, filler, closer or capturer, and the calendar belongs to
- * someone else, so only a role column can grant against it.
- */
-const FULL_ROLE_SCOPE: ResourceScope = {
-  cityId: CITY,
-  subCityId: SUBCITY,
-  currentAdvisorId: 'SELF',
-  currentAdvisorStatus: 'revoked',
-  currentAdvisorSubCityId: SUBCITY,
-  requirementStatus: 'active',
-  calendarOwnerId: 'nobody',
-};
-
-/** Independent re-reading of one role-column cell against `FULL_ROLE_SCOPE`. */
-function grantsUnderFullRoleScope(rule: Rule): boolean {
-  switch (rule.kind) {
-    case 'always':
-    case 'scope':
-    case 'advisor_owner':
-    case 'advisor_owner_or_cover':
-    case 'scope_if_advisor_inactive':
-    case 'subcity_advisors':
-      return true;
-    case 'scope_while':
-    case 'advisor_owner_while':
-      return (rule.statuses ?? []).includes('active');
-    default:
-      // Relational and custody rules have nothing to match here.
-      return false;
-  }
+interface Scenario {
+  who: string;
+  actor: Actor;
+  resource?: ResourceScope;
+}
+interface Case {
+  allow: Scenario;
+  deny: Scenario;
 }
 
-describe('every row × every column', () => {
-  for (const action of ACTIONS) {
-    for (const column of COLUMNS) {
-      const rule = PERMISSION_MATRIX[action].cells[column];
-      const a = ACTOR[column];
-      const roleColumn = roleColumnFor(a.role);
-      const vetoed = Boolean(roleColumn && PERMISSION_MATRIX[action].cells[roleColumn].kind === 'veto');
-      const resource = satisfy(rule, a);
+/** A user acting on a listing somebody else owns. */
+const seekerOnOther: Scenario = { who: 'a user on another user’s listing', actor: U, resource: { listingOwnerId: OTHER } };
+/** A user acting on their own listing. */
+const listerOnOwn: Scenario = { who: 'a user on their own listing', actor: U, resource: { listingOwnerId: ME } };
+const seekerDeniedOnOwn: Scenario = { who: 'the lister, on their own listing', actor: U, resource: { listingOwnerId: ME } };
+const listerDeniedOnOther: Scenario = { who: 'a user on another user’s listing', actor: U, resource: { listingOwnerId: OTHER } };
+const staffOn = (a: Actor, resource: ResourceScope = {}): Scenario => ({ who: `${a.role}`, actor: a, resource });
 
-      if (resource && !vetoed) {
-        it(`allows ${column} → ${action} (${rule.kind})`, () => {
-          expect(can(a, action, resource)).toBe(true);
-        });
-      } else {
-        it(`gives ${column} → ${action} no grant at all (${rule.kind})`, () => {
-          // `–`, **never**, "system only" and "via entry RPCs" are the only
-          // cells with nothing to satisfy. Anything else must be reachable.
-          expect(NEVER_GRANTS, `${action} / ${column}`).toContain(rule.kind);
-        });
+const LISTER_OWN: Case = { allow: listerOnOwn, deny: listerDeniedOnOther };
+const SEEKER_ONLY: Case = { allow: seekerOnOther, deny: seekerDeniedOnOwn };
+const MOD_OR_ADMIN: Case = { allow: staffOn(M, { listingOwnerId: OTHER }), deny: { who: 'a user, even on their own listing', actor: U, resource: { listingOwnerId: ME } } };
+const FIN_OR_ADMIN: Case = { allow: staffOn(F, { ownerId: OTHER }), deny: staffOn(M, { ownerId: OTHER }) };
+const ADMIN_ONLY: Case = { allow: staffOn(A), deny: staffOn(F) };
+
+const CASES: Record<Action, Case> = {
+  'listing.create': { allow: { who: 'a user', actor: U }, deny: staffOn(M) },
+  'listing.update': LISTER_OWN,
+  'listing.submit': LISTER_OWN,
+  'listing.pause': LISTER_OWN,
+  'listing.resume': LISTER_OWN,
+  'listing.archive': LISTER_OWN,
+  'listing.mark_rented_sold': LISTER_OWN,
+  'listing.reopen': LISTER_OWN,
+  'listing.renew': LISTER_OWN,
+
+  'listing.approve': MOD_OR_ADMIN,
+  'listing.reject': MOD_OR_ADMIN,
+  'listing.remove': MOD_OR_ADMIN,
+  'listing.report': SEEKER_ONLY,
+  'report.resolve': { allow: staffOn(M), deny: { who: 'a user', actor: U } },
+
+  'verification.submit': { allow: { who: 'a user, for their own profile', actor: U, resource: { ownerId: ME } }, deny: { who: 'a user, for somebody else’s profile', actor: U, resource: { ownerId: OTHER } } },
+  'verification.review': { allow: staffOn(A, { ownerId: OTHER }), deny: staffOn(F, { ownerId: OTHER }) },
+  'verification.revoke': { allow: staffOn(M, { ownerId: OTHER }), deny: staffOn(F, { ownerId: OTHER }) },
+
+  'conversation.start': { allow: seekerOnOther, deny: staffOn(M, { listingOwnerId: OTHER }) },
+  'message.send': {
+    allow: { who: 'a participant', actor: U, resource: { participantIds: [ME, OTHER] } },
+    deny: { who: 'a user who is not in the thread', actor: U, resource: { participantIds: [OTHER, 'third'] } },
+  },
+  'conversation.read_reported': {
+    allow: staffOn(M, { hasOpenReport: true }),
+    deny: staffOn(M, { hasOpenReport: false }),
+  },
+  'user.block': { allow: { who: 'a user', actor: U }, deny: staffOn(F) },
+
+  'offer.submit': SEEKER_ONLY,
+  'offer.withdraw': SEEKER_ONLY,
+  'offer.counter': { allow: seekerOnOther, deny: staffOn(M, { listingOwnerId: OTHER }) },
+  'offer.accept': LISTER_OWN,
+  'offer.decline': LISTER_OWN,
+
+  'viewing.request': SEEKER_ONLY,
+  'viewing.cancel': SEEKER_ONLY,
+  'viewing.confirm': LISTER_OWN,
+  'viewing.decline': LISTER_OWN,
+  'viewing.reschedule': LISTER_OWN,
+  'contact.reveal_phone': SEEKER_ONLY,
+
+  'order.create': { allow: { who: 'a user', actor: U }, deny: staffOn(F) },
+  'order.cancel': { allow: { who: 'the buyer', actor: U, resource: { ownerId: ME } }, deny: { who: 'another user', actor: U, resource: { ownerId: OTHER } } },
+  'payment.submit_receipt': { allow: { who: 'the buyer', actor: U, resource: { ownerId: ME } }, deny: { who: 'another user', actor: U, resource: { ownerId: OTHER } } },
+  'payment.confirm': FIN_OR_ADMIN,
+  'payment.reject': FIN_OR_ADMIN,
+  'payment.refund': FIN_OR_ADMIN,
+  'entitlement.grant': FIN_OR_ADMIN,
+  'invoice.read': { allow: { who: 'the buyer', actor: U, resource: { ownerId: ME } }, deny: { who: 'another user', actor: U, resource: { ownerId: OTHER } } },
+
+  'catalog.manage': ADMIN_ONLY,
+  'plan.manage': ADMIN_ONLY,
+  'bank_account.manage': ADMIN_ONLY,
+  'user.suspend': { allow: staffOn(M, { ownerId: OTHER, targetRole: 'user' }), deny: staffOn(M, { ownerId: OTHER, targetRole: 'admin' }) },
+  'user.reinstate': { allow: staffOn(M, { ownerId: OTHER, targetRole: 'user' }), deny: staffOn(F, { ownerId: OTHER, targetRole: 'user' }) },
+  'staff.manage': { allow: staffOn(A, { ownerId: OTHER }), deny: staffOn(M, { ownerId: OTHER }) },
+  'location.manage': ADMIN_ONLY,
+  'settings.manage': ADMIN_ONLY,
+  'feature_flag.manage': ADMIN_ONLY,
+  'audit.read': { allow: staffOn(M, { ownerId: ME }), deny: staffOn(M, { ownerId: OTHER }) },
+  'report.revenue': { allow: staffOn(F), deny: staffOn(M) },
+  'analytics.listing': LISTER_OWN,
+};
+
+describe('one allow test and one deny test per key', () => {
+  it('has a case for every key and no case for a key that is gone', () => {
+    expect(Object.keys(CASES).sort()).toEqual([...ACTIONS].sort());
+  });
+
+  for (const action of ACTIONS) {
+    describe(action, () => {
+      it(`allows ${CASES[action].allow.who}`, () => {
+        const { actor: a, resource } = CASES[action].allow;
+        expect(can(a, action, resource)).toBe(true);
+        expect(() => assertCan(a, action, resource)).not.toThrow();
+      });
+      it(`denies ${CASES[action].deny.who}`, () => {
+        const { actor: a, resource } = CASES[action].deny;
+        expect(can(a, action, resource)).toBe(false);
+        expect(() => assertCan(a, action, resource)).toThrow(PermissionDeniedError);
+      });
+    });
+  }
+});
+
+describe('the lister and the seeker are told apart', () => {
+  it('offer.counter: the seeker counters on another’s listing, the lister on their own, and a stranger on neither', () => {
+    expect(can(U, 'offer.counter', { listingOwnerId: OTHER })).toBe(true);
+    expect(can(U, 'offer.counter', { listingOwnerId: ME })).toBe(true);
+    expect(can(U, 'offer.counter', {})).toBe(false);
+  });
+
+  it('conversation.start: the lister cell is own-thread, so a lister cannot open a thread on their own listing', () => {
+    expect(can(U, 'conversation.start', { listingOwnerId: ME })).toBe(false);
+    expect(can(U, 'conversation.start', { listingOwnerId: ME, participantIds: [ME, OTHER] })).toBe(true);
+  });
+
+  it('fails closed: a seeker cell needs the listing’s lister to be loaded', () => {
+    for (const action of ['listing.report', 'offer.submit', 'offer.withdraw', 'viewing.request', 'viewing.cancel', 'contact.reveal_phone', 'conversation.start'] as const) {
+      expect(can(U, action, {}), action).toBe(false);
+    }
+  });
+
+  it('verification.submit: own only, and staff never, even for their own profile', () => {
+    expect(can(U, 'verification.submit', {})).toBe(false);
+    for (const staff of [M, F, A]) expect(can(staff, 'verification.submit', { ownerId: ME }), staff.role).toBe(false);
+  });
+
+  it('fails closed: a lister cell needs the listing’s lister to be loaded', () => {
+    for (const action of ['listing.update', 'listing.pause', 'offer.accept', 'viewing.confirm', 'analytics.listing'] as const) {
+      expect(can(U, action, {}), action).toBe(false);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Sweeps
+// ---------------------------------------------------------------------------
+
+/** The most permissive facts a row can carry, from both sides of the listing. */
+const MAX_FACTS: ResourceScope[] = [
+  { ownerId: ME, listingOwnerId: ME, participantIds: [ME], hasOpenReport: true, targetRole: 'user' },
+  { ownerId: OTHER, listingOwnerId: OTHER, participantIds: [ME, OTHER], hasOpenReport: true, targetRole: 'user' },
+  { ownerId: ME, listingOwnerId: OTHER, participantIds: [ME], hasOpenReport: true, targetRole: 'user' },
+  { ownerId: OTHER, listingOwnerId: ME, participantIds: [ME], hasOpenReport: true, targetRole: 'user' },
+];
+
+describe('sweeps', () => {
+  const ROLES: ActorRole[] = ['user', 'moderator', 'finance', 'admin'];
+
+  for (const role of ROLES) {
+    it(`${role}: a key none of its columns grants is denied under the most permissive facts`, () => {
+      const a = actor(role);
+      for (const action of ACTIONS) {
+        const grantsSomething = columnsFor(role).some((c) => PERMISSION_MATRIX[action].cells[c].kind !== 'deny');
+        if (grantsSomething) continue;
+        for (const facts of MAX_FACTS) expect(can(a, action, facts), `${role} / ${action}`).toBe(false);
+        expect(couldAct(a, action), `${role} / ${action} (couldAct)`).toBe(false);
       }
+    });
 
-      it(`denies ${column} → ${action} on a scope mismatch`, () => {
-        expect(can(a, action, MISMATCH)).toBe(expectedUnderMismatch(action, a));
-      });
-    }
-
-    // Role columns, decided against a resource no relational cell can touch.
-    for (const column of ROLE_COLUMNS) {
-      it(`decides ${column} → ${action} on role scope alone`, () => {
-        const a = { ...ACTOR[column], id: 'SELF', subCityIds: [SUBCITY], cityIds: [CITY] };
-        const cell = PERMISSION_MATRIX[action].cells[column];
-        expect(can(a, action, FULL_ROLE_SCOPE)).toBe(grantsUnderFullRoleScope(cell));
-      });
-    }
+    it(`${role}: a key one of its columns grants is in its repertoire`, () => {
+      const a = actor(role);
+      for (const action of ACTIONS) {
+        const grantsSomething = columnsFor(role).some((c) => PERMISSION_MATRIX[action].cells[c].kind !== 'deny');
+        expect(couldAct(a, action), `${role} / ${action}`).toBe(grantsSomething);
+      }
+    });
   }
+
+  it('staff cannot list, chat, offer, request a viewing, reveal a phone number or buy', () => {
+    const userOnly: Action[] = [
+      'listing.create', 'listing.update', 'listing.submit', 'listing.pause', 'listing.resume', 'listing.archive',
+      'listing.mark_rented_sold', 'listing.reopen', 'listing.renew', 'listing.report', 'verification.submit',
+      'conversation.start', 'message.send', 'user.block', 'offer.submit', 'offer.withdraw', 'offer.counter',
+      'offer.accept', 'offer.decline', 'viewing.request', 'viewing.cancel', 'viewing.confirm', 'viewing.decline',
+      'viewing.reschedule', 'contact.reveal_phone', 'order.create', 'order.cancel', 'payment.submit_receipt',
+    ];
+    for (const staff of [M, F, A]) {
+      for (const action of userOnly) {
+        for (const facts of MAX_FACTS) expect(can(staff, action, facts), `${staff.role} / ${action}`).toBe(false);
+      }
+    }
+  });
+
+  it('only admin reaches the configuration keys', () => {
+    for (const action of ['catalog.manage', 'plan.manage', 'bank_account.manage', 'staff.manage', 'location.manage', 'settings.manage', 'feature_flag.manage'] as const) {
+      expect(can(A, action, { ownerId: OTHER }), action).toBe(true);
+      for (const other of [U, M, F]) expect(can(other, action, { ownerId: OTHER }), `${other.role} / ${action}`).toBe(false);
+    }
+  });
 });
 
-describe('an actor with no role column and no relationship', () => {
-  it('gets nothing, on any row', () => {
-    const stranger = actor({ id: 'nobody', role: 'tenant' });
+// ---------------------------------------------------------------------------
+// 4. Named decisions
+// ---------------------------------------------------------------------------
+
+describe('status (spec §1)', () => {
+  const suspended = actor('user', { status: 'suspended' });
+  const deleted = actor('user', { status: 'deleted' });
+
+  it('a suspended user keeps the read keys and loses every write key', () => {
+    expect(can(suspended, 'invoice.read', { ownerId: ME })).toBe(true);
+    expect(can(suspended, 'analytics.listing', { listingOwnerId: ME })).toBe(true);
     for (const action of ACTIONS) {
-      expect(can(stranger, action, {}), action).toBe(false);
-      expect(can(stranger, action, { cityId: CITY, subCityId: SUBCITY }), action).toBe(false);
-    }
-  });
-});
-
-describe('every row × every role, against a resource that matches nothing', () => {
-  for (const action of ACTIONS) {
-    for (const role of ALL_ROLES) {
-      it(`${role} → ${action}`, () => {
-        const a = actor({ id: `u-${role}`, role, cityIds: [CITY], subCityIds: [SUBCITY], isPremiumBroker: true });
-        expect(can(a, action, MISMATCH)).toBe(expectedUnderMismatch(action, a));
-      });
-    }
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 3. Named decisions
-// ---------------------------------------------------------------------------
-
-describe('assignment status', () => {
-  const reads = ACTIONS.filter((x) => PERMISSION_MATRIX[x].mode === 'read');
-  const writes = ACTIONS.filter((x) => PERMISSION_MATRIX[x].mode === 'write');
-
-  it('revoked blocks everything, reads included', () => {
-    const a = actor({ id: 'sa', role: 'super_admin', assignmentStatus: 'revoked' });
-    for (const action of ACTIONS) expect(can(a, action, {}), action).toBe(false);
-  });
-
-  it('blocked keeps reads and loses writes', () => {
-    const a = actor({ id: 'sa', role: 'super_admin', assignmentStatus: 'blocked' });
-    for (const action of reads) {
-      expect(can(a, action, {}), action).toBe(PERMISSION_MATRIX[action].cells.super_admin.kind === 'always');
-    }
-    for (const action of writes) expect(can(a, action, {}), action).toBe(false);
-  });
-
-  it('a blocked advisor keeps reading their own requirement but cannot write it', () => {
-    const blocked = actor({ id: 'adv', role: 'advisor', assignmentStatus: 'blocked', subCityIds: [SUBCITY] });
-    const own: ResourceScope = { currentAdvisorId: 'adv', requirementStatus: 'active' };
-    expect(can(blocked, 'requirement.read', own)).toBe(true);
-    expect(can(blocked, 'requirement.update_criteria', own)).toBe(false);
-    expect(can(blocked, 'showing.book', own)).toBe(false);
-  });
-});
-
-describe('D6 — execution is an assignment, not a role', () => {
-  const showing: ResourceScope = { cityId: CITY, subCityId: SUBCITY, executorId: 'adv', currentAdvisorId: 'adv' };
-
-  it('lets the advisor who owns the requirement execute their own showing', () => {
-    const adv = ACTOR.advisor;
-    for (const action of ['showing.start', 'showing.verify_otp', 'showing.complete', 'showing.no_show', 'showing.outcome'] as Action[]) {
-      expect(can(adv, action, showing), action).toBe(true);
+      if (PERMISSION_MATRIX[action].mode !== 'write') continue;
+      for (const facts of MAX_FACTS) expect(can(suspended, action, facts), action).toBe(false);
     }
   });
 
-  it('refuses an advisor who is not the executor', () => {
-    const other = actor({ id: 'adv-2', role: 'advisor', cityIds: [CITY], subCityIds: [SUBCITY] });
-    expect(can(other, 'showing.verify_otp', showing)).toBe(false);
+  it('a deleted actor is denied everything, reads included', () => {
+    expect(can(deleted, 'invoice.read', { ownerId: ME })).toBe(false);
+    for (const action of ACTIONS) for (const facts of MAX_FACTS) expect(can(deleted, action, facts), action).toBe(false);
+    expect(couldAct(deleted, 'invoice.read')).toBe(false);
   });
 
-  it('refuses super_admin even when it is named as the executor', () => {
-    const sa = ACTOR.super_admin;
-    expect(can(sa, 'showing.start', { executorId: 'sa' })).toBe(false);
-    expect(can(sa, 'showing.complete', { executorId: 'sa' })).toBe(false);
-    // …but it may still cancel or reassign.
-    expect(can(sa, 'showing.cancel', {})).toBe(true);
-    expect(can(sa, 'showing.assign_executor', {})).toBe(true);
+  it('a suspended staff member keeps reading and loses writing, like anyone else', () => {
+    const mod = actor('moderator', { status: 'suspended' });
+    expect(can(mod, 'audit.read', { ownerId: ME })).toBe(true);
+    expect(can(mod, 'listing.approve', { listingOwnerId: OTHER })).toBe(false);
   });
 
-  it('refuses a non-executing role that somehow holds the executor id', () => {
-    const tenant = actor({ id: 'cust', role: 'tenant' });
-    expect(can(tenant, 'showing.start', { executorId: 'cust' })).toBe(false);
+  it('names the reason: account_suspended only when the role could have done it', () => {
+    expect(denialReason(suspended, 'listing.update', { listingOwnerId: ME })).toBe('account_suspended');
+    expect(denialReason(suspended, 'listing.update', { listingOwnerId: OTHER })).toBe('forbidden');
+    expect(denialReason(suspended, 'listing.approve', { listingOwnerId: OTHER })).toBe('forbidden');
+    expect(denialReason(U, 'listing.update', { listingOwnerId: OTHER })).toBe('forbidden');
   });
 
-  it('gives a premium broker execution only as the assigned executor', () => {
-    const pb = ACTOR.property_side;
-    expect(can(pb, 'showing.complete', { executorId: 'pb' })).toBe(true);
-    expect(can(pb, 'showing.complete', { executorId: 'someone-else', listingResponderId: 'pb' })).toBe(false);
-  });
-
-  it('admits a standard broker who IS the executor, and refuses them as a candidate', () => {
-    // Parity with `_require_showing_executor`, which gates on
-    // `role IN (advisor, local_broker, subcity_admin, city_admin)` and no tier:
-    // the premium gate lives in `_executor_candidates`, i.e. at assignment, so
-    // a standard broker can never *become* the executor in the first place.
-    const standard = actor({ id: 'pb', role: 'local_broker', isPremiumBroker: false, cityIds: [CITY], subCityIds: [SUBCITY] });
-    expect(can(standard, 'showing.complete', { executorId: 'pb' })).toBe(true);
-    expect(can(standard, 'showing.be_executor', { cityId: CITY, subCityId: SUBCITY, listingResponderId: 'pb' })).toBe(false);
-    const premium = actor({ id: 'pb', role: 'local_broker', isPremiumBroker: true, cityIds: [CITY], subCityIds: [SUBCITY] });
-    expect(can(premium, 'showing.be_executor', { cityId: CITY, subCityId: SUBCITY, listingResponderId: 'pb' })).toBe(true);
-  });
-
-  it('lets the executor reschedule, and only the owner-cancel executor cancel', () => {
-    expect(can(ACTOR.executor, 'showing.reschedule', { executorId: 'exec' })).toBe(true);
-    expect(can(ACTOR.executor, 'showing.cancel', { executorId: 'exec' })).toBe(true);
-    expect(can(ACTOR.executor, 'showing.book', { executorId: 'exec' })).toBe(false);
-  });
-
-  it('scopes executor eligibility without granting execution', () => {
-    const cover = actor({ id: 'adv-3', role: 'advisor', cityIds: [CITY], subCityIds: ['sc-A2'] });
-    expect(can(cover, 'showing.be_executor', { cityId: CITY, subCityId: SUBCITY })).toBe(true);
-    expect(can(cover, 'showing.be_executor', { cityId: 'city-Z', subCityId: 'sc-Z1' })).toBe(false);
-    expect(can(cover, 'showing.start', { cityId: CITY, subCityId: SUBCITY })).toBe(false);
-    expect(can(ACTOR.super_admin, 'showing.be_executor', { cityId: CITY, subCityId: SUBCITY })).toBe(false);
-  });
-
-  it('gives advisors, SubCity and City Admins their own calendar and nobody else’s', () => {
-    for (const column of ['advisor', 'subcity_admin', 'city_admin'] as Column[]) {
-      const a = ACTOR[column];
-      expect(can(a, 'calendar.manage_own', {}), column).toBe(true);
-      expect(can(a, 'calendar.manage_own', { calendarOwnerId: a.id }), column).toBe(true);
-      expect(can(a, 'calendar.manage_own', { calendarOwnerId: 'someone-else' }), column).toBe(false);
-    }
-    expect(can(ACTOR.property_side, 'calendar.manage_own', {})).toBe(true);
-    expect(can(ACTOR.super_admin, 'calendar.manage_own', {})).toBe(false);
-  });
-});
-
-describe('D4 — negotiation authority', () => {
-  const offer: ResourceScope = {
-    cityId: CITY,
-    subCityId: SUBCITY,
-    currentAdvisorId: 'adv',
-    customerProfileId: 'cust',
-    listingResponderId: 'pb',
-  };
-
-  it('never lets the advisor act for the property side, even as the responder', () => {
-    const adv = ACTOR.advisor;
-    expect(can(adv, 'offer.property_side_respond', offer)).toBe(false);
-    expect(can(adv, 'offer.property_side_respond', { ...offer, listingResponderId: 'adv' })).toBe(false);
-  });
-
-  it('lets the advisor act for their own customer, and the customer themselves', () => {
-    expect(can(ACTOR.advisor, 'offer.customer_side_respond', offer)).toBe(true);
-    expect(can(ACTOR.advisor, 'offer.submit', offer)).toBe(true);
-    expect(can(ACTOR.advisor, 'offer.draft', offer)).toBe(true);
-    expect(can(ACTOR.customer, 'offer.customer_side_respond', offer)).toBe(true);
-    expect(can(ACTOR.customer, 'offer.confirm_draft', offer)).toBe(true);
-    expect(can(ACTOR.customer, 'offer.draft', offer)).toBe(false);
-  });
-
-  it('keeps another customer out', () => {
-    const stranger = actor({ id: 'cust-2', role: 'tenant' });
-    expect(can(stranger, 'offer.confirm_draft', offer)).toBe(false);
-    expect(can(stranger, 'offer.customer_side_respond', offer)).toBe(false);
-  });
-
-  it('lets intake and SubCity Admin act for the property side in scope only', () => {
-    expect(can(ACTOR.intake_agent, 'offer.property_side_respond', offer)).toBe(true);
-    expect(can(ACTOR.intake_agent, 'offer.property_side_respond', { ...offer, cityId: 'city-Z' })).toBe(false);
-    expect(can(ACTOR.subcity_admin, 'offer.property_side_respond', offer)).toBe(true);
-    expect(can(ACTOR.subcity_admin, 'offer.property_side_respond', { ...offer, subCityId: 'sc-Z1' })).toBe(false);
-    // The document leaves city_admin out of this row.
-    expect(can(ACTOR.city_admin, 'offer.property_side_respond', offer)).toBe(false);
-  });
-
-  it('super_admin is not on the customer side at all', () => {
-    expect(can(ACTOR.super_admin, 'offer.draft', offer)).toBe(false);
-    expect(can(ACTOR.super_admin, 'offer.submit', offer)).toBe(false);
-    expect(can(ACTOR.super_admin, 'offer.customer_side_respond', offer)).toBe(false);
-    expect(can(ACTOR.super_admin, 'offer.property_side_respond', offer)).toBe(true);
-  });
-});
-
-describe('D10 — the advisor captures, the designated closer finalizes', () => {
-  const agreement: ResourceScope = {
-    cityId: CITY,
-    subCityId: SUBCITY,
-    capturerIds: ['adv', 'pb'],
-    filledById: 'adv',
-    designatedCloserId: 'pb',
-    listingResponderId: 'pb',
-  };
-
-  it('lets any capturer create, and only filled_by edit or record the tenant signature', () => {
-    const adv = ACTOR.advisor;
-    const pb = ACTOR.property_side;
-    expect(can(adv, 'agreement.create', agreement)).toBe(true);
-    expect(can(pb, 'agreement.create', agreement)).toBe(true);
-    expect(can(adv, 'agreement.tenant_signed', agreement)).toBe(true);
-    expect(can(adv, 'agreement.edit', agreement)).toBe(true);
-    // A capturer who did not fill it cannot sign or edit — the step the 72h
-    // hard reserve hangs off (D10 rule 3, `_require_agreement_capturer`).
-    expect(can(pb, 'agreement.tenant_signed', agreement)).toBe(false);
-    expect(can(pb, 'agreement.edit', agreement)).toBe(false);
-  });
-
-  it('lets filled_by or the designated closer record the owner signature and the photo', () => {
-    expect(can(ACTOR.advisor, 'agreement.owner_signed', agreement)).toBe(true);
-    expect(can(ACTOR.property_side, 'agreement.owner_signed', agreement)).toBe(true);
-    expect(can(ACTOR.property_side, 'agreement.photo', agreement)).toBe(true);
-    const sca = ACTOR.subcity_admin;
-    expect(can(sca, 'agreement.owner_signed', agreement)).toBe(false);
-    expect(can(sca, 'agreement.owner_signed', { ...agreement, designatedCloserId: 'sca' })).toBe(true);
-  });
-
-  it('keeps super_admin and intake out of agreement capture entirely', () => {
-    // Even handed a capturer list naming them — which `_agreement_capturers`
-    // never produces — both are refused (D10 rule 1).
-    const everything: ResourceScope = { ...agreement, capturerIds: ['sa', 'intake'], filledById: 'sa' };
-    for (const action of ['agreement.create', 'agreement.edit', 'agreement.tenant_signed', 'agreement.owner_signed', 'agreement.photo'] as Action[]) {
-      expect(can(ACTOR.super_admin, action, everything), action).toBe(false);
-      expect(can(ACTOR.intake_agent, action, everything), action).toBe(false);
-    }
-  });
-
-  it('fails closed when the capturer list was not loaded', () => {
-    expect(can(ACTOR.advisor, 'agreement.create', { cityId: CITY, currentAdvisorId: 'adv' })).toBe(false);
-  });
-
-  it('never lets the advisor close the deal, closer or not', () => {
-    expect(can(ACTOR.advisor, 'deal.close', agreement)).toBe(false);
-    expect(can(ACTOR.advisor, 'deal.close', { ...agreement, designatedCloserId: 'adv' })).toBe(false);
-  });
-
-  it('lets the designated closer close, and nobody else in scope', () => {
-    expect(can(ACTOR.property_side, 'deal.close', agreement)).toBe(true);
-    const sca = ACTOR.subcity_admin;
-    expect(can(sca, 'deal.close', agreement)).toBe(false);
-    expect(can(sca, 'deal.close', { ...agreement, designatedCloserId: 'sca' })).toBe(true);
-    expect(can(ACTOR.city_admin, 'deal.close', { ...agreement, designatedCloserId: 'ca' })).toBe(true);
-    expect(can(ACTOR.super_admin, 'deal.close', agreement)).toBe(true);
-  });
-
-  it('lets the closer (and a City Admin / super_admin) resubmit and abandon a deal, nobody else', () => {
-    for (const action of ['deal.resubmit', 'deal.abandon'] as Action[]) {
-      expect(can(ACTOR.advisor, action, { ...agreement, designatedCloserId: 'adv' }), `${action} advisor`).toBe(false);
-      expect(can(ACTOR.intake_agent, action, agreement), `${action} intake`).toBe(false);
-      expect(can(ACTOR.subcity_admin, action, agreement), `${action} sca not closer`).toBe(false);
-      expect(can(ACTOR.subcity_admin, action, { ...agreement, designatedCloserId: 'sca' }), `${action} sca closer`).toBe(true);
-      expect(can(ACTOR.super_admin, action, agreement), `${action} super`).toBe(true);
-      expect(can(ACTOR.city_finance, action, { cityId: CITY, designatedCloserId: 'fin' }), `${action} finance`).toBe(false);
-    }
-    expect(can(ACTOR.city_admin, 'deal.resubmit', agreement)).toBe(false);
-    expect(can(ACTOR.city_admin, 'deal.abandon', agreement)).toBe(true);
-  });
-
-  it('P3.3 / P5.3: guest-offer actions (verify, draft, cancel) are for the owning advisor, intake / City Admin in their city and super_admin only', () => {
-    const own = { cityId: CITY, currentAdvisorId: 'adv', requirementStatus: 'active' as const };
-    for (const action of ['offer.guest_verify', 'offer.guest_draft', 'offer.guest_cancel'] as Action[]) {
-      expect(can(ACTOR.advisor, action, own), `${action} owning advisor`).toBe(true);
-      expect(can(ACTOR.advisor, action, { ...own, currentAdvisorId: 'someone-else' }), `${action} other advisor`).toBe(false);
-      expect(can(ACTOR.intake_agent, action, own), `${action} intake in city`).toBe(true);
-      expect(can(ACTOR.intake_agent, action, { ...own, cityId: 'other-city' }), `${action} intake elsewhere`).toBe(false);
-      expect(can(ACTOR.city_admin, action, own), `${action} city admin in city`).toBe(true);
-      expect(can(ACTOR.city_admin, action, { ...own, cityId: 'other-city' }), `${action} city admin elsewhere`).toBe(false);
-      expect(can(ACTOR.super_admin, action, own), `${action} super`).toBe(true);
-      // Standard brokers (and premium ones), SubCity Admins, finance and customers are refused.
-      expect(can(actor({ id: 'sb', role: 'local_broker', isPremiumBroker: false }), action, own), `${action} standard broker`).toBe(false);
-      expect(can(ACTOR.property_side, action, own), `${action} premium broker`).toBe(false);
-      expect(can(ACTOR.subcity_admin, action, own), `${action} subcity admin`).toBe(false);
-      expect(can(ACTOR.city_finance, action, own), `${action} finance`).toBe(false);
-    }
-  });
-
-  it('gives a standard broker no custody and no close', () => {
-    // A standard broker is never in `_agreement_capturers` (it is built from the
-    // advisor, completed-showing executors and `_designated_closer`, all of which
-    // require premium for a broker), so the realistic resource omits them.
-    const standard = actor({ id: 'sb', role: 'local_broker', isPremiumBroker: false });
-    expect(can(standard, 'agreement.create', agreement)).toBe(false);
-    expect(can(standard, 'agreement.owner_signed', agreement)).toBe(false);
-    expect(can(standard, 'deal.close', { ...agreement, designatedCloserId: 'sb' })).toBe(false);
-    expect(can(standard, 'agreement_code.hold', {})).toBe(false);
-  });
-
-  it('allocates code custody to the four roles that execute or close', () => {
-    for (const column of ['advisor', 'subcity_admin', 'city_admin'] as Column[]) {
-      expect(can(ACTOR[column], 'agreement_code.hold', {}), column).toBe(true);
-    }
-    expect(can(ACTOR.property_side, 'agreement_code.hold', {})).toBe(true);
-    expect(can(ACTOR.intake_agent, 'agreement_code.hold', {})).toBe(false);
-    expect(can(ACTOR.super_admin, 'agreement_code.hold', {})).toBe(false);
-  });
-
-  it('keeps code administration with City Admin (own city) and Super Admin', () => {
-    for (const action of ['agreement_code.issue', 'agreement_code.allocate', 'agreement_code.void'] as Action[]) {
-      expect(can(ACTOR.city_admin, action, { cityId: CITY }), action).toBe(true);
-      expect(can(ACTOR.city_admin, action, { cityId: 'city-Z' }), action).toBe(false);
-      expect(can(ACTOR.super_admin, action, {}), action).toBe(true);
-      expect(can(ACTOR.subcity_admin, action, { cityId: CITY, subCityId: SUBCITY }), action).toBe(false);
-      expect(can(ACTOR.advisor, action, { cityId: CITY }), action).toBe(false);
-    }
-  });
-});
-
-describe('requirement ownership and status-scoped grants', () => {
-  const base: ResourceScope = { cityId: CITY, subCityId: SUBCITY, currentAdvisorId: 'adv' };
-
-  it('gives intake the criteria only while new/qualifying', () => {
-    for (const status of ['new', 'qualifying'] as const) {
-      expect(can(ACTOR.intake_agent, 'requirement.update_criteria', { ...base, requirementStatus: status })).toBe(true);
-    }
-    for (const status of ['active', 'paused', 'fulfilled', 'cancelled', 'expired'] as const) {
-      expect(can(ACTOR.intake_agent, 'requirement.update_criteria', { ...base, requirementStatus: status })).toBe(false);
-    }
-  });
-
-  it('gives the owning advisor the criteria only while active/paused', () => {
-    for (const status of ['active', 'paused'] as const) {
-      expect(can(ACTOR.advisor, 'requirement.update_criteria', { ...base, requirementStatus: status })).toBe(true);
-    }
-    for (const status of ['new', 'qualifying', 'fulfilled', 'cancelled', 'expired'] as const) {
-      expect(can(ACTOR.advisor, 'requirement.update_criteria', { ...base, requirementStatus: status })).toBe(false);
-    }
-  });
-
-  it('gives the previous advisor nothing after a reassignment', () => {
-    const previous = actor({ id: 'adv-old', role: 'advisor', cityIds: [CITY], subCityIds: [SUBCITY] });
-    const moved: ResourceScope = { ...base, currentAdvisorId: 'adv-new', requirementStatus: 'active' };
-    for (const action of [
-      'requirement.read',
-      'requirement.update_criteria',
-      'requirement.pause',
-      'shortlist.write',
-      'activity.log',
-      'showing.book',
-      'offer.draft',
-    ] as Action[]) {
-      expect(can(previous, action, moved), action).toBe(false);
-    }
-  });
-
-  it('lets intake reassign only around a blocked or revoked advisor', () => {
-    const intake = ACTOR.intake_agent;
-    expect(can(intake, 'requirement.reassign', { ...base, currentAdvisorStatus: 'active' })).toBe(false);
-    expect(can(intake, 'requirement.reassign', { ...base, currentAdvisorStatus: 'blocked' })).toBe(true);
-    expect(can(intake, 'requirement.reassign', { ...base, currentAdvisorStatus: 'revoked' })).toBe(true);
-    // …and never outside its own cities.
-    expect(can(intake, 'requirement.reassign', { ...base, cityId: 'city-Z', currentAdvisorStatus: 'revoked' })).toBe(false);
-  });
-
-  it('gives the advisor no self-reassignment', () => {
-    expect(can(ACTOR.advisor, 'requirement.reassign', { ...base, currentAdvisorStatus: 'active' })).toBe(false);
-  });
-
-  it('lets a SubCity Admin reassign the advisors of their own sub-city only', () => {
-    const sca = ACTOR.subcity_admin;
-    expect(can(sca, 'requirement.reassign', { ...base, currentAdvisorSubCityId: SUBCITY })).toBe(true);
-    expect(can(sca, 'requirement.reassign', { ...base, currentAdvisorSubCityId: 'sc-Z1' })).toBe(false);
-  });
-
-  it('reserves fulfill and expire for the system', () => {
-    for (const column of COLUMNS) {
-      expect(can(ACTOR[column], 'requirement.fulfill', {}), column).toBe(false);
-      expect(can(ACTOR[column], 'requirement.expire', {}), column).toBe(false);
-    }
-    const everything: ResourceScope = {
-      cityId: CITY,
-      subCityId: SUBCITY,
-      currentAdvisorId: 'sa',
-      customerProfileId: 'sa',
-      executorId: 'sa',
-      requirementStatus: 'active',
-    };
-    expect(can(ACTOR.super_admin, 'requirement.fulfill', everything)).toBe(false);
-  });
-
-  it('lets the customer cancel their own requirement and nobody else’s', () => {
-    expect(can(ACTOR.customer, 'requirement.cancel', { ...base, customerProfileId: 'cust' })).toBe(true);
-    expect(can(ACTOR.customer, 'requirement.cancel', { ...base, customerProfileId: 'cust-2' })).toBe(false);
-  });
-
-  it('routes customer creation through the entry RPCs, not this matrix', () => {
-    for (const action of ['customer.create', 'customer.find', 'requirement.create'] as Action[]) {
-      expect(can(ACTOR.customer, action, { customerProfileId: 'cust' }), action).toBe(false);
-    }
-  });
-
-  it('does not let a customer self-book a showing (D2)', () => {
-    expect(can(ACTOR.customer, 'showing.book', { ...base, customerProfileId: 'cust' })).toBe(false);
-  });
-
-  it('lets the customer cancel their showing only before it starts', () => {
-    const own: ResourceScope = { ...base, customerProfileId: 'cust' };
-    for (const status of ['requested', 'confirmed'] as const) {
-      expect(can(ACTOR.customer, 'showing.cancel', { ...own, showingStatus: status })).toBe(true);
-    }
-    for (const status of ['in_progress', 'completed', 'cancelled', 'no_show'] as const) {
-      expect(can(ACTOR.customer, 'showing.cancel', { ...own, showingStatus: status })).toBe(false);
-    }
-    expect(can(ACTOR.customer, 'showing.cancel', own)).toBe(false);
-  });
-
-  it('completes a follow-up only for its assignee', () => {
-    expect(can(ACTOR.advisor, 'follow_up.complete', { ...base, assigneeId: 'adv' })).toBe(true);
-    expect(can(ACTOR.advisor, 'follow_up.complete', { ...base, assigneeId: 'intake' })).toBe(false);
-    expect(can(ACTOR.intake_agent, 'follow_up.complete', { ...base, assigneeId: 'intake' })).toBe(true);
-    expect(can(ACTOR.intake_agent, 'follow_up.complete', { ...base, assigneeId: 'adv' })).toBe(false);
-  });
-});
-
-describe('scope is fail-closed', () => {
-  it('denies a city-scoped role when the resource has no city', () => {
-    expect(can(ACTOR.city_admin, 'customer.read', { subCityId: SUBCITY })).toBe(false);
-    expect(can(ACTOR.intake_agent, 'inquiry.handle', {})).toBe(false);
-    expect(can(ACTOR.city_finance, 'requirement.read', { cityId: CITY })).toBe(false);
-  });
-
-  it('denies a sub-city-scoped role when the resource has no sub-city', () => {
-    expect(can(ACTOR.subcity_admin, 'customer.read', { cityId: CITY })).toBe(false);
-    expect(can(ACTOR.subcity_admin, 'showing.flag_bypass', { cityId: CITY })).toBe(false);
-  });
-
-  it('keeps super_admin unscoped', () => {
-    expect(can(ACTOR.super_admin, 'customer.read', {})).toBe(true);
-    expect(can(ACTOR.super_admin, 'customer.merge', {})).toBe(true);
-  });
-
-  it('keeps intake_agent to its own cities and out of advisor negotiations (defect §6.8)', () => {
-    const intake = actor({ id: 'cca', role: 'intake_agent', cityIds: [CITY] });
-    expect(can(intake, 'inquiry.handle', { cityId: CITY })).toBe(true);
-    expect(can(intake, 'inquiry.handle', { cityId: 'city-Z' })).toBe(false);
-    expect(can(intake, 'offer.customer_side_respond', { cityId: CITY, currentAdvisorId: 'cca' })).toBe(false);
-    expect(can(intake, 'offer.draft', { cityId: CITY, currentAdvisorId: 'cca' })).toBe(false);
-  });
-
-  it('gives city_finance reads only on deal-linked rows', () => {
-    expect(can(ACTOR.city_finance, 'offer.read', { cityId: CITY, dealLinked: true })).toBe(true);
-    expect(can(ACTOR.city_finance, 'offer.read', { cityId: CITY, dealLinked: false })).toBe(false);
-    expect(can(ACTOR.city_finance, 'offer.read', { cityId: CITY })).toBe(false);
-  });
-
-  it('gives finance the verification actions and nothing operational', () => {
-    for (const action of ['deal.verify', 'deal.reject', 'deal.finance'] as Action[]) {
-      expect(can(ACTOR.city_finance, action, {}), action).toBe(true);
-      expect(can(ACTOR.city_admin, action, { cityId: CITY }), action).toBe(false);
-      expect(can(ACTOR.subcity_admin, action, { cityId: CITY, subCityId: SUBCITY }), action).toBe(false);
-    }
-    expect(can(ACTOR.city_finance, 'requirement.cancel', { cityId: CITY })).toBe(false);
-    expect(can(ACTOR.city_finance, 'deal.close', { cityId: CITY, designatedCloserId: 'fin' })).toBe(false);
-  });
-
-  it('reads a customer for an advisor who owns any of their requirements', () => {
-    expect(can(ACTOR.advisor, 'customer.read', { currentAdvisorIds: ['adv-2', 'adv'] })).toBe(true);
-    expect(can(ACTOR.advisor, 'customer.read', { currentAdvisorIds: ['adv-2'] })).toBe(false);
-  });
-});
-
-describe('assertCan / forbidden', () => {
-  it('returns without throwing when allowed', () => {
-    expect(() => assertCan(ACTOR.super_admin, 'customer.merge', {})).not.toThrow();
-  });
-
-  it('throws a FORBIDDEN PermissionDeniedError when denied', () => {
-    let caught: unknown;
+  it('assertCan carries the reason, and the AppError the portal maps', () => {
+    let thrown: unknown;
     try {
-      assertCan(ACTOR.advisor, 'deal.close', { designatedCloserId: 'adv' });
+      assertCan(suspended, 'listing.update', { listingOwnerId: ME });
     } catch (e) {
-      caught = e;
+      thrown = e;
     }
-    expect(isPermissionDenied(caught)).toBe(true);
-    const e = caught as import('../domain/permissions').PermissionDeniedError;
-    expect(e.action).toBe('deal.close');
-    expect(e.appError.code).toBe('FORBIDDEN');
-    expect(e.appError.status).toBe(403);
+    expect(isPermissionDenied(thrown)).toBe(true);
+    expect((thrown as PermissionDeniedError).reason).toBe('account_suspended');
+    expect((thrown as PermissionDeniedError).appError.code).toBe('ASSIGNMENT_BLOCKED');
+
+    try {
+      assertCan(U, 'listing.update', { listingOwnerId: OTHER });
+    } catch (e) {
+      thrown = e;
+    }
+    expect((thrown as PermissionDeniedError).reason).toBe('forbidden');
+    expect((thrown as PermissionDeniedError).appError.code).toBe('FORBIDDEN');
   });
 
-  it('carries a caller-supplied detail through', () => {
-    const e = forbidden('showing.start', 'not_executor');
-    expect(e.code).toBe('FORBIDDEN');
-    expect(e.message).toBe('not_executor');
-    expect(() => assertCan(ACTOR.customer, 'showing.start', {}, 'not_executor')).toThrow('not_executor');
+  it('assertCouldAct names the reason too', () => {
+    expect(() => assertCouldAct(U, 'settings.manage')).toThrow(PermissionDeniedError);
+    try {
+      assertCouldAct(actor('user', { status: 'suspended' }), 'listing.create');
+    } catch (e) {
+      expect((e as PermissionDeniedError).reason).toBe('account_suspended');
+    }
+    expect(() => assertCouldAct(U, 'listing.create')).not.toThrow();
   });
 
-  it('names the matrix row in the default message', () => {
-    expect(forbidden('customer.merge').message).toContain(PERMISSION_MATRIX['customer.merge'].label);
+  it('forbidden() names the key in its default message', () => {
+    expect(forbidden('payment.confirm').message).toContain('payment.confirm / payment.reject');
   });
 });
 
-describe('column sets', () => {
-  it('partitions the nine columns into role and relational', () => {
-    expect([...ROLE_COLUMNS, ...RELATIONAL_COLUMNS].sort()).toEqual([...COLUMNS].sort());
+describe('separation of duties (spec §3)', () => {
+  it('finance cannot confirm, reject or refund an order that is theirs, and can for anyone else’s', () => {
+    for (const action of ['payment.confirm', 'payment.reject', 'payment.refund'] as const) {
+      expect(can(F, action, { ownerId: ME }), action).toBe(false);
+      expect(can(F, action, { ownerId: OTHER }), action).toBe(true);
+    }
+  });
+
+  it('admin has no exemption: the same row is refused to them', () => {
+    expect(can(A, 'payment.confirm', { ownerId: ME })).toBe(false);
+    expect(can(A, 'payment.confirm', { ownerId: OTHER })).toBe(true);
+  });
+
+  it('a staff member cannot suspend, reinstate or re-role themselves', () => {
+    expect(can(A, 'user.suspend', { ownerId: ME, targetRole: 'admin' })).toBe(false);
+    expect(can(M, 'user.suspend', { ownerId: ME, targetRole: 'user' })).toBe(false);
+    expect(can(A, 'staff.manage', { ownerId: ME })).toBe(false);
+    expect(can(A, 'staff.manage', { ownerId: OTHER })).toBe(true);
+  });
+
+  it('a staff member cannot approve, reject or take down a listing that is theirs', () => {
+    for (const action of ['listing.approve', 'listing.reject', 'listing.remove'] as const) {
+      expect(can(M, action, { listingOwnerId: ME }), action).toBe(false);
+      expect(can(A, action, { listingOwnerId: ME }), action).toBe(false);
+      expect(can(M, action, { listingOwnerId: OTHER }), action).toBe(true);
+    }
+  });
+
+  it('does not apply to reads, so a staff member can read their own audit trail', () => {
+    expect(can(A, 'audit.read', { ownerId: ME })).toBe(true);
+    expect(can(M, 'audit.read', { ownerId: ME })).toBe(true);
+  });
+});
+
+describe('moderator reach', () => {
+  it('suspends and reinstates plain users, never staff', () => {
+    for (const action of ['user.suspend', 'user.reinstate'] as const) {
+      expect(can(M, action, { ownerId: OTHER, targetRole: 'user' }), action).toBe(true);
+      for (const role of ['admin', 'moderator', 'finance'] as const) {
+        expect(can(M, action, { ownerId: OTHER, targetRole: role }), `${action} → ${role}`).toBe(false);
+      }
+      expect(can(M, action, { ownerId: OTHER }), `${action} without targetRole`).toBe(false);
+      expect(can(A, action, { ownerId: OTHER, targetRole: 'moderator' }), `${action} by admin`).toBe(true);
+    }
+  });
+
+  it('reads a thread only while it has an open report; the other staff roles never do', () => {
+    expect(can(M, 'conversation.read_reported', { hasOpenReport: true })).toBe(true);
+    expect(can(M, 'conversation.read_reported', {})).toBe(false);
+    expect(can(F, 'conversation.read_reported', { hasOpenReport: true })).toBe(false);
+    expect(can(U, 'conversation.read_reported', { hasOpenReport: true, participantIds: [ME] })).toBe(false);
+  });
+});
+
+describe('audit.read', () => {
+  it('moderator and finance read their own actions only; admin reads all', () => {
+    for (const staff of [M, F]) {
+      expect(can(staff, 'audit.read', { ownerId: ME })).toBe(true);
+      expect(can(staff, 'audit.read', { ownerId: OTHER })).toBe(false);
+    }
+    expect(can(A, 'audit.read', { ownerId: OTHER })).toBe(true);
+    expect(can(A, 'audit.read')).toBe(true);
+  });
+});
+
+describe('actorFromProfile (the read-time mapping, R8)', () => {
+  const p = (role: string, assignment_status = 'active') => ({ id: ME, role, assignment_status });
+
+  it('maps the v1 enum', () => {
+    expect(actorFromProfile(p('super_admin')).role).toBe('admin');
+    expect(actorFromProfile(p('city_admin')).role).toBe('moderator');
+    expect(actorFromProfile(p('city_finance')).role).toBe('finance');
+    for (const role of ['subcity_admin', 'intake_agent', 'advisor', 'local_broker', 'tenant']) {
+      expect(actorFromProfile(p(role)).role, role).toBe('user');
+    }
+  });
+
+  it('maps the v1 assignment status, and a soft-deleted profile', () => {
+    expect(actorFromProfile(p('tenant', 'active')).status).toBe('active');
+    expect(actorFromProfile(p('city_admin', 'blocked')).status).toBe('suspended');
+    expect(actorFromProfile(p('city_admin', 'revoked')).status).toBe('deleted');
+    expect(actorFromProfile({ ...p('tenant'), deleted_at: new Date() }).status).toBe('deleted');
+  });
+
+  it('passes v2 values through, so it keeps working after the enum migration', () => {
+    expect(actorFromProfile({ id: ME, role: 'moderator', status: 'suspended' })).toEqual({ id: ME, role: 'moderator', status: 'suspended' });
+  });
+
+  it('treats a role the matrix has never heard of as a plain user (least privilege)', () => {
+    expect(actorFromProfile(p('call_center_agent')).role).toBe('user');
+    expect(actorFromProfile({ id: ME, role: null }).role).toBe('user');
+  });
+
+  it('a former sub-city admin, intake agent or advisor holds no staff power', () => {
+    for (const role of ['subcity_admin', 'intake_agent', 'advisor']) {
+      const a = actorFromProfile(p(role));
+      for (const action of ['listing.approve', 'report.resolve', 'user.suspend', 'payment.confirm', 'settings.manage'] as const) {
+        expect(can(a, action, { ownerId: OTHER, listingOwnerId: OTHER, targetRole: 'user' }), `${role} / ${action}`).toBe(false);
+      }
+    }
   });
 });

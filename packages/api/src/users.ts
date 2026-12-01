@@ -16,7 +16,8 @@ import { portalOrigin, sendInviteEmail } from './email';
 import { revalidatePath } from 'next/cache';
 import type { AdminRolePickerValue, PortalRole } from './types';
 import { blockedWriteError } from './write-guard';
-import { can } from './domain/permissions';
+import { actorFromProfile, can, toV2Role, type Action, type ActorRole } from './domain/permissions';
+import { isStaffRole } from '@Gezalink/core-sdk/roles';
 import { logger } from './logger';
 
 // ---------------------------------------------------------------------------
@@ -49,27 +50,34 @@ const CREATABLE_ROLES: Record<string, AdminRolePickerValue[]> = {
 async function ensureCanManageUsers() {
   const { data: profile, error } = await getMyProfile();
   if (error || !profile) throw new Error('Unauthorized');
-  if (!['super_admin', 'city_admin', 'subcity_admin'].includes(profile.role)) {
+  // The three v2 staff roles reach the users surface (route table §4: admin and moderator
+  // write, finance read). What each may DO is the matrix's call, in `ensureCanWriteUsers`.
+  if (!isStaffRole(toV2Role(profile.role))) {
     throw new Error('Forbidden: insufficient role');
   }
   return profile;
 }
 
 /**
- * Gate for the MUTATING user actions: the same actor as `ensureCanManageUsers`, but the role
- * decision comes from `PERMISSION_MATRIX` (`user.manage`, permission-matrix.md §2.7). Reads keep
- * `ensureCanManageUsers`. Which profile the actor may act ON stays below (`ensureTargetInScope`
- * and the per-role creation rules): the matrix row only says who may reach the surface.
+ * Gate for the MUTATING user actions: the same actor as `ensureCanManageUsers`, but the decision comes
+ * from `PERMISSION_MATRIX`: `staff.manage` (grant, revoke or edit staff and accounts: Admin only),
+ * `user.suspend` / `user.reinstate` (Moderator on plain users, Admin on anyone). Reads keep
+ * `ensureCanManageUsers`. `target` is the profile being acted on, so the matrix can refuse a moderator
+ * who points `user.suspend` at staff and a staff member who points anything at themselves.
  */
-async function ensureCanWriteUsers() {
+async function ensureCanWriteUsers(action: Action = 'staff.manage', target?: { id: string; role: string } | null) {
   const { data: profile, error } = await getMyProfile();
   if (error || !profile) throw new Error('Unauthorized');
-  const allowed = can(
-    { id: profile.id, role: profile.role as never, assignmentStatus: profile.assignment_status as never },
-    'user.manage',
-  );
+  const allowed = can(actorFromProfile(profile), action, {
+    ownerId: target?.id ?? null,
+    targetRole: (target ? toV2Role(target.role) : null) as ActorRole | null,
+  });
   if (!allowed) throw new Error('Forbidden: insufficient role');
   return profile;
+}
+
+async function loadTarget(profileId: string) {
+  return prisma.profile.findUnique({ where: { id: profileId }, select: { id: true, role: true } });
 }
 
 /**
@@ -153,64 +161,14 @@ export interface UserScopeFilters {
   is_owner?: boolean;
 }
 
-// Shared by listUsers/getUserStats — resolves the actor's jurisdiction (if any)
-// and builds the base `where` clause every query in this scope must apply.
-async function buildScopedWhere(actor: { id: string; role: string }, filters?: UserScopeFilters) {
-  let cityFilter: string | undefined;
-  let intakeAgentIds: string[] = [];
-  if (actor.role === 'city_admin') {
-    const adminProfile = await prisma.cityAdminProfile.findUnique({
-      where: { id: actor.id },
-      select: { assigned_city_id: true },
-    });
-    cityFilter = adminProfile?.assigned_city_id;
-    if (cityFilter) {
-      const assignments = await prisma.intakeCityAssignment.findMany({
-        where: { city_id: cityFilter },
-        select: { profile_id: true },
-      });
-      intakeAgentIds = assignments.map((a: any) => a.profile_id);
-    }
-  }
-
+// Shared by listUsers/getUserStats: builds the base `where` clause every query in this scope applies.
+async function buildScopedWhere(_actor: { id: string; role: string }, filters?: UserScopeFilters) {
+  // v2 roles carry no geographic scope (R8): every staff role that reaches this surface sees every profile.
   const where: any = {
     ...(filters?.role && { role: filters.role }),
     ...(filters?.roles && { role: { in: filters.roles } }),
     ...(filters?.is_owner !== undefined && { is_owner: filters.is_owner }),
-    // For city_admin scoping — apply city filter to roles that are city-bound
-    ...(cityFilter && {
-      OR: [
-        { subcity_admin: { assigned_sub_city: { city_id: cityFilter } } },
-        { local_broker: { primary_sub_city: { city_id: cityFilter } } },
-        { city_finance: { assigned_city_id: cityFilter } },
-        { advisor: { assigned_sub_city: { city_id: cityFilter } } },
-        { id: { in: intakeAgentIds } },
-        {
-          role: {
-            notIn: ['subcity_admin', 'local_broker', 'city_finance', 'intake_agent', 'advisor', 'city_admin'],
-          },
-        },
-      ],
-    }),
   };
-
-  // A subcity_admin reaches this surface only to manage advisors in their own
-  // sub-city — narrow to exactly that set regardless of the requested filters,
-  // so no other role or sub-city is ever listed or counted for them.
-  if (actor.role === 'subcity_admin') {
-    const adminProfile = await prisma.subCityAdminProfile.findUnique({
-      where: { id: actor.id },
-      select: { assigned_sub_city_id: true },
-    });
-    const requestedRoles = filters?.role ? [filters.role] : filters?.roles;
-    if (!adminProfile?.assigned_sub_city_id || (requestedRoles && !requestedRoles.includes('advisor'))) {
-      where.id = { in: [] };
-    } else {
-      where.role = 'advisor';
-      where.advisor = { assigned_sub_city_id: adminProfile.assigned_sub_city_id };
-    }
-  }
-
   return where;
 }
 
@@ -793,7 +751,7 @@ export async function deactivateUser(profileId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureCanWriteUsers();
+    const actor = await ensureCanWriteUsers('user.suspend', await loadTarget(profileId));
     const scopeError = await ensureTargetInScope(actor, profileId);
     if (scopeError) return { data: null, error: scopeError };
 
@@ -827,7 +785,7 @@ export async function reactivateUser(profileId: string) {
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureCanWriteUsers();
+    const actor = await ensureCanWriteUsers('user.reinstate', await loadTarget(profileId));
     const scopeError = await ensureTargetInScope(actor, profileId);
     if (scopeError) return { data: null, error: scopeError };
 

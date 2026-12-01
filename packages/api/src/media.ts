@@ -42,7 +42,7 @@ export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Ar
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.media', listingId);
+    const auth = await authorizeListing('listing.update', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -104,7 +104,7 @@ export async function reorderMedia(listingId: string, orderedMediaIds: string[])
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.media', listingId);
+    const auth = await authorizeListing('listing.update', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -140,7 +140,7 @@ export async function setPrimaryMedia(listingId: string, mediaId: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.media', listingId);
+    const auth = await authorizeListing('listing.update', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -175,7 +175,7 @@ export async function deleteMedia(listingId: string, mediaId: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.media', listingId);
+    const auth = await authorizeListing('listing.update', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -229,7 +229,7 @@ export async function requestVideoUpload(listingId: string, contentType: string,
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.media', listingId);
+    const auth = await authorizeListing('listing.update', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -301,7 +301,7 @@ export async function confirmVideoUpload(mediaId: string) {
 
     const listing = await prisma.listing.findUnique({ where: { id: media.listing_id } });
     if (!listing) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
-    const auth = await authorizeFor('listing.media', { listingResponderId: listing.owner_id });
+    const auth = await authorizeFor('listing.update', { listingOwnerId: listing.owner_id });
     if (auth.error) return { data: null, error: auth.error };
 
     // A presigned PUT's signature doesn't cap Content-Length, so verify what

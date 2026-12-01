@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PORTAL_STAFF_ROLES } from '@Gezalink/api';
+import { isStaffRole, toV2Role } from '@Gezalink/core-sdk/roles';
 import { enforceRatelimit } from '@Gezalink/api/ratelimit';
 import { auth } from '@Gezalink/api/auth-server';
 import { findAuthUserByEmail } from '@Gezalink/auth/admin';
@@ -26,7 +26,8 @@ import { prisma } from '@Gezalink/database';
  */
 export const runtime = 'nodejs';
 
-const STAFF_ROLES = new Set<string>(PORTAL_STAFF_ROLES);
+/** Only the three v2 staff roles may use the portal login; the session carries the v1 enum until Stage 2, so map it (R8). */
+const isPortalStaff = (role: string): boolean => isStaffRole(toV2Role(role));
 
 export async function POST(request: NextRequest) {
   try {
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
         where: { id: user.id },
         select: { role: true, assignment_status: true },
       });
-      if (profile && STAFF_ROLES.has(profile.role) && profile.assignment_status !== 'revoked') {
+      if (profile && isPortalStaff(profile.role) && profile.assignment_status !== 'revoked') {
         await auth.api.sendVerificationOTP({ body: { email: user.rawEmail, type: 'sign-in' } });
       }
     }

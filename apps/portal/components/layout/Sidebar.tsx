@@ -1,5 +1,6 @@
 'use client';
 
+import { toV2Role } from '@Gezalink/core-sdk/roles';
 import React from 'react';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { authClient } from '@Gezalink/auth/client';
@@ -97,7 +98,7 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
           <div className="flex flex-col flex-1 overflow-hidden">
             <span className="text-sm font-medium text-foreground truncate">{profileName}</span>
             <span className="text-xs text-muted-foreground capitalize truncate">
-              {role.replace(/_/g, ' ')}
+              {toV2Role(role)}
             </span>
           </div>
           <LogOut

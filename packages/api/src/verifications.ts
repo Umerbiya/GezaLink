@@ -45,7 +45,7 @@ export async function uploadOwnershipDocument(listingId: string, formData: FormD
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.media', listingId);
+    const auth = await authorizeListing('listing.update', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
     const file = formData.get('file') as File;
@@ -261,7 +261,7 @@ export async function uploadIdentityDocument(profileId: string, formData: FormDa
 
   try {
     // Users upload for themselves (the cell's "own profile"), or staff upload for them.
-    const auth = await authorizeFor('verification.upload_identity', { customerProfileId: profileId });
+    const auth = await authorizeFor('verification.submit', { ownerId: profileId });
     if (auth.error) return { data: null, error: auth.error };
     const profile = auth.data;
 

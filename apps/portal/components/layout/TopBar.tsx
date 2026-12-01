@@ -1,5 +1,6 @@
 'use client';
 
+import { toV2Role } from '@Gezalink/core-sdk/roles';
 import React from 'react';
 import { Menu, Search, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { Sidebar } from './Sidebar';
 import { useRouter } from '@/i18n/navigation';
 import { authClient } from '@Gezalink/auth/client';
+import { isRouteAllowed } from '@/lib/route-rules';
 
 type InAppNotification = {
   id: string;
@@ -91,7 +93,7 @@ export function TopBar({ recipientId, initialNotifications, role, profileName, p
               <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col space-y-1">
                   <p className="text-sm font-medium leading-none text-foreground">{profileName}</p>
-                  <p className="text-xs leading-none text-muted-foreground">{role.replace(/_/g, ' ')}</p>
+                  <p className="text-xs leading-none text-muted-foreground">{toV2Role(role)}</p>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="bg-border" />
@@ -99,9 +101,11 @@ export function TopBar({ recipientId, initialNotifications, role, profileName, p
                 <User className="mr-2 h-4 w-4" />
                 <span>Profile</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => router.push('/admin/settings')} className="text-foreground focus:bg-muted focus:text-foreground cursor-pointer">
-                Settings
-              </DropdownMenuItem>
+              {isRouteAllowed('/admin/settings', role) && (
+                <DropdownMenuItem onClick={() => router.push('/admin/settings')} className="text-foreground focus:bg-muted focus:text-foreground cursor-pointer">
+                  Settings
+                </DropdownMenuItem>
+              )}
             </DropdownMenuGroup>
             <DropdownMenuSeparator className="bg-border" />
             <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:bg-destructive/10 focus:text-destructive cursor-pointer">

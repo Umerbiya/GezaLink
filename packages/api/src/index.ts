@@ -12,7 +12,6 @@ export * from './verifications';
 // NOT re-exported here: ./system-config-core imports prisma and this barrel is imported by client components.
 // Callers inside packages/api import it by relative path.
 export * from './system-config';
-export * from './reports';
 export * from './session-security';
 export * from './role-assignment';
 export * from './listing-reports';

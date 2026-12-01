@@ -37,9 +37,9 @@ export interface BoostPackageRow {
   sort_order: number;
 }
 
-/** Boost pricing and bank accounts: `boost.configure` (Super Admin). Throws the codes the callers map. */
+/** Boost pricing and bank accounts: `catalog.manage` (Admin). Throws the codes the callers map. */
 async function authorizeBoostConfig() {
-  const auth = await authorizeFor('boost.configure');
+  const auth = await authorizeFor('catalog.manage');
   if (auth.error) throw new Error(auth.error.code === 'UNAUTHORIZED' ? 'UNAUTHENTICATED' : 'FORBIDDEN');
   return auth.data;
 }
@@ -350,7 +350,7 @@ export async function approveBoostRequest(id: string): Promise<ServerActionResul
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
-  const gate = await authorizeFor('boost.review');
+  const gate = await authorizeFor('payment.confirm');
   if (gate.error) return { data: null, error: gate.error };
   const scope = await resolveBoostScope();
   if ('error' in scope) return { data: null, error: scope.error };
@@ -454,7 +454,7 @@ export async function rejectBoostRequest(id: string, reason?: string): Promise<S
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
-  const gate = await authorizeFor('boost.review');
+  const gate = await authorizeFor('payment.reject');
   if (gate.error) return { data: null, error: gate.error };
   const scope = await resolveBoostScope();
   if ('error' in scope) return { data: null, error: scope.error };

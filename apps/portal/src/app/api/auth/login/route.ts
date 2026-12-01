@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PORTAL_STAFF_ROLES } from '@Gezalink/api';
+import { isStaffRole, toV2Role } from '@Gezalink/core-sdk/roles';
 import { enforceRatelimit } from '@Gezalink/api/ratelimit';
 import { auth } from '@Gezalink/api/auth-server';
 import { verifyCredentialByEmail } from '@Gezalink/auth/admin';
@@ -15,14 +15,14 @@ import { prisma } from '@Gezalink/database';
 /**
  * Portal login — factor 1 of 2 (pr.web-portal §6.7).
  *
- * With REQUIRE_2FA=true the password is verified here but DOES NOT grant a
- * session. Instead we send a one-time code to the account email and hand the
- * client off to /auth/verify-2fa, where verifying the code (factor 2) is what
- * actually establishes the session. This keeps a stolen password alone
- * insufficient to enter the portal. super_admin, city_admin and city_finance
- * always take this path; REQUIRE_2FA=true extends it to every staff role, and
- * unset, the password alone signs the other roles in. The session hook in
- * packages/auth refuses any other way of minting a session for those roles.
+ * The password is verified here but DOES NOT grant a session. Instead we send
+ * a one-time code to the account email and hand the client off to
+ * /auth/verify-2fa, where verifying the code (factor 2) is what actually
+ * establishes the session. This keeps a stolen password alone insufficient to
+ * enter the portal. Every role that may reach the console (admin, moderator and
+ * finance, i.e. the v1 super_admin, city_admin and city_finance) takes this
+ * path. The session hook in packages/auth refuses any other way of minting a
+ * session for those roles.
  *
  * ---------------------------------------------------------------------------
  * What Phase 2 changed (docs/api/migration-to-rest-api.md §2.7)
@@ -49,7 +49,8 @@ import { prisma } from '@Gezalink/database';
  * not revoked) is checked BEFORE the code is sent, so a non-staff account never
  * receives a portal login code.
  */
-const STAFF_ROLES = new Set<string>(PORTAL_STAFF_ROLES);
+/** Only the three v2 staff roles may use the portal login; the session carries the v1 enum until Stage 2, so map it (R8). */
+const isPortalStaff = (role: string): boolean => isStaffRole(toV2Role(role));
 
 export const runtime = 'nodejs';
 
@@ -102,7 +103,7 @@ export async function POST(request: NextRequest) {
         { status: 403 },
       );
     }
-    if (!STAFF_ROLES.has(profile.role)) {
+    if (!isPortalStaff(profile.role)) {
       return NextResponse.json(
         { error: `Your account role (${profile.role}) does not have access to the portal. Only staff may sign in here.` },
         { status: 403 },
@@ -116,12 +117,12 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Factor 2 ────────────────────────────────────────────────────────────
-    // Mandatory for super_admin, city_admin and city_finance (P4.1) whatever the
-    // flag says; REQUIRE_2FA=true extends it to every other staff role. Without
-    // it the password alone signs the user in, through the normal endpoint, so
-    // the session is a real one and its Set-Cookie headers are forwarded as-is.
-    // Read at request time (server-only, not NEXT_PUBLIC_), so flipping the flag
-    // needs a container restart, not a rebuild.
+    // Mandatory for admin, moderator and finance (P4.1, S1.6): the v1 values
+    // super_admin, city_admin and city_finance map to them. There is no flag any
+    // more, because every role that may reach the console needs the code. A role
+    // that does not (a plain user) never gets here: the staff check above refuses
+    // it. `requiresSecondFactor` stays the one decision, so a role added to the
+    // console later is gated by default.
     if (!requiresSecondFactor(profile.role)) {
       const signedIn = await auth.api.signInEmail({
         body: { email: user.rawEmail, password },

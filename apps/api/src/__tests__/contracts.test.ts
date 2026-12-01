@@ -77,9 +77,15 @@ describe('contracts / error mapping', () => {
   });
 
   it('maps a denied assertCan to 403 forbidden', () => {
-    const mapped = errorFor(new PermissionDeniedError('listing.view' as never), log);
+    const mapped = errorFor(new PermissionDeniedError('listing.update'), log);
     expect(mapped.status).toBe(403);
     expect(mapped.body.error).toBe('forbidden');
+  });
+
+  it('maps a denied assertCan on a suspended account to 403 account_suspended', () => {
+    const mapped = errorFor(new PermissionDeniedError('listing.update', undefined, 'account_suspended'), log);
+    expect(mapped.status).toBe(403);
+    expect(mapped.body.error).toBe('account_suspended');
   });
 
   it('never forwards the text of an ordinary thrown Error, even one shaped like a code', () => {

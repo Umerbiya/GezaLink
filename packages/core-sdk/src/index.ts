@@ -102,3 +102,6 @@ export type {
 // ── Feature flags (v2 S0.2) ─────────────────────────────────────────────────
 export { FLAG_KEYS, featureFlagAudienceSchema, appConfigSchema } from './feature-flags';
 export type { FlagKey, FeatureFlagAudience, AppConfig } from './feature-flags';
+
+// ── Roles (v2, S1.6) ────────────────────────────────────────────────────────
+export * from './roles';

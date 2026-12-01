@@ -500,7 +500,7 @@ export async function createListing(input: CreateListingInput) {
     const { data: me } = await getMyProfile();
     // A broker creating a listing is its responder (`local_broker_id = actor`, below); admins
     // create for others. The matrix decides, on `listing.create`.
-    const auth = await authorizeFor('listing.create', { listingResponderId: me?.id });
+    const auth = await authorizeFor('listing.create');
     if (auth.error || !me) return { data: null, error: auth.error ?? appError('UNAUTHORIZED', 'You are not signed in.') };
     const actor = me;
     await resolveSubCityConstraint(actor.id, actor.role, input.sub_city_id);
@@ -640,14 +640,14 @@ export async function updateListing(listingId: string, input: Partial<CreateList
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.edit', listingId);
+    const auth = await authorizeListing('listing.update', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
     const existing = await prisma.listing.findUnique({ where: { id: listingId } });
     if (!existing || existing.deleted_at) return { data: null, error: appError('NOT_FOUND', 'Listing not found') };
 
-    // Ownership: only creator/admin can update
+    // Ownership: `listing.update` is the lister's own (v2 matrix); staff moderate, they do not edit.
 
     const priceDecimal = input.price ? new Prisma.Decimal(input.price) : undefined;
 
@@ -683,7 +683,7 @@ export async function updateListing(listingId: string, input: Partial<CreateList
         return { data: null, error: appError('VALIDATION_ERROR', 'Selected owner is not a valid account.') };
       }
       ownerIdUpdate = input.owner_id;
-    } else if (BROKER_TIER_BY_SOURCE[effectiveSource] && actor.role !== 'local_broker' && input.local_broker_id !== undefined) {
+    } else if (BROKER_TIER_BY_SOURCE[effectiveSource] && actor.role !== 'user' && input.local_broker_id !== undefined) {
       if (!input.local_broker_id) {
         return { data: null, error: appError('VALIDATION_ERROR', 'Select a broker to assign this listing to.') };
       }
@@ -811,7 +811,7 @@ export async function clearListingDeal(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.edit', listingId);
+    const auth = await authorizeListing('listing.update', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -855,7 +855,7 @@ export async function publishListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.edit', listingId);
+    const auth = await authorizeListing('listing.submit', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -922,7 +922,7 @@ export async function approveListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.review', listingId);
+    const auth = await authorizeListing('listing.approve', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -998,7 +998,7 @@ export async function rejectListing(listingId: string, reason: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.review', listingId);
+    const auth = await authorizeListing('listing.reject', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -1066,7 +1066,7 @@ export async function renewListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.edit', listingId);
+    const auth = await authorizeListing('listing.renew', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -1109,7 +1109,7 @@ export async function boostListing(listingId: string) {
   // Resolved before the tx so the cap value is available for the error message.
   let cap = DEFAULT_BOOST_CAP;
   try {
-    const auth = await authorizeListing('listing.review', listingId);
+    const auth = await authorizeListing('entitlement.grant', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -1213,7 +1213,7 @@ export async function unboostListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.review', listingId);
+    const auth = await authorizeListing('entitlement.grant', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -1258,7 +1258,7 @@ export async function closeListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.close', listingId);
+    const auth = await authorizeListing('listing.mark_rented_sold', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -1302,7 +1302,7 @@ export async function reopenListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.close', listingId);
+    const auth = await authorizeListing('listing.reopen', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -1355,7 +1355,7 @@ export async function deleteListing(listingId: string) {
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.edit', listingId);
+    const auth = await authorizeListing('listing.archive', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -1466,7 +1466,7 @@ export async function setListingMapVisibility(listingId: string, showMap: boolea
   if (blocked) return blocked;
 
   try {
-    const auth = await authorizeListing('listing.configure', listingId);
+    const auth = await authorizeListing('listing.update', listingId);
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
 
@@ -1532,7 +1532,7 @@ export async function reclassifyAllListings(): Promise<{ data: { updated: number
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
-  const auth = await authorizeFor('listing.reclassify');
+  const auth = await authorizeFor('settings.manage');
   if (auth.error) return { data: null, error: auth.error };
   const actor = auth.data;
   const reauth = await requireRecentReauth();

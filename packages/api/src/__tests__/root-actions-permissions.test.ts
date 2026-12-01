@@ -1,5 +1,5 @@
 /**
- * Oct-19 plan P6.2: the `public-actions-permissions.test.ts` scan, widened to the root-level
+ * Oct-19 plan P6.2 (read rows moved to `permissions.test.ts` with the v2 matrix in S1.6): the `public-actions-permissions.test.ts` scan, widened to the root-level
  * `'use server'` modules (audit H6, plan P2.3 step 3). `actions/` was deleted in v2 S1.4;
  * `public-actions-permissions.test.ts` reads `public/` and `cron/`; this one reads the files
  * next to `index.ts`.
@@ -24,8 +24,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-import { can, couldAct, type Action, type Actor, type ActorRole } from '../domain/permissions';
 
 
 const SRC = join(__dirname, '..');
@@ -84,7 +82,6 @@ const INLINE_ROLE_CHECK_DEBT = [
   'notifications.ts#getNotificationLogs',
   'notifications.ts#retryNotification',
   'profile.ts#getMySubCityName',
-  'role-assignment.ts#getBlockImpact',
   'role-assignment.ts#blockStaff',
   'role-assignment.ts#unblockStaff',
   'role-assignment.ts#revokeStaff',
@@ -95,7 +92,7 @@ const INLINE_ROLE_CHECK_DEBT = [
   'verifications.ts#getIdentityVerifications',
   'verifications.ts#getOwnershipVerifications',
 ];
-const MAX_DEBT = 35; // set to the list's length when this file is written; lower it as entries go
+const MAX_DEBT = 34; // set to the list's length when this file is written; lower it as entries go
 
 /** Names that mean "deliver something to a recipient": never a Server Action. */
 const SENDER_NAMES = ['sendExpoPush', 'dispatchNotification', 'dispatchMultiChannel', 'notifyInApp', 'getCurrentSystemConfig'];
@@ -154,24 +151,6 @@ describe('packages/api/src (root-level Server Action modules)', () => {
     expect(stale, 'remove these from INLINE_ROLE_CHECK_DEBT: they are done').toEqual([]);
     expect(INLINE_ROLE_CHECK_DEBT.length).toBeLessThanOrEqual(MAX_DEBT);
   });
-
-  it('the three reads P6.2 moved onto matrix rows stay on them', () => {
-    const MUST_AUTHORIZE: Record<string, string[]> = {
-      'reports.ts': ['getListingsReport', 'getDealsReport', 'getCommissionsReport', 'getLeakageReport', 'getBlockedFallbackReport'],
-    };
-    for (const [file, names] of Object.entries(MUST_AUTHORIZE)) {
-      const src = readFileSync(join(SRC, file), 'utf8');
-      const fns = exportedFunctions(src);
-      for (const name of names) {
-        expect(fns.some((f) => f.name === name), `${file}#${name} is missing`).toBe(true);
-      }
-      // reports.ts authorizes once, in authorizeReportScope, which every report calls.
-      expect(AUTHORIZES.test(src), `${file} must call the matrix`).toBe(true);
-      expect(debt.has(`${file}#${names[0]}`)).toBe(false);
-    }
-    const reports = readFileSync(join(SRC, 'reports.ts'), 'utf8');
-    expect(reports.match(/await authorizeReportScope\(\)/g)?.length).toBe(5);
-  });
 });
 
 describe('the senders are not Server Actions (audit D2)', () => {
@@ -199,42 +178,4 @@ describe('the senders are not Server Actions (audit D2)', () => {
     }
     expect(offenders).toEqual([]);
   });
-});
-
-const actor = (role: ActorRole, assignmentStatus: Actor['assignmentStatus'] = 'active'): Actor => ({
-  id: `00000000-0000-0000-0000-${role.padEnd(12, '0').slice(0, 12)}`,
-  role,
-  assignmentStatus,
-});
-const ROLES: ActorRole[] = ['intake_agent', 'advisor', 'subcity_admin', 'city_admin', 'super_admin', 'city_finance', 'local_broker', 'tenant'];
-
-/**
- * action → roles that may ever do it. `report.read` is `scope` for city_admin, so it is asked with
- * `couldAct` (the role capability; the module narrows to the city), the other two with `can`.
- */
-const READ_ROWS: { action: Action; allowed: ActorRole[]; ask: (a: Actor, x: Action) => boolean }[] = [
-  { action: 'report.read', allowed: ['city_admin', 'super_admin'], ask: couldAct },
-  { action: 'broker_integrity.read', allowed: ['city_admin', 'super_admin', 'city_finance'], ask: (a, x) => can(a, x) },
-  { action: 'legacy.resolve', allowed: ['intake_agent', 'advisor', 'subcity_admin', 'city_admin', 'super_admin', 'city_finance'], ask: (a, x) => can(a, x) },
-];
-
-describe('P6.2 read rows: allow and deny', () => {
-  for (const { action, allowed, ask } of READ_ROWS) {
-    describe(action, () => {
-      for (const role of ROLES) {
-        const should = allowed.includes(role);
-        it(`${role}: ${should ? 'allowed' : 'denied'}`, () => {
-          expect(ask(actor(role), action)).toBe(should);
-        });
-      }
-      it('a revoked actor is refused in every allowed role', () => {
-        for (const role of allowed) expect(ask(actor(role, 'revoked'), action), role).toBe(false);
-      });
-      // These are read rows, so "blocked = read-only" keeps them (matrix can()); only a write row
-      // loses a blocked actor. This is the settled rule, not an oversight (permission-matrix.md).
-      it('a blocked actor keeps the read', () => {
-        for (const role of allowed) expect(ask(actor(role, 'blocked'), action), role).toBe(true);
-      });
-    });
-  }
 });

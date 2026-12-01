@@ -43,8 +43,8 @@ export async function createOwnerListingDraft(input: OwnerCreateListingInput): P
   const { data: { user }, error: sessionError } = await getServerSession();
   if (sessionError || !user) return { error: 'UNAUTHENTICATED' };
 
-  // `owner_listing.create`: the actor must carry the owner flag (`loadActor` reads `is_owner`).
-  const auth = await authorizeFor('owner_listing.create');
+  // `listing.create`: any active user may list (spec §2); the owner flag is no longer a gate.
+  const auth = await authorizeFor('listing.create');
   if (auth.error) return { error: 'UNAUTHORIZED' };
 
   try {
@@ -72,7 +72,7 @@ export async function createOwnerListingDraft(input: OwnerCreateListingInput): P
 }
 
 export async function updateOwnerListing(id: string, input: OwnerUpdateListingInput): Promise<Result> {
-  const { listing, error: authError } = await authorizeOwnerListing('owner_listing.edit', id, { ownerOnly: true });
+  const { listing, error: authError } = await authorizeOwnerListing('listing.update', id, { ownerOnly: true });
   if (authError) return { error: authError };
 
   const isDraft = listing.status === 'draft';
@@ -141,7 +141,7 @@ export async function updateOwnerListing(id: string, input: OwnerUpdateListingIn
 }
 
 export async function submitOwnerListingForReview(id: string): Promise<Result> {
-  const { user, listing, error: authError } = await authorizeOwnerListing('owner_listing.edit', id, { ownerOnly: true });
+  const { user, listing, error: authError } = await authorizeOwnerListing('listing.update', id, { ownerOnly: true });
   if (authError) return { error: authError };
 
   // Still needed for the premium-tier identity gate below, and kept as the owner-flag check the
@@ -202,7 +202,7 @@ export async function submitOwnerListingForReview(id: string): Promise<Result> {
 }
 
 export async function softDeleteOwnerListing(id: string): Promise<Result> {
-  const { error: authError } = await authorizeOwnerListing('owner_listing.edit', id, { ownerOnly: true });
+  const { error: authError } = await authorizeOwnerListing('listing.update', id, { ownerOnly: true });
   if (authError) return { error: authError };
 
   try {
@@ -256,7 +256,7 @@ export async function getOwnerListings(): Promise<Result<any[]>> {
 }
 
 export async function getOwnerListing(id: string): Promise<Result<any>> {
-  const { listing, error: authError } = await authorizeOwnerListing('owner_listing.read', id, { ownerOnly: true });
+  const { listing, error: authError } = await authorizeOwnerListing('listing.update', id, { ownerOnly: true });
   if (authError) return { error: authError };
 
   try {

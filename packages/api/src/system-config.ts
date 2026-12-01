@@ -62,12 +62,12 @@ export async function updateSystemConfig(input: {
   if (blocked) return blocked;
 
   try {
-    // Financial/global knobs stay super_admin-only (`system_config.edit_financial`); the call
-    // center number may also be set by a City Admin (`system_config.edit`) (pr.md Stage 1–2).
-    const auth = await authorizeFor('system_config.edit');
+    // One key for every setting (`settings.manage`, Admin only). v1 let a City Admin set the call
+    // center number; the moderator role does not carry that over (spec §3).
+    const auth = await authorizeFor('settings.manage');
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
-    const canEditFinancials = can(actor, 'system_config.edit_financial');
+    const canEditFinancials = can(actor, 'settings.manage');
 
     const data: {
       anti_leakage_threshold_etb?: string;

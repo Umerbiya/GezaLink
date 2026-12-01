@@ -4,10 +4,8 @@ import { err, appError } from './errors';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
-import crypto from 'crypto';
-import { putStorageObject } from './storage';
 import { blockedWriteError } from './write-guard';
-import { authorizeCould, authorizeFor, listingResponderFor } from './domain/authorize';
+import { authorizeFor, listingResponderFor } from './domain/authorize';
 
 export async function getListingDocuments(listingId: string) {
   try {
@@ -99,7 +97,7 @@ export async function uploadDocument(input: {
     }
     let actor = me as { id: string; role: string };
     for (const t of targets.length ? targets : [null]) {
-      const auth = await authorizeFor('document.upload', { listingResponderId: listingResponderFor(me.id, t) });
+      const auth = await authorizeFor('listing.update', { listingOwnerId: listingResponderFor(me.id, t) });
       if (auth.error) return { data: null, error: auth.error };
       actor = auth.data;
     }
@@ -137,71 +135,6 @@ export async function uploadDocument(input: {
     return { data: doc, error: null };
   } catch (e: unknown) {
     console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-// ── Stage 9 — Deal Closure supporting documents ──────────────────────────────
-//
-// The rep attaches the signed lease/sale agreement and payment receipt while
-// filling the Deal Closure form. The file is stored immediately; the returned
-// storage keys are passed to closeListingDeal, which persists LegalDocument
-// rows inside the closure transaction.
-
-const DEAL_DOC_MAX_BYTES = 10 * 1024 * 1024; // 10MB
-
-/** Magic-byte sniff — never trust the client-supplied MIME type. */
-function sniffDealDoc(buf: Buffer): { ext: string; contentType: string } | null {
-  if (buf.length < 12) return null;
-  if (buf.subarray(0, 4).toString('latin1') === '%PDF') return { ext: 'pdf', contentType: 'application/pdf' };
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { ext: 'jpg', contentType: 'image/jpeg' };
-  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: 'png', contentType: 'image/png' };
-  if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return { ext: 'webp', contentType: 'image/webp' };
-  return null;
-}
-
-/**
- * Uploads one Deal-Closure supporting document (PDF / JPEG / PNG / WebP, ≤10MB)
- * to storage and returns its key. Restricted to deal-closer roles.
- */
-export async function uploadDealDocument(formData: FormData) {
-  const blocked = await blockedWriteError();
-  if (blocked) return blocked;
-
-  try {
-    // Same people as `deal.close`: a closer (SubCity or City Admin, Premium Broker) or a Super Admin
-    // for support. A standard-tier broker and an advisor are refused.
-    const auth = await authorizeCould('deal.close');
-    if (auth.error) return { data: null, error: auth.error };
-
-    const file = formData.get('file');
-    if (!(file instanceof File) || file.size === 0) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'No file provided') };
-    }
-    if (file.size > DEAL_DOC_MAX_BYTES) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'File exceeds the 10MB limit') };
-    }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const kind = sniffDealDoc(buffer);
-    if (!kind) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Only PDF, JPEG, PNG or WebP files are allowed') };
-    }
-
-    const key = `deals/documents/${crypto.randomUUID()}.${kind.ext}`;
-    // Private bucket (the `deals/` prefix is not on the public allow-list). A
-    // failure throws out of putStorageObject rather than returning a flag, so the
-    // caller cannot end up with a LegalDocument row pointing at nothing.
-    try {
-      await putStorageObject(key, buffer, kind.contentType);
-    } catch (uploadError) {
-      console.error('[uploadDealDocument]', uploadError);
-      return { data: null, error: appError('INTERNAL', 'Failed to store the document') };
-    }
-
-    return { data: { key, name: file.name }, error: null };
-  } catch (e: unknown) {
-    console.error('[uploadDealDocument]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }

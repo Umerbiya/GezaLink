@@ -5,7 +5,7 @@
  * Each of those modules used to open with the same three lines by hand: read the session, load
  * the listing, compare `owner_id` (and sometimes `local_broker_id`) to the session user. Nothing
  * asked the matrix, and nothing stopped a new action from forgetting the comparison. They now call
- * this instead, which asks `PERMISSION_MATRIX` (`owner_listing.*`) with the listing's responder, so
+ * this instead, which asks `PERMISSION_MATRIX` (`listing.create` / `listing.update`) with the listing's responder, so
  * `public-actions-permissions.test.ts` can require the call and a deny test can exercise it.
  *
  * Deliberately NOT a `'use server'` module: a Server Action module may export only async functions
@@ -25,7 +25,7 @@ import { getServerSession } from '../auth';
 import { authorizeFor, listingResponderFor } from '../domain/authorize';
 import type { Action } from '../domain/permissions';
 
-export type OwnerListingAction = Extract<Action, `owner_listing.${string}`>;
+export type OwnerListingAction = Extract<Action, 'listing.create' | 'listing.update'>;
 
 async function loadListing(id: string) {
   return prisma.listing.findUnique({ where: { id } });
@@ -67,7 +67,7 @@ export async function authorizeOwnerListing(
   if (!listing) return denied('NOT_FOUND');
 
   const listingResponderId = opts.ownerOnly ? listing.owner_id : listingResponderFor(user.id, listing);
-  const auth = await authorizeFor(action, { listingResponderId });
+  const auth = await authorizeFor(action, { listingOwnerId: listingResponderId });
   if (auth.error) return denied('UNAUTHORIZED');
 
   return { user, listing, error: null };

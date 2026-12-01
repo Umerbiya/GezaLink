@@ -3,7 +3,7 @@ import createMiddleware from 'next-intl/middleware';
 import { hasSessionCookie, readPortalSession } from '@Gezalink/auth/session-cookie';
 import { checkRevoked, isRevocationListConfigured } from '@Gezalink/auth/revocation';
 import { routing } from '@/i18n/routing';
-import { isRemovedAdminRoute, isRouteAllowed, PORTAL_ROLES } from '@/lib/route-rules';
+import { isPortalRole, isRemovedAdminRoute, isRouteAllowed } from '@/lib/route-rules';
 
 /**
  * Unified Proxy — locale routing (public + admin) + admin RBAC.
@@ -19,10 +19,10 @@ import { isRemovedAdminRoute, isRouteAllowed, PORTAL_ROLES } from '@/lib/route-r
  *   3. Admin paths (`/{locale}/admin/*`) additionally enforce RBAC.
  *
  * Route → Allowed roles (locale-stripped), the full table is `ROUTE_RULES`:
- *   /admin/geography      → super_admin
- *   /admin/system-config  → super_admin
- *   /admin/users          → super_admin, city_admin, subcity_admin
- *   /admin/*              → any portal staff role
+ *   /admin/geography      → admin           (v2 roles, mapped from the session's v1 role by `toV2Role`)
+ *   /admin/system-config  → admin
+ *   /admin/users          → admin, moderator; finance read-only
+ *   /admin/*              → any staff role (admin, moderator, finance)
  *   removed v1 surfaces   → 404 for everyone (`REMOVED_ADMIN_PREFIXES`)
  *   /auth/*               → public (authed staff bounce to /{locale}/admin)
  *
@@ -199,7 +199,7 @@ export async function middleware(request: NextRequest) {
   // ── Admin surface: enforce RBAC, then hand off to i18n routing ────────────
   if (rest === '/admin' || rest.startsWith('/admin/')) {
     const access = await resolveAccess(request);
-    if (!access || !PORTAL_ROLES.has(access.role)) {
+    if (!access || !isPortalRole(access.role)) {
       return NextResponse.redirect(loginUrl());
     }
 
@@ -243,7 +243,7 @@ export async function middleware(request: NextRequest) {
       // whether to *skip* the login page, and the hard block is enforced on
       // /admin/* itself. Spending a Redis GET to decide whether to show a login
       // form would be paying for the same answer twice.
-      if (access && PORTAL_ROLES.has(access.role) && access.status !== 'revoked') {
+      if (access && isPortalRole(access.role) && access.status !== 'revoked') {
         return NextResponse.redirect(new URL(`/${locale}/admin`, request.url));
       }
     }
