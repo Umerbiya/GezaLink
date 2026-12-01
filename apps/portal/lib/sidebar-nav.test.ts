@@ -4,8 +4,6 @@ import { PORTAL_ROLES, REMOVED_ADMIN_PREFIXES, isRemovedAdminRoute, isRouteAllow
 import { buildNavSections, visibleNavSections } from './sidebar-nav';
 
 const ROLES = [...PORTAL_ROLES];
-/** The v1 value the session still carries for each staff role. */
-const V1_OF: Record<string, string> = { admin: 'super_admin', moderator: 'city_admin', finance: 'city_finance' };
 
 /** Every route the v2 admin console keeps (removal-inventory §2), as the sidebar may link to it. */
 const KEPT_HREFS = new Set([
@@ -24,11 +22,6 @@ const KEPT_HREFS = new Set([
 describe('sidebar navigation', () => {
   for (const role of ROLES) {
     const items = visibleNavSections(role).flatMap((s) => s.items);
-
-    it(`${role}: the v1 value the session carries (${V1_OF[role]}) sees the same sidebar`, () => {
-      const hrefs = (r: string) => visibleNavSections(r).flatMap((s) => s.items.map((i) => i.href));
-      expect(hrefs(V1_OF[role])).toEqual(hrefs(role));
-    });
 
     it(`${role}: no href is shown twice`, () => {
       const seen = new Map<string, string>();
@@ -69,8 +62,8 @@ describe('sidebar navigation', () => {
     }
   });
 
-  it('a role that is not staff is shown nothing, including the v1 roles that lost staff access (R8)', () => {
-    for (const role of ['user', 'tenant', 'local_broker', 'subcity_admin', 'intake_agent', 'advisor', 'nonsense', '']) {
+  it('a role that is not staff is shown nothing, including the v1 values (a pre-migration session is not mapped)', () => {
+    for (const role of ['user', 'super_admin', 'city_admin', 'city_finance', 'tenant', 'local_broker', 'subcity_admin', 'intake_agent', 'advisor', 'nonsense', '']) {
       expect(visibleNavSections(role), role).toEqual([]);
     }
   });

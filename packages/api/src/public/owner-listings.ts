@@ -3,7 +3,6 @@
 import { prisma, Prisma } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { authorizeFor } from '../domain/authorize';
-import { dispatchNotification } from '../notify-core';
 import { transitionListing } from '../listing-transition';
 import { authorizeOwnerListing } from './owner-authz';
 
@@ -21,7 +20,6 @@ export type OwnerCreateListingInput = {
 export type OwnerUpdateListingInput = OwnerCreateListingInput & {
   lat?: number;
   lng?: number;
-  listing_tier?: string;
   property_metadata?: {
     bedrooms: number;
     bathrooms: number;
@@ -56,13 +54,12 @@ export async function createOwnerListingDraft(input: OwnerCreateListingInput): P
         property_type: input.property_type as any || 'apartment',
         purpose: input.purpose as any || 'rent',
         sub_city_id: input.sub_city_id || '',
-        listing_source: 'owner_self_listed',
         owner_id: user.id,
         status: 'draft',
-        listing_tier: 'tier_1_free',
-        is_public: false,
       },
     });
+    // The account type stays null until the first listing (roles-and-permissions §1).
+    await prisma.profile.updateMany({ where: { id: user.id, account_type: null }, data: { account_type: 'individual' } });
 
     return { data: { id: listing.id } };
   } catch (err: unknown) {
@@ -75,9 +72,8 @@ export async function updateOwnerListing(id: string, input: OwnerUpdateListingIn
   const { listing, error: authError } = await authorizeOwnerListing('listing.update', id, { ownerOnly: true });
   if (authError) return { error: authError };
 
-  const isDraft = listing.status === 'draft';
-  const isActive = listing.status === 'active';
-  const isClosed = listing.status === 'closed';
+  const isDraft = listing.status === 'draft' || listing.status === 'rejected';
+  const isClosed = ['rented', 'sold', 'removed', 'archived'].includes(listing.status);
 
   if (isClosed) return { error: 'CANNOT_EDIT_CLOSED_LISTING' };
 
@@ -88,7 +84,6 @@ export async function updateOwnerListing(id: string, input: OwnerUpdateListingIn
     if (input.sub_city_id !== undefined) dataToUpdate.sub_city_id = input.sub_city_id;
     if (input.purpose !== undefined) dataToUpdate.purpose = input.purpose;
     if (input.property_type !== undefined) dataToUpdate.property_type = input.property_type;
-    if (input.listing_tier !== undefined) dataToUpdate.listing_tier = input.listing_tier;
   }
 
   // Editable in both draft and active states
@@ -141,59 +136,27 @@ export async function updateOwnerListing(id: string, input: OwnerUpdateListingIn
 }
 
 export async function submitOwnerListingForReview(id: string): Promise<Result> {
-  const { user, listing, error: authError } = await authorizeOwnerListing('listing.update', id, { ownerOnly: true });
+  const { user, listing, error: authError } = await authorizeOwnerListing('listing.submit', id, { ownerOnly: true });
   if (authError) return { error: authError };
 
-  // Still needed for the premium-tier identity gate below, and kept as the owner-flag check the
-  // action always made.
-  const profile = await prisma.profile.findUnique({ where: { id: user.id } });
-  if (!profile || !profile.is_owner) return { error: 'UNAUTHORIZED' };
-  if (listing.status !== 'draft') return { error: 'INVALID_STATUS' };
-
-  if (listing.listing_tier === 'tier_2_premium' && profile.identity_verification_status !== 'verified') {
-    return { error: 'IDENTITY_NOT_VERIFIED' };
-  }
+  // draft -> pending_review, or rejected -> pending_review (a resubmission): both are edges of the v2 graph.
+  if (listing.status !== 'draft' && listing.status !== 'rejected') return { error: 'INVALID_STATUS' };
 
   try {
     await prisma.$transaction(async (tx) => {
-      await transitionListing(tx, id, 'pending_verification');
+      await transitionListing(tx, id, 'pending_review', listing.status);
       await tx.auditLog.create({
         data: {
-          action: 'status_change',
+          action: 'listing_submitted',
           entity_type: 'listing',
           entity_id: id,
           actor_id: user.id,
+          old_value: { status: listing.status },
+          new_value: { status: 'pending_review' },
         },
       });
     });
-
-    // Send notification to subcity admin
-    const activeAdmin = await prisma.subCityAdminProfile.findFirst({
-      where: {
-        assigned_sub_city_id: listing.sub_city_id,
-        is_active: true,
-      },
-      orderBy: { created_at: 'asc' },
-    });
-
-    if (activeAdmin) {
-      try {
-        await dispatchNotification({
-          channel: 'in_app',
-          template: 'listing_approved', // wait, listing_approved is for when admin approves.
-          recipient: '',
-          recipient_id: activeAdmin.id,
-          entity_type: 'listing',
-          entity_id: id,
-          vars: {
-            listing_title: listing.title,
-          },
-        });
-      } catch (err) {
-        console.error('Failed to notify admin:', err);
-      }
-    }
-
+    // The moderator queue is the pending_review count (admin dashboard); there is no per-moderator routing in v2.
     return { data: undefined };
   } catch (err: unknown) {
     console.error('Submit listing error:', err);
@@ -202,16 +165,16 @@ export async function submitOwnerListingForReview(id: string): Promise<Result> {
 }
 
 export async function softDeleteOwnerListing(id: string): Promise<Result> {
-  const { error: authError } = await authorizeOwnerListing('listing.update', id, { ownerOnly: true });
+  const { listing, error: authError } = await authorizeOwnerListing('listing.archive', id, { ownerOnly: true });
   if (authError) return { error: authError };
 
   try {
-    await prisma.listing.update({
-      where: { id },
-      data: {
-        deleted_at: new Date(),
-        is_public: false,
-      },
+    await prisma.$transaction(async (tx) => {
+      // A terminal listing (rented, sold, removed, archived) has no way out, so it is only soft-deleted.
+      if (!['rented', 'sold', 'removed', 'archived'].includes(listing.status)) {
+        await transitionListing(tx, id, 'archived', listing.status);
+      }
+      await tx.listing.update({ where: { id }, data: { deleted_at: new Date() } });
     });
 
     return { data: undefined };
@@ -233,17 +196,14 @@ export async function getOwnerListings(): Promise<Result<any[]>> {
         id: true,
         title: true,
         status: true,
-        listing_tier: true,
         price: true,
         purpose: true,
         activated_at: true,
-        listing_source: true,
+        published_at: true,
+        ranked_at: true,
         last_renewed_at: true,
         expires_at: true,
-        is_demoted: true,
-        is_boosted: true,
-        boosted_at: true,
-        // A rejected listing is `draft` + this reason; the owner page shows "Changes requested".
+        // A rejected listing carries this reason; the owner page shows "Changes requested".
         rejection_reason: true,
       },
     });

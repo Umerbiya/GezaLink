@@ -3,25 +3,22 @@
  * (P4.1, audit H2; re-keyed to the v2 roles in S1.6, spec `roles-and-permissions.md` §1).
  *
  * `admin`, `finance` and `moderator` are the three staff roles. Money, moderation and user administration sit
- * behind them, so a stolen password alone must never reach them. The check runs on the *mapped* role:
- * `profiles.role` is still the v1 enum until Stage 2, so `super_admin`, `city_finance` and `city_admin` are
- * mapped with `toV2Role()` (decision R8) and the rule holds before and after the enum migration. The v1
- * `REQUIRE_2FA` opt-in for the other staff roles is gone with those roles: `subcity_admin`, `intake_agent`
- * and `advisor` are plain users in v2 and never reach the console.
+ * behind them, so a stolen password alone must never reach them. `profiles.role` holds the v2 value since the
+ * S2.3 migration, so this reads it as is; a v1 value (`super_admin`) is not staff any more and is not mapped.
+ * The v1 `REQUIRE_2FA` opt-in for the other staff roles is gone with those roles: they are plain users in v2.
  *
- * Pure and dependency-free (the role mapping is a pure core-sdk file), so the login route, the session hook
+ * Pure and dependency-free (the roles file is a pure core-sdk file), so the login route, the session hook
  * and tests share one definition.
  */
 
-import { STAFF_ROLES, toV2Role } from '@Gezalink/core-sdk/roles';
+import { STAFF_ROLES, isStaffRole } from '@Gezalink/core-sdk/roles';
 
 /** The v2 roles that may only get a session through the emailed-code step: all three staff roles. */
 export const MANDATORY_2FA_ROLES: ReadonlySet<string> = new Set<string>(STAFF_ROLES);
 
-/** Does a session for this role (a v1 or a v2 value) require the second factor? */
+/** Does a session for this role require the second factor? */
 export function requiresSecondFactor(role: string | null | undefined): boolean {
-  if (!role) return false;
-  return MANDATORY_2FA_ROLES.has(toV2Role(role));
+  return isStaffRole(role);
 }
 
 /**

@@ -44,7 +44,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       localized(`/listings/${l.id}`, {
         lastModified: l.updated_at,
         changeFrequency: 'weekly',
-        priority: l.is_boosted ? 0.9 : 0.6,
+        priority: 0.6,
       }),
     );
   } catch {

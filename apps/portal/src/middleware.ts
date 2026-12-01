@@ -19,7 +19,7 @@ import { isPortalRole, isRemovedAdminRoute, isRouteAllowed } from '@/lib/route-r
  *   3. Admin paths (`/{locale}/admin/*`) additionally enforce RBAC.
  *
  * Route → Allowed roles (locale-stripped), the full table is `ROUTE_RULES`:
- *   /admin/geography      → admin           (v2 roles, mapped from the session's v1 role by `toV2Role`)
+ *   /admin/geography      → admin           (v2 roles, read as stamped on the session: a v1 value reaches nothing)
  *   /admin/system-config  → admin
  *   /admin/users          → admin, moderator; finance read-only
  *   /admin/*              → any staff role (admin, moderator, finance)
@@ -40,7 +40,7 @@ import { isPortalRole, isRemovedAdminRoute, isRouteAllowed } from '@/lib/route-r
  *
  * **Now.** One **verified** read of Better Auth's signed cookie cache
  * (HMAC-SHA256 over `{ session, user }`), which also carries `portalRole` and
- * `assignmentStatus` — stamped onto the session at creation by
+ * `portalStatus` (`profiles.role` / `profiles.status`) — stamped onto the session at creation by
  * `databaseHooks.session.create.before`. A tampered cookie fails the signature
  * instead of being trusted, and the network round trip is *gone* rather than
  * replaced. See `packages/auth/src/session-cookie.ts`.
@@ -67,7 +67,7 @@ import { isPortalRole, isRemovedAdminRoute, isRouteAllowed } from '@/lib/route-r
  *     authoritative lookup against our own Node runtime.
  *   - **Redis unreachable or unconfigured** → `checkRevoked()` returns
  *     `'unknown'`, never `'allowed'`, and we fall back to the same authoritative
- *     lookup, which reads `assignment_status` from Postgres. A Redis outage
+ *     lookup, which reads `profiles.status` from Postgres. A Redis outage
  *     degrades to the old (slower) behaviour instead of becoming a revocation
  *     bypass.
  */
@@ -97,7 +97,7 @@ function splitLocale(pathname: string): { locale: string; rest: string } {
 
 interface PortalAccess {
   role: string;
-  /** active | blocked | revoked — the auth-gate mirror on profiles (§0.1). */
+  /** `profiles.status`: active | suspended | deleted (§0.1). Only `active` reaches the console. */
   status: string;
   userId: string;
 }
@@ -131,7 +131,8 @@ async function fetchAccessFromApi(request: NextRequest): Promise<PortalAccess | 
     if (!res.ok) return null;
     const body = (await res.json()) as { userId?: string; role?: string | null; status?: string | null };
     if (!body?.userId || !body.role) return null;
-    return { userId: body.userId, role: body.role, status: body.status ?? 'active' };
+    // A role with no status cannot happen (both are NOT NULL), and if it ever did, the safe answer is no access.
+    return { userId: body.userId, role: body.role, status: body.status ?? 'deleted' };
   } catch {
     return null;
   }
@@ -149,11 +150,13 @@ async function resolveAccess(request: NextRequest): Promise<PortalAccess | null>
   if (!hasSessionCookie(request)) return null;
 
   const cached = await readPortalSession(request);
-  if (cached?.role) {
-    return { userId: cached.userId, role: cached.role, status: cached.assignmentStatus ?? 'active' };
+  if (cached?.role && cached.status) {
+    return { userId: cached.userId, role: cached.role, status: cached.status };
   }
   // Signed in, but the cache is absent, expired, or the session predates the
-  // role being stamped on it. Ask authoritatively rather than guess either way.
+  // role and status being stamped on it in v2 terms (a session minted before the S2.3 migration carries v1 values,
+  // which the cookie reader refuses to parse). Ask authoritatively rather than guess either way: the answer
+  // is the profile as it is now, so such a session heals itself instead of locking staff out.
   return fetchAccessFromApi(request);
 }
 
@@ -163,7 +166,8 @@ async function resolveAccess(request: NextRequest): Promise<PortalAccess | null>
  * `'allowed'`, so it escalates to the authoritative lookup instead.
  */
 async function isRevoked(request: NextRequest, access: PortalAccess): Promise<boolean> {
-  if (access.status === 'revoked') return true;
+  // Suspended and deleted both lose the console: the deny-list is keyed on both (roles-and-permissions §1).
+  if (access.status !== 'active') return true;
 
   const verdict = await checkRevoked(access.userId);
   if (verdict === 'revoked') return true;
@@ -171,7 +175,7 @@ async function isRevoked(request: NextRequest, access: PortalAccess): Promise<bo
 
   // 'unknown': Redis is absent (dev) or unreachable. If it is not configured at
   // all there is nothing to escalate to beyond the database, so re-read status
-  // authoritatively. `assignment_status` there is the source of truth.
+  // authoritatively. `profiles.status` there is the source of truth.
   const fresh = await fetchAccessFromApi(request);
   if (!fresh) {
     // Cannot establish status either way. Fail closed for a security block, and
@@ -179,7 +183,7 @@ async function isRevoked(request: NextRequest, access: PortalAccess): Promise<bo
     // and no reachable route, this would otherwise lock the portal.
     return isRevocationListConfigured();
   }
-  return fresh.status === 'revoked';
+  return fresh.status !== 'active';
 }
 
 // ---------------------------------------------------------------------------
@@ -203,7 +207,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(loginUrl());
     }
 
-    // Revoked → terminal: no portal access at all (§0.1, §1.5). Checked against
+    // Suspended or deleted → no portal access at all (§0.1, §1.5). Checked against
     // the Redis deny-list as well as the (up to 5-minute stale) cached status, so
     // revocation takes effect immediately rather than at the next cache refresh.
     if (await isRevoked(request, access)) {
@@ -224,8 +228,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL(`/${locale}/admin`, request.url));
     }
 
-    // BLOCKED users pass (read-only): the layout renders a banner and write
-    // actions reject via assertActiveAssignment(). Let i18n produce the
+    // Only an `active` account reaches this point (isRevoked above). Let i18n produce the
     // response (locale cookie/prefix) and attach the access headers.
     const response = handleI18n(request);
     response.headers.set('x-portal-role', access.role);
@@ -243,7 +246,7 @@ export async function middleware(request: NextRequest) {
       // whether to *skip* the login page, and the hard block is enforced on
       // /admin/* itself. Spending a Redis GET to decide whether to show a login
       // form would be paying for the same answer twice.
-      if (access && isPortalRole(access.role) && access.status !== 'revoked') {
+      if (access && isPortalRole(access.role) && access.status === 'active') {
         return NextResponse.redirect(new URL(`/${locale}/admin`, request.url));
       }
     }

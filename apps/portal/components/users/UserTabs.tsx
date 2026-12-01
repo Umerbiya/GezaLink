@@ -3,7 +3,7 @@
 import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, usePathname } from 'next/navigation';
-import { Users, MapPin, Map, Headphones, Banknote, UserCheck } from 'lucide-react';
+import { Users, Building2, Shield, ShieldCheck, Banknote, UserCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 function UserTabsInner({ actorRole }: { actorRole?: string }) {
@@ -11,70 +11,25 @@ function UserTabsInner({ actorRole }: { actorRole?: string }) {
   const pathname = usePathname();
   const currentGroup = pathname.includes('/tenants') ? 'tenants' : 'administrative';
   const currentRole = searchParams.get('role');
+  const currentType = searchParams.get('account_type');
 
-  // Tenants has no role sub-tabs: owning/listing is a capability
-  // (Profile.is_owner), not a distinct role, so there's nothing left to split
-  // this group into — every row here is a "tenant", with an inline badge for
-  // the ones who also own/list property. Nothing to render for that group.
-  if (currentGroup === 'tenants') {
-    return null;
-  }
-
-  // ── Role sub-tabs (Administrative only — these remain genuinely distinct roles) ──
-  const adminTabs = [
-    {
-      name: 'All Admin',
-      href: '/admin/users/administrative',
-      icon: Users,
-      isActive: currentGroup === 'administrative' && !currentRole,
-      allowedRoles: ['super_admin', 'city_admin'],
-    },
-    {
-      name: 'City Admins',
-      href: '/admin/users/administrative?role=city_admin',
-      icon: Map,
-      isActive: currentGroup === 'administrative' && currentRole === 'city_admin',
-      allowedRoles: ['super_admin'],
-    },
-    {
-      name: 'SubCity Admins',
-      href: '/admin/users/administrative?role=subcity_admin',
-      icon: MapPin,
-      isActive: currentGroup === 'administrative' && currentRole === 'subcity_admin',
-      allowedRoles: ['super_admin', 'city_admin'],
-    },
-    {
-      name: 'City Finance',
-      href: '/admin/users/administrative?role=city_finance',
-      icon: Banknote,
-      isActive: currentGroup === 'administrative' && currentRole === 'city_finance',
-      allowedRoles: ['super_admin', 'city_admin'],
-    },
-    {
-      // Label matches ROLE_LABELS.intake_agent in user-meta.tsx — the tab and
-      // the badge on the rows it lists must not read as two different roles.
-      name: 'Intake Agents',
-      href: '/admin/users/administrative?role=intake_agent',
-      icon: Headphones,
-      isActive: currentGroup === 'administrative' && currentRole === 'intake_agent',
-      allowedRoles: ['super_admin', 'city_admin'],
-    },
-    {
-      name: 'Advisors',
-      href: '/admin/users/administrative?role=advisor',
-      icon: UserCheck,
-      isActive: currentGroup === 'administrative' && currentRole === 'advisor',
-      allowedRoles: ['super_admin', 'city_admin', 'subcity_admin'],
-    },
-  ].filter(tab => !actorRole || tab.allowedRoles.includes(actorRole));
-
-  // A SubCity Admin is left with the single "Advisors" tab — buildScopedWhere()
-  // narrows this screen to advisors in their sub-city no matter what `role` is
-  // requested, so there is nothing to switch between. Render no tab strip rather
-  // than a one-item one that looks clickable but changes nothing.
-  if (adminTabs.length <= 1) {
-    return null;
-  }
+  // Users: filter by account type (individual or agency). Staff: filter by staff role. The matrix decides what each
+  // staff role may do on the page; the tabs only filter.
+  const tabs =
+    currentGroup === 'tenants'
+      ? [
+          { name: 'All users', href: '/admin/users/tenants', icon: Users, isActive: !currentType },
+          { name: 'Individuals', href: '/admin/users/tenants?account_type=individual', icon: UserCheck, isActive: currentType === 'individual' },
+          { name: 'Agencies', href: '/admin/users/tenants?account_type=agency', icon: Building2, isActive: currentType === 'agency' },
+        ]
+      : [
+          { name: 'All staff', href: '/admin/users/administrative', icon: Users, isActive: !currentRole },
+          { name: 'Admins', href: '/admin/users/administrative?role=admin', icon: Shield, isActive: currentRole === 'admin' },
+          { name: 'Moderators', href: '/admin/users/administrative?role=moderator', icon: ShieldCheck, isActive: currentRole === 'moderator' },
+          { name: 'Finance', href: '/admin/users/administrative?role=finance', icon: Banknote, isActive: currentRole === 'finance' },
+        ];
+  void actorRole;
+  const adminTabs = tabs;
 
   return (
     <div className="w-full border-b border-border mb-6">

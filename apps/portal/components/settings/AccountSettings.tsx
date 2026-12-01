@@ -33,7 +33,7 @@ export interface AccountData {
   phone_number: string | null;
   avatar_url: string | null;
   email: string | null;
-  assignment_status: string;
+  status: string;
   notification_prefs: NotificationPrefs;
 }
 

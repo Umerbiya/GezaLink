@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   verify: vi.fn(),
-  role: 'super_admin',
+  role: 'admin',
+  status: 'active',
   lockedMs: 0,
   signInEmail: vi.fn(),
   sendOtp: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock('@Gezalink/api/login-lockout', () => ({
 }));
 vi.mock('@Gezalink/database', () => ({
   prisma: {
-    profile: { findUnique: async () => ({ role: h.role, assignment_status: 'active' }) },
+    profile: { findUnique: async () => ({ role: h.role, status: h.status }) },
   },
 }));
 
@@ -43,7 +44,8 @@ const req = (email = 'a@x.com', password = 'pw') => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.role = 'super_admin';
+  h.role = 'admin';
+  h.status = 'active';
   h.lockedMs = 0;
   h.verify.mockResolvedValue({ ok: true, user: { id: 'u1', rawEmail: 'a@x.com' } });
   h.signInEmail.mockResolvedValue(new Response('{}'));
@@ -51,7 +53,7 @@ beforeEach(() => {
 });
 
 describe('POST /api/auth/login', () => {
-  it.each(['super_admin', 'city_admin', 'city_finance'])(
+  it.each(['admin', 'moderator', 'finance'])(
     '%s with the right password and no code gets needs2fa and no session',
     async (role) => {
       h.role = role;
@@ -62,14 +64,26 @@ describe('POST /api/auth/login', () => {
     },
   );
 
-  it.each(['admin', 'moderator', 'finance'])('%s (a v2 value) needs the second factor as well', async (role) => {
-    h.role = role;
-    expect((await (await POST(req())).json()).needs2fa).toBe(true);
+  it.each(['super_admin', 'city_admin', 'city_finance'])(
+    '%s (a v1 value) is not mapped any more: refused at the portal door',
+    async (role) => {
+      h.role = role;
+      const res = await POST(req());
+      expect(res.status).toBe(403);
+      expect(h.signInEmail).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['suspended', 'deleted'])('a staff account that is %s is refused', async (status) => {
+    h.status = status;
+    const res = await POST(req());
+    expect(res.status).toBe(403);
     expect(h.signInEmail).not.toHaveBeenCalled();
+    expect(h.sendOtp).not.toHaveBeenCalled();
   });
 
-  it.each(['subcity_admin', 'intake_agent', 'advisor', 'tenant'])(
-    '%s lost staff access in v2 (R8): refused at the portal door, with no session and no code',
+    it.each(['subcity_admin', 'intake_agent', 'advisor', 'tenant', 'user'])(
+    '%s is not staff in v2 (R8): refused at the portal door, with no session and no code',
     async (role) => {
       h.role = role;
       const res = await POST(req());

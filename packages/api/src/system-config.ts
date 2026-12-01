@@ -17,8 +17,6 @@ export async function getSystemConfig() {
     return {
       data: {
         ...config,
-        anti_leakage_threshold_etb: config.anti_leakage_threshold_etb.toString(),
-        variance_tolerance_pct: config.variance_tolerance_pct.toString(),
       },
       error: null
     };
@@ -48,7 +46,6 @@ function isValidWorkingHours(v: unknown): v is IntakeWorkingHours {
 }
 
 export async function updateSystemConfig(input: {
-  anti_leakage_threshold_etb?: string;
   boost_cap_per_subcity?: number;
   call_center_phone?: string | null;
   company_whatsapp?: string | null;
@@ -70,7 +67,6 @@ export async function updateSystemConfig(input: {
     const canEditFinancials = can(actor, 'settings.manage');
 
     const data: {
-      anti_leakage_threshold_etb?: string;
       boost_cap_per_subcity?: number;
       call_center_phone?: string | null;
       company_whatsapp?: string | null;
@@ -96,9 +92,6 @@ export async function updateSystemConfig(input: {
 
     // Only a super_admin may change financial / global settings.
     if (canEditFinancials) {
-      if (input.anti_leakage_threshold_etb !== undefined) {
-        data.anti_leakage_threshold_etb = input.anti_leakage_threshold_etb;
-      }
       if (input.settings) {
         const checked = validateSettingsPatch(input.settings, await getCurrentSystemConfig());
         if ('error' in checked) return { data: null, error: appError('VALIDATION_ERROR', checked.error) };
@@ -131,20 +124,10 @@ export async function updateSystemConfig(input: {
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.systemConfiguration.create({
         data: {
-          anti_leakage_threshold_etb: current.anti_leakage_threshold_etb,
-          fomo_duration_days: current.fomo_duration_days,
           boost_cap_per_subcity: current.boost_cap_per_subcity,
           call_center_phone: current.call_center_phone,
           company_whatsapp: current.company_whatsapp,
           company_telegram: current.company_telegram,
-          contact_attempt_ttl_hours: current.contact_attempt_ttl_hours,
-          // Phase 2.4. Carried forward like every other column: this table is
-          // append-only, so a field left out of this list is silently reset to
-          // its schema default on the next settings edit.
-          intake_sla_minutes: current.intake_sla_minutes,
-          // Phase 2.9: carried forward for the same reason.
-          requirement_expiry_days: current.requirement_expiry_days,
-          intake_abandon_days: current.intake_abandon_days,
           call_center_working_hours: (current.call_center_working_hours ?? Prisma.JsonNull) as Prisma.InputJsonValue,
           // P4.5: carried forward like every other column (append-only table).
           ...Object.fromEntries(SYSTEM_SETTING_KEYS.map((k) => [k, current[k]])),
@@ -159,21 +142,17 @@ export async function updateSystemConfig(input: {
           entity_id: row.id,
           actor_id: actor.id,
           old_value: {
-            anti_leakage_threshold_etb: current.anti_leakage_threshold_etb.toString(),
             boost_cap_per_subcity: current.boost_cap_per_subcity,
             call_center_phone: current.call_center_phone,
             company_whatsapp: current.company_whatsapp,
             company_telegram: current.company_telegram,
-            intake_sla_minutes: current.intake_sla_minutes,
             ...Object.fromEntries(SYSTEM_SETTING_KEYS.map((k) => [k, current[k].toString()])),
           },
           new_value: {
-            anti_leakage_threshold_etb: row.anti_leakage_threshold_etb.toString(),
             boost_cap_per_subcity: row.boost_cap_per_subcity,
             call_center_phone: row.call_center_phone,
             company_whatsapp: row.company_whatsapp,
             company_telegram: row.company_telegram,
-            intake_sla_minutes: row.intake_sla_minutes,
             ...Object.fromEntries(SYSTEM_SETTING_KEYS.map((k) => [k, row[k].toString()])),
           },
           note: 'Updated system configuration (new version)',
@@ -184,15 +163,9 @@ export async function updateSystemConfig(input: {
 
     invalidateSystemSettings();
     revalidatePath('/admin/system-config');
-    revalidatePath('/admin/intake/settings');
-    // §5.7 — anti-leakage threshold is read by public-web (getSystemConfig).
 
     return {
-      data: {
-        ...updated,
-        anti_leakage_threshold_etb: updated.anti_leakage_threshold_etb.toString(),
-        variance_tolerance_pct: updated.variance_tolerance_pct.toString(),
-      },
+      data: { ...updated },
       error: null
     };
   } catch (e: unknown) {

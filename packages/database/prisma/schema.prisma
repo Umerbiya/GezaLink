@@ -11,22 +11,12 @@ datasource db {
 // ENUMS
 // ============================================================================
 
+// v2 roles (R8, S2.3). The three staff roles and `user`; "seeker" and "lister" are relationships to a listing, not roles.
 enum UserRole {
-  super_admin
-  city_admin
-  // Reviews & settles commission payments for one city (Stage 10–11).
-  city_finance
-  subcity_admin
-  // Owns a customer's requirement end to end — the single named human who
-  // represents the buyer through search, showings and the offer loop. Distinct from
-  // `intake_agent` (triage, N-city scope): an advisor is scoped to exactly ONE
-  // SubCity via AdvisorProfile and is provisioned by both city_admin (city-wide)
-  // and subcity_admin (own sub-city only).
-  advisor
-  local_broker
-  tenant
-  // Triages inquiries into requirements in its city scope.
-  intake_agent
+  admin
+  moderator
+  finance
+  user
 
   @@schema("public")
 }
@@ -48,46 +38,24 @@ enum ListingPurpose {
   @@schema("public")
 }
 
+// Spec listing-lifecycle.md §1. The transition graph is seeded into workflow_transitions with the guard in enforce mode.
 enum ListingStatus {
   draft
+  pending_payment
+  pending_review
   active
-  pending_verification
+  paused
+  under_offer
   rented
   sold
   expired
-  closed
-  // ── Two-tier reserve (§6, Phase 3) ────────────────────────────────────────
-  // Tier 1 (soft): a single-unit listing with at least one accepted offer, but
-  // NO tenant has signed the paper agreement yet. Stays discoverable, keeps
-  // taking new offers, and rival offers negotiate in parallel — "Showings in
-  // progress". Set by respond_offer's accept branch (replaces the old
-  // straight-to-`reserved` behavior).
-  under_offer
-  // Tier 2 (hard): the first tenant has signed their Agreement (Agreement.status
-  // → tenant_signed). Locked from new offers, 72h TTL to `verified` with one
-  // staff extension. Triggered at tenant-signature, NOT at offer
-  // acceptance. The
-  // fall-through flow and the reserve-expiry cron are the paths back to `active`.
-  reserved
-  // Set by the call center during availability verification (Stage 5, Scenario A).
-  unavailable
-  sold_outside_platform
-  rented_outside_platform
-  temporarily_closed
+  rejected
+  removed
+  archived
 
   @@schema("public")
 }
 
-enum ListingTier {
-  tier_1_free
-  tier_2_premium
-
-  @@schema("public")
-}
-
-// Construction / readiness state of the property, surfaced on the listing card.
-// Prisma enum identifiers cannot contain hyphens or spaces, so the public
-// "under-construction" / "fully furnished" labels are formatted at the UI layer.
 enum ConstructionStatus {
   off_plan // For properties being sold before construction starts
   under_construction // Currently being built
@@ -169,120 +137,6 @@ enum RenewalStatus {
   @@schema("public")
 }
 
-// Financial ledger entry types — covers every money movement post-close
-enum LedgerEntryType {
-  commission_credit // initial split credit to a party
-  payout_debit // cash actually disbursed
-  adjustment // admin correction with a note
-  dispute_hold // funds frozen during a dispute
-  dispute_release // frozen funds released
-
-  @@schema("public")
-}
-
-// How a CustomerContactPoint was reached (Phase 2). `phone` and `whatsapp` share
-// one normalized key space — the same digits are the same customer — while this
-// column keeps the provenance of which channel the call center actually used.
-// `telegram` is a separate space holding handles only.
-enum CustomerContactChannel {
-  phone
-  whatsapp
-  telegram
-
-  @@schema("public")
-}
-
-// Customer-level language preference. Mirrors the portal's next-intl locales exactly
-// (`en`/`am`); read by staff deciding which language to open a call in, nothing else.
-enum PreferredLanguage {
-  en
-  am
-
-  @@schema("public")
-}
-
-// DEPRECATED values (kept, never rewritten — audit_logs is an audit record): lead_*, contact_attempt_*,
-// property_request_*, callback_*. They stay so old rows still read; trg_audit_legacy_actions blocks new
-// writes of them once enabled. Legacy entity ids resolve through `legacy_record_map`.
-enum AuditAction {
-  status_change
-  payout_edit
-  listing_edit
-  admin_override
-  bypass_flagged
-  verification_approved
-  verification_rejected
-  lead_generated
-  lead_premium_unlocked
-  listing_closeout_committed
-  payout_requested
-  payout_settled
-  dispute_initiated
-  dispute_resolved
-  broker_tier_changed
-  identity_verified
-  contact_attempt_created
-  contact_attempt_converted
-  lead_qualified
-  customer_identity_merge_review
-  property_request_matched
-  property_request_closed
-  property_request_created
-  contact_attempt_marked_unreachable
-  lead_closed
-  availability_verified
-  showing_scheduled
-  showing_started
-  showing_verified
-  showing_completed
-  deal_closed
-  deal_verified
-  deal_offer_backfill_required
-  deal_verified_manual_override
-  invoice_generated
-  commission_payment_submitted
-  commission_paid
-  offer_ghosted // SLA cron flipped an idle turn to `ghost`
-  offer_ghost_expired // terminal ghost exit (≥3 attempts / ≥5 days) → expired
-  offer_closed_off_platform_organic // ghost resolved: off-platform close, no on-platform match (no flag)
-  offer_closed_off_platform_matched // ghost resolved: off-platform close matched an on-platform offer → leakage review
-  listing_flagged_reverification // listing flagged as stale-inventory after ghost exit
-  tenant_confirmation_recorded // tenant answered the closing-amount confirmation (confirmed | mismatch)
-  variance_exception_approved // supervisor (city_admin+) cleared a variance / confirmation integrity hold
-  customer_preferences_updated
-  property_request_created_from_interaction
-  lead_advisor_reassigned
-  callback_scheduled
-  callback_completed
-  callback_missed
-  callback_rescheduled
-  lead_qualification_amended
-  showing_executor_changed
-  requirement_status_changed
-  customer_merge_review
-  feature_flag_changed // v2: a feature_flags row was inserted, edited or deleted
-  customer_status_changed
-  customer_updated
-  customer_merged
-  requirement_updated
-
-  @@schema("public")
-}
-
-// Payment channels available in Ethiopia today + near-future.
-// telebirr/chapa are kept for historical rows only — new Deal Closure forms
-// present bank_transfer/wallet/cash and let the rep pick the specific
-// CompanyPaymentAccount (bank branch or wallet provider) in a second step.
-enum PaymentChannel {
-  bank_transfer
-  telebirr
-  chapa
-  cash // for manual/field payments tracked by admin
-  wallet
-
-  @@schema("public")
-}
-
 enum CompanyPaymentAccountKind {
   bank
   wallet
@@ -290,69 +144,9 @@ enum CompanyPaymentAccountKind {
   @@schema("public")
 }
 
-// Availability-calendar slot colors (Stage 6). Only `available` slots are schedulable.
-enum CalendarSlotType {
-  available // 🟢 free time slot ready for showing assignment
-  showing_scheduled // 🔴 a showing has been assigned to this slot
-  personal_time // 🟡 user blocked the time for personal reasons
-  company_activity // 🔵 meeting / training / company event
-
-  @@schema("public")
-}
-
 enum ContractType {
   rental
   sale
-
-  @@schema("public")
-}
-
-// Deal-closure verification lifecycle (Stage 9–10). Phase 2 (§9): reaching
-// `verified` now requires the linked Agreement to be at `photo_uploaded` first
-// — see Agreement/AgreementStatus below. verifyDeal flips both atomically; this
-// enum is NOT retired or replaced, its trigger condition is extended. Every
-// existing reader of this field (ledger.ts, reports.ts, dashboard.ts) keeps its
-// current meaning: `verified` still means "commission is real, invoice issued."
-enum DealVerificationStatus {
-  pending_financial_verification
-  verified
-  // Legacy dead end. No transition leads here any more; rows were moved to
-  // correction_requested by 20261021120000_deal_correction.
-  rejected
-  // P3.1: finance sent the deal back to the closer. Leaves via resubmit_broker_deal
-  // (-> pending_financial_verification) or abandon_deal (-> abandoned).
-  correction_requested
-  // P3.1: terminal. The offer fell through, the listing reopened, the code was voided.
-  abandoned
-
-  @@schema("public")
-}
-
-// Phase 3, Objective 0 — which path produced a `verified` transaction. Every
-// verified deal must be traceable back to whichever path materialized its
-// commission: the normal Agreement-evidence gate, or the narrow, audited
-// super_admin escape hatch (verifyDealManualOverride) for transactions where
-// an Agreement is null or otherwise legitimately unreachable (pre-Phase-2
-// legacy rows, disputed/lost paperwork). Null until verified. Phase 5's
-// premium-integrity/variance tracking must read this and never count a
-// manual override the same as an agreement-verified close.
-enum VerifiedVia {
-  agreement
-  manual_override
-
-  @@schema("public")
-}
-
-// §10 tenant confirmation of a premium broker's self-reported closing amount
-// (Phase 5). `not_required` when there's a witness (sub-city-admin close) or no
-// broker; `pending` after a premium-broker close until the tenant answers the
-// "Confirm the agreed monthly rent is X ETB" prompt; `confirmed` | `mismatch`
-// thereafter. Mismatch is the tracked premium-integrity signal.
-enum TenantConfirmationStatus {
-  not_required
-  pending
-  confirmed
-  mismatch
 
   @@schema("public")
 }
@@ -375,46 +169,6 @@ enum AgreementCodeStatus {
   bound_to_agreement // D10: entered at the agreement's photo step; awaiting close
   consumed_on_deal // entered + validated at close; linked to exactly one Agreement
   voided // administratively killed — never consumable again
-
-  @@schema("public")
-}
-
-// The signed-paper lifecycle (§9). `verified` is the Phase-2 commission gate —
-// see the DealVerificationStatus comment above for how the two relate.
-enum AgreementStatus {
-  draft // rep has started but not yet captured both parties' details
-  filled // owner + tenant name/contact, agreed amount, terms captured
-  tenant_signed // captured at the showing
-  owner_signed // frequently trails the tenant by hours/days
-  photo_uploaded // photo of the fully-signed paper (showing the code) attached
-  verified // City Finance reviewed the evidence chain + payment details (verifyDeal)
-
-  @@schema("public")
-}
-
-// Append-only round in an Agreement's history (mirrors OfferEvent). `contact_exchanged`
-// is written at `filled` — the one discrete, timestamped record of the moment
-// anti-leakage protection correctly ends for this deal.
-enum AgreementEventType {
-  drafted
-  filled
-  contact_exchanged
-  tenant_signed
-  owner_signed
-  photo_uploaded
-  code_bound // D10: paper-form code bound at the photo step
-  code_consumed
-  verified
-
-  @@schema("public")
-}
-
-// §6 tie-break (Phase 3) — a second same-day signature on an already-reserved
-// single-unit listing. `pending` until an admin resolves it.
-enum ReservationConflictStatus {
-  pending
-  resolved_first_wins // default stance upheld: the earlier signer keeps the reserve
-  resolved_overridden // admin transferred the reserve to the later signer
 
   @@schema("public")
 }
@@ -454,159 +208,44 @@ enum NotificationStatus {
   @@schema("public")
 }
 
-// Legal document types in scope for this platform
-enum LegalDocumentType {
-  owner_authorization // owner authorises platform to act
-  lease_agreement // signed rental contract
-  title_deed
-  // Photo of the fully-signed paper Agreement (showing the Agreement Code),
-  // uploaded at Agreement.status → photo_uploaded (§9, Phase 2). The evidentiary
-  // artifact for disputes — distinct from the printable AgreementDocument.tsx
-  // legal-terms view, which is generated, not uploaded.
-  signed_agreement_photo
-
-  @@schema("public")
-}
-
-// Tracks how a listing entered the platform.
-// Stored at creation time — before any transaction exists.
-// Drives commission split selection and fraud pattern detection.
-enum ListingSource {
-  owner_self_listed // owner created listing directly via the app
-  subcity_admin_sourced // retired — no longer offered on new listings; kept for historical rows
-  standard_broker_sourced // came via a standard-tier broker
-  verified_broker_sourced // came via a verified-tier broker
-  premium_broker_sourced // came via a premium-tier broker
-
-  @@schema("public")
-}
-
-// Ownership/identity verification lifecycle.
-// Applied to both Profile (identity) and Listing (asset ownership).
-// Fake owners, copied listings, and fraudulent Libre uploads are
-// real operational risks in the Ethiopian property market.
+// Verification review state (spec listing-lifecycle.md §3). A rejected or revoked verification is final; a new
+// submission is a new row.
 enum VerificationStatus {
-  unverified // default — no documents submitted yet
-  pending // documents submitted, awaiting admin review
-  verified // admin confirmed ownership/identity
-  rejected // documents rejected — reason stored in verification record
-
-  @@schema("public")
-}
-
-// Role-assignment lifecycle for the managed-marketplace block/fallback chain
-// (pr.web-portal §0.1, §2.11). Stored on each per-role profile table.
-//   active  — normal; eligible for new work assignment.
-//   blocked — reversible; can still log in and view history, but is EXCLUDED
-//             from any NEW showing/deal assignment. Existing in-flight work
-//             continues (§6.2). Drives the Premium→SubCity→City fallback chain.
-//   revoked — terminal administrative termination; login is denied.
-enum AssignmentStatus {
-  active
-  blocked
+  submitted
+  approved
+  rejected
   revoked
 
   @@schema("public")
 }
 
-// One row per round in the negotiation thread (append-only, auditable).
-enum OfferEventType {
-  offer // the initial proposal
-  counter
-  accept
-  decline
-  withdraw
-  auto_decline
-  fell_through // accepted arrangement collapsed before lease (see OfferStatus.fell_through)
+enum VerificationKind {
+  phone
+  identity
+  business_license
 
   @@schema("public")
 }
 
-// Which side of the negotiation an actor is on. Resolved from auth.uid() vs the
-// offer's customer profile / the listing's responder inside the RPCs. RPC output
-// still spells these 'tenant' / 'owner' for the shipped mobile builds
-// (`_offer_actor_label`); only the stored label changed.
-enum OfferActorRole {
-  customer
-  property
+enum AccountType {
+  individual
+  agency
 
   @@schema("public")
 }
 
-// Whether an offer_events row was written by the party themselves (self-serve
-// respond_offer) or by staff acting on that party's behalf (respond_offer_on_behalf).
-// `self` is the default; `on_behalf` rows always carry a non-null on_behalf_agent_id +
-// call_record_id, making the on-behalf action traceable to the human who took it —
-// never a silent write.
-enum OfferActorType {
-  self
-  on_behalf
+enum ProfileStatus {
+  active
+  suspended
+  deleted
 
   @@schema("public")
 }
 
-// The audited on-behalf action taken during a call (§11). Offer
-// responses (accept/reject/counter) plus the §6 reservation-TTL extension all
-// flow through the single OnBehalfAction record so there is one
-// on-behalf mechanism, not two.
-enum OnBehalfActionType {
-  offer_accept
-  offer_reject
-  offer_counter
-  reservation_extend
-  // §3 Path A (Phase 6): the agent created an Offer on the tenant's behalf after a
-  // showing completed with no offer on record (submit_offer_on_behalf). Same §11
-  // audit path (agent, verbal consent, call record) as the response actions — NOT
-  // a second on-behalf mechanism.
-  offer_submit
-  // §4 ghost resolution (Phase 5): a staff dial on a ghosted offer that did
-  // NOT itself drive the offer (no answer, left a message, advised the party to
-  // update the app, etc.). Logged as a OnBehalfAction so the attempt
-  // count is COUNT-derived from one source of truth (no denormalized counter);
-  // `verbal_consent_note` holds the required attempt-disposition note and
-  // `call_outcome` the reached/unreachable result. 3 attempts → terminal exit.
-  ghost_call_attempt
-  // P3.3 / P5.3: offers for a phone-only customer (OTP read-back, SMS-link confirm, cancel).
-  guest_phone_verify
-  guest_offer_draft
-  guest_offer_confirm
-  guest_offer_cancel
-
-  @@schema("public")
-}
-
-// Structured outcome of the call the agent placed before acting on-behalf.
-// `unreachable_documented` covers the ghost outcome-2 case where the party can't
-// be reached but the decline is nonetheless recorded against documented evidence.
-enum OnBehalfActionOutcome {
-  reached_declined
-  reached_continuing
-  reached_extension
-  unreachable_documented
-
-  @@schema("public")
-}
-
-// Which party the agent acted for. `reserving_tenant` is the §6 reservation
-// extension case (the tenant holding the hard reserve), distinct from the
-// offer-negotiation tenant/owner sides.
-enum OnBehalfParty {
-  tenant
-  owner
-  reserving_tenant
-
-  @@schema("public")
-}
-
-// §3 Lister Verification Task (Phase 6). What triggered the lister-chase:
-//   • ghost_ladder      — an offer ghosted awaiting the LISTER (owner unresponsive).
-//   • availability_check — Path A Stage 5: the agent couldn't reach the lister to
-//                          confirm the property is still available.
-// A distinct entity from a requirement (this chases the lister, not the customer) and from
-// OnBehalfAction (that acts FOR a party; this verifies the lister).
-enum ListerVerificationTrigger {
-  ghost_ladder
-  availability_check
+enum ListingCategory {
+  residential
+  commercial
+  land
 
   @@schema("public")
 }
@@ -614,27 +253,6 @@ enum ListerVerificationTrigger {
 enum ListerVerificationTaskStatus {
   open
   resolved
-
-  @@schema("public")
-}
-
-// Terminal disposition of a lister-verification chase.
-enum ListerVerificationOutcome {
-  confirmed_available // lister reached; property still available → resume/keep active
-  confirmed_unavailable // lister reached; rented/sold/withdrawn → listing closed/flagged
-  unreachable // lister not reachable after the attempts → flag for re-verification
-
-  @@schema("public")
-}
-
-// Structured occupancy classification captured on an offer — deliberately a
-// closed enum (no free-text) to keep the anti-leakage protocol intact.
-enum OccupantType {
-  family
-  individual
-  company
-  students
-  other
 
   @@schema("public")
 }
@@ -650,15 +268,6 @@ enum CustomerStatus {
   active
   inactive
   blocked
-
-  @@schema("public")
-}
-
-// WhatsApp is `is_whatsapp` on a phone contact, not a kind: one number, one customer (D7).
-enum ContactKind {
-  phone
-  email
-  telegram
 
   @@schema("public")
 }
@@ -752,17 +361,6 @@ enum ActivityDirection {
   @@schema("public")
 }
 
-// The vocabulary of packages/api/src/call-disposition.ts, which type-checks
-// against this enum so the two cannot drift.
-enum CallDisposition {
-  connected
-  no_answer
-  busy
-  voicemail
-
-  @@schema("public")
-}
-
 enum FollowUpReason {
   customer_requested
   missed_call
@@ -779,21 +377,6 @@ enum FollowUpStatus {
   completed
   missed
   cancelled
-
-  @@schema("public")
-}
-
-// `submitted`: the property side's turn. `countered`: the customer's turn.
-// Ghosting is `ghost_at IS NOT NULL`, not a status.
-enum OfferStatus {
-  draft
-  submitted
-  countered
-  accepted
-  rejected
-  withdrawn
-  expired
-  fell_through
 
   @@schema("public")
 }
@@ -849,10 +432,7 @@ enum ShowingCancelReason {
 // Never add an auth.users model stub; Prisma will attempt to drop unmanaged
 // auth schema tables on the next migration run.
 model Profile {
-  extended_reservations ListingReservation[] @relation("ReservationExtendedBy")
   /// P2.4 — staff roles this person holds, with status (see StaffAssignment).
-  staff_assignments         StaffAssignment[] @relation("StaffAssignments")
-  staff_assignments_blocked StaffAssignment[] @relation("StaffAssignmentBlockedBy")
 
   id String @id @db.Uuid
 
@@ -865,12 +445,19 @@ model Profile {
   // Optional email identity — enables email+password sign-in, Google-linked
   // accounts, and email password-reset.
   email        String?  @unique(map: "uq_profiles_email")
-  role         UserRole @default(tenant)
+  role         UserRole @default(user)
+
+  // Lister presentation, not authority (roles-and-permissions §1): null until the first listing or "I'm an agency".
+  // Only a `user` has one (profiles_account_type_users_only).
+  account_type AccountType?
+
+  // Replaces assignment_status and staff_assignments (R8). suspended = reads kept, every write refused;
+  // deleted = everything refused. The session claims, the revocation deny-list and the middleware read this.
+  status ProfileStatus @default(active)
 
   // Owner capability flag — a tenant who has listed (or is listing) property.
   // Owning/listing is a capability layered on top of `tenant`, not a mutually-exclusive identity.
   // a user can browse/rent AND list property at the same time.
-  is_owner Boolean @default(false)
 
   // Auth-gate mirror of the acting per-role profile's assignment_status (§0.1).
   // Kept in sync by block/unblock/revoke actions. `revoked` denies portal login;
@@ -879,7 +466,6 @@ model Profile {
   // (resolveAssignmentChain). Given the current 1 role : 1 role-profile model the
   // two are always equal; this column exists so the middleware/layout gate can
   // read status in a single cheap query.
-  assignment_status AssignmentStatus @default(active)
 
   // Profile photo — object key in the `media` bucket (broker avatar, pr-broker Part 11).
   avatar_url String?
@@ -890,8 +476,6 @@ model Profile {
 
   // Identity verification — gates Tier 2 listing creation for owners.
   // Reviewed by admin against national ID or business registration.
-  identity_verification_status VerificationStatus @default(unverified)
-  identity_verified_at         DateTime?          @db.Timestamptz(6)
 
   // Soft delete — for GDPR-adjacent anonymisation flows.
   // Do NOT hard-delete profiles; anonymise by nulling PII and setting deleted_at.
@@ -900,82 +484,40 @@ model Profile {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
-  city_admin         CityAdminProfile?
-  city_finance       CityFinanceProfile?
-  subcity_admin      SubCityAdminProfile?
-  advisor            AdvisorProfile?
-  local_broker       LocalBrokerProfile?
-  owned_listings     Listing[]
-  conducted_showings ShowingRequest[]       @relation("ShowingExecutor")
-  boost_requests     ListingBoostRecord[]
-  boost_approvals    ListingBoostRecord[]   @relation("BoostApprovals")
-  identity_documents IdentityVerification[]
+  owned_listings         Listing[]
+  agency_profile         AgencyProfile?
+  verifications          Verification[]        @relation("VerificationSubject")
+  verifications_reviewed Verification[]        @relation("VerificationReviewer")
+  price_changes          ListingPriceHistory[]
 
-  listing_transactions_executed ListingTransaction[]
-  ledger_entries_received       TransactionLedgerEntry[]
-  payout_requests               PayoutRequest[]          @relation("PayeePayouts")
-  resolved_payouts              PayoutRequest[]          @relation("ResolvedPayouts")
-  user_favorites                UserFavorite[]
-  recently_viewed               RecentlyViewed[]
-  on_behalf_offer_events        OfferEvent[]             @relation("OnBehalfOfferEvents")
-  on_behalf_actions_taken       OnBehalfAction[]         @relation("OnBehalfActionAgent")
-  variance_approvals            ListingTransaction[]     @relation("VarianceApprovals")
+  user_favorites  UserFavorite[]
+  recently_viewed RecentlyViewed[]
 
   // Phase 5 — cases this staff member closed, with a structured reason.
   // Phase 2 — at most one identity per Profile (the guest→authenticated bridge).
-  calendar_slots         CalendarSlot[] @relation("SlotOwner")
-  blocked_calendar_slots CalendarSlot[] @relation("SlotBlockedBy")
-  invoices_issued        Invoice[]
 
   // Agreement Code system (§9, Phase 2)
-  agreement_code_batches_issued  AgreementCodeBatch[]  @relation("AgreementCodeBatchIssuer")
-  agreement_codes_allocated      AgreementCode[]       @relation("AllocatedAgreementCodes")
-  agreement_codes_voided         AgreementCode[]       @relation("VoidedAgreementCodes")
-  agreements_filled              Agreement[]           @relation("FilledAgreements")
-  agreements_verified            Agreement[]           @relation("VerifiedAgreements")
-  agreement_events               AgreementEvent[]
-  resolved_reservation_conflicts ReservationConflict[] @relation("ResolvedReservationConflicts")
 
   // Workflow rewrite (Phase 1.2) — the canonical customer this profile is linked
   // to (at most one), and the customers this staff member created.
-  customer          Customer?  @relation("CustomerProfile")
-  customers_created Customer[] @relation("CustomerCreatedBy")
 
   // Workflow rewrite (Phase 1.3) — requirements this advisor currently owns, and the
   // staff trail on requirements, their ownership history and their shortlists.
-  requirements_owned          PropertyRequirement[]     @relation("RequirementCurrentAdvisor")
-  requirements_qualified      PropertyRequirement[]     @relation("RequirementQualifiedBy")
-  requirements_closed         PropertyRequirement[]     @relation("RequirementClosedBy")
-  requirements_created        PropertyRequirement[]     @relation("RequirementCreatedBy")
-  requirement_advisor_from    RequirementAdvisorEvent[] @relation("RequirementAdvisorEventFrom")
-  requirement_advisor_to      RequirementAdvisorEvent[] @relation("RequirementAdvisorEventTo")
-  requirement_advisor_actions RequirementAdvisorEvent[] @relation("RequirementAdvisorEventActor")
-  requirement_listings_added  RequirementListing[]      @relation("RequirementListingAddedBy")
 
   // Workflow rewrite (Phase 1.4) — inquiries this profile submitted or handled,
   // activities it authored, follow-ups assigned to or created by it.
-  inquiries_submitted Inquiry[]  @relation("InquirySubmitter")
-  inquiries_handled   Inquiry[]  @relation("InquiryHandledBy")
-  activities_authored Activity[] @relation("ActivityActor")
-  follow_ups_assigned FollowUp[] @relation("FollowUpAssignedTo")
-  follow_ups_created  FollowUp[] @relation("FollowUpCreatedBy")
 
   // Workflow rewrite (Phase 1.5) — showings this profile requested or actually ran
   // (D6), and agreement codes it bound to an agreement (D10).
-  showings_requested    ShowingRequest[] @relation("ShowingRequestedBy")
-  showings_executed     ShowingRequest[] @relation("ShowingExecutedBy")
-  agreement_codes_bound AgreementCode[]  @relation("BoundAgreementCodes")
 
   @@index([deleted_at])
+  @@index([role])
+  @@index([status])
   @@map("profiles")
   @@schema("public")
-
-  leases_closed LeaseContract[] @relation("LeaseClosedBy")
 }
 
 model City {
-  staff_assignments StaffAssignment[]
-
   id   String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name String @unique
 
@@ -985,7 +527,6 @@ model City {
 
   // Per-city anti-leakage threshold override; null = use the platform default
   // from SystemConfiguration. Decimal(15,2) — never a JS float.
-  anti_leakage_threshold_etb Decimal? @db.Decimal(15, 2)
 
   // INACTIVE cities are hidden from the public app and cannot receive NEW listing
   // publication, but all historical records stay queryable. Cities are never hard-
@@ -995,14 +536,7 @@ model City {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
-  sub_cities              SubCity[]
-  city_admins             CityAdminProfile[]
-  city_finances           CityFinanceProfile[]
-  commission_rules        CommissionRule[]
-  intake_city_assignments IntakeCityAssignment[]
-  payment_accounts        CompanyPaymentAccount[]
-  agreement_code_batches  AgreementCodeBatch[]
-  requirements            PropertyRequirement[]
+  sub_cities SubCity[]
 
   @@map("cities")
   @@schema("public")
@@ -1010,71 +544,7 @@ model City {
 
 // Which cities an intake_agent serves ("scoped to N cities"). The intake inbox is
 // filtered to the union of these cities.
-model IntakeCityAssignment {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  // profiles.id of the intake_agent (soft FK — enforced via SQL).
-  profile_id String   @db.Uuid
-  city_id    String   @db.Uuid
-  city       City     @relation(fields: [city_id], references: [id], onDelete: Cascade, map: "fk_intake_city_assignment_city")
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@unique([profile_id, city_id])
-  @@index([profile_id])
-  @@map("intake_city_assignments")
-  @@schema("public")
-}
-
-model CityAdminProfile {
-  id      String  @id @db.Uuid
-  profile Profile @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_city_admin_profile_id")
-
-  assigned_city_id String @db.Uuid
-  assigned_city    City   @relation(fields: [assigned_city_id], references: [id])
-
-  bank_account_number String?
-  bank_name           String?
-
-  /// Availability flag, NOT authority (P5.6, P2.4 decision 5). Whether this person may act is
-  /// `staff_assignments.status` (mirrored to `profiles.assignment_status`); `can()` never reads this.
-  /// It drives the Active/Inactive toggle, rep and broker pickers and `get_broker_context`.
-  is_active Boolean @default(true)
-
-  // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@map("city_admin_profiles")
-  @@schema("public")
-}
-
-// City Finance Team member — reviews Deal Closures and settles commission
-// payments for one city (pr.md Stage 10–11). Scoped like CityAdminProfile.
-model CityFinanceProfile {
-  id      String  @id @db.Uuid
-  profile Profile @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_city_finance_profile_id")
-
-  assigned_city_id String @db.Uuid
-  assigned_city    City   @relation(fields: [assigned_city_id], references: [id])
-
-  /// Availability flag, NOT authority (P5.6, P2.4 decision 5). Whether this person may act is
-  /// `staff_assignments.status` (mirrored to `profiles.assignment_status`); `can()` never reads this.
-  /// It drives the Active/Inactive toggle, rep and broker pickers and `get_broker_context`.
-  is_active Boolean @default(true)
-
-  // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([assigned_city_id])
-  @@map("city_finance_profiles")
-  @@schema("public")
-}
-
 model SubCity {
-  staff_assignments StaffAssignment[]
-
   id      String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   city_id String @db.Uuid
   city    City   @relation(fields: [city_id], references: [id], onDelete: Restrict)
@@ -1094,13 +564,8 @@ model SubCity {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
-  subcity_admins      SubCityAdminProfile[]
-  advisors            AdvisorProfile[]
-  local_brokers       LocalBrokerProfile[]
-  listings            Listing[]
-  broker_applications BrokerApplication[]
-  requirements        PropertyRequirement[] @relation("RequirementPrimarySubCity")
-  requirement_areas   RequirementArea[]
+  listings Listing[]
+  agencies AgencyProfile[]
 
   @@unique([city_id, name])
   @@unique([city_id, slug])
@@ -1108,169 +573,8 @@ model SubCity {
   @@schema("public")
 }
 
-model SubCityAdminProfile {
-  id      String  @id @db.Uuid
-  profile Profile @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_subcity_admin_profile_id")
-
-  assigned_sub_city_id String  @db.Uuid
-  assigned_sub_city    SubCity @relation(fields: [assigned_sub_city_id], references: [id])
-
-  // SubCity routing — tenant WhatsApp/Telegram click-to-chat links
-  // are dynamically routed to this phone number.
-  subcity_phone_number String?
-
-  bank_account_name   String?
-  bank_account_number String?
-  bank_name           String?
-
-  /// Availability flag, NOT authority (P5.6, P2.4 decision 5). Whether this person may act is
-  /// `staff_assignments.status` (mirrored to `profiles.assignment_status`); `can()` never reads this.
-  /// It drives the Active/Inactive toggle, rep and broker pickers and `get_broker_context`.
-  is_active Boolean @default(true)
-
-  // Set by City Admin to restrict this SubCity Admin from NEW showing
-  // assignments (existing showings are unaffected). Surfaced as a banner in the
-  // field Schedule screen. Mirrors LocalBrokerProfile.compliance_flag.
-
-  // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @db.Timestamptz(6)
-
-  local_brokers    LocalBrokerProfile[]
-  sourced_listings Listing[]
-
-  @@map("subcity_admin_profiles")
-  @@schema("public")
-}
-
-// Offer-negotiation owner on managed (high-value) listings — the per-role profile
-// for UserRole.advisor. Shaped after SubCityAdminProfile (one SubCity per staff
-// member, same block/revoke columns) minus what doesn't apply: no
-// `subcity_phone_number` (advisors aren't a tenant click-to-chat routing target)
-// and no bank fields (advisors never receive commission payouts).
-//
-// role = 'advisor'.
-model AdvisorProfile {
-  id      String  @id @db.Uuid
-  profile Profile @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_advisor_profile_id")
-
-  // Exactly one sub-city per advisor. the advisor pool prefers an advisor
-  // matching the listing's own sub_city_id, then falls back city-wide, then
-  // platform-wide, so a managed offer is never left without an advisor.
-  assigned_sub_city_id String  @db.Uuid
-  assigned_sub_city    SubCity @relation(fields: [assigned_sub_city_id], references: [id])
-
-  /// Availability flag, NOT authority (P5.6, P2.4 decision 5). Whether this person may act is
-  /// `staff_assignments.status` (mirrored to `profiles.assignment_status`); `can()` never reads this.
-  /// It drives the Active/Inactive toggle, rep and broker pickers and `get_broker_context`.
-  is_active Boolean @default(true)
-
-  // Block/revoke status and metadata live in StaffAssignment (P2.4), not here.
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([assigned_sub_city_id])
-  @@map("advisor_profiles")
-  @@schema("public")
-}
-
-model LocalBrokerProfile {
-  id      String  @id @db.Uuid
-  profile Profile @relation(fields: [id], references: [id], onDelete: Cascade, map: "fk_local_broker_profile_id")
-
-  primary_sub_city_id String  @db.Uuid
-  primary_sub_city    SubCity @relation(fields: [primary_sub_city_id], references: [id])
-
-  managed_by_subcity_admin_id String              @db.Uuid
-  managed_by_subcity_admin    SubCityAdminProfile @relation(fields: [managed_by_subcity_admin_id], references: [id], onDelete: Restrict, map: "fk_local_broker_subcity_admin_id")
-
-  tier BrokerTier @default(standard)
-
-  // 1.00–5.00; updated by application logic after each closed deal
-  performance_rating Decimal @default(5.00) @db.Decimal(3, 2)
-
-  // Admin-facing internal note about this broker (e.g. "reliable, prefers WhatsApp contact")
-  note String? @db.Text
-
-  // Flexible JSON for any additional structured info (e.g. bank account, license number)
-  additional_info Json? @default("{}")
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @db.Timestamptz(6)
-
-  /// Availability flag, NOT authority (P5.6, P2.4 decision 5). Whether this person may act is
-  /// `staff_assignments.status` (mirrored to `profiles.assignment_status`); `can()` never reads this.
-  /// It drives the Active/Inactive toggle, rep and broker pickers and `get_broker_context`.
-  is_active       Boolean @default(true)
-  compliance_flag Boolean @default(false)
-
-  // Managed-marketplace block/fallback chain (pr.web-portal §0.1, §2.4). Only Premium brokers
-  // participate; a City Admin block routes their listings' contact/showing routing down to the
-  // SubCity Admin. The status and block metadata live in StaffAssignment (P2.4).
-
-  listings Listing[]
-
-  @@map("local_broker_profiles")
-  @@schema("public")
-}
-
-// Broker applications submitted from the marketplace mobile app.
-// Applicants request to become local brokers; admins review and approve/reject.
-model BrokerApplication {
-  id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  applicant_id String @db.Uuid
-  phone        String
-
-  sub_city_id String  @db.Uuid
-  sub_city    SubCity @relation(fields: [sub_city_id], references: [id])
-
-  // Free-text note from the applicant describing their experience / motivation
-  note String? @db.Text
-
-  // How many properties the applicant currently manages/owns (self-reported)
-  property_count Int @default(0)
-
-  // Extended application fields captured by the GezaLink Partner (broker) app
-  // (pr-broker Part 3). Nullable so existing rows survive `db push`.
-  full_name            String?
-  email                String?
-  company_name         String?
-  years_experience     String?
-  national_id_number   String?
-  business_license_no  String?
-  national_id_url      String?
-  profile_photo_url    String?
-  business_license_url String?
-  additional_docs      Json    @default("[]")
-
-  // Status: pending | approved | rejected
-  status String @default("pending")
-
-  // Admin rejection reason (filled when status = rejected)
-  rejection_reason String? @db.Text
-
-  // Admin who reviewed this application
-  reviewed_by_id String?   @db.Uuid
-  reviewed_at    DateTime? @db.Timestamptz(6)
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([status, created_at])
-  @@index([applicant_id])
-  @@map("broker_applications")
-  @@schema("public")
-}
-
-// ============================================================================
-// LISTINGS
-// ============================================================================
 model Listing {
   /// P2.5 — reservations (history; at most one active) and owner price drops.
-  reservations ListingReservation[]
-  promotions   ListingPromotion[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
   // ==========================================================================
@@ -1305,11 +609,21 @@ model Listing {
   // PUBLIC VISIBILITY & LIFECYCLE
   // ==========================================================================
 
-  status       ListingStatus @default(draft)
-  listing_tier ListingTier   @default(tier_1_free)
+  status ListingStatus @default(draft)
+
+  // Spec listing-lifecycle §6. published_at is set once at first publish (never moved by Refresh); ranked_at moves on
+  // publish, renew and Refresh and is what "Recommended" sorts by.
+  published_at DateTime? @db.Timestamptz(6)
+  ranked_at    DateTime? @db.Timestamptz(6)
+
+  // Free-text area name, and the display name of the agent handling this listing (R11).
+  neighborhood       String?
+  agent_display_name String?
+
+  // Generated by Postgres from property_type; never written.
+  category ListingCategory? @default(dbgenerated())
 
   // Explicit visibility switch.
-  is_public Boolean @default(false)
 
   construction_status ConstructionStatus @default(ready_to_move)
 
@@ -1322,14 +636,11 @@ model Listing {
   // negotiating in parallel. The hard `reserved` lock (Tier 2) is now triggered
   // later, at the first tenant's paper-agreement signature. Multi-unit listings
   // (false) never reserve.
-  is_single_unit Boolean @default(true)
-
 
   // §4 terminal ghost exit (Phase 5): stamped when every offer on this listing has
   // ghosted out (unreachable lister after ≥3 call attempts / ≥5 days) — a
   // stale-inventory signal worth catching regardless of how the listing eventually
   // closes. Surfaced to admins for re-verification; does NOT change listing status.
-  reverification_flagged_at DateTime? @db.Timestamptz(6)
 
   // MAP LEAKAGE GUARD — when false (the default), the exact pin is never exposed
   // to the public/mobile clients; only a generalized area is shown. Flipping this
@@ -1351,8 +662,6 @@ model Listing {
 
   // When true, listing appears in the "Featured Listings" section.
   // Brokers and Direct Owners can boost their listings for higher visibility.
-  is_boosted Boolean   @default(false)
-  boosted_at DateTime? @db.Timestamptz(6)
 
   // ==========================================================================
   // LISTING ORIGIN & COMMISSION ATTRIBUTION
@@ -1366,7 +675,6 @@ model Listing {
   // - payout pre-validation
   //
   // MUST NEVER CHANGE after creation.
-  listing_source ListingSource
 
   // Anti-leakage classification (pr.web-portal §0, §1.3). FROZEN at publication:
   // set to (price >= anti_leakage_threshold_etb) when the listing first goes
@@ -1375,7 +683,6 @@ model Listing {
   // Re-classify-all job may, which UPDATEs it directly (the trigger skips
   // active→active updates so it never clobbers a reclassify). High-value listings
   // hide all direct contact and route through the managed marketplace.
-  is_high_value Boolean @default(false)
 
   // ==========================================================================
   // OWNERSHIP & TRUST VERIFICATION
@@ -1386,9 +693,6 @@ model Listing {
   //
   // Tier 2 activation should require:
   // ownership_verification_status = verified
-  ownership_verification_status VerificationStatus @default(unverified)
-
-  ownership_verified_at DateTime? @db.Timestamptz(6)
 
   // ==========================================================================
   // LIFECYCLE ENGINE — 30/60 Day Rule
@@ -1407,13 +711,10 @@ model Listing {
 
   // When true, listing is pushed to the bottom of search results.
   // Set by the 30-day demotion cron job.
-  is_demoted Boolean @default(false)
 
   // Updated when owner confirms listing still exists.
-  last_verified_at DateTime? @db.Timestamptz(6)
 
   // Detects zombie listings with no operational activity.
-  last_owner_contact_at DateTime? @db.Timestamptz(6)
 
   // ==========================================================================
   // GEOLOCATION
@@ -1458,12 +759,6 @@ model Listing {
   owner_id String  @db.Uuid
   owner    Profile @relation(fields: [owner_id], references: [id], onDelete: Restrict, map: "fk_listings_owner")
 
-  sourcing_admin_id String?              @db.Uuid
-  sourcing_admin    SubCityAdminProfile? @relation(fields: [sourcing_admin_id], references: [id], onDelete: SetNull, map: "fk_listings_sourcing_admin")
-
-  local_broker_id String?             @db.Uuid
-  local_broker    LocalBrokerProfile? @relation(fields: [local_broker_id], references: [id], onDelete: SetNull, map: "fk_listings_local_broker")
-
   // ==========================================================================
   // TIMESTAMPS
   // ==========================================================================
@@ -1477,52 +772,32 @@ model Listing {
   // ==========================================================================
 
   property_metadata PropertyMetadata?
+  price_history     ListingPriceHistory[]
 
   media ListingMedia[]
 
-  showing_requests ShowingRequest[]
-
-  listing_transaction ListingTransaction[]
-
-  lease_contracts LeaseContract[]
-
-  ownership_documents       OwnershipVerification[]
-  boost_records             ListingBoostRecord[]
-  legal_documents           LegalDocument[]
-  user_favorites            UserFavorite[]
-  recently_viewed           RecentlyViewed[]
-  offers                    Offer[]
-  reports                   ListingReport[]
-  agreements                Agreement[]
-  reservation_conflicts     ReservationConflict[]
-  on_behalf_actions         OnBehalfAction[]         @relation("OnBehalfActions")
-  lister_verification_tasks ListerVerificationTask[] @relation("ListerVerificationTasks")
+  user_favorites  UserFavorite[]
+  recently_viewed RecentlyViewed[]
+  reports         ListingReport[]
 
   // Workflow rewrite (Phase 1.3) — the requirements this listing is shortlisted on.
-  requirement_listings RequirementListing[]
   // Workflow rewrite (Phase 1.4) — inquiries about, and activities on, this listing.
-  inquiries            Inquiry[]
-  activities           Activity[]
 
   // ==========================================================================
   // INDEXES
   // ==========================================================================
 
-  @@index([status, listing_tier])
-  @@index([sub_city_id, status])
   @@index([property_type, purpose])
   @@index([expires_at])
-  @@index([listing_source])
-  @@index([ownership_verification_status])
   @@index([deleted_at])
+  @@index([status, ranked_at(sort: Desc)])
+  @@index([sub_city_id, status])
+  @@index([category, status])
+  @@index([owner_id, status])
   @@index([archived_at])
   @@index([lat, lng])
-  @@index([is_public, status])
   @@index([activated_at])
-  @@index([last_owner_contact_at])
   @@index([last_renewed_at])
-  @@index([is_boosted, status])
-  @@index([is_demoted])
   @@map("listings")
   @@schema("public")
 }
@@ -1580,56 +855,6 @@ model PropertyMetadata {
 //
 // This is the audit trail that proves due diligence if a fraudulent listing
 // is later disputed.
-model OwnershipVerification {
-  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id String  @db.Uuid
-  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_ownership_verification_listing")
-
-  status        VerificationStatus @default(pending)
-  // Document uploaded by the owner as proof of ownership
-  document_url  String // Supabase Storage path
-  document_hash String? // SHA-256 hash — tamper detection and duplicate check
-
-  // Admin review
-  reviewed_by_id   String?   @db.Uuid // FK to profiles.id (admin) — enforced via SQL
-  reviewed_at      DateTime? @db.Timestamptz(6)
-  rejection_reason String? // required when status = rejected; surfaces to owner
-
-  submitted_at DateTime @default(now()) @db.Timestamptz(6)
-  created_at   DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([listing_id, status])
-  @@index([status])
-  @@map("ownership_verifications")
-  @@schema("public")
-}
-
-model IdentityVerification {
-  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  profile_id String  @db.Uuid
-  profile    Profile @relation(fields: [profile_id], references: [id], onDelete: Cascade)
-
-  status        VerificationStatus @default(pending)
-  document_url  String
-  document_hash String?
-
-  reviewed_by_id   String?   @db.Uuid
-  reviewed_at      DateTime? @db.Timestamptz(6)
-  rejection_reason String?
-
-  submitted_at DateTime @default(now()) @db.Timestamptz(6)
-  created_at   DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([profile_id, status])
-  @@index([status])
-  @@map("identity_verifications")
-  @@schema("public")
-}
-
-// ============================================================================
-// LISTING MEDIA
-// ============================================================================
-
 model ListingMedia {
   id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   listing_id String  @db.Uuid
@@ -1687,461 +912,6 @@ model ListingMedia {
 //   ck_customer_blocked_reason  — status = blocked ⇒ blocked_reason set
 //   ck_customer_merged_inactive — merged_into_id set ⇒ status = inactive
 //   ck_customer_not_self_merged — merged_into_id <> id
-model Customer {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-
-  // Nullable: a guest is identified by phone before anyone has a name. Required
-  // before a requirement goes `active` (_transition_requirement, Phase 1.7).
-  full_name          String?
-  status             CustomerStatus          @default(active)
-  blocked_reason     String?
-  preferred_language PreferredLanguage?
-  preferred_channel  CustomerContactChannel?
-
-  // Linked only via a verified phone/email (_link_customer_profile).
-  profile_id String?  @unique(map: "uq_customer_profile") @db.Uuid
-  profile    Profile? @relation("CustomerProfile", fields: [profile_id], references: [id], onDelete: SetNull, map: "fk_customer_profile")
-
-  merged_into_id String?    @db.Uuid
-  merged_into    Customer?  @relation("CustomerMerge", fields: [merged_into_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_customer_merged_into")
-  merged_from    Customer[] @relation("CustomerMerge")
-
-  created_by_id String?  @db.Uuid
-  created_by    Profile? @relation("CustomerCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull, map: "fk_customer_created_by")
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
-
-  contacts     CustomerContact[]
-  requirements PropertyRequirement[]
-  inquiries    Inquiry[]
-  activities   Activity[]
-  follow_ups   FollowUp[]
-  // Phase 1.5
-  offers       Offer[]
-  showings     ShowingRequest[]
-  leases       LeaseContract[]
-
-  @@map("customers")
-  @@schema("public")
-}
-
-// A normalized contact detail. UNIQUE (kind, value) ACROSS customers: one number
-// belongs to exactly one customer (D7). WhatsApp is a flag on a phone row.
-//
-// Not expressible here, enforced by the migration:
-//   uq_customer_primary_contact — partial unique (customer_id, kind) WHERE is_primary
-//   ck_whatsapp_is_phone        — is_whatsapp ⇒ kind = phone
-//   ck_phone_normalized         — phone value matches ^\+251[0-9]{9}$
-//   ck_email_normalized         — email value is lowercase
-model CustomerContact {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  customer_id String   @db.Uuid
-  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade, map: "fk_customer_contact_customer")
-
-  kind  ContactKind
-  /// Normalized key — `+251XXXXXXXXX` (core-sdk normalizeMsisdn) for phone,
-  /// lower(email), lower(telegram handle) without `@`. Never raw input.
-  value String
-
-  is_whatsapp Boolean   @default(false)
-  is_primary  Boolean   @default(false)
-  /// Set only from an OTP-verified profile phone / verified email.
-  verified_at DateTime? @db.Timestamptz(6)
-  created_at  DateTime  @default(now()) @db.Timestamptz(6)
-
-  @@unique([kind, value], map: "uq_customer_contact_kind_value")
-  @@index([customer_id], map: "ix_customer_contacts_customer")
-  @@map("customer_contacts")
-  @@schema("public")
-}
-
-// ============================================================================
-// WORKFLOW REWRITE — REQUIREMENT (Phase 1.3, docs/new/implementation_plan/stage-1.md)
-// ============================================================================
-
-// The central customer-work object. `current_advisor_id` is the ONLY current-owner
-// field in the target model; its history is RequirementAdvisorEvent. Deny-all RLS: status moves only via _transition_requirement
-// (guarded by the Phase 1.6 trigger), ownership only via _assign_requirement_advisor.
-//
-// Not expressible here, enforced by the migration (20261002150000_workflow_requirements):
-//   ck_req_owner_when_live    — active/paused ⇒ current_advisor_id set
-//   ck_req_purpose_when_live  — active/paused ⇒ purpose set
-//   ck_req_fulfilled_has_deal — fulfilled ⇒ fulfilled_deal_id set
-//   ck_req_closed_fields      — closed_at set ⇔ fulfilled/cancelled/expired
-//   ck_req_cancel_reason      — cancelled ⇒ close_reason set
-//   ck_req_other_needs_note   — close_reason = other ⇒ close_note set
-//   ck_req_merged             — merged_into_id set ⇒ cancelled with reason merged
-//   ck_req_budget             — budget_min <= budget_max
-model PropertyRequirement {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-
-  customer_id String   @db.Uuid
-  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Restrict, map: "fk_req_customer")
-
-  status RequirementStatus @default(new)
-
-  // Criteria (typed; typed columns).
-  purpose        ListingPurpose?
-  property_types PropertyType[]  @default([])
-
-  // Intake-queue scoping.
-  city_id String @db.Uuid
-  city    City   @relation(fields: [city_id], references: [id], onDelete: NoAction, map: "fk_req_city")
-
-  // Advisor routing (resolve_requirement_advisor tier 1).
-  primary_sub_city_id String?  @db.Uuid
-  primary_sub_city    SubCity? @relation("RequirementPrimarySubCity", fields: [primary_sub_city_id], references: [id], onDelete: SetNull, map: "fk_req_primary_sub_city")
-
-  budget_min     Decimal?  @db.Decimal(15, 2)
-  budget_max     Decimal?  @db.Decimal(15, 2)
-  bedrooms_min   Int?
-  bathrooms_min  Int?
-  area_min       Int?
-  area_max       Int?
-  move_in_from   DateTime? @db.Date
-  move_in_to     DateTime? @db.Date
-  occupant_count Int?
-  notes          String?
-
-  // THE ONLY current-owner field. Restrict: reassign before deleting an advisor.
-  current_advisor_id String?  @db.Uuid
-  current_advisor    Profile? @relation("RequirementCurrentAdvisor", fields: [current_advisor_id], references: [id], onDelete: Restrict, map: "fk_req_current_advisor")
-
-  qualified_at    DateTime? @db.Timestamptz(6)
-  qualified_by_id String?   @db.Uuid
-  qualified_by    Profile?  @relation("RequirementQualifiedBy", fields: [qualified_by_id], references: [id], onDelete: SetNull, map: "fk_req_qualified_by")
-
-  /// Drives expiry. Maintained by trg_requirement_touch (Phase 1.6), never by callers.
-  last_activity_at DateTime @default(now()) @db.Timestamptz(6)
-
-  closed_at    DateTime?               @db.Timestamptz(6)
-  closed_by_id String?                 @db.Uuid
-  closed_by    Profile?                @relation("RequirementClosedBy", fields: [closed_by_id], references: [id], onDelete: SetNull, map: "fk_req_closed_by")
-  close_reason RequirementCloseReason?
-  close_note   String?
-
-  merged_into_id String?               @db.Uuid
-  merged_into    PropertyRequirement?  @relation("RequirementMerge", fields: [merged_into_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_req_merged_into")
-  merged_from    PropertyRequirement[] @relation("RequirementMerge")
-
-  /// One deal fulfils at most one requirement.
-  fulfilled_deal_id String?             @unique(map: "uq_req_fulfilled_deal") @db.Uuid
-  fulfilled_deal    ListingTransaction? @relation("RequirementFulfilledDeal", fields: [fulfilled_deal_id], references: [id], onDelete: Restrict, map: "fk_req_fulfilled_deal")
-
-  created_by_id String?  @db.Uuid
-  created_by    Profile? @relation("RequirementCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull, map: "fk_req_created_by")
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
-
-  areas                     RequirementArea[]
-  advisor_events            RequirementAdvisorEvent[]
-  listings                  RequirementListing[]
-  inquiries                 Inquiry[]
-  activities                Activity[]
-  follow_ups                FollowUp[]
-  // Phase 1.5
-  offers                    Offer[]
-  showings                  ShowingRequest[]
-  lister_verification_tasks ListerVerificationTask[]
-
-  // Target of the composite (requirement_id, customer_id) FKs of Phases 1.4/1.5.
-  @@unique([id, customer_id], map: "uq_requirement_id_customer")
-  @@index([customer_id, status], map: "ix_req_customer_status")
-  @@index([current_advisor_id, status], map: "ix_req_advisor_status")
-  @@index([city_id, status, created_at], map: "ix_req_city_status")
-  @@index([status, last_activity_at], map: "ix_req_expiry")
-  @@map("property_requirements")
-  @@schema("public")
-}
-
-// Additional preferred sub-cities beyond PropertyRequirement.primary_sub_city_id.
-model RequirementArea {
-  requirement_id String              @db.Uuid
-  requirement    PropertyRequirement @relation(fields: [requirement_id], references: [id], onDelete: Cascade, map: "fk_req_area_requirement")
-  sub_city_id    String              @db.Uuid
-  sub_city       SubCity             @relation(fields: [sub_city_id], references: [id], onDelete: Cascade, map: "fk_req_area_sub_city")
-
-  @@id([requirement_id, sub_city_id])
-  @@map("requirement_areas")
-  @@schema("public")
-}
-
-// Append-only advisor ownership history; never read as "current".
-//
-// Not expressible here, enforced by the migration:
-//   ck_manual_reassign_note — reason = manual_reassignment ⇒ note set
-model RequirementAdvisorEvent {
-  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  requirement_id String              @db.Uuid
-  requirement    PropertyRequirement @relation(fields: [requirement_id], references: [id], onDelete: Cascade, map: "fk_req_adv_event_requirement")
-
-  // Null from = first assignment.
-  from_advisor_id String?  @db.Uuid
-  from_advisor    Profile? @relation("RequirementAdvisorEventFrom", fields: [from_advisor_id], references: [id], onDelete: SetNull, map: "fk_req_adv_event_from")
-  to_advisor_id   String?  @db.Uuid
-  to_advisor      Profile? @relation("RequirementAdvisorEventTo", fields: [to_advisor_id], references: [id], onDelete: SetNull, map: "fk_req_adv_event_to")
-
-  reason AdvisorChangeReason
-  note   String?
-
-  // Null actor = the system resolver.
-  actor_id String?  @db.Uuid
-  actor    Profile? @relation("RequirementAdvisorEventActor", fields: [actor_id], references: [id], onDelete: SetNull, map: "fk_req_adv_event_actor")
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([requirement_id, created_at], map: "ix_req_adv_events")
-  @@map("requirement_advisor_events")
-  @@schema("public")
-}
-
-// The shortlist / "property interactions". Showings and offers upsert existence
-// only (source showing/offer) and never mirror their own state here.
-model RequirementListing {
-  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  requirement_id String              @db.Uuid
-  requirement    PropertyRequirement @relation(fields: [requirement_id], references: [id], onDelete: Cascade, map: "fk_req_listing_requirement")
-  listing_id     String              @db.Uuid
-  listing        Listing             @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_req_listing_listing")
-
-  status RequirementListingStatus @default(suggested)
-  source RequirementListingSource
-  /// Staff-only; never shown to the customer or the property side.
-  note   String?
-
-  added_by_id String?  @db.Uuid
-  added_by    Profile? @relation("RequirementListingAddedBy", fields: [added_by_id], references: [id], onDelete: SetNull, map: "fk_req_listing_added_by")
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
-
-  @@unique([requirement_id, listing_id], map: "uq_requirement_listing")
-  @@index([listing_id], map: "ix_req_listings_listing")
-  @@map("requirement_listings")
-  @@schema("public")
-}
-
-// ============================================================================
-// WORKFLOW REWRITE — INQUIRY, ACTIVITY, FOLLOW-UP (Phase 1.4, docs/new/implementation_plan/stage-1.md)
-// ============================================================================
-
-// What caused contact: a phone call, a dial tap, a find-me brief, an offer. Deny-all RLS.
-//
-// fk_inquiry_requirement is composite: (requirement_id, customer_id) →
-// property_requirements(id, customer_id), so an inquiry can never point at another
-// customer's requirement. Its real delete action is SET NULL (requirement_id) —
-// only requirement_id is nulled — which Prisma cannot express; Prisma sees SetNull.
-//
-// Not expressible here, enforced by the migration (20261002160000_workflow_inquiries_activities):
-//   ix_inquiries_open                   — partial index (created_at) WHERE handled_at IS NULL
-//   ck_inquiry_handled                  — handled_at set ⇔ outcome set
-//   ck_inquiry_linked                   — outcome = linked ⇒ requirement_id set
-//   ck_inquiry_listing_channels         — contact_property/send_offer ⇒ listing_id set
-//   ck_inquiry_unreachable_note         — outcome = unreachable ⇒ outcome_note set
-//   ck_inquiry_requirement_has_customer — requirement_id set ⇒ customer_id set
-model Inquiry {
-  id      String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  channel InquiryChannel
-
-  listing_id String?  @db.Uuid
-  listing    Listing? @relation(fields: [listing_id], references: [id], onDelete: SetNull, map: "fk_inquiry_listing")
-
-  // Null until identified (guest dial tap).
-  customer_id String?   @db.Uuid
-  customer    Customer? @relation(fields: [customer_id], references: [id], onDelete: SetNull, map: "fk_inquiry_customer")
-
-  requirement_id String?              @db.Uuid
-  requirement    PropertyRequirement? @relation(fields: [requirement_id, customer_id], references: [id, customer_id], onDelete: SetNull, map: "fk_inquiry_requirement")
-
-  // The signed-in submitter, if any.
-  profile_id String?  @db.Uuid
-  profile    Profile? @relation("InquirySubmitter", fields: [profile_id], references: [id], onDelete: SetNull, map: "fk_inquiry_profile")
-
-  device_id     String?
-  /// Normalized contact key, for rate limiting + identification. Never raw input.
-  contact_value String?
-  contact_name  String?
-
-  saved_search_id String?      @db.Uuid
-  saved_search    SavedSearch? @relation(fields: [saved_search_id], references: [id], onDelete: SetNull, map: "fk_inquiry_saved_search")
-
-  /// The customer's own words.
-  message           String?
-  /// Consent record.
-  terms_accepted_at DateTime? @db.Timestamptz(6)
-  ip                String?
-  /// Dial taps only (system_configuration.contact_attempt_ttl_hours, the inquiry TTL).
-  expires_at        DateTime? @db.Timestamptz(6)
-
-  handled_at    DateTime?       @db.Timestamptz(6)
-  // Null = the system (auto-linked / expired).
-  handled_by_id String?         @db.Uuid
-  handled_by    Profile?        @relation("InquiryHandledBy", fields: [handled_by_id], references: [id], onDelete: SetNull, map: "fk_inquiry_handled_by")
-  outcome       InquiryOutcome?
-  outcome_note  String?
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  activities Activity[]
-  follow_ups FollowUp[]
-
-  @@index([customer_id, created_at], map: "ix_inquiries_customer")
-  @@index([listing_id, created_at], map: "ix_inquiries_listing")
-  @@index([device_id, created_at], map: "ix_inquiries_device")
-  @@index([contact_value, created_at], map: "ix_inquiries_contact")
-  @@index([ip, created_at], map: "ix_inquiries_ip")
-  @@map("inquiries")
-  @@schema("public")
-}
-
-// The one append-only staff activity log per customer. No
-// function ever UPDATEs or DELETEs a row. `body` is staff-only.
-//
-// fk_activity_requirement is composite like fk_inquiry_requirement, and its real
-// delete action is SET NULL (requirement_id): customer_id is NOT NULL and stays.
-//
-// Not expressible here, enforced by the migration:
-//   ck_activity_call_disposition — type = call ⇒ disposition set
-//   ck_activity_outreach_offer   — type = owner_outreach ⇒ offer_id or listing_id set
-//   ck_activity_legacy_body      — type = legacy_event ⇒ body set
-model Activity {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-
-  customer_id String   @db.Uuid
-  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade, map: "fk_activity_customer")
-
-  requirement_id String?              @db.Uuid
-  requirement    PropertyRequirement? @relation(fields: [requirement_id, customer_id], references: [id, customer_id], onDelete: SetNull, map: "fk_activity_requirement")
-
-  inquiry_id String?         @db.Uuid
-  inquiry    Inquiry?        @relation(fields: [inquiry_id], references: [id], onDelete: SetNull, map: "fk_activity_inquiry")
-  listing_id String?         @db.Uuid
-  listing    Listing?        @relation(fields: [listing_id], references: [id], onDelete: SetNull, map: "fk_activity_listing")
-  offer_id   String?         @db.Uuid
-  offer      Offer?          @relation(fields: [offer_id], references: [id], onDelete: SetNull, map: "fk_activity_offer")
-  showing_id String?         @db.Uuid
-  showing    ShowingRequest? @relation(fields: [showing_id], references: [id], onDelete: SetNull, map: "fk_activity_showing")
-
-  type        ActivityType
-  direction   ActivityDirection?
-  disposition CallDisposition?
-  /// Staff-only; never shown to the customer or the property side.
-  body        String?
-
-  actor_id String?  @db.Uuid
-  actor    Profile? @relation("ActivityActor", fields: [actor_id], references: [id], onDelete: SetNull, map: "fk_activity_actor")
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([customer_id, created_at(sort: Desc)], map: "ix_activities_customer")
-  @@index([requirement_id, created_at(sort: Desc)], map: "ix_activities_requirement")
-  @@index([offer_id, created_at], map: "ix_activities_offer")
-  @@index([actor_id, created_at(sort: Desc)], map: "ix_activities_actor")
-  @@map("activities")
-  @@schema("public")
-}
-
-// The one follow-up task table. Exactly one
-// context: a requirement, or (before one exists) an inquiry. Both context FKs
-// CASCADE: a follow-up never outlives what it follows up (fk_follow_up_inquiry is
-// CASCADE rather than stage-1.md's SET NULL, which ck_follow_up_one_context would
-// always reject).
-//
-// Not expressible here, enforced by the migration:
-//   ck_follow_up_one_context — exactly one of requirement_id / inquiry_id
-//   ck_follow_up_other_note  — reason = other ⇒ notes set
-//   ck_follow_up_terminal    — status = scheduled ⇔ completed_at null
-model FollowUp {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-
-  customer_id String   @db.Uuid
-  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade, map: "fk_follow_up_customer")
-
-  requirement_id String?              @db.Uuid
-  requirement    PropertyRequirement? @relation(fields: [requirement_id, customer_id], references: [id, customer_id], onDelete: Cascade, map: "fk_follow_up_requirement")
-  inquiry_id     String?              @db.Uuid
-  inquiry        Inquiry?             @relation(fields: [inquiry_id], references: [id], onDelete: Cascade, map: "fk_follow_up_inquiry")
-
-  reason       FollowUpReason
-  due_at       DateTime       @db.Timestamptz(6)
-  notes        String?
-  status       FollowUpStatus @default(scheduled)
-  /// When the task left `scheduled` (completed, missed or cancelled).
-  completed_at DateTime?      @db.Timestamptz(6)
-
-  assigned_to_id String?  @db.Uuid
-  assigned_to    Profile? @relation("FollowUpAssignedTo", fields: [assigned_to_id], references: [id], onDelete: SetNull, map: "fk_follow_up_assigned_to")
-  created_by_id  String?  @db.Uuid
-  created_by     Profile? @relation("FollowUpCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull, map: "fk_follow_up_created_by")
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
-
-  @@index([assigned_to_id, status, due_at], map: "ix_follow_ups_assignee")
-  @@index([status, due_at], map: "ix_follow_ups_due")
-  @@map("follow_ups")
-  @@schema("public")
-}
-
-// ============================================================================
-// WORKFLOW REWRITE — LEGACY TRACEABILITY (Phase 1.8, docs/new/implementation_plan/stage-1.md)
-// ============================================================================
-
-// One row per (legacy row -> target row) relationship (workflow_diagnosis.md D9,
-// §8). Permanent — never dropped, unlike the legacy tables themselves. Written
-// only by scripts/backfill-workflow-v2.ts; read only via get_legacy_record()
-// (super_admin). Deny-all RLS.
-//
-// Not expressible here, enforced by the migration:
-//   uq_legacy_map            — functional unique index over coalesce(target_id, '0…0')
-//   ck_legacy_map_relation   — relation ∈ the nine values stage-1.md lists
-//   ck_legacy_map_archived_only_note — relation = archived_only ⇒ note set, target_id null
-//   ck_legacy_map_target_present     — relation <> archived_only ⇒ target_id set
-model LegacyRecordMap {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  source_table String
-  source_id    String   @db.Uuid
-  target_table String
-  /// NULL only for relation = 'archived_only'.
-  target_id    String?  @db.Uuid
-  relation     String
-  note         String?
-  migrated_at  DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([source_table, source_id], map: "ix_legacy_map_source")
-  @@index([target_table, target_id], map: "ix_legacy_map_target")
-  @@map("legacy_record_map")
-  @@schema("public")
-}
-
-// Append-only JSON snapshot of every row of every dropped legacy CRM table, plus
-// the dropped column values of kept tables (workflow_diagnosis.md §8.1). Never
-// read by workflow code; the auditor/compliance record, via get_legacy_record().
-// Deny-all RLS.
-model LegacyCrmArchive {
-  source_table String
-  source_id    String   @db.Uuid
-  row_data     Json
-  archived_at  DateTime @default(now()) @db.Timestamptz(6)
-
-  @@id([source_table, source_id, archived_at])
-  @@index([source_table, source_id], map: "ix_legacy_crm_archive_source")
-  @@map("legacy_crm_archive")
-  @@schema("public")
-}
-
-// Workflow rewrite Phase 1.6: the legal status edges per entity ('requirement',
-// 'offer', 'showing', 'customer'), read by the
-// fn_guard_status_transition triggers. Reference data seeded by the migration;
-// service_role has SELECT only. A status change succeeds only through the
-// _transition_* functions (Phase 1.7), which set gezalink.transition; a direct
-// Prisma update of a guarded status column raises illegal_transition.
-//
-// Not expressible here, enforced by the migration:
-//   ck_workflow_transition_entity, ck_workflow_transition_not_self, and every
-//   trigger in 20261002180000_workflow_transition_guards.
 model WorkflowTransition {
   entity      String
   from_status String
@@ -2174,219 +944,6 @@ model WorkflowTransition {
 // terminal status. `current_amount` is the latest proposed figure; the full round
 // history lives in OfferEvent. Written exclusively by SECURITY DEFINER RPCs
 // (submit_offer / respond_offer / withdraw_offer); RLS is on with no policies.
-model Offer {
-  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id String  @db.Uuid
-  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_offer_listing")
-
-  // Structured detail — deliberately no free-text field (anti-leakage).
-  occupant_count        Int
-  // Desired move-in window: move_in_date is the earliest date, move_in_end_date
-  // the latest. A single-day preference stores the same value in both / leaves end null.
-  move_in_date          DateTime      @db.Date
-  move_in_end_date      DateTime?     @db.Date
-  lease_duration_months Int? // rent context; null for sale
-  occupant_type         OccupantType?
-  has_pets              Boolean       @default(false)
-
-  initial_amount  Decimal        @db.Decimal(15, 2)
-  current_amount  Decimal        @db.Decimal(15, 2)
-  /// submitted = the property side's turn, countered = the customer's turn. Ghost is
-  /// ghost_at IS NOT NULL, not a status. Moves only through `_transition_offer`
-  /// (trg_offer_transition_guard).
-  status          OfferStatus    @default(submitted)
-  last_actor_role OfferActorRole @default(customer)
-
-  // Denormalized copy of listings.is_single_unit, snapshotted at submit and
-  // refreshed on accept. Exists solely to back the partial unique index that
-  // enforces "≤1 accepted offer per single-unit listing" (a filtered index on
-  // offers cannot reach through to the listings table). The index itself is raw
-  // SQL in the accompanying migration — Prisma cannot express partial indexes.
-  is_single_unit Boolean @default(true)
-
-  // One-shot marker for the pre-expiry reminder (offer-expiry cron). Re-armed
-  // implicitly when reminder_sent_at < updated_at, i.e. after any fresh activity.
-  // The cron writes it via raw SQL so it never bumps updated_at (the idle clock).
-  reminder_sent_at DateTime? @db.Timestamptz(6)
-
-  // ── Backup-offer queue (§6, Phase 3) ──────────────────────────────────────
-  // Stamped when another offer on this single-unit listing won the Tier-2 hard
-  // reserve (a tenant signed first). A backup offer is NOT terminal — it is a
-  // live offer whose SLA is suspended: excluded from the offer-expiry cron, the
-  // advisor SLA queue, and the close-flow's accepted-offer resolution while set.
-  // Cleared (with one consolidated re-notification) if the reserve breaks and the
-  // listing reopens. Null = a normal, non-suspended offer.
-  backup_queued_at DateTime? @db.Timestamptz(6)
-
-  // ── §4 ghost ladder (Phase 5) ─────────────────────────────────────────────
-  // Set when the SLA cron flips an idle `awaiting_*` turn to `ghost` (≥48h). The
-  // 5-day terminal-exit clock counts from here. Cleared implicitly by any status
-  // move off `ghost` (resolved on-behalf, off-platform close, or exit → expired).
-  // Ghost call-attempt COUNT lives on OnBehalfAction, not here.
-  ghost_at DateTime? @db.Timestamptz(6)
-
-  // The customer and the requirement this offer serves. The advisor is the requirement's
-  // current advisor; a customer's profile is customers.profile_id.
-  customer_id    String              @db.Uuid
-  customer       Customer            @relation(fields: [customer_id], references: [id], onDelete: Restrict, map: "fk_offer_customer")
-  /// Must belong to customer_id (composite FK).
-  requirement_id String              @db.Uuid
-  requirement    PropertyRequirement @relation(fields: [requirement_id, customer_id], references: [id, customer_id], onDelete: Restrict, map: "fk_offer_requirement")
-  close_reason   OfferCloseReason?
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @updatedAt @db.Timestamptz(6)
-
-  events            OfferEvent[]
-  // Audited on-behalf actions taken on this offer (§11).
-  on_behalf_actions OnBehalfAction[]     @relation("OnBehalfActions")
-  // The deal that closed against this offer, if any (one close per offer).
-  transaction       ListingTransaction?  @relation("DealOffer")
-  // Same deal, through fk_deal_offer_listing (offer_id, listing_id): proves the
-  // deal's offer is on the deal's listing. At most one row (offer_id is unique).
-  deals_on_listing  ListingTransaction[] @relation("DealOfferOnListing")
-  // Workflow rewrite (Phase 1.4) — staff activities (owner outreach, notes) on this offer.
-  activities        Activity[]
-  // Workflow rewrite (Phase 1.5, D10) — agreements capturing this offer.
-  agreements        Agreement[]
-
-  // Target of fk_deal_offer_listing (trivially unique: id is the PK).
-  @@unique([id, listing_id], map: "uq_offer_id_listing")
-  // uq_offer_one_open_per_customer_listing (partial unique on status) is raw SQL.
-  @@index([requirement_id, status], map: "ix_offers_requirement")
-  @@index([listing_id, status])
-  @@index([customer_id, status])
-  @@map("offers")
-  @@schema("public")
-}
-
-// Append-only round in a negotiation thread. `amount` is set for offer/counter
-// rounds and null for accept/decline/withdraw.
-model OfferEvent {
-  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  offer_id String @db.Uuid
-  offer    Offer  @relation(fields: [offer_id], references: [id], onDelete: Cascade, map: "fk_offer_event_offer")
-
-  // FK to profiles.id (the actor) — enforced via SQL, not Prisma. For an
-  // on-behalf row this is still the *represented party* (the tenant/owner whose
-  // decision this is), so the negotiation thread reads naturally; the agent who
-  // actually keyed it is on_behalf_agent_id.
-  actor_id   String         @db.Uuid
-  actor_role OfferActorRole
-  type       OfferEventType
-  amount     Decimal?       @db.Decimal(15, 2)
-
-  // §11 on-behalf audit. `self` for every self-serve row (both
-  // fields below null). `on_behalf` rows carry the acting agent + the call
-  // record that captured the outcome and verbal consent — so no on-behalf write
-  // is ever silent or ambiguous by convention.
-  actor_type         OfferActorType  @default(self)
-  on_behalf_agent_id String?         @db.Uuid
-  on_behalf_agent    Profile?        @relation("OnBehalfOfferEvents", fields: [on_behalf_agent_id], references: [id], onDelete: SetNull, map: "fk_offer_event_on_behalf_agent")
-  call_record_id     String?         @db.Uuid
-  call_record        OnBehalfAction? @relation(fields: [call_record_id], references: [id], onDelete: SetNull, map: "fk_offer_event_call_record")
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([offer_id, created_at])
-  @@map("offer_events")
-  @@schema("public")
-}
-
-// The audited "call record" behind every on-behalf action (§11).
-// One row per on-behalf write: an offer accept/decline/counter, or a §6
-// reservation-TTL extension. Captures WHO acted (agent_id), FOR WHOM
-// (on_behalf_of), WHAT (action_type / counter_amount), the CALL OUTCOME, and the
-// mandatory verbal-consent note — the four §11 audit fields plus the consent
-// capture. Referenced from OfferEvent.call_record_id (this row's id is the
-// spec's `call_outcome_id`). Written only by the SECURITY DEFINER RPC
-// (respond_offer_on_behalf) and the portal extendReservation action; RLS is on
-// with no policies (deny-all to mobile; the Prisma pooler / definer bypass is the
-// only write path).
-model OnBehalfAction {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-
-  // The staff member who placed the call and acted. onDelete: SetNull so a
-  // departing agent never erases the audit trail (mirrors OfferAdvisorAction).
-  agent_id String?  @db.Uuid
-  agent    Profile? @relation("OnBehalfActionAgent", fields: [agent_id], references: [id], onDelete: SetNull, map: "fk_on_behalf_action_agent")
-
-  // Offer-response actions carry offer_id; the reservation-extension action
-  // carries listing_id instead. Exactly one is set for any given row.
-  offer_id   String?  @db.Uuid
-  offer      Offer?   @relation("OnBehalfActions", fields: [offer_id], references: [id], onDelete: Cascade, map: "fk_on_behalf_action_offer")
-  listing_id String?  @db.Uuid
-  listing    Listing? @relation("OnBehalfActions", fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_on_behalf_action_listing")
-
-  action_type    OnBehalfActionType
-  on_behalf_of   OnBehalfParty
-  counter_amount Decimal?           @db.Decimal(15, 2)
-
-  call_outcome        OnBehalfActionOutcome
-  // Mandatory: the verbal consent the agent captured on the call. Enforced
-  // non-empty at the RPC/action layer (§11 "verbal-consent capture logged
-  // against the call record").
-  verbal_consent_note String                @db.Text
-  // Optional external call-log/recording reference if the contact center has one.
-  call_reference      String?
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  events OfferEvent[]
-
-  @@index([offer_id, created_at])
-  @@index([listing_id, created_at])
-  @@index([agent_id, created_at])
-  @@map("on_behalf_actions")
-  @@schema("public")
-}
-
-// Lister Verification Task. Its OWN entity + queue for the distinct job of chasing an
-// unresponsive LISTER — NOT an OnBehalfAction (that acts FOR a party). Fed by two
-// triggers: an offer ghosting while awaiting the owner (ghost_ladder), and a listing
-// availability check where the lister can't be reached (availability_check). Attempts +
-// outcome codes live here so lister-chasing has its own SLA.
-//
-// offer_id / resolved_by_id are FK-enforced in SQL (not Prisma relations); only `listing`
-// carries a Prisma relation (the queue read needs the listing).
-model ListerVerificationTask {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-
-  listing_id String  @db.Uuid
-  listing    Listing @relation("ListerVerificationTasks", fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_lister_verification_listing")
-
-  trigger ListerVerificationTrigger
-  status  ListerVerificationTaskStatus @default(open)
-
-  // Provenance: the ghosted offer and/or the requirement whose availability check failed.
-  // FK to offers.id via SQL.
-  offer_id String? @db.Uuid
-
-  // The requirement this chase serves.
-  requirement_id String?              @db.Uuid
-  requirement    PropertyRequirement? @relation(fields: [requirement_id], references: [id], onDelete: SetNull, map: "fk_lister_verification_requirement")
-
-  // The chase SLA + attempt accounting (its own clock, separate from offers).
-  sla_due_at    DateTime @db.Timestamptz(6)
-  attempt_count Int      @default(0)
-
-  // Terminal disposition (null while open). FK to profiles.id via SQL.
-  outcome         ListerVerificationOutcome?
-  resolution_note String?                    @db.Text
-  resolved_by_id  String?                    @db.Uuid
-  resolved_at     DateTime?                  @db.Timestamptz(6)
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @updatedAt @db.Timestamptz(6)
-
-  @@index([status, sla_due_at]) // the open-queue read (oldest-SLA first)
-  @@index([listing_id, status])
-  @@map("lister_verification_tasks")
-  @@schema("public")
-}
-
-// Mobile Expo push tokens (distinct from the web-push PushSubscription model).
-// See the consolidated migration 20260702120000_Gezalink_mobile_backend.
 model DevicePushToken {
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   profile_id String   @db.Uuid
@@ -2403,195 +960,6 @@ model DevicePushToken {
 // ============================================================================
 // SHOWING REQUESTS  (Tier 2 operational pipeline)
 // ============================================================================
-
-// Created the moment a Tier 2 client hits "Schedule a Showing".
-// This record is the legal anchor that establishes the platform's right
-// to commission — commission_claim_sent_at is the automated ping timestamp.
-model ShowingRequest {
-  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id String  @db.Uuid
-  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_showing_listing")
-
-  // The visit's representative — the single answer to "whose showing is this?" for
-  // every role that can run one (advisor, premium broker, SubCity Admin, City Admin).
-  // Changed only through `_assign_showing_executor`; frozen once the visit starts
-  // (trg_showing_executor_rules). `executed_by_id` below is who actually ran it.
-  executor_id String?  @db.Uuid
-  executor    Profile? @relation("ShowingExecutor", fields: [executor_id], references: [id], onDelete: SetNull, map: "fk_showing_executor")
-
-  /// requested -> confirmed -> in_progress -> completed | no_show, or cancelled from
-  /// any non-terminal state. Moves only through `_transition_showing`
-  /// (trg_showing_transition_guard).
-  status  ShowingStatus   @default(requested)
-  /// Set when the executor records the verdict; owner_cancelled / tenant_did_not_attend
-  /// are a cancel_reason / the no_show state, not outcomes.
-  outcome ShowingOutcome?
-
-  client_confirmed Boolean @default(false)
-
-  // Showing-confirmation OTP handshake (§4.3). A 6-digit code is minted when the
-  // showing is dispatched and delivered to the client (SMS + mobile app). At the
-  // physical visit the client reads the code aloud and the agent enters it in the
-  // portal; a match sets client_confirmed=true and stamps code_verified_at. This is
-  // the tamper-resistant proof that anchors the platform's commission claim, versus a
-  // booleans-only toggle an admin could flip without the client ever showing up.
-  verification_code String?   @db.VarChar(6)
-  code_generated_at DateTime? @db.Timestamptz(6)
-  code_verified_at  DateTime? @db.Timestamptz(6)
-
-  // Bypass fraud detection
-  is_suspicious_bypass Boolean @default(false)
-  bypass_note          String? // admin note when bypass is flagged
-
-  // Stale-showing detection — updated on every client action (confirmation,
-  // verification code entry, reschedule). If no interaction in 48h on a
-  // dispatched showing, the advisor is flagged to follow up.
-  last_client_interaction_at DateTime? @db.Timestamptz(6)
-
-  // Automated ping to owner + client establishing commission right
-  commission_claim_sent_at DateTime? @db.Timestamptz(6)
-
-  // "Start Showing" capture (Stage 7): stamped when the rep begins the visit.
-  started_at DateTime? @db.Timestamptz(6)
-  start_lat  Decimal?  @db.Decimal(10, 7)
-  start_lng  Decimal?  @db.Decimal(10, 7)
-
-  // Soft geofence (Stage 7 §7.1): true when the Start-Showing GPS was missing or
-  // farther than the allowed radius from the listing. The showing is still
-  // allowed to start, but the flag surfaces for Finance / audit review.
-  is_suspicious_location Boolean @default(false)
-
-  scheduled_at DateTime? @db.Timestamptz(6)
-  tenant_note  String?
-
-  // Set when the "1 hour before" reminder push has been sent to the assigned rep
-  // (pr-broker Part 12), so the reminder cron never double-fires for a showing.
-  reminder_sent_at DateTime? @db.Timestamptz(6)
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @db.Timestamptz(6)
-
-  listing_transaction    ListingTransaction? @relation(fields: [listing_transaction_id], references: [id])
-  listing_transaction_id String?             @db.Uuid
-  dispute                Dispute?
-  calendar_slot          CalendarSlot?
-  agreements             Agreement[]
-  // Workflow rewrite (Phase 1.4) — staff activities about this showing.
-  activities             Activity[]
-
-  // Denormalized geo (P0) — populated by a DB trigger from the listing's sub_city.
-  city_id     String? @db.Uuid
-  sub_city_id String? @db.Uuid
-
-  customer_id     String               @db.Uuid
-  customer        Customer             @relation(fields: [customer_id], references: [id], onDelete: Restrict, map: "fk_showing_customer")
-  /// Must belong to customer_id (composite FK).
-  requirement_id  String               @db.Uuid
-  requirement     PropertyRequirement  @relation(fields: [requirement_id, customer_id], references: [id, customer_id], onDelete: Restrict, map: "fk_showing_requirement")
-  requested_by_id String?              @db.Uuid
-  requested_by    Profile?             @relation("ShowingRequestedBy", fields: [requested_by_id], references: [id], onDelete: SetNull, map: "fk_showing_requested_by")
-  cancel_reason   ShowingCancelReason?
-  /// D6: who actually ran the visit. Set once, entering in_progress, to the
-  /// executor at that moment (trg_showing_executor_rules, Phase 1.6).
-  executed_by_id  String?              @db.Uuid
-  executed_by     Profile?             @relation("ShowingExecutedBy", fields: [executed_by_id], references: [id], onDelete: SetNull, map: "fk_showing_executed_by")
-
-  @@index([requirement_id, status], map: "ix_showings_requirement")
-  @@index([executed_by_id], map: "ix_showings_executed_by")
-  @@index([listing_id, status])
-  @@index([executor_id, status])
-  @@index([last_client_interaction_at])
-  @@index([city_id])
-  @@index([sub_city_id])
-  @@map("showing_requests")
-  @@schema("public")
-}
-
-// ============================================================================
-// AVAILABILITY CALENDAR (pr.md Stage 6)
-// ============================================================================
-
-// A time slot on a representative's availability calendar. Reps are Premium
-// brokers and SubCity/City Ops. Only `available` (🟢) slots can be selected by
-// the call center to create a showing; assigning one flips it to
-// `showing_scheduled` (🔴) and links the ShowingRequest. `personal_time` (🟡)
-// and `company_activity` (🔵) are self- or admin-blocked. A higher admin (e.g.
-// City Admin) can block a rep's time via blocked_by_id, which cascades the
-// scheduling authority down the hierarchy.
-model CalendarSlot {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-
-  // The rep whose calendar this slot belongs to (profiles.id).
-  owner_id String  @db.Uuid
-  owner    Profile @relation("SlotOwner", fields: [owner_id], references: [id], onDelete: Cascade, map: "fk_calendar_slot_owner")
-
-  slot_type CalendarSlotType
-
-  start_at DateTime @db.Timestamptz(6)
-  end_at   DateTime @db.Timestamptz(6)
-
-  // Populated when slot_type = showing_scheduled.
-  showing_request_id String?         @unique @db.Uuid
-  showing_request    ShowingRequest? @relation(fields: [showing_request_id], references: [id], onDelete: SetNull, map: "fk_calendar_slot_showing")
-
-  // Set when a higher admin blocks this rep's slot (profiles.id).
-  blocked_by_id String?  @db.Uuid
-  blocked_by    Profile? @relation("SlotBlockedBy", fields: [blocked_by_id], references: [id], onDelete: SetNull, map: "fk_calendar_slot_blocked_by")
-
-  note String?
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @db.Timestamptz(6)
-
-  // One row per rep per start time — a slot holds at most one thing (a block or a
-  // booked showing). This is also the race guard for Stage-6 booking: two operators
-  // trying to book the same slot collide on this constraint (one gets SLOT_TAKEN).
-  @@unique([owner_id, start_at], map: "uq_calendar_slot_owner_start")
-  @@index([owner_id, start_at])
-  @@index([slot_type])
-  @@map("calendar_slots")
-  @@schema("public")
-}
-
-// P4.7: a dispute is about a showing (bypass), a deal or a payout. `subject_type` + `subject_id`
-// name the object; `showing_request_id` is set only for showing disputes (and every pre-P4.7 row).
-// `frozen_amount` is set for showing and payout disputes (a dispute_hold ledger entry) and null
-// for a deal dispute. Deal and payout disputes are raised by the SQL `raise_dispute`; one open
-// dispute per object is enforced by the partial unique index `uq_dispute_open_subject`, and a
-// payout under an open dispute cannot be approved, submitted or settled (`trg_payout_dispute_hold`).
-model Dispute {
-  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  showing_request_id String?         @unique @db.Uuid
-  showing_request    ShowingRequest? @relation(fields: [showing_request_id], references: [id], onDelete: Restrict)
-
-  subject_type DisputeSubjectType @default(showing)
-  subject_id   String            @db.Uuid
-  city_id      String?           @db.Uuid
-  raised_by_id String?           @db.Uuid
-
-  frozen_amount   Decimal?          @db.Decimal(15, 2)
-  reason          String            @db.Text
-  status          DisputeResolution @default(pending)
-  resolution_note String?           @db.Text
-
-  resolved_by_id String?   @db.Uuid
-  resolved_at    DateTime? @db.Timestamptz(6)
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([city_id])
-  @@map("disputes")
-  @@schema("public")
-}
-
-enum DisputeSubjectType {
-  showing
-  deal
-  payout
-
-  @@schema("public")
-}
 
 // Triage state for a tenant-submitted listing report.
 enum ListingReportStatus {
@@ -2639,489 +1007,11 @@ model ListingReport {
 // TRANSACTIONS & COMMISSION LEDGER
 // ============================================================================
 
-// One record per closed deal. Split amounts are stored as absolute ETB values
-// (not percentages) so the ledger is self-contained and auditable without
-// re-running business logic.
-// Once status = paid_out, treat this record as immutable.
-model ListingTransaction {
-  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  // Not unique since Phase 2.8: a relisted listing can be dealt again. One deal per
-  // OFFER (offer_id is unique) is the invariant now.
-  listing_id     String        @db.Uuid
-  listing        Listing       @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_listing")
-  closing_price  Decimal       @db.Decimal(15, 2)
-  closed_at      DateTime      @db.Timestamptz(6)
-  executed_by_id String        @db.Uuid
-  executed_by    Profile       @relation(fields: [executed_by_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_executor")
-  listing_source ListingSource
-
-  // ==========================================================================
-  // DEAL CLOSURE FORM (Stage 9) — factual details recorded by the rep only;
-  // the rep may NOT edit any calculated financial value. Negotiation itself
-  // (Stage 8) happens manually by phone; buyer/seller/price/terms recorded
-  // here are what the two parties agreed to, and drive the generated legal
-  // agreement document + commission invoice.
-  // ==========================================================================
-  contract_type     ContractType?
-  buyer_name        String?
-  buyer_phone       String?
-  seller_name       String?
-  seller_phone      String?
-  payment_channel   PaymentChannel?
-  payment_reference String? // bank / Telebirr / Chapa transaction reference
-  remarks           String?         @db.Text
-
-  // The accepted Offer this deal closed (§1: every close should terminate with
-  // an Offer). Nullable at the column level so deals closed before offers existed survive; the close paths link it when an
-  // accepted offer is resolvable and audit-flag `closed_without_offer` otherwise.
-  // Restrict on delete — an Offer that closed a deal must not disappear.
-  // @unique: at most one close per offer (nullable → many legacy NULLs allowed).
-  offer_id         String? @unique @db.Uuid
-  offer            Offer?  @relation("DealOffer", fields: [offer_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_offer")
-  // Workflow rewrite (Phase 1.5): the deal's offer must be ON this listing. Same
-  // offer row as `offer`; NoAction on update so a cascade can never rewrite a
-  // closed deal's listing_id.
-  offer_on_listing Offer?  @relation("DealOfferOnListing", fields: [offer_id, listing_id], references: [id, listing_id], onDelete: Restrict, onUpdate: NoAction, map: "fk_deal_offer_listing")
-
-  // Snapshot of Offer.current_amount at the moment of close. Distinct from and
-  // NEVER overwritten by closing_price (§8: the post-showing closing figure).
-  // Co-located so Phase 5 can compute (closing_price − accepted_offer_amount)
-  // variance on real data; this phase only records it, gates nothing.
-  accepted_offer_amount Decimal? @db.Decimal(15, 2)
-
-  // P4.4: (closing_price - agreement.agreed_amount) / agreed_amount * 100, set by a trigger
-  // (trg_deal_agreed_variance). Positive = closed above the paper. Null without an agreement.
-  agreed_amount_variance_pct Decimal? @db.Decimal(8, 2)
-
-  // System-calculated at close from closing_price + commission rules. Read-only.
-  total_commission Decimal? @db.Decimal(15, 2)
-
-  // Versioned commission rule frozen at close time (pr.web-portal §1.4, P7).
-  // Nullable so pre-P7 rows survive; new closes always set it.
-  commission_rule_id String?         @db.Uuid
-  commission_rule    CommissionRule? @relation(fields: [commission_rule_id], references: [id], onDelete: Restrict, map: "fk_listing_transaction_commission_rule")
-
-  // Which company bank/wallet account the rep confirmed with the buyer/seller
-  // at closing. Informational (not a financial-calculation input, unlike
-  // commission_rule_id) — a live FK is fine, no need to freeze a snapshot.
-  payment_account_id String?                @db.Uuid
-  payment_account    CompanyPaymentAccount? @relation(fields: [payment_account_id], references: [id], onDelete: SetNull, map: "fk_listing_transaction_payment_account")
-
-  // ==========================================================================
-  // FINANCIAL VERIFICATION (Stage 10) — City Finance reviews & verifies.
-  // ==========================================================================
-  verification_status    DealVerificationStatus @default(pending_financial_verification)
-  // FK to profiles.id (City Finance user, OR the super_admin who used the
-  // manual override — see verified_via). Enforced via SQL.
-  verified_by_id         String?                @db.Uuid
-  verified_at            DateTime?              @db.Timestamptz(6)
-  // Which path produced `verified` (Phase 3, Objective 0). Null until verified.
-  verified_via           VerifiedVia?
-  // Mandatory justification when verified_via = manual_override; null otherwise.
-  manual_override_reason String?                @db.Text
-
-  // P3.1 correction loop. Profile ids; the FKs are enforced in SQL.
-  correction_reason          String?   @db.Text
-  correction_requested_at    DateTime? @db.Timestamptz(6)
-  correction_requested_by_id String?   @db.Uuid
-  resubmitted_at             DateTime? @db.Timestamptz(6)
-  abandoned_at               DateTime? @db.Timestamptz(6)
-  abandoned_by_id            String?   @db.Uuid
-  abandon_reason             String?   @db.Text
-
-  // ==========================================================================
-  // §10 PREMIUM-BROKER COMMISSION INTEGRITY (Phase 5)
-  // ==========================================================================
-  // Tenant confirmation of the self-reported closing amount ("Confirm the agreed
-  // monthly rent is X ETB"). `not_required` for sub-city-admin-attended closes
-  // (there's already a witness) and non-broker closes; `pending` → `confirmed` |
-  // `mismatch` for premium-broker closes. A premium-broker deal cannot reach
-  // `verified` while this is `pending`/`mismatch` unless a supervisor clears the
-  // hold (variance_approved_at). Mismatch rate is tracked per broker.
-  tenant_confirmation_status TenantConfirmationStatus @default(not_required)
-  tenant_confirmed_at        DateTime?                @db.Timestamptz(6)
-
-  // §10 variance band: a supervisor (city_admin+) approval that clears the
-  // integrity hold when closing_price is >~10% below accepted_offer_amount, or a
-  // premium-broker tenant confirmation is unresolved. Records the decision the
-  // same way verified_via records the manual override — never silent.
-  variance_approved_by_id  String?   @db.Uuid
-  variance_approved_by     Profile?  @relation("VarianceApprovals", fields: [variance_approved_by_id], references: [id], onDelete: SetNull, map: "fk_listing_transaction_variance_approver")
-  variance_approved_at     DateTime? @db.Timestamptz(6)
-  variance_approval_reason String?   @db.Text
-
-  // Denormalized geo (P0) — populated by a DB trigger from the listing's sub_city.
-  city_id     String? @db.Uuid
-  sub_city_id String? @db.Uuid
-
-  ledger_entries        TransactionLedgerEntry[]
-  payments              Payment[]
-  showingRequests       ShowingRequest[]
-  payout_requests       PayoutRequest[]
-  invoice               Invoice?
-  ledger_adjustments    LedgerAdjustment[]
-  // The signed-paper Agreement this deal closed against (§9, Phase 2). Reverse
-  // of Agreement.transaction_id, set at code consumption (close time).
-  agreement             Agreement?
-  // P3.4: the lease this deal created, if it was a rental with dates.
-  lease                 LeaseContract?
-  // Workflow rewrite (Phase 1.5) — the requirement this deal fulfilled, if any.
-  fulfilled_requirement PropertyRequirement?     @relation("RequirementFulfilledDeal")
-
-  @@index([listing_id], map: "ix_listing_transactions_listing")
-  @@index([verification_status])
-  @@index([city_id])
-  @@index([sub_city_id])
-  @@map("listing_transactions")
-  @@schema("public")
-}
-
-// ============================================================================
-// AGREEMENT CODE SYSTEM (pr-new.md §9, Phase 2) — see enum comments above for
-// the lifecycle rationale.
-// ============================================================================
-
-model AgreementCodeBatch {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  city_id      String   @db.Uuid
-  city         City     @relation(fields: [city_id], references: [id], onDelete: Restrict, map: "fk_agreement_code_batch_city")
-  prefix       String // e.g. "GZ" — combined with a sequence to form serial_number
-  quantity     Int
-  issued_by_id String   @db.Uuid
-  issued_by    Profile  @relation("AgreementCodeBatchIssuer", fields: [issued_by_id], references: [id], onDelete: Restrict, map: "fk_agreement_code_batch_issuer")
-  issued_at    DateTime @default(now()) @db.Timestamptz(6)
-  note         String?
-
-  codes AgreementCode[]
-
-  @@index([city_id])
-  @@map("agreement_code_batches")
-  @@schema("public")
-}
-
-model AgreementCode {
-  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  batch_id      String              @db.Uuid
-  batch         AgreementCodeBatch  @relation(fields: [batch_id], references: [id], onDelete: Restrict, map: "fk_agreement_code_batch")
-  serial_number String              @unique // e.g. "GZ-2026-000123" — human-typeable
-  status        AgreementCodeStatus @default(issued)
-
-  // Handed to exactly one named actor (subcity_admin or premium local_broker —
-  // enforced at the allocateCode action layer, not a DB constraint, matching
-  // how role checks elsewhere in this schema are application-enforced).
-  allocated_to_id String?   @db.Uuid
-  allocated_to    Profile?  @relation("AllocatedAgreementCodes", fields: [allocated_to_id], references: [id], onDelete: SetNull, map: "fk_agreement_code_allocatee")
-  allocated_at    DateTime? @db.Timestamptz(6)
-
-  // Set exactly when status is bound_to_agreement or consumed_on_deal
-  // (ck_code_bound, raw SQL). Today it is set at consumption; from Stage 2 at
-  // binding (the photo step, D10). Restrict: a code's Agreement must not
-  // disappear out from under the inventory record.
-  agreement_id String?    @unique @db.Uuid
-  agreement    Agreement? @relation(fields: [agreement_id], references: [id], onDelete: Restrict, map: "fk_agreement_code_agreement")
-  consumed_at  DateTime?  @db.Timestamptz(6)
-
-  // Workflow rewrite (Phase 1.5, D10) — the binding step (_bind_agreement_code).
-  bound_at    DateTime? @db.Timestamptz(6)
-  bound_by_id String?   @db.Uuid
-  bound_by    Profile?  @relation("BoundAgreementCodes", fields: [bound_by_id], references: [id], onDelete: SetNull, map: "fk_agreement_code_bound_by")
-
-  voided_at    DateTime? @db.Timestamptz(6)
-  voided_by_id String?   @db.Uuid
-  voided_by    Profile?  @relation("VoidedAgreementCodes", fields: [voided_by_id], references: [id], onDelete: SetNull, map: "fk_agreement_code_voider")
-  void_reason  String?
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([batch_id])
-  @@index([status])
-  @@index([allocated_to_id, status])
-  @@map("agreement_codes")
-  @@schema("public")
-}
-
-// The signed-paper record (§9, Phase 2). Anchored to the listing (always
-// known) plus optional showing context — the rep is physically at the
-// showing when filling this, so ShowingRequest is the natural fill-time
-// anchor, but not every close path has one.
-model Agreement {
-  reservations ListingReservation[]
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-
-  listing_id String  @db.Uuid
-  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_agreement_listing")
-
-  /// DEPRECATED (P2.2): no longer written; the offer is the only link. Kept for history.
-  showing_request_id String?         @db.Uuid
-  showing_request    ShowingRequest? @relation(fields: [showing_request_id], references: [id], onDelete: SetNull, map: "fk_agreement_showing")
-
-  /// D10: the accepted offer this agreement captures — the ONLY link; requirement and
-  /// customer derive through it. Frozen once set (trg_agreement_rules).
-  offer_id String @db.Uuid
-  offer    Offer  @relation(fields: [offer_id], references: [id], onDelete: Restrict, map: "fk_agreement_offer")
-
-  status AgreementStatus @default(draft)
-
-  filled_by_id String?  @db.Uuid
-  filled_by    Profile? @relation("FilledAgreements", fields: [filled_by_id], references: [id], onDelete: SetNull, map: "fk_agreement_filled_by")
-
-  owner_name          String?
-  owner_phone         String?
-  tenant_name         String?
-  tenant_phone        String?
-  // The paper-agreed figure. Distinct from Offer.current_amount and
-  // ListingTransaction.closing_price — no reconciliation between the three in
-  // this phase.
-  agreed_amount       Decimal? @db.Decimal(15, 2)
-  lease_period_months Int?
-  // Anti-leakage no longer applies past `filled` (Objective 3) — bounded free
-  // text is safe here.
-  other_terms         String?  @db.Text
-
-  tenant_signed_at DateTime? @db.Timestamptz(6)
-  owner_signed_at  DateTime? @db.Timestamptz(6)
-
-  photo_document_id String?        @unique @db.Uuid
-  photo_document    LegalDocument? @relation(fields: [photo_document_id], references: [id], onDelete: SetNull, map: "fk_agreement_photo_document")
-
-  // ── Offline capture (Objective 3) — device-reported, distinct from the
-  // server's created_at/updated_at (which reflect sync time, not fill time). ──
-  device_filled_at DateTime? @db.Timestamptz(6)
-  fill_lat         Decimal?  @db.Decimal(10, 7)
-  fill_lng         Decimal?  @db.Decimal(10, 7)
-
-  // Client-generated idempotency key for offline draft sync — a retry of the
-  // same local draft upserts instead of duplicating.
-  client_draft_id String? @unique
-
-  // Reverse of AgreementCode.agreement_id — the single FK lives on AgreementCode
-  // (set at consumption, partner-app / portal close flow).
-  code AgreementCode?
-
-  transaction_id String?             @unique @db.Uuid
-  transaction    ListingTransaction? @relation(fields: [transaction_id], references: [id], onDelete: SetNull, map: "fk_agreement_transaction")
-
-  // Set by the retargeted verifyDeal (finance.ts) — the Phase-2 commission gate.
-  verified_at    DateTime? @db.Timestamptz(6)
-  verified_by_id String?   @db.Uuid
-  verified_by    Profile?  @relation("VerifiedAgreements", fields: [verified_by_id], references: [id], onDelete: SetNull, map: "fk_agreement_verified_by")
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @updatedAt @db.Timestamptz(6)
-
-  events                     AgreementEvent[]
-  reservation_conflicts_won  ReservationConflict[] @relation("ReservationConflictWinner")
-  reservation_conflicts_lost ReservationConflict[] @relation("ReservationConflictLoser")
-
-  @@index([listing_id, status])
-  @@index([showing_request_id])
-  @@index([status])
-  // P2.2: uq_agreements_offer (UNIQUE offer_id: one Agreement per offer) and
-  // fk_agreement_offer_listing ((offer_id, listing_id) -> offers (id, listing_id)) are raw
-  // SQL, like uq_offer_one_open_per_customer_listing. They are not modelled here because a
-  // unique FK would turn Offer.agreements into a singular relation for no benefit.
-  @@map("agreements")
-  @@schema("public")
-}
-
-// Append-only round in an Agreement's history (mirrors OfferEvent).
-model AgreementEvent {
-  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  agreement_id String    @db.Uuid
-  agreement    Agreement @relation(fields: [agreement_id], references: [id], onDelete: Cascade, map: "fk_agreement_event_agreement")
-
-  actor_id   String             @db.Uuid
-  actor      Profile            @relation(fields: [actor_id], references: [id], onDelete: Restrict, map: "fk_agreement_event_actor")
-  // The field actor's role at the time (subcity_admin or local_broker) — not
-  // tenant/owner, who never authenticate to write Agreement events.
-  actor_role UserRole
-  type       AgreementEventType
-
-  // Device-reported time when synced offline (may predate created_at by hours
-  // or days); falls back to created_at when the event was written online.
-  occurred_at DateTime @db.Timestamptz(6)
-  created_at  DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([agreement_id])
-  @@map("agreement_events")
-  @@schema("public")
-}
-
-// ============================================================================
-// RESERVATION CONFLICT (§6 tie-break, Phase 3)
-//
-// Two tenants can sign their Agreements for the same single-unit listing before
-// the first hard-reserve is visible to the second (parallel Tier-1 showings).
-// The first signature takes the reserve; a second signature while already
-// `reserved` does NOT silently fail and does NOT override — it records a
-// conflict here for a subcity/city admin to resolve (first-wins is the default
-// stance; the loser is offered backup/alternatives). Mirrors the Dispute
-// pattern: a small admin queue, never auto-resolved.
-// ============================================================================
-model ReservationConflict {
-  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id String  @db.Uuid
-  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade, map: "fk_reservation_conflict_listing")
-
-  // The signature that HELD the reserve (first in) vs. the one that arrived after.
-  winning_agreement_id String    @db.Uuid
-  winning_agreement    Agreement @relation("ReservationConflictWinner", fields: [winning_agreement_id], references: [id], onDelete: Restrict, map: "fk_reservation_conflict_winner")
-  losing_agreement_id  String    @db.Uuid
-  losing_agreement     Agreement @relation("ReservationConflictLoser", fields: [losing_agreement_id], references: [id], onDelete: Restrict, map: "fk_reservation_conflict_loser")
-
-  status          ReservationConflictStatus @default(pending)
-  resolution_note String?                   @db.Text
-  resolved_by_id  String?                   @db.Uuid
-  resolved_by     Profile?                  @relation("ResolvedReservationConflicts", fields: [resolved_by_id], references: [id], onDelete: SetNull, map: "fk_reservation_conflict_resolver")
-  resolved_at     DateTime?                 @db.Timestamptz(6)
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([listing_id])
-  @@index([status])
-  @@map("reservation_conflicts")
-  @@schema("public")
-}
-
-// ============================================================================
-// INVOICE (pr.md Stage 10) — generated the moment City Finance verifies a deal.
-// One invoice per transaction; becomes Active on generation.
-// ============================================================================
-model Invoice {
-  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  invoice_number String             @unique
-  transaction_id String             @unique @db.Uuid
-  transaction    ListingTransaction @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_invoice_transaction")
-
-  status InvoiceStatus @default(active)
-
-  issued_by_id String?  @db.Uuid
-  issued_by    Profile? @relation(fields: [issued_by_id], references: [id], onDelete: SetNull, map: "fk_invoice_issued_by")
-  issued_at    DateTime @default(now()) @db.Timestamptz(6)
-  created_at   DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([status])
-  @@map("invoices")
-  @@schema("public")
-}
-
-// ============================================================================
-// FINANCIAL LEDGER
-// ============================================================================
-
-// Append-only. One row per money movement.
-// Transaction holds the totals; this table records the history of events.
-// Never updated, never deleted — treat as immutable once inserted.
-model TransactionLedgerEntry {
-  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  transaction_id String?             @db.Uuid
-  transaction    ListingTransaction? @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_ledger_transaction")
-
-  recipient_id String  @db.Uuid
-  recipient    Profile @relation(fields: [recipient_id], references: [id], onDelete: Restrict, map: "fk_ledger_recipient")
-
-  amount     Decimal         @db.Decimal(15, 2)
-  entry_type LedgerEntryType
-  note       String?
-  created_at DateTime        @default(now()) @db.Timestamptz(6)
-
-  @@index([transaction_id])
-  @@index([recipient_id])
-  @@map("transaction_ledger_entries")
-  @@schema("public")
-}
-
-// ============================================================================
-// PAYMENTS
-// ============================================================================
-
-// One row per payment attempt. Channel-agnostic.
-// idempotency_key prevents duplicate Telebirr/webhook credits — a duplicate
-// insert will fail at the DB layer before any business logic runs.
-model Payment {
-  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  transaction_id String             @db.Uuid
-  transaction    ListingTransaction @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_payment_transaction")
-
-  channel  PaymentChannel
-  status   PaymentStatus  @default(pending)
-  amount   Decimal        @db.Decimal(15, 2)
-  currency String         @default("ETB")
-
-  // Idempotency — set by caller before initiating; prevents double-credit on retry.
-  // Recommended format: "{transaction_id}:{channel}:{amount_in_cents}"
-  idempotency_key String? @unique(map: "uq_payments_idempotency_key")
-
-  // External reference from the payment provider (Telebirr txn ID, bank ref, etc.)
-
-  // FK to profiles.id — enforced via SQL
-  paid_by_id   String?   @db.Uuid
-  confirmed_at DateTime? @db.Timestamptz(6)
-  created_at   DateTime  @default(now()) @db.Timestamptz(6)
-  updated_at   DateTime  @default(now()) @db.Timestamptz(6)
-
-  @@index([transaction_id])
-  @@index([status])
-  @@map("payments")
-  @@schema("public")
-}
-
-// ============================================================================
-// PAYOUT REQUESTS
-// ============================================================================
-
-// Per-party commission-payment lifecycle (Stage 11).
-// pending = "Unpaid", payment_submitted = "Payment Submitted", settled = "Paid".
-enum PayoutStatus {
-  pending
-  approved
-  payment_submitted
-  rejected
-  settled
-
-  @@schema("public")
-}
-
-// Financial correction requests (pr.web-portal §5.5). Adjustments and reversals
-// are dual-approved (requester ≠ approver) and, on approval, produce COMPENSATING
-// TransactionLedgerEntry rows — the original entries are never edited.
-enum AdjustmentKind {
-  adjustment // signed correction to a single commission
-  reversal // undo a whole deal (e.g. bank chargeback)
-
-  @@schema("public")
-}
-
 enum AdjustmentStatus {
   pending
   approved
   rejected
 
-  @@schema("public")
-}
-
-model LedgerAdjustment {
-  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  transaction_id String             @db.Uuid
-  transaction    ListingTransaction @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_ledger_adjustment_transaction")
-
-  kind         AdjustmentKind
-  // Signed ETB amount for an adjustment; null for a reversal (computed on approve).
-  amount       Decimal?         @db.Decimal(15, 2)
-  // Target payee for an adjustment (soft FK to profiles.id).
-  recipient_id String?          @db.Uuid
-  reason       String           @db.Text
-  status       AdjustmentStatus @default(pending)
-
-  // Soft FKs to profiles.id — enforced via SQL. requester ≠ approver (dual-approval).
-  requested_by_id String    @db.Uuid
-  approved_by_id  String?   @db.Uuid
-  resolved_at     DateTime? @db.Timestamptz(6)
-  created_at      DateTime  @default(now()) @db.Timestamptz(6)
-
-  @@index([status])
-  @@index([transaction_id])
-  @@map("ledger_adjustments")
   @@schema("public")
 }
 
@@ -3134,109 +1024,96 @@ enum PayoutType {
   @@schema("public")
 }
 
-model PayoutRequest {
-  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  payee_id          String             @db.Uuid
-  payee             Profile            @relation("PayeePayouts", fields: [payee_id], references: [id], onDelete: Restrict, map: "fk_payout_payee")
-  transaction_id    String             @db.Uuid
-  transaction       ListingTransaction @relation(fields: [transaction_id], references: [id], onDelete: Restrict, map: "fk_payout_transaction")
-  amount            Decimal            @db.Decimal(15, 2)
-  status            PayoutStatus       @default(pending)
-  payout_type       PayoutType
-  bank_reference_id String?
-
-  // Commission Settlement details (Stage 11). A commission may NOT be marked
-  // `settled` (Paid) without a payment_reference. Immutable once settled — a
-  // correction must be a separate adjustment/reversal, preserving the audit trail.
-  payment_channel   PaymentChannel?
-  payment_reference String?
-  payment_date      DateTime?       @db.Timestamptz(6)
-  remarks           String?
-
-  created_at     DateTime  @default(now()) @db.Timestamptz(6)
-  resolved_at    DateTime? @db.Timestamptz(6)
-  resolved_by_id String?   @db.Uuid
-  resolved_by    Profile?  @relation("ResolvedPayouts", fields: [resolved_by_id], references: [id], onDelete: Restrict, map: "fk_payout_resolver")
-
-  // Denormalized geo (P0) — populated by a DB trigger from the transaction.
-  city_id     String? @db.Uuid
-  sub_city_id String? @db.Uuid
-
-  @@index([payee_id])
-  @@index([transaction_id])
-  @@index([status])
-  @@index([city_id])
-  @@index([sub_city_id])
-  @@map("payout_requests")
-  @@schema("public")
-}
-
-// ============================================================================
-// LEASE CONTRACTS & RENEWAL ENGINE
-// ============================================================================
-
-// Created automatically when a rental Transaction closes.
-// renewal_due_at is set to (lease_end - 60 days) on creation.
-// Renewal cron: WHERE renewal_due_at <= now() AND renewal_status = 'upcoming'
-model LeaseContract {
-  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id String  @db.Uuid
-  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Restrict, map: "fk_lease_listing")
-  is_active  Boolean @default(true)
-
-  // P3.4: the deal that created the lease (one lease per deal), the tenant it belongs to
-  // (deal -> offer -> customer) and whoever closed it (any profile; FK enforced in SQL).
-  transaction_id String?             @unique @db.Uuid
-  transaction    ListingTransaction? @relation(fields: [transaction_id], references: [id], onDelete: SetNull, map: "fk_lease_transaction")
-  customer_id    String?             @db.Uuid
-  customer       Customer?           @relation(fields: [customer_id], references: [id], onDelete: SetNull, map: "fk_lease_customer")
-  closed_by_id   String?             @db.Uuid
-  closed_by      Profile?            @relation("LeaseClosedBy", fields: [closed_by_id], references: [id], onDelete: SetNull, map: "fk_lease_closed_by")
-
-  lease_start DateTime @db.Timestamptz(6)
-  lease_end   DateTime @db.Timestamptz(6)
-
-  renewal_due_at      DateTime?     @db.Timestamptz(6)
-  renewal_notified_at DateTime?     @db.Timestamptz(6)
-  renewal_status      RenewalStatus @default(upcoming)
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updated_at DateTime @default(now()) @db.Timestamptz(6)
-
-  legal_documents LegalDocument[]
-
-  @@index([renewal_due_at, renewal_status])
-  @@index([listing_id, is_active])
-  @@index([customer_id])
-  @@map("lease_contracts")
-  @@schema("public")
-}
-
-// ============================================================================
-// AUDIT LOG
-// ============================================================================
-
-// Generic append-only audit trail.
-// entity_type + entity_id is a soft polymorphic reference — one table covers
-// all models without requiring a FK to every possible table.
-// actor_id is null for system/cron actions.
 model AuditLog {
-  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  action      AuditAction
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // text + CHECK (^[a-z][a-z0-9_]*$) since S2.3: v1 values stay readable and v2 actions need no enum migration
+  action      String
   entity_type String // "listing", "showing_request", "transaction", "profile", etc.
-  entity_id   String      @db.Uuid
-  actor_id    String?     @db.Uuid // FK to profiles.id; null = system action
+  entity_id   String   @db.Uuid
+  actor_id    String?  @db.Uuid // FK to profiles.id; null = system action
   old_value   Json? // snapshot of relevant fields before change
   new_value   Json? // snapshot of relevant fields after change
   ip_address  String? // captured for admin actions
   note        String?
-  created_at  DateTime    @default(now()) @db.Timestamptz(6)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
   // No updated_at — append-only
 
   @@index([entity_type, entity_id])
   @@index([actor_id])
   @@index([created_at])
   @@map("audit_logs")
+  @@schema("public")
+}
+
+// ============================================================================
+// IDENTITY AND LISTING TRUST (v2 S2.3)
+// ============================================================================
+
+// One row per agency account (a broker in v1). Public page /agencies/<slug>.
+model AgencyProfile {
+  profile_id     String   @id @db.Uuid
+  profile        Profile  @relation(fields: [profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  business_name  String
+  slug           String   @unique
+  logo_key       String?
+  cover_key      String?
+  about_en       String?
+  about_am       String?
+  office_address String?
+  sub_city_id    String?  @db.Uuid
+  sub_city       SubCity? @relation(fields: [sub_city_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  office_phone   String?
+  website        String?
+  languages      String[] @default([])
+  license_number String?
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([sub_city_id])
+  @@map("agency_profiles")
+  @@schema("public")
+}
+
+// A claim about a person that a moderator reviews. Badges are computed from approved rows, never stored. Status moves only
+// through _transition_verification (trg_verification_transition_guard, enforce). Partial unique indexes (SQL only):
+// one `submitted` and one `approved` per (profile_id, kind).
+model Verification {
+  id            String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id    String             @db.Uuid
+  profile       Profile            @relation("VerificationSubject", fields: [profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  kind          VerificationKind
+  status        VerificationStatus
+  document_type String?
+  document_no   String?
+  evidence_keys String[]           @default([]) // private bucket
+  expires_on    DateTime?          @db.Date
+  reviewed_by   String?            @db.Uuid
+  reviewer      Profile?           @relation("VerificationReviewer", fields: [reviewed_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  reviewed_at   DateTime?          @db.Timestamptz(6)
+  reason_code   String?
+  note          String?
+  created_at    DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([profile_id, kind, status])
+  @@map("verifications")
+  @@schema("public")
+}
+
+// Every price change (R4). The price_reduced badge reads it.
+model ListingPriceHistory {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String   @db.Uuid
+  listing    Listing  @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  old_price  Decimal  @db.Decimal(15, 2)
+  new_price  Decimal  @db.Decimal(15, 2)
+  changed_at DateTime @default(now()) @db.Timestamptz(6)
+  changed_by String?  @db.Uuid
+  changer    Profile? @relation(fields: [changed_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  note       String?
+
+  @@index([listing_id, changed_at(sort: Desc)])
+  @@map("listing_price_history")
   @@schema("public")
 }
 
@@ -3344,231 +1221,6 @@ model PushSubscription {
 // file_hash (SHA-256) is computed before upload and stored here.
 // At dispute time: recompute hash from stored file and compare.
 // If they differ, the file was replaced after signing — fraud evidence.
-model LegalDocument {
-  id       String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  doc_type LegalDocumentType
-
-  listing_id String?  @db.Uuid
-  listing    Listing? @relation(fields: [listing_id], references: [id], onDelete: Cascade)
-
-  lease_contract_id String?        @db.Uuid
-  lease_contract    LeaseContract? @relation(fields: [lease_contract_id], references: [id], onDelete: Cascade)
-
-  storage_url String // Supabase Storage object path
-  file_hash   String? // SHA-256; nullable for legacy uploads; required for new ones
-
-  // FK to profiles.id — enforced via SQL
-  signed_by_id String?   @db.Uuid
-  signed_at    DateTime? @db.Timestamptz(6)
-  expires_at   DateTime? @db.Timestamptz(6) // for exclusivity agreements (14 days)
-  is_active    Boolean   @default(true)
-
-  // FK to profiles.id — enforced via SQL
-  uploaded_by_id String   @db.Uuid
-  created_at     DateTime @default(now()) @db.Timestamptz(6)
-
-  // Reverse of Agreement.photo_document_id — set when this row is the
-  // evidentiary signed_agreement_photo for an Agreement (§9, Phase 2).
-  agreement Agreement?
-
-  @@index([listing_id])
-  @@index([lease_contract_id])
-  @@index([doc_type])
-  @@index([expires_at])
-  @@map("legal_documents")
-  @@schema("public")
-}
-
-// Versioned, city-scoped commission rule (pr.web-portal §1.4). Replaced the
-// legacy singleton CommissionSetting model for managed-marketplace deal-close
-// math (that model has since been deleted — zero downstream callers; see
-// doc/crm_domain_architecture_third_order_review_sep23.md §17 Phase 1).
-//
-// Model: total_commission_pct is a FRACTION of the closing price that is
-// commission (e.g. 0.0500 = 5%); the four split fractions (company/city/subcity/
-// broker) sum to exactly 1.0000 and split THAT commission. A Deal freezes the
-// rule that was effective at closeAt (commission_rule_id — added in P7/P11), so
-// historical calculations stay reproducible when rules change.
-//
-// Versioning: editing a scope creates a NEW row with a fresh effective_from and
-// closes the prior open row (effective_to = new effective_from). A partial unique
-// index (effective_to IS NULL) guarantees at most one OPEN rule per scope so the
-// effective-rule lookup is deterministic. DB CHECKs enforce the fraction sum and
-// bounds (hand-applied SQL — Prisma db push does not manage CHECK constraints).
-model CommissionRule {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-
-  // null = platform default; a city_id overrides the platform default for that city.
-  city_id String? @db.Uuid
-  city    City?   @relation(fields: [city_id], references: [id], onDelete: Cascade, map: "fk_commission_rule_city")
-
-  contract_type  ContractType
-  listing_source ListingSource
-
-  // Fraction of closing price that is commission, e.g. 0.0500 = 5%.
-  total_commission_pct Decimal @db.Decimal(5, 4)
-
-  // Split of the total commission. company + city + subcity + broker = 1.0000.
-  company_pct Decimal @db.Decimal(5, 4)
-  city_pct    Decimal @db.Decimal(5, 4)
-  subcity_pct Decimal @db.Decimal(5, 4)
-  broker_pct  Decimal @db.Decimal(5, 4)
-
-  effective_from DateTime  @db.Timestamptz(6)
-  effective_to   DateTime? @db.Timestamptz(6)
-
-  // FK to profiles.id (the Super Admin who created this version) — enforced via SQL.
-  created_by_id String   @db.Uuid
-  created_at    DateTime @default(now()) @db.Timestamptz(6)
-
-  listing_transactions ListingTransaction[]
-
-  @@index([city_id, contract_type, listing_source, effective_from])
-  @@map("commission_rules")
-  @@schema("public")
-}
-
-// ============================================================================
-// COMMISSION RULE PROPOSALS (pr.web-portal §2.10)
-// ----------------------------------------------------------------------------
-// A City Admin proposes a city-scoped commission override; a Super Admin
-// approves (→ publishes a new versioned CommissionRule via createCommissionRule)
-// or rejects. Contract type / source stored as text (transient proposal); the
-// authoritative rule uses the typed enums. Profile/city ids are soft FKs
-// enforced at the DB layer.
-model CommissionRuleProposal {
-  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  city_id        String @db.Uuid
-  contract_type  String
-  listing_source String
-
-  total_commission_pct Decimal @db.Decimal(5, 4)
-  company_pct          Decimal @db.Decimal(5, 4)
-  city_pct             Decimal @db.Decimal(5, 4)
-  subcity_pct          Decimal @db.Decimal(5, 4)
-  broker_pct           Decimal @db.Decimal(5, 4)
-
-  reason String? @db.Text
-
-  // pending | approved | rejected
-  status            String    @default("pending")
-  proposed_by_id    String    @db.Uuid
-  review_note       String?   @db.Text
-  reviewed_by_id    String?   @db.Uuid
-  reviewed_at       DateTime? @db.Timestamptz(6)
-  // The CommissionRule created when this proposal is approved.
-  published_rule_id String?   @db.Uuid
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([status, created_at])
-  @@index([city_id])
-  @@map("commission_rule_proposals")
-  @@schema("public")
-}
-
-// ============================================================================
-// PAYMENT INTENTS
-// ============================================================================
-
-model ListingBoostRecord {
-  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id String  @db.Uuid
-  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade)
-
-  requested_by_id String  @db.Uuid
-  requested_by    Profile @relation(fields: [requested_by_id], references: [id])
-
-  amount        Decimal?      @db.Decimal(15, 2)
-  duration_days Int           @default(7)
-  status        PaymentStatus @default(pending)
-
-  // Bank-transfer purchase details (mobile owner flow + portal admin review;
-  // see db/2026-07-05-boost-and-listing-media.sql and sql/2026-07-17-boost-admin-backend.sql).
-  package_id      String?           @db.Uuid
-  package         BoostPackage?     @relation(fields: [package_id], references: [id])
-  bank_account_id String?           @db.Uuid
-  bank_account    BoostBankAccount? @relation(fields: [bank_account_id], references: [id])
-  bank_name       String?
-  bank_reference  String?
-  payment_channel PaymentChannel?   @default(bank_transfer)
-
-  approved_by_id String?   @db.Uuid
-  approved_by    Profile?  @relation("BoostApprovals", fields: [approved_by_id], references: [id])
-  approved_at    DateTime? @db.Timestamptz(6)
-
-  created_at DateTime  @default(now()) @db.Timestamptz(6)
-  expires_at DateTime? @db.Timestamptz(6)
-
-  @@index([listing_id])
-  @@index([expires_at])
-  @@index([status])
-  @@map("listing_boost_records")
-  @@schema("public")
-}
-
-// Bank accounts a booster pays into (hand-applied via
-// db/2026-07-05-boost-and-listing-media.sql; tracked here so db push keeps them).
-model BoostBankAccount {
-  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  bank_name      String
-  account_name   String
-  account_number String
-  is_active      Boolean  @default(true)
-  sort_order     Int      @default(0)
-  created_at     DateTime @default(now()) @db.Timestamptz(6)
-
-  boost_records ListingBoostRecord[]
-
-  @@map("boost_bank_accounts")
-  @@schema("public")
-}
-
-// Company bank/wallet accounts a rep shows the buyer/tenant at Deal Closure
-// (pr.md payment step). City-scoped — each city's finance operation has its
-// own bank branches and wallet numbers; super_admin manages, City/SubCity
-// Admin and Premium Brokers read their own city's active accounts.
-model CompanyPaymentAccount {
-  id             String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  city_id        String                    @db.Uuid
-  city           City                      @relation(fields: [city_id], references: [id], onDelete: Cascade, map: "fk_company_payment_account_city")
-  kind           CompanyPaymentAccountKind
-  provider_name  String // bank name ("Commercial Bank of Ethiopia") or wallet name ("Telebirr")
-  account_name   String
-  account_number String
-  is_active      Boolean                   @default(true)
-  sort_order     Int                       @default(0)
-  created_at     DateTime                  @default(now()) @db.Timestamptz(6)
-
-  listing_transactions ListingTransaction[]
-
-  @@index([city_id, kind, is_active])
-  @@map("company_payment_accounts")
-  @@schema("public")
-}
-
-// Selectable boost durations + prices shown at boost purchase.
-model BoostPackage {
-  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  label         String
-  duration_days Int
-  price_etb     Decimal  @db.Decimal(15, 2)
-  is_active     Boolean  @default(true)
-  sort_order    Int      @default(0)
-  created_at    DateTime @default(now()) @db.Timestamptz(6)
-
-  boost_records ListingBoostRecord[]
-
-  @@map("boost_packages")
-  @@schema("public")
-}
-
-// ============================================================================
-// SYSTEM CONFIGURATION — singleton row keyed to 'GLOBAL_SETTINGS'
-// Provides runtime-configurable platform knobs without a redeployment.
-// Only admins may mutate this row (enforced at the server action layer).
-// ============================================================================
-
 model SystemConfiguration {
   // Append-only versioning (pr.web-portal §1.3): each edit inserts a NEW row and
   // the "current" config is the most recent by created_at. Old versions are never
@@ -3578,10 +1230,8 @@ model SystemConfiguration {
   id String @id @default(uuid())
 
   /// Minimum Threshold Amount used to trigger the anti-leakage form block
-  anti_leakage_threshold_etb Decimal @default(30000) @db.Decimal(15, 2)
 
   /// Number of days a rented/sold listing remains visible (FOMO window) before auto-closing.
-  fomo_duration_days Int @default(5)
 
   /// Max number of concurrently-boosted (Featured) listings allowed per subcity (§6.6).
   /// Enforced at boost activation so no single spender can dominate a subcity's
@@ -3604,45 +1254,33 @@ model SystemConfiguration {
 
   /// Hours a pending dial-tap inquiry stays alive before the sweep cron expires it. 24 h, the same as
   /// intake_sla_minutes, so a tap made after working hours is still open when intake starts (P5.6, B2).
-  contact_attempt_ttl_hours Int @default(24)
 
   /// Workflow rewrite (Phase 2.4). Minutes a PropertyRequirement may sit in
   /// `new`/`qualifying` before the intake inbox calls it overdue. Derived at read
   /// time by `domain/intake-queues.ts#getIntakeSlaState` — nothing persists an SLA
   /// flag, which is the point: a cron writing a boolean would be a second source of truth.
   /// The default is 24h.
-  intake_sla_minutes Int @default(1440)
 
   /// Workflow rewrite (Phase 2.9). Days an `active`/`paused` PropertyRequirement may go
   /// without activity (and with no open offer or showing) before cron/requirement-expiry
   /// moves it to `expired`. A constant would hide a policy operators need to tune.
-  requirement_expiry_days Int @default(60)
 
   /// Workflow rewrite (Phase 2.9). Days a `new`/`qualifying` requirement may sit untouched
   /// before the same cron treats it as abandoned intake and expires it.
-  intake_abandon_days Int @default(14)
 
   /// P4.5: operating constants, each defaulting to the value that was hard-coded. SQL reads them
   /// through `_cfg(key)`, TypeScript through `getSystemSettings()` (60 s cache).
   /// Offer SMS reminder after this many idle hours (cron/offer-expiry.ts).
-  offer_reminder_hours Int @default(12)
   /// Idle hours before an offer's turn goes quiet (ghost). Must exceed offer_reminder_hours.
-  offer_ghost_hours Int @default(48)
   /// Logged calls on a ghost offer that expire it.
-  ghost_exit_calls Int @default(3)
   /// Days in ghost that expire an offer.
-  ghost_exit_days Int @default(5)
   /// Counter-offer rounds before `counter_limit_reached` (_apply_offer_response).
   offer_counter_cap Int @default(10)
   /// Hard-reserve window in hours (_open_reservation, the admin extension).
-  reserve_ttl_hours Int @default(72)
   /// Days before a lease ends that its renewal reminder is due.
-  lease_renewal_lead_days Int @default(60)
   /// +- percentage band around a listing price for an auto-created requirement's budget.
-  requirement_budget_band_pct Int @default(20)
   /// P4.4: tolerance, in percent, between an agreement's agreed amount and the deal's closing
   /// price. Beyond it a deal cannot be verified without a supervisor's variance approval.
-  variance_tolerance_pct Decimal @default(2.00) @db.Decimal(5, 2)
 
   /// Intake team working hours. Shape:
   /// { timezone: string, start: "HH:MM", end: "HH:MM", days: number[] (0=Sun..6=Sat) }.
@@ -3672,7 +1310,6 @@ model SavedSearch {
   // Find-me briefs raised from this search (Phase 4). SetNull on the child, so
   // deleting the search never deletes a brief the call center is working.
   // Workflow rewrite (Phase 1.4) — find-me inquiries raised from this search.
-  inquiries Inquiry[]
 
   @@index([profile_id])
   @@map("saved_searches")
@@ -3820,8 +1457,8 @@ model Ba_session {
   // changes. NOT the source of truth — `profiles` is; these are a 5-minute-stale
   // copy, which is why revocation uses the Redis deny-list instead of waiting
   // for them (packages/auth/src/revocation.ts).
-  portalRole       String?
-  assignmentStatus String?
+  portalRole   String?
+  portalStatus String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -3914,68 +1551,3 @@ model Ba_jwks {
 /// one staff role). The per-role profile tables no longer carry status (dropped in P2.4 step 4);
 /// profiles.assignment_status is the auth-gate projection of the PRIMARY-role row, kept by a trigger.
 /// Unique (profile_id, role): one row per staff role a person holds.
-model StaffAssignment {
-  id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  profile_id    String           @db.Uuid
-  profile       Profile          @relation("StaffAssignments", fields: [profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_staff_assignment_profile")
-  role          UserRole
-  city_id       String?          @db.Uuid
-  city          City?            @relation(fields: [city_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_staff_assignment_city")
-  sub_city_id   String?          @db.Uuid
-  sub_city      SubCity?         @relation(fields: [sub_city_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_staff_assignment_sub_city")
-  status        AssignmentStatus @default(active)
-  blocked_by_id String?          @db.Uuid
-  blocked_by    Profile?         @relation("StaffAssignmentBlockedBy", fields: [blocked_by_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_staff_assignment_blocked_by")
-  blocked_at    DateTime?        @db.Timestamptz(6)
-  block_reason  String?
-  created_at    DateTime         @default(now()) @db.Timestamptz(6)
-  updated_at    DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
-
-  @@unique([profile_id, role], map: "uq_staff_assignment_profile_role")
-  @@index([role, city_id, status], map: "ix_staff_assignments_role_city")
-  @@index([role, sub_city_id, status], map: "ix_staff_assignments_role_sub_city")
-  @@map("staff_assignments")
-  @@schema("public")
-}
-
-/// P2.5: the two-tier reserve, one row per reservation. At most one ACTIVE row (released_at IS NULL)
-/// per listing (uq_listing_reservation_active, raw SQL). `extension_used` is `extended_at IS NOT NULL`.
-model ListingReservation {
-  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id     String    @db.Uuid
-  listing        Listing   @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_reservation_listing")
-  agreement_id   String?   @db.Uuid
-  agreement      Agreement? @relation(fields: [agreement_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_reservation_agreement")
-  reserved_at    DateTime  @db.Timestamptz(6)
-  deadline_at    DateTime  @db.Timestamptz(6)
-  extended_at    DateTime? @db.Timestamptz(6)
-  extended_by_id String?   @db.Uuid
-  extended_by    Profile?  @relation("ReservationExtendedBy", fields: [extended_by_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_reservation_extended_by")
-  released_at    DateTime? @db.Timestamptz(6)
-  /// expired | fell_through | deal_closed | withdrawn
-  release_reason String?
-  created_at     DateTime  @default(now()) @db.Timestamptz(6)
-
-  @@index([listing_id, reserved_at(sort: Desc)], map: "ix_listing_reservations_listing")
-  @@map("listing_reservations")
-  @@schema("public")
-}
-
-/// P2.5: an owner's time-limited price drop ("deal"), one row per drop. At most one live row per
-/// (listing, kind) (uq_listing_promotion_live, raw SQL). Live = cleared_at IS NULL; whether it is
-/// still running is `ends_at > now()`, computed at read time (no cron flips it). A change of price or
-/// expiry clears the row and opens a new one, so `starts_at` resets exactly when the terms change.
-model ListingPromotion {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id String    @db.Uuid
-  listing    Listing   @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_promotion_listing")
-  kind       String    @default("deal")
-  price      Decimal   @db.Decimal
-  starts_at  DateTime  @db.Timestamptz(6)
-  ends_at    DateTime  @db.Timestamptz(6)
-  cleared_at DateTime? @db.Timestamptz(6)
-  created_at DateTime  @default(now()) @db.Timestamptz(6)
-
-  @@map("listing_promotions")
-  @@schema("public")
-}

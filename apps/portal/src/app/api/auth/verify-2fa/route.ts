@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isStaffRole, toV2Role } from '@Gezalink/core-sdk/roles';
+import { isStaffRole } from '@Gezalink/core-sdk/roles';
 import { enforceRatelimit } from '@Gezalink/api/ratelimit';
 import { auth } from '@Gezalink/api/auth-server';
 import { findAuthUserByEmail, revokeAllSessions } from '@Gezalink/auth/admin';
@@ -35,8 +35,8 @@ import { prisma } from '@Gezalink/database';
  *   mode to avoid. In practice factor 1 has already proven the account exists;
  *   the check is here because this route must not depend on that for its safety.
  */
-/** Only the three v2 staff roles may use the portal login; the session carries the v1 enum until Stage 2, so map it (R8). */
-const isPortalStaff = (role: string): boolean => isStaffRole(toV2Role(role));
+/** Only the three v2 staff roles may use the portal login (R8). */
+const isPortalStaff = (role: string): boolean => isStaffRole(role);
 
 export const runtime = 'nodejs';
 
@@ -84,9 +84,9 @@ export async function POST(request: NextRequest) {
     // Re-verify eligibility now that a session exists.
     const profile = await prisma.profile.findUnique({
       where: { id: existing.id },
-      select: { role: true, assignment_status: true },
+      select: { role: true, status: true },
     });
-    if (!profile || !isPortalStaff(profile.role) || profile.assignment_status === 'revoked') {
+    if (!profile || !isPortalStaff(profile.role) || profile.status !== 'active') {
       // Delete the session row rather than merely dropping its cookies: a
       // half-authorized state must not survive on the server.
       await revokeAllSessions(existing.id);

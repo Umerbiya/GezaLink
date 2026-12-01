@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { verifyCredential } from '@Gezalink/auth/admin';
 import { cookies } from 'next/headers';
-import { prisma, AssignmentStatus } from '@Gezalink/database';
+import { prisma, ProfileStatus } from '@Gezalink/database';
 
 import { appError } from './errors';
 import { getServerSession } from './auth';
@@ -151,8 +151,7 @@ export async function clearReauth(): Promise<void> {
 
 /**
  * Write-path guard for the block/fallback chain (§0.1, §6.2). Rejects any write
- * when the caller's role assignment is BLOCKED or REVOKED — they are excluded
- * from new work. Call this FIRST in every mutating portal server action. Existing
+ * when the caller's account is suspended or deleted (`profiles.status`). Call this FIRST in every mutating portal server action. Existing
  * in-flight work is respected elsewhere (it is never routed through new writes).
  */
 // permissions: n/a — the caller's own session and assignment status, nothing about anyone else
@@ -163,15 +162,15 @@ export async function assertActiveAssignment(): Promise<ServerActionResult<true>
   }
   const profile = await prisma.profile.findUnique({
     where: { id: user.id },
-    select: { assignment_status: true },
+    select: { status: true },
   });
   if (!profile) {
     return { data: null, error: appError('NOT_FOUND', 'Profile not found.') };
   }
-  if (profile.assignment_status !== AssignmentStatus.active) {
+  if (profile.status !== ProfileStatus.active) {
     return {
       data: null,
-      error: appError('ASSIGNMENT_BLOCKED', 'Your access has been blocked. Contact your administrator.'),
+      error: appError('ASSIGNMENT_BLOCKED', 'Your access has been suspended. Contact your administrator.'),
     };
   }
   return { data: true, error: null };

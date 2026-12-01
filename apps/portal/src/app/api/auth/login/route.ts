@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isStaffRole, toV2Role } from '@Gezalink/core-sdk/roles';
+import { isStaffRole } from '@Gezalink/core-sdk/roles';
 import { enforceRatelimit } from '@Gezalink/api/ratelimit';
 import { auth } from '@Gezalink/api/auth-server';
 import { verifyCredentialByEmail } from '@Gezalink/auth/admin';
@@ -50,7 +50,7 @@ import { prisma } from '@Gezalink/database';
  * receives a portal login code.
  */
 /** Only the three v2 staff roles may use the portal login; the session carries the v1 enum until Stage 2, so map it (R8). */
-const isPortalStaff = (role: string): boolean => isStaffRole(toV2Role(role));
+const isPortalStaff = (role: string): boolean => isStaffRole(role);
 
 export const runtime = 'nodejs';
 
@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
     // ── Portal eligibility: profile exists, staff role, not revoked ─────────
     const profile = await prisma.profile.findUnique({
       where: { id: user.id },
-      select: { role: true, assignment_status: true },
+      select: { role: true, status: true },
     });
 
     if (!profile) {
@@ -109,16 +109,16 @@ export async function POST(request: NextRequest) {
         { status: 403 },
       );
     }
-    if (profile.assignment_status === 'revoked') {
+    // suspended and deleted accounts lose the console (the deny-list is keyed on both; profiles.status, S2.3)
+    if (profile.status !== 'active') {
       return NextResponse.json(
-        { error: 'Your access has been revoked. Contact your Super Admin.' },
+        { error: 'Your access has been suspended or removed. Contact an administrator.' },
         { status: 403 },
       );
     }
 
     // ── Factor 2 ────────────────────────────────────────────────────────────
-    // Mandatory for admin, moderator and finance (P4.1, S1.6): the v1 values
-    // super_admin, city_admin and city_finance map to them. There is no flag any
+    // Mandatory for admin, moderator and finance (P4.1, S1.6). There is no flag any
     // more, because every role that may reach the console needs the code. A role
     // that does not (a plain user) never gets here: the staff check above refuses
     // it. `requiresSecondFactor` stays the one decision, so a role added to the

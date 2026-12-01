@@ -25,25 +25,16 @@ afterAll(async () => {
 const OFFER_ID = '00000000-0000-0000-0000-000000000002';
 const FAKE_USER_ID = '00000000-0000-0000-0000-000000000003';
 
-describe('route surface / documents presign', () => {
-  it('401s with no session', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/v1/documents/presign',
-      payload: { purpose: 'broker_application' },
-    });
-    expect(res.statusCode).toBe(401);
-    expect(res.json().error).toBe('unauthenticated');
-  });
-
-  it('the route exists — GET is a 404, not the POST handler', async () => {
-    const res = await app.inject({ method: 'GET', url: '/v1/documents/presign' });
+describe('route surface / documents presign is gone (S2.3)', () => {
+  // Its only callers were the partner-app agreement and deal-close uploads.
+  it('POST /v1/documents/presign is a 404', async () => {
+    const res = await app.inject({ method: 'POST', url: '/v1/documents/presign', payload: { purpose: 'broker_application' } });
     expect(res.statusCode).toBe(404);
   });
 });
 
 describe('route surface / client-triggered notify routes are gone (P1.4)', () => {
-  // The push now follows the authorizing RPC server-side (rpc/after-commit.ts).
+  // (The server-side push that replaced them went with the v1 offers in S2.2.)
   it.each([`/v1/offers/${OFFER_ID}/notify`, `/v1/showings/${OFFER_ID}/notify-started`])('POST %s is a 404', async (url) => {
     const res = await app.inject({ method: 'POST', url });
     expect(res.statusCode).toBe(404);

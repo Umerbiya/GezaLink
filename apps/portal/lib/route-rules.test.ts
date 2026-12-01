@@ -20,9 +20,8 @@ import {
  * The v2 admin route table (spec `roles-and-permissions.md` §4, S1.6), tested the way the migration plan §2.8
  * asked for the v1 one: table-driven, one case per rule, per role.
  *
- * The table is written in v2 roles and the session carries the v1 enum until Stage 2, so every check runs
- * twice, once with the v2 role and once with the v1 value that maps to it (`super_admin` → admin, `city_admin`
- * → moderator, `city_finance` → finance). v2 S1.1 moved the removed surfaces into `REMOVED_ADMIN_PREFIXES` (a
+ * The table is written in v2 roles and the session carries them since the S2.3 migration: a v1 value
+ * (`super_admin`, ...) in a session stamped before it is NOT mapped and reaches nothing. v2 S1.1 moved the removed surfaces into `REMOVED_ADMIN_PREFIXES` (a
  * 404 for every role) and S1.3 deleted their pages; the last blocks pin that.
  *
  * Four kinds of check, because the table has four ways to go wrong:
@@ -36,9 +35,9 @@ import {
 
 type V2 = 'admin' | 'moderator' | 'finance';
 const ROLES: V2[] = ['admin', 'moderator', 'finance'];
-/** Each staff role and the v1 enum value the session still carries for it. */
-const V1_OF: Record<V2, string> = { admin: 'super_admin', moderator: 'city_admin', finance: 'city_finance' };
-const NOT_STAFF = ['user', 'tenant', 'local_broker', 'subcity_admin', 'intake_agent', 'advisor', 'call_center_agent', '', null, undefined];
+/** The v1 enum values a pre-migration session may still carry for a staff role: they must reach nothing. */
+const V1_STAFF = ['super_admin', 'city_admin', 'city_finance'];
+const NOT_STAFF = ['user', ...V1_STAFF, 'tenant', 'local_broker', 'subcity_admin', 'intake_agent', 'advisor', 'call_center_agent', '', null, undefined];
 
 /** Spec §4, row for row. `F` = full access, `R` = read-only, `-` = none. Columns: admin, moderator, finance. */
 const SPEC_4: [route: string, admin: RouteAccess, moderator: RouteAccess, finance: RouteAccess][] = [
@@ -67,9 +66,6 @@ const STAND_INS: [v1: string, standsFor: string][] = [
   ['/admin/listing-reports', '/admin/moderation/reports'],
   ['/admin/geography', '/admin/locations'],
   ['/admin/system-config', '/admin/settings'],
-  ['/admin/listings/boost-requests', '/admin/payments'],
-  ['/admin/system-config/boost-packages', '/admin/catalog'],
-  ['/admin/system-config/payment-accounts', '/admin/bank-accounts'],
 ];
 
 describe('spec §4: the route table, for each staff role', () => {
@@ -78,8 +74,6 @@ describe('spec §4: the route table, for each staff role', () => {
       it(`${route} / ${role} → ${expected[i]}`, () => {
         expect(routeAccess(route, role)).toBe(expected[i]);
         expect(routeAccess(`${route}/some/deeper/page`, role)).toBe(expected[i]);
-        // The session still carries the v1 value, which must land on the same answer.
-        expect(routeAccess(route, V1_OF[role])).toBe(expected[i]);
         expect(isRouteAllowed(route, role)).toBe(expected[i] !== 'none');
       });
     }
@@ -148,18 +142,8 @@ describe('first-match-wins ordering', () => {
     expect(resolveRouteRule('/admin/settings')?.prefix).toBe('/admin/settings');
   });
 
-  it('/admin/listings/boost-requests is carved OUT of the moderation /admin/listings', () => {
-    expect(resolveRouteRule('/admin/listings/boost-requests')?.prefix).toBe('/admin/listings/boost-requests');
-    expect(routeAccess('/admin/listings/boost-requests', 'moderator')).toBe('none');
-    expect(routeAccess('/admin/listings/boost-requests', 'finance')).toBe('full');
-    expect(routeAccess('/admin/listings/abc/edit', 'finance')).toBe('none');
-  });
-
-  it('the catalog and bank-account stand-ins are carved OUT of the Admin-only /admin/system-config', () => {
-    for (const p of ['/admin/system-config/boost-packages', '/admin/system-config/payment-accounts']) {
-      expect(resolveRouteRule(p)?.prefix).toBe(p);
-      expect(routeAccess(p, 'finance'), p).toBe('read');
-    }
+  it('finance is kept out of the moderation /admin/listings and the Admin-only /admin/system-config', () => {
+    expect(routeAccess('/admin/listings/abc', 'finance')).toBe('none');
     expect(routeAccess('/admin/system-config', 'finance')).toBe('none');
   });
 
@@ -187,6 +171,7 @@ describe('removed admin routes (S1.1)', () => {
       'advisor', 'intake', 'customers', 'requirements', 'follow-ups', 'schedule', 'showings', 'offers', 'agreements',
       'agreement-codes', 'transactions', 'payouts', 'commission', 'finance', 'lease-contracts', 'reservation-conflicts',
       'lister-verification', 'disputes', 'legacy', 'brokers', 'reports',
+      'listings/boost-requests', 'system-config/boost-packages', 'system-config/payment-accounts',
     ]) {
       expect(isRemovedAdminRoute(`/admin/${name}`), name).toBe(true);
     }
@@ -243,15 +228,15 @@ describe('the roles themselves', () => {
     for (const role of NOT_STAFF) expect(isPortalRole(role), String(role)).toBe(false);
   });
 
-  it('admits the v1 values that map to a staff role, so the session claims of today work', () => {
-    for (const role of ['super_admin', 'city_admin', 'city_finance']) expect(isPortalRole(role), role).toBe(true);
+  it('does not map the v1 values: a session stamped before the S2.3 migration must sign in again', () => {
+    for (const role of V1_STAFF) expect(isPortalRole(role), role).toBe(false);
     for (const role of ROLES) expect(isPortalRole(role), role).toBe(true);
   });
 
-  it('admin reaches every rule, fully', () => {
+  it('admin reaches every rule, fully (and the v1 value for admin reaches none)', () => {
     for (const rule of ROUTE_RULES) {
       expect(routeAccess(rule.prefix, 'admin'), rule.prefix).toBe('full');
-      expect(routeAccess(rule.prefix, 'super_admin'), rule.prefix).toBe('full');
+      expect(routeAccess(rule.prefix, 'super_admin'), rule.prefix).toBe('none');
     }
   });
 
@@ -266,10 +251,7 @@ describe('the roles themselves', () => {
 
   it('a read-only grant is only ever finance, and only on users, the catalog, plans and bank accounts', () => {
     const readOnly = ROUTE_RULES.filter((r) => r.readOnly?.length).map((r) => r.prefix).sort();
-    expect(readOnly).toEqual([
-      '/admin/bank-accounts', '/admin/catalog', '/admin/plans', '/admin/system-config/boost-packages',
-      '/admin/system-config/payment-accounts', '/admin/users',
-    ]);
+    expect(readOnly).toEqual(['/admin/bank-accounts', '/admin/catalog', '/admin/plans', '/admin/users']);
     for (const rule of ROUTE_RULES) for (const role of rule.readOnly ?? []) expect(role).toBe('finance');
   });
 });

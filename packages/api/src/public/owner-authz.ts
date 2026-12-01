@@ -22,10 +22,10 @@
 import { prisma } from '@Gezalink/database';
 
 import { getServerSession } from '../auth';
-import { authorizeFor, listingResponderFor } from '../domain/authorize';
+import { authorizeFor } from '../domain/authorize';
 import type { Action } from '../domain/permissions';
 
-export type OwnerListingAction = Extract<Action, 'listing.create' | 'listing.update'>;
+export type OwnerListingAction = Extract<Action, 'listing.create' | 'listing.update' | 'listing.submit' | 'listing.archive'>;
 
 async function loadListing(id: string) {
   return prisma.listing.findUnique({ where: { id } });
@@ -46,11 +46,8 @@ const denied = (error: 'UNAUTHENTICATED' | 'NOT_FOUND' | 'UNAUTHORIZED'): OwnerL
 /**
  * Resolve the session user and the listing, then ask the matrix whether `action` is theirs.
  *
- * `ownerOnly` is for the actions that were never open to an assigned broker (editing the listing's
- * own fields, submitting it, deleting it): the responder offered to the matrix is then the
- * listing's `owner_id`, so only the owner matches. Without it the responder is whichever of the
- * owner or the assigned broker the actor is (`listingResponderFor`), which is what the lifecycle,
- * media and verification actions always allowed.
+ * The lister is the listing's `owner_id` (v2 has no assigned broker: a former broker's listings were
+ * moved to them as owner in S2.3). `ownerOnly` is kept for the callers that pass it; it no longer changes anything.
  */
 export async function authorizeOwnerListing(
   action: OwnerListingAction,
@@ -66,8 +63,8 @@ export async function authorizeOwnerListing(
   const listing = await loadListing(listingId);
   if (!listing) return denied('NOT_FOUND');
 
-  const listingResponderId = opts.ownerOnly ? listing.owner_id : listingResponderFor(user.id, listing);
-  const auth = await authorizeFor(action, { listingOwnerId: listingResponderId });
+  void opts;
+  const auth = await authorizeFor(action, { listingOwnerId: listing.owner_id });
   if (auth.error) return denied('UNAUTHORIZED');
 
   return { user, listing, error: null };

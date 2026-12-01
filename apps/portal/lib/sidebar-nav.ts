@@ -10,7 +10,7 @@ import {
   Flag,
   type LucideIcon,
 } from 'lucide-react';
-import { toV2Role } from '@Gezalink/core-sdk/roles';
+import { parseRole } from '@Gezalink/core-sdk/roles';
 
 /**
  * The admin sidebar's contents, as data (stage-3.md Phase 3.1).
@@ -85,11 +85,11 @@ export function buildNavSections(): NavSection[] {
 
 /**
  * The items `role` is shown, section by section, empty sections dropped. `role` is whatever the session
- * carries (a v1 or a v2 value); it is mapped with `toV2Role()` before it is compared (R8).
+ * carries; anything that is not exactly a v2 role (a v1 value from a pre-migration session) sees nothing.
  */
 export function visibleNavSections(role: string): NavSection[] {
-  const v2 = toV2Role(role);
+  const v2 = parseRole(role);
   return buildNavSections()
-    .map((section) => ({ ...section, items: section.items.filter((item) => item.allowedRoles.includes(v2)) }))
+    .map((section) => ({ ...section, items: section.items.filter((item) => v2 !== null && item.allowedRoles.includes(v2)) }))
     .filter((section) => section.items.length > 0);
 }

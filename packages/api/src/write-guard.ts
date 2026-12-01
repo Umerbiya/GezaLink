@@ -18,19 +18,19 @@
  * Deliberately NOT a `'use server'` module: every export of one of those becomes
  * a client-callable endpoint.
  *
- * Only an explicit `blocked` / `revoked` refuses. A signed-out caller passes
+ * Only an explicit `suspended` / `deleted` refuses. A signed-out caller passes
  * through, so each action keeps its own UNAUTHORIZED handling and message.
- * `profiles.assignment_status` is NOT NULL in the database, so the pass-through
+ * `profiles.status` is NOT NULL in the database, so the pass-through
  * on an absent value only matters for test doubles of `getMyProfile`.
  */
 import { err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 
-const READ_ONLY_STATUSES = new Set(['blocked', 'revoked']);
+const READ_ONLY_STATUSES = new Set(['suspended', 'deleted']);
 
 export async function blockedWriteError(): Promise<ServerActionResult<never> | null> {
   const { data: actor } = await getMyProfile();
-  if (actor && READ_ONLY_STATUSES.has(actor.assignment_status as string)) {
+  if (actor && READ_ONLY_STATUSES.has(actor.status as string)) {
     return err(
       'ASSIGNMENT_BLOCKED',
       'Your access is read-only while your assignment is blocked. Contact your administrator.',

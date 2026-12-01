@@ -7,7 +7,6 @@ export const metadata = { title: 'Listings | Gezalink Portal' };
 interface PageProps {
   searchParams: {
     search?: string;
-    tier?: string;
     status?: string;
     sub_city_id?: string;
     expiring?: string;
@@ -22,7 +21,6 @@ export default async function ListingsPage({ searchParams }: PageProps) {
   const [{ data: listings, error, total }, { data: stats }, subCities, { data: actor }] = await Promise.all([
     listListings({
       search: resolved.search,
-      listing_tier: resolved.tier,
       status: resolved.status,
       sub_city_id: resolved.sub_city_id,
       expiringSoon: resolved.expiring === 'true',
@@ -30,7 +28,7 @@ export default async function ListingsPage({ searchParams }: PageProps) {
       pageSize: resolved.pageSize ? parseInt(resolved.pageSize) : 20,
     }),
     getListingStats(),
-    (prisma as any).subCity.findMany({
+    prisma.subCity.findMany({
       orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
       select: { id: true, name: true, city: { select: { name: true } } },
     }),
@@ -46,7 +44,7 @@ export default async function ListingsPage({ searchParams }: PageProps) {
       <ListingsTable
         initialListings={listings}
         total={total}
-        stats={stats ?? { total: 0, active: 0, pendingVerification: 0, expiringSoon: 0 }}
+        stats={stats ?? { total: 0, active: 0, pendingReview: 0, expiringSoon: 0 }}
         subCities={subCities}
         actorRole={actor.role}
       />

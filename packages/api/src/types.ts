@@ -1,60 +1,21 @@
 /**
  * Portal-domain role types.
  *
- * These mirror the `UserRole` enum values in schema.prisma AFTER the refactor.
- * They are defined here independently because the Prisma-generated client cannot
- * be regenerated in the current Node 18 environment (Next.js 16 requires Node ≥20).
- * Once the environment is upgraded to Node 20+ and `prisma generate` is run,
- * these can be replaced with: import { UserRole } from '@Gezalink/database'
- *
- * There is no separate owner role: a "Property owner" is `tenant` plus
- * `CreateUserInput.is_owner`, so this union stays assignable to the real `UserRole`.
+ * The v2 roles (`profiles.role`): admin, moderator, finance and user. Defined in core-sdk so the Edge proxy and the
+ * browser can share them. There is no owner role and no owner flag: any user may list.
  */
-export type PortalRole =
-  | 'tenant'
-  | 'local_broker'
-  | 'subcity_admin'
-  | 'city_finance'
-  | 'intake_agent'
-  | 'advisor'
-  | 'city_admin'
-  | 'super_admin';
+import { STAFF_ROLES, V2_ROLES, type StaffRole, type V2Role } from '@Gezalink/core-sdk/roles';
 
-export const PORTAL_ROLES: PortalRole[] = [
-  'tenant',
-  'local_broker',
-  'subcity_admin',
-  'city_finance',
-  'intake_agent',
-  'advisor',
-  'city_admin',
-  'super_admin',
-];
+export type PortalRole = V2Role;
 
-/**
- * What the admin "create/change role" picker may submit. Ownership is the
- * separate `is_owner` flag, so it is the same set as `PortalRole`. The alias stays so call sites
- * keep naming what the value is for.
- */
-export type AdminRolePickerValue = PortalRole;
+export const PORTAL_ROLES: readonly PortalRole[] = V2_ROLES;
 
-export const ADMIN_ROLES: PortalRole[] = [
-  'subcity_admin',
-  'city_admin',
-  'super_admin',
-];
+/** What the admin "grant role" picker may submit: the three staff roles (a plain user is the default, not a grant). */
+export type AdminRolePickerValue = StaffRole;
+
+export const ADMIN_ROLES: readonly PortalRole[] = STAFF_ROLES;
 
 /** Mirrors the ConstructionStatus enum values from schema.prisma. */
 export const CONSTRUCTION_STATUS_VALUES = ['off_plan', 'under_construction', 'ready_to_move'] as const;
 export type ConstructionStatusValue = (typeof CONSTRUCTION_STATUS_VALUES)[number];
 
-// Which LocalBrokerProfile.tier a given broker-facing ListingSource requires.
-// Lives here (not listings.ts) because that file is 'use server' — every
-// export from a 'use server' file must be an async function, and this is a
-// plain object shared by both server-side validation and the portal form's
-// broker-tier filtering.
-export const BROKER_TIER_BY_SOURCE: Record<string, string> = {
-  standard_broker_sourced: 'standard',
-  verified_broker_sourced: 'verified',
-  premium_broker_sourced: 'premium',
-};

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getMyProfile, getInAppNotifications } from '@Gezalink/api';
-import { isStaffRole, toV2Role } from '@Gezalink/core-sdk/roles';
+import { isStaffRole } from '@Gezalink/core-sdk/roles';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { TopBar } from '@/components/layout/TopBar';
 import { BlockedBanner } from '@/components/layout/BlockedBanner';
@@ -19,17 +19,18 @@ export default async function PortalLayout({
     redirect('/auth/login?error=unauthorized');
   }
 
-  if (!isStaffRole(toV2Role(profile.role))) {
+  if (!isStaffRole(profile.role)) {
     redirect('/auth/login?error=unauthorized');
   }
 
-  // Revoked accounts are terminal — no portal access (defence-in-depth; the
-  // middleware already blocks them). Blocked accounts stay: they get a read-only
-  // session with a persistent banner (§0.1, §1.5).
-  if (profile.assignment_status === 'revoked') {
+  // Deleted accounts are terminal — no portal access (defence-in-depth; the
+  // middleware already blocks them). A suspended account that gets this far (the
+  // middleware's deny-list normally stops it) gets a read-only session with a
+  // persistent banner (§0.1, §1.5).
+  if (profile.status === 'deleted') {
     redirect('/auth/login?error=revoked');
   }
-  const isBlocked = profile.assignment_status === 'blocked';
+  const isBlocked = profile.status === 'suspended';
 
   // Pre-fetch initial notifications for SSR — the bell subscribes to realtime after hydration
   const { data: initialNotifications } = await getInAppNotifications();

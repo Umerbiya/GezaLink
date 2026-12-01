@@ -14,3 +14,8 @@ Priority areas: badge names and tooltips (they must not imply that a paid badge 
 | S1.2 | `v1_partner_sunset_notice` email subject | GezaLink Partner has moved to the GezaLink app | GezaLink Partner ወደ GezaLink መተግበሪያ ተዛውሯል | Draft in `partner_sunset.md`; not sent |
 | S1.2 | `v1_partner_sunset_notice` email body | (see `partner_sunset.md`) | (see `partner_sunset.md`) | Check "ተዛውሯል" reads as "moved to another place", not "was transferred" |
 | S1.2 | `v1_partner_sunset_notice` SMS | GezaLink Partner has moved. Manage your listings in the GezaLink app with the same phone number or email and password: {app_link} | GezaLink Partner ተዛውሯል። ዝርዝሮችዎን በGezaLink መተግበሪያ በተመሳሳይ ስልክ ቁጥር ወይም ኢሜይል እና የይለፍ ቃል ያስተዳድሩ፦ {app_link} | SMS length |
+| S2.3 | `owner.statusPendingPayment` | Waiting for payment | ክፍያ ይጠበቃል | Listing status label (lister's own page) |
+| S2.3 | `owner.statusPendingReview` | In review | በግምገማ ላይ | Same text as the v1 `statusPendingVerification` it replaces |
+| S2.3 | `owner.statusPaused` | Paused | ለጊዜው ቆሟል | "Hidden by you, can be resumed"; check it does not read as "stopped for good" |
+| S2.3 | `owner.statusRemoved` | Removed | ተወግዷል | A moderator take-down: must read as final |
+| S2.3 | `owner.statusArchived` | Archived | በማህደር ተቀምጧል | The lister deleted it |

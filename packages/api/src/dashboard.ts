@@ -1,54 +1,23 @@
 'use server';
 import { err, appError } from './errors';
 
-import { prisma, AssignmentStatus } from '@Gezalink/database';
+import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
+import { isStaffRole } from '@Gezalink/core-sdk/roles';
 
+// permissions: n/a — read-only console counts; the three staff roles see the whole platform (no geographic scope in v2)
 export async function getDashboardMetrics() {
   try {
     const { data: actor } = await getMyProfile();
-    if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
+    if (!actor || !isStaffRole(actor.role)) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
 
-    let subcityIds: string[] = [];
-
-    if (actor.role === 'subcity_admin') {
-      const sa = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
-      if (sa) subcityIds = [sa.assigned_sub_city_id];
-    } else if (actor.role === 'city_admin') {
-      const ca = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
-      if (ca) {
-        const subs = await prisma.subCity.findMany({ where: { city_id: ca.assigned_city_id } });
-        subcityIds = subs.map(s => s.id);
-      }
-    } else if (actor.role === 'advisor') {
-      // An advisor is bound to exactly one sub-city (advisor-role plan §3.2), so
-      // scope them like a subcity_admin rather than letting the unscoped default
-      // below hand the narrowest staff role platform-wide counts.
-      const ap = await prisma.advisorProfile.findUnique({ where: { id: actor.id } });
-      if (ap) subcityIds = [ap.assigned_sub_city_id];
-    }
-
-    const listingWhere = subcityIds.length > 0 ? { sub_city_id: { in: subcityIds } } : {};
-
-    const [activeListings, pendingVerifications] = await Promise.all([
-      // Active listings
-      prisma.listing.count({
-        where: { ...listingWhere, status: 'active' }
-      }),
-      // Pending verifications — OwnershipVerification has no sub_city_id column;
-      // scope through its listing relation instead.
-      prisma.ownershipVerification.count({
-        where: { listing: { ...listingWhere }, status: 'pending' }
-      }),
+    const [activeListings, pendingReview, pendingVerifications] = await Promise.all([
+      prisma.listing.count({ where: { status: 'active', deleted_at: null } }),
+      prisma.listing.count({ where: { status: 'pending_review', deleted_at: null } }),
+      prisma.verification.count({ where: { status: 'submitted' } }),
     ]);
 
-    return {
-      data: {
-        activeListings,
-        pendingVerifications,
-      },
-      error: null
-    };
+    return { data: { activeListings, pendingReview, pendingVerifications }, error: null };
   } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
@@ -56,54 +25,44 @@ export async function getDashboardMetrics() {
 }
 
 // ============================================================================
-// CITY ADMIN DASHBOARD (pr.web-portal §2.1)
+// PLATFORM DASHBOARD (listings by sub-city and suspended accounts)
 // ============================================================================
 
-export interface CityAdminDashboard {
-  cityName: string;
+export interface PlatformDashboard {
   listingsBySubcity: { sub_city: string; count: number }[];
-  blockedUsers: { id: string; full_name: string; role: string; blocked_at: Date | null; block_reason: string | null }[];
+  suspendedUsers: { id: string; full_name: string; role: string; updated_at: Date }[];
 }
 
-export async function getCityAdminDashboard() {
+// permissions: n/a — read-only console aggregates, same staff gate as getDashboardMetrics
+export async function getPlatformDashboard() {
   try {
     const { data: actor } = await getMyProfile();
-    if (!actor || actor.role !== 'city_admin') {
-      return { data: null, error: appError('UNAUTHORIZED', 'City Admin only.') };
+    if (!actor || !isStaffRole(actor.role)) {
+      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
-    const ca = await prisma.cityAdminProfile.findUnique({
-      where: { id: actor.id },
-      select: { assigned_city_id: true, assigned_city: { select: { name: true } } },
-    });
-    if (!ca) return { data: null, error: appError('NOT_FOUND', 'No city assignment found.') };
 
-    const subs = await prisma.subCity.findMany({ where: { city_id: ca.assigned_city_id }, select: { id: true, name: true } });
-    const subcityIds = subs.map((s) => s.id);
-    const nameById = new Map(subs.map((s) => [s.id, s.name]));
-    const listingScope = { sub_city_id: { in: subcityIds } };
-
-    const [listingGroups, blockedStaff] = await Promise.all([
-      prisma.listing.groupBy({ by: ['sub_city_id'], where: { ...listingScope, status: 'active' }, _count: { _all: true } }),
-      // Blocked staff come from staff_assignments (P2.4), which carries the sub-city and the block metadata.
-      prisma.staffAssignment.findMany({
-        where: { role: { in: ['subcity_admin', 'local_broker'] }, sub_city_id: { in: subcityIds }, status: AssignmentStatus.blocked },
-        select: { profile_id: true, role: true, blocked_at: true, block_reason: true, profile: { select: { full_name: true } } },
+    const [listingGroups, subs, suspended] = await Promise.all([
+      prisma.listing.groupBy({ by: ['sub_city_id'], where: { status: 'active', deleted_at: null }, _count: { _all: true } }),
+      prisma.subCity.findMany({ select: { id: true, name: true } }),
+      prisma.profile.findMany({
+        where: { status: 'suspended' },
+        orderBy: { updated_at: 'desc' },
+        take: 20,
+        select: { id: true, full_name: true, role: true, updated_at: true },
       }),
     ]);
+    const nameById = new Map(subs.map((s) => [s.id, s.name]));
 
-    const data: CityAdminDashboard = {
-      cityName: ca.assigned_city.name,
+    const data: PlatformDashboard = {
       listingsBySubcity: listingGroups
         .map((g) => ({ sub_city: nameById.get(g.sub_city_id) ?? '—', count: g._count._all }))
         .sort((a, b) => b.count - a.count),
-      blockedUsers: [
-        ...blockedStaff.map((b) => ({ id: b.profile_id, full_name: b.profile.full_name, role: b.role, blocked_at: b.blocked_at, block_reason: b.block_reason })),
-      ],
+      suspendedUsers: suspended,
     };
 
     return { data, error: null };
   } catch (e: unknown) {
-    console.error('[getCityAdminDashboard]', e);
+    console.error('[getPlatformDashboard]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }

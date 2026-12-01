@@ -12,9 +12,8 @@
  *     const auth = await authorizeFor('settings.manage');
  *     if (auth.error) return { data: null, error: auth.error };
  *
- * The actor is built from the session profile alone (`actorFromProfile`: the v1 role is mapped with
- * `toV2Role()`, the v1 `assignment_status` with `toV2Status()`), so nothing but the profile read touches the
- * database before the decision. A suspended actor on a write key is refused with the clearer
+ * The actor is built from the session profile alone (`actorFromProfile`: `profiles.role` and `profiles.status`),
+ * so nothing but the profile read touches the database before the decision. A suspended actor on a write key is refused with the clearer
  * `ASSIGNMENT_BLOCKED` (the portal's shape for `account_suspended`).
  *
  * Deliberately NOT a `'use server'` module.
@@ -93,20 +92,6 @@ export async function authorizeCould(action: Action): Promise<ServerActionResult
 }
 
 /**
- * The listing's lister for the "own listing" cells: the actor when they are the owner or the assigned broker
- * (v1 data has both columns until Stage 2 folds them into one lister), otherwise the listing's usual
- * responder (`coalesce(local_broker_id, owner_id)`), so a stranger never matches.
- */
-export function listingResponderFor(
-  actorId: string,
-  listing: { owner_id: string | null; local_broker_id: string | null } | null | undefined,
-): string | null {
-  if (!listing) return null;
-  if (listing.owner_id === actorId || listing.local_broker_id === actorId) return actorId;
-  return listing.local_broker_id ?? listing.owner_id;
-}
-
-/**
  * Authorizes a listing mutation through the matrix. The listing's lister is read here so every caller asks
  * the same question. A missing listing authorizes as "nobody's", so only the role cells can grant, and the
  * caller's own NOT_FOUND handling still runs for them.
@@ -116,7 +101,7 @@ export async function authorizeListing(action: Action, listingId: string): Promi
   if (session.error) return session;
   const row = await prisma.listing.findUnique({
     where: { id: listingId },
-    select: { owner_id: true, local_broker_id: true },
+    select: { owner_id: true },
   });
-  return authorizeFor(action, { listingOwnerId: listingResponderFor(session.data.id, row) });
+  return authorizeFor(action, { listingOwnerId: row?.owner_id ?? null });
 }

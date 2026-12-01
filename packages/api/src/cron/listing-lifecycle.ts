@@ -3,183 +3,87 @@ import { notifyInApp } from '../notify-core';
 import { transitionListings } from '../listing-transition';
 
 // ============================================================================
-// LISTING LIFECYCLE CRON SERVICE
+// LISTING LIFECYCLE CRON SERVICE (v2, S2.3)
 // ============================================================================
 //
-// Implements the 30/60-day renewal rule from 02_schema.md §6:
+// v1 demoted a listing 30 days after its last renewal and soft-deleted it at 60. Both are gone: they keyed on
+// `last_renewed_at`, which for every migrated listing is months old, so the first run after the S2.3 migration would have deleted
+// the whole marketplace and wiped the D16 grace period. v2 has one clock, `expires_at` (set when a slot is attached: cutover + 60
+// days for a migrated listing), and one terminal action, expiry (spec listing-lifecycle §1):
 //
-//  30-day demotion:
-//    WHERE last_renewed_at < NOW() - 30 days
-//    AND   deleted_at IS NULL
-//    AND   status = 'active'
-//    SET   is_demoted = true
-//    (does NOT change ListingStatus)
+//   active | paused | under_offer  --(expires_at passed)-->  expired     (renewable; never deleted by this job)
 //
-//  60-day soft-delete:
-//    WHERE last_renewed_at < NOW() - 60 days
-//    AND   deleted_at IS NULL
-//    SET   deleted_at = NOW()
-//    (is_demoted stays true — irrelevant, listing is gone from public view)
+// plus the T-7d and T-1d reminders to the lister. Each reminder is sent once: the daily run only matches a listing whose
+// `expires_at` falls inside that day's one-day window.
 //
 // Advisory lock ID: 2001
 // Schedule: daily at 02:00 UTC  ("0 2 * * *")
 
 export interface ListingLifecycleResult {
   expired: number;
-  demoted: number;
-  softDeleted: number;
+  remindedSevenDays: number;
+  remindedOneDay: number;
   timestamp: string;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LIVE = ['active', 'paused', 'under_offer'] as const;
+
 export async function processListingLifecycleCron(): Promise<ListingLifecycleResult> {
   const now = new Date();
+  const at = (days: number) => new Date(now.getTime() + days * DAY_MS);
 
-  const thirtyDaysAgo = new Date(now);
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-  const sixtyDaysAgo = new Date(now);
-  sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
-
-  // ── Step 0: Warning Notifications (Day 27 & Day 57) ──────────────────────
-  const [day27Listings, day57Listings] = await Promise.all([
+  // ── Step 0: reminders at T-7d and T-1d ───────────────────────────────────
+  const [sevenDay, oneDay] = await Promise.all([
     prisma.listing.findMany({
-      where: {
-        status: 'active',
-        deleted_at: null,
-        is_demoted: false,
-        last_renewed_at: {
-          lt: new Date(now.getTime() - 27 * 24 * 60 * 60 * 1000),
-          gte: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000),
-        }
-      },
-      include: {
-        owner: { select: { id: true } },
-      }
+      where: { status: 'active', deleted_at: null, expires_at: { gte: at(6), lt: at(7) } },
+      select: { id: true, title: true, owner_id: true },
     }),
     prisma.listing.findMany({
-      where: {
-        status: 'active',
-        deleted_at: null,
-        last_renewed_at: {
-          lt: new Date(now.getTime() - 57 * 24 * 60 * 60 * 1000),
-          gte: new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000),
-        }
-      },
-      include: {
-        owner: { select: { id: true } },
-      }
-    })
+      where: { status: 'active', deleted_at: null, expires_at: { gte: now, lt: at(1) } },
+      select: { id: true, title: true, owner_id: true },
+    }),
   ]);
 
-  // Renewal (day 27) and final-warning (day 57) notices → the owner's mobile notification center + Expo push.
-  // (v2 S2.2: the broker no longer takes precedence; local_broker_profiles is archived and the S2.3 data move
-  // makes a former broker the owner of their listings.)
   // notifyInApp is best-effort per recipient so one bad row can't abort the cron.
-  for (const listing of day27Listings) {
-    const recipientId = listing.owner?.id;
-    if (recipientId) {
+  for (const [rows, days, template] of [
+    [sevenDay, 7, 'listing_demotion_warning'],
+    [oneDay, 1, 'listing_deletion_warning'],
+  ] as const) {
+    for (const listing of rows) {
       await notifyInApp({
-        recipientId,
-        template: 'listing_demotion_warning',
+        recipientId: listing.owner_id,
+        template,
         title: 'Renew Your Listing',
-        body: `"${listing.title}" will drop in search in 3 days. Renew now to keep it visible.`,
+        body: `"${listing.title}" expires in ${days} ${days === 1 ? 'day' : 'days'}. Renew it to keep it visible.`,
         deepLink: `/listing/${listing.id}`,
         entityType: 'listing',
         entityId: listing.id,
-        payload: { listing_title: listing.title, days_remaining: 3 },
+        payload: { listing_title: listing.title, days_remaining: days },
       });
     }
   }
 
-  for (const listing of day57Listings) {
-    const recipientId = listing.owner?.id;
-    if (recipientId) {
-      await notifyInApp({
-        recipientId,
-        template: 'listing_deletion_warning',
-        title: 'Listing Expiring Soon',
-        body: `"${listing.title}" will be removed in 3 days unless you renew it.`,
-        deepLink: `/listing/${listing.id}`,
-        entityType: 'listing',
-        entityId: listing.id,
-        payload: { listing_title: listing.title, days_remaining: 3 },
-      });
-    }
-  }
-
-  // ── Step 1: Expire listings whose expires_at has passed ───────────────────
-  // expires_at is set to last_renewed_at + 30 days by approveListing/renewListing.
-  // Nothing else transitions active → expired, so without this step listings
-  // stay 'active' indefinitely past their expiry date.
-  //
-  // Must run BEFORE the demotion and soft-delete steps so those steps can
-  // operate on both 'active' and 'expired' listings consistently.
-  const dueToExpire = await prisma.listing.findMany({
-    where: {
-      deleted_at: null,
-      status: 'active',
-      expires_at: { lt: now },
-    },
-    select: { id: true },
-  });
-  // Through _transition_listings (P2.1), which only moves rows still `active`: a listing
-  // renewed or closed between the read above and the write is skipped, not overwritten.
-  const expireBatch = {
-    count: await transitionListings(prisma, dueToExpire.map((l) => l.id), 'expired', 'active'),
-  };
-
-  // ── Step 2: Soft-delete listings stale for 60+ days ────────────────────────
-  // Must run BEFORE the 30-day demotion step so a newly soft-deleted listing
-  // isn't also counted in the demotion batch.
-  //
-  // Includes 'expired' because a listing that passed expires_at (Step 1 above)
-  // will be 'expired' by the time it reaches 60 days since last_renewed_at.
-  // SAFETY: never touch 'rented'/'sold' — those have a separate FOMO lifecycle.
-  const softDeleteBatch = await prisma.listing.updateMany({
-    where: {
-      deleted_at: null,
-      status: { in: ['active', 'expired'] },
-      last_renewed_at: {
-        lt: sixtyDaysAgo,
-      },
-    },
-    data: {
-      deleted_at: now,
-      is_demoted: true, // belt-and-suspenders — it was already demoted at day 30
-    },
-  });
-
-  // ── Step 3: Demote listings stale for 30–59 days ───────────────────────────
-  // Only target active, not-yet-demoted listings to avoid unnecessary DB writes.
-  // Expired listings (already past expires_at) are excluded — demotion is moot
-  // once a listing is no longer publicly visible.
-  const demoteBatch = await prisma.listing.updateMany({
-    where: {
-      deleted_at: null,
-      is_demoted: false,
-      status: 'active',
-      last_renewed_at: {
-        lt: thirtyDaysAgo,
-        gte: sixtyDaysAgo,     // avoid double-hitting the just-soft-deleted batch
-      },
-    },
-    data: {
-      is_demoted: true,
-    },
-  });
-
-  // §5.7 — expiry, demotion, and soft-delete all change the public listing set.
-  if (expireBatch.count > 0 || demoteBatch.count > 0 || softDeleteBatch.count > 0) {
+  // ── Step 1: expire listings whose expires_at has passed ───────────────────
+  // Through _transition_listings, which only moves rows still at `from`: a listing renewed or removed between the read and
+  // the write is skipped, not overwritten. One batch per live status, because the guard checks each edge.
+  let expired = 0;
+  for (const status of LIVE) {
+    const due = await prisma.listing.findMany({
+      where: { deleted_at: null, status, expires_at: { lt: now } },
+      select: { id: true },
+    });
+    expired += await transitionListings(prisma, due.map((l) => l.id), 'expired', status);
   }
 
   console.log(
-    `[cron/listing-lifecycle] expired=${expireBatch.count} demoted=${demoteBatch.count} soft-deleted=${softDeleteBatch.count}`,
+    `[cron/listing-lifecycle] expired=${expired} reminded-7d=${sevenDay.length} reminded-1d=${oneDay.length}`,
   );
 
   return {
-    expired: expireBatch.count,
-    demoted: demoteBatch.count,
-    softDeleted: softDeleteBatch.count,
+    expired,
+    remindedSevenDays: sevenDay.length,
+    remindedOneDay: oneDay.length,
     timestamp: now.toISOString(),
   };
 }

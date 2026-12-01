@@ -122,7 +122,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         user = sessionResult.data.user;
       }
 
-      const [listing, existingShowing, videoMedia] = await Promise.all([
+      const [listing, videoMedia] = await Promise.all([
         prisma.listing.findUnique({
           where: { id },
           select: {
@@ -132,17 +132,10 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             price: true,
             property_type: true,
             purpose: true,
-            listing_tier: true,
-            is_boosted: true,
             is_negotiable: true,
             construction_status: true,
-            promotions: { where: { kind: 'deal', cleared_at: null }, select: { price: true, ends_at: true }, take: 1 },
             last_renewed_at: true,
-            ownership_verification_status: true,
-            is_demoted: true,
             status: true,
-            is_public: true,
-            is_high_value: true,
             deleted_at: true,
             lat: true,
             lng: true,
@@ -152,7 +145,13 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             // Owner phone powers the below-threshold direct-contact affordances
             // (C5): the tenant reaches the owner directly when the listing is not
             // routed through the managed marketplace.
-            owner: { select: { phone_number: true } },
+            owner: {
+              select: {
+                phone_number: true,
+                // The "Verified" badge is derived from an approved identity verification, never stored.
+                verifications: { where: { kind: 'identity', status: 'approved' }, select: { id: true }, take: 1 },
+              },
+            },
             sub_city: {
               select: {
                 id: true,
@@ -194,14 +193,6 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             }
           }
         }),
-        user ? prisma.showingRequest.findFirst({
-          where: {
-            listing_id: id,
-            customer: { profile_id: user.id },
-            status: { in: ['requested', 'confirmed'] }
-          },
-          select: { id: true }
-        }) : Promise.resolve(null),
         // The listing's single video (owner/broker upload). Only `ready` rows are
         // playable — a `pending`/`failed` R2 upload must never reach the gallery.
         prisma.listingMedia.findFirst({
@@ -211,14 +202,13 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         })
       ]);
 
-      if (!listing || !['active', 'rented', 'sold'].includes(listing.status) || !listing.is_public || listing.deleted_at !== null) {
+      if (!listing || !['active', 'under_offer', 'rented', 'sold'].includes(listing.status) || listing.deleted_at !== null) {
         return null;
       }
 
-      // Direct contact is shown only for low-value listings; high-value listings
-      // route through the managed marketplace. Uses the frozen classification
-      // (§0/§1.3) so a later threshold change never re-gates this listing.
-      const show_direct_contact = !listing.is_high_value;
+      // Direct contact: the managed-marketplace gate (anti-leakage, high-value routing) is gone, so every listing shows the
+      // lister's phone until S5.4 replaces it with the gated per-listing reveal (D13).
+      const show_direct_contact = true;
 
       let whatsapp_link: string | null = null;
       let telegram_link: string | null = null;
@@ -232,15 +222,8 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         telegram_link = `https://t.me/${cleanPhone}`;
       }
 
-      // Mask Karta ID if not premium
-      const isPremium = listing.listing_tier === 'tier_2_premium';
-      let maskedKartaId = null;
-
-      if (listing.property_metadata?.karta_id) {
-        maskedKartaId = isPremium
-          ? listing.property_metadata.karta_id
-          : `K${'•'.repeat(5)}`;
-      }
+      // The Karta ID is always masked: it was shown only to premium-tier listings and there are no tiers in v2.
+      const maskedKartaId = listing.property_metadata?.karta_id ? `K${'•'.repeat(5)}` : null;
 
       // ANTI-LEAKAGE geolocation gate. The exact pin only leaves the server when
       // `show_map = true` (an explicit City/Super admin decision). Otherwise emit a
@@ -276,16 +259,17 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         price: listing.price.toString(),
         property_type: listing.property_type,
         purpose: listing.purpose,
-        listing_tier: listing.listing_tier,
+        // Inert until S2.4 removes them from the detail payload and the page.
+        listing_tier: 'tier_1_free',
         status: listing.status,
-        is_boosted: listing.is_boosted,
+        is_boosted: false,
         is_negotiable: listing.is_negotiable,
         construction_status: listing.construction_status,
-        deal_price: listing.promotions[0]?.price.toString() ?? null,
-        deal_expires_at: listing.promotions[0]?.ends_at.toISOString() ?? null,
+        deal_price: null,
+        deal_expires_at: null,
         last_renewed_at: listing.last_renewed_at?.toISOString() ?? null,
-        ownership_verification_status: listing.ownership_verification_status,
-        is_demoted: listing.is_demoted,
+        ownership_verification_status: listing.owner?.verifications.length ? 'verified' : 'unverified',
+        is_demoted: false,
         sub_city: { id: listing.sub_city.id, name: listing.sub_city.name },
         city_name: listing.sub_city.city.name,
         lat,
@@ -315,7 +299,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         whatsapp_link,
         telegram_link,
         direct_phone,
-        has_active_showing: !!existingShowing,
+        has_active_showing: false, // v1 showings are archived; viewings return in S5.3
       };
     } catch (err: unknown) {
       logger.error({
@@ -348,7 +332,6 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
       purpose: currentListing.purpose,
       sub_city_id: currentListing.sub_city_id,
       ...LISTING_DISCOVERABLE,
-      is_demoted: false, // Don't show demoted listings in similar
     },
     select: {
       id: true,
@@ -356,8 +339,6 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
       price: true,
       property_type: true,
       purpose: true,
-      listing_tier: true,
-      is_boosted: true,
       sub_city: { select: { id: true, name: true } },
       media: {
         where: { media_type: 'image' }, // cover thumbnail — never a video row
@@ -374,11 +355,7 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
         }
       }
     },
-    orderBy: [
-      { is_boosted: 'desc' },
-      { boosted_at: 'desc' }, // §6.6 Featured tie-break by boost recency
-      { activated_at: 'desc' }
-    ],
+    orderBy: [{ ranked_at: { sort: 'desc', nulls: 'last' } }, { activated_at: 'desc' }],
     take: 6,
   });
 
@@ -388,8 +365,8 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
     price: row.price.toString(),
     property_type: row.property_type,
     purpose: row.purpose,
-    listing_tier: row.listing_tier,
-    is_boosted: row.is_boosted,
+    listing_tier: 'tier_1_free', // inert until S2.4
+    is_boosted: false,
     sub_city: row.sub_city,
     primary_image_url: resolveMediaUrl(row.media[0]?.watermarked_url),
     bedrooms: row.property_metadata?.bedrooms ?? 0,
@@ -420,8 +397,6 @@ export async function getListingCardsByIds(ids: string[]): Promise<SimilarListin
       price: true,
       property_type: true,
       purpose: true,
-      listing_tier: true,
-      is_boosted: true,
       sub_city: { select: { id: true, name: true } },
       media: {
         where: { media_type: 'image' }, // cover thumbnail — never a video row
@@ -445,8 +420,8 @@ export async function getListingCardsByIds(ids: string[]): Promise<SimilarListin
       price: row.price.toString(),
       property_type: row.property_type,
       purpose: row.purpose,
-      listing_tier: row.listing_tier,
-      is_boosted: row.is_boosted,
+      listing_tier: 'tier_1_free', // inert until S2.4
+      is_boosted: false,
       sub_city: row.sub_city,
       primary_image_url: resolveMediaUrl(row.media[0]?.watermarked_url),
       bedrooms: row.property_metadata?.bedrooms ?? 0,
@@ -459,6 +434,6 @@ export async function getListingCardsByIds(ids: string[]): Promise<SimilarListin
 export async function getAllActiveListingIds() {
   return await prisma.listing.findMany({
     where: { ...LISTING_DISCOVERABLE },
-    select: { id: true, updated_at: true, is_boosted: true },
+    select: { id: true, updated_at: true },
   });
 }

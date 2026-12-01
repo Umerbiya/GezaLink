@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CircleAlert, MessageCircle, Phone, Send, Lock, Tag } from 'lucide-react';
+import { CircleAlert, MessageCircle, Phone, Send, Lock } from 'lucide-react';
 import { getContactChannels } from '@Gezalink/api/public/contact-channels';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -11,9 +11,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { cn, formatEtb, priceUnitForPurpose } from '@/lib/utils';
 import { tgLink, waLink } from '@/lib/contact-links';
 import { useGatedAction } from '@/hooks/use-gated-action';
-import { OfferSheet } from '@/components/marketplace/offer-sheet';
 import { isDiscountActive } from '@/lib/discount';
-import { useRouter } from '@/i18n/navigation';
 
 /**
  * Listing contact surface (managed marketplace, pr.md Stage 1–2): a sticky desktop rail card and a
@@ -65,24 +63,15 @@ export function ListingContact({
   const t = useTranslations('listingContact');
   const tCommon = useTranslations('common');
   const gated = useGatedAction();
-  const router = useRouter();
   const [connected, setConnected] = useState<Channels | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectFailed, setConnectFailed] = useState(false);
-  const [offerOpen, setOfferOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-
-  // Managed-marketplace (high-value) listings are the negotiable ones — mirror the
-  // mobile CTA, which shows "Send Offer" exactly when contact is GezaLink-mediated.
-  const canOffer = !showDirectContact;
 
   // Active price drop (G9): struck asking + discounted headline + ticking countdown.
   const dealActive = isDiscountActive({ price, dealPrice, dealExpiresAt });
   const unit = priceUnitForPurpose(purpose);
   const purposeLabel = purpose === 'sale' ? t('forSale') : t('forRent');
-
-  // Gate the sheet behind auth; the sheet reopens after sign-in (§4 replay).
-  const openOffer = () => gated(() => setOfferOpen(true), { reason: t('signInOffer') });
 
   const channels: Channels | null = showDirectContact
     ? { wa: whatsappLink, tg: telegramLink, tel: directPhone }
@@ -127,11 +116,6 @@ export function ListingContact({
       <Card className="hidden gap-4 rounded-2xl py-5 shadow-sm lg:flex">
         <CardContent className="space-y-4 px-5">
           <Price price={price} dealPrice={dealPrice} dealActive={dealActive} unit={unit} label={purposeLabel} variant="rail" />
-          {canOffer && (
-            <Button size="touch" shape="pill" className="w-full" onClick={openOffer}>
-              <Tag aria-hidden /> {t('sendOffer')}
-            </Button>
-          )}
           {contactPanel}
         </CardContent>
       </Card>
@@ -141,27 +125,9 @@ export function ListingContact({
         <div className="min-w-0 flex-1">
           <Price price={price} dealPrice={dealPrice} dealActive={dealActive} unit={unit} label={purposeLabel} variant="bar" />
         </div>
-        {canOffer ? (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-touch"
-              shape="pill"
-              aria-label={t('contactOptions')}
-              onClick={() => setSheetOpen(true)}
-            >
-              <MessageCircle aria-hidden />
-            </Button>
-            <Button size="touch" shape="pill" onClick={openOffer}>
-              <Tag aria-hidden /> {t('sendOffer')}
-            </Button>
-          </>
-        ) : (
-          <Button size="touch" shape="pill" onClick={() => setSheetOpen(true)}>
-            <Phone aria-hidden /> {t('contactCta')}
-          </Button>
-        )}
+        <Button size="touch" shape="pill" onClick={() => setSheetOpen(true)}>
+          <Phone aria-hidden /> {t('contactCta')}
+        </Button>
       </MobileBar>
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
@@ -177,19 +143,6 @@ export function ListingContact({
         </SheetContent>
       </Sheet>
 
-      {canOffer && (
-        <OfferSheet
-          open={offerOpen}
-          onOpenChange={setOfferOpen}
-          listingId={listingId}
-          listingPrice={price}
-          isRent={purpose !== 'sale'}
-          onSubmitted={(offerId) => {
-            setOfferOpen(false);
-            router.push(`/offers/${offerId}`);
-          }}
-        />
-      )}
     </>
   );
 }

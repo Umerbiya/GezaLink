@@ -27,8 +27,8 @@ export async function getListingsInBounds(
   bounds: { sw: LatLng; ne: LatLng },
   filters: SearchFilters
 ): Promise<MapPin[]> {
-  // Reuse the core filters (we include demoted to show on map if they match filters)
-  const baseWhere = buildWhere(filters, true);
+  // Reuse the core filters
+  const baseWhere = buildWhere(filters);
 
   // Add bounding box
   const where: Prisma.ListingWhereInput = {
@@ -52,8 +52,6 @@ export async function getListingsInBounds(
       price: true,
       purpose: true,
       property_type: true,
-      listing_tier: true,
-      is_boosted: true,
       title: true,
       show_map: true,
       media: {
@@ -83,8 +81,8 @@ export async function getListingsInBounds(
       price: row.price.toString(),
       purpose: row.purpose,
       property_type: row.property_type,
-      listing_tier: row.listing_tier,
-      is_boosted: row.is_boosted,
+      listing_tier: 'tier_1_free', // inert until S2.4 removes the field from the pin
+      is_boosted: false,
       title: row.title,
       primary_image_url: row.media[0]?.watermarked_url ?? null,
       show_map: row.show_map,
@@ -114,7 +112,7 @@ export async function getMapViewListings(
   filters: SearchFilters
 ): Promise<MapViewResult> {
   const where: Prisma.ListingWhereInput = {
-    ...buildWhere(filters, true),
+    ...buildWhere(filters),
     lat: { gte: bounds.sw.lat, lte: bounds.ne.lat },
     lng: { gte: bounds.sw.lng, lte: bounds.ne.lng },
   };
@@ -146,8 +144,8 @@ export async function getMapViewListings(
       price: row.price.toString(),
       purpose: row.purpose,
       property_type: row.property_type,
-      listing_tier: row.listing_tier,
-      is_boosted: row.is_boosted,
+      listing_tier: 'tier_1_free', // inert until S2.4 removes the field from the pin
+      is_boosted: false,
       title: row.title,
       primary_image_url: row.media[0]?.watermarked_url ?? null,
       show_map: row.show_map,

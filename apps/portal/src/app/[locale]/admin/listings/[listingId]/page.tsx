@@ -1,5 +1,6 @@
 import { getListingDetail, getListingVideo, getMyProfile } from '@Gezalink/api';
 import { ListingDetail } from '@/components/listings/ListingDetail';
+import { isStaffRole } from '@Gezalink/core-sdk/roles';
 import { notFound, redirect } from 'next/navigation';
 
 interface PageProps {
@@ -16,7 +17,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
 
   const { data: actor } = await getMyProfile();
   if (!actor) redirect('/auth/login');
-  if (!['super_admin', 'city_admin', 'subcity_admin', 'local_broker'].includes(actor.role)) {
+  if (!isStaffRole(actor.role)) {
     redirect('/admin');
   }
 

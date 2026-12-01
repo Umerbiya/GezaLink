@@ -2,8 +2,8 @@
  * v2 S0.4: `assertTransitionGuarded(tx, table, from, to, rowIn)` (db-harness.ts).
  *
  * Two halves. First, the helper agrees with the real guard on a table that has one (listings: the
- * listing guard is in `log` mode until S2.3, and the helper must still prove the guard CAN refuse; the v1
- * customers guard went with its table in S2.2). Second, the helper must be able to fail: each bad fixture below is a table built inside
+ * listing and verification guards are in `enforce` mode since S2.3; the v1 customers guard went with its table
+ * in S2.2). Second, the helper must be able to fail: each bad fixture below is a table built inside
  * the rolled-back transaction, and the helper has to throw on it. No fixture survives the test.
  *
  * Needs a database (see db-harness.ts) and `SET LOCAL ROLE postgres`, like the other guard suites.
@@ -30,20 +30,33 @@ describeDb('assertTransitionGuarded (needs DATABASE_URL)', () => {
   const listingIn = (status: string) =>
     id(
       tx,
-      `INSERT INTO listings (title, price, property_type, purpose, sub_city_id, listing_source, owner_id, status, updated_at)
-       VALUES ('T Listing', 10000, 'apartment', 'rent', $1, 'owner_self_listed', $2, $3::"ListingStatus", now()) RETURNING id`,
+      `INSERT INTO listings (title, price, property_type, purpose, sub_city_id, owner_id, status, updated_at)
+       VALUES ('T Listing', 10000, 'apartment', 'rent', $1, $2, $3::"ListingStatus", now()) RETURNING id`,
       [fx.subCity, fx.other, status],
+    );
+  const verificationIn = (status: string) =>
+    id(
+      tx,
+      `INSERT INTO verifications (profile_id, kind, status) VALUES ($1, 'identity', $2::"VerificationStatus") RETURNING id`,
+      [fx.other, status],
     );
 
   describe('on the real guards', () => {
     const isEdge = async (entity: string, from: string, to: string) =>
       (await tx.query(`SELECT 1 FROM workflow_transitions WHERE entity = $1 AND from_status = $2 AND to_status = $3`, [entity, from, to])).rowCount === 1;
 
-    it('listings (log mode in production): an edge, and a non-edge the sanctioned write must refuse', async () => {
-      expect(await isEdge('listing', 'active', 'closed')).toBe(true);
+    it('listings (enforce): an edge, and a non-edge the sanctioned write must refuse', async () => {
+      expect(await isEdge('listing', 'active', 'paused')).toBe(true);
       expect(await isEdge('listing', 'draft', 'rented')).toBe(false);
-      await assertTransitionGuarded(tx, 'listings', 'active', 'closed', listingIn);
+      await assertTransitionGuarded(tx, 'listings', 'active', 'paused', listingIn);
       await assertTransitionGuarded(tx, 'listings', 'draft', 'rented', listingIn);
+    });
+
+    it('verifications (enforce): submitted -> approved is an edge, submitted -> revoked is not', async () => {
+      expect(await isEdge('verification', 'submitted', 'approved')).toBe(true);
+      expect(await isEdge('verification', 'submitted', 'revoked')).toBe(false);
+      await assertTransitionGuarded(tx, 'verifications', 'submitted', 'approved', verificationIn);
+      await assertTransitionGuarded(tx, 'verifications', 'submitted', 'revoked', verificationIn);
     });
 
     it('throws when the real listings guard is switched off (the proof on a real table)', async () => {
@@ -53,7 +66,7 @@ describeDb('assertTransitionGuarded (needs DATABASE_URL)', () => {
         await tx.query('ALTER TABLE listings DISABLE TRIGGER trg_listing_transition_guard');
         await tx.query('SET LOCAL ROLE service_role');
         try {
-          await assertTransitionGuarded(tx, 'listings', 'active', 'closed', listingIn);
+          await assertTransitionGuarded(tx, 'listings', 'active', 'paused', listingIn);
         } catch (e) {
           thrown = e;
         }
@@ -62,7 +75,7 @@ describeDb('assertTransitionGuarded (needs DATABASE_URL)', () => {
     });
 
     it('leaves the caller transaction as it found it (guard mode, rows)', async () => {
-      const { rows } = await tx.query(`SELECT count(*)::int AS n FROM listings WHERE title = 'T Listing' AND status = 'closed'`);
+      const { rows } = await tx.query(`SELECT count(*)::int AS n FROM listings WHERE title = 'T Listing' AND status = 'paused'`);
       expect(rows[0].n).toBe(0);
     });
   });

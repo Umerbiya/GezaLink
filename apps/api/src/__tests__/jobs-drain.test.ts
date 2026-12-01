@@ -70,8 +70,8 @@ describe('outbox drain', () => {
     expect(calls.done).toEqual([8n]);
   });
 
-  it('has the two push handlers registered and treats only erpnext.* as deferred', () => {
-    expect(Object.keys(JOB_HANDLERS).sort()).toEqual(['push.offer', 'push.showing_started']);
+  it('has no handler registered until S5.x and treats only erpnext.* as deferred', () => {
+    expect(Object.keys(JOB_HANDLERS)).toEqual([]);
     expect(isDeferredKind('erpnext.invoice')).toBe(true);
     expect(isDeferredKind('push.offer')).toBe(false);
   });

@@ -18,11 +18,10 @@ import {
 } from '@Gezalink/api';
 
 import { UserTabs } from './UserTabs';
-import { RoleBadge, StatusBadge, VerificationBadge, UserAvatar, ROLE_LABELS, formatDateShort } from './user-meta';
+import { RoleBadge, StatusBadge, VerificationBadge, UserAvatar, ROLE_LABELS, ACCOUNT_TYPE_LABELS, PROFILE_STATUS_LABELS, formatDateShort } from './user-meta';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import {
   Dialog,
   DialogContent,
@@ -77,33 +76,15 @@ function CreateUserModal({
   open,
   onClose,
   actorRole,
-  subCities,
-  cities,
-  group,
 }: {
   open: boolean;
   onClose: (refreshed?: boolean) => void;
   actorRole: PortalRole;
-  subCities: { id: string; name: string; city: { name: string } }[];
-  cities: { id: string; name: string }[];
-  group: 'administrative' | 'tenants';
 }) {
-  const staffRoles: PortalRole[] =
-    actorRole === 'super_admin'
-      ? ['super_admin', 'city_admin', 'subcity_admin']
-      : actorRole === 'city_admin'
-        ? ['subcity_admin', 'city_finance', 'intake_agent', 'advisor']
-        : actorRole === 'subcity_admin'
-          ? ['advisor']
-          : ['subcity_admin'];
-  const creatableRoles = staffRoles;
+  // Only an admin provisions accounts (`staff.manage`), and only staff accounts: plain users sign up themselves.
+  const creatableRoles: PortalRole[] = actorRole === 'admin' ? ['admin', 'moderator', 'finance'] : [];
 
-  // Every account in the "tenants" group is a tenant — owning/listing is a
-  // capability (is_owner), not a separate role, so there's no role picker here.
-  const [form, setForm] = useState<Partial<CreateUserInput>>(
-    group === 'tenants' ? { role: 'tenant' } : { role: creatableRoles[0] }
-  );
-  const [isOwner, setIsOwner] = useState(false);
+  const [form, setForm] = useState<Partial<CreateUserInput>>({ role: creatableRoles[0] as CreateUserInput['role'] });
   const [useInvite, setUseInvite] = useState(true);
   const [loading, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -113,8 +94,7 @@ function CreateUserModal({
     setForm((f) => ({ ...f, [k]: v }));
 
   const resetForm = () => {
-    setForm(group === 'tenants' ? { role: 'tenant' } : { role: creatableRoles[0] });
-    setIsOwner(false);
+    setForm({ role: creatableRoles[0] as CreateUserInput['role'] });
     setUseInvite(true);
     setError(null);
   };
@@ -122,15 +102,6 @@ function CreateUserModal({
   const handleSubmit = () => {
     if (!form.full_name || !form.phone_number || !form.email || !form.role) {
       setError('All fields are required.');
-      return;
-    }
-    if (['subcity_admin', 'advisor'].includes(form.role ?? '') && !form.sub_city_id) {
-      setError(`Sub-city assignment is required for ${ROLE_LABELS[form.role!]}.`);
-      return;
-    }
-    const requiresCity = ['city_admin', 'city_finance', 'intake_agent'].includes(form.role ?? '');
-    if (requiresCity && !form.city_id) {
-      setError(`City assignment is required for ${ROLE_LABELS[form.role!]}.`);
       return;
     }
     if (!useInvite && !form.temp_password) {
@@ -143,11 +114,7 @@ function CreateUserModal({
         full_name: form.full_name!,
         phone_number: form.phone_number!,
         email: form.email!,
-        // A property owner is a tenant with the is_owner capability flag.
-        role: (group === 'tenants' ? 'tenant' : form.role) as PortalRole,
-        is_owner: group === 'tenants' ? isOwner : undefined,
-        sub_city_id: form.sub_city_id,
-        city_id: form.city_id,
+        role: form.role as CreateUserInput['role'],
         temp_password: useInvite ? undefined : form.temp_password,
       });
       if (res.error) {
@@ -219,74 +186,24 @@ function CreateUserModal({
                   className="h-9"
                 />
               </div>
-              {group === 'tenants' ? (
-                <div className="flex items-center justify-between rounded-lg border border-border h-9 px-3 md:col-span-2">
-                  <label htmlFor="create-user-is-owner" className="text-sm text-foreground">
-                    Also lists property (owner)
-                  </label>
-                  <Switch id="create-user-is-owner" checked={isOwner} onCheckedChange={setIsOwner} />
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Role</label>
-                  <Select
-                    value={form.role ?? ''}
-                    onValueChange={(v: string | null) => v && set('role', v)}
-                  >
-                    <SelectTrigger className="h-9 w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {creatableRoles.map((r) => (
-                        <SelectItem key={r} value={r}>
-                          {ROLE_LABELS[r]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              {['subcity_admin', 'advisor'].includes(form.role ?? '') && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Assign sub-city</label>
-                  <Select
-                    value={form.sub_city_id ?? ''}
-                    onValueChange={(v: string | null) => v && set('sub_city_id', v)}
-                  >
-                    <SelectTrigger className="h-9 w-full">
-                      <SelectValue placeholder="Select sub-city..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {subCities.map((sc) => (
-                        <SelectItem key={sc.id} value={sc.id}>
-                          {sc.city.name} → {sc.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-              {['city_admin', 'city_finance', 'intake_agent'].includes(form.role ?? '') && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Assign city</label>
-                  <Select
-                    value={form.city_id ?? ''}
-                    onValueChange={(v: string | null) => v && set('city_id', v)}
-                  >
-                    <SelectTrigger className="h-9 w-full">
-                      <SelectValue placeholder="Select city..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {cities.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-muted-foreground">Role</label>
+                <Select
+                  value={form.role ?? ''}
+                  onValueChange={(v: string | null) => v && set('role', v)}
+                >
+                  <SelectTrigger className="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {creatableRoles.map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {ROLE_LABELS[r]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             <div className="rounded-lg border border-border p-3.5 space-y-3">
@@ -486,12 +403,12 @@ function EditUserModal({
 
 const GROUP_META: Record<'administrative' | 'tenants', { title: string; description: string }> = {
   administrative: {
-    title: 'Administrative users',
-    description: 'Staff accounts — city/subcity admins, finance, intake agents, and advisors.',
+    title: 'Staff',
+    description: 'Staff accounts: admins, moderators and finance.',
   },
   tenants: {
-    title: 'Tenants',
-    description: 'End-user accounts. Owners are tenants who also list property.',
+    title: 'Users',
+    description: 'Everyone who browses or lists. A user can do both; an account type (individual or agency) appears with the first listing.',
   },
 };
 
@@ -500,16 +417,12 @@ export function UserManager({
   total,
   stats,
   actorRole,
-  subCities,
-  cities,
   group = 'administrative',
 }: {
   initialUsers: UserListItem[];
   total: number;
   stats: UserStats;
   actorRole: PortalRole;
-  subCities: { id: string; name: string; city: { name: string } }[];
-  cities: { id: string; name: string }[];
   group?: 'administrative' | 'tenants';
 }) {
   const router = useRouter();
@@ -548,12 +461,7 @@ export function UserManager({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput]);
 
-  const displayUsers = useMemo(() => {
-    if (actorRole === 'subcity_admin') {
-      return initialUsers.filter((u) => u.role !== 'super_admin');
-    }
-    return initialUsers;
-  }, [initialUsers, actorRole]);
+  const displayUsers = initialUsers;
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<UserListItem | null>(null);
@@ -567,7 +475,7 @@ export function UserManager({
     setActionError(null);
     setBusyId(user.id);
     startAction(async () => {
-      const fn = user.deleted_at ? reactivateUser : deactivateUser;
+      const fn = user.status !== 'active' ? reactivateUser : deactivateUser;
       const res = await fn(user.id);
       setBusyId(null);
       if (res.error) {
@@ -626,37 +534,22 @@ export function UserManager({
           return (
             <div className="flex items-center gap-1.5 flex-wrap">
               <RoleBadge role={user.role} />
-              {user.is_owner && <RoleBadge role="owner" />}
+              {user.account_type && (
+                <span className="text-xs text-muted-foreground">{ACCOUNT_TYPE_LABELS[user.account_type] ?? user.account_type}</span>
+              )}
             </div>
           );
         },
       },
       {
-        id: 'jurisdiction',
-        header: 'Jurisdiction',
-        cell: ({ row }) => {
-          const user = row.original;
-          const label = user.subcity_admin
-            ? `${user.subcity_admin.assigned_sub_city.city.name} / ${user.subcity_admin.assigned_sub_city.name}`
-            : user.city_admin
-              ? user.city_admin.assigned_city.name
-              : user.city_finance
-                ? user.city_finance.assigned_city.name
-                : user.advisor
-                  ? `${user.advisor.assigned_sub_city.city.name} / ${user.advisor.assigned_sub_city.name}`
-                  : null;
-          return <span className="text-sm text-muted-foreground">{label ?? '—'}</span>;
-        },
-      },
-      {
-        accessorKey: 'identity_verification_status',
+        id: 'identity',
         header: 'Identity',
-        cell: ({ row }) => <VerificationBadge status={row.original.identity_verification_status} />,
+        cell: ({ row }) => <VerificationBadge status={row.original.identity_verified ? 'verified' : 'unverified'} />,
       },
       {
         accessorKey: 'status',
         header: 'Status',
-        cell: ({ row }) => <StatusBadge active={!row.original.deleted_at} />,
+        cell: ({ row }) => <StatusBadge active={row.original.status === 'active'} label={PROFILE_STATUS_LABELS[row.original.status]} />,
       },
       {
         accessorKey: 'created_at',
@@ -692,16 +585,16 @@ export function UserManager({
                       <Pencil className="mr-2 h-4 w-4" /> Edit
                     </DropdownMenuItem>
 
-                    {!user.deleted_at ? (
+                    {user.status === 'active' ? (
                       <DropdownMenuItem
                         onClick={() => handleToggleStatus(user)}
                         className="text-amber-600 focus:bg-amber-500/10 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 [&_svg]:text-amber-600 dark:[&_svg]:text-amber-400"
                       >
-                        <Snowflake className="mr-2 h-4 w-4" /> Deactivate
+                        <Snowflake className="mr-2 h-4 w-4" /> Suspend
                       </DropdownMenuItem>
                     ) : (
                       <DropdownMenuItem onClick={() => handleToggleStatus(user)}>
-                        <CheckCircle2 className="mr-2 h-4 w-4" /> Reactivate
+                        <CheckCircle2 className="mr-2 h-4 w-4" /> Reinstate
                       </DropdownMenuItem>
                     )}
 
@@ -727,12 +620,7 @@ export function UserManager({
     [busyId, router]
   );
 
-  // A SubCity Admin only ever sees advisors here (buildScopedWhere), so the
-  // generic "administrative users" framing would describe a list they can't see.
-  const meta =
-    group === 'administrative' && actorRole === 'subcity_admin'
-      ? { title: 'Advisors', description: 'Advisor accounts assigned to your sub-city.' }
-      : GROUP_META[group];
+  const meta = GROUP_META[group];
 
   return (
     <div className="space-y-6">
@@ -744,9 +632,11 @@ export function UserManager({
           <h1 className="text-2xl font-bold tracking-tight text-foreground">{meta.title}</h1>
           <p className="text-sm text-muted-foreground">{meta.description}</p>
         </div>
-        <Button onClick={() => setCreateOpen(true)} className="shrink-0">
-          <Plus className="h-4 w-4" /> New user
-        </Button>
+        {group === 'administrative' && actorRole === 'admin' && (
+          <Button onClick={() => setCreateOpen(true)} className="shrink-0">
+            <Plus className="h-4 w-4" /> New staff account
+          </Button>
+        )}
       </div>
 
       {/* Stat tiles — click to filter the table below */}
@@ -768,15 +658,15 @@ export function UserManager({
           onClick={() => updateParams({ status: 'all', verification: 'verified' })}
         />
         <StatTile
-          label="Pending verification"
+          label="Identity awaiting review"
           value={stats.pending}
           icon={ShieldAlert}
           tone="amber"
-          active={verification === 'pending'}
-          onClick={() => updateParams({ status: 'all', verification: 'pending' })}
+          active={verification === 'unverified'}
+          onClick={() => updateParams({ status: 'all', verification: 'unverified' })}
         />
         <StatTile
-          label="Deactivated"
+          label="Suspended or removed"
           value={stats.deactivated}
           icon={UserX}
           tone="red"
@@ -812,7 +702,7 @@ export function UserManager({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="deactivated">Deactivated</SelectItem>
+              <SelectItem value="deactivated">Suspended or removed</SelectItem>
               <SelectItem value="all">All statuses</SelectItem>
             </SelectContent>
           </Select>
@@ -826,9 +716,7 @@ export function UserManager({
             <SelectContent>
               <SelectItem value="any">Any verification</SelectItem>
               <SelectItem value="verified">Verified</SelectItem>
-              <SelectItem value="pending">Pending</SelectItem>
               <SelectItem value="unverified">Unverified</SelectItem>
-              <SelectItem value="rejected">Rejected</SelectItem>
             </SelectContent>
           </Select>
           {hasActiveFilters && (
@@ -865,10 +753,7 @@ export function UserManager({
             <div className="flex flex-col items-center gap-2 py-6">
               <Users className="h-8 w-8 text-muted-foreground/60" />
               <p className="text-sm font-medium text-foreground">No users yet</p>
-              <p className="text-xs text-muted-foreground">Get started by creating the first account.</p>
-              <Button size="sm" onClick={() => setCreateOpen(true)} className="mt-1">
-                <Plus className="h-4 w-4" /> New user
-              </Button>
+              <p className="text-xs text-muted-foreground">Accounts appear here as people sign up.</p>
             </div>
           )
         }
@@ -881,9 +766,6 @@ export function UserManager({
           if (refreshed) router.refresh();
         }}
         actorRole={actorRole}
-        subCities={subCities}
-        cities={cities}
-        group={group}
       />
 
       <EditUserModal

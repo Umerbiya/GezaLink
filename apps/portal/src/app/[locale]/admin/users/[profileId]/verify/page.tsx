@@ -24,8 +24,8 @@ export default async function VerifyIdentityPage({ params }: PageProps) {
   if (!actor) redirect('/auth/login');
   if (error || !detail || !docs) notFound();
 
-  // Basic check: self or admin
-  if (actor.id !== profileId && !['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
+  // `verification.review`: admin and moderator. Finance reads the users surface but does not review identity.
+  if (!['admin', 'moderator'].includes(actor.role)) {
     redirect('/admin/users');
   }
 

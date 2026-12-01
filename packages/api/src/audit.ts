@@ -2,6 +2,7 @@
 import { appError } from './errors';
 
 import { prisma, type UserRole } from '@Gezalink/database';
+import { isStaffRole } from '@Gezalink/core-sdk/roles';
 import { getMyProfile } from './profile';
 
 export interface AuditLogFilters {
@@ -10,7 +11,6 @@ export interface AuditLogFilters {
   entity_id?: string;
   actor_id?: string;
   actor_role?: string;
-  city_id?: string;
   date_from?: string; // ISO date
   date_to?: string; // ISO date
   cursor?: string; // id of the last row from the previous page
@@ -24,29 +24,15 @@ function intersectIds(current: string[] | null, next: string[]): string[] {
   return current.filter((id) => set.has(id));
 }
 
-/** Resolve the profile ids that belong to a city (city admins + subcity admins + brokers). */
-async function actorIdsInCity(cityId: string): Promise<string[]> {
-  const [cityAdmins, subCities] = await Promise.all([
-    prisma.cityAdminProfile.findMany({ where: { assigned_city_id: cityId }, select: { id: true } }),
-    prisma.subCity.findMany({ where: { city_id: cityId }, select: { id: true } }),
-  ]);
-  const subCityIds = subCities.map((s) => s.id);
-  const [subCityAdmins, brokers] = await Promise.all([
-    prisma.subCityAdminProfile.findMany({ where: { assigned_sub_city_id: { in: subCityIds } }, select: { id: true } }),
-    prisma.localBrokerProfile.findMany({ where: { primary_sub_city_id: { in: subCityIds } }, select: { id: true } }),
-  ]);
-  return [...cityAdmins.map((a) => a.id), ...subCityAdmins.map((a) => a.id), ...brokers.map((b) => b.id)];
-}
-
 /**
  * Audit Log Explorer (pr.web-portal §1.8). Cursor-paginated, filterable by action,
- * entity type/id, actor, actor role, city, and date range. Super Admin sees the
- * global log; City Admin is scoped to actors within their city (existing rule).
+ * entity type/id, actor, actor role and date range. `audit.read`: an admin sees the global log;
+ * a moderator and finance see their own actions only (roles-and-permissions §3).
  */
 export async function getAuditLogs(filters?: AuditLogFilters) {
   try {
     const { data: actor } = await getMyProfile();
-    if (!actor || !['city_admin', 'super_admin'].includes(actor.role)) {
+    if (!actor || !isStaffRole(actor.role)) {
       return { data: null, nextCursor: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
@@ -73,19 +59,9 @@ export async function getAuditLogs(filters?: AuditLogFilters) {
     // Build the actor-id allow-list from scoping + filters (all intersected).
     let allowedActorIds: string[] | null = null;
 
-    // City Admin is always scoped to actors within their city.
-    if (actor.role === 'city_admin') {
-      const cityAdmin = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
-      if (cityAdmin) {
-        allowedActorIds = intersectIds(allowedActorIds, [actor.id, ...(await actorIdsInCity(cityAdmin.assigned_city_id))]);
-      } else {
-        allowedActorIds = []; // no city → see nothing
-      }
-    }
-
-    // City filter — Super Admin only (City Admin is already city-scoped above).
-    if (filters?.city_id && actor.role === 'super_admin') {
-      allowedActorIds = intersectIds(allowedActorIds, await actorIdsInCity(filters.city_id));
+    // Only an admin reads the global log; the other staff roles read their own actions.
+    if (actor.role !== 'admin') {
+      allowedActorIds = intersectIds(allowedActorIds, [actor.id]);
     }
 
     if (filters?.actor_role && filters.actor_role !== '__all__') {

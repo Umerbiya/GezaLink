@@ -14,29 +14,23 @@ export { default } from './client';
 export { default as prisma } from './client';
 
 export type * from '@prisma/client';
+// Runtime enums. Only the ones the schema still has (S2.3 removed the v1 workflow enums with their tables).
 export {
   Prisma,
   PrismaClient,
   UserRole,
+  AccountType,
+  ProfileStatus,
   PropertyType,
   ListingPurpose,
   ListingStatus,
-  ListingTier,
+  ListingCategory,
   ConstructionStatus,
-  BrokerTier,
-  ShowingStatus,
   MediaUploadSource,
   WatermarkStatus,
-  DisputeResolution,
-  RenewalStatus,
-  LedgerEntryType,
-  AuditAction,
-  PaymentChannel,
   PaymentStatus,
   NotificationChannel,
   NotificationStatus,
-  LegalDocumentType,
-  ListingSource,
-  VerificationStatus,
-  AssignmentStatus
+  VerificationKind,
+  VerificationStatus
 } from '@prisma/client';

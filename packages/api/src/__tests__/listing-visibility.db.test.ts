@@ -1,6 +1,6 @@
 /**
  * Oct-19 plan P5.6 (audit A3): the SQL functions `listing_is_discoverable` and
- * `listing_accepts_offers` (migration 20261025100000) agree with `listing-visibility.ts` for every
+ * `listing_accepts_offers` (migration 20261201120000: `(status, deleted_at)` since S2.3) agree with `listing-visibility.ts` for every
  * `ListingStatus` value, and the `mobile_listings` view is exactly the discoverable set. A status
  * added to the enum but not to both sides fails here. Needs a database; every write is rolled back.
  */
@@ -22,20 +22,18 @@ describeDb('P5.6 listing visibility, SQL against TypeScript (needs DATABASE_URL)
   afterAll(() => closeRolledBackTx(tx));
 
   it('the functions match the TypeScript predicates for every status, flag and deletion state', async () => {
-    expect(statuses.length).toBeGreaterThan(10);
+    expect(statuses.length).toBe(12);
     for (const status of statuses) {
-      for (const is_public of [true, false]) {
-        for (const deleted of [false, true]) {
-          const row = await one<{ d: boolean; o: boolean }>(
-            tx,
-            `SELECT listing_is_discoverable($1, $2::"ListingStatus", $3::timestamptz) AS d,
-                    listing_accepts_offers($1, $2::"ListingStatus", $3::timestamptz) AS o`,
-            [is_public, status, deleted ? '2026-01-01T00:00:00Z' : null],
-          );
-          const facts = { status, is_public, deleted_at: deleted ? new Date('2026-01-01') : null };
-          expect(row.d, `discoverable ${JSON.stringify(facts)}`).toBe(isListingDiscoverable(facts));
-          expect(row.o, `accepts_offers ${JSON.stringify(facts)}`).toBe(listingAcceptsOffers(facts));
-        }
+      for (const deleted of [false, true]) {
+        const row = await one<{ d: boolean; o: boolean }>(
+          tx,
+          `SELECT listing_is_discoverable($1::"ListingStatus", $2::timestamptz) AS d,
+                  listing_accepts_offers($1::"ListingStatus", $2::timestamptz) AS o`,
+          [status, deleted ? '2026-01-01T00:00:00Z' : null],
+        );
+        const facts = { status, deleted_at: deleted ? new Date('2026-01-01') : null };
+        expect(row.d, `discoverable ${JSON.stringify(facts)}`).toBe(isListingDiscoverable(facts));
+        expect(row.o, `accepts_offers ${JSON.stringify(facts)}`).toBe(listingAcceptsOffers(facts));
       }
     }
   });
@@ -43,13 +41,12 @@ describeDb('P5.6 listing visibility, SQL against TypeScript (needs DATABASE_URL)
   it('mobile_listings contains a listing exactly when it is discoverable', async () => {
     const city = await id(tx, `INSERT INTO cities (name) VALUES ('T City ' || gen_random_uuid()) RETURNING id`);
     const sub = await id(tx, `INSERT INTO sub_cities (city_id, name) VALUES ($1, 'T Sub') RETURNING id`, [city]);
-    const owner = await profile(tx, 'tenant');
+    const owner = await profile(tx, 'user');
     for (const status of statuses) {
       const l = await listing(tx, sub, owner, { status });
-      await tx.query(`UPDATE listings SET is_public = true WHERE id = $1`, [l]);
       const { rows } = await tx.query(`SELECT 1 FROM mobile_listings WHERE id = $1`, [l]);
       expect(rows.length === 1, `mobile_listings for status ${status}`).toBe(
-        isListingDiscoverable({ status, is_public: true, deleted_at: null }),
+        isListingDiscoverable({ status, deleted_at: null }),
       );
     }
   });

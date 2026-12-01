@@ -204,7 +204,7 @@ describeDb('direct reads / the public views (needs DATABASE_URL)', () => {
     }
   });
 
-  it('mobile_listings never exposes a non-public listing', async () => {
+  it('mobile_listings only exposes a discoverable listing', async () => {
     // The view's WHERE clause is the privacy boundary. Asserted against the view
     // definition itself so a future `CREATE OR REPLACE VIEW` that drops a predicate
     // fails here rather than in production.
@@ -213,16 +213,16 @@ describeDb('direct reads / the public views (needs DATABASE_URL)', () => {
         `SELECT pg_get_viewdef('public.mobile_listings'::regclass, true) AS definition`,
       ),
     )) as Array<{ definition: string }>;
-    // Since P5.6 the three predicates live in one SQL function, `listing_is_discoverable`,
-    // and the view calls it. Both halves are pinned: the view must still call it with the
+    // Since P5.6 the predicates live in one SQL function, `listing_is_discoverable`, and the view calls it
+    // (without `is_public` since S2.3: visibility is the status). Both halves are pinned: the view must still call it with the
     // listing's own columns, and the function must still carry every predicate.
-    expect(rows[0].definition).toContain('listing_is_discoverable(l.is_public, l.status, l.deleted_at)');
+    expect(rows[0].definition).toContain('listing_is_discoverable(l.status, l.deleted_at)');
     const fn = (await asServiceRole((tx) =>
       tx.$queryRawUnsafe(
-        `SELECT pg_get_functiondef('public.listing_is_discoverable(boolean, public."ListingStatus", timestamptz)'::regprocedure) AS definition`,
+        `SELECT pg_get_functiondef('public.listing_is_discoverable(public."ListingStatus", timestamptz)'::regprocedure) AS definition`,
       ),
     )) as Array<{ definition: string }>;
-    expect(fn[0].definition).toContain('p_is_public IS TRUE');
+    expect(fn[0].definition).not.toContain('is_public');
     expect(fn[0].definition).toContain("p_status = 'active'");
     expect(fn[0].definition).toContain('p_deleted_at IS NULL');
   });
@@ -241,7 +241,7 @@ describeDb('direct reads / the public views (needs DATABASE_URL)', () => {
     expect(rows[0].definition).toMatch(/111320/);
   });
 
-  it('is_public listings are the only ones a guest can count', async () => {
+  it('discoverable listings are the only ones a guest can count', async () => {
     const { withUser } = await import('@Gezalink/api/rpc-core');
 
     const [viaView] = await withUser(null, (tx) =>
@@ -250,7 +250,7 @@ describeDb('direct reads / the public views (needs DATABASE_URL)', () => {
     const viaTable = (await asServiceRole((tx) =>
       tx.$queryRawUnsafe(
         `SELECT count(*) AS n FROM public.listings
-           WHERE is_public = true AND status = 'active' AND deleted_at IS NULL`,
+           WHERE status = 'active' AND deleted_at IS NULL`,
       ),
     )) as Array<{ n: bigint }>;
     expect(Number(viaView.n)).toBe(Number(viaTable[0].n));

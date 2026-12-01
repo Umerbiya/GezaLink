@@ -5,25 +5,23 @@
  * Extracted from `src/middleware.ts` in Phase 2 of docs/api/migration-to-rest-api.md so it can be tested.
  * The middleware imports from here, so there is still exactly one copy of the table.
  *
- * The table is written in v2 roles (`admin`, `moderator`, `finance`). `profiles.role` is still the v1 enum
- * until Stage 2, and the session claims the middleware reads carry it, so every entry point here maps the
- * role it is given with `toV2Role()` (decision R8): `super_admin` → admin, `city_admin` → moderator,
- * `city_finance` → finance, everything else → user, who reaches nothing under `/admin`. A v2 role passes
- * through unchanged, so the same calls keep working after the enum migration. The mapping is the only import
- * (`@Gezalink/core-sdk/roles` is a pure, dependency-free file), so the proxy bundle stays small.
+ * The table is written in v2 roles (`admin`, `moderator`, `finance`). `profiles.role` holds them since the S2.3
+ * migration and the session claims the middleware reads carry them, so a role is used as it is: a value that
+ * is not exactly a staff role (including a v1 value in a session stamped before the migration) reaches nothing
+ * under `/admin`. The only import (`@Gezalink/core-sdk/roles`) is a pure, dependency-free file, so the proxy
+ * bundle stays small.
  *
  * Some spec §4 routes do not exist yet (`moderation/*`, `verifications`, `payments`, `orders`, `invoices`,
  * `revenue`, `catalog`, `plans`, `bank-accounts`, `staff`, `locations`, `flags`: Stages 3, 4 and 6). They are
  * in the table now so a page added later is gated from its first commit rather than falling to the catch-all.
  * The v1 routes that stand in for a spec route carry the spec route's rule (`/admin/listings` is
- * `moderation/listings`, `/admin/geography` is `locations`, `/admin/system-config` is `settings`,
- * `/admin/listings/boost-requests` is `payments`).
+ * `moderation/listings`, `/admin/geography` is `locations`, `/admin/system-config` is `settings`).
  *
  * This table is UX plus a coarse first gate, not the authorization. Every page re-checks through the
  * actions, which ask the permission matrix (`docs/architecture/permission-matrix.md`).
  */
 
-import { STAFF_ROLES, isStaffRole, toV2Role, type StaffRole } from '@Gezalink/core-sdk/roles';
+import { STAFF_ROLES, isStaffRole, type StaffRole } from '@Gezalink/core-sdk/roles';
 
 /** The roles admitted to the console: the three v2 staff roles. */
 export const PORTAL_ROLES: ReadonlySet<string> = new Set<string>(STAFF_ROLES);
@@ -32,11 +30,10 @@ export const PORTAL_ROLES: ReadonlySet<string> = new Set<string>(STAFF_ROLES);
 export const ALL_STAFF: StaffRole[] = [...STAFF_ROLES];
 
 /**
- * May this role (a v1 or a v2 value) sign in to the console at all?
- * `subcity_admin`, `intake_agent` and `advisor` lost staff access in v2 (R8).
+ * May this role sign in to the console at all? Only the three v2 staff roles (R8).
  */
 export function isPortalRole(role: string | null | undefined): boolean {
-  return isStaffRole(toV2Role(role));
+  return isStaffRole(role);
 }
 
 // Prefixes are matched against the LOCALE-STRIPPED path (e.g. `/admin/users`), on a path-segment boundary.
@@ -57,8 +54,6 @@ export const ROUTE_RULES: RouteRule[] = [
   // Every staff member keeps their own account page (password, profile) although `/admin/settings` is Admin
   // only. It must precede `/admin/settings`. v2 moves it out of settings (Stage 6).
   { prefix: '/admin/settings/account',            allowed: ALL_STAFF },
-  // v1 boost requests are payment receipts to confirm: spec `payments`. Must precede `/admin/listings`.
-  { prefix: '/admin/listings/boost-requests',     allowed: MONEY },
   // v1 `listings` and `listing-reports` are the v2 moderation queues.
   { prefix: '/admin/listings',                    allowed: MODERATION },
   { prefix: '/admin/listing-reports',             allowed: MODERATION },
@@ -71,9 +66,6 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/admin/orders',                      allowed: MONEY },
   { prefix: '/admin/invoices',                    allowed: MONEY },
   { prefix: '/admin/revenue',                     allowed: MONEY },
-  // v1 boost packages and payment accounts are the v2 catalog and bank accounts. Both precede `/admin/system-config`.
-  { prefix: '/admin/system-config/boost-packages',    allowed: ADMIN, readOnly: FINANCE_READS },
-  { prefix: '/admin/system-config/payment-accounts',  allowed: ADMIN, readOnly: FINANCE_READS },
   { prefix: '/admin/catalog',                     allowed: ADMIN, readOnly: FINANCE_READS },
   { prefix: '/admin/plans',                       allowed: ADMIN, readOnly: FINANCE_READS },
   { prefix: '/admin/bank-accounts',               allowed: ADMIN, readOnly: FINANCE_READS },
@@ -123,6 +115,11 @@ export const REMOVED_ADMIN_PREFIXES: readonly string[] = [
   '/admin/legacy',
   '/admin/brokers',
   '/admin/reports',
+  // The v1 boost packages, boost requests and payment accounts: their tables went to archive_v1 in S2.2. Stage 4 builds
+  // `/admin/catalog`, `/admin/plans`, `/admin/bank-accounts` and `/admin/payments`.
+  '/admin/listings/boost-requests',
+  '/admin/system-config/boost-packages',
+  '/admin/system-config/payment-accounts',
   // Sidebar-only entries of the v1 workflow whose pages were already gone.
   '/admin/activity',
   '/admin/pending-deals',
@@ -154,16 +151,15 @@ export function resolveRouteRule(rest: string): RouteRule | null {
 
 export type RouteAccess = 'full' | 'read' | 'none';
 
-/** What `role` (a v1 or a v2 value) may do on `rest`: `full`, `read` (admitted read-only) or `none`. */
+/** What `role` may do on `rest`: `full`, `read` (admitted read-only) or `none`. */
 export function routeAccess(rest: string, role: string | null | undefined): RouteAccess {
   const rule = resolveRouteRule(rest);
   // No rule at all means the path is outside the admin tree; the middleware only consults this table for
   // /admin/*, where the final catch-all always matches.
   if (!rule) return 'full';
-  const staff = toV2Role(role);
-  if (!isStaffRole(staff)) return 'none';
-  if (rule.allowed.includes(staff)) return 'full';
-  if (rule.readOnly?.includes(staff)) return 'read';
+  if (!isStaffRole(role)) return 'none';
+  if (rule.allowed.includes(role)) return 'full';
+  if (rule.readOnly?.includes(role)) return 'read';
   return 'none';
 }
 

@@ -4,9 +4,9 @@
  * Migration plan §2.6 decides this explicitly, and the reasoning is worth
  * keeping next to the code. Putting `role` in the (verified) session cookie
  * removes a database round trip from every `/admin/*` request, at the cost of up
- * to `SESSION_CACHE_MAX_AGE_SECONDS` of staleness. For a *demotion* — city_admin
- * → subcity_admin — five minutes of staleness is a product decision and an
- * acceptable one. For `assignment_status = 'revoked'` it is not: revocation is a
+ * to `SESSION_CACHE_MAX_AGE_SECONDS` of staleness. For a *demotion* — admin
+ * → moderator — five minutes of staleness is a product decision and an
+ * acceptable one. For `profiles.status = 'suspended'` or `'deleted'` it is not: it is a
  * security block, the thing you reach for when someone should be out *now*.
  *
  * So revocation gets its own path that does not wait for a cookie to expire: a
@@ -46,7 +46,7 @@
  *   whole point is that a Redis outage must not become a revocation bypass.
  *
  * - **Not the only gate.** `assertActiveAssignment()` at the action layer still
- *   re-reads `profiles.assignment_status` from Postgres on every write. This
+ *   re-reads `profiles.status` from Postgres on every write. This
  *   deny-list makes revocation *fast*; that check makes it *true*. Defence in
  *   depth, as the plan puts it.
  */
@@ -100,7 +100,7 @@ export async function checkRevoked(userId: string): Promise<'revoked' | 'allowed
 
 /**
  * Add a user to the deny-list. Call this from every code path that sets
- * `assignment_status = 'revoked'`, in the same action — not from a cron, not
+ * `profiles.status = 'suspended'` or `'deleted'`, in the same action — not from a cron, not
  * eventually.
  *
  * Deliberately **throws** on failure. A caller that revokes access and is told

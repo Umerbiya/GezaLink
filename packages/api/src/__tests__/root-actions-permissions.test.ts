@@ -58,41 +58,21 @@ const USE_SERVER = /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*['"]use server['
 /** Reads and relational mutators that still authorize by an inline role check. Only shrinks. */
 const INLINE_ROLE_CHECK_DEBT = [
   'audit.ts#getAuditLogs',
-  'boost.ts#getBoostPackages',
-  'boost.ts#getBoostBankAccounts',
-  'boost.ts#getBoostRequestStats',
-  'boost.ts#getBoostRequests',
-  'company-payment-accounts.ts#getCompanyPaymentAccounts',
-  'dashboard.ts#getDashboardMetrics',
-  'dashboard.ts#getCityAdminDashboard',
-  'documents.ts#getListingDocuments',
-  'documents.ts#getLeaseDocuments',
-  'documents.ts#verifyDocumentHash',
   'geography.ts#listCities',
   'geography.ts#listSubCitiesByCity',
   'listing-reports.ts#getListingReports',
   'listings.ts#ensureListingActor',
-  'listings.ts#searchOwnerCandidates',
-  'listings.ts#listListings',
-  'listings.ts#getListingStats',
-  'listings.ts#getListing',
-  'listings.ts#getListingDetail',
   'media.ts#getListingMedia',
   'media.ts#getListingVideo',
   'notifications.ts#getNotificationLogs',
   'notifications.ts#retryNotification',
-  'profile.ts#getMySubCityName',
-  'role-assignment.ts#blockStaff',
-  'role-assignment.ts#unblockStaff',
-  'role-assignment.ts#revokeStaff',
   'system-config.ts#getSystemConfig',
   'users.ts#listUsers',
   'users.ts#getUserStats',
   'users.ts#getUserDetail',
   'verifications.ts#getIdentityVerifications',
-  'verifications.ts#getOwnershipVerifications',
 ];
-const MAX_DEBT = 34; // set to the list's length when this file is written; lower it as entries go
+const MAX_DEBT = 15; // set to the list's length when this file is written; lower it as entries go
 
 /** Names that mean "deliver something to a recipient": never a Server Action. */
 const SENDER_NAMES = ['sendExpoPush', 'dispatchNotification', 'dispatchMultiChannel', 'notifyInApp', 'getCurrentSystemConfig'];

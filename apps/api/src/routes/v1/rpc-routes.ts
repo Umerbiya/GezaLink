@@ -37,7 +37,6 @@ import { callRpcAs } from '@Gezalink/api/rpc-core';
 
 import { toRpcIdentity } from '../../context.ts';
 import { fromThrown, toHttpError, UNAUTHENTICATED_ERROR } from '../../errors.ts';
-import { afterRpcCommit } from '../../rpc/after-commit.ts';
 import { bindArgs, normaliseQuery } from '../../rpc/bind.ts';
 import { inputSchemaFor, pathSchemaFor, RPCS, type RpcSpec } from '../../rpc/registry.ts';
 
@@ -110,10 +109,6 @@ function makeHandler(spec: RpcSpec) {
       return reply.code(mapped.status).send(mapped.body);
     }
 
-    // Server-sent pushes that used to need a second client call (P1.4).
-    afterRpcCommit(spec.name, pathParsed.data as Record<string, unknown>, result.data, identity?.id ?? null, (m) =>
-      req.log.warn(m),
-    );
     return sendOk(reply, result.data);
   };
 }

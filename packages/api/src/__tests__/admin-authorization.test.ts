@@ -7,8 +7,8 @@
  *      the root-level `'use server'` modules). A MIGRATED module's every mutating export must call
  *      one of the matrix entry points. A module not yet migrated is on `NOT_YET_MIGRATED`; that
  *      list may only shrink (its length is pinned), so the scan cannot rot into an excuse.
- *   2. The v1 call sites that survive until Stages 2 to 6, each mapped to its v2 key: who gets through, by v1
- *      role (the mapping `toV2Role()` makes real), and who is refused.
+ *   2. The root-level call sites that survive until Stages 3 to 6, each mapped to its v2 key: who gets through, by v2
+ *      role, and who is refused.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,9 +20,9 @@ const SRC = join(__dirname, '..');
 
 /** Modules whose mutating exports are fully on the matrix. */
 const MIGRATED = [
-  'users.ts', 'boost.ts', 'company-payment-accounts.ts', 'listing-reports.ts',
+  'users.ts', 'role-assignment.ts', 'listing-reports.ts',
   'system-config.ts', 'geography.ts', 'listings.ts', 'media.ts',
-  'verifications.ts', 'documents.ts',
+  'verifications.ts',
 ];
 
 /**
@@ -32,10 +32,10 @@ const MIGRATED = [
 const NOT_YET_MIGRATED: string[] = [];
 
 /** Reads and the reconcile preview, which writes nothing; same convention as write-guard.test.ts. */
-const READ_PREFIX = /^(get|list|search|fetch|count|find|load|preview|check|verifyDocumentHash)/;
-const NON_MUTATING = new Set(['reconcileBankStatement', 'ensureListingActor']);
+const READ_PREFIX = /^(get|list|search|fetch|count|find|load|preview|check)/;
+const NON_MUTATING = new Set(['ensureListingActor']);
 
-const MATRIX_ENTRY = /\bauthorize\w*\(|\bassertCan\(|\bcan\(|\bcouldAct\(|\bensureCanWriteUsers\(/;
+const MATRIX_ENTRY = /\bauthorize\w*\(|\bassertCan\(|\bcan\(|\bcouldAct\(|\bensureCanWriteUsers\(|\bsetStatus\(|\bsuspendUser\(|\breinstateUser\(|\breview\(/;
 
 function mutatingExports(file: string): { name: string; body: string }[] {
   const src = readFileSync(join(SRC, file), 'utf8');
@@ -74,81 +74,79 @@ describe('root-level admin modules are authorized by the matrix', () => {
   });
 });
 
-/** A v1 profile row, as `getMyProfile()` returns it, which is what the doors turn into an actor. */
-const asV1 = (role: string, assignment_status = 'active'): Actor => actorFromProfile({ id: `id-${role}`, role, assignment_status });
+/** A profile row as `getMyProfile()` returns it, which is what the doors turn into an actor. */
+const as = (role: string, status = 'active'): Actor => actorFromProfile({ id: `id-${role}`, role, status });
 
-const V1_ROLES = ['super_admin', 'city_admin', 'city_finance', 'subcity_admin', 'intake_agent', 'advisor', 'local_broker', 'tenant'];
+const ROLES = ['admin', 'moderator', 'finance', 'user'];
 
 /**
- * call site → v2 key → the v1 roles that may do it (every other v1 role is denied). The role-only rows
+ * call site → v2 key → the roles that may do it (every other role is denied). The role-only rows
  * (`always` / `deny` cells), so `couldAct` and `can` agree and no resource is needed.
  */
 const ROLE_ONLY: { site: string; action: Action; allowed: string[] }[] = [
-  { site: 'boost.ts: package and bank-account configuration', action: 'catalog.manage', allowed: ['super_admin'] },
-  { site: 'boost.ts: approveBoostRequest (confirms the receipt)', action: 'payment.confirm', allowed: ['super_admin', 'city_finance'] },
-  { site: 'boost.ts: rejectBoostRequest', action: 'payment.reject', allowed: ['super_admin', 'city_finance'] },
-  { site: 'company-payment-accounts.ts', action: 'bank_account.manage', allowed: ['super_admin'] },
-  { site: 'geography.ts: cities and sub-cities', action: 'location.manage', allowed: ['super_admin'] },
-  { site: 'system-config.ts, and reclassifyAllListings', action: 'settings.manage', allowed: ['super_admin'] },
-  { site: 'listing-reports.ts: updateListingReportStatus', action: 'report.resolve', allowed: ['super_admin', 'city_admin'] },
-  { site: 'listings.ts: approveListing', action: 'listing.approve', allowed: ['super_admin', 'city_admin'] },
-  { site: 'listings.ts: rejectListing', action: 'listing.reject', allowed: ['super_admin', 'city_admin'] },
-  { site: 'listings.ts: boostListing / unboostListing', action: 'entitlement.grant', allowed: ['super_admin', 'city_finance'] },
-  { site: 'verifications.ts: approve / reject ownership and identity', action: 'verification.review', allowed: ['super_admin', 'city_admin'] },
-  { site: 'users.ts: create, re-role, edit and delete accounts', action: 'staff.manage', allowed: ['super_admin'] },
+  { site: 'geography.ts: cities and sub-cities', action: 'location.manage', allowed: ['admin'] },
+  { site: 'system-config.ts', action: 'settings.manage', allowed: ['admin'] },
+  { site: 'listing-reports.ts: updateListingReportStatus', action: 'report.resolve', allowed: ['admin', 'moderator'] },
+  { site: 'listings.ts: approveListing', action: 'listing.approve', allowed: ['admin', 'moderator'] },
+  { site: 'listings.ts: rejectListing', action: 'listing.reject', allowed: ['admin', 'moderator'] },
+  { site: 'listings.ts: removeListing', action: 'listing.remove', allowed: ['admin', 'moderator'] },
+  { site: 'verifications.ts: approve / reject identity', action: 'verification.review', allowed: ['admin', 'moderator'] },
+  { site: 'users.ts: create, re-role, edit and delete accounts', action: 'staff.manage', allowed: ['admin'] },
 ];
 
-describe('the surviving v1 call sites, on the v2 matrix', () => {
+describe('the surviving root-level call sites, on the v2 matrix', () => {
   for (const { site, action, allowed } of ROLE_ONLY) {
     describe(`${site} → ${action}`, () => {
-      for (const role of V1_ROLES) {
+      for (const role of ROLES) {
         const should = allowed.includes(role);
         it(`${role}: ${should ? 'allowed' : 'denied'}`, () => {
-          expect(can(asV1(role), action, { ownerId: 'someone-else', listingOwnerId: 'someone-else' })).toBe(should);
-          expect(couldAct(asV1(role), action)).toBe(should);
+          expect(can(as(role), action, { ownerId: 'someone-else', listingOwnerId: 'someone-else' })).toBe(should);
+          expect(couldAct(as(role), action)).toBe(should);
         });
       }
-      it('a blocked actor is denied even in an allowed role (blocked = read-only)', () => {
+      it('a suspended or deleted actor is denied even in an allowed role (suspended = read-only)', () => {
         for (const role of allowed) {
-          expect(can(asV1(role, 'blocked'), action, { ownerId: 'someone-else', listingOwnerId: 'someone-else' }), role).toBe(false);
-          expect(can(asV1(role, 'revoked'), action, { ownerId: 'someone-else', listingOwnerId: 'someone-else' }), role).toBe(false);
+          expect(can(as(role, 'suspended'), action, { ownerId: 'someone-else', listingOwnerId: 'someone-else' }), role).toBe(false);
+          expect(can(as(role, 'deleted'), action, { ownerId: 'someone-else', listingOwnerId: 'someone-else' }), role).toBe(false);
         }
       });
     });
   }
 
-  describe('users.ts: deactivateUser / reactivateUser → user.suspend / user.reinstate', () => {
-    it.each(['user.suspend', 'user.reinstate'] as Action[])('%s: a City Admin (moderator) on a plain user, a Super Admin on anyone, nobody else', (action) => {
-      expect(can(asV1('city_admin'), action, { ownerId: 'x', targetRole: 'user' })).toBe(true);
-      expect(can(asV1('city_admin'), action, { ownerId: 'x', targetRole: 'admin' })).toBe(false);
-      expect(can(asV1('super_admin'), action, { ownerId: 'x', targetRole: 'moderator' })).toBe(true);
-      for (const role of ['city_finance', 'subcity_admin', 'intake_agent', 'advisor', 'local_broker', 'tenant']) {
-        expect(can(asV1(role), action, { ownerId: 'x', targetRole: 'user' }), role).toBe(false);
+  describe('role-assignment.ts: suspendUser / reinstateUser → user.suspend / user.reinstate', () => {
+    it.each(['user.suspend', 'user.reinstate'] as Action[])('%s: a moderator on a plain user, an admin on anyone, nobody else', (action) => {
+      expect(can(as('moderator'), action, { ownerId: 'x', targetRole: 'user' })).toBe(true);
+      expect(can(as('moderator'), action, { ownerId: 'x', targetRole: 'admin' })).toBe(false);
+      expect(can(as('admin'), action, { ownerId: 'x', targetRole: 'moderator' })).toBe(true);
+      for (const role of ['finance', 'user']) {
+        expect(can(as(role), action, { ownerId: 'x', targetRole: 'user' }), role).toBe(false);
       }
+    });
+    it('nobody acts on their own account (separation of duties)', () => {
+      expect(can(as('admin'), 'user.suspend', { ownerId: 'id-admin', targetRole: 'admin' })).toBe(false);
     });
   });
 
-  describe('listings.ts, media.ts, documents.ts: the lister’s own listing, and nobody else', () => {
-    const own = { listingOwnerId: 'id-tenant' };
+  describe('listings.ts, media.ts: the lister’s own listing, and nobody else', () => {
+    const own = { listingOwnerId: 'id-user' };
     const keys: Action[] = ['listing.update', 'listing.submit', 'listing.renew', 'listing.archive', 'listing.mark_rented_sold', 'listing.reopen'];
-    it.each(keys)('%s: the responder is allowed, a stranger and every staff role are not', (action) => {
-      expect(can(asV1('tenant'), action, own)).toBe(true);
-      expect(can(asV1('local_broker', 'active'), action, { listingOwnerId: 'id-local_broker' })).toBe(true);
-      expect(can(asV1('tenant'), action, { listingOwnerId: 'someone-else' })).toBe(false);
-      for (const role of ['super_admin', 'city_admin', 'city_finance']) {
-        expect(can(asV1(role), action, { listingOwnerId: `id-${role}` }), role).toBe(false);
-        expect(can(asV1(role), action, own), role).toBe(false);
+    it.each(keys)('%s: the lister is allowed, a stranger and every staff role are not', (action) => {
+      expect(can(as('user'), action, own)).toBe(true);
+      expect(can(as('user'), action, { listingOwnerId: 'someone-else' })).toBe(false);
+      for (const role of ['admin', 'moderator', 'finance']) {
+        expect(can(as(role), action, { listingOwnerId: `id-${role}` }), role).toBe(false);
+        expect(can(as(role), action, own), role).toBe(false);
       }
     });
-    it('listing.create: any active user, no staff role', () => {
-      for (const role of ['tenant', 'local_broker', 'advisor', 'subcity_admin', 'intake_agent']) expect(can(asV1(role), 'listing.create'), role).toBe(true);
-      for (const role of ['super_admin', 'city_admin', 'city_finance']) expect(can(asV1(role), 'listing.create'), role).toBe(false);
-      expect(can(asV1('tenant', 'blocked'), 'listing.create')).toBe(false);
+    it('listing.create: an active user, no staff role, not a suspended user', () => {
+      expect(can(as('user'), 'listing.create')).toBe(true);
+      for (const role of ['admin', 'moderator', 'finance']) expect(can(as(role), 'listing.create'), role).toBe(false);
+      expect(can(as('user', 'suspended'), 'listing.create')).toBe(false);
     });
     it('verification.submit: a user for their own profile only; staff never', () => {
-      expect(can(asV1('tenant'), 'verification.submit', { ownerId: 'id-tenant' })).toBe(true);
-      expect(can(asV1('tenant'), 'verification.submit', { ownerId: 'someone-else' })).toBe(false);
-      expect(can(asV1('city_admin'), 'verification.submit', { ownerId: 'id-city_admin' })).toBe(false);
+      expect(can(as('user'), 'verification.submit', { ownerId: 'id-user' })).toBe(true);
+      expect(can(as('user'), 'verification.submit', { ownerId: 'someone-else' })).toBe(false);
+      expect(can(as('moderator'), 'verification.submit', { ownerId: 'id-moderator' })).toBe(false);
     });
   });
 });

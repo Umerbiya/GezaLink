@@ -48,7 +48,6 @@ import { registerSetInitialPasswordRoute } from './routes/v1/auth-set-password.t
 import { registerConfigRoutes } from './routes/v1/config.ts';
 import { registerContractRoutes } from './routes/v1/contracts.ts';
 import { registerDirectReads } from './routes/v1/direct-reads.ts';
-import { registerDocumentRoutes } from './routes/v1/documents.ts';
 import { registerEventsRoute } from './routes/v1/events.ts';
 import { registerMediaRoutes } from './routes/v1/media.ts';
 import { registerRpcRoutes } from './routes/v1/rpc-routes.ts';
@@ -164,7 +163,6 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
       await registerContractRoutes(v1);
       await registerDirectReads(v1);
       await registerMediaRoutes(v1);
-      await registerDocumentRoutes(v1);
       await registerSetInitialPasswordRoute(v1);
       await registerEventsRoute(v1);
       await registerConfigRoutes(v1);

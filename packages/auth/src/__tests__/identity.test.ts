@@ -20,8 +20,8 @@ import { isSyntheticPhoneEmail, phoneTempEmail, profileDefaultsFor } from '../id
  *
  *   full_name    ← meta.full_name → meta.name → local-part of email → 'Gezalink User'
  *   phone_number ← user.phone → meta.phone → 'pending:' || id
- *   role         ← 'tenant'
- *   identity_verification_status ← 'unverified'
+ *   role         ← 'user'
+ *   status       ← 'active'
  */
 
 describe('phoneTempEmail', () => {
@@ -99,8 +99,8 @@ describe('profileDefaultsFor — handle_new_user() parity', () => {
 
   it('always creates a tenant with unverified identity', () => {
     const defaults = profileDefaultsFor({ id, email: 'a@b.com' });
-    expect(defaults.role).toBe('tenant');
-    expect(defaults.identity_verification_status).toBe('unverified');
+    expect(defaults.role).toBe('user');
+    expect(defaults.status).toBe('active');
     expect(defaults.id).toBe(id);
   });
 });

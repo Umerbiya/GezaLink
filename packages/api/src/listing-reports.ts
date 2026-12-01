@@ -6,7 +6,6 @@ import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
-import { toV2Role } from './core/permissions';
 
 /** The v2 roles that triage reports (matrix `report.resolve`). v2 has no geographic scope, so they see every report. */
 const REVIEW_ROLES = ['admin', 'moderator'];
@@ -34,7 +33,7 @@ export interface ListingReportRow {
 export async function getListingReports(filters?: { status?: string }) {
   try {
     const { data: actor } = await getMyProfile();
-    if (!actor || !REVIEW_ROLES.includes(toV2Role(actor.role))) {
+    if (!actor || !(REVIEW_ROLES as readonly string[]).includes(actor.role)) {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 

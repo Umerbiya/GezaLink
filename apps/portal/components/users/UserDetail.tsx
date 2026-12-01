@@ -7,9 +7,9 @@ import {
   updateUserRole,
   deactivateUser,
   reactivateUser,
-  blockStaff,
-  unblockStaff,
-  revokeStaff,
+  suspendUser,
+  reinstateUser,
+  removeUserAccess,
   getBlockImpact,
   errorMessage,
   type PortalRole,
@@ -20,7 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
-import { RoleBadge, StatusBadge, VerificationBadge, UserAvatar, ROLE_LABELS, formatDate } from './user-meta';
+import { RoleBadge, StatusBadge, VerificationBadge, UserAvatar, ROLE_LABELS, ACCOUNT_TYPE_LABELS, PROFILE_STATUS_LABELS, formatDate } from './user-meta';
 import { cn } from '@/lib/utils';
 import {
   Select,
@@ -114,43 +114,13 @@ interface UserDetailProps {
     phone_number: string;
     email?: string | null;
     role: string;
-    is_owner: boolean;
-    assignment_status?: string;
-    identity_verification_status: string;
-    identity_verified_at: Date | null;
+    account_type: string | null;
+    status: string;
     deleted_at: Date | null;
     created_at: Date;
     updated_at: Date;
-    subcity_admin?: {
-      is_active: boolean;
-      assignment_status?: string;
-      block_reason?: string | null;
-      blocked_at?: Date | null;
-      subcity_phone_number: string | null;
-      assigned_sub_city: {
-        id: string;
-        name: string;
-        city: { id: string; name: string };
-      };
-    } | null;
-    city_admin?: {
-      is_active: boolean;
-      assignment_status?: string;
-      block_reason?: string | null;
-      blocked_at?: Date | null;
-      assigned_city: { id: string; name: string };
-    } | null;
-    advisor?: {
-      is_active: boolean;
-      assignment_status?: string;
-      block_reason?: string | null;
-      blocked_at?: Date | null;
-      assigned_sub_city: {
-        id: string;
-        name: string;
-        city: { id: string; name: string };
-      };
-    } | null;
+    agency_profile?: { business_name: string; slug: string; license_number: string | null } | null;
+    verifications: Array<{ id: string; kind: string; status: string; reviewed_at: Date | null; created_at: Date }>;
   };
   auditLogs: Array<{
     id: string;
@@ -164,50 +134,34 @@ interface UserDetailProps {
     created_at: Date;
   }>;
   actorRole: PortalRole;
-  /** Sub-cities the actor may assign an advisor to — required to re-role someone into `advisor`. */
-  subCities?: Array<{ id: string; name: string; city: { name: string } }>;
 }
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: UserDetailProps) {
+export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
   const router = useRouter();
   const [selectedRole, setSelectedRole] = useState<PortalRole>(profile.role as PortalRole);
-  const [advisorSubCityId, setAdvisorSubCityId] = useState<string>('');
   const [roleLoading, startRoleTransition] = useTransition();
   const [statusLoading, startStatusTransition] = useTransition();
   const [roleError, setRoleError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [deactivateConfirmOpen, setDeactivateConfirmOpen] = useState(false);
 
-  // Tenants/owners and staff live under different list pages — the back link
-  // and breadcrumb should return to wherever this profile actually lives.
-  const isEndUser = profile.role === 'tenant';
+  // Users and staff live under different list pages: the back link and breadcrumb return to wherever this profile lives.
+  const isEndUser = profile.role === 'user';
   const listHref = isEndUser ? '/admin/users/tenants' : '/admin/users/administrative';
-  const listLabel = isEndUser ? 'Tenants' : 'Administrative Users';
+  const listLabel = isEndUser ? 'Users' : 'Staff';
 
-  // Roles this actor may re-assign a user to via the Role Assignment card.
-  // Mirrors CREATABLE_ROLES in packages/api/src/users.ts.
-  const creatableRoles: PortalRole[] =
-    actorRole === 'super_admin'
-      ? ['super_admin', 'city_admin', 'subcity_admin']
-      : actorRole === 'city_admin'
-        ? ['subcity_admin', 'city_finance', 'intake_agent', 'advisor']
-        : actorRole === 'subcity_admin'
-          ? ['advisor']
-          : ['subcity_admin'];
+  // Only an admin changes roles (`staff.manage`): a grant of a staff role, or back to a plain user.
+  const creatableRoles: PortalRole[] = actorRole === 'admin' ? ['admin', 'moderator', 'finance', 'user'] : [];
 
   const handleRoleUpdate = () => {
     if (selectedRole === profile.role) return;
-    if (selectedRole === 'advisor' && !advisorSubCityId) {
-      setRoleError('Select a sub-city to assign this advisor to.');
-      return;
-    }
     setRoleError(null);
     startRoleTransition(async () => {
-      const res = await updateUserRole(profile.id, selectedRole, advisorSubCityId || undefined);
+      const res = await updateUserRole(profile.id, selectedRole);
       if (res.error) {
         setRoleError(errorMessage(res.error));
         setSelectedRole(profile.role as PortalRole);
@@ -220,7 +174,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
   const handleStatusToggle = () => {
     setStatusError(null);
     startStatusTransition(async () => {
-      const fn = profile.deleted_at ? reactivateUser : deactivateUser;
+      const fn = profile.status !== 'active' ? reactivateUser : deactivateUser;
       const res = await fn(profile.id);
       if (res.error) {
         setStatusError(errorMessage(res.error));
@@ -231,21 +185,18 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
     });
   };
 
-  const isActive = !profile.deleted_at;
+  const isActive = profile.status === 'active';
 
-  // ── Access control: block / unblock / revoke (§1.5) ───────────────────────
-  // Mirrors canManageAssignment() in packages/api/src/role-assignment.ts.
-  const BLOCKABLE_ROLES = ['city_admin', 'subcity_admin', 'city_finance', 'intake_agent', 'local_broker', 'advisor'];
-  const CITY_ADMIN_MANAGES = ['subcity_admin', 'local_broker', 'city_finance', 'intake_agent', 'advisor'];
-  const canManageAccess =
-    BLOCKABLE_ROLES.includes(profile.role) &&
-    (actorRole === 'super_admin' ||
-      (actorRole === 'city_admin' && CITY_ADMIN_MANAGES.includes(profile.role)) ||
-      // A SubCity Admin disciplines advisors only — the server re-checks that the
-      // advisor actually sits in their sub-city.
-      (actorRole === 'subcity_admin' && profile.role === 'advisor'));
-  const assignmentStatus = profile.assignment_status ?? 'active';
-  const roleBlock = profile.city_admin ?? profile.subcity_admin ?? profile.advisor ?? null;
+  // ── Access control: suspend / reinstate / remove (§1.5) ───────────────────
+  // The matrix decides on the server: a moderator suspends plain users, an admin acts on anyone, nobody on themselves.
+  const canManageAccess = actorRole === 'admin' || (actorRole === 'moderator' && profile.role === 'user');
+  const assignmentStatus = profile.status;
+  const identityStatus = profile.verifications.find((v) => v.kind === 'identity' && v.status === 'approved')
+    ? 'verified'
+    : profile.verifications.find((v) => v.kind === 'identity' && v.status === 'submitted')
+      ? 'pending'
+      : 'unverified';
+  const identityVerifiedAt = profile.verifications.find((v) => v.kind === 'identity' && v.status === 'approved')?.reviewed_at ?? null;
 
   const [accessLoading, startAccessTransition] = useTransition();
   const [accessError, setAccessError] = useState<string | null>(null);
@@ -284,13 +235,13 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
       setAccessError('A reason is required.');
       return;
     }
-    runAccess(() => blockStaff(profile.id, reason.trim()), () => {
+    runAccess(() => suspendUser(profile.id, reason.trim()), () => {
       setBlockOpen(false);
       setReason('');
     });
   };
 
-  const handleUnblock = () => runAccess(() => unblockStaff(profile.id));
+  const handleUnblock = () => runAccess(() => reinstateUser(profile.id));
 
   return (
     <div className="space-y-6">
@@ -318,8 +269,10 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                 <h1 className="text-2xl font-bold tracking-tight text-foreground truncate">{profile.full_name}</h1>
                 <div className="mt-2 flex items-center gap-1.5 flex-wrap">
                   <RoleBadge role={profile.role} />
-                  {profile.is_owner && <RoleBadge role="owner" />}
-                  <StatusBadge active={isActive} />
+                  {profile.account_type && (
+                    <span className="text-xs text-muted-foreground">{ACCOUNT_TYPE_LABELS[profile.account_type] ?? profile.account_type}</span>
+                  )}
+                  <StatusBadge active={isActive} label={PROFILE_STATUS_LABELS[profile.status]} />
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5">
@@ -334,20 +287,6 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                       <CopyButton value={profile.email} />
                     </span>
                   )}
-                  {profile.subcity_admin && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 shrink-0" />
-                      {profile.subcity_admin.assigned_sub_city.city.name} &rarr;{' '}
-                      {profile.subcity_admin.assigned_sub_city.name}
-                    </span>
-                  )}
-                  {profile.advisor && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 shrink-0" />
-                      {profile.advisor.assigned_sub_city.city.name} &rarr;{' '}
-                      {profile.advisor.assigned_sub_city.name}
-                    </span>
-                  )}
                   <span className="inline-flex items-center gap-1.5">
                     <CalendarDays className="h-3.5 w-3.5 shrink-0" />
                     Joined {formatDate(profile.created_at)}
@@ -357,7 +296,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
             </div>
 
             <div className="shrink-0 self-start">
-              {!profile.deleted_at ? (
+              {profile.status === 'active' ? (
                 <Button
                   variant="outline"
                   size="sm"
@@ -365,7 +304,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                   onClick={() => setDeactivateConfirmOpen(true)}
                 >
                   <UserX className="h-3.5 w-3.5" />
-                  Deactivate
+                  Suspend
                 </Button>
               ) : (
                 <Button
@@ -376,7 +315,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                   onClick={handleStatusToggle}
                 >
                   {statusLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}
-                  Reactivate
+                  Reinstate
                 </Button>
               )}
             </div>
@@ -394,7 +333,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Access Control</CardTitle>
                 <CardDescription className="text-xs">
-                  Blocked users keep read access but cannot take new actions. Revoking is terminal.
+                  Suspended users keep read access but cannot take new actions. Removing access is terminal.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -402,19 +341,13 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                   variant="outline"
                   className={`w-full justify-center py-1.5 ${assignmentStatus === 'active'
                       ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400'
-                      : assignmentStatus === 'blocked'
+                      : assignmentStatus === 'suspended'
                         ? 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400'
                         : 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400'
                     }`}
                 >
-                  {assignmentStatus === 'active' ? 'Active' : assignmentStatus === 'blocked' ? 'Blocked' : 'Revoked'}
+                  {PROFILE_STATUS_LABELS[assignmentStatus] ?? assignmentStatus}
                 </Badge>
-
-                {assignmentStatus === 'blocked' && roleBlock?.block_reason && (
-                  <p className="text-xs text-muted-foreground">
-                    Reason: <span className="text-foreground">{roleBlock.block_reason}</span>
-                  </p>
-                )}
 
                 {assignmentStatus === 'active' && (
                   <div className="flex flex-col gap-2">
@@ -424,7 +357,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                       className="w-full text-amber-600 hover:text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 text-xs"
                       onClick={openBlockDialog}
                     >
-                      Block Access
+                      Suspend
                     </Button>
                     <Button
                       variant="ghost"
@@ -432,12 +365,12 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                       className="w-full text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 text-xs"
                       onClick={() => { setReason(''); setAccessError(null); setRevokeOpen(true); }}
                     >
-                      Revoke Access
+                      Remove access
                     </Button>
                   </div>
                 )}
 
-                {assignmentStatus === 'blocked' && (
+                {assignmentStatus === 'suspended' && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -446,12 +379,12 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                     onClick={handleUnblock}
                   >
                     {accessLoading && <Loader2 className="h-3 w-3 animate-spin mr-1.5" />}
-                    Unblock Access
+                    Reinstate
                   </Button>
                 )}
 
-                {assignmentStatus === 'revoked' && (
-                  <p className="text-xs text-muted-foreground">Access has been permanently revoked.</p>
+                {assignmentStatus === 'deleted' && (
+                  <p className="text-xs text-muted-foreground">Access has been permanently removed.</p>
                 )}
 
                 {accessError && <p className="text-xs text-destructive">{accessError}</p>}
@@ -468,10 +401,10 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <VerificationBadge status={profile.identity_verification_status} className="py-1.5" />
-              {profile.identity_verified_at && (
+              <VerificationBadge status={identityStatus} className="py-1.5" />
+              {identityVerifiedAt && (
                 <p className="text-xs text-muted-foreground">
-                  Verified {formatDate(profile.identity_verified_at)}
+                  Verified {formatDate(identityVerifiedAt)}
                 </p>
               )}
               <div className="flex justify-end pt-1">
@@ -504,7 +437,6 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                     onValueChange={(v: string | null) => {
                       if (!v) return;
                       setSelectedRole(v as PortalRole);
-                      if (v !== 'advisor') setAdvisorSubCityId('');
                     }}
                   >
                     <SelectTrigger className="w-full">
@@ -519,26 +451,6 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
                     </SelectContent>
                   </Select>
                 </div>
-                {selectedRole === 'advisor' && selectedRole !== profile.role && (
-                  <div className="flex-1 space-y-1.5">
-                    <label className="text-xs font-medium text-muted-foreground">Assign sub-city</label>
-                    <Select
-                      value={advisorSubCityId}
-                      onValueChange={(v: string | null) => v && setAdvisorSubCityId(v)}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select sub-city..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {subCities.map((sc) => (
-                          <SelectItem key={sc.id} value={sc.id}>
-                            {sc.city.name} → {sc.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
                 <Button
                   onClick={handleRoleUpdate}
                   disabled={roleLoading || selectedRole === profile.role}
@@ -607,10 +519,10 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
       <Dialog open={deactivateConfirmOpen} onOpenChange={setDeactivateConfirmOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-destructive">Deactivate Account</DialogTitle>
+            <DialogTitle className="text-destructive">Suspend account</DialogTitle>
             <DialogDescription>
-              This will soft-delete <strong className="text-foreground">{profile.full_name}</strong>&apos;s
-              account. They will no longer be able to log in. You can reactivate at any time.
+              This will suspend <strong className="text-foreground">{profile.full_name}</strong>&apos;s
+              account. They can still read their own data but every write is refused. You can reinstate at any time.
             </DialogDescription>
           </DialogHeader>
           {statusError && (
@@ -629,30 +541,30 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
               disabled={statusLoading}
             >
               {statusLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-              Deactivate
+              Suspend
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Block reason dialog */}
+      {/* Suspend reason dialog */}
       <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-amber-600 dark:text-amber-400">Block {profile.full_name}</DialogTitle>
+            <DialogTitle className="text-amber-600 dark:text-amber-400">Suspend {profile.full_name}</DialogTitle>
             <DialogDescription>
-              They keep read access and can view their history, but are excluded from new work
-              assignments. This is reversible. A reason is required and is recorded in the audit log.
+              They keep read access and can view their own data, but every write is refused and a staff account loses the
+              console. This is reversible. A reason is required and is recorded in the audit log.
             </DialogDescription>
           </DialogHeader>
           <div className="py-2 space-y-3">
             {/* Block-impact preview (§2.11) */}
-            {(profile.role === 'subcity_admin' || profile.role === 'local_broker') && (
+            {profile.role === 'user' && (
               <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs">
-                <div className="mb-2 font-medium text-muted-foreground">Block impact</div>
+                <div className="mb-2 font-medium text-muted-foreground">Suspension impact</div>
                 {blockImpact ? (
                   <ul className="space-y-1 text-muted-foreground">
-                    <li><span className="font-semibold text-foreground">{blockImpact.activeListings}</span> active listings in scope</li>
+                    <li><span className="font-semibold text-foreground">{blockImpact.activeListings}</span> live listings stay up</li>
                   </ul>
                 ) : (
                   <p className="text-muted-foreground">Calculating impact…</p>
@@ -662,7 +574,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
             <Textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Reason for blocking…"
+              placeholder="Reason for suspending…"
               rows={3}
             />
             {accessError && <p className="text-sm text-destructive">{accessError}</p>}
@@ -671,7 +583,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
             <Button variant="ghost" onClick={() => setBlockOpen(false)}>Cancel</Button>
             <Button onClick={handleBlock} disabled={accessLoading} className="bg-amber-600 hover:bg-amber-700 text-white">
               {accessLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-              Block
+              Suspend
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -681,9 +593,9 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
       <Dialog open={revokeOpen} onOpenChange={setRevokeOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-destructive">Revoke {profile.full_name}&apos;s access</DialogTitle>
+            <DialogTitle className="text-destructive">Remove {profile.full_name}&apos;s access</DialogTitle>
             <DialogDescription>
-              This is <strong>terminal</strong> — the user can no longer sign in to the portal. You will
+              This is <strong>terminal</strong> — the account can no longer be used. You will
               be asked to re-enter your password to confirm. A reason is required.
             </DialogDescription>
           </DialogHeader>
@@ -691,7 +603,7 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
             <Textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Reason for revoking…"
+              placeholder="Reason for removing access…"
               rows={3}
             />
             {accessError && <p className="text-sm text-destructive">{accessError}</p>}
@@ -715,11 +627,11 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
       <PasswordReentryDialog
         open={reauthOpen}
         onOpenChange={setReauthOpen}
-        title="Confirm revoke"
-        description="Re-enter your password to permanently revoke this user's access."
-        confirmLabel="Revoke access"
+        title="Confirm removal"
+        description="Re-enter your password to permanently remove this account's access."
+        confirmLabel="Remove access"
         onConfirmed={async () => {
-          const res = await revokeStaff(profile.id, reason.trim());
+          const res = await removeUserAccess(profile.id, reason.trim());
           if (res.error) throw new Error(res.error.message);
           setReason('');
           router.refresh();

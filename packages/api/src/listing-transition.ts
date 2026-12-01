@@ -2,15 +2,15 @@
  * The TypeScript door to `listings.status` (Oct-19 plan P2.1).
  *
  * A listing's status changes only through the SQL functions `_transition_listing` /
- * `_transition_listings`; the `trg_listing_transition_guard` trigger logs (later: refuses)
- * every other writer, Prisma and psql included. So a TS writer that used to say
+ * `_transition_listings`; the `trg_listing_transition_guard` trigger refuses (guard mode `enforce`,
+ * S2.3) every other writer, Prisma and psql included. So a TS writer that used to say
  *
- *     tx.listing.update({ where: { id }, data: { status: 'active', is_public: true } })
+ *     tx.listing.update({ where: { id }, data: { status: 'active', published_at: now } })
  *
  * now says
  *
  *     await transitionListing(tx, id, 'active');
- *     tx.listing.update({ where: { id }, data: { is_public: true } })
+ *     tx.listing.update({ where: { id }, data: { published_at: now } })
  *
  * inside the same `$transaction`. The two statements commit or roll back together, which is
  * what the single UPDATE gave.
@@ -28,9 +28,8 @@ export type ListingTransitionDb = Pick<Prisma.TransactionClient, '$queryRaw'>;
  * `to`, or when `from` was given and the listing was not at it (the conditional form that
  * replaces `UPDATE ... WHERE status = 'x'`). Throws `listing_not_found` for a missing row.
  *
- * The edge itself is checked by the guard trigger, not here: a non-edge is a logged
- * violation while the listing guard is in `log` mode and an `illegal_transition` once
- * enforced (`workflow_guard_mode`).
+ * The edge itself is checked by the guard trigger, not here: a non-edge raises
+ * `illegal_transition` (the v2 graph is seeded in `workflow_transitions`).
  */
 export async function transitionListing(
   db: ListingTransitionDb,
@@ -54,29 +53,4 @@ export async function transitionListings(
   const rows = await db.$queryRaw<{ n: number }[]>`
     SELECT public._transition_listings(${listingIds}::uuid[], ${to}::"ListingStatus", ${from}::"ListingStatus") AS n`;
   return Number(rows[0]?.n ?? 0);
-}
-
-/**
- * Sets, changes or clears a listing's owner price drop (P2.5: a `listing_promotions` row, not
- * columns on `listings`). `null` price clears it. The clock (`starts_at`) resets only when the price
- * or expiry actually changes; the replaced drop is kept, cleared, as history. Callers validate
- * deal < price first (`validateDealPricing`), as they always did.
- */
-export async function setListingDeal(
-  db: Pick<Prisma.TransactionClient, '$executeRaw'>,
-  listingId: string,
-  price: { toString(): string } | null,
-  expiresAt: Date | null,
-): Promise<void> {
-  await db.$executeRaw`
-    SELECT public._set_listing_deal(${listingId}::uuid, ${price === null ? null : price.toString()}::numeric, ${expiresAt}::timestamptz)`;
-}
-
-/**
- * Throws the SQL error `listing_has_live_deal` while the listing is reserved or has a deal
- * awaiting verification or correction (P3.2). Call before closing or deleting a listing; the
- * SQL deletes (`owner_delete_listing`, `delete_broker_listing`) call the same function.
- */
-export async function assertListingWithdrawable(db: ListingTransitionDb, listingId: string): Promise<void> {
-  await db.$queryRaw`SELECT public._assert_listing_withdrawable(${listingId}::uuid)`;
 }

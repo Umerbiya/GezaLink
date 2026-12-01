@@ -26,7 +26,7 @@
  *
  * The contrast worth keeping in view is `packages/auth/src/revocation.ts`, which
  * uses the same store and throws. That one *is* authorization — it is what makes
- * `assignment_status='revoked'` immediate — so it must fail closed. Same
+ * `profiles.status` suspended/deleted immediate — so it must fail closed. Same
  * infrastructure, opposite policy, on purpose.
  *
  * ---------------------------------------------------------------------------

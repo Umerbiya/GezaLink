@@ -10,14 +10,16 @@ import {
   syncSessionClaims,
   updateAuthUser,
 } from '@Gezalink/auth/admin';
-import { prisma } from '@Gezalink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { portalOrigin, sendInviteEmail } from './email';
 import { revalidatePath } from 'next/cache';
 import type { AdminRolePickerValue, PortalRole } from './types';
 import { blockedWriteError } from './write-guard';
-import { actorFromProfile, can, toV2Role, type Action, type ActorRole } from './domain/permissions';
-import { isStaffRole } from '@Gezalink/core-sdk/roles';
+import { actorFromProfile, can, type Action, type ActorRole } from './domain/permissions';
+import { isStaffRole, V2_ROLES } from '@Gezalink/core-sdk/roles';
+import { reinstateUser, suspendUser } from './role-assignment';
+import { authorizeCould } from './domain/authorize';
 import { logger } from './logger';
 
 // ---------------------------------------------------------------------------
@@ -32,27 +34,19 @@ import { logger } from './logger';
 // Scoping helpers
 // ---------------------------------------------------------------------------
 
-// Roles a given actor is allowed to create.
-// Note (pr.web-portal §2.3–§2.4): city_finance and intake_agent staff are
-// owned by the City Admin of their city — Super Admin does NOT provision them
-// directly. Super Admin still manages super_admin/city_admin/subcity_admin
-// globally, and end-user roles (owner/tenant) for platform-wide fixes.
-// Advisors (docs/advisor-role-implementation-plan.md §6.1) are sub-city-scoped and
-// provisioned by BOTH the City Admin (anywhere in their city) and the SubCity Admin
-// (own sub-city only) — the first role a subcity_admin is permitted to create.
-const CREATABLE_ROLES: Record<string, AdminRolePickerValue[]> = {
-  // No retired owner role: a property owner is `tenant` + `is_owner`, never a role.
-  super_admin: ['super_admin', 'city_admin', 'subcity_admin', 'tenant'],
-  city_admin: ['subcity_admin', 'city_finance', 'intake_agent', 'advisor', 'tenant'],
-  subcity_admin: ['advisor'],
+// The roles a given actor may create or assign. Only an admin provisions accounts (`staff.manage`): the three staff
+// roles, or a plain user. A moderator and finance read the users surface; a moderator also suspends plain users.
+const CREATABLE_ROLES: Record<string, readonly AdminRolePickerValue[]> = {
+  admin: ['admin', 'moderator', 'finance'],
 };
+const ALL_ROLES: readonly string[] = V2_ROLES;
 
 async function ensureCanManageUsers() {
   const { data: profile, error } = await getMyProfile();
   if (error || !profile) throw new Error('Unauthorized');
   // The three v2 staff roles reach the users surface (route table §4: admin and moderator
   // write, finance read). What each may DO is the matrix's call, in `ensureCanWriteUsers`.
-  if (!isStaffRole(toV2Role(profile.role))) {
+  if (!isStaffRole(profile.role)) {
     throw new Error('Forbidden: insufficient role');
   }
   return profile;
@@ -70,7 +64,7 @@ async function ensureCanWriteUsers(action: Action = 'staff.manage', target?: { i
   if (error || !profile) throw new Error('Unauthorized');
   const allowed = can(actorFromProfile(profile), action, {
     ownerId: target?.id ?? null,
-    targetRole: (target ? toV2Role(target.role) : null) as ActorRole | null,
+    targetRole: (target ? target.role : null) as ActorRole | null,
   });
   if (!allowed) throw new Error('Forbidden: insufficient role');
   return profile;
@@ -78,49 +72,6 @@ async function ensureCanWriteUsers(action: Action = 'staff.manage', target?: { i
 
 async function loadTarget(profileId: string) {
   return prisma.profile.findUnique({ where: { id: profileId }, select: { id: true, role: true } });
-}
-
-/**
- * Target-level authorization for the by-id actions below.
- *
- * `ensureCanManageUsers` only proves the actor may reach this surface at all — it
- * says nothing about WHICH profile is being acted on. That was tolerable while the
- * surface was super_admin/city_admin-only, but `subcity_admin` is admitted here
- * solely to provision advisors in its own sub-city, so without this guard a
- * subcity_admin could edit, re-role, deactivate or delete ANY profile on the
- * platform — including their own superiors.
- *
- * Only the newly-admitted role is constrained; super_admin/city_admin target
- * scoping is unchanged from before this role split.
- */
-async function ensureTargetInScope(actor: { id: string; role: string }, profileId: string) {
-  if (actor.role !== 'subcity_admin') return null;
-
-  const target = await prisma.profile.findUnique({
-    where: { id: profileId },
-    select: { role: true },
-  });
-  if (!target || target.role !== 'advisor') {
-    return appError('FORBIDDEN', 'You can only manage advisors in your sub-city.');
-  }
-
-  const [adminProfile, advisorProfile] = await Promise.all([
-    prisma.subCityAdminProfile.findUnique({
-      where: { id: actor.id },
-      select: { assigned_sub_city_id: true },
-    }),
-    prisma.advisorProfile.findUnique({
-      where: { id: profileId },
-      select: { assigned_sub_city_id: true },
-    }),
-  ]);
-  if (
-    !adminProfile?.assigned_sub_city_id ||
-    advisorProfile?.assigned_sub_city_id !== adminProfile.assigned_sub_city_id
-  ) {
-    return appError('FORBIDDEN', 'You can only manage advisors in your sub-city.');
-  }
-  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -132,51 +83,37 @@ export interface UserListItem {
   full_name: string;
   phone_number: string;
   role: PortalRole;
-  is_owner: boolean;
-  identity_verification_status: string;
-  identity_verified_at: Date | null;
+  account_type: string | null;
+  status: string;
+  /** True when the account has an approved identity verification (a derived badge, never stored on the profile). */
+  identity_verified: boolean;
   deleted_at: Date | null;
   created_at: Date;
-  subcity_admin?: {
-    is_active: boolean;
-    assigned_sub_city: { name: string; city: { name: string } };
-  } | null;
-  city_admin?: {
-    is_active: boolean;
-    assigned_city: { name: string };
-  } | null;
-  city_finance?: {
-    is_active: boolean;
-    assigned_city: { name: string };
-  } | null;
-  advisor?: {
-    is_active: boolean;
-    assigned_sub_city: { name: string; city: { name: string } };
-  } | null;
 }
 
 export interface UserScopeFilters {
   role?: PortalRole;
   roles?: PortalRole[];
-  is_owner?: boolean;
+  account_type?: 'individual' | 'agency';
 }
 
 // Shared by listUsers/getUserStats: builds the base `where` clause every query in this scope applies.
-async function buildScopedWhere(_actor: { id: string; role: string }, filters?: UserScopeFilters) {
+function buildScopedWhere(filters?: UserScopeFilters): Prisma.ProfileWhereInput {
   // v2 roles carry no geographic scope (R8): every staff role that reaches this surface sees every profile.
-  const where: any = {
+  return {
     ...(filters?.role && { role: filters.role }),
     ...(filters?.roles && { role: { in: filters.roles } }),
-    ...(filters?.is_owner !== undefined && { is_owner: filters.is_owner }),
+    ...(filters?.account_type && { account_type: filters.account_type }),
   };
-  return where;
 }
+
+const IDENTITY_APPROVED = { some: { kind: 'identity', status: 'approved' } } satisfies Prisma.VerificationListRelationFilter;
 
 export async function listUsers(filters?: UserScopeFilters & {
   search?: string;
-  /** Defaults to 'active' — matches the historical behavior of hiding deactivated accounts. */
+  /** Defaults to 'active' — matches the historical behavior of hiding suspended and deleted accounts. */
   status?: 'active' | 'deactivated' | 'all';
-  verification?: 'verified' | 'pending' | 'unverified' | 'rejected';
+  verification?: 'verified' | 'unverified';
   page?: number;
   pageSize?: number;
 }) {
@@ -188,13 +125,13 @@ export async function listUsers(filters?: UserScopeFilters & {
   const skip = (page - 1) * pageSize;
 
   try {
-    const scoped = await buildScopedWhere(actor, filters);
     const status = filters?.status ?? 'active';
-    const where: any = {
-      ...scoped,
-      ...(status === 'active' && { deleted_at: null }),
-      ...(status === 'deactivated' && { deleted_at: { not: null } }),
-      ...(filters?.verification && { identity_verification_status: filters.verification }),
+    const where: Prisma.ProfileWhereInput = {
+      ...buildScopedWhere(filters),
+      ...(status === 'active' && { status: 'active' }),
+      ...(status === 'deactivated' && { status: { in: ['suspended', 'deleted'] } }),
+      ...(filters?.verification === 'verified' && { verifications: IDENTITY_APPROVED }),
+      ...(filters?.verification === 'unverified' && { verifications: { none: { kind: 'identity', status: 'approved' } } }),
       ...(filters?.search && {
         AND: [
           {
@@ -218,49 +155,18 @@ export async function listUsers(filters?: UserScopeFilters & {
           full_name: true,
           phone_number: true,
           role: true,
-          is_owner: true,
-          identity_verification_status: true,
-          identity_verified_at: true,
+          account_type: true,
+          status: true,
           deleted_at: true,
           created_at: true,
-          subcity_admin: {
-            select: {
-              is_active: true,
-              assigned_sub_city: {
-                select: { name: true, city: { select: { name: true } } },
-              },
-            },
-          },
-          city_admin: {
-            select: {
-              is_active: true,
-              assigned_city: {
-                select: { name: true },
-              },
-            },
-          },
-          city_finance: {
-            select: {
-              is_active: true,
-              assigned_city: {
-                select: { name: true },
-              },
-            },
-          },
-          advisor: {
-            select: {
-              is_active: true,
-              assigned_sub_city: {
-                select: { name: true, city: { select: { name: true } } },
-              },
-            },
-          },
+          verifications: { where: { kind: 'identity', status: 'approved' }, select: { id: true }, take: 1 },
         },
       }),
       prisma.profile.count({ where }),
     ]);
 
-    return { data: users as UserListItem[], error: null, total };
+    const items = users.map(({ verifications, ...u }) => ({ ...u, identity_verified: verifications.length > 0 }));
+    return { data: items as UserListItem[], error: null, total };
   } catch (e: unknown) {
     logger.error({ err: e }, '[users.listUsers] failed');
     return { data: null, error: appError('INTERNAL', 'An unexpected error occurred'), total: 0 };
@@ -268,9 +174,8 @@ export async function listUsers(filters?: UserScopeFilters & {
 }
 
 // ---------------------------------------------------------------------------
-// Aggregate counts for the list page's stat tiles — reflects the same role/
-// jurisdiction scope as listUsers but ignores search/status/verification so
-// each tile is a stable, one-click filter regardless of the current filter.
+// Aggregate counts for the list page's stat tiles — the same role scope as listUsers but ignoring
+// search/status/verification, so each tile is a stable, one-click filter regardless of the current filter.
 // ---------------------------------------------------------------------------
 
 export interface UserStats {
@@ -287,12 +192,12 @@ export async function getUserStats(filters?: UserScopeFilters) {
   if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
 
   try {
-    const scoped = await buildScopedWhere(actor, filters);
+    const scoped = buildScopedWhere(filters);
     const [total, deactivated, verified, pending] = await Promise.all([
       prisma.profile.count({ where: scoped }),
-      prisma.profile.count({ where: { ...scoped, deleted_at: { not: null } } }),
-      prisma.profile.count({ where: { ...scoped, identity_verification_status: 'verified' } }),
-      prisma.profile.count({ where: { ...scoped, identity_verification_status: 'pending' } }),
+      prisma.profile.count({ where: { ...scoped, status: { in: ['suspended', 'deleted'] } } }),
+      prisma.profile.count({ where: { ...scoped, verifications: IDENTITY_APPROVED } }),
+      prisma.profile.count({ where: { ...scoped, verifications: { some: { kind: 'identity', status: 'submitted' } } } }),
     ]);
 
     const stats: UserStats = { total, active: total - deactivated, deactivated, verified, pending };
@@ -308,9 +213,7 @@ export async function getUserStats(filters?: UserScopeFilters) {
 // ---------------------------------------------------------------------------
 
 export async function getUserDetail(profileId: string) {
-  const actor = await ensureCanManageUsers();
-  const scopeError = await ensureTargetInScope(actor, profileId);
-  if (scopeError) return { data: null, error: scopeError };
+  await ensureCanManageUsers();
 
   try {
     const [profile, auditLogs] = await Promise.all([
@@ -321,43 +224,20 @@ export async function getUserDetail(profileId: string) {
           full_name: true,
           phone_number: true,
           role: true,
-          is_owner: true,
-          assignment_status: true,
-          staff_assignments: { select: { role: true, status: true, block_reason: true, blocked_at: true } },
-          identity_verification_status: true,
-          identity_verified_at: true,
+          account_type: true,
+          status: true,
           deleted_at: true,
           created_at: true,
           updated_at: true,
-          subcity_admin: {
-            select: {
-              is_active: true,
-              subcity_phone_number: true,
-              assigned_sub_city: {
-                select: { id: true, name: true, city: { select: { id: true, name: true } } },
-              },
-            },
-          },
-          city_admin: {
-            select: {
-              is_active: true,
-              assigned_city: {
-                select: { id: true, name: true },
-              },
-            },
-          },
-          advisor: {
-            select: {
-              is_active: true,
-              assigned_sub_city: {
-                select: { id: true, name: true, city: { select: { id: true, name: true } } },
-              },
-            },
+          agency_profile: { select: { business_name: true, slug: true, license_number: true } },
+          verifications: {
+            select: { id: true, kind: true, status: true, reviewed_at: true, created_at: true },
+            orderBy: { created_at: 'desc' },
           },
         },
       }),
       prisma.auditLog.findMany({
-        where: { actor_id: profileId },
+        where: { OR: [{ actor_id: profileId }, { entity_type: 'profile', entity_id: profileId }] },
         orderBy: { created_at: 'desc' },
         take: 20,
       }),
@@ -375,21 +255,7 @@ export async function getUserDetail(profileId: string) {
       // Non-fatal — just leave email null
     }
 
-    // The block metadata lives on staff_assignments (P2.4); present it on the per-role block the
-    // user-detail screen already reads.
-    const blockOf = (role: string) => {
-      const a = profile.staff_assignments.find((x) => x.role === role);
-      return a ? { assignment_status: a.status, block_reason: a.block_reason, blocked_at: a.blocked_at } : {};
-    };
-    const { staff_assignments: _staff, ...rest } = profile;
-    void _staff;
-    const withBlock = {
-      ...rest,
-      subcity_admin: rest.subcity_admin && { ...rest.subcity_admin, ...blockOf('subcity_admin') },
-      city_admin: rest.city_admin && { ...rest.city_admin, ...blockOf('city_admin') },
-      advisor: rest.advisor && { ...rest.advisor, ...blockOf('advisor') },
-    };
-    return { data: { profile: { ...withBlock, email }, auditLogs }, error: null };
+    return { data: { profile: { ...profile, email }, auditLogs }, error: null };
   } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
@@ -405,12 +271,6 @@ export interface CreateUserInput {
   phone_number: string;
   email: string;
   role: AdminRolePickerValue;
-  /** Only meaningful with role = tenant: marks the account as a property owner. */
-  is_owner?: boolean;
-  /** Required when role = subcity_admin or advisor */
-  sub_city_id?: string;
-  /** Required when role = city_admin */
-  city_id?: string;
   /** Optional temporary password — if provided, sets password directly */
   temp_password?: string;
 }
@@ -424,53 +284,8 @@ export async function createUser(input: CreateUserInput) {
 
     // Enforce scoping rules
     const allowed = CREATABLE_ROLES[actor.role] ?? [];
-    if (!allowed.includes(input.role)) {
-      return { data: null, error: `Your role cannot create a ${input.role} user.` };
-    }
-
-    if (input.role === 'subcity_admin' && !input.sub_city_id) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city assignment is required for subcity_admin.') };
-    }
-
-    if (input.role === 'subcity_admin' && input.sub_city_id && actor.role === 'city_admin') {
-      const adminProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
-      const targetSubCity = await prisma.subCity.findUnique({ where: { id: input.sub_city_id } });
-      if (!adminProfile || !targetSubCity || targetSubCity.city_id !== adminProfile.assigned_city_id) {
-        return { data: null, error: appError('FORBIDDEN', 'You can only assign sub-cities within your assigned city.') };
-      }
-    }
-
-    if (input.role === 'advisor' && !input.sub_city_id) {
-      return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city assignment is required for advisor.') };
-    }
-
-    // An advisor belongs to exactly one sub-city: a SubCity Admin may only place one
-    // in their own, a City Admin anywhere inside their city (§6.2 of the plan).
-    if (input.role === 'advisor' && input.sub_city_id) {
-      if (actor.role === 'subcity_admin') {
-        const adminProfile = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
-        if (!adminProfile || input.sub_city_id !== adminProfile.assigned_sub_city_id) {
-          return { data: null, error: appError('FORBIDDEN', 'You can only assign advisors to your own sub-city.') };
-        }
-      } else if (actor.role === 'city_admin') {
-        const adminProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
-        const targetSubCity = await prisma.subCity.findUnique({ where: { id: input.sub_city_id } });
-        if (!adminProfile || !targetSubCity || targetSubCity.city_id !== adminProfile.assigned_city_id) {
-          return { data: null, error: appError('FORBIDDEN', 'You can only assign advisors within your assigned city.') };
-        }
-      }
-    }
-
-    const requiresCity = ['city_admin', 'city_finance', 'intake_agent'].includes(input.role);
-    if (requiresCity && !input.city_id) {
-      return { data: null, error: appError('VALIDATION_ERROR', `City assignment is required for ${input.role}.`) };
-    }
-
-    if (requiresCity && input.city_id && actor.role === 'city_admin') {
-      const adminProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
-      if (!adminProfile || input.city_id !== adminProfile.assigned_city_id) {
-        return { data: null, error: appError('FORBIDDEN', 'You can only assign users to your assigned city.') };
-      }
+    if (!ALL_ROLES.includes(input.role) || !allowed.includes(input.role)) {
+      return { data: null, error: appError('FORBIDDEN', `Your role cannot create a ${input.role} user.`) };
     }
 
     // Duplicate phone check
@@ -540,77 +355,19 @@ export async function createUser(input: CreateUserInput) {
       }
     }
 
-    // Ownership is a capability layered on top of `tenant`, not a distinct role.
-    const effectiveRole = input.role;
-    const effectiveIsOwner = input.role === 'tenant' && input.is_owner === true;
-
-    // Create profile + optional sub-profile in one transaction.
-    // If this fails, we delete the auth user to prevent orphan accumulation.
+    // Create the profile in one transaction. If this fails, we delete the auth user to prevent orphan accumulation.
     try {
       await prisma.$transaction(async (tx) => {
-        // The Supabase trigger `handle_new_user` auto-creates a tenant profile row on auth signup.
-        // We use upsert to overwrite that placeholder with the actual role and phone number.
+        // `profiles` rows are created in TypeScript (packages/auth identity.ts); upsert so an orphan from a failed attempt is reused.
         await tx.profile.upsert({
           where: { id: authUserId },
-          create: {
-            id: authUserId,
-            full_name: input.full_name,
-            phone_number: input.phone_number,
-            role: effectiveRole as any,
-            is_owner: effectiveIsOwner,
-          },
-          update: {
-            full_name: input.full_name,
-            phone_number: input.phone_number,
-            role: effectiveRole as any,
-            is_owner: effectiveIsOwner,
-          },
+          create: { id: authUserId, full_name: input.full_name, phone_number: input.phone_number, role: input.role, status: 'active' },
+          update: { full_name: input.full_name, phone_number: input.phone_number, role: input.role },
         });
-
-        if (input.role === 'subcity_admin' && input.sub_city_id) {
-          await tx.subCityAdminProfile.upsert({
-            where: { id: authUserId },
-            create: { id: authUserId, assigned_sub_city_id: input.sub_city_id },
-            update: { assigned_sub_city_id: input.sub_city_id },
-          });
-        }
-
-        if (input.role === 'city_admin' && input.city_id) {
-          await tx.cityAdminProfile.upsert({
-            where: { id: authUserId },
-            create: { id: authUserId, assigned_city_id: input.city_id },
-            update: { assigned_city_id: input.city_id },
-          });
-        }
-
-        if (input.role === 'city_finance' && input.city_id) {
-          await tx.cityFinanceProfile.upsert({
-            where: { id: authUserId },
-            create: { id: authUserId, assigned_city_id: input.city_id },
-            update: { assigned_city_id: input.city_id },
-          });
-        }
-
-        if (input.role === 'advisor' && input.sub_city_id) {
-          await tx.advisorProfile.upsert({
-            where: { id: authUserId },
-            create: { id: authUserId, assigned_sub_city_id: input.sub_city_id },
-            update: { assigned_sub_city_id: input.sub_city_id },
-          });
-        }
-
-        if (input.role === 'intake_agent' && input.city_id) {
-          // intakeCityAssignment has a unique([profile_id, city_id]) constraint — use upsert
-          await tx.intakeCityAssignment.upsert({
-            where: { profile_id_city_id: { profile_id: authUserId, city_id: input.city_id } },
-            create: { profile_id: authUserId, city_id: input.city_id },
-            update: {},
-          });
-        }
 
         await tx.auditLog.create({
           data: {
-            action: 'admin_override',
+            action: 'staff_role_granted',
             entity_type: 'profile',
             entity_id: authUserId,
             actor_id: actor.id,
@@ -640,70 +397,30 @@ export async function createUser(input: CreateUserInput) {
 }
 
 // ---------------------------------------------------------------------------
-// Update role
+// Update role (grant or revoke a staff role: `staff.manage`, admin only)
 // ---------------------------------------------------------------------------
 
-export async function updateUserRole(profileId: string, newRole: AdminRolePickerValue, subCityId?: string) {
+export async function updateUserRole(profileId: string, newRole: AdminRolePickerValue | 'user') {
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
 
   try {
-    const actor = await ensureCanWriteUsers();
-    const scopeError = await ensureTargetInScope(actor, profileId);
-    if (scopeError) return { data: null, error: scopeError };
+    const actor = await ensureCanWriteUsers('staff.manage', await loadTarget(profileId));
 
-    const allowed = CREATABLE_ROLES[actor.role] ?? [];
-    if (!allowed.includes(newRole)) {
-      return { data: null, error: `Your role cannot assign the role: ${newRole}` };
+    if (!ALL_ROLES.includes(newRole)) {
+      return { data: null, error: appError('VALIDATION_ERROR', `Unknown role: ${newRole}`) };
     }
-
-    // An advisor is only functional with an AdvisorProfile row behind it (the
-    // sub-city the resolver and the block/revoke path both read). If one already
-    // exists (this user was previously an advisor) reuse it as-is; otherwise
-    // provision a fresh one from `subCityId`, scoped exactly like createUser does.
-    let advisorSubCityId: string | undefined;
-    if (newRole === 'advisor') {
-      const advisorProfile = await prisma.advisorProfile.findUnique({ where: { id: profileId } });
-      if (!advisorProfile) {
-        if (!subCityId) {
-          return { data: null, error: appError('VALIDATION_ERROR', 'Sub-city assignment is required for advisor.') };
-        }
-        if (actor.role === 'subcity_admin') {
-          const adminProfile = await prisma.subCityAdminProfile.findUnique({ where: { id: actor.id } });
-          if (!adminProfile || subCityId !== adminProfile.assigned_sub_city_id) {
-            return { data: null, error: appError('FORBIDDEN', 'You can only assign advisors to your own sub-city.') };
-          }
-        } else if (actor.role === 'city_admin') {
-          const adminProfile = await prisma.cityAdminProfile.findUnique({ where: { id: actor.id } });
-          const targetSubCity = await prisma.subCity.findUnique({ where: { id: subCityId } });
-          if (!adminProfile || !targetSubCity || targetSubCity.city_id !== adminProfile.assigned_city_id) {
-            return { data: null, error: appError('FORBIDDEN', 'You can only assign advisors within your assigned city.') };
-          }
-        }
-        advisorSubCityId = subCityId;
-      }
-    }
-
-    const effectiveRole = newRole;
 
     const updated = await prisma.$transaction(async (tx) => {
       const old = await tx.profile.findUniqueOrThrow({ where: { id: profileId } });
+      // Staff cannot list (profiles_account_type_users_only), so a promotion also clears the lister presentation.
       const result = await tx.profile.update({
         where: { id: profileId },
-        data: {
-          role: effectiveRole as any,
-        },
+        data: { role: newRole, ...(newRole !== 'user' && { account_type: null }) },
       });
-      if (advisorSubCityId) {
-        await tx.advisorProfile.upsert({
-          where: { id: profileId },
-          create: { id: profileId, assigned_sub_city_id: advisorSubCityId },
-          update: { assigned_sub_city_id: advisorSubCityId },
-        });
-      }
       await tx.auditLog.create({
         data: {
-          action: 'admin_override',
+          action: newRole === 'user' ? 'staff_role_revoked' : 'staff_role_granted',
           entity_type: 'profile',
           entity_id: profileId,
           actor_id: actor.id,
@@ -716,18 +433,10 @@ export async function updateUserRole(profileId: string, newRole: AdminRolePicker
     });
 
     /**
-     * Re-stamp the new role onto the user's live sessions.
-     *
-     * The portal middleware authorizes `/admin/*` from `portalRole` carried in a
-     * signed session cookie (migration plan §2.6), which is written once when the
-     * session is created. Without this call a role change would not be visible to
-     * the middleware until the user's *next sign-in* — up to seven days — so a
-     * demoted city_admin would keep reaching city_admin routes. With it, the
-     * exposure is bounded by the 5-minute cookie-cache window instead.
-     *
-     * Not a security boundary on its own: every action in the affected routes
-     * re-checks the role server-side. This closes the window on the *routing* gate.
-     * A revocation does not rely on this at all — see role-assignment.ts.
+     * Re-stamp the new role onto the user's live sessions. The portal middleware authorizes `/admin/*` from `portalRole`
+     * carried in a signed session cookie (migration plan §2.6), written once when the session is created. Without this a
+     * role change would not reach the middleware until the user's next sign-in; with it the exposure is bounded by the
+     * 5-minute cookie-cache window. Not a security boundary on its own: every action re-checks the role server-side.
      */
     await syncSessionClaims(profileId).catch((syncError) =>
       console.error(`[updateUserRole] failed to re-stamp session claims for ${profileId}`, syncError),
@@ -746,72 +455,24 @@ export async function updateUserRole(profileId: string, newRole: AdminRolePicker
 // Deactivate / reactivate
 // ---------------------------------------------------------------------------
 
+/** Suspend an account from the users page. The status door (`role-assignment.ts`) applies `user.suspend`, the deny-list and the audit row. */
 export async function deactivateUser(profileId: string) {
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
-
-  try {
-    const actor = await ensureCanWriteUsers('user.suspend', await loadTarget(profileId));
-    const scopeError = await ensureTargetInScope(actor, profileId);
-    if (scopeError) return { data: null, error: scopeError };
-
-    await prisma.$transaction(async (tx) => {
-      await tx.profile.update({
-        where: { id: profileId },
-        data: { deleted_at: new Date() },
-      });
-      await tx.auditLog.create({
-        data: {
-          action: 'admin_override',
-          entity_type: 'profile',
-          entity_id: profileId,
-          actor_id: actor.id,
-          note: 'User deactivated (soft delete)',
-        },
-      });
-    });
-
-    revalidatePath('/admin/users');
-    revalidatePath(`/admin/users/${profileId}`);
-    return { data: true, error: null };
-  } catch (e: unknown) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
+  const gate = await authorizeCould('user.suspend');
+  if (gate.error) return { data: null, error: gate.error };
+  const res = await suspendUser(profileId, 'Deactivated from the users page');
+  return res.error ? { data: null, error: res.error } : { data: true, error: null };
 }
 
+/** Reinstate a suspended account (`user.reinstate`). */
 export async function reactivateUser(profileId: string) {
   const blocked = await blockedWriteError();
   if (blocked) return blocked;
-
-  try {
-    const actor = await ensureCanWriteUsers('user.reinstate', await loadTarget(profileId));
-    const scopeError = await ensureTargetInScope(actor, profileId);
-    if (scopeError) return { data: null, error: scopeError };
-
-    await prisma.$transaction(async (tx) => {
-      await tx.profile.update({
-        where: { id: profileId },
-        data: { deleted_at: null },
-      });
-      await tx.auditLog.create({
-        data: {
-          action: 'admin_override',
-          entity_type: 'profile',
-          entity_id: profileId,
-          actor_id: actor.id,
-          note: 'User reactivated',
-        },
-      });
-    });
-
-    revalidatePath('/admin/users');
-    revalidatePath(`/admin/users/${profileId}`);
-    return { data: true, error: null };
-  } catch (e: unknown) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
+  const gate = await authorizeCould('user.reinstate');
+  if (gate.error) return { data: null, error: gate.error };
+  const res = await reinstateUser(profileId);
+  return res.error ? { data: null, error: res.error } : { data: true, error: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -824,8 +485,6 @@ export async function updateUserProfile(profileId: string, data: { full_name: st
 
   try {
     const actor = await ensureCanWriteUsers();
-    const scopeError = await ensureTargetInScope(actor, profileId);
-    if (scopeError) return { data: null, error: scopeError };
 
     // Check for phone duplicate
     if (data.phone_number) {
@@ -879,8 +538,6 @@ export async function updateUserCredentials(
 
   try {
     const actor = await ensureCanWriteUsers();
-    const scopeError = await ensureTargetInScope(actor, profileId);
-    if (scopeError) return { data: null, error: scopeError };
 
     const email = data.email?.trim();
     const password = data.password;
@@ -940,29 +597,18 @@ export async function deleteUserProfile(profileId: string) {
 
   try {
     const actor = await ensureCanWriteUsers();
-    const scopeError = await ensureTargetInScope(actor, profileId);
-    if (scopeError) return { data: null, error: scopeError };
 
     // Check if there are related records that prevent hard deletion
-    const [listingsCount, showingsCount] = await Promise.all([
-      prisma.listing.count({ where: { owner_id: profileId } }),
-      // P4.8: this used `client_id`, which has not been a column since the customer rewrite; the
-      // `any` cast and a swallowing `.catch(() => 0)` hid it, so the count was always 0 and a user
-      // with showings could be hard-deleted. A showing belongs to a customer (linked to the profile)
-      // and may have been run by the profile as executor.
-      prisma.showingRequest.count({
-        where: { OR: [{ customer: { profile_id: profileId } }, { executor_id: profileId }] },
-      }),
-    ]);
-
-    const hasRelatedRecords = listingsCount > 0 || showingsCount > 0;
+    // A profile with listings is only soft-deleted (listings.owner_id is ON DELETE RESTRICT); the FK fallback below catches the rest.
+    const listingsCount = await prisma.listing.count({ where: { owner_id: profileId } });
+    const hasRelatedRecords = listingsCount > 0;
 
     await prisma.$transaction(async (tx) => {
       if (hasRelatedRecords) {
         // Soft delete
         await tx.profile.update({
           where: { id: profileId },
-          data: { deleted_at: new Date() },
+          data: { deleted_at: new Date(), status: 'deleted' },
         });
         await tx.auditLog.create({
           data: {
@@ -993,7 +639,7 @@ export async function deleteUserProfile(profileId: string) {
           if (getErrorCode(delErr) === 'P2003') {
             await tx.profile.update({
               where: { id: profileId },
-              data: { deleted_at: new Date() },
+              data: { deleted_at: new Date(), status: 'deleted' },
             });
             await tx.auditLog.create({
               data: {

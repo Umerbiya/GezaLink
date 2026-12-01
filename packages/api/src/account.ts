@@ -67,7 +67,7 @@ export async function getMyAccount() {
         full_name: true,
         phone_number: true,
         avatar_url: true,
-        assignment_status: true,
+        status: true,
         notification_prefs: true,
       },
     });
@@ -79,7 +79,7 @@ export async function getMyAccount() {
       full_name: profile.full_name,
       phone_number: profile.phone_number,
       avatar_url: profile.avatar_url,
-      assignment_status: profile.assignment_status as string,
+      status: profile.status as string,
       email: user.email ?? null,
       notification_prefs: (profile.notification_prefs ?? {}) as NotificationPrefs,
     });

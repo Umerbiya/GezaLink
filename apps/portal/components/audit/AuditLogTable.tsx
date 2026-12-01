@@ -38,10 +38,7 @@ const ENTITY_TYPES = [
   'dispute', 'payout_request', 'invoice',
 ];
 
-const ROLES = [
-  'super_admin', 'city_admin', 'city_finance', 'intake_agent', 'advisor',
-  'subcity_admin', 'local_broker', 'tenant',
-];
+const ROLES = ['admin', 'moderator', 'finance', 'user'];
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
 
@@ -53,25 +50,20 @@ interface Filters {
   entity_type: string;
   entity_id: string;
   actor_role: string;
-  city_id: string;
   date_from: string;
   date_to: string;
 }
 
 const EMPTY: Filters = {
-  action: ALL, entity_type: ALL, entity_id: '', actor_role: ALL, city_id: ALL, date_from: '', date_to: '',
+  action: ALL, entity_type: ALL, entity_id: '', actor_role: ALL, date_from: '', date_to: '',
 };
 
 export function AuditLogTable({
   initialLogs,
   initialNextCursor,
-  cities = [],
-  isSuperAdmin = false,
 }: {
   initialLogs: AuditLog[];
   initialNextCursor: string | null;
-  cities?: { id: string; name: string }[];
-  isSuperAdmin?: boolean;
 }) {
   const [logs, setLogs] = useState<AuditLog[]>(initialLogs);
   const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
@@ -85,7 +77,6 @@ export function AuditLogTable({
     entity_type: filters.entity_type,
     entity_id: filters.entity_id.trim() || undefined,
     actor_role: filters.actor_role,
-    city_id: filters.city_id === ALL ? undefined : filters.city_id,
     date_from: filters.date_from || undefined,
     date_to: filters.date_to || undefined,
     cursor,
@@ -168,18 +159,6 @@ export function AuditLogTable({
             <FilterSelect label="Action" value={filters.action} onChange={(v) => setField('action', v)} options={ACTIONS} />
             <FilterSelect label="Entity type" value={filters.entity_type} onChange={(v) => setField('entity_type', v)} options={ENTITY_TYPES} />
             <FilterSelect label="Actor role" value={filters.actor_role} onChange={(v) => setField('actor_role', v)} options={ROLES} labelFor={roleLabel} />
-            {isSuperAdmin && (
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">City</label>
-                <Select value={filters.city_id} onValueChange={(v) => setField('city_id', v ?? ALL)}>
-                  <SelectTrigger className="bg-background border-border"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL}>All cities</SelectItem>
-                    {cities.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
             <div className="space-y-1">
               <label className="text-xs font-medium text-muted-foreground">Entity ID</label>
               <Input value={filters.entity_id} onChange={(e) => setField('entity_id', e.target.value)} placeholder="exact id" className="bg-background border-border" />

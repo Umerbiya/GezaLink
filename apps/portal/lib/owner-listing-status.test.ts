@@ -35,16 +35,16 @@ describe('owner listing status labels', () => {
     expect(m[OWNER_CHANGES_REQUESTED_KEY]).toBeTruthy();
   });
 
-  it('shows a draft with a rejection reason as "Changes requested", a plain draft as Draft', () => {
-    expect(ownerStatusKey('draft', 'Photos are blurry')).toBe(OWNER_CHANGES_REQUESTED_KEY);
-    expect(ownerStatusKey('draft', '  ')).toBe('statusDraft');
+  it('shows a rejected listing as "Changes requested" and a plain draft as Draft', () => {
+    expect(ownerStatusKey('rejected')).toBe(OWNER_CHANGES_REQUESTED_KEY);
     expect(ownerStatusKey('draft', null)).toBe('statusDraft');
-    expect(ownerStatusVariant('draft', 'x')).toBe('destructive');
+    expect(ownerStatusVariant('rejected')).toBe('destructive');
   });
 
-  it('an unknown status has no key (the page falls back to the raw text)', () => {
-    expect(ownerStatusKey('pending_review')).toBeNull();
-    expect(ownerStatusKey('rejected')).toBeNull();
+  it('an unknown status (including every v1 value) has no key: the page falls back to the raw text', () => {
+    expect(ownerStatusKey('pending_verification')).toBeNull();
+    expect(ownerStatusKey('closed')).toBeNull();
+    expect(ownerStatusKey('reserved')).toBeNull();
   });
 
   it('deep-links a listing into the app', () => {

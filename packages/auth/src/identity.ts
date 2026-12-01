@@ -51,8 +51,8 @@ export const isSyntheticPhoneEmail = (email: string | null | undefined): boolean
  *
  *   full_name    ← meta.full_name → meta.name → local-part of email → 'Gezalink User'
  *   phone_number ← user.phone → meta.phone → 'pending:' || id
- *   role         ← 'tenant'
- *   identity_verification_status ← 'unverified'
+ *   role         ← 'user'
+ *   status       ← 'active'  (the column default; a phone or identity verification is a `verifications` row, not a profile column)
  *
  * The `'pending:<uuid>'` placeholder is reproduced rather than improved. No code
  * reads it back (grepped: nothing matches `pending:%`), and `phone_number` is
@@ -80,8 +80,8 @@ export function profileDefaultsFor(user: {
   full_name: string;
   phone_number: string;
   email: string | null;
-  role: 'tenant';
-  identity_verification_status: 'unverified';
+  role: 'user';
+  status: 'active';
 } {
   const meta = user.metadata ?? {};
   const metaStr = (key: string): string | null => {
@@ -102,7 +102,7 @@ export function profileDefaultsFor(user: {
       'Gezalink User',
     phone_number: (user.phoneNumber?.trim() || null) ?? metaStr('phone') ?? `pending:${user.id}`,
     email: email && !isSyntheticPhoneEmail(email) ? email : null,
-    role: 'tenant',
-    identity_verification_status: 'unverified',
+    role: 'user',
+    status: 'active',
   };
 }

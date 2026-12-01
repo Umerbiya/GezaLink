@@ -2,11 +2,9 @@
  * Loading an {@link Actor}.
  *
  * `permissions.ts` is deliberately pure: it decides, it never fetches. The v2 actor is three fields, so the
- * loader is one profile read: the id, the role mapped to v2 by `toV2Role()` (decision R8) and the status
- * mapped by `toV2Status()`. The v1 scope tables (`intake_city_assignments`, the per-role profile tables, the
- * broker tier) are gone from the decision: the v2 matrix has no geographic scope and no tier.
- *
- * The mapping is at read time, so it works before the Stage 2 enum migration and keeps working after it.
+ * loader is one profile read: the id, `profiles.role` and `profiles.status` (the v2 values since the S2.3
+ * migration, so nothing is mapped). The v1 scope tables are gone from the decision: the v2 matrix has no
+ * geographic scope and no tier.
  */
 
 import { prisma } from '@Gezalink/database';
@@ -28,7 +26,7 @@ type ActorReader = Pick<typeof prisma, 'profile'>;
 export async function loadActor(profileId: string, tx: ActorReader = prisma): Promise<Actor | null> {
   const profile = await tx.profile.findUnique({
     where: { id: profileId },
-    select: { id: true, role: true, assignment_status: true, deleted_at: true },
+    select: { id: true, role: true, status: true, deleted_at: true },
   });
   if (!profile || profile.deleted_at) return null;
   return actorFromProfile(profile);
@@ -39,7 +37,7 @@ export async function loadActor(profileId: string, tx: ActorReader = prisma): Pr
  *
  * Returns `UNAUTHENTICATED` with no session (so the client re-opens the auth
  * modal and replays, per `errors.ts`) and `UNAUTHORIZED` for a session whose
- * profile is gone. `assignment_status` is carried through rather than checked
+ * profile is gone. `status` is carried through rather than checked
  * here: `can()` applies it (`deleted` blocks everything, `suspended` keeps reads).
  */
 export async function resolveActor(): Promise<ServerActionResult<Actor>> {

@@ -69,7 +69,7 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
         full_name: sanitizedName,
         phone_number: session.data.user.phone || null,
         email: session.data.user.email?.toLowerCase() ?? null,
-        role: 'tenant',
+        role: 'user',
       },
     });
 
@@ -280,7 +280,7 @@ export async function completeRegistration(
         full_name: sanitizedName,
         phone_number: phone,
         email,
-        role: 'tenant',
+        role: 'user',
       },
     });
     return { success: true };

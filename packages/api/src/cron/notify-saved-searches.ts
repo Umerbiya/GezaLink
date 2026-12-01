@@ -32,7 +32,7 @@ export async function processSavedSearchesCron() {
 
       const newMatchCount = await prisma.listing.count({
         where: {
-          ...buildWhere(filters, false),
+          ...buildWhere(filters),
           activated_at: { gt: sinceDate },
         },
       });

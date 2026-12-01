@@ -14,7 +14,7 @@
  *     (HMAC-SHA256, `strategy: 'compact'`) copy of `{ session, user }` — using
  *     the shared secret. A forged or tampered cookie fails the signature; there
  *     is no "decode and hope".
- *   - `portalRole` / `assignmentStatus` ride inside that verified payload
+ *   - `portalRole` / `portalStatus` ride inside that verified payload
  *     (stamped once per session by `databaseHooks.session.create.before`), so
  *     the REST round trip is gone rather than replaced.
  *
@@ -29,14 +29,19 @@
 
 import { getCookieCache, getSessionCookie } from 'better-auth/cookies';
 
+import { parseRole, parseStatus, type V2Role, type V2Status } from '@Gezalink/core-sdk/roles';
+
 import { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
 
 export type PortalSession = {
   userId: string;
-  /** `profiles.role` as of session creation (or last cache refresh). */
-  role: string | null;
-  /** `profiles.assignment_status`: active | blocked | revoked. */
-  assignmentStatus: string | null;
+  /**
+   * `profiles.role` as of session creation (or last cache refresh); `null` when the stamp is missing or is not a v2 role
+   * (a session minted before the S2.3 migration carries a v1 value, which is deliberately not understood).
+   */
+  role: V2Role | null;
+  /** `profiles.status`: active | suspended | deleted; `null` when missing or not a v2 status. */
+  status: V2Status | null;
   email: string | null;
 };
 
@@ -85,11 +90,11 @@ export async function readPortalSession(request: Request): Promise<PortalSession
 
   if (!cached?.session?.userId) return null;
 
-  const stamped = cached.session as { portalRole?: string | null; assignmentStatus?: string | null };
+  const stamped = cached.session as { portalRole?: string | null; portalStatus?: string | null };
   return {
     userId: cached.session.userId,
-    role: stamped.portalRole ?? null,
-    assignmentStatus: stamped.assignmentStatus ?? null,
+    role: parseRole(stamped.portalRole),
+    status: parseStatus(stamped.portalStatus),
     email: cached.user?.email ?? null,
   };
 }

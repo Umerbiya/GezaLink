@@ -1,0 +1,378 @@
+# S2.3 rehearsal output (infra/scripts/rehearse-v2-core.sh --prisma, V2_REHEARSE_CLEAN_TEMPLATE=gezalink_s21)
+# replica gezalink_s23: v1 schema + synthetic production-count rows (seed-v2-rehearsal-data.sql) + the rule-coverage fixture (seed-v2-core-fixture.sql)
+
+
+### 0. preconditions
+database: gezalink_s23 on localhost; 54 listings, 23 profiles
+
+== the migration's DROP plan equals docs/nov_30/sql_drop_list.md section 11
+   ok    49 plan statements, identical
+
+== the tables the migration archives equal the S2.1 verdicts
+   ok    50 archived tables, same set as the verdicts
+
+== the S2.3 migration embeds infra/scripts/v2-migrate-data.sql verbatim
+   ok    263 lines, identical
+
+PASS
+
+### 1. pre-migration dump
+1.1M -> /tmp/tmp.rCCA7haz1L/pre-migration.dump
+
+### 2. snapshots of the source counts
+snapshot written: /tmp/tmp.rCCA7haz1L/source-counts.snapshot (55 tables, discoverable 34 listings)
+core snapshot written: /tmp/tmp.rCCA7haz1L/core.snapshot (30 mapping rows, 23 profiles, 54 listings)
+
+### 3. apply both migrations (prisma migrate deploy)
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+Datasource "db": PostgreSQL database "gezalink_s23", schemas "public" at "localhost:55432"
+
+31 migrations found in prisma/migrations
+
+Applying migration `20261201100000_v2_archive`
+Applying migration `20261201120000_v2_core_identity_listings`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261201100000_v2_archive/
+    └─ migration.sql
+  └─ 20261201120000_v2_core_identity_listings/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+applied in 2.9s
+
+### 4. verify (S2.2) and verify-core (S2.3)
+
+== the migration's DROP plan equals docs/nov_30/sql_drop_list.md section 11
+   ok    49 plan statements, identical
+
+== the tables the migration archives equal the S2.1 verdicts
+   ok    50 archived tables, same set as the verdicts
+
+== archive_v1 exists and the manifest equals the source counts
+   ok    55 tables: manifest = snapshot source count = live archive count, for every one
+   ok    the manifest has exactly 55 rows
+
+== what moved out of public and what stayed
+   ok    no archived table is left in public
+   ok    the snapshotted kept tables are still in public
+
+== archive_v1 contents and access
+   ok    archive_v1 holds nothing the manifest does not list
+   ok    no archive column is an enum (the archive outlives the types)
+   ok    anon, authenticated and PUBLIC hold no table privilege in archive_v1
+   ok    anon has no USAGE on the schema
+   ok    authenticated has no USAGE on the schema
+   ok    archive_reader can SELECT every archive table
+   ok    archive_reader is read-only
+   ok    RLS is on for every archive table
+
+== the compatibility RPCs
+   ok    22 stubs in the verdicts
+   ok    all 22 raise gone_upgrade_required (get_public_offer_counts returns no rows)
+   ok    get_broker_status still answers, with a null application_status
+
+== what the DROP plan removed
+   ok    every function in the plan is gone
+   ok    every enum type in the plan is gone
+   ok    the three triggers on kept tables are gone (a UPDATE on profiles no longer touches staff_assignments)
+
+== seekers still see the same listings
+   skip  S2.3 changes the discoverable set on purpose; verify-core checks it
+   ok    deal_price and deal_expires_at are NULL on every row, and still selectable
+
+PASS: 55 tables archived, manifest = source counts
+
+== the S2.3 migration embeds the data move, and the migration is recorded
+
+== the S2.3 migration embeds infra/scripts/v2-migrate-data.sql verbatim
+   ok    263 lines, identical
+   ok    AccountType exists: the core migration ran
+
+== row mapping (data-model section 4): before (v1 source) vs after (v2 target joined to its rule)
+   rule description                                                                                   before   after
+   P1   super_admin -> admin                                                                               2       2  ok
+   P2   city_admin -> moderator                                                                            2       2  ok
+   P3   city_finance -> finance                                                                            1       1  ok
+   P4   subcity_admin, intake_agent, advisor -> user, no account type                                      3       3  ok
+   P4a    ... and an audit row each (staff_access_removed)                                                 3       3  ok
+   P5   local_broker -> user + agency                                                                      3       3  ok
+   P6   tenant that is_owner or has listings -> user + individual                                          4       4  ok
+   P7   any other tenant -> user, no account type                                                          8       8  ok
+   S0   status active                                                                                     18      18  ok
+   S1   assignment blocked -> suspended                                                                    2       2  ok
+   S2   assignment revoked -> deleted (spec says suspended: see stage_2_status.md)                         2       2  ok
+   S3   soft-deleted -> deleted                                                                            1       1  ok
+   V1   identity_verifications approved -> verifications(identity, approved), one per profile              2       2  ok
+   V2   profile flagged verified, no approved document -> verifications(identity, approved)                1       1  ok
+   V3   ba_user.phoneNumberVerified -> verifications(phone, approved)                                      8       8  ok
+   A1   local_broker -> one agency_profiles row each                                                       3       3  ok
+   L1   active + public -> active                                                                         35      35  ok
+   L2   under_offer, reserved -> active                                                                    3       3  ok
+   L3   draft -> draft                                                                                     2       2  ok
+   L4   pending_verification -> pending_review                                                             2       2  ok
+   L5   rented, rented_outside_platform -> rented                                                          2       2  ok
+   L6   sold, sold_outside_platform -> sold                                                                2       2  ok
+   L7   expired -> expired                                                                                 1       1  ok
+   L8   closed, unavailable, temporarily_closed, lister-owned -> paused                                    4       4  ok
+   L9   closed, unavailable, temporarily_closed, former-staff-owned -> archived                            1       1  ok
+   L10  active but not public -> paused (not in the spec)                                                  2       2  ok
+   D16  every listing that is active after the move has expires_at = cut-over + 60 days and a migrat      38      38  ok
+   H1   listing_promotions price drop -> listing_price_history                                             1       1  ok
+   B1   confirmed, unexpired listing_boost_records -> featured-boost handoff                               1       1  ok
+   B2   boost_bank_accounts U company_payment_accounts, de-duplicated by account number -> bank-acco       4       4  ok
+   ok    every rule matched at least one row (the rehearsal data exercises all of them)
+
+== nothing lost, nothing unmapped
+   ok    profiles: 23 before, 23 after
+   ok    listings: 54 before, 54 after
+   ok    every profile was mapped by exactly one role rule and one status rule
+   ok    every listing was mapped by exactly one rule
+   ok    no mapping row without a rule or a target
+   ok    every profile's role and account type equal its rule's target
+   ok    every profile's status equals its rule's target
+   ok    every listing's status equals its rule's target
+   ok    every agency_profiles row belongs to an agency account
+   ok    no staff account has an account type
+   note  0 listing(s) are owned by a staff account (they were before the migration too: the owner row is unchanged; S2.6 reviews them by hand)
+
+== seekers: who sees what
+   ok    mobile_listings = the v1 discoverable set + the under_offer/reserved listings that became active (37|a209bab46d9813c02c493e316e2b8451)
+
+== the v1 shapes are gone and the v2 ones are in place
+   ok    every column the spec drops is gone (and no *_v1 swap column is left)
+   ok    every new column exists
+   ok    the old enum types are gone
+   ok    enum UserRole: admin,moderator,finance,user
+   ok    enum ProfileStatus: active,suspended,deleted
+   ok    enum AccountType: individual,agency
+   ok    enum VerificationKind: phone,identity,business_license
+   ok    enum VerificationStatus: submitted,approved,rejected,revoked
+   ok    enum ListingCategory: residential,commercial,land
+   ok    enum ListingStatus: draft,pending_payment,pending_review,active,paused,under_offer,rented,sold,expired,rejected,removed,archived
+   ok    audit_logs.action is text
+   ok    audit_logs.action has its CHECK
+   ok    every audit row satisfies the CHECK (old values stay readable)
+   ok    agency_profiles, verifications and listing_price_history have RLS and no anon/authenticated grant
+   ok    verifications: one submitted and one approved per (profile, kind)
+   ok    listings.category is a generated column
+
+== state machines: graphs seeded, guards in enforce mode
+   ok    workflow_transitions: listing 37 edges, verification 3, nothing else (v1 rows are in archive_v1)
+   ok    workflow_guard_mode: listing and verification are enforce, no other entity
+   ok    the v1 entity-name CHECKs are replaced by a shape check (a later phase can seed its own entity)
+   ok    trg_listing_transition_guard is installed and enabled
+   ok    trg_verification_transition_guard is installed and enabled
+   ok    terminal listing states have no way out
+   ok    the v1 graphs, guard modes and violations were copied to archive_v1 before they were emptied (3 edges, 2 modes, 1 violations)
+
+== the kept SQL is rewritten
+   ok    handle_new_user, set_listing_high_value and the single-unit RPCs are dropped
+   ok    listing_is_discoverable and listing_accepts_offers take (status, deleted_at): no p_is_public
+   ok    no signup or high-value trigger is left
+   ok    no function body in public reads a dropped column or table (the compatibility output aliases of get_my_listings are the one deliberate mention)
+   ok    _cfg('offer_counter_cap') answers
+   ok    _cfg refuses a key whose column was dropped (unknown_setting)
+   ok    the status doors exist for listings and verifications
+
+== the auth projection reads profiles.status + role
+   ok    no live session still carries a v1 role
+   ok    every live session is stamped with its profile's v2 role and status (nobody is signed out, nobody keeps a stale role)
+
+== archive_v1 additions are closed
+   ok    the v2_* archive tables have RLS, archive_reader read access, nothing for anon/authenticated
+
+PASS: S2.3 core migration verified
+
+### 5. the guards, with the database writable (rolled back)
+NOTICE:  guard test: 12 assertions held
+
+### 6. restore drill: drop gezalink_s23 and restore it from the dump
+restored in 11.2s; 0 line(s) on stderr
+
+== rollback: the database is back to the snapshot
+   ok    archive_v1 does not exist
+   ok    all 55 source tables back with their snapshot counts
+   ok    the discoverable set is unchanged (34|f7942f9c647470f61c65a374edae5c17)
+
+PASS
+
+== rollback: the database is back to the state the core snapshot saw
+   ok    the S2.3 enums do not exist
+   ok    profiles: 23 rows
+   ok    listings: 54 rows
+   ok    every before-count is reproduced from the restored database
+
+PASS
+
+### 7. apply both again on the restored database, and verify again
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+Datasource "db": PostgreSQL database "gezalink_s23", schemas "public" at "localhost:55432"
+
+31 migrations found in prisma/migrations
+
+Applying migration `20261201100000_v2_archive`
+Applying migration `20261201120000_v2_core_identity_listings`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261201100000_v2_archive/
+    └─ migration.sql
+  └─ 20261201120000_v2_core_identity_listings/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+
+== the migration's DROP plan equals docs/nov_30/sql_drop_list.md section 11
+   ok    49 plan statements, identical
+
+== the tables the migration archives equal the S2.1 verdicts
+   ok    50 archived tables, same set as the verdicts
+
+== archive_v1 exists and the manifest equals the source counts
+   ok    55 tables: manifest = snapshot source count = live archive count, for every one
+   ok    the manifest has exactly 55 rows
+
+== what moved out of public and what stayed
+   ok    no archived table is left in public
+   ok    the snapshotted kept tables are still in public
+
+== archive_v1 contents and access
+   ok    archive_v1 holds nothing the manifest does not list
+   ok    no archive column is an enum (the archive outlives the types)
+   ok    anon, authenticated and PUBLIC hold no table privilege in archive_v1
+   ok    anon has no USAGE on the schema
+   ok    authenticated has no USAGE on the schema
+   ok    archive_reader can SELECT every archive table
+   ok    archive_reader is read-only
+   ok    RLS is on for every archive table
+
+== the compatibility RPCs
+   ok    22 stubs in the verdicts
+   ok    all 22 raise gone_upgrade_required (get_public_offer_counts returns no rows)
+   ok    get_broker_status still answers, with a null application_status
+
+== what the DROP plan removed
+   ok    every function in the plan is gone
+   ok    every enum type in the plan is gone
+   ok    the three triggers on kept tables are gone (a UPDATE on profiles no longer touches staff_assignments)
+
+== seekers still see the same listings
+   skip  S2.3 changes the discoverable set on purpose; verify-core checks it
+   ok    deal_price and deal_expires_at are NULL on every row, and still selectable
+
+PASS: 55 tables archived, manifest = source counts
+
+== the S2.3 migration embeds the data move, and the migration is recorded
+
+== the S2.3 migration embeds infra/scripts/v2-migrate-data.sql verbatim
+   ok    263 lines, identical
+   ok    AccountType exists: the core migration ran
+
+== row mapping (data-model section 4): before (v1 source) vs after (v2 target joined to its rule)
+   rule description                                                                                   before   after
+   P1   super_admin -> admin                                                                               2       2  ok
+   P2   city_admin -> moderator                                                                            2       2  ok
+   P3   city_finance -> finance                                                                            1       1  ok
+   P4   subcity_admin, intake_agent, advisor -> user, no account type                                      3       3  ok
+   P4a    ... and an audit row each (staff_access_removed)                                                 3       3  ok
+   P5   local_broker -> user + agency                                                                      3       3  ok
+   P6   tenant that is_owner or has listings -> user + individual                                          4       4  ok
+   P7   any other tenant -> user, no account type                                                          8       8  ok
+   S0   status active                                                                                     18      18  ok
+   S1   assignment blocked -> suspended                                                                    2       2  ok
+   S2   assignment revoked -> deleted (spec says suspended: see stage_2_status.md)                         2       2  ok
+   S3   soft-deleted -> deleted                                                                            1       1  ok
+   V1   identity_verifications approved -> verifications(identity, approved), one per profile              2       2  ok
+   V2   profile flagged verified, no approved document -> verifications(identity, approved)                1       1  ok
+   V3   ba_user.phoneNumberVerified -> verifications(phone, approved)                                      8       8  ok
+   A1   local_broker -> one agency_profiles row each                                                       3       3  ok
+   L1   active + public -> active                                                                         35      35  ok
+   L2   under_offer, reserved -> active                                                                    3       3  ok
+   L3   draft -> draft                                                                                     2       2  ok
+   L4   pending_verification -> pending_review                                                             2       2  ok
+   L5   rented, rented_outside_platform -> rented                                                          2       2  ok
+   L6   sold, sold_outside_platform -> sold                                                                2       2  ok
+   L7   expired -> expired                                                                                 1       1  ok
+   L8   closed, unavailable, temporarily_closed, lister-owned -> paused                                    4       4  ok
+   L9   closed, unavailable, temporarily_closed, former-staff-owned -> archived                            1       1  ok
+   L10  active but not public -> paused (not in the spec)                                                  2       2  ok
+   D16  every listing that is active after the move has expires_at = cut-over + 60 days and a migrat      38      38  ok
+   H1   listing_promotions price drop -> listing_price_history                                             1       1  ok
+   B1   confirmed, unexpired listing_boost_records -> featured-boost handoff                               1       1  ok
+   B2   boost_bank_accounts U company_payment_accounts, de-duplicated by account number -> bank-acco       4       4  ok
+   ok    every rule matched at least one row (the rehearsal data exercises all of them)
+
+== nothing lost, nothing unmapped
+   ok    profiles: 23 before, 23 after
+   ok    listings: 54 before, 54 after
+   ok    every profile was mapped by exactly one role rule and one status rule
+   ok    every listing was mapped by exactly one rule
+   ok    no mapping row without a rule or a target
+   ok    every profile's role and account type equal its rule's target
+   ok    every profile's status equals its rule's target
+   ok    every listing's status equals its rule's target
+   ok    every agency_profiles row belongs to an agency account
+   ok    no staff account has an account type
+   note  0 listing(s) are owned by a staff account (they were before the migration too: the owner row is unchanged; S2.6 reviews them by hand)
+
+== seekers: who sees what
+   ok    mobile_listings = the v1 discoverable set + the under_offer/reserved listings that became active (37|a209bab46d9813c02c493e316e2b8451)
+
+== the v1 shapes are gone and the v2 ones are in place
+   ok    every column the spec drops is gone (and no *_v1 swap column is left)
+   ok    every new column exists
+   ok    the old enum types are gone
+   ok    enum UserRole: admin,moderator,finance,user
+   ok    enum ProfileStatus: active,suspended,deleted
+   ok    enum AccountType: individual,agency
+   ok    enum VerificationKind: phone,identity,business_license
+   ok    enum VerificationStatus: submitted,approved,rejected,revoked
+   ok    enum ListingCategory: residential,commercial,land
+   ok    enum ListingStatus: draft,pending_payment,pending_review,active,paused,under_offer,rented,sold,expired,rejected,removed,archived
+   ok    audit_logs.action is text
+   ok    audit_logs.action has its CHECK
+   ok    every audit row satisfies the CHECK (old values stay readable)
+   ok    agency_profiles, verifications and listing_price_history have RLS and no anon/authenticated grant
+   ok    verifications: one submitted and one approved per (profile, kind)
+   ok    listings.category is a generated column
+
+== state machines: graphs seeded, guards in enforce mode
+   ok    workflow_transitions: listing 37 edges, verification 3, nothing else (v1 rows are in archive_v1)
+   ok    workflow_guard_mode: listing and verification are enforce, no other entity
+   ok    the v1 entity-name CHECKs are replaced by a shape check (a later phase can seed its own entity)
+   ok    trg_listing_transition_guard is installed and enabled
+   ok    trg_verification_transition_guard is installed and enabled
+   ok    terminal listing states have no way out
+   ok    the v1 graphs, guard modes and violations were copied to archive_v1 before they were emptied (3 edges, 2 modes, 1 violations)
+
+== the kept SQL is rewritten
+   ok    handle_new_user, set_listing_high_value and the single-unit RPCs are dropped
+   ok    listing_is_discoverable and listing_accepts_offers take (status, deleted_at): no p_is_public
+   ok    no signup or high-value trigger is left
+   ok    no function body in public reads a dropped column or table (the compatibility output aliases of get_my_listings are the one deliberate mention)
+   ok    _cfg('offer_counter_cap') answers
+   ok    _cfg refuses a key whose column was dropped (unknown_setting)
+   ok    the status doors exist for listings and verifications
+
+== the auth projection reads profiles.status + role
+   ok    no live session still carries a v1 role
+   ok    every live session is stamped with its profile's v2 role and status (nobody is signed out, nobody keeps a stale role)
+
+== archive_v1 additions are closed
+   ok    the v2_* archive tables have RLS, archive_reader read access, nothing for anon/authenticated
+
+PASS: S2.3 core migration verified
+NOTICE:  guard test: 12 assertions held
+
+### 8. both migrations on an unseeded schema-only copy of gezalink_s21 (constraints intact)
+applied 20261201100000_v2_archive 20261201120000_v2_core_identity_listings to gezalink_s23_clean with every v1 constraint in place
+
+REHEARSAL PASSED on gezalink_s23: migrate -> verify -> guards -> rollback from the dump -> verify rollback -> migrate -> verify.

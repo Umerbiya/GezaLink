@@ -11,8 +11,8 @@
  * ---------------------------------------------------------------------------
  * Roles, columns, relationships
  * ---------------------------------------------------------------------------
- * There are four roles (`admin`, `moderator`, `finance`, `user`). `profiles.role` still holds the v1 enum
- * until Stage 2, so every reader maps it with `toV2Role()` (R8); this file only ever sees v2 values.
+ * There are four roles (`admin`, `moderator`, `finance`, `user`). `profiles.role` and `profiles.status` hold the v2
+ * values since the S2.3 migration, so there is no mapping; a value that is not exactly a v2 one is refused.
  *
  * "Seeker" and "lister" are not roles. They are the two relationships a `user` has to a listing or thread,
  * so the `user` role evaluates BOTH user columns and any grant wins. The staff roles own one column each.
@@ -40,11 +40,9 @@
  * `offer_expired`). Those stay in the module services, where the client copy maps index on them.
  */
 
-import { toV2Role, toV2Status, STAFF_ROLES, type V2Role, type V2Status } from '@Gezalink/core-sdk/roles';
+import { parseRole, parseStatus, STAFF_ROLES, type V2Role, type V2Status } from '@Gezalink/core-sdk/roles';
 
 import { appError, type AppError } from '../errors';
-
-export { toV2Role, toV2Status };
 
 // ---------------------------------------------------------------------------
 // Actor
@@ -56,25 +54,26 @@ export type ActorStatus = V2Status;
 export interface Actor {
   /** `profiles.id`. */
   id: string;
-  /** The v2 role, already mapped from `profiles.role` by `toV2Role()`. */
+  /** `profiles.role`. */
   role: ActorRole;
-  /** The v2 status, already mapped from `profiles.assignment_status` by `toV2Status()`. */
+  /** `profiles.status`. */
   status: ActorStatus;
 }
 
-/** Build an `Actor` from a profile row, whichever enum generation it carries. */
+/**
+ * Build an `Actor` from a profile row. A soft-deleted profile is `deleted` whatever its status says. A role or status
+ * that is not exactly a v2 value (a stale or hand-built row) fails closed: the role becomes `user` with no staff power
+ * and the status `deleted`, which refuses every key, so nothing is ever granted by a misread.
+ */
 export function actorFromProfile(profile: {
   id: string;
   role: string | null | undefined;
-  assignment_status?: string | null;
   status?: string | null;
   deleted_at?: Date | string | null;
 }): Actor {
-  return {
-    id: profile.id,
-    role: toV2Role(profile.role),
-    status: toV2Status(profile.status ?? profile.assignment_status, profile.deleted_at),
-  };
+  const role = parseRole(profile.role);
+  const status = profile.deleted_at ? 'deleted' : parseStatus(profile.status);
+  return { id: profile.id, role: role ?? 'user', status: role && status ? status : 'deleted' };
 }
 
 // ---------------------------------------------------------------------------

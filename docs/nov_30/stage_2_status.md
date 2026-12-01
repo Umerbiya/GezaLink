@@ -111,3 +111,73 @@ Most are the v1 admin and workflow surface that Stage 1 stopped routing to, so t
 - CLAUDE.md still says seven cron jobs and describes `offer-expiry` / `showing-reminder`; S2.6 owns that rewrite.
 - `verify-phase3.sh` still probes `/internal/cron/offer-expiry`; it is deleted in S2.5.
 - Still open from S2.1: `MOBILE_MIN_VERSION_MARKETPLACE` and `v1-endpoint-usage.sh` must show no meaningful traffic on the 22 stubbed RPCs before S2.6 runs.
+
+## S2.3 Core schema and data transform (rehearsed on the replica, never run against production)
+
+**Shipped**
+
+| Layer | What |
+|---|---|
+| DB migration | `packages/database/prisma/migrations/20261201120000_v2_core_identity_listings/migration.sql`, one transaction, no down migration (rollback is the pre-migration dump, drilled below). Part A: guards, drops what depends on the old shapes, the new enums (`AccountType`, `ProfileStatus`, `ListingCategory`, `VerificationKind`, and the swapped `UserRole`, `ListingStatus`, `VerificationStatus`), `audit_logs.action` enum → text + CHECK, the new columns beside the old (`role_v1`, `status_v1`), `agency_profiles`, `verifications`, `listing_price_history`, the `archive_v1.v2_*` provenance and handoff tables. Part B: the data move. Part C: constraints, the v1 columns and types dropped, the kept SQL rewritten (`_cfg`, `_profile_active`, `_require_staff`, `listing_is_discoverable(status, deleted_at)`, `listing_accepts_offers`, `notify_saved_search_matches`, `get_my_listings`, `owner_*`, both mobile views), the two guard triggers, the v2 graphs, guard mode `enforce`, post-condition checks that abort the commit on a half-mapped database. |
+| Data move | `infra/scripts/v2-migrate-data.sql` (263 lines), embedded verbatim in the migration between `-- BEGIN DATA MOVE` / `-- END DATA MOVE` (`verify-v2-migration.sh plan` fails if the two differ). One row per source row in `archive_v1.v2_migration_map(rule, entity, row_id, source, target)`: that is the audit trail and what the verifier joins. |
+| Verifier | `verify-v2-migration.sh` gains `snapshot-core` / `verify-core` / `restored-core`: a before and after count for each of the 30 mapping rows (table below), a check that every profile and listing has exactly one rule and carries that rule's target value, and ~50 structural checks. |
+| Rehearsal | `infra/scripts/rehearse-v2-core.sh` (S2.2 + S2.3 together): dump, snapshots, apply (`psql -1` or `--prisma`), verify, a **guard test** with the database writable (bare `UPDATE listings.status` and `verifications.status` refused, doors walk the legal edges, terminal states have no way out, one-submitted / one-approved, staff cannot hold an account type), restore drill, re-apply, re-verify, and step 8 (an unseeded schema-only copy, see "What the rehearsal found"). Data: `seed-v2-core-fixture.sql` makes every §4 rule match at least one synthetic row. |
+| Auth projection | Session claims, deny-list, middleware and the action layer read `profiles.status` + `role`. `ba_session."assignmentStatus"` → `"portalStatus"` (the migration also re-stamps live sessions in v2 terms). `toV2Role()` and `toV2Status()` are **removed**; `parseRole()` / `parseStatus()` / `isStaffRole()` accept only exactly a v2 value, so a v1 string in an old cookie is no role and the middleware falls back to the authoritative lookup. `staff_assignments` is gone. `role-assignment.ts` is `suspendUser` / `reinstateUser` / `removeUserAccess`. |
+| State machines | `listing` (37 edges, spec §1) and `verification` (3 edges) seeded, both in `enforce`. New doors `_transition_verification`; `_transition_listing(s)` recreated on the new enum. v1 graphs, guard modes and violations copied to `archive_v1.v2_workflow_*_v1`, then emptied. `ck_workflow_*_entity` (pinned to the nine v1 names) replaced by a shape check. |
+| `packages/api`, `apps/api`, `apps/portal` | The TypeScript that read archived tables or dropped columns (S2.2's list) is cleared. See "Deleted" and "Rewritten". |
+| Skipped layers | `core-sdk` contracts and `modules/<m>` services (no new endpoint: the moderation and verification services are S3.1/S3.4; the admin actions that stay are root-level and on the matrix). `marketplace-app`: nothing (the compatibility RPCs keep their JSON shape, below); it type-checks unchanged. i18n: 5 owner-status labels (en + am), appended to `amharic_review.md`. |
+
+**Row mapping, before and after** (replica `gezalink_s23`; full output in `s2_3_rehearsal.out`)
+
+| Rule | Mapping | before | after |
+|---|---|---:|---:|
+| P1 / P2 / P3 | super_admin → admin / city_admin → moderator / city_finance → finance | 2 / 2 / 1 | 2 / 2 / 1 |
+| P4 (+ audit row each) | subcity_admin, intake_agent, advisor → user, no account type | 3 (3) | 3 (3) |
+| P5 / A1 | local_broker → user + agency / one `agency_profiles` row each | 3 / 3 | 3 / 3 |
+| P6 / P7 | tenant that owned or listed → individual / other tenant → user | 4 / 8 | 4 / 8 |
+| S0 / S1 / S2 / S3 | active / blocked → suspended / revoked → **deleted** / soft-deleted → deleted | 18 / 2 / 2 / 1 | 18 / 2 / 2 / 1 |
+| V1 / V2 / V3 | approved identity documents / verified flag with no document / phone verified in Better Auth | 2 / 1 / 8 | 2 / 1 / 8 |
+| L1 / L2 / L3 / L4 | active+public / under_offer, reserved → active / draft / pending_verification → pending_review | 35 / 3 / 2 / 2 | 35 / 3 / 2 / 2 |
+| L5 / L6 / L7 | rented* / sold* / expired | 2 / 2 / 1 | 2 / 2 / 1 |
+| L8 / L9 / L10 | closed-ish, lister-owned → paused / former-staff-owned → archived / **active but not public → paused** | 4 / 1 / 2 | 4 / 1 / 2 |
+| D16 | live listings carry `expires_at = cut-over + 60 d` and a migration-slot handoff row | 38 | 38 |
+| H1 / B1 / B2 | price drop → `listing_price_history` / live boost → handoff / bank accounts de-duplicated → handoff | 1 / 1 / 4 | 1 / 1 / 4 |
+
+Profiles 23 → 23, listings 54 → 54, every one mapped by exactly one rule and carrying that rule's target. 30 of 30 rules matched at least one row. The seekers' set: `mobile_listings` shows the v1 discoverable set plus the `under_offer` / `reserved` listings that became `active` (34 → 37 here: that is the spec's mapping, not a leak).
+
+**Verification**
+
+- Rehearsal on the replica, **both** `psql -1` and `prisma migrate deploy` (`DIRECT_URL` set inline; it printed `database "gezalink_s23" … at "localhost:55432"` first): verify, verify-core, guard test (12 assertions), restore drill (21 s), re-apply, re-verify and step 8, all PASS. Applies in about 3 s.
+- Unit suites: `pnpm type-check`, `pnpm lint` (0 errors), `pnpm test` all exit 0; `packages/api` 906 passed (37 skipped without a database), `apps/api` 265, `apps/portal` 206, `core-sdk` 130, `auth` 23, `api-client` 73. `pnpm generate:api` leaves `packages/api-client` and `apps/api` unchanged. `marketplace-app`: `npx tsc --noEmit` clean.
+- **Database suites against a CI-style database** (schema only, both migrations, no seed): `packages/api` 934 passed, 9 skipped; `apps/api` 289 of 289. New: `v2-core-schema.db.test.ts` (graph edge for edge, terminal states, the doors, partial uniques, account-type CHECK, generated category, price CHECKs). `assert-transition-guarded` now proves the helper on `listings` and `verifications`.
+
+### What the rehearsal found (and what it cannot)
+
+- **A real bug, caught by a database with the true constraints and missed by the synthetic one.** `ck_workflow_transition_entity` pins `workflow_transitions.entity` to the nine v1 names, so seeding `verification` failed. The seed scripts drop every CHECK and partial unique in the scratch copy, so the seeded rehearsal passed. Fixed in the migration (`DROP CONSTRAINT IF EXISTS`, then a shape check, so later phases seed their own entity), and `rehearse-v2-core.sh` step 8 now applies both migrations to an unseeded schema-only copy so this class cannot hide again.
+- **A bad fixture, caught by the restore drill.** My first fixture pointed listings at a broker with no `local_broker_profiles` row (triggers were off, so nothing noticed); `pg_restore` then could not re-add the FK. The fixture now validates every single-column FK before it finishes.
+- **What it still cannot prove:** nothing about production's actual rows (the data is synthetic with production's counts). S2.6 runs `snapshot` / `snapshot-core` and `verify` / `verify-core` against production. The two cases to read by hand in that output are the staff-owned listings (`note` line) and the listings that map to `paused` by rule L10.
+
+### Deviations from the plan and the spec
+
+- **`revoked` → `deleted`, not `suspended` (spec §4 says suspended).** `suspended` keeps reads and still signs in; v1 `revoked` was terminal and the S1.6 read-time mapping already enforced it as `deleted`. Mapping to `suspended` would quietly give a revoked account its access back, so the migration preserves what production enforces today. `blocked` → `suspended` as in S1.6 (§4 is silent). One line to change if you disagree: the `S2` rule in `v2-migrate-data.sql`.
+- **`active` but not public → `paused` (rule L10, not in §4).** In v1 that listing was invisible; mapping it to `active` would publish it.
+- **Boost, bank-account and entitlement targets do not exist yet** (`listing_boosts`, `company_bank_accounts`, `entitlements` are S4.x). §4 lists them, so the move writes the rows to `archive_v1.v2_handoff_featured_boosts`, `v2_handoff_bank_accounts` and `v2_handoff_migration_slots`, counted before and after like any other rule; S4.1 / S4.3 / S4.5 read them. The D16 grace itself is applied here: `expires_at = cut-over + 60 days` (Q4) on every listing that is `active` afterwards.
+- **Only approved identity documents migrate** (as §4 says); `pending` and `rejected` rows stay in `archive_v1.identity_verifications_v1`. A user with a document waiting for review has to resubmit. Say if you want `pending` carried as `submitted`.
+- **One transaction for the whole migration**, not one per table: the enum swap of each table is atomic (the plan's intent), and so is the move around it.
+- **Nine deferred `system_configuration` columns are dropped** (S2.1 decision 6 left them to this phase): the v1 intake, requirement and offer-ghosting knobs, none with a v2 reader. `_cfg` whitelists only `offer_counter_cap`. The values are in `archive_v1.system_configuration_v1`.
+- **`listing_media.phash` is not added** (spec §1 lists it): its type is S3.2's decision.
+- **Compatibility for installed builds:** `mobile_listings` keeps `is_boosted`, `is_demoted`, `listing_tier`, `ownership_verification_status` (now derived from an approved identity) and `deal_*` as inert columns until S2.4; `get_my_listings` / `owner_get_listing` / `owner_submit_listing` / `owner_update_listing` say the v1 status word (`pending_verification`, `closed`) through `_legacy_listing_status`. The portal search and detail payloads keep their tier and boost fields as constants until S2.4 removes them with the cards.
+- **Behaviour that changed on purpose:** editing a live listing no longer sends it back to review (the spec's `listing_revisions` is S3.1; until then edits to live listings are not moderated); an admin can no longer create, edit or delete a listing (staff cannot list); `owner_create_listing` is open to any active `user`.
+- **The listing-lifecycle cron was rewritten, not just fixed.** As it stood it demoted at 30 days and soft-deleted at 60 days from `last_renewed_at`: the first run after the migration would have soft-deleted every migrated listing and wiped the D16 grace. It now only expires on `expires_at` and sends the T-7d / T-1d reminders.
+- **Deleted** (all S2.2 fallout: the tables are in `archive_v1` and their RPCs are 410 stubs): `boost.ts`, `company-payment-accounts.ts`, `documents.ts`, `notify-offer.ts`, `notify-showing.ts`, `status-transition.ts`, `public/offers*`, `public/showings.ts`, `apps/api` `rpc/after-commit.ts` and `POST /v1/documents/presign` (the partner-app's agreement and deal uploads), the admin boost-request, boost-package and payment-account pages (now 404 through `REMOVED_ADMIN_PREFIXES`), the admin listing create / edit / media / documents pages and their components, the member `/offers` and `/appointments` pages, the viewing banner and `ExploreStrip`, the `Showing` sanitizer, and 6 test files for them. Stage 1 had kept some of these "until Stage 5"; they have not worked since S2.2.
+- **Rewritten:** `listings.ts` (read side plus `approveListing`, `rejectListing`, `removeListing` on the matrix; `listing.update` is a lister key), `users.ts`, `role-assignment.ts`, `dashboard.ts`, `audit.ts` (admin all, moderator and finance their own actions: `audit.read`), `verifications.ts` (on `verifications`), `system-config.ts` (+ `system-settings.ts`, one key), `geography.ts`, `public/owner-listings.ts`, `public/search.ts` and `listing-detail.ts` (tier and boost removed, `ranked_at` order; S2.4 finishes the rest), the cron files, the portal users, listings, system-config and geography screens.
+- **Environment:** I created a `NOLOGIN SUPERUSER` role `postgres` in the local dev Postgres container: the db-harness (and CI's Postgres) assume it for `SET LOCAL ROLE postgres`, and the dev container's superuser is `gezalink`.
+
+### Open
+
+- S2.6: take the pre-migration dump, then `snapshot`, `snapshot-core`, apply, `verify`, `verify-core` against production (read-only session). The same gates as S2.2: `MOBILE_MIN_VERSION_MARKETPLACE` raised and `v1-endpoint-usage.sh` quiet; the Stage 1 exit gate.
+- S2.6: the staff-access-removed notifications (the audit rows with action `staff_access_removed` are the list) and the broker "Agency account" welcome message; nothing is sent by the migration.
+- S2.4 owns: `listing_is_discoverable` / `listing_accepts_offers` semantics (`under_offer`), dropping the inert `mobile_listings` and search fields, and removing the tier / boost / deal UI.
+- S2.5: re-extract `infra/postgres/extracted/` (so `generate:api` and the drift check see the new catalog), the new baseline, delete `check-transition-violations.sh`.
+- The deploy replaces the session columns in one step: old code and the new schema must not run together (`ba_session."assignmentStatus"` is renamed). S2.2 + S2.3 already ship together; the app deploy is part of the same window.
+- `packages/database/prisma/schema.prisma`: `listings.category` is declared with `@default(dbgenerated())` (Prisma has no generated-column support); the partial unique indexes on `verifications` exist only in SQL.

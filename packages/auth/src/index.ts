@@ -174,7 +174,7 @@ export function createGezalinkAuth(transports: AuthTransports) {
        * The portal middleware's zero-network path. With the cache enabled,
        * Better Auth writes a signed copy of `{ session, user }` into a second
        * cookie; `./session-cookie.ts` verifies that signature with the shared
-       * secret and reads `portalRole` / `assignmentStatus` straight out of it.
+       * secret and reads `portalRole` / `portalStatus` straight out of it.
        * `maxAge` is therefore exactly the plan's "5-minute token TTL bounds
        * staleness" — a demotion takes at most this long to be seen, and
        * revocation does not wait for it at all (see `./revocation.ts`).
@@ -185,7 +185,7 @@ export function createGezalinkAuth(transports: AuthTransports) {
       cookieCache: { enabled: true, maxAge: SESSION_CACHE_MAX_AGE_SECONDS, strategy: 'compact' },
       /**
        * Replaces the middleware's per-request service-role REST lookup of
-       * `profiles.role` / `assignment_status`. Populated once per session by the
+       * `profiles.role` / `status`. Populated once per session by the
        * `session.create.before` hook below, then carried in the cookie cache.
        *
        * `input: false` is not cosmetic: without it these are client-writable on
@@ -193,7 +193,7 @@ export function createGezalinkAuth(transports: AuthTransports) {
        */
       additionalFields: {
         portalRole: { type: 'string', required: false, input: false },
-        assignmentStatus: { type: 'string', required: false, input: false },
+        portalStatus: { type: 'string', required: false, input: false },
       },
     },
 
@@ -401,7 +401,7 @@ export function createGezalinkAuth(transports: AuthTransports) {
             const profile = await prisma.profile
               .findUnique({
                 where: { id: session.userId },
-                select: { role: true, assignment_status: true },
+                select: { role: true, status: true },
               })
               .catch(() => null);
             /**
@@ -430,7 +430,7 @@ export function createGezalinkAuth(transports: AuthTransports) {
               data: {
                 ...session,
                 portalRole: profile?.role ?? null,
-                assignmentStatus: profile?.assignment_status ?? null,
+                portalStatus: profile?.status ?? null,
               },
             };
           },

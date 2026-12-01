@@ -97,10 +97,11 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
   //
   //   listing_id given → the caller must own that listing (owner or its local
   //                      broker; both are compared against the session id)
-  //   listing_id absent → the caller must be a broker, so an arbitrary user
-  //                      cannot write into the `listings/` prefix at all
+  //   listing_id absent → the caller must be an active, non-staff user, so a
+  //                      staff account or a suspended user cannot write into the
+  //                      `listings/` prefix at all
   //
-  // (Brokers legitimately upload photos before the listing row exists.)
+  // (Listers legitimately upload photos before the listing row exists.)
   app.post('/media/photo/presign', async (req: FastifyRequest, reply: FastifyReply) => {
     const identity = req.identity;
     if (!identity) return reply.code(UNAUTHENTICATED_ERROR.status).send(UNAUTHENTICATED_ERROR.body);
@@ -120,18 +121,19 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
       if (listingId) {
         const listing = await prisma.listing.findFirst({
           where: { id: listingId, deleted_at: null },
-          select: { owner_id: true, local_broker_id: true },
+          select: { owner_id: true },
         });
         if (!listing) return send(reply, 'not_found');
-        if (listing.owner_id !== identity.id && listing.local_broker_id !== identity.id) {
+        if (listing.owner_id !== identity.id) {
           return send(reply, 'forbidden');
         }
       } else {
         const profile = await prisma.profile.findUnique({
           where: { id: identity.id },
-          select: { role: true },
+          select: { role: true, status: true },
         });
-        if (profile?.role !== 'local_broker') return send(reply, 'forbidden');
+        // v2: any active (non-staff) user may list, and so may upload photos before the listing row exists.
+        if (profile?.role !== 'user' || profile.status !== 'active') return send(reply, 'forbidden');
       }
 
       const ext = photoExt(contentType);

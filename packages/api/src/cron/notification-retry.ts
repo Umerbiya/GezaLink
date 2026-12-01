@@ -68,13 +68,13 @@ export async function sendViaChannel(
 }
 
 /**
- * Tell every super admin a notification has exhausted its retries, by SMS and
+ * Tell every admin a notification has exhausted its retries, by SMS and
  * email (both real channels). Returns how many sends succeeded; when none did,
  * the caller still has Sentry.
  */
 export async function alertSuperAdmins(subject: string, text: string): Promise<number> {
   const superAdmins = await prisma.profile.findMany({
-    where: { role: 'super_admin', deleted_at: null },
+    where: { role: 'admin', status: 'active', deleted_at: null },
     select: { phone_number: true, email: true },
   });
 

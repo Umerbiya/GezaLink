@@ -95,19 +95,12 @@ export const SEARCH_SELECT = {
   price: true,
   property_type: true,
   purpose: true,
-  listing_tier: true,
-  is_boosted: true,
-  is_demoted: true,
   is_negotiable: true,
-  // The live owner price drop (P2.5): a promotion row, not columns on the listing.
-  promotions: {
-    where: { kind: 'deal', cleared_at: null },
-    select: { price: true, ends_at: true },
-    take: 1,
-  },
   last_renewed_at: true,
-  ownership_verification_status: true,
+  // The "Verified" badge is derived from the lister's approved identity verification, never stored on the listing.
+  owner: { select: { verifications: { where: { kind: 'identity' as const, status: 'approved' as const }, select: { id: true }, take: 1 } } },
   activated_at: true,
+  ranked_at: true,
   status: true,
   sub_city: { select: { id: true, name: true, city: { select: { name: true } } } },
   media: {
@@ -139,14 +132,15 @@ export function serialize(raw: RawSearchListing): SearchListingResult {
     price: raw.price.toString(),
     property_type: raw.property_type,
     purpose: raw.purpose,
-    listing_tier: raw.listing_tier,
-    is_boosted: raw.is_boosted,
-    is_demoted: raw.is_demoted,
+    // Inert until S2.4 removes them from the result and the cards: v2 has no tier, boost flag or owner price drop on a listing.
+    listing_tier: 'tier_1_free',
+    is_boosted: false,
+    is_demoted: false,
     is_negotiable: raw.is_negotiable,
-    deal_price: raw.promotions[0]?.price.toString() ?? null,
-    deal_expires_at: raw.promotions[0]?.ends_at.toISOString() ?? null,
+    deal_price: null,
+    deal_expires_at: null,
     last_renewed_at: raw.last_renewed_at?.toISOString() ?? null,
-    ownership_verification_status: raw.ownership_verification_status,
+    ownership_verification_status: raw.owner.verifications.length > 0 ? 'verified' : 'unverified',
     sub_city: { id: raw.sub_city.id, name: raw.sub_city.name },
     city_name: raw.sub_city.city.name,
     primary_image_url: raw.media[0]?.watermarked_url ?? null,
@@ -168,13 +162,11 @@ export function serialize(raw: RawSearchListing): SearchListingResult {
 
 export function buildWhere(
   filters: SearchFilters,
-  includeDemoted: boolean
+  _includeDemoted?: boolean, // kept for the callers until S2.4: v2 has no demoted listings
 ): Prisma.ListingWhereInput {
+  void _includeDemoted;
   const where: Prisma.ListingWhereInput = {
     ...LISTING_DISCOVERABLE,
-    // When includeDemoted=false, exclude demoted listings
-    // When includeDemoted=true, include all (for no-results fallback)
-    ...(includeDemoted ? {} : { is_demoted: false }),
   };
 
   if (filters.purpose) {
@@ -196,11 +188,7 @@ export function buildWhere(
     };
   }
 
-  if (filters.tier === 'free') {
-    where.listing_tier = 'tier_1_free';
-  } else if (filters.tier === 'premium') {
-    where.listing_tier = 'tier_2_premium';
-  }
+  // `filters.tier` is accepted and ignored: there are no tiers in v2 (S2.4 removes the filter from the UI).
 
   // Free-text search. Mirrors mobile `services/listings.ts:30-33`, which matches
   // title + subcity + city + type — web previously only matched title+description
@@ -275,9 +263,9 @@ export function buildOrderBy(
     case 'relevance':
     case 'newest':
     default:
-      // §6.6 Featured tie-break: boosted first, then by boost recency
-      // (deterministic ordering by purchase time), then newest activation.
-      return [{ is_boosted: 'desc' }, { boosted_at: 'desc' }, { activated_at: 'desc' }];
+      // Recommended / newest: the rank clock (set at publish, renew and Refresh), then newest activation.
+      // Boost placement returns with S4.5.
+      return [{ ranked_at: { sort: 'desc', nulls: 'last' } }, { activated_at: 'desc' }];
   }
 }
 
@@ -311,8 +299,7 @@ export async function searchListings(
     const sort = filters.sort ?? 'newest';
     const orderBy = buildOrderBy(sort);
 
-    // 1. Primary query — exclude demoted
-    const whereNormal = buildWhere(filters, false);
+    const whereNormal = buildWhere(filters);
 
     try {
       const [normalRows, normalTotal] = await Promise.all([
@@ -334,48 +321,9 @@ export async function searchListings(
         prisma.listing.count({ where: whereNormal }),
       ]);
 
-      // 2. If no results on first page, try including demoted listings
-      let hadDemoted = false;
-      let rows = normalRows;
-      let total = normalTotal;
-
-      if (normalTotal === 0 && !cursor) {
-        const whereDemoted = buildWhere(filters, true);
-        const [demotedRows, demotedTotal] = await Promise.all([
-          prisma.listing.findMany({
-            where: whereDemoted,
-            select: SEARCH_SELECT,
-            orderBy,
-            take: PAGE_SIZE + 1,
-          }),
-          prisma.listing.count({ where: whereDemoted }),
-        ]);
-        if (demotedTotal > 0) {
-          rows = demotedRows;
-          total = demotedTotal;
-          hadDemoted = true;
-        }
-      }
-
-      // 3. When there ARE normal results, also append demoted at end of first page
-      if (normalTotal > 0 && !cursor) {
-        const demotedRows = await prisma.listing.findMany({
-          where: {
-            ...LISTING_DISCOVERABLE,
-            is_demoted: true,
-            ...(filters.purpose ? { purpose: filters.purpose } : {}),
-            ...(filters.sub_city_id ? { sub_city_id: filters.sub_city_id } : {}),
-          },
-          select: SEARCH_SELECT,
-          orderBy: [{ activated_at: 'desc' }],
-          take: 4,
-        });
-        // Append demoted rows that aren't already in the normal set
-        const normalIds = new Set(normalRows.map((r) => r.id));
-        const extraDemoted = demotedRows.filter((r) => !normalIds.has(r.id));
-        rows = [...normalRows, ...extraDemoted];
-        if (extraDemoted.length > 0) hadDemoted = true;
-      }
+      const hadDemoted = false;
+      const rows = normalRows;
+      const total = normalTotal;
 
       const hasMore = rows.length > PAGE_SIZE;
       const pageItems = hasMore ? rows.slice(0, PAGE_SIZE) : rows;
@@ -413,7 +361,6 @@ export async function searchListings(
 /**
  * How many listings `searchListings(filters)` would report as `total` on its
  * first page, so the filter sheet's "Show n homes" matches what Apply shows.
- * Same fallback: when nothing matches without demoted listings, demoted ones count.
  * Returns `null` when rate limited or on a database error: the caller then shows
  * the plain "Show results" label rather than a wrong number.
  */
@@ -427,9 +374,7 @@ export async function countListings(filters: SearchFilters): Promise<number | nu
     filters = { ...filters, q: sanitizeText(filters.q, { maxLength: 200, stripTags: true }) };
   }
   try {
-    const normal = await prisma.listing.count({ where: buildWhere(filters, false) });
-    if (normal > 0) return normal;
-    return await prisma.listing.count({ where: buildWhere(filters, true) });
+    return await prisma.listing.count({ where: buildWhere(filters) });
   } catch (err: unknown) {
     logger.error({ action: 'countListings', error_type: getErrorName(err) });
     return null;
@@ -441,82 +386,17 @@ export async function countListings(filters: SearchFilters): Promise<number | nu
 // ============================================================================
 
 /**
- * Home-page "Featured" feed. Prioritises premium-tier inventory (boosted-first),
- * then backfills any remaining slots with the newest active listings so the
- * section is never under-filled while regular inventory exists. Returns [] only
- * when there are no active public listings at all (caller keeps the skeleton).
+ * Home-page "Featured" feed: the newest ranked discoverable listings. Boosted placement returns with S4.5 (`listing_boosts`),
+ * so until then the strip is simply the top of the default order. Returns [] only when nothing is discoverable.
  */
 export async function getFeaturedListings(limit = 8): Promise<SearchListingResult[]> {
-  const base = {
-    ...LISTING_DISCOVERABLE,
-    is_demoted: false,
-  };
-  // Boosted first, then boost recency, then newest activation (matches the
-  // §6.6 featured tie-break used by buildOrderBy('newest')).
-  const orderBy: Prisma.ListingOrderByWithRelationInput[] = [
-    { is_boosted: 'desc' },
-    { boosted_at: 'desc' },
-    { activated_at: 'desc' },
-  ];
-
-  // 1. Premium-tier inventory first.
-  const premium = await prisma.listing.findMany({
-    where: { ...base, listing_tier: 'tier_2_premium' },
+  const rows = await prisma.listing.findMany({
+    where: { ...LISTING_DISCOVERABLE },
     select: SEARCH_SELECT,
-    orderBy,
+    orderBy: buildOrderBy('newest'),
     take: limit,
   });
-  if (premium.length >= limit) return premium.map(serialize);
-
-  // 2. Backfill remaining slots with the newest active listings (deduped).
-  const fill = await prisma.listing.findMany({
-    where: { ...base, id: { notIn: premium.map((r) => r.id) } },
-    select: SEARCH_SELECT,
-    orderBy,
-    take: limit - premium.length,
-  });
-  return [...premium, ...fill].map(serialize);
-}
-
-// ============================================================================
-// DISCOUNTS (active, unexpired price drops)
-// ============================================================================
-
-/**
- * Listings with an active, unexpired owner price drop — backs the `/discounts`
- * surface and the Explore discounts banner (E9). Mirrors mobile
- * `services/listings.ts` discount selectors: a deal is live purely when
- * `deal_price` is set and `deal_expires_at` is in the future (no cron flips it),
- * demoted listings never qualify, soonest-expiring first. The client splits the
- * flat list into "ending soon" (<24h) vs "price drops" (>24h) at read time so a
- * deal never lingers past its clock.
- */
-export async function getDiscountedListings(limit = 48): Promise<SearchListingResult[]> {
-  const now = new Date();
-  const rows = await prisma.listing.findMany({
-    where: {
-      ...LISTING_DISCOVERABLE,
-      is_demoted: false,
-      promotions: { some: { kind: 'deal', cleared_at: null, ends_at: { gt: now } } },
-    },
-    select: SEARCH_SELECT,
-    // Deals last at most 30 days, so the live set is small; the soonest-expiring order is applied
-    // here because Prisma cannot order a listing by a to-many relation's column.
-    take: 500,
-  });
-  const endsAt = (r: (typeof rows)[number]) => r.promotions[0]?.ends_at.getTime() ?? Infinity;
-  return rows.sort((a, b) => endsAt(a) - endsAt(b)).slice(0, limit).map(serialize);
-}
-
-/** Count of currently-active discounts — cheap signal for the Explore banner (E9). */
-export async function getActiveDiscountCount(): Promise<number> {
-  return prisma.listing.count({
-    where: {
-      ...LISTING_DISCOVERABLE,
-      is_demoted: false,
-      promotions: { some: { kind: 'deal', cleared_at: null, ends_at: { gt: new Date() } } },
-    },
-  });
+  return rows.map(serialize);
 }
 
 // ============================================================================
@@ -544,7 +424,7 @@ export const getMarketplaceStats = unstable_cache(
       const [activeListings, verifiedListings, subCityRows] = await Promise.all([
         prisma.listing.count({ where: LISTING_DISCOVERABLE }),
         prisma.listing.count({
-          where: { ...LISTING_DISCOVERABLE, ownership_verification_status: 'verified' },
+          where: { ...LISTING_DISCOVERABLE, owner: { verifications: { some: { kind: 'identity', status: 'approved' } } } },
         }),
         prisma.listing.findMany({
           where: LISTING_DISCOVERABLE,

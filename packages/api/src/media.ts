@@ -2,7 +2,6 @@
 import { err, appError } from './errors';
 
 import { prisma } from '@Gezalink/database';
-import { ensureListingActor } from './listings';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
 import { deleteStorageObjects, normaliseLegacyMediaRef } from './storage';
@@ -50,10 +49,9 @@ export async function uploadProcessedMedia(listingId: string, webpBytes: Uint8Ar
     if (!listing) throw new Error('Listing not found');
 
 
-    let uploadSource: 'owner_upload' | 'company_photographer' = 'owner_upload';
-    if (['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      uploadSource = 'company_photographer';
-    }
+    // Staff cannot edit a listing (listing.update is a lister key), so every upload is the lister's own.
+    const uploadSource: 'owner_upload' = 'owner_upload';
+    void actor;
 
     const path = `listings/${listingId}/${crypto.randomBytes(16).toString('hex')}.webp`;
 
@@ -257,10 +255,9 @@ export async function requestVideoUpload(listingId: string, contentType: string,
     }
 
     const key = `videos/${listingId}/${crypto.randomBytes(16).toString('hex')}.${ext}`;
-    let uploadSource: 'owner_upload' | 'company_photographer' = 'owner_upload';
-    if (['super_admin', 'city_admin', 'subcity_admin'].includes(actor.role)) {
-      uploadSource = 'company_photographer';
-    }
+    // Staff cannot edit a listing (listing.update is a lister key), so every upload is the lister's own.
+    const uploadSource: 'owner_upload' = 'owner_upload';
+    void actor;
 
     const media = await prisma.listingMedia.create({
       data: {

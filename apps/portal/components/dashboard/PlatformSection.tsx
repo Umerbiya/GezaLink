@@ -1,10 +1,8 @@
 import Link from 'next/link';
-import type { CityAdminDashboard } from '@Gezalink/api';
+import type { PlatformDashboard } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ShieldOff } from 'lucide-react';
-
-const humanize = (s: string) => s.replace(/_/g, ' ');
 
 function daysSince(d: Date | null): string {
   if (!d) return '—';
@@ -12,34 +10,34 @@ function daysSince(d: Date | null): string {
   return days <= 0 ? 'today' : `${days}d`;
 }
 
-export function CityAdminSection({ data }: { data: CityAdminDashboard }) {
+export function PlatformSection({ data }: { data: PlatformDashboard }) {
   const maxSubcity = Math.max(1, ...data.listingsBySubcity.map((s) => s.count));
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2">
-        <h2 className="text-lg font-semibold text-foreground">{data.cityName} — City Overview</h2>
+        <h2 className="text-lg font-semibold text-foreground">Platform overview</h2>
       </div>
 
       <div>
-        {/* Blocked-user watchlist */}
+        {/* Suspended accounts */}
         <Card className="bg-card border-border shadow-none">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-              <ShieldOff className="h-4 w-4" /> Blocked-user watchlist
+              <ShieldOff className="h-4 w-4" /> Suspended accounts
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {data.blockedUsers.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No blocked users.</p>
+            {data.suspendedUsers.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No suspended accounts.</p>
             ) : (
-              data.blockedUsers.map((u) => (
+              data.suspendedUsers.map((u) => (
                 <Link key={u.id} href={`/admin/users/${u.id}`} className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm hover:bg-muted/40">
                   <div>
                     <div className="font-medium text-foreground">{u.full_name}</div>
-                    <div className="text-xs text-muted-foreground capitalize">{humanize(u.role)}{u.block_reason ? ` · ${u.block_reason}` : ''}</div>
+                    <div className="text-xs text-muted-foreground capitalize">{u.role}</div>
                   </div>
-                  <Badge variant="secondary" className="text-amber-500">blocked {daysSince(u.blocked_at)}</Badge>
+                  <Badge variant="secondary" className="text-amber-500">suspended {daysSince(u.updated_at)}</Badge>
                 </Link>
               ))
             )}

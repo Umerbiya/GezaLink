@@ -30,7 +30,6 @@ interface CityItem {
   name: string;
   country: string;
   timezone: string;
-  anti_leakage_threshold_etb: string | null;
   is_active: boolean;
   _count: { sub_cities: number };
 }
@@ -43,7 +42,7 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentCity, setCurrentCity] = useState<CityItem | null>(null);
-  const [form, setForm] = useState({ name: '', country: DEFAULT_COUNTRY, timezone: DEFAULT_TZ, threshold: '' });
+  const [form, setForm] = useState({ name: '', country: DEFAULT_COUNTRY, timezone: DEFAULT_TZ });
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [cityToDelete, setCityToDelete] = useState<CityItem | null>(null);
@@ -51,11 +50,11 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
   const [loading, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const canEdit = actorRole === 'super_admin';
+  const canEdit = actorRole === 'admin';
 
   const openCreate = () => {
     setCurrentCity(null);
-    setForm({ name: '', country: DEFAULT_COUNTRY, timezone: DEFAULT_TZ, threshold: '' });
+    setForm({ name: '', country: DEFAULT_COUNTRY, timezone: DEFAULT_TZ });
     setError(null);
     setIsModalOpen(true);
   };
@@ -66,7 +65,6 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
       name: city.name,
       country: city.country,
       timezone: city.timezone,
-      threshold: city.anti_leakage_threshold_etb ?? '',
     });
     setError(null);
     setIsModalOpen(true);
@@ -87,7 +85,6 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
       name: form.name,
       country: form.country,
       timezone: form.timezone,
-      anti_leakage_threshold_etb: form.threshold.trim() === '' ? null : form.threshold.trim(),
     };
     startTransition(async () => {
       const res = currentCity ? await updateCity(currentCity.id, input) : await createCity(input);
@@ -144,7 +141,6 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
               <TableRow className="border-border hover:bg-transparent">
                 <TableHead className="text-muted-foreground font-medium pl-6">City</TableHead>
                 <TableHead className="text-muted-foreground font-medium">Country</TableHead>
-                <TableHead className="text-muted-foreground font-medium">Anti-leakage threshold</TableHead>
                 <TableHead className="text-muted-foreground font-medium">Sub-Cities</TableHead>
                 <TableHead className="text-muted-foreground font-medium text-right pr-6">Actions</TableHead>
               </TableRow>
@@ -169,11 +165,6 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
                       </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground">{city.country}</TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {city.anti_leakage_threshold_etb
-                        ? formatETB(city.anti_leakage_threshold_etb)
-                        : <span className="italic">Platform default</span>}
-                    </TableCell>
                     <TableCell className="text-muted-foreground">{city._count.sub_cities} configured</TableCell>
                     <TableCell className="text-right pr-6">
                       <div className="flex items-center justify-end gap-2">
@@ -254,16 +245,6 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
                   className="bg-card border-border focus-visible:ring-indigo-500"
                 />
               </div>
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">Anti-leakage threshold (ETB)</label>
-              <Input
-                inputMode="decimal"
-                value={form.threshold}
-                onChange={(e) => setForm((f) => ({ ...f, threshold: e.target.value }))}
-                placeholder="Leave blank to use the platform default"
-                className="bg-card border-border focus-visible:ring-indigo-500"
-              />
             </div>
             {error && <p className="text-sm text-red-400">{error}</p>}
           </div>

@@ -4,14 +4,12 @@ import React, { useState, useTransition, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import {
-  renewListing, deleteListing, closeListing, reopenListing,
-  setListingMapVisibility, approveListing, rejectListing, errorMessage,
+  approveListing, rejectListing, removeListing, errorMessage,
   type ListingListItem, type ListingStats,
 } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -26,16 +24,15 @@ import { DataTable } from '@/components/ui/data-table';
 import { StatTile } from '@/components/ui/stat-tile';
 import { ColumnDef } from '@tanstack/react-table';
 import {
-  Plus, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal,
-  CheckCircle, XCircle, RefreshCw, Eye, Pencil, Clock, Trash2,
-  Search, X, SearchX, Loader2, ShieldAlert,
+  Building2, MapPin, MoreHorizontal, CheckCircle, XCircle, RefreshCw, Eye, Clock, Trash2,
+  Search, X, SearchX, Loader2,
 } from 'lucide-react';
 import { ListingTabs } from './ListingTabs';
-import { ListingStatusBadge, ListingTierBadge, SOURCE_LABELS } from './listing-meta';
+import { ListingStatusBadge } from './listing-meta';
 import { formatETB, daysUntil } from '@/lib/utils';
 
-const MAP_ADMIN_ROLES = ['super_admin', 'city_admin'];
-const APPROVAL_ROLES = ['super_admin', 'city_admin', 'subcity_admin'];
+/** `listing.approve`, `listing.reject` and `listing.remove` are Admin and Moderator; finance reads. */
+const MODERATION_ROLES = ['admin', 'moderator'];
 
 interface ListingsTableProps {
   initialListings: ListingListItem[];
@@ -45,18 +42,18 @@ interface ListingsTableProps {
   actorRole: string;
 }
 
+type ReasonAction = { kind: 'reject' | 'remove'; listing: ListingListItem };
+
 export function ListingsTable({ initialListings, total, stats, subCities, actorRole }: ListingsTableProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isNavPending, startNav] = useTransition();
-  const canToggleMap = MAP_ADMIN_ROLES.includes(actorRole);
-  const canApprove = APPROVAL_ROLES.includes(actorRole);
+  const canModerate = MODERATION_ROLES.includes(actorRole);
 
   const page = Number(searchParams.get('page') ?? '1') || 1;
   const pageSize = Number(searchParams.get('pageSize') ?? '20') || 20;
   const status = searchParams.get('status') ?? '';
-  const tier = searchParams.get('tier') ?? '';
   const subCityId = searchParams.get('sub_city_id') ?? '';
   const expiring = searchParams.get('expiring') === 'true';
   const searchQuery = searchParams.get('search') ?? '';
@@ -88,77 +85,43 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
   const [busyId, setBusyId] = useState<string | null>(null);
   const [, startAction] = useTransition();
   const [actionError, setActionError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<ListingListItem | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [rejectTarget, setRejectTarget] = useState<ListingListItem | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
-  const [rejecting, setRejecting] = useState(false);
+  const [reasonAction, setReasonAction] = useState<ReasonAction | null>(null);
+  const [reason, setReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const runAction = (id: string, fn: (id: string) => Promise<{ error?: unknown }>) => {
+  const runApprove = (id: string) => {
     setActionError(null);
     setBusyId(id);
     startAction(async () => {
-      const res = await fn(id);
+      const res = await approveListing(id);
       setBusyId(null);
-      if (res?.error) {
-        setActionError(errorMessage(res.error));
-      } else {
-        router.refresh();
-      }
+      if (res?.error) setActionError(errorMessage(res.error));
+      else router.refresh();
     });
   };
 
-  const handleToggleMap = (id: string, next: boolean) => {
+  const submitReason = () => {
+    if (!reasonAction || !reason.trim()) return;
     setActionError(null);
-    setBusyId(id);
+    setSubmitting(true);
     startAction(async () => {
-      const res = await setListingMapVisibility(id, next);
-      setBusyId(null);
-      if (res?.error) {
-        setActionError(errorMessage(res.error));
-      } else {
-        router.refresh();
-      }
-    });
-  };
-
-  const handleDelete = () => {
-    if (!deleteTarget) return;
-    setActionError(null);
-    setDeleting(true);
-    startAction(async () => {
-      const res = await deleteListing(deleteTarget.id);
-      setDeleting(false);
+      const fn = reasonAction.kind === 'reject' ? rejectListing : removeListing;
+      const res = await fn(reasonAction.listing.id, reason.trim());
+      setSubmitting(false);
       if (res.error) {
         setActionError(errorMessage(res.error));
       } else {
-        setDeleteTarget(null);
+        setReasonAction(null);
+        setReason('');
         router.refresh();
       }
     });
   };
 
-  const handleReject = () => {
-    if (!rejectTarget || !rejectReason.trim()) return;
-    setActionError(null);
-    setRejecting(true);
-    startAction(async () => {
-      const res = await rejectListing(rejectTarget.id, rejectReason.trim());
-      setRejecting(false);
-      if (res.error) {
-        setActionError(errorMessage(res.error));
-      } else {
-        setRejectTarget(null);
-        setRejectReason('');
-        router.refresh();
-      }
-    });
-  };
-
-  const hasActiveFilters = Boolean(searchQuery || status || tier || subCityId || expiring);
+  const hasActiveFilters = Boolean(searchQuery || status || subCityId || expiring);
   const clearFilters = () => {
     setSearchInput('');
-    updateParams({ search: null, status: null, tier: null, sub_city_id: null, expiring: null });
+    updateParams({ search: null, status: null, sub_city_id: null, expiring: null });
   };
 
   const columns: ColumnDef<ListingListItem>[] = React.useMemo(
@@ -174,11 +137,7 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
                 <Building2 className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground line-clamp-1 flex items-center gap-2 group-hover:underline">
-                  {l.title}
-                  {l.is_boosted && <span title="Boosted"><TrendingUp className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400 shrink-0" /></span>}
-                  {l.is_demoted && <span title="Demoted"><TrendingDown className="h-3.5 w-3.5 text-red-500 dark:text-red-400 shrink-0" /></span>}
-                </p>
+                <p className="text-sm font-medium text-foreground line-clamp-1 group-hover:underline">{l.title}</p>
                 <p className="text-xs text-muted-foreground capitalize">{l.property_type} &middot; {l.purpose}</p>
               </div>
             </Link>
@@ -201,6 +160,20 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
         ),
       },
       {
+        id: 'owner',
+        header: 'Lister',
+        cell: ({ row }) => {
+          const o = row.original.owner;
+          if (!o) return <span className="text-xs text-muted-foreground">—</span>;
+          return (
+            <Link href={`/admin/users/${o.id}`} className="text-sm text-foreground hover:underline">
+              {o.full_name}
+              {o.account_type === 'agency' && <span className="ml-1.5 text-xs text-muted-foreground">agency</span>}
+            </Link>
+          );
+        },
+      },
+      {
         accessorKey: 'status',
         header: 'Status',
         cell: ({ row }) => {
@@ -213,14 +186,6 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
           return (
             <div className="flex items-center gap-1.5">
               <ListingStatusBadge status={effectiveStatus} />
-              {l.reverification_flagged_at && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400"
-                  title={`Flagged for re-verification after a ghosted offer expired on ${new Date(l.reverification_flagged_at).toLocaleDateString()}`}
-                >
-                  <ShieldAlert className="h-3 w-3" /> Re-verify
-                </span>
-              )}
               {l.status === 'active' && !pastDue && l.expires_at && (
                 <span
                   className="text-xs text-muted-foreground tabular-nums"
@@ -234,48 +199,17 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
         },
       },
       {
-        accessorKey: 'listing_tier',
-        header: 'Tier',
-        cell: ({ row }) => <ListingTierBadge tier={row.original.listing_tier} />,
-      },
-      {
-        accessorKey: 'listing_source',
-        header: 'Source',
-        cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground">
-            {SOURCE_LABELS[row.original.listing_source] ?? row.original.listing_source}
-          </span>
-        ),
-      },
-      {
         id: 'map',
         header: () => (
-          <span className="inline-flex items-center gap-1.5" title="Exact map location visibility (anti-leakage guard)">
+          <span className="inline-flex items-center gap-1.5" title="Whether the exact pin is shown to the public (the lister's own setting)">
             <MapPin className="h-3.5 w-3.5" /> Map
           </span>
         ),
-        cell: ({ row }) => {
-          const l = row.original;
-          const on = !!l.show_map;
-          if (!canToggleMap) {
-            return (
-              <span className={`text-xs ${on ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
-                {on ? 'Exact' : 'Area only'}
-              </span>
-            );
-          }
-          return (
-            <div className="flex items-center gap-2">
-              <Switch
-                checked={on}
-                disabled={busyId === l.id}
-                onCheckedChange={(v) => handleToggleMap(l.id, v)}
-                aria-label={on ? 'Hide exact map location' : 'Show exact map location'}
-              />
-              <span className="text-xs text-muted-foreground">{on ? 'Exact' : 'Area only'}</span>
-            </div>
-          );
-        },
+        cell: ({ row }) => (
+          <span className={`text-xs ${row.original.show_map ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+            {row.original.show_map ? 'Exact' : 'Area only'}
+          </span>
+        ),
       },
       {
         id: 'actions',
@@ -283,27 +217,16 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
         cell: ({ row }) => {
           const l = row.original;
           const rowBusy = busyId === l.id;
+          const removable = !['rented', 'sold', 'removed', 'archived'].includes(l.status);
           return (
             <div className="flex items-center justify-end gap-1">
-              {l.status === 'active' && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Renew (30 days)"
-                  disabled={rowBusy}
-                  onClick={() => runAction(l.id, renewListing)}
-                  className="text-muted-foreground hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10"
-                >
-                  {rowBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                </Button>
-              )}
-              {l.status === 'pending_verification' && canApprove && (
+              {l.status === 'pending_review' && canModerate && (
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   title="Approve listing"
                   disabled={rowBusy}
-                  onClick={() => runAction(l.id, approveListing)}
+                  onClick={() => runApprove(l.id)}
                   className="text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10"
                 >
                   {rowBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
@@ -322,21 +245,18 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
                     <DropdownMenuItem onClick={() => router.push(`/admin/listings/${l.id}`)}>
                       <Eye className="mr-2 h-4 w-4" /> View Detail
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => router.push(`/admin/listings/${l.id}/edit`)}>
-                      <Pencil className="mr-2 h-4 w-4" /> Edit
-                    </DropdownMenuItem>
 
-                    {l.status === 'pending_verification' && canApprove && (
+                    {l.status === 'pending_review' && canModerate && (
                       <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
-                          onClick={() => runAction(l.id, approveListing)}
+                          onClick={() => runApprove(l.id)}
                           className="text-emerald-600 focus:bg-emerald-500/10 focus:text-emerald-600 dark:text-emerald-400 dark:focus:text-emerald-400 [&_svg]:text-emerald-600 dark:[&_svg]:text-emerald-400"
                         >
                           <CheckCircle className="mr-2 h-4 w-4" /> Approve
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          onClick={() => { setActionError(null); setRejectTarget(l); setRejectReason(''); }}
+                          onClick={() => { setActionError(null); setReasonAction({ kind: 'reject', listing: l }); setReason(''); }}
                           className="text-destructive focus:bg-destructive/10 focus:text-destructive [&_svg]:text-destructive"
                         >
                           <XCircle className="mr-2 h-4 w-4" /> Reject
@@ -344,31 +264,14 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
                       </>
                     )}
 
-                    {l.status === 'active' && (
-                      <DropdownMenuItem
-                        onClick={() => runAction(l.id, closeListing)}
-                        className="text-amber-600 focus:bg-amber-500/10 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 [&_svg]:text-amber-600 dark:[&_svg]:text-amber-400"
-                      >
-                        <XCircle className="mr-2 h-4 w-4" /> Close
-                      </DropdownMenuItem>
-                    )}
-                    {l.status === 'closed' && (
-                      <DropdownMenuItem
-                        onClick={() => runAction(l.id, reopenListing)}
-                        className="text-emerald-600 focus:bg-emerald-500/10 focus:text-emerald-600 dark:text-emerald-400 dark:focus:text-emerald-400 [&_svg]:text-emerald-600 dark:[&_svg]:text-emerald-400"
-                      >
-                        <CheckCircle className="mr-2 h-4 w-4" /> Active
-                      </DropdownMenuItem>
-                    )}
-
-                    {!['active', 'pending_verification'].includes(l.status) && (
+                    {removable && canModerate && (
                       <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
-                          onClick={() => { setActionError(null); setDeleteTarget(l); }}
+                          onClick={() => { setActionError(null); setReasonAction({ kind: 'remove', listing: l }); setReason(''); }}
                           variant="destructive"
                         >
-                          <Trash2 className="mr-2 h-4 w-4" /> Delete
+                          <Trash2 className="mr-2 h-4 w-4" /> Remove
                         </DropdownMenuItem>
                       </>
                     )}
@@ -381,8 +284,10 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busyId, canToggleMap, actorRole, router]
+    [busyId, canModerate, router]
   );
+
+  const isReject = reasonAction?.kind === 'reject';
 
   return (
     <div className="space-y-6">
@@ -394,11 +299,6 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Listings</h1>
           <p className="text-sm text-muted-foreground">{total} listings on the platform.</p>
         </div>
-        <Link href="/admin/listings/new">
-          <Button className="shrink-0">
-            <Plus className="h-4 w-4" /> New Listing
-          </Button>
-        </Link>
       </div>
 
       {/* Stat tiles — click to filter the table below */}
@@ -420,12 +320,12 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
           onClick={() => updateParams({ status: 'active', expiring: null })}
         />
         <StatTile
-          label="Pending approval"
-          value={stats.pendingVerification}
+          label="Pending review"
+          value={stats.pendingReview}
           icon={Clock}
           tone="amber"
-          active={status === 'pending_verification'}
-          onClick={() => updateParams({ status: 'pending_verification', expiring: null })}
+          active={status === 'pending_review'}
+          onClick={() => updateParams({ status: 'pending_review', expiring: null })}
         />
         <StatTile
           label="Expiring within 7d"
@@ -437,7 +337,7 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
         />
       </div>
 
-      {actionError && (
+      {actionError && !reasonAction && (
         <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {actionError}
         </div>
@@ -459,29 +359,23 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
             value={status || 'any'}
             onValueChange={(v: string | null) => v && updateParams({ status: v === 'any' ? null : v, expiring: null })}
           >
-            <SelectTrigger className="h-9 w-[150px]">
+            <SelectTrigger className="h-9 w-[160px]">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="any">Any status</SelectItem>
               <SelectItem value="draft">Draft</SelectItem>
-              <SelectItem value="pending_verification">Pending Approval</SelectItem>
+              <SelectItem value="pending_payment">Pending payment</SelectItem>
+              <SelectItem value="pending_review">Pending review</SelectItem>
               <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="paused">Paused</SelectItem>
+              <SelectItem value="under_offer">Under offer</SelectItem>
+              <SelectItem value="rejected">Rejected</SelectItem>
               <SelectItem value="expired">Expired</SelectItem>
-              <SelectItem value="closed">Closed</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select
-            value={tier || 'any'}
-            onValueChange={(v: string | null) => v && updateParams({ tier: v === 'any' ? null : v })}
-          >
-            <SelectTrigger className="h-9 w-[130px]">
-              <SelectValue placeholder="Tier" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="any">Any tier</SelectItem>
-              <SelectItem value="tier_1_free">Free</SelectItem>
-              <SelectItem value="tier_2_premium">Premium</SelectItem>
+              <SelectItem value="rented">Rented</SelectItem>
+              <SelectItem value="sold">Sold</SelectItem>
+              <SelectItem value="removed">Removed</SelectItem>
+              <SelectItem value="archived">Archived</SelectItem>
             </SelectContent>
           </Select>
           <Select
@@ -534,101 +428,50 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
             <div className="flex flex-col items-center gap-2 py-6">
               <Building2 className="h-8 w-8 text-muted-foreground/60" />
               <p className="text-sm font-medium text-foreground">No listings yet</p>
-              <p className="text-xs text-muted-foreground">Get started by creating the first listing.</p>
-              <Link href="/admin/listings/new">
-                <Button size="sm" className="mt-1">
-                  <Plus className="h-4 w-4" /> New Listing
-                </Button>
-              </Link>
+              <p className="text-xs text-muted-foreground">Listings appear here once users post them.</p>
             </div>
           )
         }
       />
 
-      {/* Delete confirmation */}
-      <Dialog open={!!deleteTarget} onOpenChange={(v) => { if (!v && !deleting) { setDeleteTarget(null); setActionError(null); } }}>
+      {/* Reject / remove: both need a reason the lister will see */}
+      <Dialog open={!!reasonAction} onOpenChange={(v) => { if (!v && !submitting) { setReasonAction(null); setReason(''); setActionError(null); } }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-destructive">
-              <Trash2 className="h-4 w-4" /> Delete listing
+              {isReject ? <XCircle className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
+              {isReject ? 'Reject listing' : 'Remove listing'}
             </DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete{' '}
-              <span className="font-medium text-foreground">{deleteTarget?.title}</span>? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-600 dark:text-amber-400">
-            If this listing has any shortlists, inquiries, showings, offers, a transaction, a lease, or an ownership-verification
-            submission, it is <span className="font-medium">closed and archived</span> (soft-deleted) instead of
-            permanently removed. Otherwise it&apos;s deleted outright and its photos are removed from storage.
-          </div>
-
-          {actionError && (
-            <p className="text-sm text-destructive">{actionError}</p>
-          )}
-
-          <DialogFooter className="gap-2">
-            <Button
-              variant="ghost"
-              onClick={() => { setDeleteTarget(null); setActionError(null); }}
-              disabled={deleting}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDelete}
-              disabled={deleting}
-            >
-              {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
-              Delete listing
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Reject confirmation */}
-      <Dialog open={!!rejectTarget} onOpenChange={(v) => { if (!v && !rejecting) { setRejectTarget(null); setRejectReason(''); setActionError(null); } }}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <XCircle className="h-4 w-4" /> Reject listing
-            </DialogTitle>
-            <DialogDescription>
-              Provide a reason for rejecting{' '}
-              <span className="font-medium text-foreground">{rejectTarget?.title}</span>.
-              The submitter will be notified and can fix and resubmit.
+              Provide a reason for {isReject ? 'rejecting' : 'removing'}{' '}
+              <span className="font-medium text-foreground">{reasonAction?.listing.title}</span>.{' '}
+              {isReject
+                ? 'The lister will be notified and can fix and resubmit.'
+                : 'A take-down is final and the posting fee is not refunded. The lister will be notified.'}
             </DialogDescription>
           </DialogHeader>
 
           <Textarea
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
-            placeholder="e.g. Missing photos, incorrect price, incomplete description…"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Missing photos, misleading price, prohibited content…"
             rows={3}
             className="resize-none"
           />
 
-          {actionError && (
-            <p className="text-sm text-destructive">{actionError}</p>
-          )}
+          {actionError && <p className="text-sm text-destructive">{actionError}</p>}
 
           <DialogFooter className="gap-2">
             <Button
               variant="ghost"
-              onClick={() => { setRejectTarget(null); setRejectReason(''); setActionError(null); }}
-              disabled={rejecting}
+              onClick={() => { setReasonAction(null); setReason(''); setActionError(null); }}
+              disabled={submitting}
             >
               Cancel
             </Button>
-            <Button
-              variant="destructive"
-              onClick={handleReject}
-              disabled={rejecting || !rejectReason.trim()}
-            >
-              {rejecting && <Loader2 className="h-4 w-4 animate-spin" />}
-              Reject listing
+            <Button variant="destructive" onClick={submitReason} disabled={submitting || !reason.trim()}>
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {isReject ? 'Reject listing' : 'Remove listing'}
             </Button>
           </DialogFooter>
         </DialogContent>

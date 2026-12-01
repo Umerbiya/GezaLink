@@ -4,19 +4,19 @@
  *
  *   1. Matrix cells: an allow and a deny for the two keys the owner surface uses (`listing.create`,
  *      `listing.update`; the `owner_listing.*` keys are gone, the lister is a relationship now).
- *   2. `authorizeOwnerListing`, end to end with the session, listing and profile mocked: the owner and the
- *      assigned broker pass, a stranger, a staff member and a suspended owner are refused, and `ownerOnly`
- *      shuts the assigned broker out.
+ *   2. `authorizeOwnerListing`, end to end with the session, listing and profile mocked: the owner passes,
+ *      a stranger, a staff member and a suspended owner are refused (v2 has one lister per listing, so there
+ *      is no assigned broker and `ownerOnly` changes nothing).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   session: { data: { user: { id: 'OWNER' } as { id: string } | null }, error: null as unknown },
-  listing: null as null | { id: string; owner_id: string | null; local_broker_id: string | null },
-  profile: { id: 'OWNER', role: 'tenant', assignment_status: 'active' } as {
+  listing: null as null | { id: string; owner_id: string | null },
+  profile: { id: 'OWNER', role: 'user', status: 'active' } as {
     id: string;
     role: string;
-    assignment_status: string;
+    status: string;
   },
 }));
 
@@ -72,8 +72,8 @@ describe('owner surface: matrix cells', () => {
 describe('authorizeOwnerListing', () => {
   beforeEach(() => {
     h.session = { data: { user: { id: OWN } }, error: null };
-    h.listing = { id: 'L1', owner_id: OWN, local_broker_id: 'BROKER' };
-    h.profile = { id: OWN, role: 'tenant', assignment_status: 'active' };
+    h.listing = { id: 'L1', owner_id: OWN };
+    h.profile = { id: OWN, role: 'user', status: 'active' };
   });
 
   it('allows the owner', async () => {
@@ -82,27 +82,30 @@ describe('authorizeOwnerListing', () => {
     expect(r.listing?.id).toBe('L1');
   });
 
-  it('allows the assigned broker, and refuses them under ownerOnly', async () => {
+  it('ownerOnly changes nothing: the owner is the only lister', async () => {
+    expect((await authorizeOwnerListing('listing.update', 'L1', { ownerOnly: true })).error).toBeNull();
+  });
+
+  it('a former broker is a plain user and a stranger to a listing that is not theirs', async () => {
     h.session = { data: { user: { id: 'BROKER' } }, error: null };
-    h.profile = { id: 'BROKER', role: 'local_broker', assignment_status: 'active' };
-    expect((await authorizeOwnerListing('listing.update', 'L1')).error).toBeNull();
-    expect((await authorizeOwnerListing('listing.update', 'L1', { ownerOnly: true })).error).toBe('UNAUTHORIZED');
+    h.profile = { id: 'BROKER', role: 'user', status: 'active' };
+    expect((await authorizeOwnerListing('listing.update', 'L1')).error).toBe('UNAUTHORIZED');
   });
 
   it('refuses a stranger', async () => {
     h.session = { data: { user: { id: 'STRANGER' } }, error: null };
-    h.profile = { id: 'STRANGER', role: 'tenant', assignment_status: 'active' };
+    h.profile = { id: 'STRANGER', role: 'user', status: 'active' };
     expect((await authorizeOwnerListing('listing.update', 'L1')).error).toBe('UNAUTHORIZED');
   });
 
-  it('refuses a super admin: staff do not reach owner self-serve', async () => {
+  it('refuses an admin: staff do not reach owner self-serve', async () => {
     h.session = { data: { user: { id: 'ADMIN' } }, error: null };
-    h.profile = { id: 'ADMIN', role: 'super_admin', assignment_status: 'active' };
+    h.profile = { id: 'ADMIN', role: 'admin', status: 'active' };
     expect((await authorizeOwnerListing('listing.update', 'L1')).error).toBe('UNAUTHORIZED');
   });
 
-  it('refuses a blocked (suspended) owner', async () => {
-    h.profile = { id: OWN, role: 'tenant', assignment_status: 'blocked' };
+  it('refuses a suspended owner', async () => {
+    h.profile = { id: OWN, role: 'user', status: 'suspended' };
     expect((await authorizeOwnerListing('listing.update', 'L1')).error).toBe('UNAUTHORIZED');
   });
 
@@ -114,19 +117,19 @@ describe('authorizeOwnerListing', () => {
     expect((await authorizeOwnerListing('listing.update', 'L1')).error).toBe('NOT_FOUND');
   });
 
-  it('a listing with no owner and no broker matches nobody', async () => {
-    h.listing = { id: 'L1', owner_id: null, local_broker_id: null };
+  it('a listing with no owner matches nobody', async () => {
+    h.listing = { id: 'L1', owner_id: null };
     expect((await authorizeOwnerListing('listing.update', 'L1')).error).toBe('UNAUTHORIZED');
   });
 });
 
 describe('authorizeFor(listing.create)', () => {
-  it('allows an active tenant and refuses staff and a suspended user, with the portal’s codes', async () => {
-    h.profile = { id: OWN, role: 'tenant', assignment_status: 'active' };
+  it('allows an active user and refuses staff and a suspended user, with the portal’s codes', async () => {
+    h.profile = { id: OWN, role: 'user', status: 'active' };
     expect((await authorizeFor('listing.create')).error).toBeNull();
-    h.profile = { id: OWN, role: 'city_admin', assignment_status: 'active' };
+    h.profile = { id: OWN, role: 'moderator', status: 'active' };
     expect((await authorizeFor('listing.create')).error?.code).toBe('FORBIDDEN');
-    h.profile = { id: OWN, role: 'tenant', assignment_status: 'blocked' };
+    h.profile = { id: OWN, role: 'user', status: 'suspended' };
     expect((await authorizeFor('listing.create')).error?.code).toBe('ASSIGNMENT_BLOCKED');
   });
 });

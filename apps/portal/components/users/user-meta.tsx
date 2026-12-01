@@ -11,28 +11,28 @@ import { cn } from '@/lib/utils';
 // ---------------------------------------------------------------------------
 
 export const ROLE_LABELS: Record<string, string> = {
-  super_admin: 'Super Admin',
-  city_admin: 'City Admin',
-  subcity_admin: 'SubCity Admin',
-  city_finance: 'City Finance',
-  // Intake takes the first call and qualifies; the Advisor owns what follows.
-  intake_agent: 'Intake Agent',
-  advisor: 'Advisor',
-  local_broker: 'Local Broker',
-  owner: 'Property Owner',
-  tenant: 'Tenant',
+  admin: 'Admin',
+  moderator: 'Moderator',
+  finance: 'Finance',
+  user: 'User',
 };
 
 const ROLE_COLORS: Record<string, string> = {
-  super_admin: 'bg-purple-500/10 text-purple-600 border-purple-500/20 dark:text-purple-400',
-  city_admin: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20 dark:text-indigo-400',
-  subcity_admin: 'bg-cyan-500/10 text-cyan-600 border-cyan-500/20 dark:text-cyan-400',
-  city_finance: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400',
-  intake_agent: 'bg-blue-500/10 text-blue-600 border-blue-500/20 dark:text-blue-400',
-  advisor: 'bg-violet-500/10 text-violet-600 border-violet-500/20 dark:text-violet-400',
-  local_broker: 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400',
-  owner: 'bg-teal-500/10 text-teal-600 border-teal-500/20 dark:text-teal-400',
-  tenant: 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20',
+  admin: 'bg-purple-500/10 text-purple-600 border-purple-500/20 dark:text-purple-400',
+  moderator: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20 dark:text-indigo-400',
+  finance: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400',
+  user: 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20',
+};
+
+export const ACCOUNT_TYPE_LABELS: Record<string, string> = {
+  individual: 'Individual',
+  agency: 'Agency',
+};
+
+export const PROFILE_STATUS_LABELS: Record<string, string> = {
+  active: 'Active',
+  suspended: 'Suspended',
+  deleted: 'Removed',
 };
 
 const VERIFICATION_META: Record<
@@ -65,14 +65,14 @@ export function RoleBadge({ role, className }: { role: string; className?: strin
   return (
     <Badge
       variant="outline"
-      className={cn('font-medium', ROLE_COLORS[role] ?? ROLE_COLORS.tenant, className)}
+      className={cn('font-medium', ROLE_COLORS[role] ?? ROLE_COLORS.user, className)}
     >
       {ROLE_LABELS[role] ?? role}
     </Badge>
   );
 }
 
-export function StatusBadge({ active, className }: { active: boolean; className?: string }) {
+export function StatusBadge({ active, label, className }: { active: boolean; label?: string; className?: string }) {
   const Icon = active ? UserCheck : UserX;
   return (
     <Badge
@@ -86,7 +86,7 @@ export function StatusBadge({ active, className }: { active: boolean; className?
       )}
     >
       <Icon className="h-3 w-3" />
-      {active ? 'Active' : 'Deactivated'}
+      {label ?? (active ? 'Active' : 'Suspended')}
     </Badge>
   );
 }

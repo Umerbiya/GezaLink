@@ -1,6 +1,6 @@
 'use client';
 
-import { toV2Role } from '@Gezalink/core-sdk/roles';
+import { parseRole } from '@Gezalink/core-sdk/roles';
 import React from 'react';
 import { Menu, Search, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -93,7 +93,7 @@ export function TopBar({ recipientId, initialNotifications, role, profileName, p
               <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col space-y-1">
                   <p className="text-sm font-medium leading-none text-foreground">{profileName}</p>
-                  <p className="text-xs leading-none text-muted-foreground">{toV2Role(role)}</p>
+                  <p className="text-xs leading-none text-muted-foreground">{parseRole(role) ?? 'user'}</p>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="bg-border" />

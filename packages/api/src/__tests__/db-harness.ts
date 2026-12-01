@@ -135,91 +135,45 @@ export async function id(tx: Tx, sql: string, params: unknown[] = []): Promise<s
  * listing and a customer until S2.2 archived those tables.)
  */
 export async function baseFixture(tx: Tx) {
-  const advisor = await id(tx, `INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'T Advisor', 'advisor') RETURNING id`);
-  const other = await id(tx, `INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'T Other', 'tenant') RETURNING id`);
+  const lister = await id(tx, `INSERT INTO profiles (id, full_name, role, account_type) VALUES (gen_random_uuid(), 'T Lister', 'user', 'individual') RETURNING id`);
+  const other = await id(tx, `INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'T Other', 'user') RETURNING id`);
   const city = await id(tx, `INSERT INTO cities (name) VALUES ('T City ' || gen_random_uuid()) RETURNING id`);
   const subCity = await id(tx, `INSERT INTO sub_cities (city_id, name) VALUES ($1, 'T Sub') RETURNING id`, [city]);
   const listing = async (title: string) =>
     id(
       tx,
-      `INSERT INTO listings (title, price, property_type, purpose, sub_city_id, listing_source, owner_id, updated_at)
-       VALUES ($1, 10000, 'apartment', 'rent', $2, 'owner_self_listed', $3, now()) RETURNING id`,
+      `INSERT INTO listings (title, price, property_type, purpose, sub_city_id, owner_id, updated_at)
+       VALUES ($1, 10000, 'apartment', 'rent', $2, $3, now()) RETURNING id`,
       [title, subCity, other],
     );
   const listingA = await listing('T Listing A');
   const listingB = await listing('T Listing B');
-  return { advisor, other, city, subCity, listingA, listingB };
+  return { lister, other, city, subCity, listingA, listingB };
 }
 
-/** A profile with `role`; `status` is the profiles.assignment_status mirror. */
+/** A profile with the v2 `role` and `status` (active | suspended | deleted). */
 export async function profile(tx: Tx, role: string, name = `T ${role}`, status = 'active'): Promise<string> {
   return id(
     tx,
-    `INSERT INTO profiles (id, full_name, role, assignment_status)
-     VALUES (gen_random_uuid(), $1, $2::"UserRole", $3::"AssignmentStatus") RETURNING id`,
+    `INSERT INTO profiles (id, full_name, role, status)
+     VALUES (gen_random_uuid(), $1, $2::"UserRole", $3::"ProfileStatus") RETURNING id`,
     [name, role, status],
   );
 }
 
-/**
- * Staff with their per-role row. Status lives in staff_assignments (P2.4): the profile is inserted
- * with the wanted status, and the per-role insert creates the staff row at the profile's status.
- * `createdAt` orders the cascade's "earliest active" pick.
- */
-export const staff = {
-  async advisor(tx: Tx, subCity: string, status = 'active', name = 'T Advisor'): Promise<string> {
-    const p = await profile(tx, 'advisor', name, status);
-    await tx.query(
-      `INSERT INTO advisor_profiles (id, assigned_sub_city_id) VALUES ($1, $2)`,
-      [p, subCity],
-    );
-    return p;
-  },
-  async subcityAdmin(tx: Tx, subCity: string, status = 'active', createdAt = 'now()'): Promise<string> {
-    const p = await profile(tx, 'subcity_admin', 'T SubCity Admin', status);
-    await tx.query(
-      `INSERT INTO subcity_admin_profiles (id, assigned_sub_city_id, created_at)
-       VALUES ($1, $2, ${createdAt})`,
-      [p, subCity],
-    );
-    return p;
-  },
-  async cityAdmin(tx: Tx, city: string, status = 'active', createdAt = 'now()'): Promise<string> {
-    const p = await profile(tx, 'city_admin', 'T City Admin', status);
-    await tx.query(
-      `INSERT INTO city_admin_profiles (id, assigned_city_id, created_at)
-       VALUES ($1, $2, ${createdAt})`,
-      [p, city],
-    );
-    return p;
-  },
-  async broker(tx: Tx, subCity: string, managedBy: string, tier = 'premium', status = 'active'): Promise<string> {
-    const p = await profile(tx, 'local_broker', 'T Broker', status);
-    await tx.query(
-      `INSERT INTO local_broker_profiles (id, primary_sub_city_id, managed_by_subcity_admin_id, tier)
-       VALUES ($1, $2, $3, $4::"BrokerTier")`,
-      [p, subCity, managedBy, tier],
-    );
-    return p;
-  },
-};
-
-/** A rent listing in `subCity`, optionally brokered. */
+/** A rent listing in `subCity`; `status` defaults to a live one (the insert does not fire the guard). */
 export async function listing(
   tx: Tx,
   subCity: string,
   owner: string,
-  opts: { broker?: string | null; price?: number; purpose?: string; type?: string; status?: string } = {},
+  opts: { price?: number; purpose?: string; type?: string; status?: string } = {},
 ): Promise<string> {
   return id(
     tx,
-    `INSERT INTO listings (title, price, property_type, purpose, sub_city_id, listing_source, owner_id,
-                           local_broker_id, status, updated_at)
-     VALUES ('T Listing', $1, $2::"PropertyType", $3::"ListingPurpose", $4, 'owner_self_listed', $5, $6,
-             $7::"ListingStatus", now())
+    `INSERT INTO listings (title, price, property_type, purpose, sub_city_id, owner_id, status, updated_at)
+     VALUES ('T Listing', $1, $2::"PropertyType", $3::"ListingPurpose", $4, $5, $6::"ListingStatus", now())
      RETURNING id`,
-    [opts.price ?? 10000, opts.type ?? 'apartment', opts.purpose ?? 'rent', subCity, owner, opts.broker ?? null,
-     opts.status ?? 'active'],
+    [opts.price ?? 10000, opts.type ?? 'apartment', opts.purpose ?? 'rent', subCity, owner, opts.status ?? 'active'],
   );
 }
 

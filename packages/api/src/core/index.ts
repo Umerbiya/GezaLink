@@ -31,8 +31,6 @@ export {
   denialReason,
   forbidden,
   isPermissionDenied,
-  toV2Role,
-  toV2Status,
 } from './permissions';
 export type {
   Action,

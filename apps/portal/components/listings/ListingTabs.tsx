@@ -3,7 +3,7 @@
 import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Building2, Star, Shield, Clock, Zap } from 'lucide-react';
+import { Building2, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 function ListingTabsInner() {
@@ -11,42 +11,15 @@ function ListingTabsInner() {
   const searchParams = useSearchParams();
 
   const onListingsPage = pathname === '/admin/listings';
-  const currentTier = searchParams.get('tier');
   const currentStatus = searchParams.get('status');
 
-  const isAll = onListingsPage && !currentTier && !currentStatus;
+  const isAll = onListingsPage && !currentStatus;
 
   const tabs = [
-    {
-      name: 'All Listings',
-      href: '/admin/listings',
-      icon: Building2,
-      isActive: isAll,
-    },
-    {
-      name: 'Premium',
-      href: '/admin/listings?tier=tier_2_premium',
-      icon: Star,
-      isActive: onListingsPage && currentTier === 'tier_2_premium',
-    },
-    {
-      name: 'Free',
-      href: '/admin/listings?tier=tier_1_free',
-      icon: Shield,
-      isActive: onListingsPage && currentTier === 'tier_1_free',
-    },
-    {
-      name: 'Pending Approval',
-      href: '/admin/listings?status=pending_verification',
-      icon: Clock,
-      isActive: onListingsPage && currentStatus === 'pending_verification',
-    },
-    {
-      name: 'Boost Requests',
-      href: '/admin/listings/boost-requests',
-      icon: Zap,
-      isActive: pathname === '/admin/listings/boost-requests',
-    },
+    { name: 'All Listings', href: '/admin/listings', icon: Building2, isActive: isAll },
+    { name: 'Pending Review', href: '/admin/listings?status=pending_review', icon: Clock, isActive: onListingsPage && currentStatus === 'pending_review' },
+    { name: 'Active', href: '/admin/listings?status=active', icon: CheckCircle2, isActive: onListingsPage && currentStatus === 'active' },
+    { name: 'Rejected', href: '/admin/listings?status=rejected', icon: XCircle, isActive: onListingsPage && currentStatus === 'rejected' },
   ];
 
   return (

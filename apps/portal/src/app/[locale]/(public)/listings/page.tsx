@@ -7,7 +7,6 @@ import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
 import { localeAlternates, pageTitle } from '@/lib/seo';
 import type { SearchFilters } from '@/lib/marketplace-types';
 import { ListingsToolbar } from '@/components/marketplace/listings-toolbar';
-import { ExploreStrip } from '@/components/marketplace/explore-strip';
 import { ResultsSummary } from '@/components/marketplace/results-summary';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { LoadMoreListings } from '@/components/marketplace/load-more-listings';
@@ -76,7 +75,6 @@ export default async function ListingsPage({
 
       <ListingsToolbar subCities={subCities} className="mt-2" />
 
-      <ExploreStrip />
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <ResultsSummary total={total} sort={filters.sort} />

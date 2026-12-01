@@ -15,24 +15,24 @@ import {
 } from '../listing-visibility';
 
 const SRC = join(__dirname, '..');
-const live = { is_public: true, deleted_at: null };
+const live = { deleted_at: null };
 
 describe('listing visibility (P5.6)', () => {
-  it('discoverable means public, not deleted and active', () => {
+  it('discoverable means not deleted and active (visibility is the status, S2.3)', () => {
     expect(isListingDiscoverable({ ...live, status: 'active' })).toBe(true);
     expect(isListingDiscoverable({ ...live, status: 'under_offer' })).toBe(false);
-    expect(isListingDiscoverable({ ...live, status: 'reserved' })).toBe(false);
-    expect(isListingDiscoverable({ ...live, status: 'active', is_public: false })).toBe(false);
+    for (const status of ['draft', 'pending_payment', 'pending_review', 'paused', 'rented', 'sold', 'expired', 'rejected', 'removed', 'archived']) {
+      expect(isListingDiscoverable({ ...live, status }), status).toBe(false);
+    }
     expect(isListingDiscoverable({ ...live, status: 'active', deleted_at: new Date() })).toBe(false);
   });
 
   it('accepts offers adds under_offer and nothing else', () => {
     expect(listingAcceptsOffers({ ...live, status: 'under_offer' })).toBe(true);
     expect(listingAcceptsOffers({ ...live, status: 'active' })).toBe(true);
-    for (const status of ['reserved', 'unavailable', 'temporarily_closed', 'sold', 'rented', 'closed', 'expired', 'draft', 'pending_verification']) {
+    for (const status of ['paused', 'sold', 'rented', 'expired', 'draft', 'pending_review', 'pending_payment', 'rejected', 'removed', 'archived']) {
       expect(listingAcceptsOffers({ ...live, status })).toBe(false);
     }
-    expect(listingAcceptsOffers({ ...live, status: 'under_offer', is_public: false })).toBe(false);
     expect(listingAcceptsOffers({ ...live, status: 'under_offer', deleted_at: new Date() })).toBe(false);
   });
 

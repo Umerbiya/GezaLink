@@ -399,7 +399,7 @@ export async function revokeAllSessions(userId: string): Promise<number> {
 }
 
 /**
- * Refresh the `portalRole` / `assignmentStatus` stamped on a user's live
+ * Refresh the `portalRole` / `portalStatus` stamped on a user's live
  * sessions.
  *
  * Needed because those fields are written once, by
@@ -415,12 +415,12 @@ export async function revokeAllSessions(userId: string): Promise<number> {
 export async function syncSessionClaims(userId: string): Promise<void> {
   const profile = await prisma.profile.findUnique({
     where: { id: userId },
-    select: { role: true, assignment_status: true },
+    select: { role: true, status: true },
   });
   if (!profile) return;
   await prisma.ba_session.updateMany({
     where: { userId },
-    data: { portalRole: profile.role, assignmentStatus: profile.assignment_status, updatedAt: new Date() },
+    data: { portalRole: profile.role, portalStatus: profile.status, updatedAt: new Date() },
   });
 }
 

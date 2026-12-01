@@ -1,4 +1,3 @@
-import { Star, Shield } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
@@ -7,30 +6,37 @@ import { cn } from '@/lib/utils';
 
 export const STATUS_LABELS: Record<string, string> = {
   draft: 'Draft',
+  pending_payment: 'Pending Payment',
+  pending_review: 'Pending Review',
   active: 'Active',
-  pending_verification: 'Pending Approval',
+  paused: 'Paused',
+  under_offer: 'Under Offer',
   rented: 'Rented',
   sold: 'Sold',
   expired: 'Expired',
-  closed: 'Closed',
-  unavailable: 'Unavailable',
-  sold_outside_platform: 'Sold Outside Platform',
-  rented_outside_platform: 'Rented Outside Platform',
-  temporarily_closed: 'Temporarily Closed',
+  rejected: 'Rejected',
+  removed: 'Removed',
+  archived: 'Archived',
 };
 
+const MUTED = 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20';
+const AMBER = 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400';
+const RED = 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400';
+const INDIGO = 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20 dark:text-indigo-400';
+
 const STATUS_META: Record<string, string> = {
-  draft: 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20',
+  draft: MUTED,
+  pending_payment: AMBER,
+  pending_review: AMBER,
   active: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400',
-  pending_verification: 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400',
-  rented: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20 dark:text-indigo-400',
-  sold: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20 dark:text-indigo-400',
-  expired: 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400',
-  closed: 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20',
-  unavailable: 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400',
-  sold_outside_platform: 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20',
-  rented_outside_platform: 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20',
-  temporarily_closed: 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400',
+  paused: MUTED,
+  under_offer: INDIGO,
+  rented: INDIGO,
+  sold: INDIGO,
+  expired: RED,
+  rejected: RED,
+  removed: RED,
+  archived: MUTED,
 };
 
 export function ListingStatusBadge({ status, className }: { status: string; className?: string }) {
@@ -40,33 +46,6 @@ export function ListingStatusBadge({ status, className }: { status: string; clas
     </Badge>
   );
 }
-
-export function ListingTierBadge({ tier, className }: { tier: string; className?: string }) {
-  const isPremium = tier === 'tier_2_premium';
-  const Icon = isPremium ? Star : Shield;
-  return (
-    <Badge
-      variant="outline"
-      className={cn(
-        'font-medium',
-        isPremium
-          ? 'bg-purple-500/10 text-purple-600 border-purple-500/20 dark:text-purple-400'
-          : 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20 dark:text-indigo-400',
-        className
-      )}
-    >
-      <Icon className="h-3 w-3" />
-      {isPremium ? 'Premium' : 'Free'}
-    </Badge>
-  );
-}
-
-export const SOURCE_LABELS: Record<string, string> = {
-  subcity_admin_sourced: 'SubCity Admin',
-  standard_broker_sourced: 'Standard Broker',
-  premium_broker_sourced: 'Premium Broker',
-  owner_self_listed: 'Owner',
-};
 
 export const CONSTRUCTION_STATUS_LABELS: Record<string, string> = {
   off_plan: 'Off-plan',

@@ -48,7 +48,7 @@ export async function GET() {
 
     const profile = await prisma.profile.findUnique({
       where: { id: session.user.id },
-      select: { role: true, assignment_status: true },
+      select: { role: true, status: true },
     });
     if (!profile) {
       // A session with no profile is not staff. Fail closed — the middleware
@@ -59,13 +59,13 @@ export async function GET() {
     // Best-effort: re-stamp the session so subsequent requests hit the cookie
     // cache instead of this route. Never allowed to fail the response — the
     // answer above is already correct.
-    const stamped = session.session as { portalRole?: string | null; assignmentStatus?: string | null };
-    if (stamped?.portalRole !== profile.role || stamped?.assignmentStatus !== profile.assignment_status) {
+    const stamped = session.session as { portalRole?: string | null; portalStatus?: string | null };
+    if (stamped?.portalRole !== profile.role || stamped?.portalStatus !== profile.status) {
       void syncSessionClaims(session.user.id).catch(() => undefined);
     }
 
     return NextResponse.json(
-      { userId: session.user.id, role: profile.role, status: profile.assignment_status },
+      { userId: session.user.id, role: profile.role, status: profile.status },
       { status: 200, headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {

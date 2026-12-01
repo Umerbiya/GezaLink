@@ -428,40 +428,30 @@ describe('audit.read', () => {
   });
 });
 
-describe('actorFromProfile (the read-time mapping, R8)', () => {
-  const p = (role: string, assignment_status = 'active') => ({ id: ME, role, assignment_status });
+describe('actorFromProfile (profiles.role and profiles.status, S2.3)', () => {
+  const p = (role: string, status = 'active') => ({ id: ME, role, status });
 
-  it('maps the v1 enum', () => {
-    expect(actorFromProfile(p('super_admin')).role).toBe('admin');
-    expect(actorFromProfile(p('city_admin')).role).toBe('moderator');
-    expect(actorFromProfile(p('city_finance')).role).toBe('finance');
-    for (const role of ['subcity_admin', 'intake_agent', 'advisor', 'local_broker', 'tenant']) {
-      expect(actorFromProfile(p(role)).role, role).toBe('user');
-    }
+  it('passes the v2 role and status through', () => {
+    expect(actorFromProfile(p('admin'))).toEqual({ id: ME, role: 'admin', status: 'active' });
+    expect(actorFromProfile(p('moderator', 'suspended'))).toEqual({ id: ME, role: 'moderator', status: 'suspended' });
+    expect(actorFromProfile(p('user', 'deleted'))).toEqual({ id: ME, role: 'user', status: 'deleted' });
   });
 
-  it('maps the v1 assignment status, and a soft-deleted profile', () => {
-    expect(actorFromProfile(p('tenant', 'active')).status).toBe('active');
-    expect(actorFromProfile(p('city_admin', 'blocked')).status).toBe('suspended');
-    expect(actorFromProfile(p('city_admin', 'revoked')).status).toBe('deleted');
-    expect(actorFromProfile({ ...p('tenant'), deleted_at: new Date() }).status).toBe('deleted');
+  it('a soft-deleted profile is deleted whatever its status says', () => {
+    expect(actorFromProfile({ ...p('user'), deleted_at: new Date() }).status).toBe('deleted');
   });
 
-  it('passes v2 values through, so it keeps working after the enum migration', () => {
-    expect(actorFromProfile({ id: ME, role: 'moderator', status: 'suspended' })).toEqual({ id: ME, role: 'moderator', status: 'suspended' });
-  });
-
-  it('treats a role the matrix has never heard of as a plain user (least privilege)', () => {
-    expect(actorFromProfile(p('call_center_agent')).role).toBe('user');
-    expect(actorFromProfile({ id: ME, role: null }).role).toBe('user');
-  });
-
-  it('a former sub-city admin, intake agent or advisor holds no staff power', () => {
-    for (const role of ['subcity_admin', 'intake_agent', 'advisor']) {
+  it('fails closed on anything that is not exactly a v2 value: no staff power, every key refused', () => {
+    // A v1 value (a stale session or a hand-built row) is NOT mapped any more.
+    for (const role of ['super_admin', 'city_admin', 'city_finance', 'subcity_admin', 'intake_agent', 'advisor', 'local_broker', 'tenant', 'call_center_agent', '']) {
       const a = actorFromProfile(p(role));
-      for (const action of ['listing.approve', 'report.resolve', 'user.suspend', 'payment.confirm', 'settings.manage'] as const) {
+      expect(a.role, role).toBe('user');
+      expect(a.status, role).toBe('deleted');
+      for (const action of ['listing.create', 'listing.approve', 'report.resolve', 'user.suspend', 'payment.confirm', 'settings.manage'] as const) {
         expect(can(a, action, { ownerId: OTHER, listingOwnerId: OTHER, targetRole: 'user' }), `${role} / ${action}`).toBe(false);
       }
     }
+    expect(actorFromProfile({ id: ME, role: null }).status).toBe('deleted');
+    expect(actorFromProfile(p('user', 'blocked')).status).toBe('deleted'); // the v1 assignment values are not statuses
   });
 });

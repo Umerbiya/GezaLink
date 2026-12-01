@@ -3,57 +3,22 @@
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  approveListing, rejectListing, renewListing, boostListing, unboostListing,
-  closeListing, reopenListing, deleteListing, setListingMapVisibility, errorMessage,
-} from '@Gezalink/api';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { approveListing, rejectListing, removeListing, errorMessage } from '@Gezalink/api';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
 import {
-  ArrowLeft, ChevronRight, Building2, MapPin, CheckCircle, XCircle, RefreshCw, Zap, ZapOff,
-  Trash2, ImageIcon, Pencil, Loader2, Clock, ExternalLink, Bed, Bath, Ruler, Layers,
-  TrendingUp, TrendingDown, Phone, CalendarDays, FileText, Heart, Tag, Percent,
-  ChefHat, Video, Layers3,
+  ArrowLeft, Building2, MapPin, CalendarDays, CheckCircle, XCircle, Trash2, Loader2, Heart, User,
 } from 'lucide-react';
-import {
-  ListingStatusBadge, ListingTierBadge, SOURCE_LABELS, CONSTRUCTION_STATUS_LABELS,
-  AMENITY_LABELS, type AmenityFlags,
-} from './listing-meta';
+import { ListingStatusBadge, AMENITY_LABELS, CONSTRUCTION_STATUS_LABELS, type AmenityFlags } from './listing-meta';
+import { formatETB, listingMediaUrl } from '@/lib/utils';
 import { formatDate } from '@/components/users/user-meta';
-import { formatETB, listingMediaUrl, daysUntil, cn } from '@/lib/utils';
-import { resolveMediaUrl } from '@Gezalink/api/media-url';
 
-const NEARBY_PLACE_GROUPS: { key: 'nearby_schools' | 'nearby_hospitals' | 'nearby_markets'; label: string }[] = [
-  { key: 'nearby_schools', label: 'Schools' },
-  { key: 'nearby_hospitals', label: 'Hospitals' },
-  { key: 'nearby_markets', label: 'Markets' },
-];
-
-const UTILITY_LABELS: Record<string, string> = {
-  water: 'Water',
-  electricity: 'Electricity',
-  internet: 'Internet',
-};
-
-const ADMIN_ROLES = ['super_admin', 'city_admin', 'subcity_admin'];
-const MAP_ADMIN_ROLES = ['super_admin', 'city_admin'];
-
-const AUDIT_ACTION_LABELS: Record<string, string> = {
-  status_change: 'Status Change',
-  listing_edit: 'Listing Edited',
-  admin_override: 'Admin Action',
-};
-
-const AUDIT_TONE: Record<string, string> = {
-  status_change: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400',
-  admin_override: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-};
+/** `listing.approve`, `listing.reject` and `listing.remove`: Admin and Moderator. Finance reads. */
+const MODERATION_ROLES = ['admin', 'moderator'];
 
 interface ListingDetailProps {
   listing: {
@@ -61,49 +26,32 @@ interface ListingDetailProps {
     title: string;
     description: string | null;
     price: string;
-    deal_price: string | null;
-    deal_expires_at: Date | null;
     status: string;
-    listing_tier: string;
-    listing_source: string;
+    category: string | null;
     property_type: string;
     purpose: string;
     is_negotiable: boolean;
-    is_single_unit: boolean;
-    is_boosted: boolean;
-    is_demoted: boolean;
-    is_public: boolean;
     show_map: boolean;
     construction_status: string;
     rejection_reason: string | null;
-    lat: string | null;
-    lng: string | null;
-    owner_id: string;
+    neighborhood: string | null;
+    agent_display_name: string | null;
     created_at: Date;
+    published_at: Date | null;
     expires_at: Date | null;
-    last_renewed_at: Date | null;
-    // §6 two-tier reserve (Phase 3) — set only while status === 'reserved'.
     sub_city: { name: string; city: { name: string } };
     property_metadata: (AmenityFlags & {
       woreda: string | null;
-      karta_id: string | null;
       bedrooms: number;
       bathrooms: number;
       kitchens: number | null;
       area_sqm: string | null;
       floor_count: number;
-      nearby_schools: string[];
-      nearby_hospitals: string[];
-      nearby_markets: string[];
-      utilities_status: Record<string, boolean>;
     }) | null;
-    owner: { id: string; full_name: string; phone_number: string };
-    sourcing_admin: { profile: { full_name: string } } | null;
-    local_broker: { profile: { full_name: string; phone_number: string }; tier: string } | null;
+    owner: { id: string; full_name: string; phone_number: string | null; account_type: string | null };
     media: Array<{ id: string; storage_url: string; watermarked_url: string | null; is_primary: boolean }>;
-    boost_records: Array<{ id: string; expires_at: Date | null; created_at: Date }>;
+    price_history: Array<{ id: string; old_price: string; new_price: string; changed_at: Date }>;
     _count: { user_favorites: number };
-    transaction: { id: string; closing_price: string; closed_at: Date } | null;
     auditLogs: Array<{ id: string; action: string; note: string | null; created_at: Date }>;
   };
   video: { id: string; storage_url: string; status: string } | null;
@@ -111,638 +59,250 @@ interface ListingDetailProps {
   actorRole: string;
 }
 
+type Dialog = 'reject' | 'remove' | null;
+
 export function ListingDetail({ listing, video, actorId, actorRole }: ListingDetailProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState('');
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [mapOn, setMapOn] = useState(listing.show_map);
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [reason, setReason] = useState('');
 
-  const isAdmin = ADMIN_ROLES.includes(actorRole);
-  const canToggleMap = MAP_ADMIN_ROLES.includes(actorRole);
-  const canDelete = listing.owner_id === actorId || ['super_admin', 'city_admin'].includes(actorRole);
-  const isResidential = ['apartment', 'house', 'condo'].includes(listing.property_type);
-  const hasActiveDeal = !!listing.deal_price && !!listing.deal_expires_at && new Date(listing.deal_expires_at) > new Date();
+  // Separation of duties: staff cannot act on a listing that is theirs (the matrix refuses it as well).
+  const canModerate = MODERATION_ROLES.includes(actorRole) && listing.owner.id !== actorId;
+  const removable = !['rented', 'sold', 'removed', 'archived'].includes(listing.status);
+  const meta = listing.property_metadata;
+  const cover = listing.media.find((m) => m.is_primary) ?? listing.media[0];
 
-  const run = (key: string, fn: () => Promise<{ error?: { message?: string } | null }>, onDone?: () => void) => {
+  const run = (key: string, fn: () => Promise<{ error?: unknown }>) => {
     setActionError(null);
     setBusy(key);
     startTransition(async () => {
       const res = await fn();
       setBusy(null);
-      if (res?.error) {
-        setActionError(errorMessage(res.error as any));
-      } else {
-        onDone?.();
-        router.refresh();
-      }
+      if (res?.error) setActionError(errorMessage(res.error));
+      else { setDialog(null); setReason(''); router.refresh(); }
     });
   };
-
-  const handleReject = () => {
-    if (!rejectReason.trim()) {
-      setActionError('A rejection reason is required.');
-      return;
-    }
-    run('reject', () => rejectListing(listing.id, rejectReason.trim()), () => {
-      setRejectOpen(false);
-      setRejectReason('');
-    });
-  };
-
-  const handleDelete = () => {
-    setActionError(null);
-    setBusy('delete');
-    startTransition(async () => {
-      const res = await deleteListing(listing.id);
-      setBusy(null);
-      if (res.error) {
-        setActionError(errorMessage(res.error as any));
-      } else {
-        router.push('/admin/listings');
-      }
-    });
-  };
-
-  const handleMapToggle = (next: boolean) => {
-    setActionError(null);
-    setMapOn(next);
-    setBusy('map');
-    startTransition(async () => {
-      const res = await setListingMapVisibility(listing.id, next);
-      setBusy(null);
-      if (res?.error) {
-        setActionError(errorMessage(res.error as any));
-        setMapOn(!next);
-      } else {
-        router.refresh();
-      }
-    });
-  };
-
-  const activeBoost = listing.boost_records[0];
-  const primaryMedia = listing.media.find((m) => m.is_primary) ?? listing.media[0];
 
   return (
     <div className="space-y-6">
-      {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Link href="/admin/listings" className="hover:text-foreground transition-colors">
-          Listings
-        </Link>
-        <ChevronRight className="h-3 w-3" />
-        <span className="text-foreground truncate max-w-[280px]">{listing.title}</span>
-      </nav>
+      <Link href="/admin/listings" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="h-4 w-4" /> Back to listings
+      </Link>
 
-      {/* Hero */}
-      <Card className="shadow-none">
-        <CardContent className="pt-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-            <div className="flex items-start gap-4 min-w-0">
-              <Link href="/admin/listings" className="mt-1 shrink-0">
-                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground -ml-2">
-                  <ArrowLeft className="h-5 w-5" />
-                </Button>
-              </Link>
-              {primaryMedia ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={listingMediaUrl(primaryMedia)}
-                  alt=""
-                  className="h-20 w-20 rounded-xl object-cover shadow-lg shrink-0 ring-1 ring-border"
-                />
-              ) : (
-                <div className="h-20 w-20 rounded-xl bg-muted flex items-center justify-center shrink-0 shadow-lg ring-1 ring-border">
-                  <Building2 className="h-7 w-7 text-muted-foreground" />
-                </div>
-              )}
-              <div className="min-w-0 pt-0.5">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground">{listing.title}</h1>
-                <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-                  <ListingStatusBadge status={listing.status} />
-                  <ListingTierBadge tier={listing.listing_tier} />
-                  {listing.is_boosted && (
-                    <Badge variant="outline" className="font-medium bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400">
-                      <TrendingUp className="h-3 w-3" /> Boosted
-                    </Badge>
-                  )}
-                  {listing.is_demoted && (
-                    <Badge variant="outline" className="font-medium bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400">
-                      <TrendingDown className="h-3 w-3" /> Demoted
-                    </Badge>
-                  )}
-                  {hasActiveDeal && (
-                    <Badge variant="outline" className="font-medium bg-orange-500/10 text-orange-600 border-orange-500/20 dark:text-orange-400">
-                      <Percent className="h-3 w-3" /> Deal until {formatDate(listing.deal_expires_at!)}
-                    </Badge>
-                  )}
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
-                  {hasActiveDeal ? (
-                    <span className="inline-flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground line-through">{formatETB(listing.price)}</span>
-                      <span className="text-base font-semibold text-orange-600 dark:text-orange-400">{formatETB(listing.deal_price!)}</span>
-                    </span>
-                  ) : (
-                    <span className="text-base font-semibold text-foreground">{formatETB(listing.price)}</span>
-                  )}
-                  <span className="capitalize">{listing.property_type} &middot; {listing.purpose}</span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="h-3.5 w-3.5 shrink-0" />
-                    {listing.sub_city.city.name} &rarr; {listing.sub_city.name}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <CalendarDays className="h-3.5 w-3.5 shrink-0" />
-                    Listed {formatDate(listing.created_at)}
-                  </span>
-                </div>
-              </div>
+      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+        <div className="flex items-start gap-4 min-w-0">
+          {cover ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={listingMediaUrl(cover)}
+              alt=""
+              className="h-20 w-20 rounded-xl object-cover shadow-lg shrink-0 ring-1 ring-border"
+            />
+          ) : (
+            <div className="h-20 w-20 rounded-xl bg-muted flex items-center justify-center shrink-0 ring-1 ring-border">
+              <Building2 className="h-7 w-7 text-muted-foreground" />
             </div>
+          )}
+          <div className="min-w-0 pt-0.5">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">{listing.title}</h1>
+            <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+              <ListingStatusBadge status={listing.status} />
+              {listing.category && <span className="text-xs text-muted-foreground capitalize">{listing.category}</span>}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
+              <span className="text-base font-semibold text-foreground">{formatETB(listing.price)}</span>
+              <span className="capitalize">{listing.property_type} &middot; {listing.purpose}</span>
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                {listing.sub_city.city.name} &rarr; {listing.sub_city.name}
+                {listing.neighborhood ? ` · ${listing.neighborhood}` : ''}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                Posted {formatDate(listing.created_at)}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Heart className="h-3.5 w-3.5 shrink-0" /> {listing._count.user_favorites}
+              </span>
+            </div>
+          </div>
+        </div>
 
-            {/* Primary actions */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {listing.status === 'pending_verification' && isAdmin && (
-                <>
-                  <Button
-                    size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                    disabled={isPending}
-                    onClick={() => run('approve', () => approveListing(listing.id))}
-                  >
-                    {busy === 'approve' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" />}
-                    Approve
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 border-red-500/20"
-                    onClick={() => { setActionError(null); setRejectReason(''); setRejectOpen(true); }}
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> Reject
-                  </Button>
-                </>
-              )}
-
-              {listing.status === 'active' && (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isPending}
-                    onClick={() => run('renew', () => renewListing(listing.id))}
-                  >
-                    {busy === 'renew' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                    Renew
-                  </Button>
-                  {isAdmin && (
-                    listing.is_boosted ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-amber-600 hover:text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 border-amber-500/20"
-                        disabled={isPending}
-                        onClick={() => run('unboost', () => unboostListing(listing.id))}
-                      >
-                        {busy === 'unboost' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ZapOff className="h-3.5 w-3.5" />}
-                        Unboost
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-amber-600 hover:text-amber-600 hover:bg-amber-500/10 dark:text-amber-400 border-amber-500/20"
-                        disabled={isPending}
-                        onClick={() => run('boost', () => boostListing(listing.id))}
-                      >
-                        {busy === 'boost' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
-                        Boost
-                      </Button>
-                    )
-                  )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="text-muted-foreground"
-                    disabled={isPending}
-                    onClick={() => run('close', () => closeListing(listing.id))}
-                  >
-                    {busy === 'close' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
-                    Close
-                  </Button>
-                </>
-              )}
-
-              {listing.status === 'closed' && (
+        {canModerate && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {listing.status === 'pending_review' && (
+              <>
                 <Button
-                  variant="outline"
                   size="sm"
-                  className="text-emerald-600 hover:text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 border-emerald-500/20"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
                   disabled={isPending}
-                  onClick={() => run('reopen', () => reopenListing(listing.id))}
+                  onClick={() => run('approve', () => approveListing(listing.id))}
                 >
-                  {busy === 'reopen' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" />}
-                  Activate
+                  {busy === 'approve' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" />}
+                  Approve
                 </Button>
-              )}
-
-              <Link href={`/admin/listings/${listing.id}/edit`}>
-                <Button variant="outline" size="sm">
-                  <Pencil className="h-3.5 w-3.5" /> Edit
-                </Button>
-              </Link>
-
-              {canDelete && (
                 <Button
                   variant="outline"
                   size="sm"
                   className="text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 border-red-500/20"
-                  onClick={() => { setActionError(null); setDeleteOpen(true); }}
+                  onClick={() => { setActionError(null); setReason(''); setDialog('reject'); }}
                 >
-                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                  <XCircle className="h-3.5 w-3.5" /> Reject
                 </Button>
-              )}
-            </div>
+              </>
+            )}
+            {removable && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 border-red-500/20"
+                onClick={() => { setActionError(null); setReason(''); setDialog('remove'); }}
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Remove
+              </Button>
+            )}
           </div>
-          {actionError && <p className="text-xs text-destructive mt-3">{actionError}</p>}
-          {listing.rejection_reason && listing.status === 'draft' && (
-            <div className="mt-4 rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-600 dark:text-amber-400">
-              <span className="font-medium">Last rejection reason:</span> {listing.rejection_reason}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        )}
+      </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Left column */}
-        <div className="xl:col-span-1 space-y-6">
-          {/* Photos */}
-          <Card className="shadow-none">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Photos</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {listing.media.length === 0 ? (
-                <div className="text-center py-6 text-muted-foreground text-sm">No photos uploaded yet.</div>
-              ) : (
-                <div className="grid grid-cols-3 gap-2">
-                  {listing.media.slice(0, 6).map((m) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      key={m.id}
-                      src={listingMediaUrl(m)}
-                      alt=""
-                      className={cn(
-                        'aspect-square rounded-lg object-cover ring-1 ring-border',
-                        m.is_primary && 'ring-2 ring-primary'
-                      )}
-                    />
-                  ))}
-                </div>
-              )}
-              <Link href={`/admin/listings/${listing.id}/media`}>
-                <Button variant="outline" size="sm" className="w-full">
-                  <ImageIcon className="h-3.5 w-3.5" /> Manage photos ({listing.media.length})
-                </Button>
-              </Link>
+      {actionError && !dialog && (
+        <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">{actionError}</div>
+      )}
+
+      {listing.rejection_reason && (listing.status === 'rejected' || listing.status === 'removed') && (
+        <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-400">
+          <span className="font-medium">{listing.status === 'removed' ? 'Removal reason:' : 'Rejection reason:'}</span> {listing.rejection_reason}
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2 space-y-6">
+          <Card className="bg-card border-border shadow-none">
+            <CardHeader className="pb-3"><CardTitle className="text-sm font-medium text-muted-foreground">Description</CardTitle></CardHeader>
+            <CardContent className="text-sm text-foreground whitespace-pre-wrap">
+              {listing.description || <span className="text-muted-foreground">No description.</span>}
             </CardContent>
           </Card>
 
-          {/* Property details */}
-          <Card className="shadow-none">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Property Details</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                {isResidential && (
-                  <>
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Bed className="h-3.5 w-3.5 shrink-0" /> {listing.property_metadata?.bedrooms ?? 0} bed
-                    </div>
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Bath className="h-3.5 w-3.5 shrink-0" /> {listing.property_metadata?.bathrooms ?? 0} bath
-                    </div>
-                    {!!listing.property_metadata?.kitchens && (
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <ChefHat className="h-3.5 w-3.5 shrink-0" /> {listing.property_metadata.kitchens} kitchen
-                      </div>
-                    )}
-                  </>
-                )}
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <Ruler className="h-3.5 w-3.5 shrink-0" /> {listing.property_metadata?.area_sqm ?? '—'} sqm
-                </div>
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <Layers className="h-3.5 w-3.5 shrink-0" /> Floor {listing.property_metadata?.floor_count ?? 0}
-                </div>
-              </div>
-
-              <div className="text-sm text-muted-foreground">
-                <span className="font-medium text-foreground">Construction:</span>{' '}
-                {CONSTRUCTION_STATUS_LABELS[listing.construction_status] ?? listing.construction_status}
-              </div>
-              {listing.property_metadata?.woreda && (
-                <div className="text-sm text-muted-foreground">
-                  <span className="font-medium text-foreground">Woreda:</span> {listing.property_metadata.woreda}
-                </div>
-              )}
-              {listing.property_metadata?.karta_id && (
-                <div className="text-sm text-muted-foreground">
-                  <span className="font-medium text-foreground">Karta ID:</span> {listing.property_metadata.karta_id}
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-1.5">
-                {listing.is_negotiable && (
-                  <Badge variant="outline" className="font-medium bg-indigo-500/10 text-indigo-600 border-indigo-500/20 dark:text-indigo-400">
-                    <Tag className="h-3 w-3" /> Negotiable
-                  </Badge>
-                )}
-                {!listing.is_single_unit && (
-                  <Badge variant="outline" className="font-medium bg-sky-500/10 text-sky-600 border-sky-500/20 dark:text-sky-400">
-                    <Layers3 className="h-3 w-3" /> Multi-unit
-                  </Badge>
-                )}
-              </div>
-
-              {listing.property_metadata && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {AMENITY_LABELS.filter((a) => listing.property_metadata![a.key]).map((a) => (
-                    <Badge key={a.key} variant="outline" className="text-xs font-normal text-muted-foreground">
-                      {a.label}
-                    </Badge>
+          {meta && (
+            <Card className="bg-card border-border shadow-none">
+              <CardHeader className="pb-3"><CardTitle className="text-sm font-medium text-muted-foreground">Property</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+                  <div><dt className="text-xs text-muted-foreground">Bedrooms</dt><dd className="text-foreground">{meta.bedrooms}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Bathrooms</dt><dd className="text-foreground">{meta.bathrooms}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Area</dt><dd className="text-foreground">{meta.area_sqm ? `${meta.area_sqm} m²` : '—'}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Floors</dt><dd className="text-foreground">{meta.floor_count}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Construction</dt><dd className="text-foreground">{CONSTRUCTION_STATUS_LABELS[listing.construction_status] ?? listing.construction_status}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Woreda</dt><dd className="text-foreground">{meta.woreda ?? '—'}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Negotiable</dt><dd className="text-foreground">{listing.is_negotiable ? 'Yes' : 'No'}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Exact pin</dt><dd className="text-foreground">{listing.show_map ? 'Shown' : 'Area only'}</dd></div>
+                </dl>
+                <div className="flex flex-wrap gap-1.5">
+                  {AMENITY_LABELS.filter((a) => meta[a.key]).map((a) => (
+                    <span key={a.key} className="rounded-md bg-muted px-2 py-0.5 text-xs text-foreground">{a.label}</span>
                   ))}
-                  {Object.entries(listing.property_metadata.utilities_status ?? {})
-                    .filter(([, on]) => on)
-                    .map(([key]) => (
-                      <Badge key={key} variant="outline" className="text-xs font-normal text-muted-foreground">
-                        {UTILITY_LABELS[key] ?? key}
-                      </Badge>
-                    ))}
                 </div>
-              )}
-
-              {NEARBY_PLACE_GROUPS.some((g) => (listing.property_metadata?.[g.key]?.length ?? 0) > 0) && (
-                <div className="space-y-2 pt-1 border-t border-border/60">
-                  {NEARBY_PLACE_GROUPS.map((g) => {
-                    const places = listing.property_metadata?.[g.key] ?? [];
-                    if (places.length === 0) return null;
-                    return (
-                      <div key={g.key} className="text-sm text-muted-foreground">
-                        <span className="font-medium text-foreground">{g.label}:</span> {places.join(', ')}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Video */}
-          {video && video.status !== 'failed' && (
-            <Card className="shadow-none">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1.5">
-                  <Video className="h-3.5 w-3.5" /> Walkthrough Video
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {video.status === 'pending' ? (
-                  <p className="text-sm text-muted-foreground">Verifying upload…</p>
-                ) : (
-                  <video src={resolveMediaUrl(video.storage_url) ?? undefined} controls className="w-full rounded-lg bg-black" />
-                )}
               </CardContent>
             </Card>
           )}
 
-          {/* Attribution */}
-          <Card className="shadow-none">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Attribution</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div>
-                <p className="text-xs text-muted-foreground">Source</p>
-                <p className="text-foreground">{SOURCE_LABELS[listing.listing_source] ?? listing.listing_source}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Owner</p>
-                <p className="text-foreground flex items-center gap-1.5">
-                  {listing.owner.full_name}
-                  <span className="text-xs text-muted-foreground inline-flex items-center gap-1">
-                    <Phone className="h-3 w-3" /> {listing.owner.phone_number}
-                  </span>
-                </p>
-              </div>
-              {listing.local_broker && (
-                <div>
-                  <p className="text-xs text-muted-foreground">Broker</p>
-                  <p className="text-foreground">{listing.local_broker.profile.full_name}</p>
-                </div>
-              )}
-              {listing.sourcing_admin && (
-                <div>
-                  <p className="text-xs text-muted-foreground">Sourced by</p>
-                  <p className="text-foreground">{listing.sourcing_admin.profile.full_name}</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {listing.media.length > 0 && (
+            <Card className="bg-card border-border shadow-none">
+              <CardHeader className="pb-3"><CardTitle className="text-sm font-medium text-muted-foreground">Photos ({listing.media.length})</CardTitle></CardHeader>
+              <CardContent className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {listing.media.map((m) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={m.id} src={listingMediaUrl(m)} alt="" className="aspect-[4/3] w-full rounded-lg object-cover ring-1 ring-border" />
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
-          {/* Map visibility */}
-          <Card className="shadow-none">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Map Location</CardTitle>
-              <CardDescription className="text-xs">Anti-leakage guard — exact pin vs. area-only.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {listing.lat && listing.lng ? (
-                <p className="text-xs text-muted-foreground font-mono">{listing.lat}, {listing.lng}</p>
-              ) : (
-                <p className="text-xs text-muted-foreground">No coordinates set.</p>
-              )}
-              {canToggleMap ? (
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-foreground">{mapOn ? 'Exact location shown' : 'Area only'}</span>
-                  <Switch checked={mapOn} disabled={busy === 'map'} onCheckedChange={handleMapToggle} />
-                </div>
-              ) : (
-                <Badge variant="outline" className={cn('font-medium', mapOn ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400' : 'bg-zinc-500/10 text-muted-foreground border-zinc-500/20')}>
-                  {mapOn ? 'Exact location shown' : 'Area only'}
-                </Badge>
-              )}
-            </CardContent>
-          </Card>
+          {video && (
+            <Card className="bg-card border-border shadow-none">
+              <CardHeader className="pb-3"><CardTitle className="text-sm font-medium text-muted-foreground">Video ({video.status})</CardTitle></CardHeader>
+            </Card>
+          )}
         </div>
 
-        {/* Right column */}
-        <div className="xl:col-span-2 space-y-6">
-          {/* Description */}
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base font-medium text-foreground">Description</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {listing.description ? (
-                <div
-                  className="text-sm text-foreground leading-relaxed [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-semibold"
-                  dangerouslySetInnerHTML={{ __html: listing.description }}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">No description provided.</p>
-              )}
+        <div className="space-y-6">
+          <Card className="bg-card border-border shadow-none">
+            <CardHeader className="pb-3"><CardTitle className="text-sm font-medium text-muted-foreground">Lister</CardTitle></CardHeader>
+            <CardContent className="text-sm space-y-1">
+              <Link href={`/admin/users/${listing.owner.id}`} className="inline-flex items-center gap-1.5 font-medium text-foreground hover:underline">
+                <User className="h-3.5 w-3.5" /> {listing.owner.full_name}
+              </Link>
+              <p className="text-xs text-muted-foreground capitalize">{listing.owner.account_type ?? 'No account type yet'}</p>
+              {listing.agent_display_name && <p className="text-xs text-muted-foreground">Agent: {listing.agent_display_name}</p>}
+              {listing.owner.phone_number && <p className="text-xs text-muted-foreground">{listing.owner.phone_number}</p>}
             </CardContent>
           </Card>
 
-          {/* Activity summary */}
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base font-medium text-foreground">Activity Summary</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className="rounded-lg border border-border bg-muted/30 p-4">
-                  <Heart className="h-4 w-4 text-muted-foreground mb-2" />
-                  <p className="text-xl font-bold text-foreground">{listing._count.user_favorites}</p>
-                  <p className="text-xs text-muted-foreground">Favorites</p>
-                </div>
-              </div>
-
-              {listing.is_boosted && activeBoost?.expires_at && (
-                <p className="mt-4 text-xs text-muted-foreground">
-                  Boost active until {formatDate(activeBoost.expires_at)}.
-                </p>
-              )}
-              {listing.expires_at && listing.status === 'active' && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Listing expires {formatDate(listing.expires_at)} ({daysUntil(listing.expires_at)})
-                  {listing.last_renewed_at && ` — last renewed ${formatDate(listing.last_renewed_at)}`}.
-                </p>
-              )}
+          <Card className="bg-card border-border shadow-none">
+            <CardHeader className="pb-3"><CardTitle className="text-sm font-medium text-muted-foreground">Dates</CardTitle></CardHeader>
+            <CardContent className="text-sm space-y-1 text-muted-foreground">
+              <p>Published: <span className="text-foreground">{listing.published_at ? formatDate(listing.published_at) : '—'}</span></p>
+              <p>Expires: <span className="text-foreground">{listing.expires_at ? formatDate(listing.expires_at) : '—'}</span></p>
             </CardContent>
           </Card>
 
-          {/* Transaction */}
-          {listing.transaction && (
-            <Card className="shadow-none">
-              <CardHeader>
-                <CardTitle className="text-base font-medium text-foreground">Closed Deal</CardTitle>
-              </CardHeader>
-              <CardContent className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-muted-foreground">Closing price</p>
-                  <p className="text-lg font-semibold text-foreground">{formatETB(listing.transaction.closing_price)}</p>
-                </div>
-                <p className="text-sm text-muted-foreground">{formatDate(listing.transaction.closed_at)}</p>
+          {listing.price_history.length > 0 && (
+            <Card className="bg-card border-border shadow-none">
+              <CardHeader className="pb-3"><CardTitle className="text-sm font-medium text-muted-foreground">Price history</CardTitle></CardHeader>
+              <CardContent className="space-y-1.5 text-xs">
+                {listing.price_history.map((h) => (
+                  <p key={h.id} className="text-muted-foreground">
+                    {formatDate(h.changed_at)}: {formatETB(h.old_price)} &rarr; <span className="text-foreground">{formatETB(h.new_price)}</span>
+                  </p>
+                ))}
               </CardContent>
             </Card>
           )}
 
-          {/* Documents link */}
-          <Card className="shadow-none">
-            <CardContent className="flex items-center justify-between py-4">
-              <div className="flex items-center gap-2 text-sm text-foreground">
-                <FileText className="h-4 w-4 text-muted-foreground" /> Legal documents
-              </div>
-              <Link href={`/admin/listings/${listing.id}/documents`}>
-                <Button variant="outline" size="sm">
-                  Open <ExternalLink className="h-3.5 w-3.5" />
-                </Button>
-              </Link>
-            </CardContent>
-          </Card>
-
-          {/* Audit Trail */}
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base font-medium text-foreground">Audit Trail</CardTitle>
-              <CardDescription>Last 20 actions on this listing.</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <Card className="bg-card border-border shadow-none">
+            <CardHeader className="pb-3"><CardTitle className="text-sm font-medium text-muted-foreground">Activity</CardTitle></CardHeader>
+            <CardContent className="space-y-2">
               {listing.auditLogs.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground text-sm">No audit activity recorded yet.</div>
+                <p className="text-xs text-muted-foreground">No activity recorded.</p>
               ) : (
-                <div className="relative">
-                  <div className="absolute left-3.5 top-0 bottom-0 w-px bg-border" />
-                  <div className="space-y-5">
-                    {listing.auditLogs.map((log) => (
-                      <div key={log.id} className="flex gap-4 relative">
-                        <div
-                          className={cn(
-                            'h-7 w-7 rounded-full ring-1 ring-border flex items-center justify-center shrink-0 z-10',
-                            AUDIT_TONE[log.action] ?? 'bg-muted text-muted-foreground'
-                          )}
-                        >
-                          <Clock className="h-3 w-3" />
-                        </div>
-                        <div className="flex-1 pb-1">
-                          <span className="text-sm font-medium text-foreground">
-                            {AUDIT_ACTION_LABELS[log.action] ?? log.action}
-                          </span>
-                          {log.note && <p className="text-xs text-muted-foreground mt-0.5">{log.note}</p>}
-                          <p className="text-xs text-muted-foreground/70 mt-1">{formatDate(log.created_at)}</p>
-                        </div>
-                      </div>
-                    ))}
+                listing.auditLogs.map((log) => (
+                  <div key={log.id} className="text-xs">
+                    <span className="font-medium text-foreground">{log.action.replace(/_/g, ' ')}</span>
+                    <span className="text-muted-foreground"> &middot; {formatDate(log.created_at)}</span>
+                    {log.note && <p className="text-muted-foreground">{log.note}</p>}
                   </div>
-                </div>
+                ))
               )}
             </CardContent>
           </Card>
         </div>
       </div>
 
-      {/* Reject dialog */}
-      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
-        <DialogContent>
+      <Dialog open={dialog !== null} onOpenChange={(v) => { if (!v && !isPending) { setDialog(null); setReason(''); setActionError(null); } }}>
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-destructive">Reject listing</DialogTitle>
+            <DialogTitle className="text-destructive">{dialog === 'reject' ? 'Reject listing' : 'Remove listing'}</DialogTitle>
             <DialogDescription>
-              This returns the listing to draft so <strong className="text-foreground">{listing.owner.full_name}</strong> can
-              correct and resubmit it. A reason is required and shown to them.
+              {dialog === 'reject'
+                ? 'The lister will see this reason and can fix and resubmit.'
+                : 'A take-down is final and the posting fee is not refunded. The lister will see this reason.'}
             </DialogDescription>
           </DialogHeader>
-          <Textarea
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
-            placeholder="Reason for rejection…"
-            rows={3}
-          />
+          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className="resize-none" placeholder="Reason…" />
           {actionError && <p className="text-sm text-destructive">{actionError}</p>}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setRejectOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleReject} disabled={isPending}>
-              {busy === 'reject' && <Loader2 className="h-4 w-4 animate-spin" />}
-              Reject
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete dialog */}
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="text-destructive">Delete listing</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete <strong className="text-foreground">{listing.title}</strong>?
-            </DialogDescription>
-          </DialogHeader>
-          <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-600 dark:text-amber-400">
-            If this listing has any shortlists, inquiries, showings, offers, a transaction, a lease, or an ownership-verification
-            submission, it is <span className="font-medium">closed and archived</span> (soft-deleted) instead of
-            permanently removed. Otherwise it&apos;s deleted outright and its photos are removed from storage.
-          </div>
-          {actionError && <p className="text-sm text-destructive">{actionError}</p>}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeleteOpen(false)} disabled={busy === 'delete'}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={busy === 'delete'}>
-              {busy === 'delete' && <Loader2 className="h-4 w-4 animate-spin" />}
-              Delete listing
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" onClick={() => { setDialog(null); setReason(''); setActionError(null); }} disabled={isPending}>Cancel</Button>
+            <Button
+              variant="destructive"
+              disabled={isPending || !reason.trim()}
+              onClick={() => run(dialog ?? 'x', () => (dialog === 'reject' ? rejectListing(listing.id, reason.trim()) : removeListing(listing.id, reason.trim())))}
+            >
+              {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              {dialog === 'reject' ? 'Reject listing' : 'Remove listing'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -107,10 +107,10 @@ describeDb('S0.2 feature_flags (needs DATABASE_URL)', () => {
 
     const { id } = await one<{ id: string }>(
       tx,
-      `INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'T Flag Advisor', 'advisor') RETURNING id`,
+      `INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'T Flag Moderator', 'moderator') RETURNING id`,
     );
     await actAs(tx, id);
-    expect((await one<{ r: string | null }>(tx, `SELECT current_profile_role() AS r`)).r).toBe('advisor');
+    expect((await one<{ r: string | null }>(tx, `SELECT current_profile_role() AS r`)).r).toBe('moderator');
 
     await actAs(tx, '00000000-0000-4000-8000-0000000000bb');
     expect((await one<{ r: string | null }>(tx, `SELECT current_profile_role() AS r`)).r).toBeNull();

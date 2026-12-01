@@ -14,7 +14,7 @@ async function assertTenantSession() {
   const profile = await prisma.profile.findUnique({
     where: { id: user.id },
   });
-  if (!profile || profile.role !== 'tenant') {
+  if (!profile || profile.role !== 'user') {
     return { user: null, error: 'UNAUTHORIZED' as const };
   }
 
@@ -42,7 +42,7 @@ export async function getPublicAuthState(): Promise<{ userId: string | null; has
     where: { id: user.id },
     select: { role: true },
   });
-  return { userId: user.id, hasProfile: !!profile && profile.role === 'tenant' };
+  return { userId: user.id, hasProfile: !!profile && profile.role === 'user' };
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

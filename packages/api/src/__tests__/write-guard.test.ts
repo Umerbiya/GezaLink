@@ -4,7 +4,7 @@
  *
  * Three layers:
  *   1. `blockedWriteError()` itself.
- *   2. Behaviour: a blocked staff member cannot change boost pricing, and the
+ *   2. Behaviour: a suspended moderator cannot approve or remove a listing, and the
  *      refusal happens before any database access.
  *   3. A source scan, in the style of `actions-permissions.test.ts`: every
  *      exported function in the guarded modules either starts with the guard or
@@ -15,14 +15,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Status = 'active' | 'blocked' | 'revoked';
-const profileState: { actor: null | { id: string; role: string; full_name: string; assignment_status: Status } } = {
+type Status = 'active' | 'suspended' | 'deleted';
+const profileState: { actor: null | { id: string; role: string; full_name: string; status: Status } } = {
   actor: null,
 };
 
 vi.mock('../profile', () => ({
   getMyProfile: vi.fn(async () => ({ data: profileState.actor, error: null })),
-  getMySubCityName: vi.fn(async () => null),
 }));
 
 // Any database access in the behavioural tests is a failure: the guard must
@@ -40,16 +39,16 @@ vi.mock('@Gezalink/database', () => {
       },
     },
   );
-  return { prisma: explode, default: explode, Prisma: {}, AssignmentStatus: { active: 'active' } };
+  return { prisma: explode, default: explode, Prisma: {}, ProfileStatus: { active: 'active' } };
 });
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 
-const financeActor = (assignment_status: Status) => ({
+const staffActor = (status: Status) => ({
   id: '00000000-0000-0000-0000-0000000000f1',
-  role: 'city_finance',
-  full_name: 'Finance Person',
-  assignment_status,
+  role: 'moderator',
+  full_name: 'Moderator Person',
+  status,
 });
 
 describe('blockedWriteError', () => {
@@ -58,13 +57,13 @@ describe('blockedWriteError', () => {
   });
 
   it('passes an active actor', async () => {
-    profileState.actor = financeActor('active');
+    profileState.actor = staffActor('active');
     const { blockedWriteError } = await import('../write-guard');
     expect(await blockedWriteError()).toBeNull();
   });
 
-  it.each(['blocked', 'revoked'] as const)('refuses a %s actor with ASSIGNMENT_BLOCKED (403)', async (status) => {
-    profileState.actor = financeActor(status);
+  it.each(['suspended', 'deleted'] as const)('refuses a %s actor with ASSIGNMENT_BLOCKED (403)', async (status) => {
+    profileState.actor = staffActor(status);
     const { blockedWriteError } = await import('../write-guard');
     const res = await blockedWriteError();
     expect(res?.data).toBeNull();
@@ -78,29 +77,31 @@ describe('blockedWriteError', () => {
   });
 });
 
-describe('a blocked staff member cannot change boost pricing', () => {
+describe('a suspended staff member cannot moderate listings', () => {
   // Importing the module pulls in most of the package; under a parallel turbo run
   // that can exceed the default 10s hook budget.
   beforeAll(async () => {
-    await import('../boost');
+    await import('../listings');
   }, 30_000);
   beforeEach(() => {
-    profileState.actor = financeActor('blocked');
+    profileState.actor = staffActor('suspended');
     dbTrap.armed = true;
     return () => {
       dbTrap.armed = false;
     };
   });
 
-  it('createBoostPackage is refused before any database access', async () => {
-    const { createBoostPackage } = await import('../boost');
-    const res = await createBoostPackage({ label: 'x', duration_days: 7, price_etb: '10' });
+  const ID = '00000000-0000-0000-0000-0000000000b1';
+
+  it('approveListing is refused before any database access', async () => {
+    const { approveListing } = await import('../listings');
+    const res = await approveListing(ID);
     expect(res.error?.code).toBe('ASSIGNMENT_BLOCKED');
   });
 
-  it('setBoostPackageActive is refused before any database access', async () => {
-    const { setBoostPackageActive } = await import('../boost');
-    const res = await setBoostPackageActive('00000000-0000-0000-0000-0000000000b1', false);
+  it('removeListing is refused before any database access', async () => {
+    const { removeListing } = await import('../listings');
+    const res = await removeListing(ID, 'spam');
     expect(res.error?.code).toBe('ASSIGNMENT_BLOCKED');
   });
 });
@@ -108,8 +109,7 @@ describe('a blocked staff member cannot change boost pricing', () => {
 // ── Source scan ──────────────────────────────────────────────────────────────
 
 const GUARDED_MODULES = [
-  'boost.ts', 'company-payment-accounts.ts', 'documents.ts', 'geography.ts',
-  'listing-reports.ts', 'listings.ts', 'media.ts', 'notifications.ts',
+  'geography.ts', 'listing-reports.ts', 'listings.ts', 'media.ts', 'notifications.ts',
   'system-config.ts', 'users.ts', 'verifications.ts',
 ];
 
@@ -128,7 +128,7 @@ const UNGUARDED_ALLOWED = new Set([
   'ensureListingActor',
 ]);
 
-const READ_PREFIX = /^(get|list|search|fetch|count|find|load|preview|check|verifyDocumentHash)/;
+const READ_PREFIX = /^(get|list|search|fetch|count|find|load|preview|check)/;
 
 describe('every mutating export in the guarded modules starts with blockedWriteError() or authorizeRole()', () => {
   const srcDir = join(__dirname, '..');

@@ -78,7 +78,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ locale:
           full_name: user.name?.trim() || 'GezaLink user',
           phone_number: user.phoneNumber || null,
           email: user.email?.toLowerCase() ?? null,
-          role: 'tenant',
+          role: 'user',
         },
       });
     } else if (user.email && !profile.email) {

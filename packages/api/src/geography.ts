@@ -4,7 +4,6 @@ import { err, appError, getErrorCode } from './errors';
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
-import Decimal from 'decimal.js';
 import { blockedWriteError } from './write-guard';
 import { authorizeFor } from './domain/authorize';
 import { logger } from './logger';
@@ -45,19 +44,6 @@ async function logAudit(tx: any, entityType: string, entityId: string, actorId: 
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-/** Normalize an optional threshold string to a Decimal string, or null. */
-function normalizeThreshold(input?: string | null): { value: string | null } | { error: string } {
-  if (input === undefined || input === null || input.trim() === '') return { value: null };
-  let d: Decimal;
-  try {
-    d = new Decimal(input.trim());
-  } catch {
-    return { error: 'Anti-leakage threshold must be a valid number.' };
-  }
-  if (d.isNegative()) return { error: 'Anti-leakage threshold cannot be negative.' };
-  return { value: d.toFixed(2) };
-}
-
 function normalizeSlug(input?: string | null): { value: string | null } | { error: string } {
   if (input === undefined || input === null || input.trim() === '') return { value: null };
   const slug = input.trim().toLowerCase();
@@ -67,10 +53,8 @@ function normalizeSlug(input?: string | null): { value: string | null } | { erro
   return { value: slug };
 }
 
-/** Serialize a City row for the client (Decimal → string). */
-function serializeCity<T extends { anti_leakage_threshold_etb: Decimal | null }>(c: T) {
-  return { ...c, anti_leakage_threshold_etb: c.anti_leakage_threshold_etb?.toString() ?? null };
-}
+/** A City row is already client-safe (no Decimal columns since S2.3 dropped the anti-leakage threshold). */
+const serializeCity = <T,>(c: T): T => c;
 
 // ----------------------------------------------------------------------------
 // CITIES
@@ -100,7 +84,6 @@ export interface CityInput {
   name: string;
   country?: string;
   timezone?: string;
-  anti_leakage_threshold_etb?: string | null;
 }
 
 export async function createCity(input: CityInput) {
@@ -113,9 +96,6 @@ export async function createCity(input: CityInput) {
     const name = input.name?.trim();
     if (!name) return { data: null, error: appError('VALIDATION_ERROR', 'City name is required.') };
 
-    const threshold = normalizeThreshold(input.anti_leakage_threshold_etb);
-    if ('error' in threshold) return { data: null, error: appError('VALIDATION_ERROR', threshold.error) };
-
     const existing = await prisma.city.findUnique({ where: { name } });
     if (existing) {
       return { data: null, error: appError('CONFLICT', 'City name already exists.') };
@@ -127,7 +107,6 @@ export async function createCity(input: CityInput) {
           name,
           country: input.country?.trim() || undefined,
           timezone: input.timezone?.trim() || undefined,
-          anti_leakage_threshold_etb: threshold.value,
         },
       });
       await logAudit(tx, 'city', newCity.id, profile.id, null, newCity, `Created city: ${name}`);
@@ -152,9 +131,6 @@ export async function updateCity(id: string, input: CityInput) {
     const name = input.name?.trim();
     if (!name) return { data: null, error: appError('VALIDATION_ERROR', 'City name is required.') };
 
-    const threshold = normalizeThreshold(input.anti_leakage_threshold_etb);
-    if ('error' in threshold) return { data: null, error: appError('VALIDATION_ERROR', threshold.error) };
-
     const existingName = await prisma.city.findUnique({ where: { name } });
     if (existingName && existingName.id !== id) {
       return { data: null, error: appError('CONFLICT', 'City name already exists.') };
@@ -168,7 +144,6 @@ export async function updateCity(id: string, input: CityInput) {
           name,
           country: input.country?.trim() || undefined,
           timezone: input.timezone?.trim() || undefined,
-          anti_leakage_threshold_etb: threshold.value,
         },
       });
       await logAudit(tx, 'city', id, profile.id, oldCity, updatedCity, `Updated city: ${name}`);
@@ -258,9 +233,7 @@ export async function listSubCitiesByCity(cityId: string) {
       include: {
         _count: {
           select: {
-            listings: true,
-            subcity_admins: true,
-            local_brokers: true
+            listings: true
           }
         }
       },

@@ -10,9 +10,7 @@
  *   - anything else      released unclaimed with an error, so a build that adds the handler
  *                        picks it up. It is counted in `/internal/jobs/stats`.
  *
- * The push kinds are the SQL-written alternative P1.4 describes; P1.4 itself shipped the
- * after-commit route (`rpc/after-commit.ts`), so nothing enqueues them yet. They are registered
- * so the first producer needs no drain change.
+ * No kind is registered at the moment (S2.3); the v2 push kinds arrive with S5.x.
  */
 
 export type JobHandler = (payload: Record<string, unknown>) => Promise<void>;
@@ -24,19 +22,6 @@ export function isDeferredKind(kind: string): boolean {
   return kind.startsWith('erpnext.');
 }
 
-const str = (v: unknown, name: string): string => {
-  if (typeof v !== 'string' || v === '') throw new Error(`payload.${name} is required`);
-  return v;
-};
-
-export const JOB_HANDLERS: Record<string, JobHandler> = {
-  'push.offer': async (payload) => {
-    const { notifyOfferParties } = await import('@Gezalink/api/notify-offer');
-    await notifyOfferParties(str(payload.id, 'id'));
-  },
-  'push.showing_started': async (payload) => {
-    const { notifyShowingStarted } = await import('@Gezalink/api/notify-showing');
-    const res = await notifyShowingStarted(str(payload.id, 'id'), str(payload.actor_id, 'actor_id'));
-    if (res.error) throw new Error(String(res.error));
-  },
-};
+// No producer is left (the v1 offer and showing pushes went with their tables in S2.2). The v2 kinds (chat, offers,
+// viewings, S5.x) register here.
+export const JOB_HANDLERS: Record<string, JobHandler> = {};

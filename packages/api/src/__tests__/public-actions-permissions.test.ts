@@ -66,7 +66,7 @@ const serverModules = existsSync(PUBLIC_DIR)
 
 describe('packages/api/src/public', () => {
   it('finds the Server Action modules (the scan cannot pass vacuously)', () => {
-    expect(serverModules.length).toBeGreaterThanOrEqual(12);
+    expect(serverModules.length).toBeGreaterThanOrEqual(11);
   });
 
   for (const { file, src } of serverModules) {

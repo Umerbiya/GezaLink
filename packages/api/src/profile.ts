@@ -1,5 +1,5 @@
 'use server';
-import { err, appError } from './errors';
+import { appError } from './errors';
 
 import { getServerSession } from './auth';
 import { prisma } from '@Gezalink/database';
@@ -21,7 +21,7 @@ export async function getMyProfile() {
         id: true,
         role: true,
         full_name: true,
-        assignment_status: true,
+        status: true,
       }
     });
 
@@ -34,28 +34,12 @@ export async function getMyProfile() {
         id: profile.id,
         role: profile.role as PortalRole,
         full_name: profile.full_name,
-        assignment_status: profile.assignment_status,
+        status: profile.status,
       },
       error: null,
     };
   } catch (error: unknown) {
     logger.error({ err: error }, '[profile.getMyProfile] failed');
     return { data: null, error: appError('INTERNAL', 'Failed to fetch profile') };
-  }
-}
-
-/**
- * Fetch the assigned sub-city name for a subcity_admin.
- * This is fetched separately because the Prisma client must be kept in sync with the schema.
- */
-export async function getMySubCityName(profileId: string): Promise<string | null> {
-  try {
-    const adminProfile = await prisma.subCityAdminProfile.findUnique({
-      where: { id: profileId },
-      select: { assigned_sub_city: { select: { name: true } } },
-    });
-    return adminProfile?.assigned_sub_city?.name ?? null;
-  } catch {
-    return null;
   }
 }
