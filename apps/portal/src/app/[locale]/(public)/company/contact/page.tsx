@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Mail, Phone, Clock, MessageCircle, Send, ArrowUpRight, type LucideIcon } from 'lucide-react';
-import { getContactChannels } from '@Gezalink/api/public/inquiries';
+import { getContactChannels } from '@Gezalink/api/public/contact-channels';
 import { ContactForm } from '@/components/marketplace/contact-form';
 import { JsonLd } from '@/components/marketplace/json-ld';
 import { PageContainer, PageHeader } from '@/components/marketplace/page-shell';

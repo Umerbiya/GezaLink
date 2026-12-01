@@ -1,5 +1,9 @@
 # `db/` — hand-applied SQL history
 
+> **Frozen and historical (v2 S1.4).** Nothing is added to this folder any more. Schema changes go through
+> Prisma migrations in `packages/database/prisma/migrations/`; the live SQL surface is extracted into
+> `infra/postgres/extracted/`.
+
 These files are the SQL statements that were run directly against the shared Supabase
 project as each mobile backend phase (`TO_BE_IMPLEMENTED.md`) landed. They are **not**
 Prisma migrations and are not applied automatically by any build/deploy step — they're a

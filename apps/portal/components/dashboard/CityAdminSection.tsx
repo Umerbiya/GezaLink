@@ -1,9 +1,8 @@
 import Link from 'next/link';
 import type { CityAdminDashboard } from '@Gezalink/api';
-import { formatETB } from '@Gezalink/core-sdk';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { AlertTriangle, CalendarClock, HandCoins, ShieldOff, TrendingUp, UserX } from 'lucide-react';
+import { ShieldOff } from 'lucide-react';
 
 const humanize = (s: string) => s.replace(/_/g, ' ');
 
@@ -14,9 +13,6 @@ function daysSince(d: Date | null): string {
 }
 
 export function CityAdminSection({ data }: { data: CityAdminDashboard }) {
-  const { alerts } = data;
-  const hasAlerts =
-    alerts.dealsPendingOverSla > 0 || alerts.showingsTodayNotStarted > 0 || alerts.requirementsNeedReassignment > 0;
   const maxSubcity = Math.max(1, ...data.listingsBySubcity.map((s) => s.count));
 
   return (
@@ -25,69 +21,7 @@ export function CityAdminSection({ data }: { data: CityAdminDashboard }) {
         <h2 className="text-lg font-semibold text-foreground">{data.cityName} — City Overview</h2>
       </div>
 
-      {/* Alerts */}
-      {hasAlerts && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {alerts.requirementsNeedReassignment > 0 && (
-            <div className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
-              <UserX className="h-4 w-4 shrink-0" />
-              <span><strong>{alerts.requirementsNeedReassignment}</strong> requirement(s) are with an advisor who is blocked or revoked.</span>
-            </div>
-          )}
-          {alerts.dealsPendingOverSla > 0 && (
-            <div className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span><strong>{alerts.dealsPendingOverSla}</strong> deal(s) pending financial verification over 72h.</span>
-            </div>
-          )}
-          {alerts.showingsTodayNotStarted > 0 && (
-            <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-400">
-              <CalendarClock className="h-4 w-4 shrink-0" />
-              <span><strong>{alerts.showingsTodayNotStarted}</strong> showing(s) scheduled today not yet started.</span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* KPI cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="bg-card border-border shadow-none">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Deals closed (week)</CardTitle>
-            <TrendingUp className="h-4 w-4 text-emerald-500" />
-          </CardHeader>
-          <CardContent><div className="text-2xl font-bold text-foreground">{data.dealsClosedThisWeek}</div></CardContent>
-        </Card>
-        <Card className="bg-card border-border shadow-none">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Deals closed (month)</CardTitle>
-            <TrendingUp className="h-4 w-4 text-emerald-500" />
-          </CardHeader>
-          <CardContent><div className="text-2xl font-bold text-foreground">{data.dealsClosedThisMonth}</div></CardContent>
-        </Card>
-        <Card className="bg-card border-border shadow-none">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Unpaid to brokers</CardTitle>
-            <HandCoins className="h-4 w-4 text-amber-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold text-foreground">{formatETB(data.commissionsPayable.broker.total)}</div>
-            <div className="text-xs text-muted-foreground">{data.commissionsPayable.broker.count} payout(s)</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-card border-border shadow-none">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Unpaid to sub-cities</CardTitle>
-            <HandCoins className="h-4 w-4 text-amber-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold text-foreground">{formatETB(data.commissionsPayable.subcity.total)}</div>
-            <div className="text-xs text-muted-foreground">{data.commissionsPayable.subcity.count} payout(s)</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div>
         {/* Blocked-user watchlist */}
         <Card className="bg-card border-border shadow-none">
           <CardHeader className="pb-3">
@@ -107,25 +41,6 @@ export function CityAdminSection({ data }: { data: CityAdminDashboard }) {
                   </div>
                   <Badge variant="secondary" className="text-amber-500">blocked {daysSince(u.blocked_at)}</Badge>
                 </Link>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Open requirements by status */}
-        <Card className="bg-card border-border shadow-none">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Open requirements by status</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            {data.requirementsByStatus.every((s) => s.count === 0) ? (
-              <p className="text-sm text-muted-foreground">No open requirements.</p>
-            ) : (
-              data.requirementsByStatus.map((s) => (
-                <div key={s.status} className="flex items-center justify-between text-sm">
-                  <span className="capitalize text-muted-foreground">{humanize(s.status)}</span>
-                  <span className="font-medium text-foreground">{s.count}</span>
-                </div>
               ))
             )}
           </CardContent>

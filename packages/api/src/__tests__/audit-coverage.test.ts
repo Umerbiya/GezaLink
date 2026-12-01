@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SRC = join(__dirname, '..');
-const MODULES = ['verifications.ts', 'lister-verification.ts', 'broker-applications.ts', 'brokers.ts', 'listings.ts'];
+const MODULES = ['verifications.ts', 'listings.ts'];
 
 const EXPORTED_FN = /^export\s+(?:async\s+)?function\s+([A-Za-z0-9_$]+)/gm;
 

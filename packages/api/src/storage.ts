@@ -24,8 +24,8 @@
  * Two buckets in the old code that never existed
  * ---------------------------------------------------------------------------
  * Worth recording, because it explains why the document paths can be re-pointed
- * without a migration. `public/owner-verification.ts` uploaded to a bucket named
- * `'ownership-docs'` and `public/owner-auth.ts` to one named `'verifications'`.
+ * without a migration. the old owner-verification upload uploaded to a bucket named
+ * `'ownership-docs'` and the old identity-document upload to one named `'verifications'`.
  * The Phase 0 inventory (`infra/postgres/extracted/storage-buckets.txt`) lists
  * exactly **one** bucket on the live project: `media`. Neither of the other two
  * exists, so both of those `createSignedUploadUrl()` calls have been returning
@@ -276,7 +276,7 @@ export async function presignStoragePut(
  * returns `null`: the caller should use `resolveMediaUrl()` and let the CDN serve
  * it. Signing a public object would produce a slower, uncacheable URL that also
  * expires — three downsides and no benefit — and the old
- * `createSignedUrl(..., 3600)` on listing media in `public/owner-media.ts` was
+ * `createSignedUrl(..., 3600)` on listing media in the old owner-media upload was
  * exactly that mistake carried over from when the bucket was private.
  */
 export async function presignStorageGet(

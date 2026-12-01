@@ -1,6 +1,5 @@
 'use server';
 
-import { assignWaitingRequirements } from './domain/waiting-requirements';
 import { revokeAllSessions, syncSessionClaims } from '@Gezalink/auth/admin';
 import { clearRevoked, markRevoked } from '@Gezalink/auth/revocation';
 import { prisma, AssignmentStatus, type UserRole } from '@Gezalink/database';
@@ -9,7 +8,6 @@ import { revalidatePath } from 'next/cache';
 import { ok, err, type ServerActionResult } from './errors';
 import { getMyProfile } from './profile';
 import { requireRecentReauth } from './session-security';
-import { handleAdvisorAssignmentChange } from './domain/assignment';
 
 /**
  * Staff block / unblock / revoke (pr.web-portal §0.1, §1.5, §2.3, §2.4).
@@ -171,14 +169,6 @@ async function setAssignment(
         select: { id: true, assignment_status: true },
       });
 
-      // A revoked advisor's live requirements are handed on (or paused when nobody is
-      // available) in the SAME transaction, so a revoked advisor can never be left owning
-      // briefs. Offers follow their requirement's advisor. `blocked` and `active` move
-      // nothing — see `handleAdvisorAssignmentChange`.
-      if (target.role === 'advisor') {
-        await handleAdvisorAssignmentChange(profileId, status, { actorId: actor.id }, tx);
-      }
-
       await tx.auditLog.create({
         data: {
           action: 'admin_override',
@@ -190,9 +180,7 @@ async function setAssignment(
         },
       });
       return p;
-      // A revocation re-resolves every live requirement the advisor holds, one
-      // SQL round trip each; the 5s default is a caseload-sized trap.
-    }, { timeout: 30_000 });
+    });
 
     /**
      * Make the change visible to the portal middleware.
@@ -232,11 +220,6 @@ async function setAssignment(
       );
     }
 
-    // P3.5: an advisor coming back to `active` takes the requirements that were waiting.
-    if (target.role === 'advisor' && status === AssignmentStatus.active) {
-      await assignWaitingRequirements(null);
-    }
-
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${profileId}`);
     return ok(updated);
@@ -250,25 +233,12 @@ export interface BlockImpact {
   role: string;
   /** Active listings whose routing this rep anchors (broker's own, or high-value in their sub-city). */
   activeListings: number;
-  /** In-flight showings assigned to this rep — NOT auto-reassigned; they still conduct these (§2.3, §6.2). */
-  upcomingShowings: number;
-  /** Deals this rep closed that are still pending financial verification — unaffected by the block. */
-  pendingDeals: number;
-  /** Advisors only: live negotiations they own — NOT reassigned by the block (see below). */
-  openOffers: number;
 }
-
-const ACTIVE_SHOWING_STATUSES = ['requested', 'confirmed', 'in_progress'] as const;
-
-// A blocked advisor's in-flight work. A ghosted offer is still `submitted` / `countered`
-// (ghost is `ghost_at IS NOT NULL`, not a state), so it is counted: open work, not closed.
-const OPEN_OFFER_STATUSES = ['submitted', 'countered'] as const;
 
 /**
  * Preview the operational impact of blocking a rep (pr.web-portal §2.11). Powers
  * the "show me the block impact" panel on the block-confirmation modal so a City
- * Admin blocks with full visibility. In-flight work is respected (not reassigned),
- * so these counts describe what continues, not what is cancelled.
+ * Admin blocks with full visibility.
  */
 export async function getBlockImpact(profileId: string): Promise<ServerActionResult<BlockImpact>> {
   const { data: actor } = await getMyProfile();
@@ -280,46 +250,21 @@ export async function getBlockImpact(profileId: string): Promise<ServerActionRes
     return err('FORBIDDEN', 'You are not authorized to manage this user’s access.');
   }
 
-  const showingStatus = { in: [...ACTIVE_SHOWING_STATUSES] };
-  const pendingDealWhere = { executed_by_id: profileId, verification_status: { in: ['pending_financial_verification', 'correction_requested'] as ('pending_financial_verification' | 'correction_requested')[] } };
-
   let activeListings = 0;
-  let upcomingShowings = 0;
-  let pendingDeals = 0;
-  let openOffers = 0;
 
   if (target.role === 'subcity_admin') {
     const sca = await prisma.subCityAdminProfile.findUnique({
       where: { id: profileId },
       select: { assigned_sub_city_id: true },
     });
-    [activeListings, upcomingShowings, pendingDeals] = await Promise.all([
-      sca
-        ? prisma.listing.count({ where: { sub_city_id: sca.assigned_sub_city_id, status: 'active', is_high_value: true } })
-        : Promise.resolve(0),
-      prisma.showingRequest.count({ where: { executor_id: profileId, status: showingStatus } }),
-      prisma.listingTransaction.count({ where: pendingDealWhere }),
-    ]);
+    activeListings = sca
+      ? await prisma.listing.count({ where: { sub_city_id: sca.assigned_sub_city_id, status: 'active', is_high_value: true } })
+      : 0;
   } else if (target.role === 'local_broker') {
-    [activeListings, upcomingShowings, pendingDeals] = await Promise.all([
-      prisma.listing.count({ where: { local_broker_id: profileId, status: 'active' } }),
-      prisma.showingRequest.count({ where: { executor_id: profileId, status: showingStatus } }),
-      prisma.listingTransaction.count({ where: pendingDealWhere }),
-    ]);
-  } else if (target.role === 'advisor') {
-    // Advisors own no listings; their in-flight work is the open negotiations on the
-    // requirements they own and the showings they are the executor of. Blocking removes
-    // them from the candidate pool for NEW work; these stay theirs, the same way a blocked
-    // broker still conducts their booked showings (§2.3).
-    [openOffers, upcomingShowings] = await Promise.all([
-      prisma.offer.count({
-        where: { requirement: { current_advisor_id: profileId }, status: { in: [...OPEN_OFFER_STATUSES] } },
-      }),
-      prisma.showingRequest.count({ where: { executor_id: profileId, status: showingStatus } }),
-    ]);
+    activeListings = await prisma.listing.count({ where: { local_broker_id: profileId, status: 'active' } });
   }
 
-  return ok({ role: target.role, activeListings, upcomingShowings, pendingDeals, openOffers });
+  return ok({ role: target.role, activeListings });
 }
 
 /** Block a staff member (reversible; reason required). */
@@ -336,9 +281,7 @@ export async function unblockStaff(profileId: string) {
 }
 
 /**
- * Revoke access for good. Sessions are killed in `setAssignment`, and an advisor's live
- * requirements are handed on in the same transaction (`handleAdvisorAssignmentChange`), so
- * nothing is left stranded with an assignee who can no longer sign in.
+ * Revoke access for good. Sessions are killed in `setAssignment`.
  */
 export async function revokeStaff(profileId: string, reason: string) {
   if (!reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required to revoke access.');

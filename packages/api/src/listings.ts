@@ -440,15 +440,7 @@ export async function getListingDetail(listingId: string) {
           media: { where: { media_type: 'image' }, orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }] },
           boost_records: { orderBy: { created_at: 'desc' }, take: 1 },
           promotions: { where: { kind: 'deal', cleared_at: null }, take: 1 },
-          _count: {
-            select: {
-              requirement_listings: true,
-              inquiries: true,
-              showing_requests: true,
-              lease_contracts: true,
-              user_favorites: true,
-            },
-          },
+          _count: { select: { user_favorites: true } },
         },
       }),
       prisma.auditLog.findMany({

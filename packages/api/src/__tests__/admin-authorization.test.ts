@@ -3,7 +3,7 @@
  * the matrix, except the modules still on their inline role checks.
  *
  * Two parts:
- *   1. A source scan (in the style of `actions-permissions.test.ts`, widened from `actions/` to
+ *   1. A source scan (widened from `actions/` — deleted in v2 S1.4 — to
  *      the root-level `'use server'` modules). A MIGRATED module's every mutating export must call
  *      one of the matrix entry points. A module not yet migrated is on `NOT_YET_MIGRATED`; that
  *      list may only shrink (its length is pinned), so the scan cannot rot into an excuse.
@@ -19,12 +19,9 @@ const SRC = join(__dirname, '..');
 
 /** Modules whose mutating exports are fully on the matrix. */
 const MIGRATED = [
-  'finance.ts', 'payouts.ts', 'agreement-codes.ts', 'users.ts',
-  'boost.ts', 'broker-applications.ts', 'brokers.ts', 'commission-rules.ts',
-  'company-payment-accounts.ts', 'disputes.ts', 'listing-reports.ts', 'system-config.ts',
-  'geography.ts', 'subcity-profile.ts', 'reservations.ts', 'listings.ts',
-  'media.ts', 'verifications.ts', 'agreements.ts', 'ledger.ts',
-  'documents.ts', 'leases.ts',
+  'users.ts', 'boost.ts', 'company-payment-accounts.ts', 'listing-reports.ts',
+  'system-config.ts', 'geography.ts', 'listings.ts', 'media.ts',
+  'verifications.ts', 'documents.ts',
 ];
 
 /**

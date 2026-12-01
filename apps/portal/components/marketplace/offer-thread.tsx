@@ -12,7 +12,7 @@ import {
   respondToOffer,
   withdrawOffer,
 } from '@Gezalink/api/public/offers';
-import { recordContactInquiry } from '@Gezalink/api/public/inquiries';
+import { getContactChannels } from '@Gezalink/api/public/contact-channels';
 import { isOfferDraft, offerTurn } from '@Gezalink/api/public/offers-core';
 import type {
   OfferContact,
@@ -160,8 +160,8 @@ export function OfferThreadView({ initialThread }: { initialThread: OfferThread 
     if (contact.mode === 'direct') {
       window.location.href = `tel:${contact.phone}`;
     } else {
-      // Managed listing — route through GezaLink (records an Inquiry).
-      const res = await recordContactInquiry(thread.listingId);
+      // Managed listing — route through GezaLink's call-centre number.
+      const res = await getContactChannels(thread.listingId);
       if (res.callCenterPhone) window.location.href = `tel:${res.callCenterPhone}`;
     }
   };

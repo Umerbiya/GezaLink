@@ -1,6 +1,5 @@
 'use server';
 import { err, appError } from './errors';
-import { MAX_INTAKE_SLA_MINUTES, MIN_INTAKE_SLA_MINUTES } from './intake-settings';
 
 import { prisma, Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
@@ -56,8 +55,6 @@ export async function updateSystemConfig(input: {
   company_telegram?: string | null;
   /** Phase 7 (call center) — super_admin only, see canEditFinancials below. */
   call_center_working_hours?: IntakeWorkingHours | null;
-  /** Phase 3.2 — the intake SLA window in minutes; super_admin only. */
-  intake_sla_minutes?: number;
   /** P4.5 — operating settings (see system-settings.ts); super_admin only. */
   settings?: Partial<SystemSettings>;
 }) {
@@ -79,7 +76,6 @@ export async function updateSystemConfig(input: {
       company_whatsapp?: string | null;
       company_telegram?: string | null;
       call_center_working_hours?: Prisma.InputJsonValue | typeof Prisma.JsonNull;
-      intake_sla_minutes?: number;
     } & Partial<Record<keyof SystemSettings, number>> = {};
 
     if (input.call_center_phone !== undefined) {
@@ -113,25 +109,6 @@ export async function updateSystemConfig(input: {
           return { data: null, error: appError('VALIDATION_ERROR', 'Boost cap must be a non-negative whole number.') };
         }
         data.boost_cap_per_subcity = input.boost_cap_per_subcity;
-      }
-      // The window `getIntakeSlaState` judges every inquiry and requirement
-      // against (Phase 2.4). Bounded so a typo cannot make every row breached
-      // (a few minutes) or none of them ever (years).
-      if (input.intake_sla_minutes !== undefined) {
-        if (
-          !Number.isInteger(input.intake_sla_minutes) ||
-          input.intake_sla_minutes < MIN_INTAKE_SLA_MINUTES ||
-          input.intake_sla_minutes > MAX_INTAKE_SLA_MINUTES
-        ) {
-          return {
-            data: null,
-            error: appError(
-              'VALIDATION_ERROR',
-              `Intake SLA must be a whole number of minutes between ${MIN_INTAKE_SLA_MINUTES} and ${MAX_INTAKE_SLA_MINUTES}.`,
-            ),
-          };
-        }
-        data.intake_sla_minutes = input.intake_sla_minutes;
       }
       // Team-level shift hours (Phase 7, call center settings) — super_admin
       // only, same tier as the other global knobs above.

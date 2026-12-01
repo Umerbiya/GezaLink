@@ -2,9 +2,8 @@
  * The administrative identity operations, as one module.
  *
  * Replaces the 16 `supabase.auth.admin.*` calls spread across
- * `packages/api/src/users.ts` (9), `brokers.ts` (5), `public/broker.ts` (1) and
- * `session-security.ts`. The migration plan's §2.7 lists only `brokers.ts`; the
- * other three files are the same work and are covered here too.
+ * `packages/api/src/users.ts` (9), the broker modules (6, since deleted) and
+ * `session-security.ts`.
  *
  * Two of these functions are better than the Supabase calls they replace, not
  * merely equivalent, and both differences are worth knowing about:

@@ -1,8 +1,8 @@
 /**
  * Oct-19 plan P6.2: the `public-actions-permissions.test.ts` scan, widened to the root-level
- * `'use server'` modules (audit H6, plan P2.3 step 3). `actions-permissions.test.ts` reads
- * `actions/`, that file reads `public/` and `cron/`; this one reads the files next to
- * `index.ts`.
+ * `'use server'` modules (audit H6, plan P2.3 step 3). `actions/` was deleted in v2 S1.4;
+ * `public-actions-permissions.test.ts` reads `public/` and `cron/`; this one reads the files
+ * next to `index.ts`.
  *
  * Every exported function of a root `'use server'` module is a Server Action, callable from any
  * browser. Each must
@@ -59,47 +59,19 @@ const USE_SERVER = /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*['"]use server['
 
 /** Reads and relational mutators that still authorize by an inline role check. Only shrinks. */
 const INLINE_ROLE_CHECK_DEBT = [
-  'advisor-deals.ts#getAdvisorDeals',
-  'agreement-codes.ts#listCodeInventory',
-  'agreement-codes.ts#searchAllocatees',
-  'agreement-codes.ts#listCodeBatches',
   'audit.ts#getAuditLogs',
   'boost.ts#getBoostPackages',
   'boost.ts#getBoostBankAccounts',
   'boost.ts#getBoostRequestStats',
   'boost.ts#getBoostRequests',
-  'broker-applications.ts#listBrokerApplications',
-  'brokers.ts#listBrokers',
-  'brokers.ts#getBrokerStats',
-  'brokers.ts#getBrokerDetail',
-  'commission-rules.ts#getEffectiveCommissionRule',
-  'commission-rules.ts#getCommissionRules',
-  'commission-rules.ts#getCommissionProposals',
   'company-payment-accounts.ts#getCompanyPaymentAccounts',
   'dashboard.ts#getDashboardMetrics',
   'dashboard.ts#getCityAdminDashboard',
-  'disputes.ts#getDisputes',
-  'disputes.ts#getDisputeDetail',
   'documents.ts#getListingDocuments',
   'documents.ts#getLeaseDocuments',
   'documents.ts#verifyDocumentHash',
-  'finance.ts#getVerificationStats',
-  'finance.ts#getPendingVerifications',
-  'finance.ts#getVerificationDetail',
-  'finance.ts#getCommissionQueue',
-  'finance.ts#getAdjustmentStats',
-  'finance.ts#getAdjustments',
-  'finance.ts#reconcileBankStatement',
   'geography.ts#listCities',
   'geography.ts#listSubCitiesByCity',
-  'leases.ts#getLeaseContracts',
-  'leases.ts#getLeaseDetail',
-  'ledger.ts#getTransactionLedger',
-  'ledger.ts#getMyLedger',
-  'lister-verification.ts#getListerVerificationQueue',
-  'lister-verification.ts#logListerVerificationAttempt',
-  'lister-verification.ts#resolveListerVerificationTask',
-  'listing-offers.ts#getListingOffers',
   'listing-reports.ts#getListingReports',
   'listings.ts#ensureListingActor',
   'listings.ts#searchOwnerCandidates',
@@ -111,36 +83,19 @@ const INLINE_ROLE_CHECK_DEBT = [
   'media.ts#getListingVideo',
   'notifications.ts#getNotificationLogs',
   'notifications.ts#retryNotification',
-  'payouts.ts#getPayoutStats',
-  'payouts.ts#getPayouts',
   'profile.ts#getMySubCityName',
-  'reservations.ts#listReservationConflicts',
   'role-assignment.ts#getBlockImpact',
   'role-assignment.ts#blockStaff',
   'role-assignment.ts#unblockStaff',
   'role-assignment.ts#revokeStaff',
-  'subcity-field.ts#getFieldContext',
-  'subcity-field.ts#getFieldApplications',
-  'subcity-field.ts#getFieldApplication',
-  'subcity-field.ts#getFieldReviewListings',
-  'subcity-field.ts#getFieldReviewListing',
-  'subcity-field.ts#getScheduleReps',
-  'subcity-field.ts#getScheduleReport',
-  'subcity-field.ts#getFieldSchedule',
-  'subcity-profile.ts#getSubCityAdminProfile',
   'system-config.ts#getSystemConfig',
-  'transactions.ts#closeListingDeal',
-  'transactions.ts#resubmitDeal',
-  'transactions.ts#abandonDeal',
-  'transactions.ts#getTransactions',
-  'transactions.ts#getTransaction',
   'users.ts#listUsers',
   'users.ts#getUserStats',
   'users.ts#getUserDetail',
   'verifications.ts#getIdentityVerifications',
   'verifications.ts#getOwnershipVerifications',
 ];
-const MAX_DEBT = 80; // set to the list's length when this file is written; lower it as entries go
+const MAX_DEBT = 35; // set to the list's length when this file is written; lower it as entries go
 
 /** Names that mean "deliver something to a recipient": never a Server Action. */
 const SENDER_NAMES = ['sendExpoPush', 'dispatchNotification', 'dispatchMultiChannel', 'notifyInApp', 'getCurrentSystemConfig'];
@@ -156,7 +111,7 @@ const debt = new Set(INLINE_ROLE_CHECK_DEBT);
 
 describe('packages/api/src (root-level Server Action modules)', () => {
   it('finds the Server Action modules (the scan cannot pass vacuously)', () => {
-    expect(rootModules.length).toBeGreaterThanOrEqual(30);
+    expect(rootModules.length).toBeGreaterThanOrEqual(15);
   });
 
   for (const { file, src } of rootModules) {
@@ -202,8 +157,6 @@ describe('packages/api/src (root-level Server Action modules)', () => {
 
   it('the three reads P6.2 moved onto matrix rows stay on them', () => {
     const MUST_AUTHORIZE: Record<string, string[]> = {
-      'broker-integrity.ts': ['getBrokerIntegrityMetrics'],
-      'legacy-records.ts': ['resolveLegacyRecord'],
       'reports.ts': ['getListingsReport', 'getDealsReport', 'getCommissionsReport', 'getLeakageReport', 'getBlockedFallbackReport'],
     };
     for (const [file, names] of Object.entries(MUST_AUTHORIZE)) {
@@ -230,7 +183,7 @@ describe('the senders are not Server Actions (audit D2)', () => {
 
   it('no \'use server\' module exports a sender', () => {
     const offenders: string[] = [];
-    const dirs = ['', 'actions', 'public'];
+    const dirs = ['', 'public'];
     for (const dir of dirs) {
       const base = join(SRC, dir);
       for (const f of readdirSync(base).filter((n) => n.endsWith('.ts') && !n.endsWith('.d.ts'))) {

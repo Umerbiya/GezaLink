@@ -1,5 +1,5 @@
 /**
- * Oct-19 plan P5.2: the `actions-permissions.test.ts` scan, widened to `public/*` and the cron
+ * Oct-19 plan P5.2: the (since deleted, v2 S1.4) `actions-permissions.test.ts` scan, widened to `public/*` and the cron
  * entry points (audit H6).
  *
  * Part 1, `public/*`. Every exported function of a `'use server'` module there is a Server Action,
@@ -66,7 +66,7 @@ const serverModules = existsSync(PUBLIC_DIR)
 
 describe('packages/api/src/public', () => {
   it('finds the Server Action modules (the scan cannot pass vacuously)', () => {
-    expect(serverModules.length).toBeGreaterThanOrEqual(19);
+    expect(serverModules.length).toBeGreaterThanOrEqual(12);
   });
 
   for (const { file, src } of serverModules) {
@@ -99,14 +99,9 @@ describe('packages/api/src/public', () => {
     expect(stale).toEqual([]);
   });
 
-  it('the owner and broker listing mutations are on matrix rows, not opted out', () => {
+  it('the owner listing mutations are on matrix rows, not opted out', () => {
     const MUST_AUTHORIZE: Record<string, string[]> = {
       'owner-listings.ts': ['createOwnerListingDraft', 'updateOwnerListing', 'submitOwnerListingForReview', 'softDeleteOwnerListing', 'getOwnerListing'],
-      'owner-lifecycle.ts': ['renewListing', 'requestBoost', 'getBoostStatus'],
-      'owner-media.ts': ['generateOwnerMediaUploadUrl', 'createOwnerListingMedia', 'setOwnerPrimaryMedia', 'deleteOwnerMedia', 'getOwnerListingMedia'],
-      'owner-verification.ts': ['generateOwnershipUploadUrl', 'submitOwnershipDocument', 'getVerificationStatus'],
-      'owner-auth.ts': ['generateIdentityUploadUrl', 'submitIdentityDocument'],
-      'broker.ts': ['createBrokerListingDraft', 'updateBrokerListing', 'submitBrokerListingForReview', 'getBrokerListing'],
     };
     for (const [file, names] of Object.entries(MUST_AUTHORIZE)) {
       const fns = exportedFunctions(readFileSync(join(PUBLIC_DIR, file), 'utf8'));
@@ -124,7 +119,7 @@ describe('packages/api/src/cron', () => {
   const files = readdirSync(CRON_DIR).filter((f) => f.endsWith('.ts') && f !== 'index.ts').sort();
 
   it('finds the cron modules', () => {
-    expect(files.length).toBeGreaterThanOrEqual(13);
+    expect(files.length).toBeGreaterThanOrEqual(7);
   });
 
   const routes = readFileSync(INTERNAL_ROUTES, 'utf8');

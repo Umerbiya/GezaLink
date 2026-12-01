@@ -45,7 +45,7 @@ import { INTERNAL_ERROR } from '../../errors.ts';
  * Lock ids must stay distinct per job and stable across deploys: an in-flight
  * run during a rolling restart holds the old id.
  *
- * The runner is imported lazily, per request. Eagerly importing thirteen cron
+ * The runner is imported lazily, per request. Eagerly importing seven cron
  * modules — each of which pulls in notifications, media, storage and Prisma —
  * would add seconds to boot and load code that a request-serving process may
  * never execute.
@@ -69,14 +69,6 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2002,
     load: async () => (await import('@Gezalink/api/cron/boost-expiry')).processBoostExpiryCron,
   },
-  'lease-renewal': {
-    lockId: 2003,
-    load: async () => (await import('@Gezalink/api/cron/lease-renewal')).processLeaseRenewalCron,
-  },
-  'fomo-closeout': {
-    lockId: 2004,
-    load: async () => (await import('@Gezalink/api/cron/fomo-closeout')).processFomoCloseoutCron,
-  },
   // 2005 was `sla-breach`, deleted in Phase 2.9 (the intake SLA is derived at read
   // time, so nothing writes a breach flag). The id is retired, not reused: the
   // portal's legacy route and any in-flight scheduler build still know it.
@@ -90,38 +82,22 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2008,
     load: async () => (await import('@Gezalink/api/cron/media-reconcile')).runMediaReconcileCron,
   },
-  // Renamed from `contact-attempt-expiry` in Phase 2.9; lock 2009 kept.
-  'inquiry-expiry': {
-    lockId: 2009,
-    load: async () => (await import('@Gezalink/api/cron/inquiry-expiry')).runInquiryExpiryCron,
-  },
   'showing-reminder': {
     lockId: 2010,
     load: async () => (await import('@Gezalink/api/cron/showing-reminder')).runShowingReminderCron,
   },
   /**
-   * Lock registry — ids in use: 1001 notifications; 2001-2004 listing-lifecycle,
-   * boost-expiry, lease-renewal, fomo-closeout; 2006 notify-saved-searches;
-   * 2008 media-reconcile; 2009 inquiry-expiry; 2010 showing-reminder;
-   * 2011 offer-expiry; 2012 reserve-expiry; 2013 requirement-expiry (Phase 2.9).
-   * Retired, do not reuse: 2005 (sla-breach), 2007 (mirror-to-r2). 2014 advisor-backfill (P3.5). Next free: 2015.
+   * Lock registry — ids in use: 1001 notifications; 2001-2002 listing-lifecycle,
+   * boost-expiry; 2006 notify-saved-searches; 2008 media-reconcile;
+   * 2010 showing-reminder; 2011 offer-expiry.
+   * Retired, do not reuse: 2003 (lease-renewal), 2004 (fomo-closeout),
+   * 2005 (sla-breach), 2007 (mirror-to-r2), 2009 (inquiry-expiry),
+   * 2012 (reserve-expiry), 2013 (requirement-expiry), 2014 (advisor-backfill;
+   * the last six removed in v2 S1.4). Next free: 2015.
    */
-  'requirement-expiry': {
-    lockId: 2013,
-    load: async () => (await import('@Gezalink/api/cron/requirement-expiry')).runRequirementExpiryCron,
-  },
-  // P3.5: hourly safety net for requirements qualified while no advisor was available.
-  'advisor-backfill': {
-    lockId: 2014,
-    load: async () => (await import('@Gezalink/api/cron/advisor-backfill')).processAdvisorBackfillCron,
-  },
   'offer-expiry': {
     lockId: 2011,
     load: async () => (await import('@Gezalink/api/cron/offer-expiry')).runOfferSlaCron,
-  },
-  'reserve-expiry': {
-    lockId: 2012,
-    load: async () => (await import('@Gezalink/api/cron/reserve-expiry')).runReserveExpiryCron,
   },
   /**
    * `notifications` — the notification-retry pass, portal lock 1001 — was

@@ -1,15 +1,15 @@
 /**
- * Stage 6.1 — the three workflow crons (`inquiry-expiry`, `requirement-expiry`,
- * `offer-expiry`) through the real server, and the offer SLA ghost ladder's effects.
+ * Stage 6.1, cut down in v2 S1.4 to the one workflow cron that survives (`offer-expiry`)
+ * through the real server, and the offer SLA ghost ladder's effects.
  *
- *   - each route runs its job end to end (200 + the job's result shape);
- *   - each is refused (429 `already_running`) while ANOTHER session holds its advisory
+ *   - the route runs its job end to end (200 + the job's result shape);
+ *   - it is refused (429 `already_running`) while ANOTHER session holds its advisory
  *     lock, and runs again once that session releases it;
  *   - after a run the lock is not left behind (the lock, the job and the unlock share
  *     one session — see `routes/internal/index.ts`);
  *   - offer-expiry: 12h reminder stamp, 48h ghost flag (status unchanged, requirement
- *     untouched, lister task for a silent lister), ghost exits (5 days; 3 logged dials),
- *     the idle TTL for a backup-queued offer, and a fresh offer left alone.
+ *     untouched), ghost exit after 5 days, the idle TTL for a backup-queued offer, and
+ *     a fresh offer left alone.
  *
  * The cron functions write through the global Prisma client, which cannot be rolled
  * back, so the whole file runs against a throwaway CLONE of `DATABASE_URL`'s database
@@ -56,7 +56,7 @@ let app: FastifyInstance;
 let db: Client; // superuser-ish session on the clone, autocommit
 let scratchUrl = '';
 
-const LOCKS = { 'inquiry-expiry': 2009, 'requirement-expiry': 2013, 'offer-expiry': 2011 } as const;
+const LOCKS = { 'offer-expiry': 2011 } as const;
 
 const id = async (sql: string, params: unknown[] = []) => (await db.query(sql, params)).rows[0].id as string;
 const row = async (sql: string, params: unknown[] = []) => (await db.query(sql, params)).rows[0];
@@ -223,10 +223,8 @@ describeDb('workflow crons (needs DATABASE_URL; runs on a throwaway clone)', () 
       expect(await state(quiet)).toMatchObject({ status: 'submitted', ghost: true });
       expect(await state(quietCountered)).toMatchObject({ status: 'countered', ghost: true });
 
-      // The property side was silent -> a lister task and an audit row; the advisor is told.
-      expect((await row(`SELECT count(*)::int AS n FROM lister_verification_tasks WHERE offer_id = $1`, [quiet])).n).toBe(1);
+      // The offer went quiet -> an audit row.
       expect((await row(`SELECT count(*)::int AS n FROM audit_logs WHERE entity_id = $1 AND action = 'offer_ghosted'`, [quiet])).n).toBe(1);
-      expect((await row(`SELECT count(*)::int AS n FROM in_app_notifications WHERE recipient_id = $1 AND template_id = 'offer_ghosted_advisor' AND payload->>'offer_id' = $2`, [advisor, quiet])).n).toBe(1);
       // A dead offer is not a dead search.
       expect((await row(`SELECT status::text AS s FROM property_requirements WHERE id = $1`, [requirement])).s).toBe('active');
 
@@ -235,25 +233,13 @@ describeDb('workflow crons (needs DATABASE_URL; runs on a throwaway clone)', () 
       expect(again.json().data.ghosted).toBe(0);
     });
 
-    it('exits a ghost after 5 days, and after 3 logged dials; the requirement stays active', async () => {
+    it('exits a ghost after 5 days; the requirement stays active', async () => {
       const old = await offer('submitted', '6 days', { ghostAgo: '5 days 1 hour' });
-      const dialled = await offer('countered', '3 days', { ghostAgo: '1 day' });
       const waiting = await offer('submitted', '3 days', { ghostAgo: '1 day' });
-      for (let i = 0; i < 3; i++) {
-        await db.query(
-          `INSERT INTO on_behalf_actions (agent_id, offer_id, action_type, on_behalf_of, call_outcome, verbal_consent_note)
-           SELECT $1, $2, 'ghost_call_attempt', 'owner', 'unreachable_documented', 'nobody picked up'`,
-          [advisor, dialled],
-        );
-      }
-      const dials = (await row(`SELECT count(*)::int AS n FROM on_behalf_actions WHERE offer_id = $1 AND action_type = 'ghost_call_attempt'`, [dialled])).n;
-      expect(dials, 'fixture: the dials must have been inserted').toBe(3);
-
       const res = await fire('offer-expiry');
-      expect(res.json().data.ghostExpired).toBeGreaterThanOrEqual(2);
+      expect(res.json().data.ghostExpired).toBeGreaterThanOrEqual(1);
 
       expect(await state(old)).toMatchObject({ status: 'expired', reason: 'ghost_exit' });
-      expect(await state(dialled)).toMatchObject({ status: 'expired', reason: 'ghost_exit' });
       expect(await state(waiting)).toMatchObject({ status: 'submitted', ghost: true });
       expect((await row(`SELECT status::text AS s FROM property_requirements WHERE id = $1`, [requirement])).s).toBe('active');
     });

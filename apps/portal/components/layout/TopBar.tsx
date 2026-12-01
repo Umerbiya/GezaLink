@@ -95,7 +95,7 @@ export function TopBar({ recipientId, initialNotifications, role, profileName, p
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem onClick={() => router.push('/admin/settings/profile')} className="text-foreground focus:bg-muted focus:text-foreground cursor-pointer">
+              <DropdownMenuItem onClick={() => router.push('/admin/settings/account')} className="text-foreground focus:bg-muted focus:text-foreground cursor-pointer">
                 <User className="mr-2 h-4 w-4" />
                 <span>Profile</span>
               </DropdownMenuItem>

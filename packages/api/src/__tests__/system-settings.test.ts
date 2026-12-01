@@ -10,15 +10,14 @@ import {
   invalidateSystemSettings,
   validateSettingsPatch,
 } from '../system-settings';
-import { GHOST_EXIT_ATTEMPTS, GHOST_EXIT_DAYS } from '../domain/offers';
 
 describe('system settings defaults (P4.5)', () => {
   it('equal the constants that were hard-coded before', () => {
     expect(SYSTEM_SETTING_DEFAULTS).toEqual({
       offer_reminder_hours: 12, // offer-expiry SMS_AFTER_H
       offer_ghost_hours: 48, // offer-expiry GHOST_AFTER_H
-      ghost_exit_calls: GHOST_EXIT_ATTEMPTS, // 3
-      ghost_exit_days: GHOST_EXIT_DAYS, // 5
+      ghost_exit_calls: 3,
+      ghost_exit_days: 5,
       offer_counter_cap: 10, // _apply_offer_response v_max_rounds
       reserve_ttl_hours: 72, // _open_reservation, RESERVE_EXTENSION_MS
       lease_renewal_lead_days: 60, // close_broker_deal_v2 interval '60 days'

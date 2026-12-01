@@ -5,21 +5,20 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   approveListing, rejectListing, renewListing, boostListing, unboostListing,
-  closeListing, reopenListing, deleteListing, setListingMapVisibility, extendReservation, errorMessage,
+  closeListing, reopenListing, deleteListing, setListingMapVisibility, errorMessage,
 } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { Input } from '@/components/ui/input';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
 import {
   ArrowLeft, ChevronRight, Building2, MapPin, CheckCircle, XCircle, RefreshCw, Zap, ZapOff,
   Trash2, ImageIcon, Pencil, Loader2, Clock, ExternalLink, Bed, Bath, Ruler, Layers,
-  TrendingUp, TrendingDown, Phone, CalendarDays, FileText, Users, MessageSquare, Heart, Tag, Percent,
+  TrendingUp, TrendingDown, Phone, CalendarDays, FileText, Heart, Tag, Percent,
   ChefHat, Video, Layers3,
 } from 'lucide-react';
 import {
@@ -84,8 +83,6 @@ interface ListingDetailProps {
     expires_at: Date | null;
     last_renewed_at: Date | null;
     // §6 two-tier reserve (Phase 3) — set only while status === 'reserved'.
-    reserved_deadline_at: Date | null;
-    reservation_extension_used: boolean;
     sub_city: { name: string; city: { name: string } };
     property_metadata: (AmenityFlags & {
       woreda: string | null;
@@ -105,7 +102,7 @@ interface ListingDetailProps {
     local_broker: { profile: { full_name: string; phone_number: string }; tier: string } | null;
     media: Array<{ id: string; storage_url: string; watermarked_url: string | null; is_primary: boolean }>;
     boost_records: Array<{ id: string; expires_at: Date | null; created_at: Date }>;
-    _count: { requirement_listings: number; inquiries: number; showing_requests: number; lease_contracts: number; user_favorites: number };
+    _count: { user_favorites: number };
     transaction: { id: string; closing_price: string; closed_at: Date } | null;
     auditLogs: Array<{ id: string; action: string; note: string | null; created_at: Date }>;
   };
@@ -123,9 +120,6 @@ export function ListingDetail({ listing, video, actorId, actorRole }: ListingDet
   const [rejectReason, setRejectReason] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [mapOn, setMapOn] = useState(listing.show_map);
-  const [extendOpen, setExtendOpen] = useState(false);
-  const [extendConsent, setExtendConsent] = useState('');
-  const [extendRef, setExtendRef] = useState('');
 
   const isAdmin = ADMIN_ROLES.includes(actorRole);
   const canToggleMap = MAP_ADMIN_ROLES.includes(actorRole);
@@ -170,18 +164,6 @@ export function ListingDetail({ listing, video, actorId, actorRole }: ListingDet
       } else {
         router.push('/admin/listings');
       }
-    });
-  };
-
-  const handleExtend = () => {
-    if (!extendConsent.trim()) {
-      setActionError('A verbal-consent note is required to extend on the tenant’s behalf.');
-      return;
-    }
-    run('extend', () => extendReservation(listing.id, extendConsent.trim(), extendRef.trim() || undefined), () => {
-      setExtendOpen(false);
-      setExtendConsent('');
-      setExtendRef('');
     });
   };
 
@@ -363,21 +345,6 @@ export function ListingDetail({ listing, video, actorId, actorRole }: ListingDet
                 >
                   {busy === 'reopen' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" />}
                   Activate
-                </Button>
-              )}
-
-              {/* §6 reserved TTL — one-time on-behalf extension (admins only;
-                  brokers are excluded from this oversight lever). */}
-              {listing.status === 'reserved' && isAdmin && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={isPending || listing.reservation_extension_used}
-                  title={listing.reservation_extension_used ? 'This reservation has already been extended once.' : undefined}
-                  onClick={() => { setActionError(null); setExtendConsent(''); setExtendRef(''); setExtendOpen(true); }}
-                >
-                  <Clock className="h-3.5 w-3.5" />
-                  {listing.reservation_extension_used ? 'Extension used' : 'Extend reservation'}
                 </Button>
               )}
 
@@ -639,21 +606,6 @@ export function ListingDetail({ listing, video, actorId, actorRole }: ListingDet
             <CardContent>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <div className="rounded-lg border border-border bg-muted/30 p-4">
-                  <Users className="h-4 w-4 text-muted-foreground mb-2" />
-                  <p className="text-xl font-bold text-foreground">{listing._count.requirement_listings}</p>
-                  <p className="text-xs text-muted-foreground">Requirements interested</p>
-                </div>
-                <div className="rounded-lg border border-border bg-muted/30 p-4">
-                  <MessageSquare className="h-4 w-4 text-muted-foreground mb-2" />
-                  <p className="text-xl font-bold text-foreground">{listing._count.inquiries}</p>
-                  <p className="text-xs text-muted-foreground">Inquiries</p>
-                </div>
-                <div className="rounded-lg border border-border bg-muted/30 p-4">
-                  <CalendarDays className="h-4 w-4 text-muted-foreground mb-2" />
-                  <p className="text-xl font-bold text-foreground">{listing._count.showing_requests}</p>
-                  <p className="text-xs text-muted-foreground">Showings</p>
-                </div>
-                <div className="rounded-lg border border-border bg-muted/30 p-4">
                   <Heart className="h-4 w-4 text-muted-foreground mb-2" />
                   <p className="text-xl font-bold text-foreground">{listing._count.user_favorites}</p>
                   <p className="text-xs text-muted-foreground">Favorites</p>
@@ -791,44 +743,6 @@ export function ListingDetail({ listing, video, actorId, actorRole }: ListingDet
             <Button variant="destructive" onClick={handleDelete} disabled={busy === 'delete'}>
               {busy === 'delete' && <Loader2 className="h-4 w-4 animate-spin" />}
               Delete listing
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Extend reservation dialog (§6/§11 — on-behalf, verbal consent required) */}
-      <Dialog open={extendOpen} onOpenChange={setExtendOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Extend reservation</DialogTitle>
-            <DialogDescription>
-              Pushes the 72h reservation deadline out by another 72h — a one-time lever.
-              {listing.reserved_deadline_at && (
-                <> Current deadline: <strong className="text-foreground">{formatDate(listing.reserved_deadline_at)}</strong>.</>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-muted-foreground">Verbal-consent note <span className="text-destructive">*</span></label>
-              <Textarea
-                value={extendConsent}
-                onChange={(e) => setExtendConsent(e.target.value)}
-                placeholder="e.g. Called the reserving tenant; they agreed to extend and continue toward signing."
-                rows={3}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-muted-foreground">Call reference (optional)</label>
-              <Input value={extendRef} onChange={(e) => setExtendRef(e.target.value)} placeholder="Call log / ticket ref" />
-            </div>
-          </div>
-          {actionError && <p className="text-sm text-destructive">{actionError}</p>}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setExtendOpen(false)} disabled={busy === 'extend'}>Cancel</Button>
-            <Button onClick={handleExtend} disabled={busy === 'extend'}>
-              {busy === 'extend' && <Loader2 className="h-4 w-4 animate-spin" />}
-              Extend 72h
             </Button>
           </DialogFooter>
         </DialogContent>

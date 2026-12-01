@@ -14,9 +14,7 @@ import { PHONE_PLACEHOLDER } from '@/lib/site-config';
 /**
  * The contact page's message form.
  *
- * There is no "message GezaLink" action in the data layer: `recordContactInquiry` is per listing,
- * and `submitFindMe` files a customer requirement (it wants an area, and a support question would
- * land in the advisors' queue as a property search). So the form hands the message to the
+ * There is no "message GezaLink" action in the data layer, so the form hands the message to the
  * visitor's own mail app or WhatsApp, pre-filled, instead of storing it. If a support-ticket
  * action is added later, only `send` changes.
  */

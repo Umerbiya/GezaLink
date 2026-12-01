@@ -4,8 +4,8 @@
  *
  * Three layers:
  *   1. `blockedWriteError()` itself.
- *   2. Behaviour: a blocked City Finance cannot verify a deal or settle a payout,
- *      and the refusal happens before any database access.
+ *   2. Behaviour: a blocked staff member cannot change boost pricing, and the
+ *      refusal happens before any database access.
  *   3. A source scan, in the style of `actions-permissions.test.ts`: every
  *      exported function in the guarded modules either starts with the guard or
  *      is on the explicit read-only / self-service list below. A new mutating
@@ -78,12 +78,11 @@ describe('blockedWriteError', () => {
   });
 });
 
-describe('blocked City Finance cannot move money', () => {
-  // Importing these pulls in most of the package (and builds the auth instance);
-  // under a parallel turbo run that can exceed the default 10s hook budget.
+describe('a blocked staff member cannot change boost pricing', () => {
+  // Importing the module pulls in most of the package; under a parallel turbo run
+  // that can exceed the default 10s hook budget.
   beforeAll(async () => {
-    await import('../finance');
-    await import('../payouts');
+    await import('../boost');
   }, 30_000);
   beforeEach(() => {
     profileState.actor = financeActor('blocked');
@@ -93,21 +92,15 @@ describe('blocked City Finance cannot move money', () => {
     };
   });
 
-  it('verifyDeal is refused before any database access', async () => {
-    const { verifyDeal } = await import('../finance');
-    const res = await verifyDeal('00000000-0000-0000-0000-0000000000d1');
+  it('createBoostPackage is refused before any database access', async () => {
+    const { createBoostPackage } = await import('../boost');
+    const res = await createBoostPackage({ label: 'x', duration_days: 7, price_etb: '10' });
     expect(res.error?.code).toBe('ASSIGNMENT_BLOCKED');
   });
 
-  it('confirmCommissionPaid is refused before any database access', async () => {
-    const { confirmCommissionPaid } = await import('../finance');
-    const res = await confirmCommissionPaid('00000000-0000-0000-0000-0000000000p1');
-    expect(res.error?.code).toBe('ASSIGNMENT_BLOCKED');
-  });
-
-  it('settlePayout is refused before any database access', async () => {
-    const { settlePayout } = await import('../payouts');
-    const res = await settlePayout('00000000-0000-0000-0000-0000000000p2', 'BANK-REF-1');
+  it('setBoostPackageActive is refused before any database access', async () => {
+    const { setBoostPackageActive } = await import('../boost');
+    const res = await setBoostPackageActive('00000000-0000-0000-0000-0000000000b1', false);
     expect(res.error?.code).toBe('ASSIGNMENT_BLOCKED');
   });
 });
@@ -115,11 +108,9 @@ describe('blocked City Finance cannot move money', () => {
 // ── Source scan ──────────────────────────────────────────────────────────────
 
 const GUARDED_MODULES = [
-  'agreement-codes.ts', 'agreements.ts', 'boost.ts', 'broker-applications.ts', 'brokers.ts',
-  'commission-rules.ts', 'company-payment-accounts.ts', 'disputes.ts', 'documents.ts', 'finance.ts',
-  'geography.ts', 'leases.ts', 'ledger.ts', 'listing-reports.ts', 'listings.ts', 'media.ts',
-  'notifications.ts', 'payouts.ts', 'reservations.ts', 'subcity-profile.ts', 'system-config.ts',
-  'users.ts', 'verifications.ts',
+  'boost.ts', 'company-payment-accounts.ts', 'documents.ts', 'geography.ts',
+  'listing-reports.ts', 'listings.ts', 'media.ts', 'notifications.ts',
+  'system-config.ts', 'users.ts', 'verifications.ts',
 ];
 
 /**

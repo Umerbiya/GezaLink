@@ -18,13 +18,6 @@ import { GUEST_KEYS, clearGuest } from '@/lib/guest-storage';
  *   4. Hydrate favorites from the server (store flips to overlay mode) and
  *      invalidate the affected React Query caches.
  *
- * Historical adoption used to be step 4 here (`runHistoricalAdoptionSync`). The
- * workflow rewrite moved it server-side: `packages/api/src/auth-server.ts` runs
- * `linkCustomerToProfile` from Better Auth's own sign-in / sign-up / phone
- * verification hooks (implementation plan Stage 2, Phase 2.2). It matches on a
- * VERIFIED phone or email rather than the last nine digits of an unverified one,
- * and it cannot be skipped by a client that never reaches this function.
- *
  * Guards: an in-flight flag + a per-session marker so a token-refresh `SIGNED_IN`
  * doesn't re-run the union. The marker is only set on full success, so a partial
  * failure is retried on the next load.

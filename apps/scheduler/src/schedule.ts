@@ -36,21 +36,6 @@ export const SCHEDULE: ScheduleEntry[] = [
   { cron: '0 5 * * *', targets: [job('media-reconcile')] },
 ];
 
-/**
- * v2 S1.1: crons for removed features. They are off the schedule but still served by `apps/api`
- * (`CRON_JOBS`), so the code is intact until S1.4 deletes it together with the job registrations.
- * `schedule.test.ts` requires scheduled ∪ disabled to equal what `apps/api` serves, so a job cannot be
- * dropped from the schedule by accident or linger here after its code is gone.
- */
-export const DISABLED_JOB_NAMES: readonly string[] = [
-  'advisor-backfill',
-  'fomo-closeout',
-  'inquiry-expiry',
-  'lease-renewal',
-  'requirement-expiry',
-  'reserve-expiry',
-];
-
 /** Every job name this table dispatches, for the parity test against `apps/api`. */
 export const SCHEDULED_JOB_NAMES: string[] = SCHEDULE.flatMap((entry) =>
   entry.targets.filter((t): t is Extract<ScheduleTarget, { kind: 'job' }> => t.kind === 'job').map((t) => t.job),

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { CircleAlert, MessageCircle, Phone, Send, Lock, Tag } from 'lucide-react';
-import { recordContactInquiry } from '@Gezalink/api/public/inquiries';
+import { getContactChannels } from '@Gezalink/api/public/contact-channels';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -22,10 +22,8 @@ import { useRouter } from '@/i18n/navigation';
  *  • DIRECT (`showDirectContact` — below-threshold listing): the owner's WhatsApp /
  *    Call / Telegram affordances are shown immediately. No inquiry, no gating.
  *  • MANAGED (high-value listing): contact routes through GezaLink. "Send offer" is the primary
- *    action; "Talk to GezaLink" signs the customer in, records an Inquiry
- *    (`recordContactInquiry` → `create_inquiry`, which also finds-or-creates their
- *    Customer and Requirement), then reveals the company channels. There is no
- *    "schedule a viewing" action here: showings are booked by the advisor (D2).
+ *    action; "Talk to GezaLink" signs the customer in, then reveals the company channels
+ *    (`getContactChannels`). Nothing is recorded: the inquiry flow was removed in v2.
  *    This protects owners from bypass.
  *
  * Only conversion actions live here. Save, share and report are the header's action cluster
@@ -97,7 +95,7 @@ export function ListingContact({
         setConnecting(true);
         setConnectFailed(false);
         try {
-          const res = await recordContactInquiry(listingId);
+          const res = await getContactChannels(listingId);
           setConnected({
             wa: res.companyWhatsapp ? waLink(res.companyWhatsapp, t('waPrefill', { title })) : null,
             tg: res.companyTelegram ? tgLink(res.companyTelegram) : null,

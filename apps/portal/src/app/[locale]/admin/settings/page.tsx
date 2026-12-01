@@ -5,7 +5,7 @@ import {
   Card, CardContent, CardHeader, CardTitle, CardDescription,
 } from '@/components/ui/card';
 import {
-  User, Landmark, SlidersHorizontal, CreditCard, ChevronRight,
+  User, SlidersHorizontal, CreditCard, ChevronRight,
 } from 'lucide-react';
 
 export const metadata = {
@@ -37,13 +37,6 @@ const HUB_ENTRIES: HubEntry[] = [
     href: '/admin/settings/account',
     icon: User,
     roles: 'all',
-  },
-  {
-    title: 'Contact Routing & Payout',
-    description: 'The phone customers are routed to, and your payout bank details (account name & number).',
-    href: '/admin/settings/profile',
-    icon: Landmark,
-    roles: ['subcity_admin'],
   },
   {
     title: 'Platform & Financial Config',

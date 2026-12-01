@@ -1,7 +1,7 @@
 import { unstable_cache } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import { Clock, Facebook, Instagram, Mail, Phone, Send, ShieldCheck, type LucideIcon } from 'lucide-react';
-import { getContactChannels } from '@Gezalink/api/public/inquiries';
+import { getContactChannels } from '@Gezalink/api/public/contact-channels';
 import { Link } from '@/i18n/navigation';
 import { LocaleSwitcher } from '@/components/marketplace/locale-switcher';
 import { BrandIcon } from '@/components/brand/brand-icon';

@@ -101,7 +101,7 @@ export default async function ListingDetailPage({
   const listing = await getListingDetail(id, { skipSession: true });
   if (!listing) notFound();
 
-  // Managed-listing channels are revealed by `recordContactInquiry` at unlock
+  // Managed-listing channels are revealed by `getContactChannels` at unlock
   // time inside ListingContact; nothing to prefetch here (audit A4).
   const similar = await getSimilarListings(id);
   const meta = listing.property_metadata;

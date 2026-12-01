@@ -647,26 +647,12 @@ export function UserDetail({ profile, auditLogs, actorRole, subCities = [] }: Us
           </DialogHeader>
           <div className="py-2 space-y-3">
             {/* Block-impact preview (§2.11) */}
-            {(profile.role === 'subcity_admin' || profile.role === 'local_broker' || profile.role === 'advisor') && (
+            {(profile.role === 'subcity_admin' || profile.role === 'local_broker') && (
               <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs">
                 <div className="mb-2 font-medium text-muted-foreground">Block impact</div>
                 {blockImpact ? (
                   <ul className="space-y-1 text-muted-foreground">
-                    {profile.role === 'advisor' ? (
-                      <li>
-                        <span className="font-semibold text-foreground">{blockImpact.openOffers}</span> live negotiations —
-                        {' '}they keep these; new offers route to another advisor
-                      </li>
-                    ) : (
-                      <>
-                        <li><span className="font-semibold text-foreground">{blockImpact.activeListings}</span> active listings in scope</li>
-                        <li>
-                          <span className="font-semibold text-foreground">{blockImpact.upcomingShowings}</span> upcoming showings —
-                          {' '}they will still conduct these; new assignments fall back to you
-                        </li>
-                        <li><span className="font-semibold text-foreground">{blockImpact.pendingDeals}</span> deals pending verification (unaffected)</li>
-                      </>
-                    )}
+                    <li><span className="font-semibold text-foreground">{blockImpact.activeListings}</span> active listings in scope</li>
                   </ul>
                 ) : (
                   <p className="text-muted-foreground">Calculating impact…</p>

@@ -124,7 +124,7 @@ describeR2('storage / public media round trip (needs R2 config)', () => {
     // Listing photos are read through the CDN. A signed URL for one would be
     // slower (uncacheable), expire mid-session, and differ from the URL every
     // other surface uses for the same object — which is exactly what
-    // `public/owner-media.ts` used to do.
+    // the old owner-media upload used to do.
     expect(await presignStorageGet('listings/abc/photo.webp')).toBeNull();
     expect(await presignStorageGet('avatars/u/pic.webp')).toBeNull();
     expect(await presignStorageGet('')).toBeNull();

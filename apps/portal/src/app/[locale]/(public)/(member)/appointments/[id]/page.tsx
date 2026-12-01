@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getTenantShowings } from '@Gezalink/api/public/showings';
-import { getContactChannels } from '@Gezalink/api/public/inquiries';
+import { getContactChannels } from '@Gezalink/api/public/contact-channels';
 import { AppointmentDetailView } from '@/components/marketplace/appointment-detail-view';
 import { Link } from '@/i18n/navigation';
 import { CalendarX } from 'lucide-react';

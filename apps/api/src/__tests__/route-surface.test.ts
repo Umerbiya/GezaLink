@@ -170,9 +170,9 @@ describe('route surface / internal routes', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('registers all thirteen cron jobs, including notifications (Phase 9)', async () => {
+  it('registers all seven cron jobs, including notifications (Phase 9, six removed in v2 S1.4)', async () => {
     const { CRON_JOB_NAMES } = await import('../routes/internal/index.ts');
-    expect(CRON_JOB_NAMES).toHaveLength(13);
+    expect(CRON_JOB_NAMES).toHaveLength(7);
     // `processNotificationRetries` was extracted into
     // `packages/api/src/cron/notification-retry.ts` (no `'use server'`, no
     // `next/*` import) so it can run here and from `apps/scheduler`. See that
@@ -188,8 +188,8 @@ describe('route surface / internal routes', () => {
       fs.readFileSync(new URL('../routes/internal/index.ts', import.meta.url), 'utf8'),
     );
     const ids = [...source.matchAll(/lockId: (\d+)/g)].map((m) => m[1]);
-    expect(ids).toHaveLength(13);
-    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(13);
+    expect(ids).toHaveLength(7);
+    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(7);
   });
 
   it('refuses a job_outbox drain with no secret', async () => {
@@ -261,7 +261,7 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     expect(res.statusCode).toBe(422);
   });
 
-  // `inquiry-expiry` is one of the cheaper jobs (one UPDATE matching expired dial taps) — picked here because these two
+  // `showing-reminder` is one of the cheaper jobs (one SELECT for showings starting soon) — picked here because these two
   // tests actually run the job's real import chain, not just the auth/routing
   // shape around it. Before docs/api/phase-9-findings.md §0.1, this 500'd for
   // every job registered in CRON_JOBS: `import 'server-only'` cannot resolve
@@ -270,18 +270,18 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
   it('actually runs a cron job end to end, not just past the auth check', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/internal/cron/inquiry-expiry',
+      url: '/internal/cron/showing-reminder',
       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.error).toBeNull();
-    expect(body.data.job).toBe('inquiry-expiry');
-    expect(typeof body.data.expired).toBe('number');
+    expect(body.data.job).toBe('showing-reminder');
+    expect(typeof body.data.reminded).toBe('number');
   });
 
   it('is locked out while another session holds the job\'s advisory lock', async () => {
-    // Appendix B's Phase 9 row: "All 13 routes fire; idempotent on double-fire."
+    // Appendix B's Phase 9 row: "All routes fire; idempotent on double-fire."
     //
     // Firing two `app.inject()` calls through `Promise.all` and asserting one
     // comes back 429 was tried first and dropped: `pg_try_advisory_lock` and
@@ -294,7 +294,7 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     // than no assertion, so this holds the lock directly instead of racing
     // for it.
     //
-    // 2009 is `inquiry-expiry`'s advisory lock id — transcribed from the portal
+    // 2010 is `showing-reminder`'s advisory lock id — transcribed from the portal
     // route and asserted distinct-and-stable by the test above; not
     // re-derived here to keep this test's setup to one raw query.
     //
@@ -313,27 +313,27 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     const { prisma } = await import('@Gezalink/database');
     await prisma.$transaction(async (tx) => {
       const [{ locked: heldByTest }] = await tx.$queryRaw<[{ locked: boolean }]>`
-        SELECT pg_try_advisory_lock(2009) as locked
+        SELECT pg_try_advisory_lock(2010) as locked
       `;
       expect(heldByTest).toBe(true);
 
       try {
         const res = await app.inject({
           method: 'POST',
-          url: '/internal/cron/inquiry-expiry',
+          url: '/internal/cron/showing-reminder',
           headers: { 'x-cron-secret': process.env.CRON_SECRET! },
         });
         expect(res.statusCode).toBe(429);
         expect(res.json().error).toBe('already_running');
       } finally {
-        await tx.$executeRaw`SELECT pg_advisory_unlock(2009)`;
+        await tx.$executeRaw`SELECT pg_advisory_unlock(2010)`;
       }
     });
 
     // Lock released — the same call now succeeds.
     const res2 = await app.inject({
       method: 'POST',
-      url: '/internal/cron/inquiry-expiry',
+      url: '/internal/cron/showing-reminder',
       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
     });
     expect(res2.statusCode).toBe(200);
