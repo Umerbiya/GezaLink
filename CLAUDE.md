@@ -18,7 +18,7 @@ apps/
                         (/{locale}/(public)/*, /{locale}/auth/*) from one deployment.
   api/                — Fastify REST service (@Gezalink/api-server), port 4000. The
                         surface the Expo app uses instead of PostgREST:
-                        89 RPC routes + 11 direct table/view reads under /v1/*,
+                        48 RPC routes (S1.5 removed the 41 partner-only ones) + 11 direct table/view reads under /v1/*,
                         Better Auth at /v1/auth/*, the scheduler at /internal/*.
                         NOT used by the portal, which still calls packages/api
                         in-process via Server Actions. Added by Phase 3 of the

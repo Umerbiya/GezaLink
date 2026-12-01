@@ -18,11 +18,6 @@
  * good ones still gets the good ones.
  */
 
-import { prisma } from '@Gezalink/database';
-
-/** Mirrors `apps/portal/lib/route-rules.ts`'s `/admin/finance/verifications` rule. */
-const VERIFICATIONS_ROLES = new Set(['super_admin', 'city_finance']);
-
 /** Only `id` is ever read — narrower than `RequestIdentity` on purpose, so a
  * caller (or a test) never has to fabricate an email/phone to authorize a topic. */
 export type TopicIdentity = { id: string } | null;
@@ -33,7 +28,6 @@ export async function authorizeTopics(
 ): Promise<string[]> {
   if (!identity) return [];
 
-  let isFinance: boolean | null = null;
   const allowed: string[] = [];
 
   for (const topic of requestedTopics) {
@@ -43,27 +37,9 @@ export async function authorizeTopics(
       continue;
     }
 
-    // Per advisor: the requirements
-    // whose `current_advisor_id` is this profile. The trigger names the topic after
-    // that same profile id, so "is this your own id" is the whole check.
-    if (topic === `requirements:${identity.id}`) {
-      allowed.push(topic);
-      continue;
-    }
-
-    // Global, finance-only: VerificationsTable.tsx.
-    if (topic === 'verifications:all') {
-      if (isFinance === null) {
-        const profile = await prisma.profile
-          .findUnique({ where: { id: identity.id }, select: { role: true } })
-          .catch(() => null);
-        isFinance = Boolean(profile && VERIFICATIONS_ROLES.has(profile.role));
-      }
-      if (isFinance) allowed.push(topic);
-      continue;
-    }
-
-    // Anything else: deny-by-default.
+    // Anything else: deny-by-default. That includes `requirements:<id>` and `verifications:all`,
+    // the staff-queue topics retired in v2 S1.5. Their SQL triggers still notify until Stage 2 drops
+    // them, but no caller can subscribe, and `bus.ts` drops a topic with no subscriber.
   }
 
   return allowed;

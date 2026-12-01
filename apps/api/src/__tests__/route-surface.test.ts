@@ -15,7 +15,6 @@ import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 
 import { RPCS, RPC_NAMES } from '../rpc/registry.ts';
-import { PARTNER_RETIRED_RPCS } from '../rpc/retired.ts';
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
@@ -73,11 +72,11 @@ describe('route surface / registration', () => {
 
 describe('route surface / auth gating', () => {
   it('401s every auth-required route with no session', async () => {
-    // The important one: 84 of 89 routes must refuse an anonymous caller *before*
+    // The important one: every auth-required route (45 of 48 today) must refuse an anonymous caller *before*
     // touching the database. Run over all of them, because a single route missing
     // its check is exactly the defect a spot-check would not find.
     const required = RPC_NAMES.filter((n) => RPCS[n].auth === 'required');
-    expect(required.length).toBe(86);
+    expect(required.length).toBe(45);
 
     const failures: string[] = [];
     for (const name of required) {
@@ -90,9 +89,7 @@ describe('route surface / auth gating', () => {
         url,
         ...(spec.inputSource === 'body' ? { payload: {} } : {}),
       });
-      // Partner-app's retired RPCs answer 410 before the session check (`rpc/retired.ts`, S1.2).
-      const expected = PARTNER_RETIRED_RPCS.has(name) ? 410 : 401;
-      if (res.statusCode !== expected) failures.push(`${name}: ${spec.method} ${url} → ${res.statusCode}`);
+      if (res.statusCode !== 401) failures.push(`${name}: ${spec.method} ${url} → ${res.statusCode}`);
     }
     expect(failures).toEqual([]);
   });

@@ -171,7 +171,7 @@ const CONFLICT = new Set([
 
 const RATE_LIMITED = new Set(['rate_limited']);
 
-/** 410 — the feature is retired for good; the client must upgrade (partner-app sunset, S1.2). */
+/** 410 — the feature is retired for good; the client must upgrade (partner-app sunset, S1.2; Stage 2 answers the compatibility-window RPCs with it). */
 const GONE = new Set(['gone_upgrade_required']);
 
 /**
@@ -263,5 +263,5 @@ export function fromThrown(error: unknown, log: (msg: string) => void = () => {}
 
 export const UNAUTHENTICATED_ERROR: HttpError = raiseError('unauthenticated');
 
-/** 410 for a retired route (`rpc/retired.ts`). Answered before auth and before the database. */
+/** 410 for a retired route. Answered before auth and before the database. Unused until Stage 2's stubs. */
 export const GONE_ERROR: HttpError = raiseError('gone_upgrade_required');

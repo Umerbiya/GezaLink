@@ -62,24 +62,28 @@ describe('client / URL and body shaping', () => {
   it('omits an undefined optional argument so the Postgres default applies', async () => {
     const { client, calls } = clientWith(ok(null));
 
-    await client.call('complete_broker_showing', {
-      p_showing_id: '22222222-2222-2222-2222-222222222222',
-      p_outcome: 'completed',
-      p_note: undefined,
+    await client.call('owner_add_listing_media', {
+      p_listing_id: '22222222-2222-2222-2222-222222222222',
+      p_storage_url: 'listings/a.jpg',
+      p_sort_order: undefined,
     });
 
-    // `p_note` must be *absent*, not null. This is the single distinction the whole
+    // `p_sort_order` must be *absent*, not null. This is the single distinction the whole
     // binding design turns on — see apps/api/src/rpc/bind.ts.
-    expect(calls[0].body).toEqual({ p_outcome: 'completed' });
-    expect('p_note' in (calls[0].body as object)).toBe(false);
+    expect(calls[0].body).toEqual({ p_storage_url: 'listings/a.jpg' });
+    expect('p_sort_order' in (calls[0].body as object)).toBe(false);
   });
 
   it('sends an explicit null as null', async () => {
     const { client, calls } = clientWith(ok(null));
-    await client.call('upsert_broker_listing', { p_id: null, p_payload: { title: 'x' } });
-    // `p_id: null` means "create" to `upsert_broker_listing`. Dropping it would make
-    // every create an update of nothing.
-    expect(calls[0].body).toEqual({ p_id: null, p_payload: { title: 'x' } });
+    await client.call('owner_add_listing_media', {
+      p_listing_id: '22222222-2222-2222-2222-222222222222',
+      p_storage_url: 'listings/a.jpg',
+      p_sort_order: null,
+    });
+    // An explicit null is a value the caller chose; dropping it would apply the function's
+    // DEFAULT instead of what was asked for.
+    expect(calls[0].body).toEqual({ p_storage_url: 'listings/a.jpg', p_sort_order: null });
   });
 
   it('puts GET arguments in the query string', async () => {
@@ -102,15 +106,15 @@ describe('client / URL and body shaping', () => {
 
   it("sends the literal 'null' in a query string so absent and NULL stay distinct", async () => {
     const { client, calls } = clientWith(ok([]));
-    await client.call('list_broker_listings', { p_status: null });
-    expect(calls[0].url).toBe('https://api.gezalink.com/v1/broker/listings?p_status=null');
+    await client.call('owner_list_offers', { p_bucket: null });
+    expect(calls[0].url).toBe('https://api.gezalink.com/v1/owner/offers?p_bucket=null');
 
     const { calls: calls2 } = await (async () => {
       const c = clientWith(ok([]));
-      await c.client.call('list_broker_listings', {});
+      await c.client.call('owner_list_offers', {});
       return c;
     })();
-    expect(calls2[0].url).toBe('https://api.gezalink.com/v1/broker/listings');
+    expect(calls2[0].url).toBe('https://api.gezalink.com/v1/owner/offers');
   });
 
   it('normalises a trailing slash on the base URL', async () => {
@@ -172,10 +176,8 @@ describe('client / the result shape Phase 8 depends on', () => {
       status: 409,
       body: { data: null, error: 'slot_taken', message: 'slot_taken' },
     }));
-    const result = await client.call('block_broker_slot', {
-      p_date: '2026-11-01',
-      p_slot_index: 3,
-      p_type: 'blocked',
+    const result = await client.call('cancel_showing', {
+      p_showing_id: '55555555-5555-5555-5555-555555555555',
     });
     expect(result).toEqual({ data: null, error: { message: 'slot_taken' } });
   });

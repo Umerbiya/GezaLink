@@ -10,6 +10,13 @@
  * That is this file.
  *
  * ---------------------------------------------------------------------------
+ * v2 S1.5: the 41 partner-only entries are gone
+ * ---------------------------------------------------------------------------
+ * partner-app was deleted (S1.2) and its RPCs answered 410 until this phase removed their entries
+ * (removal-inventory §5, group 1). The history below describes the map as Phase 3 built it, so its
+ * counts (51, 84) and the broker functions it names are no longer what is mapped.
+ *
+ * ---------------------------------------------------------------------------
  * Appendix A is 51 routes. The mobile apps call 84 functions.
  * ---------------------------------------------------------------------------
  * The plan's Appendix A lists 51 RPCs and Phase 0 measured "49, all present
@@ -215,10 +222,6 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
     method: 'PUT', path: '/profile/avatar', auth: 'required', app: 'both',
     summary: "Set the caller's avatar object key.",
   },
-  update_partner_profile: {
-    method: 'PATCH', path: '/profile/partner', auth: 'required', app: 'partner',
-    summary: 'Update a broker\'s display name and avatar.',
-  },
   get_notification_prefs: {
     method: 'GET', path: '/profile/notification-prefs', auth: 'required', app: 'partner',
     summary: "The caller's notification channel preferences.",
@@ -228,221 +231,18 @@ export const HTTP_MAP: Record<string, HttpMapping> = {
     summary: 'Replace the notification channel preferences.',
   },
 
-  // ── Broker context (partner-app) ──────────────────────────────────────────
-  get_broker_context: {
-    method: 'GET', path: '/broker/context', auth: 'required', app: 'partner',
-    summary: 'Broker identity, tier and assignment scope.',
-  },
+  // ── Broker status (marketplace-app's auth bootstrap still calls it) ───────
   get_broker_status: {
     method: 'GET', path: '/broker/status', auth: 'required', app: 'both',
     summary: 'Whether the caller is an approved broker.',
   },
-  get_broker_dashboard: {
-    method: 'GET', path: '/broker/dashboard', auth: 'required', app: 'partner',
-    summary: 'Broker home counters.',
-  },
 
-  // ── Broker listings ───────────────────────────────────────────────────────
-  list_broker_listings: {
-    method: 'GET', path: '/broker/listings', auth: 'required', app: 'partner',
-    summary: "A broker's listings, optionally filtered by status.",
-  },
-  get_broker_listing: {
-    method: 'GET', path: '/broker/listings/:id', auth: 'required', app: 'partner',
-    params: { p_id: 'id' },
-    summary: 'One broker listing.',
-  },
-  upsert_broker_listing: {
-    // POST, not PUT /:id — `p_id` is nullable and null means "create".
-    method: 'POST', path: '/broker/listings', auth: 'required', app: 'partner',
-    summary: 'Create or update a broker listing from a payload.',
-  },
-  set_broker_listing_status: {
-    method: 'PUT', path: '/broker/listings/:id/status', auth: 'required', app: 'partner',
-    params: { p_id: 'id' },
-    summary: "Change a broker listing's status.",
-  },
-  delete_broker_listing: {
-    method: 'DELETE', path: '/broker/listings/:id', auth: 'required', app: 'partner',
-    params: { p_id: 'id' },
-    summary: 'Soft-delete a broker listing.',
-  },
-  renew_broker_listing: {
-    method: 'POST', path: '/broker/listings/:id/renew', auth: 'required', app: 'partner',
-    params: { p_id: 'id' },
-    summary: 'Renew a live broker listing.',
-  },
-  clear_broker_deal: {
-    method: 'POST', path: '/broker/listings/:id/clear-deal', auth: 'required', app: 'partner',
-    params: { p_id: 'id' },
-    summary: 'Remove the discount from a broker listing.',
-  },
-  broker_request_video_upload: {
-    method: 'POST', path: '/broker/listings/:id/video/presign', auth: 'required', app: 'partner',
-    params: { p_listing_id: 'id' },
-    summary: 'Reserve a video slot on a broker listing.',
-  },
-  broker_delete_listing_video: {
-    // Deviates from Appendix A — see the header. Takes p_media_id.
-    method: 'DELETE', path: '/broker/video/:mediaId', auth: 'required', app: 'partner',
-    params: { p_media_id: 'mediaId' },
-    summary: "Delete a broker listing's video.",
-  },
-
-  // ── Broker calendar ───────────────────────────────────────────────────────
-  list_broker_slots: {
-    method: 'GET', path: '/broker/slots', auth: 'required', app: 'partner',
-    summary: 'Calendar slots in a date range.',
-  },
-  block_broker_slot: {
-    method: 'POST', path: '/broker/slots/block', auth: 'required', app: 'partner',
-    summary: 'Block one calendar slot.',
-  },
-  unblock_broker_slot: {
-    method: 'POST', path: '/broker/slots/:slotId/unblock', auth: 'required', app: 'partner',
-    params: { p_slot_id: 'slotId' },
-    summary: 'Release a blocked calendar slot.',
-  },
-
-  // ── Broker showings ───────────────────────────────────────────────────────
-  get_broker_showing: {
-    method: 'GET', path: '/broker/showings/:showingId', auth: 'required', app: 'partner',
-    params: { p_showing_id: 'showingId' },
-    summary: 'One showing, broker view.',
-  },
-  start_broker_showing: {
-    method: 'POST', path: '/broker/showings/:showingId/start', auth: 'required', app: 'partner',
-    params: { p_showing_id: 'showingId' },
-    summary: 'Start a showing, with the broker\'s coordinates.',
-  },
-  verify_broker_showing_code: {
-    method: 'POST', path: '/broker/showings/:showingId/verify-code', auth: 'required', app: 'partner',
-    params: { p_showing_id: 'showingId' },
-    summary: "Verify the tenant's showing code.",
-  },
-  complete_broker_showing: {
-    method: 'POST', path: '/broker/showings/:showingId/complete', auth: 'required', app: 'partner',
-    params: { p_showing_id: 'showingId' },
-    summary: 'Record a showing outcome.',
-  },
-  reschedule_broker_showing: {
-    method: 'POST', path: '/broker/showings/:showingId/reschedule', auth: 'required', app: 'partner',
-    params: { p_showing_id: 'showingId' },
-    summary: 'Move a showing to another slot.',
-  },
-  notify_overdue_showings: {
-    method: 'POST', path: '/broker/showings/notify-overdue', auth: 'required', app: 'partner',
-    summary: 'Nudge showings past their slot.',
-  },
-
-  // ── Broker deals and payouts ──────────────────────────────────────────────
-  list_broker_deals: {
-    method: 'GET', path: '/broker/deals', auth: 'required', app: 'partner',
-    summary: "A broker's deals in one bucket.",
-  },
-  get_broker_deal: {
-    method: 'GET', path: '/broker/deals/:id', auth: 'required', app: 'partner',
-    params: { p_payout_id: 'id' },
-    summary: 'One deal by payout id.',
-  },
-  // Closes against an accepted offer (D10).
-  close_broker_deal_v2: {
-    method: 'POST', path: '/broker/offers/:id/close', auth: 'required', app: 'partner',
-    params: { p_offer_id: 'id' },
-    summary: 'Close a deal against an accepted offer and create the payout.',
-  },
-  // P3.1: finance sent a deal back; the closer fixes and resubmits it, or abandons it.
-  resubmit_broker_deal: {
-    method: 'POST', path: '/broker/deals/:id/resubmit', auth: 'required', app: 'partner',
-    params: { p_deal_id: 'id' },
-    summary: 'Resubmit a deal that finance sent back for correction.',
-  },
-  abandon_deal: {
-    method: 'POST', path: '/broker/deals/:id/abandon', auth: 'required', app: 'partner',
-    params: { p_deal_id: 'id' },
-    summary: 'Abandon a deal awaiting correction: the offer falls through and the listing reopens.',
-  },
-  // P4.7: the payee (or staff) disputes a deal or holds a payout.
-  raise_dispute: {
-    method: 'POST', path: '/disputes', auth: 'required', app: 'partner',
-    summary: 'Raise a dispute on a deal or a payout; a payout dispute puts the payout on hold.',
-  },
-  // Phase 4.2: the two reads the close-deal screen makes while the broker types, keyed by the
-  // same offer and the offer's agreement state.
-  list_deal_payment_accounts_v2: {
-    method: 'GET', path: '/broker/offers/:id/payment-accounts', auth: 'required', app: 'partner',
-    params: { p_offer_id: 'id' },
-    summary: 'Bank accounts available for a deal, keyed by the accepted offer.',
-  },
-  get_deal_commission_preview_v2: {
-    method: 'POST', path: '/broker/offers/:id/commission-preview', auth: 'required', app: 'partner',
-    params: { p_offer_id: 'id' },
-    summary: 'Commission preview for a closing price, keyed by the accepted offer.',
-  },
-  get_offer_agreement: {
-    method: 'GET', path: '/broker/offers/:id/agreement', auth: 'required', app: 'partner',
-    params: { p_offer_id: 'id' },
-    summary: "An accepted offer's agreement state for a capturer or the closer (never the serial).",
-  },
-
-  // ── Broker agreements ─────────────────────────────────────────────────────
-  save_agreement_draft: {
-    method: 'POST', path: '/broker/agreements/draft', auth: 'required', app: 'partner',
-    summary: 'Upsert an agreement draft by client draft id.',
-  },
-  // P4.3: the whole paper capture (draft, both signatures, photo, code) in one call.
-  capture_signed_agreement: {
-    method: 'POST', path: '/broker/offers/:id/agreement/capture', auth: 'required', app: 'partner',
-    params: { p_offer_id: 'id' },
-    summary: 'Capture the signed paper agreement in one submit: draft, both signatures, photo and code.',
-  },
-  mark_agreement_tenant_signed: {
-    method: 'POST', path: '/broker/agreements/:id/tenant-signed', auth: 'required', app: 'partner',
-    params: { p_agreement_id: 'id' },
-    summary: 'Record the tenant signature.',
-  },
-  mark_agreement_owner_signed: {
-    method: 'POST', path: '/broker/agreements/:id/owner-signed', auth: 'required', app: 'partner',
-    params: { p_agreement_id: 'id' },
-    summary: 'Record the owner signature.',
-  },
-  register_agreement_photo: {
-    // Two live overloads: (agreement, path, hash) and the same + `p_code_serial`.
-    // One route: the serial is optional here, and named-notation binding lets
-    // Postgres pick the overload by which arguments were sent.
-    method: 'POST', path: '/broker/agreements/:id/photo', auth: 'required', app: 'partner',
-    params: { p_agreement_id: 'id' },
-    summary: 'Attach the photographed agreement, with the bound agreement-code serial.',
-  },
-
-  // ── Broker application ────────────────────────────────────────────────────
-  submit_broker_application: {
-    method: 'POST', path: '/broker/applications', auth: 'required', app: 'partner',
-    summary: 'Submit a broker application.',
-  },
-  get_my_last_broker_application: {
-    method: 'GET', path: '/broker/applications/last', auth: 'required', app: 'partner',
-    summary: "The caller's most recent application.",
-  },
-
-  // ── Broker notifications (a separate table scope from /notifications) ─────
-  get_broker_notifications: {
-    method: 'GET', path: '/broker/notifications', auth: 'required', app: 'partner',
-    summary: "A broker's 100 most recent notifications.",
-  },
-  mark_broker_notification_read: {
-    method: 'POST', path: '/broker/notifications/:id/read', auth: 'required', app: 'partner',
-    params: { p_id: 'id' },
-    summary: 'Mark one broker notification read.',
-  },
-  mark_all_broker_notifications_read: {
-    method: 'POST', path: '/broker/notifications/read-all', auth: 'required', app: 'partner',
-    summary: 'Mark every broker notification read.',
-  },
-  request_broker_boost: {
-    method: 'POST', path: '/broker/boost/requests', auth: 'required', app: 'partner',
-    summary: 'Request a boost on a broker listing.',
-  },
+  // ── Compatibility window ──────────────────────────────────────────────────
+  // Marketplace-app v1 builds still installed call these (removal-inventory §5, group 2): the
+  // offers, showings, requirements and boost sections below, `create_inquiry`,
+  // `create_find_me_request`, `become_owner`, `owner_clear_deal` and `owner_list_offers`. They stay
+  // mapped, and so does their SQL, until Stage 2 replaces them with `410 gone_upgrade_required`
+  // stubs. Don't add to this group.
 
   // ── Offers and negotiation ────────────────────────────────────────────────
   submit_offer: {

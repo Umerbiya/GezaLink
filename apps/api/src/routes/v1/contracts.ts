@@ -3,7 +3,7 @@
  *
  * Every endpoint declared with `defineEndpoint` in
  * `packages/core-sdk/src/contracts/` is registered here, by one loop, the way
- * `rpc-routes.ts` registers the 89 RPCs. The difference is where the handler
+ * `rpc-routes.ts` registers the RPCs. The difference is where the handler
  * comes from: not a Postgres function named in a registry, but a TypeScript
  * service in `packages/api/src/modules/<module>/service.ts`.
  *

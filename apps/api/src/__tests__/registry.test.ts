@@ -21,7 +21,6 @@ import { describe, expect, it } from 'vitest';
 
 import { PUBLIC_RPCS } from '../rpc/http-map.ts';
 import { PG_CASTS, RPCS, RPC_NAMES, assertRegistered, inputSchemaFor, pathSchemaFor } from '../rpc/registry.ts';
-import { PARTNER_RETIRED_RPCS } from '../rpc/retired.ts';
 
 const repoRoot = resolve(import.meta.dirname, '../../../..');
 const EXTRACTED = join(repoRoot, 'infra/postgres/extracted');
@@ -135,11 +134,9 @@ describe('registry / live catalog parity', () => {
     expect(RPCS.submit_offer_on_behalf).toBeUndefined();
     expect(RPCS.respond_offer_on_behalf).toBeUndefined();
 
-    // Routes kept with no current caller. partner-app was deleted (S1.2), so its RPCs have none:
-    // the retired ones answer 410 until S1.5 removes their `http-map.ts` entries, and the other four
-    // are kept by removal-inventory §5 (notification prefs, geography lookups).
+    // Routes kept with no current caller: removal-inventory §5 keeps these four (notification prefs,
+    // geography lookups). partner-app's own RPCs left the map in S1.5.
     const AHEAD_OF_APPS: string[] = [
-      ...PARTNER_RETIRED_RPCS,
       'get_notification_prefs',
       'update_notification_prefs',
       'list_cities',

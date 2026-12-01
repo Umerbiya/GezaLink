@@ -36,11 +36,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { callRpcAs } from '@Gezalink/api/rpc-core';
 
 import { toRpcIdentity } from '../../context.ts';
-import { fromThrown, GONE_ERROR, toHttpError, UNAUTHENTICATED_ERROR } from '../../errors.ts';
+import { fromThrown, toHttpError, UNAUTHENTICATED_ERROR } from '../../errors.ts';
 import { afterRpcCommit } from '../../rpc/after-commit.ts';
 import { bindArgs, normaliseQuery } from '../../rpc/bind.ts';
 import { inputSchemaFor, pathSchemaFor, RPCS, type RpcSpec } from '../../rpc/registry.ts';
-import { PARTNER_RETIRED_RPCS } from '../../rpc/retired.ts';
 
 /** `200 → { data, error: null }`, the shape `ServerActionResult<T>` already has. */
 function sendOk(reply: FastifyReply, data: unknown): FastifyReply {
@@ -119,20 +118,12 @@ function makeHandler(spec: RpcSpec) {
   };
 }
 
-/**
- * Partner-app's RPCs (`rpc/retired.ts`): 410 before the session check, validation or the database,
- * so a stale partner build always gets the same answer whether or not it is signed in.
- */
-async function goneHandler(_req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
-  return reply.code(GONE_ERROR.status).send(GONE_ERROR.body);
-}
-
 export async function registerRpcRoutes(app: FastifyInstance): Promise<void> {
   for (const spec of Object.values(RPCS)) {
     app.route({
       method: spec.method,
       url: spec.path,
-      handler: PARTNER_RETIRED_RPCS.has(spec.name) ? goneHandler : makeHandler(spec),
+      handler: makeHandler(spec),
       // The RPC name is attached to the route config so a log line, or anything
       // walking Fastify's route table, can say which Postgres function a request
       // reached. The OpenAPI document is generated from the registry itself

@@ -134,3 +134,29 @@
 - `docs/architecture/workflow.md` still describes the deleted modules; S2.6 moves it to `docs/archive/`.
 - `packages/api/src/public/owner-*` leftovers (`owner-listings`, `owner-authz`) and the v1 offers/showings code come out with their Stage 3 and Stage 5 replacements.
 - S1.5 (`http-map.ts`) is next; the RPC overlay and `notify-*` callers are its concern.
+
+## S1.5 Reduce apps/api
+
+**Shipped** (`apps/api`, `packages/api-client` generated output; no database, portal or marketplace-app change)
+
+| Layer | What |
+|---|---|
+| `rpc/http-map.ts` | The 41 partner-only entries (inventory §5 group 1) are removed: 89 → 48 RPC routes, 63 OpenAPI operations. `get_broker_status` stays (marketplace-app's auth bootstrap calls it). The 22 compatibility-window entries stay mapped, under a "Compatibility window" note naming them; Stage 2 turns them into `410 gone_upgrade_required` stubs. |
+| Generated | `pnpm generate:api` rewrote `signatures.generated.ts`, `openapi.json` and `packages/api-client/src/generated.ts`; a second run is a no-op. |
+| `rpc/retired.ts`, `goneHandler` | Deleted. They existed only to answer the partner RPCs with 410 until their entries went; a removed route is now a plain 404. `GONE_ERROR` and the `gone_upgrade_required` → 410 mapping stay in `errors.ts` for the Stage 2 stubs. |
+| `realtime/authorize.ts` | Only `notifications:<own id>` is allowed. `requirements:<id>` and `verifications:all` fall to deny-by-default, and the file no longer imports Prisma (the finance role lookup went with the topic). |
+| Tests | `partner-retired.test.ts` → `partner-removed.test.ts` (each of the 41 is unmapped, the 22 compat-window and the kept RPCs are still mapped, marketplace-app calls none of the 41, a removed route 404s). `realtime-authorize.test.ts` (own-topic allow, both retired topics denied, cross-user deny; the database-backed `verifications:all` block is gone). `route-surface` (45 auth-required routes, all 401), `registry`, `bind` and `packages/api-client/src/index.test.ts` (they used broker RPCs as fixtures; now `owner_*`, `cancel_showing`). |
+| Docs | `CLAUDE.md` repo overview says 48 RPC routes. |
+
+**Verification:** `pnpm type-check` (9 workspaces), `pnpm lint` (0 errors), `pnpm test` (api 5856 passed / 340 skipped for lack of a database, api-server 277 / 30, api-client 73, core-sdk 123, portal 136, scheduler 5, auth 22); `pnpm generate:api` then `git diff --exit-code packages/api-client apps/api` clean; `pnpm --filter @Gezalink/api-client type-check:rn` clean; marketplace-app `tsc --noEmit` and `npm test` (176) green. Not run: `eslint` in marketplace-app (unchanged), the `*.db.test.ts` suites (no database attached).
+
+### Deviations from the plan
+
+- **`notify-offer.ts` / `notify-showing.ts` callers were not reduced.** S1.4's notes said S1.5 "may reduce" them. `rpc/after-commit.ts` and `jobs/handlers.ts` still call them for the compatibility-window offer and showing RPCs, which stay mapped, so removing them would silence notifications for builds that are still live. S5.5 deletes them.
+- **`app: 'partner'` stays on three kept entries** (`get_notification_prefs`, `update_notification_prefs`, `confirm_showing`) and in the `RpcApp` union. Changing it only retags OpenAPI; left for the Stage 3/5 contract migration.
+- **The SQL triggers behind the dropped realtime topics still `pg_notify`** (`verifications:all`, `requirements:<advisor>`). Nobody can subscribe, so the notifications fall on no subscriber. Stage 2 drops the triggers with their tables.
+
+### Open
+
+- Stage 2 replaces the 22 compatibility-window routes with 410 stubs once `MOBILE_MIN_VERSION_MARKETPLACE` has been raised.
+- Comments in `bind.ts`, `documents.ts` and `scripts/generate-client.ts` still mention removed broker RPCs as examples; they describe design history, not behaviour.

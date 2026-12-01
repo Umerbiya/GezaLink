@@ -33,10 +33,10 @@ describe('bindArgs / absent is not null', () => {
   });
 
   it('binds an explicit null as null', () => {
-    // Several mobile call sites send `null` deliberately (`p_status: null` for "no
+    // Several mobile call sites send `null` deliberately (`p_bucket: null` for "no
     // filter"). That must reach the database as NULL, not be dropped.
-    const bound = bindArgs(RPCS.list_broker_listings, {}, { p_status: null });
-    expect(bound.p_status).toEqual({ value: null, cast: 'text' });
+    const bound = bindArgs(RPCS.owner_list_offers, {}, { p_bucket: null });
+    expect(bound.p_bucket).toEqual({ value: null, cast: 'text' });
   });
 
   it('never invents a value for a default that is not NULL', () => {
@@ -74,11 +74,11 @@ describe('bindArgs / absent is not null', () => {
   it('follows declared parameter order regardless of key order', () => {
     // Named notation makes order semantically irrelevant, but stable SQL text keeps
     // a slow-query log readable and Postgres's plan cache warm.
-    const bound = bindArgs(RPCS.complete_broker_showing, { showingId: LISTING }, {
-      p_note: 'tenant liked it',
-      p_outcome: 'completed',
+    const bound = bindArgs(RPCS.owner_add_listing_media, { id: LISTING }, {
+      p_sort_order: 2,
+      p_storage_url: 'listings/a.jpg',
     });
-    expect(Object.keys(bound)).toEqual(['p_showing_id', 'p_outcome', 'p_note']);
+    expect(Object.keys(bound)).toEqual(['p_listing_id', 'p_storage_url', 'p_sort_order']);
   });
 
   it('attaches the Postgres cast for every argument', () => {
@@ -96,7 +96,7 @@ describe('bindArgs / absent is not null', () => {
     expect(bound.p_occupant_count).toMatchObject({ cast: 'integer' });
     expect(bound.p_move_in_date).toMatchObject({ cast: 'date' });
 
-    expect(bindArgs(RPCS.upsert_broker_listing, {}, { p_payload: {} }).p_payload).toMatchObject({
+    expect(bindArgs(RPCS.update_notification_prefs, {}, { p_prefs: {} }).p_prefs).toMatchObject({
       cast: 'jsonb',
     });
     expect(
@@ -136,9 +136,9 @@ describe('normaliseQuery / a query string is all strings', () => {
   });
 
   it("maps the literal string 'null' back to null", () => {
-    // `?p_status=null` is how "no filter" travels over a query string.
-    expect(normaliseQuery(RPCS.list_broker_listings, { p_status: 'null' })).toEqual({
-      p_status: null,
+    // `?p_bucket=null` is how "no filter" travels over a query string.
+    expect(normaliseQuery(RPCS.owner_list_offers, { p_bucket: 'null' })).toEqual({
+      p_bucket: null,
     });
   });
 
@@ -162,8 +162,7 @@ describe('normaliseQuery / a query string is all strings', () => {
  *
  * `bindArgs` attaching `cast: 'jsonb'` is only half the claim; the other half is that
  * node-postgres actually sends a JS object, a JS array and a 20-digit numeric string
- * in a form Postgres accepts for that type. Three broker routes
- * (`upsert_broker_listing`, `close_broker_deal`, `save_agreement_draft`) pass a whole
+ * in a form Postgres accepts for that type. `update_notification_prefs` passes a whole
  * payload as `jsonb`, and `p_amount`/`p_price` are `numeric` on the money path — so
  * these are the binds where a silent coercion would be most expensive.
  *
