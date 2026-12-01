@@ -44,7 +44,7 @@
 
 | Phase | Title | Status | Updated | Commits |
 |---|---|---|---|---|
-| S2.1 | Dependency analysis of the SQL surface | ⬜ Not started |  |  |
+| S2.1 | Dependency analysis of the SQL surface | 🟡 In progress | 2026-12-01 | `3e57398` `b653b82` |
 | S2.2 | Archive migration (rehearsed on the replica) | ⬜ Not started |  |  |
 | S2.3 | Core schema and data transform | ⬜ Not started |  |  |
 | S2.4 | Rewrite the kept SQL and reads | ⬜ Not started |  |  |
