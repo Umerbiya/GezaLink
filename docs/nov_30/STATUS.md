@@ -58,7 +58,7 @@
 |---|---|---|---|---|
 | S3.1 | listings module: lifecycle service | ✅ Done | 2026-12-01 | `21fe849` `2a49fdd` |
 | S3.2 | Automated checks | ✅ Done | 2026-12-01 | `162681f` `cae4363` |
-| S3.3 | Moderation queue (admin) | ⬜ Not started |  |  |
+| S3.3 | Moderation queue (admin) | 🟡 In progress | 2026-12-01 | `bd8c5ae` |
 | S3.4 | Verification and badges | ⬜ Not started |  |  |
 | S3.5 | Lister experience: web | ⬜ Not started |  |  |
 | S3.6 | Lister experience: mobile | ⬜ Not started |  |  |
