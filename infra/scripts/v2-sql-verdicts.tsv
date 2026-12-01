@@ -129,15 +129,9 @@ column|system_configuration.reserve_ttl_hours|drop|S2.3|reserve window, named in
 column|system_configuration.lease_renewal_lead_days|drop|S2.3|lease lead, named in spec section 1
 column|system_configuration.requirement_budget_band_pct|drop|S2.3|budget band, named in spec section 1
 column|system_configuration.variance_tolerance_pct|drop|S2.3|variance tolerance, named in spec section 1
-column|system_configuration.fomo_duration_days|drop|S2.3|brokerage knob (not named in the spec: confirm)
-column|system_configuration.contact_attempt_ttl_hours|drop|S2.3|call-centre knob (not named in the spec: confirm)
-column|system_configuration.intake_sla_minutes|drop|S2.3|call-centre knob (not named in the spec: confirm)
-column|system_configuration.requirement_expiry_days|drop|S2.3|brokerage knob (not named in the spec: confirm)
-column|system_configuration.intake_abandon_days|drop|S2.3|call-centre knob (not named in the spec: confirm)
-column|system_configuration.offer_reminder_hours|drop|S2.3|v1 offer timing (not named in the spec: confirm)
-column|system_configuration.offer_ghost_hours|drop|S2.3|v1 offer timing (not named in the spec: confirm)
-column|system_configuration.ghost_exit_calls|drop|S2.3|v1 offer timing (not named in the spec: confirm)
-column|system_configuration.ghost_exit_days|drop|S2.3|v1 offer timing (not named in the spec: confirm)
+# DEFERRED to S2.3 (decision 6): fomo_duration_days, contact_attempt_ttl_hours, intake_sla_minutes, requirement_expiry_days,
+# intake_abandon_days, offer_reminder_hours, offer_ghost_hours, ghost_exit_calls, ghost_exit_days are v1-only but the spec does not
+# name them, and a column drop on a kept table is not archived. S2.3 decides them with the snapshot in hand (see sql_drop_list.md A12).
 
 # ================================================================================================
 # VIEWS

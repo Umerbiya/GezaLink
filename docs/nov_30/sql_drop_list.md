@@ -1,6 +1,6 @@
 # v2 SQL drop list (S2.1)
 
-**Status: waiting for your review.** S2.1 is not marked done until you have been through this list (decisions in §A). Nothing has been applied anywhere: the analysis ran on a throwaway database on the local dev container, and the DROP plan was rehearsed inside a transaction that was rolled back.
+**Status: reviewed; decisions recorded in §A.** Nothing has been applied anywhere: the analysis ran on a throwaway database on the local dev container, and the DROP plan was rehearsed inside a transaction that was rolled back.
 
 Inputs: `docs/nov_30/spec/data-model.md` §1 (table fate), `docs/nov_30/implementation_plan/stage-2-data-model.md` §S2.1, `spec/removal-inventory.md` §5 (the RPC groups).
 
@@ -36,21 +36,22 @@ The long-lived dev replica (`localhost:55432/gezalink`) is stale (September sche
 - The database holds **schema only**. Row counts in §2 are production's, from `table-rowcounts.txt` (2026-10-21).
 - This script never reads production, so **drift between the extracted schema and production is not checked here.** Re-run it against a freshly extracted replica during the S2.6 pre-flight; it takes seconds.
 
-## A. Decisions for you
+## A. Decisions
 
-Each is a place where the plan, the spec and the code disagree or where a verdict is a judgement call. The default I used is stated; tell me if any should change.
+You asked me to take the best-practice option on each, so these are decided and recorded. Each states the rule behind it; change a line in `infra/scripts/v2-sql-verdicts.tsv` (or the gate in `stage_2_status.md`) and re-run the script if you disagree.
 
-1. **`customer_phone_otps` is in neither of the spec's lists.** It is a customer-side table (guest phone OTPs), so I archived it with the rest (`drop`, S2.2). The spec lists 49 archived tables; this is the 50th.
-2. **`mobile_listings` changes in S2.2, not only S2.4.** It reads `listing_current_deals`, which reads `listing_promotions` (archived), so the view must change before the table can go. I made `deal_price` and `deal_expires_at` typed NULLs (same columns and types, so marketplace-app v1 keeps selecting them). Consequence: v1 builds stop showing struck-through price drops from the cut-over on. S2.4's "keep `deal_*` until the window ends" still holds; the values just stop being real. The view is then rewritten twice more (S2.3 for the dropped columns it selects, S2.4 for badges).
-3. **22 compatibility RPCs become 410 stubs at the S2.2 cut-over**, regardless of how many builds still call them. `MOBILE_MIN_VERSION_MARKETPLACE` is still not raised (open since S1.1), and S2.6 would deploy S2.2. I suggest S2.6 waits for the bump and for a clean `infra/scripts/v1-endpoint-usage.sh` reading; say if you want a different gate. `get_broker_status` stays alive (rewritten to return `application_status: null`) because marketplace-app's auth bootstrap still calls it.
-4. **S2.2 and S2.3 must ship in one production deploy.** S2.2 archives `staff_assignments`, but `packages/api/src/role-assignment.ts`, `dashboard.ts` and `users.ts` still read or write it until S2.3 moves the auth projection to `profiles.status`. `trg_profile_staff_assignment` (on `profiles`) has to go in S2.2 or every `UPDATE profiles` fails after the archive. S2.6 already says "archive + core"; §10 lists everything that is broken in between, so a replica rehearsal of S2.2 alone knows what to expect.
-5. **`_cfg` is a rewrite (S2.3), not a keep.** Its whitelist is nine v1 keys; eight are `system_configuration` columns S2.3 drops (only `offer_counter_cap` survives). The v2 keys arrive with their stages.
-6. **Nine `system_configuration` columns are marked `drop` on my judgement, not the spec's.** The spec names the anti-leakage threshold, reserve window, lease lead, budget band and variance tolerance. I added `fomo_duration_days`, `contact_attempt_ttl_hours`, `intake_sla_minutes`, `requirement_expiry_days`, `intake_abandon_days`, `offer_reminder_hours`, `offer_ghost_hours`, `ghost_exit_calls`, `ghost_exit_days` (each says "confirm" in the verdicts file). Left alone on purpose: `call_center_phone` / `call_center_working_hours` (CLAUDE.md: permanent name), `company_telegram` / `company_whatsapp`, `boost_cap_per_subcity` (Stage 4 decides), `offer_counter_cap` (moves to the offers config).
-7. **`trg_listing_unavailable_cascade` is dropped in S2.2.** It cascades a listing closing into offers, requirements and showings, all archived. Until S3.1 / S5.2 add the v2 behaviour in module code, closing a listing cascades into nothing (there is nothing to cascade into).
-8. **Spec drift: `sub_cities.subcity_phone_number` and the chat-link columns do not exist** on the live schema (spec §1, R5). The only ops column on `cities` is `anti_leakage_threshold_etb` (included). Nothing to do except correct the spec.
-9. **`handle_new_user()` and the `auth.users` trigger are dropped in S2.3**, not S2.2: they do not depend on an archived table, only on columns S2.3 drops. Verified, not assumed: `packages/auth/src/identity.ts` already creates profiles in TypeScript and records that the self-hosted target dropped the trigger. Production still has both.
-10. **Grants.** Only `offers` and `offer_events` give `authenticated` anything (`SELECT`, through the two policies, §4). Every other archived table is `service_role` only. S2.2's `CREATE TABLE archive_v1.x AS TABLE public.x` copies neither ACLs nor policies, so the archive starts closed.
-11. **What this does not prove.** The replica has no rows, so nothing here exercises data (the archive copy, row counts, the `*_v1` renames). The rehearsal proves the *order and completeness* of the drops; the archive migration's behaviour on data is S2.2's rehearsal.
+1. **Archive `customer_phone_otps`** (`drop`, S2.2). It is a customer-side table the spec's list missed. Archiving is lossless; dropping unarchived data is not undoable. The spec is corrected.
+2. **`mobile_listings` changes in S2.2**: `deal_price` and `deal_expires_at` become typed NULLs. It reads `listing_current_deals`, which reads `listing_promotions` (archived), so the view has to change before the table can go; keeping the columns means installed marketplace-app builds still run. Rewritten again in S2.3 (dropped columns) and S2.4 (badges).
+3. **Compatibility RPCs become 410 stubs in S2.2, but the production deploy is gated.** The 22 stubs are in the migration; **S2.6 may not run until `MOBILE_MIN_VERSION_MARKETPLACE` is raised and `infra/scripts/v1-endpoint-usage.sh` shows no meaningful traffic on them.** Never cut off live clients on a date; cut them off on evidence. `get_broker_status` stays alive (returns `application_status: null`) because the auth bootstrap still calls it.
+4. **S2.2 and S2.3 ship in one production deploy.** `staff_assignments` is archived in S2.2 while `role-assignment.ts`, `dashboard.ts` and `users.ts` use it until S2.3 moves the auth projection to `profiles.status`. `trg_profile_staff_assignment` goes in S2.2 or every `UPDATE profiles` fails. §10 lists what is broken in between; S2.2's replica rehearsal applies S2.3 right after it.
+5. **`_cfg` is a rewrite (S2.3).** Its whitelist is nine v1 keys and eight are columns S2.3 drops; only `offer_counter_cap` survives.
+6. **Only the `system_configuration` columns the spec names are dropped** (anti-leakage threshold, reserve window, lease lead, budget band, variance tolerance). The nine other v1-only columns (`fomo_duration_days`, `contact_attempt_ttl_hours`, `intake_sla_minutes`, `requirement_expiry_days`, `intake_abandon_days`, `offer_reminder_hours`, `offer_ghost_hours`, `ghost_exit_calls`, `ghost_exit_days`) are **deferred to S2.3**: a column drop on a kept table is not archived and cannot be undone, they cost nothing while they sit there, and S2.3 decides them with the snapshot of item 12 in hand. Left alone on purpose: `call_center_*` (CLAUDE.md: permanent name), `company_telegram` / `company_whatsapp`, `boost_cap_per_subcity` (Stage 4), `offer_counter_cap`.
+7. **`trg_listing_unavailable_cascade` is dropped in S2.2.** It cascades into archived tables only; v2 does this in module code (S3.1, S5.2).
+8. **The spec is corrected** (`data-model.md` §1): `sub_cities.subcity_phone_number` and the chat-link columns do not exist; the only `cities` ops column is `anti_leakage_threshold_etb` (dropped S2.3).
+9. **`handle_new_user()` and the `auth.users` trigger are dropped in S2.3**, not S2.2: they depend on columns S2.3 drops, not on an archived table. Verified: `packages/auth/src/identity.ts` already creates profiles in TypeScript and records that the self-hosted target dropped the trigger. Production still has both.
+10. **Grants need no special handling.** Only `offers` and `offer_events` give `authenticated` anything (`SELECT`, via the two policies, §4); every other archived table is `service_role` only. `CREATE TABLE archive_v1.x AS TABLE public.x` copies neither ACLs nor policies, so the archive starts closed.
+11. **S2.2's rehearsal must run on data.** This replica has no rows, so it proves the order and completeness of the drops, not the archive copy, the row counts or the `*_v1` renames. S2.2 rehearses on a replica restored with data from the pre-migration production dump, with personal data handled as the plan's staging rule says.
+12. **New requirement for S2.2: snapshot the kept tables whose columns S2.3 drops.** The plan archives dropped *tables* only. S2.3 also drops columns from `listings`, `profiles` and `system_configuration` (`listing_tier`, `is_public`, `local_broker_id`, `is_owner`, `assignment_status`, the knobs in item 6, and more; §8). Those values would be gone, and the §4 row mapping reads some of them (`is_owner`, `local_broker_id`, `listing_source`). S2.2 therefore also copies those three tables whole into `archive_v1` (`listings_v1`, `profiles_v1`, `system_configuration_v1`, recorded in `_manifest`) before S2.3 runs. This is best practice and cheap: 54 + 23 + 2 rows in production.
 
 ### What I found that the plan did not say
 
@@ -181,7 +182,7 @@ Source: `gezalink_s21`, PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2) on x86_64-pc-
 | policies | 2 | 0 | 4 | 6 |
 | foreign keys out of kept tables | 2 | 0 | 0 | 2 |
 | enum types | 57 | 4 | 11 | 72 |
-| columns (S2.3) | 33 | 0 | 0 | 33 |
+| columns (S2.3) | 24 | 0 | 0 | 24 |
 
 `when` is the migration that acts on the object: **S2.2** is the archive migration; **S2.3** the core-schema migration (the object is tied to a column or enum S2.3 changes); **S2.4** the kept-SQL rewrite. Phases are comma-separated when an object is rewritten more than once.
 
@@ -400,7 +401,7 @@ Found by: **dep** = `pg_depend`, **txt** = the table name appears in `pg_get_fun
 | `report_listing()` | SD |  |  |  | keep |  | R9: reports stay |
 | `update_my_avatar()` | SD |  |  |  | keep |  | spec removal-inventory section 5: keep |
 | `update_notification_prefs()` | SD |  |  |  | keep |  | spec removal-inventory section 5: keep |
-| `_cfg()` | SD |  |  | system_configuration.ghost_exit_calls, system_configuration.ghost_exit_days, system_configuration.lease_renewal_lead_days, system_configuration.offer_ghost_hours, system_configuration.offer_reminder_hours, system_configuration.requirement_budget_band_pct, system_configuration.reserve_ttl_hours, system_configuration.variance_tolerance_pct | rewrite | S2.3 | the operating-constants seam, but its whitelist is nine v1 keys and eight are columns S2.3 drops (only offer_counter_cap survives); the v2 keys arrive with their stages |
+| `_cfg()` | SD |  |  | system_configuration.lease_renewal_lead_days, system_configuration.requirement_budget_band_pct, system_configuration.reserve_ttl_hours, system_configuration.variance_tolerance_pct | rewrite | S2.3 | the operating-constants seam, but its whitelist is nine v1 keys and eight are columns S2.3 drops (only offer_counter_cap survives); the v2 keys arrive with their stages |
 | `_profile_active()` | SD |  |  | profiles.assignment_status | rewrite | S2.3 | reads profiles.assignment_status; moves to profiles.status |
 | `_require_staff()` | SD |  |  | profiles.assignment_status | rewrite | S2.3 | compares v1 role strings and assignment_status; v2 roles and status |
 | `become_owner()` | SD |  |  | profiles.identity_verification_status, profiles.is_owner | rewrite | S2.2 | compat window: 410 gone_upgrade_required stub (it also writes profiles.is_owner, which S2.3 drops) |
@@ -409,7 +410,7 @@ Found by: **dep** = `pg_depend`, **txt** = the table name appears in `pg_get_fun
 | `confirm_offer_draft()` | SD | offer_events (txt), offers (txt), requirement_listings (txt) | _actor_customer, _notify_offer_advisor, _transition_offer | listings.is_public, listings.local_broker_id | rewrite | S2.2 | compat window: 410 gone_upgrade_required stub |
 | `confirm_showing()` | SD | showing_requests (txt) | _actor_customer |  | rewrite | S2.2 | compat window: 410 gone_upgrade_required stub |
 | `create_find_me_request()` | SD | inquiries (txt) | _create_requirement, _find_or_create_customer |  | rewrite | S2.2 | compat window: 410 gone_upgrade_required stub |
-| `create_inquiry()` | SD | inquiries (txt), requirement_listings (txt) | _actor_customer, _find_or_create_customer, _find_or_create_requirement | listings.is_high_value, listings.is_public, system_configuration.contact_attempt_ttl_hours | rewrite | S2.2 | compat window: 410 gone_upgrade_required stub |
+| `create_inquiry()` | SD | inquiries (txt), requirement_listings (txt) | _actor_customer, _find_or_create_customer, _find_or_create_requirement | listings.is_high_value, listings.is_public | rewrite | S2.2 | compat window: 410 gone_upgrade_required stub |
 | `get_boost_options()` | SD | boost_bank_accounts (txt), boost_packages (txt) |  |  | rewrite | S2.2 | compat window: 410 gone_upgrade_required stub |
 | `get_broker_status()` | SD | broker_applications (txt) |  |  | rewrite | S2.2 | marketplace-app's auth bootstrap still calls it; broker_applications is archived, so application_status returns NULL |
 | `get_my_appointments()` | SD | property_requirements (txt), showing_requests (txt) | _actor_customer |  | rewrite | S2.2 | compat window: 410 gone_upgrade_required stub |
@@ -506,7 +507,7 @@ Found by: **dep** = `pg_depend`, **txt** = the table name appears in `pg_get_fun
 | `cancel_guest_offer_draft()` | SD | customers (txt), offer_guest_tokens (txt), offers (txt), on_behalf_actions (txt) | _guest_offer_authority, _transition_offer |  | drop | S2.2 | guest offers |
 | `capture_signed_agreement()` | SD | agreement_events (txt), agreements (txt) | _mark_agreement_signed, _register_agreement_photo, _require_agreement_capturer, save_agreement_draft |  | drop | S2.2 | agreement capture and codes; tables archived |
 | `clear_broker_deal()` | SD |  | _require_broker, _set_listing_deal | listings.local_broker_id | drop | S2.2 | partner-app broker RPC or broker helper; unmapped since S1.5 |
-| `close_broker_deal_v2()` | SD | agreement_codes (txt), agreement_events (txt), agreements (txt), city_finance_profiles (txt), commission_rules (txt), company_payment_accounts (txt), customers (txt), lease_contracts (txt), legal_documents (txt), listing_transactions (txt), local_broker_profiles (txt), offers (txt), showing_requests (txt) | _designated_closer, _staff_active, _transition_agreement_code | listings.is_public, listings.listing_source, system_configuration.fomo_duration_days, system_configuration.lease_renewal_lead_days / status reserved | drop | S2.2 | partner-app broker RPC or broker helper; unmapped since S1.5 |
+| `close_broker_deal_v2()` | SD | agreement_codes (txt), agreement_events (txt), agreements (txt), city_finance_profiles (txt), commission_rules (txt), company_payment_accounts (txt), customers (txt), lease_contracts (txt), legal_documents (txt), listing_transactions (txt), local_broker_profiles (txt), offers (txt), showing_requests (txt) | _designated_closer, _staff_active, _transition_agreement_code | listings.is_public, listings.listing_source, system_configuration.lease_renewal_lead_days / status reserved | drop | S2.2 | partner-app broker RPC or broker helper; unmapped since S1.5 |
 | `complete_broker_showing()` | SD | follow_ups (txt), property_requirements (txt), requirement_listings (txt), showing_requests (txt) | _cancel_showing, _require_showing_executor, _transition_showing | listings.last_verified_at | drop | S2.2 | partner-app broker RPC or broker helper; unmapped since S1.5 |
 | `confirm_closing_amount()` | SD | customers (txt), listing_transactions (txt), offers (txt) |  |  | drop | S2.2 | deal closing; tables archived |
 | `confirm_guest_offer()` | SD | customer_contacts (txt), customers (txt), offer_events (txt), offer_guest_tokens (txt), offers (txt), on_behalf_actions (txt), requirement_listings (txt) | _guest_hash, _notify_offer_advisor, _transition_offer | listings.is_public, listings.local_broker_id | drop | S2.2 | guest offers |
@@ -601,17 +602,8 @@ Scope: the column lists in `spec/data-model.md` §1 that exist on the replica. U
 | `profiles.identity_verified_at` | — |
 | `profiles.is_owner` | `become_owner()` (rewrite), `owner_create_listing()` (rewrite) |
 | `system_configuration.anti_leakage_threshold_etb` | `set_listing_high_value()` (drop) |
-| `system_configuration.contact_attempt_ttl_hours` | `create_inquiry()` (rewrite) |
-| `system_configuration.fomo_duration_days` | — |
-| `system_configuration.ghost_exit_calls` | `_cfg()` (rewrite) |
-| `system_configuration.ghost_exit_days` | `_cfg()` (rewrite) |
-| `system_configuration.intake_abandon_days` | — |
-| `system_configuration.intake_sla_minutes` | — |
 | `system_configuration.lease_renewal_lead_days` | `_cfg()` (rewrite) |
-| `system_configuration.offer_ghost_hours` | `_cfg()` (rewrite) |
-| `system_configuration.offer_reminder_hours` | `_cfg()` (rewrite) |
 | `system_configuration.requirement_budget_band_pct` | `_cfg()` (rewrite) |
-| `system_configuration.requirement_expiry_days` | — |
 | `system_configuration.reserve_ttl_hours` | `_cfg()` (rewrite) |
 | `system_configuration.variance_tolerance_pct` | `_cfg()` (rewrite) |
 
