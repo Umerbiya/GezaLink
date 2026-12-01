@@ -1,7 +1,7 @@
 -- v2 S2.3: the data move (docs/nov_30/spec/data-model.md section 4).
 --
 -- This file is the single source of the row mapping. It is embedded VERBATIM in
--- packages/database/prisma/migrations_archive/20261201120000_v2_core_identity_listings/migration.sql, between the
+-- packages/database/prisma/migrations/20261201120000_v2_core_identity_listings/migration.sql, between the
 -- `-- BEGIN DATA MOVE` and `-- END DATA MOVE` markers; `infra/scripts/verify-v2-migration.sh plan` fails if the two differ.
 -- It never runs on its own: it needs the state the migration's part A leaves behind (the v1 columns renamed to
 -- role_v1 / status_v1, the new nullable columns and tables, archive_v1 from S2.2) and it runs in the migration's

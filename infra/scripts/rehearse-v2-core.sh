@@ -38,6 +38,12 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 VERIFY="$HERE/verify-v2-migration.sh"
 MIGS=(20261201100000_v2_archive 20261201120000_v2_core_identity_listings 20261201140000_v2_visibility_and_mobile_views)
+# S3.1 and later: migrations that live in migrations/ (they build on the v2 baseline, so production applies them in the same
+# `migrate deploy` right after the three above). `--prisma` gets them from the deploy itself; the psql paths apply them here.
+POST_MIGS=()
+for d in "$REPO"/packages/database/prisma/migrations/*/; do
+  n="$(basename "$d")"; [[ "$n" == 00000000000000_baseline || "$n" < 20261201140000 || "$n" == 20261201140000* ]] || POST_MIGS+=("$n")
+done
 CONTAINER="${V2_REHEARSE_CONTAINER:-gezalink-dev-postgres}"
 
 USE_PRISMA=0 KEEP_DUMP=""
@@ -85,6 +91,16 @@ apply() {
     local m f sum
     for m in "${MIGS[@]}"; do
       f="$REPO/packages/database/prisma/migrations_archive/$m/migration.sql"
+      psql "$URL" -X -q -v ON_ERROR_STOP=1 -1 -f "$f"
+      sum="$(sha256sum "$f" | cut -d' ' -f1)"
+      psql "$URL" -X -q -v ON_ERROR_STOP=1 -v name="$m" -v sum="$sum" <<'SQL' >/dev/null
+INSERT INTO _prisma_migrations (id, checksum, migration_name, finished_at, applied_steps_count)
+SELECT gen_random_uuid()::text, :'sum', :'name', now(), 1
+WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = :'name');
+SQL
+    done
+    for m in "${POST_MIGS[@]}"; do
+      f="$REPO/packages/database/prisma/migrations/$m/migration.sql"
       psql "$URL" -X -q -v ON_ERROR_STOP=1 -1 -f "$f"
       sum="$(sha256sum "$f" | cut -d' ' -f1)"
       psql "$URL" -X -q -v ON_ERROR_STOP=1 -v name="$m" -v sum="$sum" <<'SQL' >/dev/null
@@ -235,7 +251,10 @@ if [[ -n "${V2_REHEARSE_CLEAN_TEMPLATE:-}" ]]; then
   for m in "${MIGS[@]}"; do
     psql "$CLEAN_URL" -X -q -v ON_ERROR_STOP=1 -1 -f "$REPO/packages/database/prisma/migrations_archive/$m/migration.sql"
   done
-  echo "applied $(printf '%s ' "${MIGS[@]}")to $CLEAN with every v1 constraint in place"
+  for m in "${POST_MIGS[@]}"; do
+    psql "$CLEAN_URL" -X -q -v ON_ERROR_STOP=1 -1 -f "$REPO/packages/database/prisma/migrations/$m/migration.sql"
+  done
+  echo "applied $(printf '%s ' "${MIGS[@]}" "${POST_MIGS[@]}")to $CLEAN with every v1 constraint in place"
   psql "$ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -c "DROP DATABASE \"$CLEAN\"" >/dev/null
 fi
 

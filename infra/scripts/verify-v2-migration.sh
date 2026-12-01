@@ -295,22 +295,30 @@ core_verify() {
     && ok "audit_logs.action is text" || bad "audit_logs.action is not text"
   [[ "$(q "select count(*) from pg_constraint where conname='audit_logs_action_format'")" == "1" ]] && ok "audit_logs.action has its CHECK" || bad "audit_logs_action_format is missing"
   [[ "$(q "select (select count(*) from audit_logs where action !~ '^[a-z][a-z0-9_]*\$') = 0")" == "t" ]] && ok "every audit row satisfies the CHECK (old values stay readable)" || bad "an audit row violates the CHECK"
+  # S3.1 (20261201160000_v2_listing_lifecycle) is applied by the same `migrate deploy` and gives `authenticated` SELECT, never a write,
+  # on verifications and listing_price_history (row security decides which rows). Before it: no grant at all.
+  S31="$(q "select to_regclass('public.listing_revisions') is not null")"
   for t in agency_profiles verifications listing_price_history; do
     [[ "$(q "select relrowsecurity from pg_class where oid='public.$t'::regclass")" == "t" ]] || bad "RLS is off on $t"
-    [[ "$(q "select count(*) from information_schema.table_privileges where table_schema='public' and table_name='$t' and grantee in ('anon','authenticated','PUBLIC')")" == "0" ]] || bad "$t is open to anon/authenticated"
+    [[ "$(q "select count(*) from information_schema.table_privileges where table_schema='public' and table_name='$t' and grantee in ('anon','PUBLIC')")" == "0" ]] || bad "$t is open to anon/PUBLIC"
+    if [[ "$S31" == "t" && "$t" != "agency_profiles" ]]; then
+      [[ "$(q "select count(*) from information_schema.table_privileges where table_schema='public' and table_name='$t' and grantee='authenticated' and privilege_type <> 'SELECT'")" == "0" ]] || bad "$t: authenticated holds more than SELECT"
+    else
+      [[ "$(q "select count(*) from information_schema.table_privileges where table_schema='public' and table_name='$t' and grantee='authenticated'")" == "0" ]] || bad "$t is open to authenticated"
+    fi
   done
-  ok "agency_profiles, verifications and listing_price_history have RLS and no anon/authenticated grant"
+  ok "agency_profiles, verifications and listing_price_history have RLS; anon/PUBLIC hold nothing; authenticated holds $([[ "$S31" == "t" ]] && echo 'at most SELECT where S3.1 gave it' || echo 'nothing')"
   [[ "$(q "select count(*) from pg_indexes where tablename='verifications' and indexname in ('verifications_one_submitted_key','verifications_one_approved_key')")" == "2" ]] \
     && ok "verifications: one submitted and one approved per (profile, kind)" || bad "the verifications partial unique indexes are missing"
   [[ "$(q "select count(*) from pg_attribute where attrelid='public.listings'::regclass and attname='category' and attgenerated='s'")" == "1" ]] \
     && ok "listings.category is a generated column" || bad "listings.category is not generated"
 
   head_ "state machines: graphs seeded, guards in enforce mode"
-  [[ "$(q "select string_agg(entity || ':' || n, ' ' order by entity) from (select entity, count(*) n from public.workflow_transitions group by 1) x")" == "listing:37 verification:3" ]] \
-    && ok "workflow_transitions: listing 37 edges, verification 3, nothing else (v1 rows are in archive_v1)" \
+  [[ "$(q "select string_agg(entity || ':' || n, ' ' order by entity) from (select entity, count(*) n from public.workflow_transitions group by 1) x")" == "listing:37 $([[ "$S31" == "t" ]] && echo 'listing_revision:3 ')verification:3" ]] \
+    && ok "workflow_transitions: listing 37 edges, $([[ "$S31" == "t" ]] && echo 'listing_revision 3, ')verification 3, nothing else (v1 rows are in archive_v1)" \
     || bad "workflow_transitions is '$(q "select string_agg(entity || ':' || n, ' ' order by entity) from (select entity, count(*) n from public.workflow_transitions group by 1) x")'"
-  [[ "$(q "select string_agg(entity || ':' || mode, ' ' order by entity) from public.workflow_guard_mode")" == "listing:enforce verification:enforce" ]] \
-    && ok "workflow_guard_mode: listing and verification are enforce, no other entity" || bad "workflow_guard_mode is not exactly listing + verification in enforce mode"
+  [[ "$(q "select string_agg(entity || ':' || mode, ' ' order by entity) from public.workflow_guard_mode")" == "listing:enforce $([[ "$S31" == "t" ]] && echo 'listing_revision:enforce ')verification:enforce" ]] \
+    && ok "workflow_guard_mode: listing$([[ "$S31" == "t" ]] && echo ', listing_revision') and verification are enforce, no other entity" || bad "workflow_guard_mode is not exactly the expected entities in enforce mode"
   [[ "$(q "select count(*) from pg_constraint where conname in ('ck_workflow_transition_entity','ck_workflow_guard_mode_entity') and pg_get_constraintdef(oid) like '%requirement%'")" == "0" ]] \
     && ok "the v1 entity-name CHECKs are replaced by a shape check (a later phase can seed its own entity)" || bad "a workflow table still pins entity to the v1 names"
   for tg in "listings:trg_listing_transition_guard" "verifications:trg_verification_transition_guard"; do
