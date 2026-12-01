@@ -84,46 +84,18 @@ const nextConfig: NextConfig = {
     ],
     formats: ['image/webp', 'image/avif'],
   },
-  // Pre-rewrite CRM links (docs/new/workflow_diagnosis.md §8.2, stage-3.md Phase 3.1).
-  // Old notification deep links and bookmarks keep working: each retired detail route
-  // lands on /admin/legacy/<source_table>/<id>, which resolves the id through
-  // `legacy_record_map` to the requirement or inquiry it became. The first
-  // segment is the next-intl locale. `permanent: false` — the mapping can change
-  // (a record can be re-linked), and a cached 308 would pin the old answer.
-  //
-  // Only the four shapes that existed as detail routes are listed. The bare
-  // `/admin/call-center/:uuid` is the contact-attempt detail; it is constrained
-  // to a UUID so it cannot swallow `/admin/call-center/overview` and friends while
-  // those list pages still exist.
+  // Retired public surfaces. The pages are deleted (v2 S1.3); an old bookmark, SMS or email still lands somewhere useful.
+  // Retired admin routes have no redirect: `middleware.ts` answers them with a 404 for every role
+  // (`REMOVED_ADMIN_PREFIXES`), and the pre-rewrite `/admin/leads` and `/admin/call-center` URLs now do the same.
   async redirects() {
-    const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
     return [
-      // Phase 3.7 renamed the customer's "My enquiries" (leads) to "My property requests".
+      // "My enquiries" (leads) and "My property requests" are gone with the requirement workflow.
       { source: '/:locale(en|am)/account/leads', destination: '/:locale/account', permanent: false },
-      // v2 S1.1: the customer-requirement surfaces are hidden. The pages stay in the tree until S1.3 deletes them, but nothing reaches them.
       { source: '/:locale(en|am)/account/requests', destination: '/:locale/account', permanent: false },
       // Discounts become a sort on the listings page (removal-inventory §3; the sort itself arrives with Stage 3).
       { source: '/:locale(en|am)/discounts', destination: '/:locale/listings?sort=price_reduced', permanent: true },
       // Guest offers are gone (R3). A token in an old SMS or email lands on the marketplace.
       { source: '/:locale(en|am)/offer-confirm/:token*', destination: '/:locale/listings', permanent: false },
-      // The retired leads list (Phase 3.4 deleted it): the admin home routes each role onward.
-      { source: '/:locale(en|am)/admin/leads', destination: '/:locale/admin', permanent: false },
-      { source: '/:locale(en|am)/admin/leads/:id', destination: '/:locale/admin/legacy/leads/:id', permanent: false },
-      { source: '/:locale(en|am)/admin/call-center/lead/:id', destination: '/:locale/admin/legacy/leads/:id', permanent: false },
-      { source: '/:locale(en|am)/admin/call-center/requests/:id', destination: '/:locale/admin/legacy/property_requests/:id', permanent: false },
-      { source: `/:locale(en|am)/admin/call-center/:id(${uuid})`, destination: '/:locale/admin/legacy/contact_attempts/:id', permanent: false },
-      // Phase 3.2 deleted the call-center list pages. The two that moved go to their
-      // new homes; every other one (queues, hub tabs, callbacks, ghost, offers,
-      // tasks, interactions, customers) was one of the intake desk's views, and the
-      // intake home is where that work lives now. Order matters: the specific
-      // moves precede the catch-all, and `:path*` also matches the bare
-      // `/admin/call-center`.
-      { source: '/:locale(en|am)/admin/call-center/lister-verification', destination: '/:locale/admin/lister-verification', permanent: false },
-      { source: '/:locale(en|am)/admin/call-center/settings', destination: '/:locale/admin/intake/settings', permanent: false },
-      { source: '/:locale(en|am)/admin/call-center/:path*', destination: '/:locale/admin/intake', permanent: false },
-      // Phase 3.6 replaced the two lead-era reports with the workflow ones.
-      { source: '/:locale(en|am)/admin/reports/leads-funnel', destination: '/:locale/admin/reports/requirements', permanent: false },
-      { source: '/:locale(en|am)/admin/reports/call-center', destination: '/:locale/admin/reports/intake', permanent: false },
     ];
   },
   async headers() {

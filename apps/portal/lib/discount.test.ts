@@ -1,37 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { sortDeals, type DiscountItem } from './discount';
+import { discountPercent, isDiscountActive, type DealLike } from './discount';
 
 const NOW = Date.parse('2026-11-29T12:00:00Z');
 const hours = (h: number) => new Date(NOW + h * 3_600_000).toISOString();
-const deal = (id: string, price: string, dealPrice: string, endsInHours: number): DiscountItem & { id: string } => ({
-  id,
+const deal = (dealPrice: string | null, endsInHours: number | null, price = '100'): DealLike => ({
   price,
-  deal_price: dealPrice,
-  deal_expires_at: hours(endsInHours),
+  dealPrice,
+  dealExpiresAt: endsInHours == null ? null : hours(endsInHours),
 });
 
-const a = deal('a', '100', '90', 72); // 10 % off, ends last, deal price 90
-const b = deal('b', '100', '50', 10); // 50 % off, ends first, deal price 50
-const c = deal('c', '1000', '800', 30); // 20 % off, ends middle, deal price 800
-
-describe('sortDeals', () => {
-  it('orders by soonest expiry', () => {
-    expect(sortDeals([a, b, c], 'ending', NOW).map((i) => i.id)).toEqual(['b', 'c', 'a']);
+describe('isDiscountActive', () => {
+  it('is active until the expiry passes', () => {
+    expect(isDiscountActive(deal('90', 5), NOW)).toBe(true);
+    expect(isDiscountActive(deal('90', -1), NOW)).toBe(false);
   });
 
-  it('orders by biggest percentage cut', () => {
-    expect(sortDeals([a, b, c], 'discount', NOW).map((i) => i.id)).toEqual(['b', 'c', 'a']);
-    expect(sortDeals([c, a, b], 'discount', NOW).map((i) => i.id)).toEqual(['b', 'c', 'a']);
+  it('needs both a deal price and an expiry', () => {
+    expect(isDiscountActive(deal(null, 5), NOW)).toBe(false);
+    expect(isDiscountActive(deal('90', null), NOW)).toBe(false);
+  });
+});
+
+describe('discountPercent', () => {
+  it('rounds to whole percent off the asking price', () => {
+    expect(discountPercent(deal('90', 5), NOW)).toBe(10);
+    expect(discountPercent(deal('666', 5, '1000'), NOW)).toBe(33);
   });
 
-  it('orders by lowest deal price', () => {
-    expect(sortDeals([a, b, c], 'price', NOW).map((i) => i.id)).toEqual(['b', 'a', 'c']);
-  });
-
-  it('does not mutate its input and puts an expired deal last when sorting by cut', () => {
-    const expired = { id: 'x', price: '100', deal_price: '1', deal_expires_at: hours(-1) };
-    const input = [expired, a];
-    expect(sortDeals(input, 'discount', NOW).map((i) => i.id)).toEqual(['a', 'x']);
-    expect(input.map((i) => i.id)).toEqual(['x', 'a']);
+  it('is null for an expired deal, no deal or a non-positive price', () => {
+    expect(discountPercent(deal('90', -1), NOW)).toBeNull();
+    expect(discountPercent(deal(null, null), NOW)).toBeNull();
+    expect(discountPercent(deal('90', 5, '0'), NOW)).toBeNull();
   });
 });

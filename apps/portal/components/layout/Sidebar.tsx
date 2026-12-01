@@ -27,8 +27,8 @@ export function Sidebar({ role, profileName, profileInitial, className }: Sideba
   const navSections = visibleNavSections(role);
 
   // An item is active when it is the LONGEST visible href that prefixes the path.
-  // Without this, `/admin/advisor` stays lit on `/admin/advisor/deals` and
-  // `/admin/intake` on `/admin/intake/settings`.
+  // Without this, `/admin/users` stays lit on `/admin/users/tenants` next to the
+  // `Tenants` entry that owns it.
   const visibleHrefs = navSections.flatMap((section) => section.items.map((item) => item.href));
   const activeHref = visibleHrefs
     .filter((href) => (href === '/admin' ? pathname === '/admin' : pathname === href || pathname.startsWith(`${href}/`)))

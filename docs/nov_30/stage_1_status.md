@@ -65,3 +65,39 @@
 - **No client copy for `gone_upgrade_required`.** The apps' error maps are pinned to codes SQL raises (`error-contract.test.ts`), and the only caller of these routes is partner-app. The new final build makes no API calls, and older installs show the generic message until `MOBILE_MIN_VERSION_PARTNER` is raised.
 - **`/v1/documents/presign` is untouched.** All three of its purposes were partner-only, but it is a route, not an RPC. S1.5 decides whether it goes.
 - **`http-map.ts` and the generated client / OpenAPI are unchanged.** The 410 is an overlay; S1.5 removes the entries.
+
+## S1.3 Delete portal admin and public code
+
+**Shipped** (`apps/portal` only; the DB, contracts, `packages/api` modules, `apps/api` and `marketplace-app` layers have nothing in this phase)
+
+| Layer | What |
+|---|---|
+| Admin routes | All 21 route trees of inventory §2 are deleted: `advisor`, `intake`, `customers`, `requirements`, `follow-ups`, `schedule`, `showings`, `offers`, `agreements`, `agreement-codes`, `transactions`, `payouts`, `commission`, `finance`, `lease-contracts`, `reservation-conflicts`, `lister-verification`, `disputes`, `legacy`, `brokers`, `reports`. Also the deal-close screen `listings/[listingId]/close` (the old `route-rules.ts` comment promised S1.3 would delete it), and the "Close Deal" buttons that linked to it in `ListingDetail` and `ListingsTable`. The production build's admin tree is exactly: dashboard, listings (+ detail, edit, media, documents, new, boost-requests), listing-reports, users, geography, settings, system-config (+ boost-packages, payment-accounts), audit, notifications, unauthorized. |
+| Admin components | The 19 matching `components/*` folders of §2 (all but `documents`, see below), plus `components/offers/`, `ListingRequirements`, `AdvisorRequirementsCard` and `CommissionRuleManager`, which only the deleted pages used. |
+| Public | `(public)/offer-confirm`, `(public)/discounts`, `(member)/account/requests`; components `guest-offer-confirm`, `negotiation-signal`, `discount-countdown`, `discounts-banner`, `find-me-dialog`, `my-requests-list`, `deals-view`; `lib/find-me-errors.ts`. The three redirects in `next.config.ts` (`/discounts`, `/offer-confirm/*`, `/account/requests`) stay and now point at nothing but the marketplace. |
+| Notifications | `resolveStaffNotificationHref` returns a link only into a route the console still has and `null` otherwise (it used to fall back to `/admin/requirements`, `/admin/offers`, `/admin/showings`). The public resolver no longer treats `/discounts` or `/account/requests` as known routes (parity with the mobile deep-link change in S1.1). |
+| i18n | 217 leaf keys with no reference removed from `en.json` and `am.json` (968 → 751 each, same keys in both). Whole namespaces `guestOffer` (65), `requests` (50), `findMe` (24), `scheduleViewing` (19), `discounts` (15), `broker` (3), plus 41 single keys in `nav`, `home`, `listings`, `listingDetail`, `listingContact`, `auth`, `account`, `owner`, `errors`, `loading`, `offers`, `common`. The key finder is bound-translator based (`useTranslations`/`getTranslations`, `t.rich/raw/has`); a second run finds 0 unreferenced keys. No new Amharic strings, so nothing was appended to `amharic_review.md`. |
+| Tests | `route-rules.test.ts` gained "admin page tree": no directory under any removed prefix, a `page.tsx` for every kept surface, no deal-close screen. `sidebar-nav.test.ts` already asserted the kept-only sidebar per role (S1.1) and still passes unchanged. `notification-link.test.ts` rewritten for the new resolver; `discount.test.ts` rewritten for what is left of `discount.ts` (the old test only covered the deleted `sortDeals`). Portal: 17 files, 136 tests. |
+
+**Verification:** `pnpm type-check`, `pnpm lint` (0 errors) and `pnpm test` green (api: 6479 passed, 469 skipped for lack of a database); `pnpm generate:api` leaves `packages/api-client` and `apps/api` unchanged; `pnpm --filter @Gezalink/portal build` succeeds. Not run: `/admin` against a live database and a browser, so the "smoke test as each role" is the per-role sidebar test plus the build's route table, not a click-through.
+
+### Deviations from the plan
+
+- **Kept although inventory §2–3 names them** (each still has a live importer; the inventory says to re-check):
+  - `lib/discount.ts`: the price display (`property-card`, `listing-contact`, listing detail page) still reads `isDiscountActive` / `discountPercent`. Trimmed to those two; the `/discounts` sectioning and sorting went. Goes with the price-history work in Stage 3 (R4).
+  - `lib/appointment-status.ts`, `lib/offer-status.ts`: used by the member `/appointments` and `/offers` pages, kept until Stage 5.3 / 5.2.
+  - `components/documents/`: the §2 note says it may be reused; `listings/[listingId]/documents` (a kept route) imports it.
+  - `next-viewing-banner`, `appointments-list`, `appointment-detail-view`, `(member)/appointments|offers`, `(public)/owner`: §3 says "rebuild", not delete.
+- **Deleted beyond the inventory list:** `components/offers/`, `ListingRequirements`, `AdvisorRequirementsCard`, `CommissionRuleManager`, `deals-view`, the deal-close screen. Each had only deleted importers (S1.1 had already removed the cards that rendered the requirement ones) and some imported modules this phase deletes.
+- **Admin redirects dropped from `next.config.ts`:** the pre-rewrite `/admin/leads/*` and `/admin/call-center/*` redirects pointed at deleted routes (`/admin/legacy`, `/admin/intake`, `/admin/reports/*`, `/admin/lister-verification`). They now 404 like every other removed URL. That includes the bare `/admin/leads`, which used to land on the admin home.
+- **`REMOVED_ADMIN_PREFIXES` and the middleware 404 stay** as the backstop the S1.1 tests and the Stage 1 gate ("Removed routes return 404") rely on; only the comment about "until S1.3" changed.
+- **Dynamic i18n keys were left alone.** 186 keys sit under namespaces built with template or variable keys (`company`, `owner`, `offers`, `appointments`, `auth.errors`, `report.reason`, and others), so their use cannot be proved statically. They are not in the deleted list; a human skim of those namespaces after S1.4 is cheap.
+- **The stale `.next/types` and `.next/dev/types` caches were cleared** (gitignored build output). They kept stubs for the deleted pages, which made a local `tsc --noEmit` fail until the next build or dev run regenerated them. CI starts clean.
+
+### Open
+
+- The admin listing detail still shows the v1 offers on a listing (`ListingOffers`, `getListingOffers`). It stays until S1.4 rewires `listings.ts`.
+- Admin pages that belong to Stage 4 (billing) and were not in §2, so they stay: `listings/boost-requests`, `system-config/boost-packages`, `system-config/payment-accounts` (company payment accounts for deal closure; v2 reuses the idea for manual payments).
+- `ApprovalQueuePanel` and four `components/ui` primitives (`aspect-ratio`, `scroll-area`, `spinner`, `tooltip`) have no importer. `ApprovalQueuePanel` was already orphaned before this phase; none is in the inventory.
+- `infra/scripts/verify-legacy-sweep.sh` still exempts `apps/portal/src/app/[locale]/admin/legacy/`; the path is gone, so the entry is dead. Stage 2.5 rewrites that script.
+- The portal still imports `packages/api` workflow code for the pages that remain; S1.4 deletes it.

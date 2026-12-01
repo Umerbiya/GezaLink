@@ -118,7 +118,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
           prev.map((notif) => (notif.id === n.id ? { ...notif, is_read: true } : notif)),
         );
       }
-      const href = resolveStaffNotificationHref(n.deep_link, n.template_id);
+      const href = resolveStaffNotificationHref(n.deep_link);
       if (href) {
         setIsOpen(false);
         router.push(href);
@@ -253,7 +253,7 @@ export function NotificationBell({ recipientId, initialNotifications }: Props) {
                         <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
                           {notif.body}
                         </p>
-                        {resolveStaffNotificationHref(notif.deep_link, notif.template_id) && (
+                        {resolveStaffNotificationHref(notif.deep_link) && (
                           <p className="text-[10px] text-indigo-400 mt-1 group-hover:underline">
                             View details →
                           </p>

@@ -45,7 +45,6 @@ export const ALL_STAFF = ['super_admin', 'city_admin', 'city_finance', 'intake_a
 export type RouteRule = { prefix: string; allowed: string[] };
 
 export const ROUTE_RULES: RouteRule[] = [
-  // Also covers /admin/listings/[id]/close until S1.3 deletes the deal-close screen.
   { prefix: '/admin/listings',       allowed: ['super_admin', 'city_admin', 'subcity_admin'] },
   { prefix: '/admin/geography',      allowed: ['super_admin'] },
   { prefix: '/admin/system-config',  allowed: ['super_admin'] },
@@ -61,7 +60,7 @@ export const ROUTE_RULES: RouteRule[] = [
 ];
 
 /**
- * Admin routes that v2 removes (`docs/nov_30/spec/removal-inventory.md` §2), hidden in S1.1 and deleted in S1.3.
+ * Admin routes that v2 removes (`docs/nov_30/spec/removal-inventory.md` §2): hidden in S1.1, pages deleted in S1.3.
  *
  * They have no entry in `ROUTE_RULES` on purpose: a removed route must not be *admitted* to anyone. The
  * middleware answers them with a 404 for every role, before the table is consulted, so a bookmark or an old

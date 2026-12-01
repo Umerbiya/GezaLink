@@ -27,7 +27,7 @@ import { StatTile } from '@/components/ui/stat-tile';
 import { ColumnDef } from '@tanstack/react-table';
 import {
   Plus, Building2, MapPin, TrendingUp, TrendingDown, MoreHorizontal,
-  CheckCircle, XCircle, RefreshCw, XOctagon, Eye, Pencil, Clock, Trash2,
+  CheckCircle, XCircle, RefreshCw, Eye, Pencil, Clock, Trash2,
   Search, X, SearchX, Loader2, ShieldAlert,
 } from 'lucide-react';
 import { ListingTabs } from './ListingTabs';
@@ -342,15 +342,6 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
                           <XCircle className="mr-2 h-4 w-4" /> Reject
                         </DropdownMenuItem>
                       </>
-                    )}
-
-                    {['active', 'under_offer', 'reserved'].includes(l.status) && (actorRole === 'subcity_admin' || actorRole === 'city_admin' || actorRole === 'super_admin') && (
-                      <DropdownMenuItem
-                        onClick={() => router.push(`/admin/listings/${l.id}/close`)}
-                        className="text-amber-600 focus:bg-amber-500/10 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400 [&_svg]:text-amber-600 dark:[&_svg]:text-amber-400"
-                      >
-                        <XOctagon className="mr-2 h-4 w-4" /> Close Deal
-                      </DropdownMenuItem>
                     )}
 
                     {l.status === 'active' && (

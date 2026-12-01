@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import {
   ArrowLeft, ChevronRight, Building2, MapPin, CheckCircle, XCircle, RefreshCw, Zap, ZapOff,
-  XOctagon, Trash2, ImageIcon, Pencil, Loader2, Clock, ExternalLink, Bed, Bath, Ruler, Layers,
+  Trash2, ImageIcon, Pencil, Loader2, Clock, ExternalLink, Bed, Bath, Ruler, Layers,
   TrendingUp, TrendingDown, Phone, CalendarDays, FileText, Users, MessageSquare, Heart, Tag, Percent,
   ChefHat, Video, Layers3,
 } from 'lucide-react';
@@ -340,13 +340,6 @@ export function ListingDetail({ listing, video, actorId, actorRole }: ListingDet
                       </Button>
                     )
                   )}
-                  {(actorRole === 'subcity_admin' || actorRole === 'city_admin' || actorRole === 'super_admin') && (
-                    <Link href={`/admin/listings/${listing.id}/close`}>
-                      <Button variant="outline" size="sm" className="text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 border-red-500/20">
-                        <XOctagon className="h-3.5 w-3.5" /> Close Deal
-                      </Button>
-                    </Link>
-                  )}
                   <Button
                     variant="outline"
                     size="sm"
@@ -359,17 +352,6 @@ export function ListingDetail({ listing, video, actorId, actorRole }: ListingDet
                   </Button>
                 </>
               )}
-
-              {/* A reserved / under-offer listing closes on its accepted offer; the close
-                  page itself checks the viewer is the designated closer. */}
-              {(listing.status === 'under_offer' || listing.status === 'reserved') &&
-                (actorRole === 'subcity_admin' || actorRole === 'city_admin' || actorRole === 'super_admin') && (
-                  <Link href={`/admin/listings/${listing.id}/close`}>
-                    <Button variant="outline" size="sm" className="text-red-600 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 border-red-500/20">
-                      <XOctagon className="h-3.5 w-3.5" /> Close Deal
-                    </Button>
-                  </Link>
-                )}
 
               {listing.status === 'closed' && (
                 <Button

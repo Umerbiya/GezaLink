@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -18,6 +21,8 @@ import {
  * cache + Redis deny-list instead of an unverified cookie decode + a service-role
  * REST lookup). It did not change which roles may reach which routes — and this
  * file is what makes that claim checkable rather than asserted.
+ *
+ * v2 S1.3 deleted the pages behind the removed prefixes; the last describe block pins that on disk.
  *
  * v2 S1.1 cut the table down to the surfaces v2 keeps and moved the removed ones into
  * `REMOVED_ADMIN_PREFIXES` (a 404 for every role). Three kinds of check, because the table has three ways
@@ -120,6 +125,33 @@ describe('removed admin routes (S1.1)', () => {
     for (const rule of ROUTE_RULES) {
       expect(isRemovedAdminRoute(rule.prefix), rule.prefix).toBe(false);
     }
+  });
+});
+
+/** v2 S1.3: the 404 above is a backstop, not the only thing between a user and the old screens. */
+describe('admin page tree (S1.3)', () => {
+  const ADMIN_DIR = path.join(__dirname, '..', 'src', 'app', '[locale]', 'admin');
+  const hasPage = (route: string) => existsSync(path.join(ADMIN_DIR, route.replace(/^\/admin\/?/, ''), 'page.tsx'));
+
+  it('has no page left under a removed prefix', () => {
+    for (const prefix of REMOVED_ADMIN_PREFIXES) {
+      const dir = path.join(ADMIN_DIR, prefix.replace(/^\/admin\//, ''));
+      expect(existsSync(dir), `${prefix} still has a directory in the page tree`).toBe(false);
+    }
+  });
+
+  it('keeps a page for every kept admin surface', () => {
+    for (const route of [
+      '/admin', '/admin/listings', '/admin/listing-reports', '/admin/users/administrative', '/admin/users/tenants',
+      '/admin/geography', '/admin/settings', '/admin/system-config', '/admin/audit', '/admin/notifications',
+      '/admin/unauthorized',
+    ]) {
+      expect(hasPage(route), `${route} has no page.tsx`).toBe(true);
+    }
+  });
+
+  it('has no deal-close screen under a listing', () => {
+    expect(existsSync(path.join(ADMIN_DIR, 'listings', '[listingId]', 'close'))).toBe(false);
   });
 });
 
