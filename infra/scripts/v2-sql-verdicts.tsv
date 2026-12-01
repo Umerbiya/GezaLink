@@ -1,0 +1,352 @@
+# v2 S2.1 — the hand-reviewed verdict for every object of the v1 SQL surface.
+#
+# Read by infra/scripts/v2-sql-dependencies.sh, which merges it with the catalog and writes
+# docs/nov_30/sql_drop_list.md. A line is   kind | name | verdict | when | reason
+# (despite the .tsv name the separator is a pipe: reasons must not contain one, or a backslash).
+#
+#   kind     table | column | fn | view | trigger | policy | constraint | type
+#   name     table: the table. column: table.column. fn / view / type: the name (public schema).
+#            trigger: table.trigger (schema.table.trigger outside public). policy and constraint: table.name.
+#            `*` matches anything; the FIRST matching line wins, so put an exception above its family.
+#   verdict  drop | rewrite | keep
+#   when     the migration that acts on it: S2.2 archive, S2.3 core schema, S2.4 kept-SQL rewrite.
+#            Several, comma-separated, for an object rewritten more than once. Empty for keep.
+#
+# Triggers and policies on a table that is being archived need no line: they go with the table.
+# Enum types need a line only to override the computed verdict (only archived tables use it -> drop S2.2).
+#
+# The script fails if an object has no verdict, a line matches nothing, or a `keep` depends on a `drop`.
+
+# ================================================================================================
+# TABLES (spec/data-model.md section 1)
+# ================================================================================================
+# --- archived: copied to archive_v1, then dropped from public (S2.2) ---
+table|customers|drop|S2.2|brokerage customer record; archived
+table|customer_contacts|drop|S2.2|customer phone/email contact points; archived
+table|customer_phone_otps|drop|S2.2|NOT IN THE SPEC LIST: guest-customer phone OTPs, a customer-side table, so archived with them (confirm)
+table|property_requirements|drop|S2.2|requirement, the brokerage unit of work; archived
+table|requirement_areas|drop|S2.2|requirement child; archived
+table|requirement_advisor_events|drop|S2.2|requirement child; archived
+table|requirement_listings|drop|S2.2|shortlist; archived
+table|inquiries|drop|S2.2|v1 inquiry funnel; archived
+table|activities|drop|S2.2|advisor activity log; archived
+table|follow_ups|drop|S2.2|advisor follow-ups; archived
+table|on_behalf_actions|drop|S2.2|staff acting for a guest; archived
+table|lister_verification_tasks|drop|S2.2|v1 verification task queue; replaced by verifications
+table|showing_requests|drop|S2.2|showings; replaced by viewings (S5.3)
+table|calendar_slots|drop|S2.2|showing slots; archived
+table|disputes|drop|S2.2|deal disputes; archived
+table|listing_transactions|drop|S2.2|deal record; archived
+table|agreement_code_batches|drop|S2.2|agreement codes; archived
+table|agreement_codes|drop|S2.2|agreement codes; archived
+table|agreements|drop|S2.2|agreements; archived
+table|agreement_events|drop|S2.2|agreements; archived
+table|reservation_conflicts|drop|S2.2|reservations; archived
+table|invoices|drop|S2.2|v1 invoices; archived as invoices_v1 (name clash: v2 invoices is S4.7)
+table|transaction_ledger_entries|drop|S2.2|ledger; archived
+table|payments|drop|S2.2|v1 payments; archived as payments_v1 (name clash: v2 payments is S4.2)
+table|ledger_adjustments|drop|S2.2|ledger; archived
+table|payout_requests|drop|S2.2|payouts; archived
+table|lease_contracts|drop|S2.2|lease/renewal; archived
+table|commission_rules|drop|S2.2|commission; archived
+table|commission_rule_proposals|drop|S2.2|commission; archived
+table|company_payment_accounts|drop|S2.2|rows migrate to company_bank_accounts in S4.1
+table|listing_reservations|drop|S2.2|v1 reserve; archived
+table|listing_promotions|drop|S2.2|owner price drops; become listing_price_history rows in S2.3, so the data move reads archive_v1
+table|listing_boost_records|drop|S2.2|v1 boosts; the live row becomes listing_boosts in S2.3
+table|boost_packages|drop|S2.2|v1 boost catalog; replaced by catalog_products (S4.1)
+table|boost_bank_accounts|drop|S2.2|rows migrate to company_bank_accounts in S4.1
+table|staff_assignments|drop|S2.2|v1 per-role assignment; the auth projection moves to profiles.status in S2.3 (see section 10)
+table|intake_city_assignments|drop|S2.2|call-centre scope; archived
+table|city_admin_profiles|drop|S2.2|v1 staff profile; archived
+table|city_finance_profiles|drop|S2.2|v1 staff profile; archived
+table|subcity_admin_profiles|drop|S2.2|v1 staff profile; archived
+table|advisor_profiles|drop|S2.2|v1 staff profile; archived
+table|local_broker_profiles|drop|S2.2|becomes agency_profiles in S2.3 (data move reads archive_v1)
+table|broker_applications|drop|S2.2|partner onboarding; archived
+table|ownership_verifications|drop|S2.2|replaced by verifications (S3.4)
+table|legal_documents|drop|S2.2|deal documents; archived
+table|offer_guest_tokens|drop|S2.2|guest offer links; archived
+table|offers|drop|S2.2|v1 offers; archived as offers_v1 (name clash: v2 offers is S5.2). The 3 live offers are not carried over
+table|offer_events|drop|S2.2|v1 offer events; archived as offer_events_v1 (name clash)
+table|legacy_record_map|drop|S2.2|provenance for pre-rewrite records; read-only in archive_v1
+table|legacy_crm_archive|drop|S2.2|provenance for pre-rewrite records; read-only in archive_v1
+# --- replaced, not archived by S2.2 ---
+table|identity_verifications|drop|S2.3|kept in the spec table but replaced by verifications; S2.3 migrates the approved rows first, then drops it. No SQL object depends on it
+# --- kept ---
+table|profiles|keep||kept; role, account_type and status change in S2.3
+table|ba_user|keep||Better Auth
+table|ba_session|keep||Better Auth
+table|ba_account|keep||Better Auth
+table|ba_verification|keep||Better Auth
+table|ba_jwks|keep||Better Auth
+table|cities|keep||kept; ops columns trimmed in S2.3
+table|sub_cities|keep||kept; ops columns trimmed in S2.3
+table|listings|keep||kept; new status enum and columns in S2.3
+table|property_metadata|keep||unchanged
+table|listing_media|keep||unchanged (phash added in S3.2)
+table|listing_reports|keep||kept (R9)
+table|saved_searches|keep||unchanged
+table|user_favorites|keep||unchanged
+table|recently_viewed|keep||unchanged
+table|in_app_notifications|keep||unchanged
+table|notification_logs|keep||unchanged
+table|push_subscriptions|keep||unchanged
+table|device_push_tokens|keep||unchanged
+table|audit_logs|keep||kept; AuditAction becomes text + CHECK in S2.3
+table|system_configuration|keep||kept; brokerage knobs dropped in S2.3
+table|workflow_transitions|keep||mechanism kept; v1 rows deleted, v2 graphs seeded in S2.3
+table|workflow_guard_mode|keep||mechanism kept
+table|workflow_transition_violations|keep||mechanism kept
+table|feature_flags|keep||S0.2
+table|_prisma_migrations|keep||Prisma history
+
+# ================================================================================================
+# COLUMNS dropped in S2.3 (spec/data-model.md section 1). Used to find kept SQL that still reads them.
+# ================================================================================================
+column|profiles.is_owner|drop|S2.3|any active user may list in v2
+column|profiles.assignment_status|drop|S2.3|replaced by profiles.status
+column|profiles.identity_verification_status|drop|S2.3|derived from verifications
+column|profiles.identity_verified_at|drop|S2.3|derived from verifications
+column|listings.listing_tier|drop|S2.3|tiers are gone
+column|listings.is_public|drop|S2.3|visibility is the status
+column|listings.is_boosted|drop|S2.3|boosts are listing_boosts rows
+column|listings.boosted_at|drop|S2.3|boosts are listing_boosts rows
+column|listings.listing_source|drop|S2.3|no broker sourcing
+column|listings.is_high_value|drop|S2.3|anti-leakage is gone
+column|listings.ownership_verification_*|drop|S2.3|replaced by verifications
+column|listings.is_demoted|drop|S2.3|v1 ranking
+column|listings.last_verified_at|drop|S2.3|v1 re-verification
+column|listings.last_owner_contact_at|drop|S2.3|v1 re-verification
+column|listings.reverification_flagged_at|drop|S2.3|v1 re-verification
+column|listings.sourcing_admin_id|drop|S2.3|no staff sourcing
+column|listings.local_broker_id|drop|S2.3|no broker listings
+column|listings.is_single_unit|drop|S2.3|v1 deal rule
+column|cities.anti_leakage_threshold_etb|drop|S2.3|the one ops column cities really has (anti-leakage); spec section 1 says to trim cities ops columns (R5)
+column|sub_cities.subcity_phone_number|drop|S2.3|named in spec section 1 (R5); NOT on the replica, see the note under section 8
+column|system_configuration.anti_leakage_threshold_etb|drop|S2.3|brokerage knob named in spec section 1
+column|system_configuration.reserve_ttl_hours|drop|S2.3|reserve window, named in spec section 1
+column|system_configuration.lease_renewal_lead_days|drop|S2.3|lease lead, named in spec section 1
+column|system_configuration.requirement_budget_band_pct|drop|S2.3|budget band, named in spec section 1
+column|system_configuration.variance_tolerance_pct|drop|S2.3|variance tolerance, named in spec section 1
+column|system_configuration.fomo_duration_days|drop|S2.3|brokerage knob (not named in the spec: confirm)
+column|system_configuration.contact_attempt_ttl_hours|drop|S2.3|call-centre knob (not named in the spec: confirm)
+column|system_configuration.intake_sla_minutes|drop|S2.3|call-centre knob (not named in the spec: confirm)
+column|system_configuration.requirement_expiry_days|drop|S2.3|brokerage knob (not named in the spec: confirm)
+column|system_configuration.intake_abandon_days|drop|S2.3|call-centre knob (not named in the spec: confirm)
+column|system_configuration.offer_reminder_hours|drop|S2.3|v1 offer timing (not named in the spec: confirm)
+column|system_configuration.offer_ghost_hours|drop|S2.3|v1 offer timing (not named in the spec: confirm)
+column|system_configuration.ghost_exit_calls|drop|S2.3|v1 offer timing (not named in the spec: confirm)
+column|system_configuration.ghost_exit_days|drop|S2.3|v1 offer timing (not named in the spec: confirm)
+
+# ================================================================================================
+# VIEWS
+# ================================================================================================
+view|mobile_listings|rewrite|S2.2, S2.3, S2.4|S2.2: deal_price and deal_expires_at become typed NULLs (the view reads listing_current_deals, so it must change before listing_promotions can go; marketplace-app v1 still selects both). S2.3: drop the columns S2.3 removes. S2.4: badges and agency columns
+view|mobile_listing_media|rewrite|S2.3|calls listing_is_discoverable(l.is_public, ...); the signature changes in S2.3
+view|mobile_sub_cities|keep||reads cities and sub_cities only
+view|listing_current_deals|drop|S2.2|reads listing_promotions; nothing but mobile_listings reads it
+view|listing_current_reservations|drop|S2.2|reads listing_reservations
+
+# ================================================================================================
+# FOREIGN KEYS from kept tables into archived tables
+# ================================================================================================
+constraint|listings.fk_listings_local_broker|drop|S2.2|points at local_broker_profiles; the column goes in S2.3
+constraint|listings.fk_listings_sourcing_admin|drop|S2.2|points at subcity_admin_profiles; the column goes in S2.3
+
+# ================================================================================================
+# TRIGGERS on kept tables (triggers on archived tables go with them)
+# ================================================================================================
+trigger|audit_logs.trg_audit_legacy_actions|keep||rejects legacy audit vocabulary; works on text
+trigger|feature_flags.trg_feature_flags_audit|keep||S0.2
+trigger|feature_flags.trg_feature_flags_stamp|keep||S0.2
+trigger|in_app_notifications.trg_notify_in_app_notification|keep||realtime notify for the notifications topic
+trigger|listings.trg_listing_transition_guard|keep||guard mechanism; v2 listing graph seeded in S2.3
+trigger|listings.trg_listing_deal_below_price|drop|S2.2|reads listing_promotions
+trigger|listings.trg_listing_unavailable_cascade|drop|S2.2|cascades a listing closing into offers, requirements and showings (all archived); v2 does it in module code (S3.1, S5.2)
+trigger|listings.trg_set_listing_high_value|drop|S2.3|writes listings.is_high_value, which S2.3 drops
+trigger|profiles.trg_profile_staff_assignment|drop|S2.2|writes staff_assignments; without this a profiles UPDATE fails once the table is gone
+trigger|auth.users.on_auth_user_created|drop|S2.3|Supabase-era hook on auth.users; calls handle_new_user. Already gone on the self-hosted target (identity.ts header); still present in the Supabase-origin schema this replica was built from
+
+# ================================================================================================
+# POLICIES on kept tables
+# ================================================================================================
+policy|saved_searches.own saved searches|keep||own rows
+policy|in_app_notifications.in_app_notifications_recipient_select|keep||own rows
+policy|recently_viewed.own recently viewed|keep||own rows
+policy|user_favorites.own favorites|keep||own rows
+
+# ================================================================================================
+# ENUM TYPES that a kept table still uses (everything else is computed)
+# ================================================================================================
+type|UserRole|rewrite|S2.3|enum swap to admin, moderator, finance, user (R8)
+type|ListingStatus|rewrite|S2.3|enum swap to the v2 statuses
+type|AuditAction|rewrite|S2.3|becomes text + CHECK so old values stay readable
+type|VerificationStatus|rewrite|S2.3|v2 values: submitted, approved, rejected, revoked
+type|AssignmentStatus|drop|S2.3|only profiles.assignment_status is left on it, and S2.3 drops that
+type|ListingTier|drop|S2.3|only listings.listing_tier is left on it, and S2.3 drops that
+type|ListingSource|drop|S2.3|only listings.listing_source is left on it, and S2.3 drops that
+
+# ================================================================================================
+# FUNCTIONS. Exceptions first (keep, then rewrite), then the families to drop.
+# ================================================================================================
+# --- keep: no archived dependency, and v2 needs it ---
+fn|_normalize_phone|keep||phone normalisation, pinned to the msisdn.json parity fixture
+fn|_feature_flags_audit|keep||S0.2
+fn|_feature_flags_stamp|keep||S0.2
+fn|list_feature_flags|keep||S0.2
+fn|current_profile_role|keep||S0.2 role lookup that works under withUser; the ::text cast survives the UserRole swap
+fn|list_cities|keep||the S0.3 contract pilot reads it
+fn|list_sub_cities|keep||the S0.3 contract pilot reads it
+fn|fn_guard_status_transition|keep||the guard-trigger mechanism (reads workflow_transitions); S2.3 reseeds the graphs
+fn|_transition_listing|keep||listing status door
+fn|_transition_listings|keep||listing status door, bulk
+fn|fn_notify_in_app_notification|keep||pg_notify for notifications:<id>, the one realtime topic apps/api still authorizes
+fn|fn_audit_legacy_actions|keep||rejects legacy audit vocabulary; casts to text, so it survives AuditAction becoming text
+fn|_profile_verified_contacts|keep||verified phone and email from Better Auth; S3.4 phone verification can reuse it
+fn|get_my_avatar_url|keep||spec removal-inventory section 5: keep
+fn|update_my_avatar|keep||spec removal-inventory section 5: keep
+fn|get_notification_prefs|keep||spec removal-inventory section 5: keep
+fn|update_notification_prefs|keep||spec removal-inventory section 5: keep
+fn|get_my_notifications|keep||spec removal-inventory section 5: keep
+fn|mark_notification_read|keep||spec removal-inventory section 5: keep
+fn|mark_all_notifications_read|keep||spec removal-inventory section 5: keep
+fn|delete_notification|keep||spec removal-inventory section 5: keep
+fn|register_push_token|keep||spec removal-inventory section 5: keep
+fn|report_listing|keep||R9: reports stay
+fn|owner_notify_self|keep||writes the caller's own in_app_notifications row
+fn|owner_add_listing_media|keep||media alias kept by S3.1
+fn|owner_list_listing_media|keep||media alias kept by S3.1
+fn|owner_delete_listing_media|keep||media alias kept by S3.1
+fn|owner_set_primary_media|keep||media alias kept by S3.1
+fn|owner_set_media_order|keep||media alias kept by S3.1
+fn|owner_request_video_upload|keep||media alias kept by S3.1
+fn|owner_get_listing_video|keep||media alias kept by S3.1
+fn|owner_delete_listing_video|keep||media alias kept by S3.1
+
+# --- rewrite ---
+fn|_cfg|rewrite|S2.3|the operating-constants seam, but its whitelist is nine v1 keys and eight are columns S2.3 drops (only offer_counter_cap survives); the v2 keys arrive with their stages
+fn|listing_is_discoverable|rewrite|S2.3, S2.4|S2.3: lose the p_is_public parameter before the column drops; S2.4: status in (active, under_offer) and deleted_at is null
+fn|listing_accepts_offers|rewrite|S2.3, S2.4|S2.3: lose p_is_public; S2.4: status = active
+fn|_profile_active|rewrite|S2.3|reads profiles.assignment_status; moves to profiles.status
+fn|_require_staff|rewrite|S2.3|compares v1 role strings and assignment_status; v2 roles and status
+fn|notify_saved_search_matches|rewrite|S2.3|selects on listings.is_public; uses listing_is_discoverable
+fn|get_my_listings|rewrite|S2.3|selects columns S2.3 drops (kept alias until S3.1)
+fn|owner_get_listing|rewrite|S2.3|returns v1 listing columns (kept alias until S3.1)
+fn|owner_submit_listing|rewrite|S2.3|v1 status door (pending_verification); v2 submit is S3.1
+fn|owner_renew_listing|rewrite|S2.3|reads columns S2.3 drops
+fn|owner_create_listing|rewrite|S2.2, S2.3|calls _set_listing_deal (dropped in S2.2) and writes columns S2.3 drops
+fn|owner_update_listing|rewrite|S2.2, S2.3|calls _set_listing_deal (dropped in S2.2) and writes columns S2.3 drops
+fn|owner_delete_listing|rewrite|S2.2|checks open offers in the archived offers table; v2 has none until S5.2
+fn|get_broker_status|rewrite|S2.2|marketplace-app's auth bootstrap still calls it; broker_applications is archived, so application_status returns NULL
+# the 22 compatibility-window RPCs (removal-inventory section 5, group 2): same signature, body raises gone_upgrade_required
+fn|submit_offer|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|confirm_offer_draft|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|get_my_offers|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|respond_offer|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|withdraw_offer|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|get_offer_thread|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|get_offer_contact|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|report_fall_through|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|get_public_offer_counts|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|get_my_appointments|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|confirm_showing|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|cancel_showing|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|get_my_requirements|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|cancel_my_requirement|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|get_boost_options|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|request_boost|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|get_my_boost_requests|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|create_inquiry|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|create_find_me_request|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|owner_clear_deal|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|owner_list_offers|rewrite|S2.2|compat window: 410 gone_upgrade_required stub
+fn|become_owner|rewrite|S2.2|compat window: 410 gone_upgrade_required stub (it also writes profiles.is_owner, which S2.3 drops)
+
+# --- drop, S2.3: not tied to an archived table, but to a column or hook S2.3 removes ---
+fn|handle_new_user|drop|S2.3|Supabase-era trigger function; writes profiles.identity_verification_status and role 'tenant'. Verified: packages/auth/src/identity.ts creates profiles in TypeScript and its header says the self-hosted target already dropped the trigger and left this function orphaned. Production (still Supabase-origin) has both
+fn|set_listing_high_value|drop|S2.3|writes listings.is_high_value from the anti-leakage threshold; both go in S2.3
+fn|owner_get_single_unit|drop|S2.3|reads listings.is_single_unit; not mapped in apps/api
+fn|owner_set_single_unit|drop|S2.3|writes listings.is_single_unit; not mapped in apps/api
+
+# --- drop, S2.2: partner-app (broker) RPCs, unmapped since S1.5 ---
+fn|apply_for_broker|drop|S2.2|partner-app onboarding
+fn|*_broker_*|drop|S2.2|partner-app broker RPC or broker helper; unmapped since S1.5
+fn|*_broker|drop|S2.2|partner-app broker guard (_require_broker)
+fn|broker_*|drop|S2.2|partner-app broker RPC; unmapped since S1.5
+fn|update_partner_profile|drop|S2.2|partner-app profile edit; unmapped since S1.5
+
+# --- drop, S2.2: status doors, deals, agreements, disputes, payouts, reservations ---
+fn|_transition_*|drop|S2.2|v1 status door for an archived entity
+fn|*agreement*|drop|S2.2|agreement capture and codes; tables archived
+fn|*deal*|drop|S2.2|deal verification and owner price drops; tables archived
+fn|*reservation*|drop|S2.2|reserve window; table archived
+fn|*payout*|drop|S2.2|payouts; table archived
+fn|raise_dispute|drop|S2.2|disputes; table archived
+fn|_assert_listing_withdrawable|drop|S2.2|reads listing_transactions
+fn|confirm_closing_amount|drop|S2.2|deal closing; tables archived
+fn|fn_lock_invoice_identity|drop|S2.2|trigger function of v1 invoices
+fn|fn_lock_transaction_financials|drop|S2.2|trigger function of listing_transactions
+fn|fn_notify_listing_transaction_change|drop|S2.2|realtime notify for listing_transactions
+fn|fn_set_geo_from_transaction|drop|S2.2|trigger function of payout_requests
+fn|fn_set_geo_from_listing|drop|S2.2|trigger function of listing_transactions and showing_requests
+fn|approve_boost|drop|S2.2|v1 boost approval; replaced by payment.confirm (S4.2)
+fn|reject_boost|drop|S2.2|v1 boost approval; replaced by payment.reject (S4.2)
+
+# --- drop, S2.2: customers, requirements, advisors, showings, offers, guests ---
+fn|_active_advisor|drop|S2.2|advisor routing
+fn|_requirement_advisor_candidates|drop|S2.2|advisor routing
+fn|resolve_requirement_advisor|drop|S2.2|advisor routing
+fn|_assignment_chain|drop|S2.2|city/subcity assignment chain
+fn|_designated_closer|drop|S2.2|designated closer; v1 deal rule
+fn|_staff_active|drop|S2.2|reads staff_assignments
+fn|fn_per_role_to_staff_assignment|drop|S2.2|trigger function copying per-role profiles into staff_assignments
+fn|fn_profile_to_staff_assignment|drop|S2.2|trigger function copying profiles into staff_assignments
+fn|fn_staff_assignment_to_profile|drop|S2.2|trigger function projecting staff_assignments onto profiles.assignment_status
+fn|_actor_customer|drop|S2.2|customer identity
+fn|_customer_survivor|drop|S2.2|customer merge
+fn|_find_or_create_customer|drop|S2.2|customer identity
+fn|_is_my_customer|drop|S2.2|customer identity
+fn|_link_customer_profile|drop|S2.2|customer identity
+fn|fn_customer_blocked|drop|S2.2|trigger function on requirements and offers
+fn|fn_customer_merged_readonly|drop|S2.2|trigger function on requirements, offers and inquiries
+fn|_store_customer_phone_otp|drop|S2.2|customer phone OTP
+fn|verify_customer_phone_otp|drop|S2.2|customer phone OTP
+fn|*requirement*|drop|S2.2|requirement workflow; tables archived
+fn|_assign_*|drop|S2.2|requirement advisor or showing executor assignment
+fn|_executor_candidates|drop|S2.2|showing executor routing
+fn|_require_showing_executor|drop|S2.2|showing executor guard
+fn|fn_showing_executor_audit|drop|S2.2|trigger function of showing_requests
+fn|fn_showing_executor_rules|drop|S2.2|trigger function of showing_requests
+fn|_cancel_showing|drop|S2.2|showing workflow
+fn|_reschedule_showing|drop|S2.2|showing workflow
+fn|notify_overdue_showings|drop|S2.2|showing workflow cron
+fn|_slot_bounds|drop|S2.2|calendar slot arithmetic
+fn|_slot_index|drop|S2.2|calendar slot arithmetic
+fn|fn_guard_backfill_only|drop|S2.2|trigger function guarding the v1 backfill tables
+fn|_listing_unavailable_cascade|drop|S2.2|cascade into offers, requirements and showings
+fn|fn_listing_unavailable_cascade|drop|S2.2|trigger function calling _listing_unavailable_cascade
+fn|_expire_stale_requirements|drop|S2.2|requirement expiry
+fn|_warn_expiring_requirements|drop|S2.2|requirement expiry
+fn|_create_requirement|drop|S2.2|requirement workflow
+fn|_find_or_create_requirement|drop|S2.2|requirement workflow
+fn|_update_requirement_criteria|drop|S2.2|requirement workflow
+fn|fn_requirement_touch|drop|S2.2|trigger function of requirement children
+fn|fn_notify_requirement_change|drop|S2.2|realtime notify for property_requirements
+fn|_apply_offer_response|drop|S2.2|v1 offer workflow
+fn|_check_offer_terms|drop|S2.2|v1 offer workflow (S5.2 writes its own)
+fn|_issue_offer_guest_token|drop|S2.2|guest offers
+fn|_guest_hash|drop|S2.2|guest offers
+fn|_guest_offer_authority|drop|S2.2|guest offers
+fn|_notify_offer_advisor|drop|S2.2|v1 offer workflow
+fn|_offer_actor_role|drop|S2.2|v1 offer workflow
+fn|_offer_party|drop|S2.2|v1 offer workflow
+fn|_offer_requirement_ready|drop|S2.2|v1 offer workflow
+fn|draft_offer|drop|S2.2|v1 offer workflow
+fn|draft_offer_for_guest|drop|S2.2|guest offers
+fn|confirm_guest_offer|drop|S2.2|guest offers
+fn|cancel_guest_offer_draft|drop|S2.2|guest offers
+fn|get_guest_offer_for_token|drop|S2.2|guest offers
+fn|submit_offer_on_behalf|drop|S2.2|staff acting for a guest
+fn|respond_offer_on_behalf|drop|S2.2|staff acting for a guest
+fn|get_legacy_record|drop|S2.2|reads legacy_record_map and legacy_crm_archive (read-only provenance, moves to archive_v1)

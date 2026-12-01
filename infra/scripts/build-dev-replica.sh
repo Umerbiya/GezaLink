@@ -110,7 +110,7 @@ MIGRATIONS_DIR="$HERE/../../packages/database/prisma/migrations"
 # P2.6: migrations dated at or before the extraction are inside the dump (the baseline stands for
 # all of them); newer ones are NOT, so they are applied for real, in order, instead of being
 # recorded as applied without running (which left the replica silently behind production's plan).
-CUTOFF="$(sed -n 's/^extracted_at_utc *= *//p' "$EXTRACTED/EXTRACTION.txt" | tr -d '-:TZ' | cut -c1-14)"
+CUTOFF="$(sed -n 's/^extracted_at_utc *= *//p' "$EXTRACTED/EXTRACTION.txt" | tr -d ':TZ-' | cut -c1-14)"
 for dir in "$MIGRATIONS_DIR"/*/; do
   name="$(basename "$dir")"
   [[ -f "$dir/migration.sql" ]] || continue
