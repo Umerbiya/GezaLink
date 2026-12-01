@@ -5,7 +5,7 @@
  * Guard every deep-link navigation against this app's actual route table instead of
  * blindly pushing, otherwise the user lands on Expo Router's unmatched-route screen.
  *
- * `/requests`, `/appointments` and `/discounts` are deliberately absent (v2 S1.1): their screens are hidden,
+ * `/requests`, `/appointments` and `/discounts` are deliberately absent (v2 S1.1): their screens are deleted,
  * so a push notification that still points at one is dropped instead of opening a removed surface.
  */
 const KNOWN_STATIC_ROUTES = new Set([
@@ -22,14 +22,17 @@ const KNOWN_STATIC_ROUTES = new Set([
   '/owner',
   '/owner/new',
   '/owner/boost',
-  '/owner/offers',
   '/offers',
 ]);
 
 const KNOWN_DYNAMIC_PREFIXES = ['/listing/', '/owner/', '/offers/'];
 
+// Deleted screens that a dynamic prefix would otherwise swallow (`/owner/offers` would open `owner/[id]`).
+const REMOVED_ROUTES = new Set(['/owner/offers']);
+
 export function isKnownRoute(path: string): boolean {
   const clean = path.split('?')[0];
+  if (REMOVED_ROUTES.has(clean)) return false;
   if (KNOWN_STATIC_ROUTES.has(clean)) return true;
   return KNOWN_DYNAMIC_PREFIXES.some((prefix) => clean.startsWith(prefix) && clean.length > prefix.length);
 }

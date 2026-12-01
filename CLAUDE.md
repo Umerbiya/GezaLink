@@ -121,7 +121,7 @@ CI runs on push/PR: `.github/workflows/mobile-ci.yml` (path-filtered to `marketp
 ### Portal = admin dashboard + public marketplace, one Next.js app
 
 `apps/portal/src/app/[locale]/` has three route groups, all behind `next-intl` locale prefixing (`en`/`am`):
-- `admin/*` — staff dashboard for super_admin / city_admin / subcity_admin / city_finance / intake_agent / advisor.
+- `admin/*` — staff console for the v2 roles admin / moderator / finance (v1 `super_admin` / `city_admin` / `city_finance` mapped at read time, see Roles). The route tree is dashboard, listings, listing-reports, users, geography, settings, system-config, audit, notifications; every removed v1 prefix is a 404 (`REMOVED_ADMIN_PREFIXES`).
 - `(public)/*` — the tenant-facing marketplace (listings, map, favorites, owner self-serve, account) — this is what used to be the separate `public-web` app.
 - `auth/*` — staff login/2FA, shared by the admin surface.
 
@@ -139,9 +139,9 @@ Four roles, in `packages/core-sdk/src/roles` (`toV2Role()`): the staff roles `ad
 
 The v1 brokerage hierarchy (`super_admin > city_admin > subcity_admin`, advisors, intake agents, executors, capturers, designated closers) is gone from the code. `docs/architecture/workflow.md` still describes it until S2.6 archives it; where it disagrees with the code, the code wins.
 
-### Brokerage workflow domain (Customer / Requirement / Inquiry / Showing / Offer / Deal)
+### Brokerage workflow domain (Customer / Requirement / Inquiry / Showing / Offer / Deal) — v1, code deleted
 
-`docs/architecture/workflow.md` is the canonical description; read it before touching any of this. The shape:
+**Stage 1 deleted the application code for this workflow** (`domain/*`, `actions/*`, the admin routes, partner-app). What is left is the v1 **database** (tables, `SECURITY DEFINER` functions, guard triggers) and the compatibility-window RPCs marketplace-app still calls, until Stage 2 drops or 410-stubs them (`docs/nov_30/sql_drop_list.md`). Treat the rest of this section as a description of that SQL, not of anything you can build on. Where it disagrees with the code, the code wins. The shape:
 
 ```
 Inquiry ──► Customer ──► PropertyRequirement (current_advisor_id = THE owner)

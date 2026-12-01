@@ -12,7 +12,6 @@ import { ErrorView } from '@/components/errors/error-view';
 import { NetworkBanner } from '@/components/network-banner';
 import { useErrorRetry } from '@/hooks/use-error-retry';
 import { UpdateGate } from '@/app/update-required';
-import { AppointmentsProvider } from '@/providers/appointments-provider';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { FavoritesProvider } from '@/providers/favorites-provider';
 import { ListingsProvider } from '@/providers/listings-provider';
@@ -111,19 +110,14 @@ function RootStack() {
         <Stack.Screen name="owner/[id]" />
         <Stack.Screen name="owner/new" />
         <Stack.Screen name="owner/boost" />
-        <Stack.Screen name="owner/offers" />
         <Stack.Screen name="listing/[id]" />
         <Stack.Screen name="offers/index" />
         <Stack.Screen name="offers/[id]" />
-        <Stack.Screen name="requests/index" />
         <Stack.Screen name="map" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="saved-searches" />
         <Stack.Screen name="legal" />
         <Stack.Screen name="about" />
-        <Stack.Screen name="appointments" />
-        <Stack.Screen name="appointments/[id]" />
-        <Stack.Screen name="discounts" />
       </Stack.Protected>
     </Stack>
   );
@@ -145,7 +139,6 @@ export default function RootLayout() {
           <OnboardingProvider>
           <ListingsProvider>
             <FavoritesProvider>
-              <AppointmentsProvider>
                 <SavedSearchesProvider>
                   <NotificationsProvider>
                     <SessionGate>
@@ -156,7 +149,6 @@ export default function RootLayout() {
                     </SessionGate>
                   </NotificationsProvider>
                 </SavedSearchesProvider>
-              </AppointmentsProvider>
             </FavoritesProvider>
           </ListingsProvider>
           </OnboardingProvider>

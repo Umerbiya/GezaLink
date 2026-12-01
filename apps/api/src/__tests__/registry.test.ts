@@ -141,6 +141,13 @@ describe('registry / live catalog parity', () => {
       'update_notification_prefs',
       'list_cities',
       'list_sub_cities',
+      // Compatibility window (removal-inventory §5 group 2): the screens that called these were deleted
+      // from marketplace-app in the Stage 1 gate, but builds before that still call them, so the routes
+      // stay mapped until Stage 2 turns them into 410 `gone_upgrade_required` stubs.
+      'cancel_my_requirement',
+      'create_find_me_request',
+      'get_my_appointments',
+      'get_my_requirements',
     ];
     // Stage 5.3 dropped the routes only pre-Stage-4 builds called (the forced-update floor is up), so
     // every route is called by a current app.

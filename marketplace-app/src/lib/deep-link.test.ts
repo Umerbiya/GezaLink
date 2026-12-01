@@ -7,8 +7,8 @@ describe('isKnownRoute', () => {
     expect(isKnownRoute('/offers/7b2c')).toBe(true); // offer_draft_ready
   });
 
-  it('refuses the surfaces v2 S1.1 hides (requests, appointments, discounts)', () => {
-    for (const path of ['/requests', '/requests?from=push', '/appointments', '/appointments/9a1d', '/discounts']) {
+  it('refuses the surfaces v2 removes (requests, appointments, discounts, owner offers)', () => {
+    for (const path of ['/requests', '/requests?from=push', '/appointments', '/appointments/9a1d', '/discounts', '/owner/offers']) {
       expect([path, isKnownRoute(path)]).toEqual([path, false]);
     }
   });

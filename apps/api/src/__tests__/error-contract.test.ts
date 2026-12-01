@@ -47,7 +47,6 @@ const CLIENT_MAPS = [
   ['marketplace-app/src/services/api/owner-listings-repo.ts', 'ERROR_MESSAGES'],
   ['marketplace-app/src/services/api/boost-repo.ts', 'ERROR_MESSAGES'],
   ['marketplace-app/src/services/contact.ts', 'ERROR_MESSAGES'],
-  ['marketplace-app/src/services/find-me.ts', 'ERROR_MESSAGES'],
 ] as const;
 
 function clientErrorKeys(): Map<string, string[]> {
@@ -114,11 +113,11 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 45 codes', () => {
+  it('the client maps between them hold 44 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
-    // five maps remain.
-    expect(clientKeys.size).toBe(45);
+    // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
+    expect(clientKeys.size).toBe(44);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

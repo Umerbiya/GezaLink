@@ -3,7 +3,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ChevronRight,
   Home,
-  Inbox,
   Pencil,
   Percent,
   Plus,
@@ -293,12 +292,6 @@ export default function MyListingsScreen() {
           onBack={() => router.back()}
           rightActions={
             <>
-              <IconButton
-                accessibilityLabel="View offers on your listings"
-                onPress={() => router.push('/owner/offers')}
-                className="bg-neutral-bg"
-                icon={<Inbox size={20} color={colors.ink.DEFAULT} strokeWidth={2} />}
-              />
               <IconButton
                 accessibilityLabel={t('owner.newListingA11y')}
                 onPress={() => router.push('/owner/new')}

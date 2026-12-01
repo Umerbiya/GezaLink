@@ -297,7 +297,12 @@ boot_smoke() {
     else
       fail "GET $path is $code, expected 200"
       info "body: $(head -c 400 "$LOGDIR/probe.body")"
-      grep -E '"level":(50|60)' "$LOGDIR/boot.log" | tail -3 | cut -c1-700 | sed 's/^/        /'
+      # pino writes asynchronously: without this pause the error line is often not in the file yet,
+      # which is how a 500 here once looked like it had logged nothing.
+      sleep 2
+      grep -E '"level":(50|60)' "$LOGDIR/boot.log" | tail -3 | cut -c1-1500 | sed 's/^/        /'
+      # LOGDIR is removed on exit; keep the boot log of a failed probe.
+      kept="${TMPDIR:-/tmp}/v2-gate-boot-fail-$$.log"; cp "$LOGDIR/boot.log" "$kept" 2>/dev/null && info "boot log kept: $kept"
     fi
   done
   code="$(curl -s -o /dev/null -w '%{http_code}' -m 10 -X POST "http://127.0.0.1:$port/internal/cron/listing-lifecycle")"
