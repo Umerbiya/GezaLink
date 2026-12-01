@@ -30,7 +30,7 @@ Super Admin  →  City Admin  →  SubCity Admin  →  Local Broker / Direct Own
 - **SubCity Admin** — scoped to one subcity; manages brokers/owners within it.
 - **Local Broker** — creates and manages listings on behalf of owners (partner-app).
 - **Intake Agent / Advisor** — GezaLink staff who handle a customer's inquiries and own
-  their requirements (portal only; see `docs/architecture/workflow.md`).
+  their requirements (portal only; see `docs/archive/workflow-v1.md`).
 - **Tenant** — end user browsing listings, sending inquiries and offers (the primary
   audience of this mobile app). A tenant who lists their own property carries the
   `Profile.is_owner` flag; there is no separate owner role.

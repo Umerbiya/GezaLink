@@ -1,6 +1,8 @@
 # GezaLink Brokerage Workflow: Architecture Reference
 
-**Status:** canonical. This is the as-built description of how customer work moves through GezaLink. Where an older document in `docs/` disagrees with this one, this one wins.
+**Status: ARCHIVED (v2, S2.6, 2026-12-01).** This is the v1 brokerage workflow. The code for it was deleted in Stage 1 and its tables were moved to the read-only `archive_v1` schema in S2.2, so nothing below can be built on. The canonical domain doc is now `docs/architecture/marketplace.md`. Kept for history; the text below is unchanged and still says "canonical" where it was written.
+
+**Original status:** canonical. This is the as-built description of how customer work moves through GezaLink. Where an older document in `docs/` disagrees with this one, this one wins.
 **Scope:** the customer side (people looking for a property), the negotiation and viewing loop, the paper Agreement, and the hand-off to finance. Listing management, geography, commission rules and the ledger are outside this document except where they touch the workflow.
 **Code is the final authority.** Every rule below names the place that enforces it. If the two ever differ, the enforcing code is right and this file is stale.
 

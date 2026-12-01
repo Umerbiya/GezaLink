@@ -21,3 +21,9 @@ Priority areas: badge names and tooltips (they must not imply that a paid badge 
 | S2.3 | `owner.statusArchived` | Archived | በማህደር ተቀምጧል | The lister deleted it |
 | S2.4 | `card.underOffer` | Under offer | ቅድመ ስምምነት ላይ | Card pill on a listing with an accepted offer. The existing `owner.statusUnderOffer` says "በቅናሽ ላይ", but "ቅናሽ" usually means "discount": decide one wording for both |
 | S2.4 | `listingDetail.underOffer` | Under offer | ቅድመ ስምምነት ላይ | Badge on the listing page, same text as `card.underOffer` |
+| S2.6 | `v2_staff_role_changed` email subject | Your GezaLink admin role has changed | የGezaLink አስተዳዳሪ ሚናዎ ተቀይሯል | Draft in `s2_6_notifications.md`; not sent |
+| S2.6 | `v2_staff_role_changed` role names | Admin / Moderator / Finance | አስተዳዳሪ / ሞደሬተር / ፋይናንስ | Decide whether "Moderator" is transliterated or translated (e.g. "ገምጋሚ"); keep one term across the admin console |
+| S2.6 | `v2_staff_access_removed` email subject | Your GezaLink staff access has ended | የGezaLink የሠራተኛ መዳረሻዎ አብቅቷል | Must read as the role ending, not the account being closed |
+| S2.6 | `v2_staff_access_removed` body line | Your account is still yours: you keep your sign-in and can use GezaLink as a normal user. | መለያዎ አሁንም የእርስዎ ነው፤ መግቢያዎን ይዘው እንደ ተራ ተጠቃሚ GezaLink መጠቀም ይችላሉ። | Reassurance line; check tone |
+| S2.6 | `v2_agency_welcome` email subject | Your GezaLink agency account is ready | የGezaLink ኤጀንሲ መለያዎ ተዘጋጅቷል | "Agency account" term: keep the same word the app uses for the account type |
+| S2.6 | `v2_agency_welcome` SMS | Your GezaLink broker account is now an Agency account. Your listings stay live for 60 more days free of charge. Sign in with the same details: {app_link} | የGezaLink ደላላ መለያዎ አሁን የኤጀንሲ መለያ ሆኗል። ዝርዝሮችዎ ለ60 ተጨማሪ ቀናት በነጻ ይቆያሉ። በተመሳሳይ መረጃ ይግቡ፦ {app_link} | SMS length; "free of charge" must not read as a promise beyond 60 days |

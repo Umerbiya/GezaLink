@@ -14,7 +14,7 @@ Ethiopian property rental and sales platform.
 Start here:
 
 - `CLAUDE.md`: commands, architecture and conventions.
-- `docs/architecture/workflow.md`: the brokerage workflow (customers, requirements, showings, offers, agreements, deals).
+- `docs/architecture/marketplace.md`: the v2 domain (roles, modules, state machines, entitlements, badges). The v1 brokerage workflow is archived at `docs/archive/workflow-v1.md`.
 - `docs/oct_19/audit.md` and `docs/oct_19/implementation_plan.md`: the current audit and the phased fix plan.
 
 ```bash

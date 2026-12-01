@@ -1,0 +1,167 @@
+# Gezalink marketplace: the canonical domain doc (v2)
+
+This replaces `workflow.md` (the v1 brokerage workflow), which now lives at `docs/archive/workflow-v1.md`. **Where this file and the code disagree, the code wins.** Where this file and `docs/nov_30/spec/*` disagree about something already built, the code wins and the spec is wrong; for something not built yet, the spec is the target.
+
+Gezalink is a self-serve property listing marketplace for Ethiopia. Owners and agencies publish rentals and sales. Seekers find them and contact the lister directly. **The platform takes no part in the deal and takes no commission.** It earns from posting fees, boosts and subscriptions (Stage 4, switched on at Stage 7). Decisions: `docs/nov_30/decisions.md` (D = confirmed, R = recommended, Q = open). Plan: `docs/nov_30/master_plan.md`.
+
+## How to read this doc: built, or planned
+
+Each section marks what exists in the repository today:
+
+- **Built** means it is in the code and the schema now.
+- **Planned (S3.x)** means a phase of the plan builds it, and the section describes the contract that phase must meet.
+
+As of the end of S2.5 the database and the roles are v2, the listing lifecycle's state machine and its guard are in `enforce` mode, and the `modules/*` services are empty scaffolds (Stage 3 onward fills them).
+
+## 1. Roles and accounts (built)
+
+Four roles in `profiles.role` (`UserRole`): the staff roles **admin**, **moderator**, **finance**, and **user**. A `user` has an `account_type` (`AccountType`): `individual` or `agency`, or none for someone who only browses. `profiles.status` (`ProfileStatus`) is `active`, `suspended` or `deleted`.
+
+| Rule | Detail |
+|---|---|
+| Seeker and lister are not roles | They are the relationship a `user` has to a listing or a thread. The same account is both. |
+| Staff cannot list, chat or buy | And cannot act on rows that are theirs (separation of duties). Finance cannot confirm their own order. |
+| No geography in authority | A moderator or finance member sees the whole platform. `cities` and `sub_cities` are location data only (R5). |
+| `suspended` | Keeps reads, refuses every write (`account_suspended`). |
+| `deleted` | Refuses everything. |
+| `account_type` | Presentation (agency page, member badge), never authority. A badge is never a permission input. |
+| Staff sign-in | Always needs the emailed code (`packages/auth/src/two-factor-policy.ts`). |
+
+The one authorization source is `PERMISSION_MATRIX` in `packages/api/src/core/permissions.ts` (52 keys). The cell-by-cell table is `docs/architecture/permission-matrix.md`, and `permissions-doc-parity.test.ts` fails if they differ. **A new action needs a matrix key, an allow test and a deny test.** Spec: `docs/nov_30/spec/roles-and-permissions.md`.
+
+Status changes for a profile (`suspendUser`, `reinstateUser`, `removeUserAccess` in `role-assignment.ts`) write `profiles.status`, the revocation deny-list and the session stamps (`ba_session."portalRole"` / `"portalStatus"`).
+
+## 2. Modules
+
+Eight modules, each owning its tables, service, permission keys, REST contract and UI. **Modules talk to each other only through each other's exported service functions, never through each other's tables.** `@Gezalink/database` may not be imported inside `packages/api/src/modules/**` (lint error; `*.db.test.ts` and type imports exempt). Layout: `packages/api/src/modules/<m>/{service,queries,transitions,actions}.ts`; contracts in `packages/core-sdk/src/contracts/<m>.ts`; routes in `apps/api/src/routes/v1/`.
+
+| Module | Owns | State today |
+|---|---|---|
+| `identity` | `profiles`, `agency_profiles`, `verifications`, `ba_*`, `device_push_tokens` | Tables built. Service scaffold. Profile and verification code is still in the root files (`profile.ts`, `verifications.ts`, `role-assignment.ts`). **Planned S3.4**: verification flow and `badges.ts`. |
+| `listings` | `listings`, `property_metadata`, `listing_media`, `listing_price_history`, `listing_reports` | Tables built. Read side and `approveListing` / `rejectListing` / `removeListing` in `listings.ts`. **Planned S3.1**: the lifecycle service. S3.2: `listing_moderation_checks`. |
+| `discovery` | `saved_searches`, `user_favorites`, `recently_viewed`, search read models | Built in `public/*` (search, map, favorites, saved searches), ordered by `ranked_at`. No boost ranking yet (Stage 4). |
+| `billing` | catalog, orders, payments, entitlements, boosts, subscriptions, invoices | **Planned, Stage 4.** No tables yet. |
+| `engagement` | conversations, messages, offers, viewings, contact reveals | **Planned, Stage 5.** No tables yet. |
+| `notifications` | `in_app_notifications`, `notification_logs`, `push_subscriptions` | Built (`notifications.ts`, `notify-core.ts`, the `notifications` cron). Templates and preferences **planned S5.5**. |
+| `admin` | `audit_logs`, `feature_flags`, `system_configuration`, `cities`, `sub_cities` | Built: flags (`modules/admin/flags.ts`, 30 s cache), audit (`audit.ts`), system settings. |
+| `platform` | storage, rate limiting, observability, the job queue, the scheduler | Built. See section 9. |
+
+**v1 modules and tables are gone.** Customers, requirements, inquiries, showings, agreements, deals, commission, payouts, disputes, leases, reservations, guest offers and the call centre: the code was deleted in Stage 1, and the tables were copied into the read-only `archive_v1` schema and dropped from `public` in S2.2. `archive_v1` is closed to `anon` and `authenticated`; only `archive_reader` (admin tooling) can read it. `archive_v1._manifest` records what was copied and the counts. The v1 `profiles`, `listings` and `system_configuration` are there whole, as `*_v1`.
+
+## 3. State machines
+
+### 3.1 The one rule: a status changes through one door
+
+**Never write a status directly.** `UPDATE ... SET status` from Prisma, psql or anything else fails with `illegal_transition`. The guard trigger (`fn_guard_status_transition`, one `trg_*_transition_guard` per table) lets a change through only when both hold: the write came through a door, which sets the transaction-local setting `gezalink.transition` to the entity name, and the edge `from → to` is a row in `workflow_transitions`. Otherwise the reason is `unsanctioned_writer` or `illegal_edge`. Terminal states have no outgoing edge, so they have no way out. An entity with no `workflow_guard_mode` row is in `enforce`.
+
+| Entity | SQL door | TypeScript door | Guard mode | Built |
+|---|---|---|---|---|
+| listing | `_transition_listing`, `_transition_listings` (bulk) | `transitionListing`, `transitionListings` in `listing-transition.ts` | `enforce` | yes |
+| verification | `_transition_verification` | `verifications.ts` today, the `identity` module from S3.4 | `enforce` | yes (the flow and its UI are S3.4) |
+| order, offer, viewing, subscription, boost | `_transition_<entity>` | `modules/<m>/transitions.ts` | `enforce` from day one (no legacy writers) | planned: S4.2 order, S4.5 boost, S4.6 subscription, S5.2 offer, S5.3 viewing |
+
+`workflow_guard_mode` (per entity) and `workflow_transition_violations` (a log used in `log` mode) are the only workflow tables left. A new entity seeds its own graph in its own migration, and the entity-name CHECK is a shape check, not a closed list. Test a guard with `assertTransitionGuarded(tx, table, from, to, rowIn)` from `db-harness.ts` (needs the superuser `DATABASE_URL`).
+
+### 3.2 Listing (built; spec `docs/nov_30/spec/listing-lifecycle.md` §1)
+
+12 statuses (`ListingStatus`): `draft`, `pending_payment`, `pending_review`, `active`, `paused`, `under_offer`, `rented`, `sold`, `expired`, `rejected`, `removed`, `archived`.
+
+```
+draft ─► pending_payment ─► pending_review ─► active ⇄ paused
+  ▲            │                  │              │
+  └────────────┘                  └─► rejected ──┘ (resubmit: back to pending_review)
+active ⇄ under_offer ─► rented | sold            active|paused|under_offer ─► expired ─► (renew) pending_payment | pending_review
+any non-terminal ─► removed (moderator) | archived (lister)
+```
+
+21 edges plus `removed` and `archived` from any non-terminal state. `rented`, `sold`, `removed` and `archived` are terminal. Relisting makes a new listing from a copy. The graph is the `workflow_transitions` rows for entity `listing`; the table in the spec lists who may take each edge and what the side effects are, and the lifecycle service of S3.1 implements them.
+
+- `listing_price_history` gets a row on every price change. The `price_reduced` badge (14 days after a drop of 5% or more) replaces the v1 deal price and countdown (R4).
+- `ranked_at` is set at publish, renew and Refresh. `published_at` never changes. The default sort is `ranked_at`.
+- Until S3.1, editing a live listing does not send it back to review.
+
+### 3.3 Verification (built: table and door; spec §3)
+
+`submitted → approved | rejected`, `approved → revoked`. Kinds: `phone`, `identity`, `business_license`. At most one `submitted` row per profile and kind (partial unique index, in SQL only). Evidence goes to the private bucket. **Only a moderator or admin approves**, so only they can cause a trust badge.
+
+### 3.4 Planned machines (full tables in the specs)
+
+- **Order** (`monetization.md` §2): `awaiting_payment → payment_submitted → confirmed | rejected`; `awaiting_payment → expired | cancelled`; `confirmed → refunded`.
+- **Offer** (`engagement.md` §2): `pending ⇄ countered → accepted | declined | withdrawn | expired`; `accepted → rescinded`. Accepting makes the listing `under_offer` and declines the other open offers.
+- **Viewing** (`engagement.md` §3): `requested → confirmed | declined | cancelled`; `confirmed → completed | no_show | cancelled`.
+- **Subscription** (`monetization.md` §5): `pending_payment → active → past_due → lapsed`; `active → cancelled`.
+
+## 4. Who can see and act on a listing (built)
+
+One definition, in SQL and TypeScript, pinned together by `listing-visibility.db.test.ts`:
+
+| | SQL | TypeScript | True when |
+|---|---|---|---|
+| Discoverable | `listing_is_discoverable(status, deleted_at)` | `isListingDiscoverable`, `LISTING_DISCOVERABLE` in `listing-visibility.ts` | status is `active` or `under_offer`, and not soft-deleted |
+| Accepts offers | `listing_accepts_offers(status, deleted_at)` | same file | status is `active`, and not soft-deleted |
+
+Do not write `status = 'active'` into a new query or view. A test fails if the TypeScript form reappears. `mobile_listings` (the view the mobile app reads) has no tier, boost or demotion column. It carries `ranked_at`, `trust_badges`, `listing_badges`, `agency_slug` and `agency_name`, and still returns `deal_price` and `deal_expires_at` as typed NULLs and `ownership_verification_status` for installed builds until the compatibility window ends.
+
+## 5. The entitlement gate (planned, Stage 4; `monetization.md` §3)
+
+**Publishing consumes an entitlement; boosting consumes an entitlement. Nothing else gates a paid action.** Orders, subscriptions, admin grants, refund credits and the migration all *create* entitlements (`listing_slot`, `boost_premium`, `boost_featured`, `refresh`). Listing and boost code only ever *consumes* them, first-in-first-out by `valid_until`, spending credits and grants before paid stock. That one rule is what lets the free launch window (`billing.enforce = false` mints a grant slot on the fly), the migration grace, refund credits and a future online payment provider work without touching listing code.
+
+- Manual bank transfer first (D6): checkout gives an order with a reference `GZ-XXXXXX` and the company bank accounts; the user uploads a receipt (private bucket); **Finance confirms**; only then are entitlements created (D7). `fulfilOrder` is idempotent (`UNIQUE (source_order_item_id)`).
+- A `PaymentProvider` adapter keeps Chapa or Telebirr a later addition. Only `manual_bank` ships.
+- **What exists today:** the 60-day grace is the one entitlement-shaped thing built. The S2.3 data move sets `expires_at = cut-over + 60 days` on every listing that is `active` afterwards (D16, Q4) and writes the `archive_v1.v2_handoff_*` tables that S4.1, S4.3 and S4.5 read to create the real rows: `v2_handoff_featured_boosts`, `v2_handoff_bank_accounts`, `v2_handoff_migration_slots`.
+- The `listing-lifecycle` cron only **expires listings whose `expires_at` has passed** and sends the T-7d and T-1d reminders. It must not demote or soft-delete on age: that was the v1 behaviour and it would wipe the grace.
+
+## 6. Badges (D17; spec `roles-and-permissions.md` §5)
+
+Two families, deliberately worded so one can never pass for the other.
+
+| Family | Badges | Source | Shown on |
+|---|---|---|---|
+| **Trust** (never sold) | Phone verified, Verified Owner, Verified Agency | An approved `verifications` row | Phone verified: profile only. The others: profile, agency page, listing card, listing detail |
+| **Status** (from a plan, boost or activity) | Pro member, Agency member, Featured, Premium, Responds quickly, Member since | `subscriptions`, `listing_boosts`, chat statistics, `profiles.created_at` | Styled differently (no check or shield icon) and never the word "verified" |
+
+Rules, all enforced by tests or by construction:
+1. **A badge is derived, never stored as a flag.** There is no `is_verified` column on `profiles`, `agency_profiles` or `listings`, and a test fails if one is added. Revoking a verification removes the badge by itself.
+2. A paid badge ends with its plan or boost.
+3. **No code path grants a trust badge as a side effect of a payment.**
+4. Activity thresholds are `system_configuration` values, not constants.
+5. Built today: `mobile_listings.trust_badges` is derived inline from `verifications`. **Planned S3.4**: `modules/identity/badges.ts` (`getProfileBadges`, `getListingBadges`) and the `profile_badges` view become the one definition, and the inline form goes.
+
+## 7. Verification, moderation and auto-publish (planned, S3.2 to S3.4; spec `listing-lifecycle.md` §2 to §3)
+
+A submitted listing gets automated checks (required fields, banned words and contact details in text, duplicate photos, duplicate listing, price sanity, image quality), each a `pass | warn | fail` row. A moderator reviews it. It **auto-publishes** only if there is no `fail`, at most one `warn`, the owner is a subscriber or holds a trust badge, and the owner has had no take-down in 90 days; auto-published listings are spot-checked at `spot_check_rate`. A rejection carries a reason code (`incomplete_info`, `poor_photos`, `duplicate`, `misleading_price`, `prohibited_content`, `wrong_category`, `suspected_fraud`, `other`), and the slot comes back as a credit.
+
+Built today: `listing_reports` (report a listing, kept as is, R9) and `approveListing`, `rejectListing`, `removeListing` on the matrix.
+
+## 8. Engagement (planned, Stage 5; spec `engagement.md`)
+
+Everything a seeker does to reach a lister (chat, offer, viewing request, phone reveal) needs a signed-in, **phone-verified** account (R3). That is the main anti-spam control. Chat is one conversation per listing and seeker. Offers are structured messages inside the thread, with a cap on counters and an expiry. Accepting one does not reveal a phone number; the reveal is a separate, rate-limited, logged step, and each reveal is a lead in the lister's analytics. Viewings replace the v1 showing: proposed slots, a confirmed slot, no executor. Block user and message rate limits are the minimum safety (R10).
+
+## 9. Platform invariants (built; they apply to every module)
+
+- **Never call `prisma` directly in a request path.** Use `withUser(identity, tx => …)` from `@Gezalink/api/rpc-core`. It opens one transaction, sets `SET LOCAL ROLE authenticated|anon` and `request.jwt.claims`, and that makes `auth.uid()` resolve for the `SECURITY DEFINER` functions and the RLS policies. A bare `prisma.*` runs as `service_role` (`BYPASSRLS`) and returns every user's rows with no error. Known gap: `loadActor` cannot run under `withUser` (`authenticated` has no grant on `profiles`).
+- **State-changing logic lives in TypeScript services** (R6), run inside `withUser`, with authorization in `assertCan` against `PERMISSION_MATRIX`. Postgres keeps the invariants: CHECK and UNIQUE constraints, the status guard, and a `SECURITY DEFINER` function only where one statement must be atomic.
+- **Contract-first endpoints** (R7): `defineEndpoint` in `packages/core-sdk/src/contracts/<module>.ts` → handler in `apps/api/src/routes/v1/contracts.ts` → `pnpm generate:api` emits the typed client and OpenAPI. The older `rpc/http-map.ts` generator survives only for the RPCs the mobile app still calls.
+- **Error codes are API.** Stable snake_case, passed through verbatim, never reworded; both clients' copy maps index on them. The RPCs the S2.2 migration stubbed raise `gone_upgrade_required` (HTTP 410).
+- **Media**: two R2 buckets, a security boundary (`packages/api/src/storage.ts`). Public media under `listings/`, `videos/`, `avatars/`, `seed/`, `submissions/photos/`; everything else, including identity and licence evidence and payment receipts, in the private bucket, read only through an expiring presigned URL. `bucketForKey` defaults to private.
+- **Cron**: jobs in `packages/api/src/cron/*`, one caller (`apps/api` `POST /internal/cron/:job`, driven by `apps/scheduler`), each under its own advisory lock pinned with `prisma.$transaction`. Live now: `listing-lifecycle` (2001), `notify-saved-searches` (2006), `media-reconcile` (2008) and the `notifications` retry pass (1001). Retired lock ids are never reused; the registry is in `apps/api/src/routes/internal/index.ts`. Planned: `boost-expiry` (S4.5), `order-expiry` (S4.2), `subscription-cycle` (S4.6), `offer-expiry` (S5.2), `viewing-reminder` (S5.3), `message-digest` (S5.5), `badge-refresh` (S3.4).
+- **Feature flags** (`feature_flags`, read through `isEnabled`) gate every release: `v2_listing_wizard`, `v2_moderation`, `v2_verification`, `v2_billing`, `v2_boosts`, `v2_subscriptions`, `v2_messaging`, `v2_offers`, `v2_viewings`, `v2_phone_reveal`, `v2_admin_console` (all off today). The mobile app reads them through `GET /v1/config`, and `MOBILE_MIN_VERSION_MARKETPLACE` forces an update.
+- **Mobile and web do not share code.** Pure helpers shared by both live in `packages/api-client/src/shared/`.
+
+## 10. Schema map (built, 29 tables in `public`)
+
+Identity: `profiles`, `agency_profiles`, `verifications`, `ba_user`, `ba_account`, `ba_session`, `ba_verification`, `ba_jwks`, `device_push_tokens`. Listings: `listings`, `property_metadata`, `listing_media`, `listing_price_history`, `listing_reports`. Discovery: `saved_searches`, `user_favorites`, `recently_viewed`. Notifications: `in_app_notifications`, `notification_logs`, `push_subscriptions`. Admin: `audit_logs`, `feature_flags`, `system_configuration`, `cities`, `sub_cities`. Guard: `workflow_transitions`, `workflow_guard_mode`, `workflow_transition_violations`. Views: `mobile_listings`, `mobile_listing_media`, `mobile_sub_cities`. `system_configuration` is append-only versioned; operating constants are read through `getSystemSettings()` or SQL `_cfg(key)` (whitelisted).
+
+Every new migration applies the checklist in `docs/nov_30/spec/data-model.md` §2. The schema's source is `packages/database/prisma/schema.prisma` plus the baseline migration; `listings.category` is a generated column and the partial unique indexes on `verifications` exist only in SQL.
+
+## 11. Where things are
+
+| Need | Go to |
+|---|---|
+| Why a decision was made | `docs/nov_30/decisions.md` |
+| Plan and stages | `docs/nov_30/master_plan.md`, `docs/nov_30/implementation_plan/` |
+| What a phase shipped, and its deviations | `docs/nov_30/stage_<N>_status.md`, `docs/nov_30/STATUS.md` |
+| Specs for what is not built | `docs/nov_30/spec/` |
+| Permission cells | `docs/architecture/permission-matrix.md` |
+| The v1 brokerage workflow, for history | `docs/archive/workflow-v1.md` (describes tables that are now in `archive_v1`; do not build on it) |
+| How production was migrated | `docs/nov_30/s2_6_cutover_runbook.md`, `packages/database/prisma/migrations_archive/README.md` |

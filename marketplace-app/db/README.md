@@ -21,7 +21,7 @@ files below aren't mistaken for the current source of truth (the Prisma migratio
 ## Workflow rewrite (2026-10): which files are historical
 
 The brokerage workflow rewrite (`docs/new/implementation_plan/`, described in
-`docs/architecture/workflow.md`) dropped `leads`, `contact_attempts`, `property_requests`,
+`docs/archive/workflow-v1.md`) dropped `leads`, `contact_attempts`, `property_requests`,
 `callbacks`, `customer_identities`, `customer_contact_points`, `offer_advisor_actions` and
 `lead_submission_log`, removed the `call_center_agent` / `direct_owner` roles, and re-keyed
 offers, showings, agreements and deals to customer + requirement + offer. Authoritative

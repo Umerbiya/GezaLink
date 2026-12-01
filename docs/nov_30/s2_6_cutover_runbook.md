@@ -1,0 +1,182 @@
+# S2.6 production cut-over runbook
+
+Status: **drafted 2026-12-01, nothing run.** Every step marked **STOP** needs your go-ahead before I run it. I will not start the next step until you say so, and I will print each command's output before asking.
+
+What this does: applies the three v2 migrations to production (`20261201100000_v2_archive`, `20261201120000_v2_core_identity_listings`, `20261201140000_v2_visibility_and_mobile_views`), verifies them against pre-migration counts, deploys the matching application builds, and re-extracts the SQL surface. Same shape as P5.1. All three were rehearsed on the replica (S2.2 to S2.4) and the new baseline was proven on a fresh database (S2.5). **They have never seen production's actual rows**: the rehearsal data was synthetic with production's counts.
+
+## 0. Things only you can tell me (blocking)
+
+| # | Question | Why it matters |
+|---|---|---|
+| Q-A | **Which database is "production" today?** The root `.env` has `DIRECT_URL` and `DATABASE_URL` on `localhost:5432` / `:6543`, which I read as a tunnel or local pooler, and I cannot tell where it goes. CLAUDE.md still says Supabase. The Phase 11 self-hosted cut-over (`infra/docker-compose.prod.yml`) may or may not have happened. | Decides how I connect, how writers are stopped, and whether the dump comes from a Supabase host or from the VPS. |
+| Q-B | **How are `apps/api`, `apps/portal` and `apps/scheduler` deployed and stopped?** (`docker compose` on the VPS, a platform, or by hand) | The migration takes `ACCESS EXCLUSIVE` locks on 55 tables and renames `ba_session."assignmentStatus"`. Old code and the new schema must not run together. |
+| Q-C | **The connection URL, given to me inline for each command, never read from a file.** It must be a role with `CREATEROLE` (the migration creates `archive_reader`) and it must be the direct (session) connection, not a transaction pooler. | `CREATE ROLE`, `LOCK TABLE` and multi-statement DDL do not survive a transaction pooler. |
+| Q-D | **Is a maintenance window acceptable now?** Data is test data per `partner_sunset.md` (2026-12-01), so I assume yes and that the window can be short (minutes), but I want it said. | |
+| Q-E | **The mobile gates (below).** | Without them the 410 stubs cut off live builds. |
+
+## 1. Go / no-go gates (all must hold before step 1)
+
+| Gate | How I check it | Status |
+|---|---|---|
+| S2.1 to S2.5 done, Stage 1 exit gate passed | `docs/nov_30/STATUS.md` | ✅ (2026-12-01) |
+| `MOBILE_MIN_VERSION_MARKETPLACE` raised above every build that calls the 22 stubbed RPCs, and it has been there 14 days (master plan §8) | You tell me the value and the date it was set. `GET /v1/config` on production shows it | ❓ **yours**. If you waive the 14 days because no real users exist, say so and I record the waiver in `stage_2_status.md` |
+| No meaningful traffic on the 22 compatibility RPCs | `infra/scripts/v1-endpoint-usage.sh --days 7 --kind rpc` against production's API logs (needs the log source; Q-B) | ❓ |
+| Working tree is the commit being deployed | The build comes from the commit that carries this runbook's S2.6 docs, which is the same tree CI passed on | to do at step 1 |
+| A restorable dump exists and is readable by a v17 client | Step 2 | |
+| `pg_dump` / `pg_restore` client is **17**. The host's is 16.15, which cannot dump a v17 server and could not read the 2026-10 dumps (S2.2 notes). I use `docker run --rm --network host postgres:17 …` | | |
+
+## 2. The steps
+
+All commands run from the repo root on your machine unless stated. `PROD` is the URL from Q-C, exported **inline per command**, e.g. `PROD='postgres://…' cmd`. It is never written into a file or `.env`, and the Prisma CLI is never run without `DIRECT_URL` set inline (the root `.env` is production, see memory).
+
+### Step 1: pre-flight (read-only) — **STOP, go-ahead 1**
+
+Read-only. Takes no locks.
+
+```bash
+# 1a. connectivity, role and server version
+psql "$PROD" -X -c "select version(), current_user, (select rolcreaterole from pg_roles where rolname = current_user) as createrole"
+
+# 1b. is production on the schema this runbook was written for? Migration state first.
+cd packages/database && DIRECT_URL="$PROD" DATABASE_URL="$PROD" npx prisma migrate status ; cd ../..
+#   Expected: the v1 baseline plus everything to 20261025100000 applied; older rows "not found locally" (expected).
+#   If anything in migrations_archive/ dated 20261008..20261130 is NOT applied, STOP: those go first, in name order.
+
+# 1c. catalog drift: dump production's schema to the scratch dir and diff it against the v1 extraction the S2.1
+#     verdicts were written from (the extraction as of commit 41549af, before S2.5 replaced it).
+docker run --rm --network host postgres:17 pg_dump "$PROD" --schema-only --no-owner --no-privileges -n public > "$SCRATCH/prod-schema.sql"
+git show 41549af:infra/postgres/extracted/live-schema.sql > "$SCRATCH/v1-extracted.sql"
+diff <(grep -E '^(CREATE|ALTER) ' "$SCRATCH/v1-extracted.sql" | sort) <(grep -E '^(CREATE|ALTER) ' "$SCRATCH/prod-schema.sql" | sort) | head -80
+#   Any table, function or column production has that the verdicts file (infra/scripts/v2-sql-verdicts.tsv) does not name = STOP.
+
+# 1d. row counts against the numbers the rehearsal used (table-rowcounts.txt is production's, 2026-10-21)
+psql "$PROD" -X -A -F'|' -c "select relname, n_live_tup from pg_stat_user_tables order by 1" > "$SCRATCH/prod-rowcounts.txt"
+```
+
+I report: server version, whether the role can `CREATEROLE`, `migrate status`, the drift diff, and the row counts next to the rehearsal's.
+
+### Step 2: quiesce writers — **STOP, go-ahead 2**
+
+Stops traffic. Reversible by restarting.
+
+1. Stop `scheduler` first (so no cron fires mid-migration), then `portal`, then `api` (method: Q-B). Put up the maintenance page if there is one.
+2. Confirm nothing else is connected:
+   ```bash
+   psql "$PROD" -X -c "select pid, usename, application_name, state, left(query, 60) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()"
+   ```
+   Only the Supabase or platform system sessions may remain. Anything else, I name it and we decide.
+
+### Step 3: the pre-migration dump (the rollback point) — **STOP, go-ahead 3**
+
+Read-only on the database. Writes a file on your machine.
+
+```bash
+BACKUP_DIR="$HOME"; TS="$(date -u +%Y%m%dT%H%M%SZ)"
+docker run --rm --network host -v "$BACKUP_DIR:/out" postgres:17 \
+  pg_dump "$PROD" --format=custom --no-owner -f "/out/gezalink-prod-pre-v2-$TS.dump"
+sha256sum "$BACKUP_DIR/gezalink-prod-pre-v2-$TS.dump" | tee "$BACKUP_DIR/gezalink-prod-pre-v2-$TS.dump.sha256"
+# prove it is readable by a v17 client and has the tables (this is the lesson of the 2026-10 dumps):
+docker run --rm -v "$BACKUP_DIR:/out" postgres:17 pg_restore --list "/out/gezalink-prod-pre-v2-$TS.dump" | grep -c "TABLE DATA"
+```
+
+I do not continue unless the dump is non-trivial in size, the checksum is written and `pg_restore --list` reads it. You decide whether to copy it off the machine too (recommended).
+
+### Step 4: snapshots (read-only session) — **STOP, go-ahead 4**
+
+`verify-v2-migration.sh` forces `default_transaction_read_only`, so it cannot change anything.
+
+```bash
+V2_VERIFY_DATABASE_URL="$PROD" infra/scripts/verify-v2-migration.sh snapshot      "$SCRATCH/source-counts.snapshot"
+V2_VERIFY_DATABASE_URL="$PROD" infra/scripts/verify-v2-migration.sh snapshot-core "$SCRATCH/core.snapshot"
+```
+
+I show you both files. Two things to read by hand before we apply, because the synthetic rehearsal could not show them:
+- **staff-owned listings**: the `note` line (a listing owned by a staff role; staff cannot list in v2, so I show you what rule maps them to);
+- **listings that rule L10 maps to `paused`** (`active` in v1 but not public, so mapping to `active` would publish them).
+
+Any profile or listing no rule maps, or a count that looks wrong against the dump, is a stop.
+
+### Step 5: apply the three migrations — **STOP, go-ahead 5 (the irreversible one without a restore)**
+
+Takes `ACCESS EXCLUSIVE` locks on 55 tables. The method is `migrations_archive/README.md`'s: stage the three directories next to the baseline, `migrate deploy`, remove the copies.
+
+```bash
+cd packages/database
+M="20261201100000_v2_archive 20261201120000_v2_core_identity_listings 20261201140000_v2_visibility_and_mobile_views"
+for m in $M; do cp -r prisma/migrations_archive/$m prisma/migrations/$m; done
+DIRECT_URL="$PROD" DATABASE_URL="$PROD" npx prisma migrate deploy ; RC=$?
+for m in $M; do rm -rf prisma/migrations/$m; done
+cd ../.. ; echo "migrate deploy exit: $RC"; git status --short packages/database
+```
+
+The staged copies are removed whatever happens, and `git status` must show nothing under `packages/database`. If the exit code is not 0, **I stop and do not retry**: I show you the error and the state (`migrate status`, `select * from _prisma_migrations order by started_at desc limit 5`), and we choose between fixing forward and the rollback in section 3.
+
+### Step 6: verify — **STOP, go-ahead 6**
+
+Read-only.
+
+```bash
+V2_VERIFY_DATABASE_URL="$PROD" infra/scripts/verify-v2-migration.sh verify      "$SCRATCH/source-counts.snapshot"
+V2_VERIFY_DATABASE_URL="$PROD" infra/scripts/verify-v2-migration.sh verify-core "$SCRATCH/core.snapshot"
+```
+
+Pass means exit 0 from both: `archive_v1._manifest` counts equal the snapshot, every profile and listing mapped to its rule's target, the discoverable set unchanged, the structural checks (the three status doors, guard mode `enforce`, `archive_reader` privileges, the 22 stubs raising `gone_upgrade_required`). That is the Stage 2 exit gate's first, second and fourth lines. I paste the full output. **A failure here means the apps stay off.**
+
+Then I read these by hand and show you:
+
+```sql
+select rule, count(*) from archive_v1.v2_migration_map group by 1 order by 1;                      -- every rule, with counts
+select action, count(*) from audit_logs where action = 'staff_access_removed' group by 1;           -- who lost staff access (P4)
+select count(*) from agency_profiles;                                                               -- brokers that became agencies (A1)
+```
+
+I print profile ids only, never emails or phone numbers. Contact details are read at send time, in step 9, and only after you approve a send.
+
+### Step 7: deploy the matching application builds — **STOP, go-ahead 7**
+
+Old code and the new schema must not run together. Order: `api`, then `portal`, then `scheduler`.
+
+1. Build from the commit this runbook ships in (Q-B says how). Compare `infra/env/*.example` with production's env for anything added since the last deploy; I list the names and you confirm them. `MOBILE_MIN_VERSION_MARKETPLACE` is one of them (gate).
+2. Start `api`, wait for `/health`, then `portal`, then `scheduler`.
+3. Smoke, all read-only except the sign-in:
+   - `GET /v1/config`: `min_supported_version` is what Q-E says, the flags are as expected.
+   - anonymous read of `mobile_listings`: the count equals the discoverable count in `core.snapshot`.
+   - one of the 22 stubbed RPCs returns HTTP 410 `gone_upgrade_required`.
+   - **you** sign in to `/en/admin` as an admin (the staff emailed-code step). Existing staff sessions were stamped with v1 status, so they fall back to the authoritative lookup (CLAUDE.md, middleware), and you may be asked to sign in again.
+   - a seeker page and a listing detail page render (they read `ranked_at` and the new badges).
+   - `apps/scheduler` logs one `dispatch ok` for `notifications` (lock 1001) and `listing-lifecycle` (lock 2001). **The lifecycle cron's first run** only expires listings whose `expires_at` has passed; the migration sets every migrated active listing's to cut-over + 60 days (D16, Q4), so nothing should expire. I check the log line count.
+
+### Step 8: re-extract the SQL surface — **STOP, go-ahead 8**
+
+Read-only against production, then a local commit.
+
+```bash
+DIRECT_URL="$PROD" infra/scripts/extract-live-sql.sh        # no --replica: this is production
+git diff --stat infra/postgres/extracted
+```
+
+The replica-extracted files and production's should differ only cosmetically (S2.5 proved the fresh database equals the replica). Anything else is drift and I report it before committing. This step also refreshes `cron-jobs.txt`, `storage-*`, `auth-inventory.txt`, `table-rowcounts.txt` and `extensions.txt` to the post-migration production numbers. Then `pnpm generate:api && git diff --exit-code packages/api-client apps/api`, `infra/scripts/verify-schema-drift.sh`, `infra/scripts/verify-legacy-sweep.sh`.
+
+### Step 9: notifications — drafted, **not sent**
+
+See `s2_6_notifications.md`. The lists come from step 6's queries. Nothing is sent without your OK, and `partner_sunset.md` says there are no real brokers or staff to tell, so you may decide to send nothing.
+
+## 3. Rollback
+
+| Where we are | What it costs | How |
+|---|---|---|
+| Before step 5 (nothing applied) | Nothing | Restart the apps. |
+| Step 5 failed or step 6 failed, **apps never restarted** | Writes since step 3: none (the writers were off) | Restore the step-3 dump over the database (`pg_restore --clean --if-exists --no-owner` with the v17 client, **its own go-ahead: it drops every object**), then `verify-v2-migration.sh restored` and `restored-core` with the same snapshot files, then restart the **old** build. The rehearsal drilled exactly this (S2.2 step 6) and showed the database is re-migratable afterwards. |
+| After step 7 | Everything written since the apps came up is lost on a restore | Do not restore blindly. We look at what has been written first; fixing forward is almost always cheaper. The point of keeping the apps off until step 6 passes is to avoid this. |
+
+`archive_reader` is a cluster-level role. A restore does not drop it, and creating it again is idempotent in the migration (`IF NOT EXISTS`).
+
+## 4. Done when (Stage 2 exit gate)
+
+- [ ] `archive_v1._manifest` counts equal the pre-migration counts (step 6)
+- [ ] `verify-v2-migration.sh verify` and `verify-core` pass on production (step 6)
+- [ ] Seekers see the same listings before and after (the discoverable-set line of step 6 and the `mobile_listings` count of step 7)
+- [ ] A fresh database builds in CI, and the legacy sweep is ratcheted, not clean (the pending hits are pinned in `legacy-sweep-pending.txt`; S2.5 said so)
+- [ ] `stage_2_status.md`, `docs/architecture/marketplace.md` and `CLAUDE.md` are updated (this phase's doc work, done)
+
+Only then does the closing commit carry `Phase-Done: S2.6`.

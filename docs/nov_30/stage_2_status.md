@@ -240,3 +240,32 @@ Profiles 23 → 23, listings 54 → 54, every one mapped by exactly one rule and
 - S2.6 must follow `migrations_archive/README.md`. Check `prisma migrate status` on production first: the replica recorded `20261024*` and `20261025*`, which this repo cannot tell are applied in production.
 - `infra/scripts/rehearse-cutover.sh`, `cutover-runbook.sh`, `provision-selfhost-db.sh` (the Phase 11 self-hosted cutover) lost their `verify-phase1.sh` step. Their other steps were not exercised here; provisioning a self-hosted database now restores the v2 schema, which `selfhost/10-transform.sql` was not re-run against.
 - `packages/api/src/notify-core.ts` (40 hits) and the marketplace-app offer / showing / contact screens are the biggest pending groups.
+
+## S2.6 Production cut-over and docs (docs done; **production NOT touched**, waiting for go-ahead)
+
+**State: the documentation half is done. The production half has not started.** No command in this phase has been run against production, and `Phase-Done: S2.6` is deliberately not on any commit yet. The phase commit carries `Phase-Blocked: S2.6` (blocked on your go-ahead for each production step), and the closing commit with `Phase-Done: S2.6` comes after the cut-over passes `verify-core` on production.
+
+**Shipped (no database touched)**
+
+| Layer | What |
+|---|---|
+| Runbook | `docs/nov_30/s2_6_cutover_runbook.md`: 9 steps, each a separate go-ahead (pre-flight, quiesce, dump, snapshots, apply, verify, deploy, re-extract, notifications), the go/no-go gates, the rollback table, the exit-gate checklist. The commands are the ones the rehearsal ran (`rehearse-v2-core.sh --prisma`, `verify-v2-migration.sh`, `extract-live-sql.sh`), with a Postgres 17 `pg_dump` / `pg_restore` in a container because the host's is 16. |
+| Notifications | `docs/nov_30/s2_6_notifications.md`: three drafts (staff role changed, staff access removed, agency welcome) with the recipient query for each. **Not sent.** The Amharic drafts are in `amharic_review.md` (6 S2.6 rows). |
+| Domain doc | `docs/architecture/marketplace.md`: roles, the 8 modules with built-versus-planned, the state machines, the one status door per entity and the guard, the discoverable predicates, the entitlement gate, badges, platform invariants, schema map. |
+| Archive | `git mv docs/architecture/workflow.md docs/archive/workflow-v1.md` with an ARCHIVED banner; the three pointers (`README.md`, `marketplace-app/CLAUDE.md`, `marketplace-app/db/README.md`) now point at the new places. |
+| CLAUDE.md | Domain section rewritten (v2 marketplace, the doors that exist today and the ones still to come), documentation section, the cron paragraph (four live jobs, the lock registry), the function and policy counts (43 `SECURITY DEFINER`, 4 policies), and the mobile / database section (v2 baseline, the three migrations and how production gets them, the root `.env` warning, the Postgres 17 client). |
+| permission-matrix.md | Two stale paragraphs that still described `toV2Role()` and `toV2Status()` (gone since S2.3) now say what is true. The parity test still passes. |
+
+**Deviations from the plan**
+
+- **The phase is split.** The plan has one S2.6. The prompt requires a go-ahead before each production step, so the docs ship first and the production steps are gated on you. The exit gate cannot be ticked until they run.
+- **`CLAUDE.md` says production is still v1 until `Phase-Done: S2.6`.** After the cut-over, one sentence in the "Mobile app and the database" section needs to say it is migrated, with the date.
+- **`marketplace-app/CLAUDE.md` still has a v1 role list** (broker, advisor, intake). I only fixed its dead link. Rewriting that file is a mobile docs task (S3.6 / S6.4), not S2.6.
+- **No re-run of `v2-sql-dependencies.sh` against a fresh extraction** (S2.1's open item). It needs the replica to equal production, so the runbook's pre-flight does the equivalent: a schema diff of production against the extraction the verdicts were written from (`git show 41549af:infra/postgres/extracted/live-schema.sql`).
+
+**Open (all yours, and in the runbook's section 0 and 1)**
+
+- Which database is production today, and how the apps are stopped and deployed. The root `.env` points at `localhost`, and I did not connect to it.
+- `MOBILE_MIN_VERSION_MARKETPLACE`: the value and the date it was set (14 days above every build that calls the 22 stubs, or a recorded waiver), and traffic on those RPCs from `v1-endpoint-usage.sh`.
+- Whether to send any notification: `partner_sunset.md` records that all data is test data and there is no real broker or staff member to tell.
+- The agency page (`/agencies/<slug>`) that message C mentions does not exist until Stage 3.

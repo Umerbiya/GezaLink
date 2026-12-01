@@ -9,11 +9,11 @@ Source: `docs/nov_30/spec/roles-and-permissions.md` §3 (S1.6). The deviations f
 - ✓ = allowed. **own** = only on rows the actor owns or takes part in. `–` = denied.
 - "Seeker" and "lister" are not roles. They are the relationship a `user` has to a listing or thread, and the `user` role is evaluated against **both** user columns; any grant wins. A listing's lister is `listingOwnerId`; the owner of any other row is `ownerId`; a thread, offer or viewing lists its `participantIds`.
 - Staff roles (`admin`, `moderator`, `finance`) own one column each. Staff cannot list, chat or buy, so the two user columns never apply to them.
-- `profiles.role` is still the v1 enum until Stage 2. Every reader maps it with `toV2Role()` (`@Gezalink/core-sdk/roles`, decision R8): `super_admin` → admin, `city_admin` → moderator, `city_finance` → finance, everything else (`subcity_admin`, `intake_agent`, `advisor`, `local_broker`, `tenant`, anything unknown) → user. A v2 value passes through, so the same call works after the enum migration.
+- `profiles.role` is the v2 enum (`UserRole`: admin, moderator, finance, user) since the S2.3 migration, and nothing is mapped at read time: `parseRole()` (`@Gezalink/core-sdk/roles`) accepts exactly a v2 value, and a stale v1 string is no role. The migration's mapping (decision R8) is `super_admin` → admin, `city_admin` → moderator, `city_finance` → finance, everything else (`subcity_admin`, `intake_agent`, `advisor`, `local_broker`, `tenant`) → user.
 
 ## Rules that apply to every key
 
-1. **Status.** `profiles.status` (v1 `assignment_status`, mapped by `toV2Status()`: `blocked` → suspended, `revoked` → deleted). `deleted` is denied everything. `suspended` keeps the read keys and loses every write key; the denial is `account_suspended` (`ASSIGNMENT_BLOCKED` on the portal's `AppError` path).
+1. **Status.** `profiles.status` (`ProfileStatus`: active, suspended, deleted; the S2.3 migration mapped v1 `blocked` → suspended and `revoked` → deleted). `deleted` is denied everything. `suspended` keeps the read keys and loses every write key; the denial is `account_suspended` (`ASSIGNMENT_BLOCKED` on the portal's `AppError` path).
 2. **Separation of duties.** On a write key a staff member is refused when the row is theirs (`ownerId` or `listingOwnerId` is the actor). So finance cannot confirm an order whose `user_id` is their own profile, and no staff member can suspend or promote themselves. The database rejects the order case as well (Stage 4). `own` cells are exempt: they are the grant that asks for ownership.
 3. **Fail-closed facts.** A rule that needs a fact denies when the caller did not load it.
 4. **A badge is never a permission input.**
@@ -68,7 +68,7 @@ Each is a narrowing, never a widening, except where marked.
 4. **Seeker ✓ means "not the lister of this listing"** for `listing.report`, `offer.*`, `viewing.request/cancel`, `contact.reveal_phone` and `conversation.start`, and needs `listingOwnerId` to be loaded. That is how the spec's "✗ (own listing)" lister cells are enforced. The service still checks that the offer or viewing being withdrawn or cancelled is the actor's own.
 5. **`user.suspend` / `user.reinstate`, moderator cell: plain users only.** The spec says ✓. A moderator pointing it at an admin or at another staff member would be an escalation, so the cell needs `targetRole` and denies staff targets. Admin is unrestricted.
 6. **`conversation.read_reported`, admin cell: ✓**, as in the spec (the "only threads with an open report" restriction sits on the moderator cell). Each read is audit-logged by the service (Stage 5).
-7. **Not in this matrix:** the lister prerequisites of spec §2 (phone verified, account type). They need tables Stage 2 creates and are enforced in the services (S3.1, S5.x), next to the error codes the clients map (`phone_not_verified`, …).
+7. **Not in this matrix:** the lister prerequisites of spec §2 (phone verified, account type). The tables now exist (S2.3); they are enforced in the services (S3.1, S5.x), next to the error codes the clients map (`phone_not_verified`, …).
 
 ## Route rules and 2FA
 

@@ -49,7 +49,7 @@
 | S2.3 | Core schema and data transform | ✅ Done | 2026-12-01 | `240576c` `312d111` |
 | S2.4 | Rewrite the kept SQL and reads | ✅ Done | 2026-12-01 | `316f1c5` `b8dc183` |
 | S2.5 | New baseline and sweeps | ✅ Done | 2026-12-01 | `41549af` `ddbc297` |
-| S2.6 | Production cut-over and docs | ⬜ Not started |  |  |
+| S2.6 | Production cut-over and docs | 🟡 In progress | 2026-12-01 | `03c1ee9` |
 | Gate | Stage 2 exit gate | ⬜ Not passed |  | |
 
 ## Stage 3: listings core (lifecycle, moderation, verification, badges, dashboard)
