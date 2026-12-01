@@ -36,7 +36,6 @@ policies — matching live exactly. Exits 0.
 ```bash
 docker compose -f infra/docker-compose.selfhost.yml up -d
 infra/scripts/provision-selfhost-db.sh
-infra/scripts/verify-phase1.sh
 
 # Phase 2 — identity. Creates the five Better Auth tables and swaps auth.users
 # from a table to a VIEW over ba_user. The migration guards that DROP: it refuses
@@ -44,7 +43,6 @@ infra/scripts/verify-phase1.sh
 psql "postgres://postgres:devpassword@localhost:55433/gezalink" \
   -v ON_ERROR_STOP=1 --single-transaction \
   -f packages/database/prisma/migrations/20260928120000_better_auth_identity/migration.sql
-infra/scripts/verify-phase2.sh
 ```
 
 Lands at `postgres://gezalink_app:devpassword@localhost:55433/gezalink` with
@@ -84,20 +82,17 @@ scripts/
   verify-schema-drift.sh    the Phase 0 gate
   provision-selfhost-db.sh  postgres/extracted/ + selfhost/ → the target
   migrate-data.sh           live data → the target; also the Phase 11 script
-  verify-phase1.sh          the Phase 1 gate
-  verify-phase2.sh          the Phase 2 gate — identity on Better Auth. Its
-                            section D is the one that matters: it proves the three
-                            SECURITY DEFINER functions still read auth.users after
-                            it became a view over ba_user
+  generate-baseline.sh      v2 S2.5 — the Prisma baseline + ci/roles.sql from the extraction
+                            (the verify-phase*.sh gates were deleted in S2.5; they are
+                            at commit 3ddd570)
   export-auth-users.sh      identity + password-hash export for the Phase 2 import.
                             Writes OUTSIDE the repo; run it at CUTOVER, not now
   export-auth-users.sh      identity rows, written OUTSIDE the repo
   restore-drill.sh          Phase 10 — the quarterly restore drill (§13.4)
   init-tls.sh               Phase 10 — first-time TLS bootstrap for the VPS
-  verify-phase10.sh         the Phase 10 gate (local checks only — see its header)
   rehearse-cutover.sh       Phase 11 — runs §14.1's rehearsal (migrate-data.sh +
-                            export-auth-users.sh + migrate-auth-users.ts dry-run +
-                            verify-phase1.sh) back to back, timed against §14.2's
+                            export-auth-users.sh + migrate-auth-users.ts dry-run)
+                            back to back, timed against §14.2's
                             T-0 budget. Run this at least twice before cutover-runbook.sh
   cutover-runbook.sh        Phase 11 — the real T-0 sequence (§14.2), checkpointed
                             and logged; step 9 (DNS) needs a separate confirmation
@@ -105,7 +100,6 @@ scripts/
   rollback-cutover.sh       Phase 11 — §14.3, split on whether cutover-runbook.sh's
                             own log shows step 9 as confirmed (reversible) or not
                             (forward-fix/replay decision only, no auto-reversal)
-  verify-phase11.sh         the Phase 11 gate (local checks only — see its header)
 
 docker-compose.prod.yml     Phase 10 — the VPS stack: postgres, pgbouncer, redis,
                             api, portal, scheduler, nginx, certbot, backup
@@ -199,7 +193,6 @@ infra/scripts/init-tls.sh you@example.com
 
 # 4. Everything else
 docker compose -f infra/docker-compose.prod.yml up -d
-infra/scripts/verify-phase10.sh    # local checks only — no substitute for §14's rehearsal
 ```
 
 Quarterly after that: `infra/scripts/restore-drill.sh` against the live R2

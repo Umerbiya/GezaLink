@@ -1,13 +1,12 @@
 # `selfhost/` — the Phase 1 database
 
 What the VPS runs. Built by
-[`provision-selfhost-db.sh`](../../scripts/provision-selfhost-db.sh), gated by
-[`verify-phase1.sh`](../../scripts/verify-phase1.sh).
+[`provision-selfhost-db.sh`](../../scripts/provision-selfhost-db.sh). (Its gate, `verify-phase1.sh`, was
+deleted in v2 S2.5: it asserted v1 object counts. `git show 3ddd570:infra/scripts/verify-phase1.sh`.)
 
 ```bash
 docker compose -f infra/docker-compose.selfhost.yml up -d
 infra/scripts/provision-selfhost-db.sh
-infra/scripts/verify-phase1.sh
 ```
 
 Result: `postgres://gezalink_app:devpassword@localhost:55433/gezalink` — 61
@@ -55,7 +54,7 @@ DEFINER` functions and 3 non-`security_invoker` views quietly depend on.
 `public.contact_attempts` has `FORCE ROW LEVEL SECURITY` and zero policies, so
 even its own owner is denied without an explicit exemption. Take `BYPASSRLS`
 away and `create_contact_attempt()` returns nothing and raises nothing.
-`verify-phase1.sh` checks the attribute *and* exercises the path.
+The Phase 1 gate (`verify-phase1.sh`, deleted in S2.5) checked the attribute *and* exercised the path.
 
 **`BYPASSRLS`, not `SUPERUSER`.** They are not interchangeable here.
 `BYPASSRLS` is the one property that is load-bearing; `SUPERUSER` would also

@@ -314,7 +314,7 @@ describeDb('GET /v1/listings, the feed (S2.4, needs DATABASE_URL)', () => {
     const res = await app.inject({ method: 'GET', url: '/v1/listings' });
     expect(res.statusCode).toBe(200);
     const data = (res.json() as { data: Array<{ id: string; listing_badges: string[] }> }).data;
-    const mine = data.filter((r) => fixtureIds.includes(r.id));
+    const mine = data.filter((r) => (fixtureIds as string[]).includes(r.id));
     // ranked_at DESC: older (March), underOffer (Jan 2), newer (Jan 1); paused is not discoverable.
     expect(mine.map((r) => r.id)).toEqual([older, underOffer, newer]);
     expect(mine.find((r) => r.id === underOffer)?.listing_badges).toEqual(['under_offer']);

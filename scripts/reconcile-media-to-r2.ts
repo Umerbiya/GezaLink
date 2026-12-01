@@ -9,7 +9,7 @@
  *   npx tsx scripts/reconcile-media-to-r2.ts --apply
  *
  * Idempotent, safe to re-run, and exits non-zero when anything is still missing —
- * so it doubles as the check `infra/scripts/verify-phase4.sh` calls.
+ * so it doubles as the check that the bucket holds every object.
  *
  * ---------------------------------------------------------------------------
  * Why not `rclone`, and why not the existing bulk script

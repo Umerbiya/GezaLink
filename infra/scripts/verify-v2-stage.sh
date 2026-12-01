@@ -273,7 +273,7 @@ db_section() {
 # A suite using app.inject() proves routing, not that the process starts: vitest and
 # plain node resolve modules differently (an `export *` that vitest follows is invisible
 # to node's static named imports), and the react-server condition has to be passed by
-# hand. This is the check that catches both. Same idea as verify-phase3.sh section D.
+# hand. This is the check that catches both. (The deleted verify-phase3.sh had the same check, section D.)
 boot_smoke() {
   local port="${V2_GATE_API_PORT:-4398}" up=0
   ( cd apps/api && PORT="$port" HOST=127.0.0.1 LOG_LEVEL=warn BETTER_AUTH_URL="http://127.0.0.1:$port" \

@@ -64,14 +64,6 @@ enum ConstructionStatus {
   @@schema("public")
 }
 
-enum BrokerTier {
-  standard
-  verified
-  premium
-
-  @@schema("public")
-}
-
 enum MediaUploadSource {
   company_photographer
   owner_upload
@@ -111,80 +103,6 @@ enum MediaAssetStatus {
   pending
   ready
   failed
-
-  @@schema("public")
-}
-
-enum DisputeResolution {
-  pending
-  refunded_to_tenant
-  released_to_platform
-  split
-  // P4.7: deal and payout disputes.
-  no_action
-  payout_released
-  payout_rejected
-
-  @@schema("public")
-}
-
-enum RenewalStatus {
-  upcoming
-  notified
-  renewed
-  lapsed
-
-  @@schema("public")
-}
-
-enum CompanyPaymentAccountKind {
-  bank
-  wallet
-
-  @@schema("public")
-}
-
-enum ContractType {
-  rental
-  sale
-
-  @@schema("public")
-}
-
-// ============================================================================
-// AGREEMENT CODE SYSTEM (pr-new.md §9, Phase 2)
-//
-// Codes are pre-issued in serial-numbered batches (AgreementCodeBatch), then
-// allocated one-by-one to a named actor (a subcity_admin or premium
-// local_broker — never free text). A code is consumed exactly once, at the
-// close-flow moment the actor enters its serial and it is validated against
-// their own in-progress Agreement. `voided` is tracked distinctly from
-// `consumed_on_deal` so "issued 50, closed 31, X voided, Y unaccounted" is a
-// straight count query, not an inference.
-// ============================================================================
-
-enum AgreementCodeStatus {
-  issued // minted in a batch, not yet handed to anyone
-  allocated_to_actor // handed to a specific subcity_admin / premium broker
-  bound_to_agreement // D10: entered at the agreement's photo step; awaiting close
-  consumed_on_deal // entered + validated at close; linked to exactly one Agreement
-  voided // administratively killed — never consumable again
-
-  @@schema("public")
-}
-
-enum InvoiceStatus {
-  active
-  void
-
-  @@schema("public")
-}
-
-enum PaymentStatus {
-  pending
-  confirmed
-  failed
-  refunded
 
   @@schema("public")
 }
@@ -250,180 +168,6 @@ enum ListingCategory {
   @@schema("public")
 }
 
-enum ListerVerificationTaskStatus {
-  open
-  resolved
-
-  @@schema("public")
-}
-
-// ============================================================================
-// WORKFLOW REWRITE (docs/new/implementation_plan/stage-1.md, Phase 1.1)
-// ============================================================================
-// Added alongside the legacy CRM enums during expand; no model uses them until
-// Phases 1.2-1.5. The `V2` types replace OfferStatus / ShowingStatus /
-// ShowingOutcome in Stage 5.3, which drops the old types and renames these.
-
-enum CustomerStatus {
-  active
-  inactive
-  blocked
-
-  @@schema("public")
-}
-
-enum RequirementStatus {
-  new
-  qualifying
-  active
-  paused
-  fulfilled
-  cancelled
-  expired
-
-  @@schema("public")
-}
-
-enum RequirementCloseReason {
-  found_elsewhere
-  budget_mismatch
-  no_longer_looking
-  could_not_contact
-  customer_cancelled
-  merged
-  other
-
-  @@schema("public")
-}
-
-enum AdvisorChangeReason {
-  initial_assignment
-  manual_reassignment
-  advisor_unavailable
-  advisor_revoked
-
-  @@schema("public")
-}
-
-enum RequirementListingStatus {
-  suggested
-  interested
-  rejected
-  unavailable
-
-  @@schema("public")
-}
-
-enum RequirementListingSource {
-  inquiry
-  advisor_match
-  showing
-  offer
-
-  @@schema("public")
-}
-
-enum InquiryChannel {
-  contact_property
-  send_offer
-  find_me
-  phone_call
-  whatsapp
-  telegram
-  walk_in
-
-  @@schema("public")
-}
-
-enum InquiryOutcome {
-  linked
-  unreachable
-  spam
-  expired
-
-  @@schema("public")
-}
-
-enum ActivityType {
-  call
-  message
-  note
-  owner_outreach
-  legacy_event // backfill-only history (workflow_diagnosis.md §8)
-
-  @@schema("public")
-}
-
-enum ActivityDirection {
-  inbound
-  outbound
-
-  @@schema("public")
-}
-
-enum FollowUpReason {
-  customer_requested
-  missed_call
-  needs_time_to_decide
-  awaiting_document
-  internal_follow_up
-  other
-
-  @@schema("public")
-}
-
-enum FollowUpStatus {
-  scheduled
-  completed
-  missed
-  cancelled
-
-  @@schema("public")
-}
-
-enum OfferCloseReason {
-  rejected_by_property
-  rejected_by_customer
-  competing_offer_won
-  listing_unavailable
-  requirement_closed
-  customer_withdrew
-  ghost_exit
-  ttl_elapsed
-
-  @@schema("public")
-}
-
-enum ShowingStatus {
-  requested
-  confirmed
-  in_progress
-  completed
-  cancelled
-  no_show
-
-  @@schema("public")
-}
-
-enum ShowingOutcome {
-  interested
-  not_interested
-  needs_follow_up
-
-  @@schema("public")
-}
-
-enum ShowingCancelReason {
-  customer_cancelled
-  owner_cancelled
-  executor_unavailable
-  listing_unavailable
-  requirement_closed
-  bypassed
-
-  @@schema("public")
-}
-
 // ============================================================================
 // PROFILES & ROLES
 // ============================================================================
@@ -432,8 +176,6 @@ enum ShowingCancelReason {
 // Never add an auth.users model stub; Prisma will attempt to drop unmanaged
 // auth schema tables on the next migration run.
 model Profile {
-  /// P2.4 — staff roles this person holds, with status (see StaffAssignment).
-
   id String @id @db.Uuid
 
   full_name    String
@@ -455,27 +197,12 @@ model Profile {
   // deleted = everything refused. The session claims, the revocation deny-list and the middleware read this.
   status ProfileStatus @default(active)
 
-  // Owner capability flag — a tenant who has listed (or is listing) property.
-  // Owning/listing is a capability layered on top of `tenant`, not a mutually-exclusive identity.
-  // a user can browse/rent AND list property at the same time.
-
-  // Auth-gate mirror of the acting per-role profile's assignment_status (§0.1).
-  // Kept in sync by block/unblock/revoke actions. `revoked` denies portal login;
-  // `blocked` allows login (read-only) with a persistent banner. The per-role
-  // table stays the source of truth for the showing/deal fallback chain
-  // (resolveAssignmentChain). Given the current 1 role : 1 role-profile model the
-  // two are always equal; this column exists so the middleware/layout gate can
-  // read status in a single cheap query.
-
   // Profile photo — object key in the `media` bucket (broker avatar, pr-broker Part 11).
   avatar_url String?
 
   // Per-user notification preferences (pr-broker Part 11). JSON of booleans:
-  // { push_enabled, listings, deals, showings, account }. Null = all enabled.
+  // { push_enabled, listings, account }. Null = all enabled.
   notification_prefs Json?
-
-  // Identity verification — gates Tier 2 listing creation for owners.
-  // Reviewed by admin against national ID or business registration.
 
   // Soft delete — for GDPR-adjacent anonymisation flows.
   // Do NOT hard-delete profiles; anonymise by nulling PII and setting deleted_at.
@@ -497,18 +224,6 @@ model Profile {
   // Phase 2 — at most one identity per Profile (the guest→authenticated bridge).
 
   // Agreement Code system (§9, Phase 2)
-
-  // Workflow rewrite (Phase 1.2) — the canonical customer this profile is linked
-  // to (at most one), and the customers this staff member created.
-
-  // Workflow rewrite (Phase 1.3) — requirements this advisor currently owns, and the
-  // staff trail on requirements, their ownership history and their shortlists.
-
-  // Workflow rewrite (Phase 1.4) — inquiries this profile submitted or handled,
-  // activities it authored, follow-ups assigned to or created by it.
-
-  // Workflow rewrite (Phase 1.5) — showings this profile requested or actually ran
-  // (D6), and agreement codes it bound to an agreement (D10).
 
   @@index([deleted_at])
   @@index([role])
@@ -542,8 +257,6 @@ model City {
   @@schema("public")
 }
 
-// Which cities an intake_agent serves ("scoped to N cities"). The intake inbox is
-// filtered to the union of these cities.
 model SubCity {
   id      String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   city_id String @db.Uuid
@@ -574,7 +287,6 @@ model SubCity {
 }
 
 model Listing {
-  /// P2.5 — reservations (history; at most one active) and owner price drops.
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
   // ==========================================================================
@@ -594,9 +306,6 @@ model Listing {
   // Canonical listing price in ETB.
   // Multi-currency support can be added later if diaspora flows emerge.
   price Decimal @db.Decimal(15, 2)
-
-  // The owner's time-limited price drop is a ListingPromotion row (P2.5), not columns here; the
-  // two-tier reserve is a ListingReservation row. Both keep history.
 
   property_type PropertyType
   purpose       ListingPurpose
@@ -655,34 +364,6 @@ model Listing {
   // Surfaced to the broker for correction and shown on the review screen with a
   // "Resubmission" badge if the broker resubmits. Cleared on approval/resubmit.
   rejection_reason String? @db.Text
-
-  // ==========================================================================
-  // BOOST / FEATURED LISTINGS
-  // ==========================================================================
-
-  // When true, listing appears in the "Featured Listings" section.
-  // Brokers and Direct Owners can boost their listings for higher visibility.
-
-  // ==========================================================================
-  // LISTING ORIGIN & COMMISSION ATTRIBUTION
-  // ==========================================================================
-
-  // Immutable origin source.
-  // Drives:
-  // - commission split selection
-  // - fraud analysis
-  // - sourcing analytics
-  // - payout pre-validation
-  //
-  // MUST NEVER CHANGE after creation.
-
-  // Anti-leakage classification (pr.web-portal §0, §1.3). FROZEN at publication:
-  // set to (price >= anti_leakage_threshold_etb) when the listing first goes
-  // active, by a Postgres trigger (covers every publication path uniformly). A
-  // later threshold change does NOT retroactively alter it — only the Super Admin
-  // Re-classify-all job may, which UPDATEs it directly (the trigger skips
-  // active→active updates so it never clobbers a reclassify). High-value listings
-  // hide all direct contact and route through the managed marketplace.
 
   // ==========================================================================
   // OWNERSHIP & TRUST VERIFICATION
@@ -779,9 +460,6 @@ model Listing {
   user_favorites  UserFavorite[]
   recently_viewed RecentlyViewed[]
   reports         ListingReport[]
-
-  // Workflow rewrite (Phase 1.3) — the requirements this listing is shortlisted on.
-  // Workflow rewrite (Phase 1.4) — inquiries about, and activities on, this listing.
 
   // ==========================================================================
   // INDEXES
@@ -886,32 +564,8 @@ model ListingMedia {
   @@schema("public")
 }
 
-// ============================================================================
-// CUSTOMER IDENTITY (Phase 2 — cross-listing continuity)
-// ============================================================================
-//
-// doc/crm_domain_architecture_third_order_review_sep23.md §17 Phase 2 / §7.
-//
-// WHAT THIS IS FOR: cross-LISTING continuity — recognising the customer who contacted
-// Listing A last week and Listing B today, and linking a guest's pre-signup rows to the
-// Profile they create later.
-//
-// WHAT IT IS NOT: a verified "this is definitely one human" constraint. Phone numbers
-// are shared (families, a broker's handset, mistyped digits), so signals are matched,
-// never trusted to hard-merge: two existing customers pointing at the same signal are
-// filed for a human (`customer_merge_review`).
-// ============================================================================
-// WORKFLOW REWRITE — CUSTOMER (Phase 1.2, docs/new/implementation_plan/stage-1.md)
-// ============================================================================
-
-// One canonical person record.
-// Deny-all RLS: written only by the SECURITY DEFINER core functions of Phase 1.7
-// (_find_or_create_customer, _link_customer_profile) and the Phase 1.8 backfill.
-//
-// Not expressible here, enforced by the migration (20261002140000_workflow_customers):
-//   ck_customer_blocked_reason  — status = blocked ⇒ blocked_reason set
-//   ck_customer_merged_inactive — merged_into_id set ⇒ status = inactive
-//   ck_customer_not_self_merged — merged_into_id <> id
+// Allowed status edges per entity (`listing`, `verification`). The guard triggers read it; nothing writes
+// a status except the `_transition_*` doors.
 model WorkflowTransition {
   entity      String
   from_status String
@@ -922,28 +576,6 @@ model WorkflowTransition {
   @@schema("public")
 }
 
-// ============================================================================
-// MARKETPLACE
-// ============================================================================
-
-// ============================================================================
-// CONTACT ATTEMPTS (pr.md Stage 2 — managed-marketplace "Call GezaLink")
-// ============================================================================
-
-// ============================================================================
-// FIND-ME-PROPERTY REQUESTS (Phase 4 — third-order review §10, §17 Phase 4)
-// ============================================================================
-
-// ============================================================================
-// TENANT OFFERS / NEGOTIATION ("Send Offer")
-// ============================================================================
-
-// A negotiation thread head: one per tenant × listing negotiation. The tenant
-// submits a structured offer (amount + occupancy details, no free-text), then the
-// owner/broker and tenant Accept / Decline / Counter until the thread reaches a
-// terminal status. `current_amount` is the latest proposed figure; the full round
-// history lives in OfferEvent. Written exclusively by SECURITY DEFINER RPCs
-// (submit_offer / respond_offer / withdraw_offer); RLS is on with no policies.
 model DevicePushToken {
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   profile_id String   @db.Uuid
@@ -958,7 +590,7 @@ model DevicePushToken {
 }
 
 // ============================================================================
-// SHOWING REQUESTS  (Tier 2 operational pipeline)
+// LISTING REPORTS
 // ============================================================================
 
 // Triage state for a tenant-submitted listing report.
@@ -1004,31 +636,14 @@ model ListingReport {
 }
 
 // ============================================================================
-// TRANSACTIONS & COMMISSION LEDGER
+// AUDIT LOG
 // ============================================================================
-
-enum AdjustmentStatus {
-  pending
-  approved
-  rejected
-
-  @@schema("public")
-}
-
-enum PayoutType {
-  broker
-  subcity_admin
-  city_admin
-  company
-
-  @@schema("public")
-}
 
 model AuditLog {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   // text + CHECK (^[a-z][a-z0-9_]*$) since S2.3: v1 values stay readable and v2 actions need no enum migration
   action      String
-  entity_type String // "listing", "showing_request", "transaction", "profile", etc.
+  entity_type String // "listing", "verification", "profile", etc.
   entity_id   String   @db.Uuid
   actor_id    String?  @db.Uuid // FK to profiles.id; null = system action
   old_value   Json? // snapshot of relevant fields before change
@@ -1143,18 +758,17 @@ model FeatureFlag {
 
 // Every outbound message is recorded before dispatch.
 // Status updated by delivery webhook or polling job.
-// Covers: Day-27 pings, commission claim pings, renewal reminders,
-//         showing confirmations, OTP codes, bypass alerts.
+// Covers: listing-expiry reminders, saved-search matches, OTP codes.
 model NotificationLog {
   id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   channel   NotificationChannel
   status    NotificationStatus  @default(queued)
   recipient String // phone number or Telegram chat_id
-  template  String // e.g. "showing_commission_claim", "renewal_reminder"
+  template  String // e.g. "listing_expiry_reminder", "saved_search_match"
   payload   Json // rendered message content + template variables
 
   // Soft FK to the record that triggered this notification
-  entity_type String? // "showing_request", "lease_contract", "listing", etc.
+  entity_type String? // "listing", "saved_search", etc.
   entity_id   String? @db.Uuid
 
   // Provider response
@@ -1217,10 +831,6 @@ model PushSubscription {
 // LEGAL DOCUMENTS
 // ============================================================================
 
-// Metadata + storage reference only — file bytes live in Supabase Storage.
-// file_hash (SHA-256) is computed before upload and stored here.
-// At dispute time: recompute hash from stored file and compare.
-// If they differ, the file was replaced after signing — fraud evidence.
 model SystemConfiguration {
   // Append-only versioning (pr.web-portal §1.3): each edit inserts a NEW row and
   // the "current" config is the most recent by created_at. Old versions are never
@@ -1229,21 +839,14 @@ model SystemConfiguration {
   // id as the first version; new versions get generated uuids.
   id String @id @default(uuid())
 
-  /// Minimum Threshold Amount used to trigger the anti-leakage form block
-
-  /// Number of days a rented/sold listing remains visible (FOMO window) before auto-closing.
-
   /// Max number of concurrently-boosted (Featured) listings allowed per subcity (§6.6).
   /// Enforced at boost activation so no single spender can dominate a subcity's
   /// Featured section. 0 disables boosting entirely for every subcity.
   boost_cap_per_subcity Int @default(10)
 
-  /// Managed-marketplace call center number tenants dial via "Call GezaLink"
-  /// on high-value (>= anti_leakage_threshold_etb) listings (pr.md Stage 1–2).
-  ///
-  /// The `call_center_` name is permanent (P5.6, audit B3): released mobile builds read
-  /// `call_center_phone` from the `create_inquiry` output, so renaming it would break them for no gain.
-  /// `verify-legacy-sweep.sh` exempts it by name; intake is the team that answers it.
+  /// The support phone tenants dial via "Call GezaLink". The `call_center_` name is permanent (P5.6, audit B3):
+  /// released mobile builds read `call_center_phone`, so renaming it would break them for no gain.
+  /// `verify-legacy-sweep.sh` exempts it by name.
   call_center_phone String?
 
   /// Company WhatsApp number/link
@@ -1252,44 +855,16 @@ model SystemConfiguration {
   /// Company Telegram link/username
   company_telegram String?
 
-  /// Hours a pending dial-tap inquiry stays alive before the sweep cron expires it. 24 h, the same as
-  /// intake_sla_minutes, so a tap made after working hours is still open when intake starts (P5.6, B2).
-
-  /// Workflow rewrite (Phase 2.4). Minutes a PropertyRequirement may sit in
-  /// `new`/`qualifying` before the intake inbox calls it overdue. Derived at read
-  /// time by `domain/intake-queues.ts#getIntakeSlaState` — nothing persists an SLA
-  /// flag, which is the point: a cron writing a boolean would be a second source of truth.
-  /// The default is 24h.
-
-  /// Workflow rewrite (Phase 2.9). Days an `active`/`paused` PropertyRequirement may go
-  /// without activity (and with no open offer or showing) before cron/requirement-expiry
-  /// moves it to `expired`. A constant would hide a policy operators need to tune.
-
-  /// Workflow rewrite (Phase 2.9). Days a `new`/`qualifying` requirement may sit untouched
-  /// before the same cron treats it as abandoned intake and expires it.
-
-  /// P4.5: operating constants, each defaulting to the value that was hard-coded. SQL reads them
-  /// through `_cfg(key)`, TypeScript through `getSystemSettings()` (60 s cache).
-  /// Offer SMS reminder after this many idle hours (cron/offer-expiry.ts).
-  /// Idle hours before an offer's turn goes quiet (ghost). Must exceed offer_reminder_hours.
-  /// Logged calls on a ghost offer that expire it.
-  /// Days in ghost that expire an offer.
-  /// Counter-offer rounds before `counter_limit_reached` (_apply_offer_response).
+  /// Operating constant, read through `_cfg(key)` in SQL and `getSystemSettings()` in TypeScript (60 s cache).
+  /// Counter-offer rounds before an offer can no longer be countered.
   offer_counter_cap Int @default(10)
-  /// Hard-reserve window in hours (_open_reservation, the admin extension).
-  /// Days before a lease ends that its renewal reminder is due.
-  /// +- percentage band around a listing price for an auto-created requirement's budget.
-  /// P4.4: tolerance, in percent, between an agreement's agreed amount and the deal's closing
-  /// price. Beyond it a deal cannot be verified without a supervisor's variance approval.
 
-  /// Intake team working hours. Shape:
+  /// Support-line working hours. Shape:
   /// { timezone: string, start: "HH:MM", end: "HH:MM", days: number[] (0=Sun..6=Sat) }.
-  /// Display-only today — nothing reads this to gate intake or SLA math. Deliberately NOT
-  /// per-user (unlike Profile.notification_prefs): it is the team's shift. Permanent column name,
-  /// same reason as call_center_phone.
+  /// Display-only: nothing reads this to gate anything. Permanent column name, same reason as call_center_phone.
   call_center_working_hours Json?
 
-  // Who created this version (Super Admin / City Admin). Soft FK to profiles.id.
+  // Who created this version (an admin). Soft FK to profiles.id.
   created_by_id String?  @db.Uuid
   created_at    DateTime @default(now()) @db.Timestamptz(6)
   updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
@@ -1306,10 +881,6 @@ model SavedSearch {
   filters          Json // serialized SearchFilters
   last_notified_at DateTime? @db.Timestamptz(6)
   created_at       DateTime  @default(now()) @db.Timestamptz(6)
-
-  // Find-me briefs raised from this search (Phase 4). SetNull on the child, so
-  // deleting the search never deletes a brief the call center is working.
-  // Workflow rewrite (Phase 1.4) — find-me inquiries raised from this search.
 
   @@index([profile_id])
   @@map("saved_searches")

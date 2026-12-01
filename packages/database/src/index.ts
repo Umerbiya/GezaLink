@@ -28,7 +28,6 @@ export {
   ConstructionStatus,
   MediaUploadSource,
   WatermarkStatus,
-  PaymentStatus,
   NotificationChannel,
   NotificationStatus,
   VerificationKind,

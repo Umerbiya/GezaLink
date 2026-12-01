@@ -1,4 +1,6 @@
-extracted_at_utc = 2026-10-21T06:56:19Z
-server_version   = PostgreSQL 17.6 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
-current_database = postgres
+extracted_at_utc = 2026-12-01T15:31:58Z
+server_version   = PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+current_database = gezalink_s25
 extracted_by     = umer
+source           = local replica (v2 migrations applied, no rows). SQL-surface files only.
+production_measurements = extensions.txt, cron-jobs.txt, storage-*, auth-inventory.txt, table-rowcounts.txt: taken 2026-10-21T06:56:19Z from production, unchanged

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# v2 S2.2 — verify the archive migration (packages/database/prisma/migrations/20261201100000_v2_archive).
+# v2 S2.2 — verify the archive migration (packages/database/prisma/migrations_archive/20261201100000_v2_archive).
 #
 #   V2_VERIFY_DATABASE_URL=postgres://...  infra/scripts/verify-v2-migration.sh snapshot <file>   # BEFORE the migration
 #   V2_VERIFY_DATABASE_URL=postgres://...  infra/scripts/verify-v2-migration.sh verify   <file>   # AFTER it
@@ -45,10 +45,10 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-MIGRATION="${V2_ARCHIVE_MIGRATION:-$REPO/packages/database/prisma/migrations/20261201100000_v2_archive/migration.sql}"
+MIGRATION="${V2_ARCHIVE_MIGRATION:-$REPO/packages/database/prisma/migrations_archive/20261201100000_v2_archive/migration.sql}"
 VERDICTS="${V2_VERDICTS:-$HERE/v2-sql-verdicts.tsv}"
 DROP_LIST="${V2_DROP_LIST:-$REPO/docs/nov_30/sql_drop_list.md}"
-CORE_MIGRATION="${V2_CORE_MIGRATION:-$REPO/packages/database/prisma/migrations/20261201120000_v2_core_identity_listings/migration.sql}"
+CORE_MIGRATION="${V2_CORE_MIGRATION:-$REPO/packages/database/prisma/migrations_archive/20261201120000_v2_core_identity_listings/migration.sql}"
 DATA_MOVE="${V2_DATA_MOVE:-$HERE/v2-migrate-data.sql}"
 
 MODE="${1:-}"; FILE="${2:-}"

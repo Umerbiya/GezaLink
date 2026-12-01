@@ -9,8 +9,8 @@ import { defineConfig } from 'vitest/config';
 //    is absent, rather than failing a laptop that has not run
 //    `docker compose -f infra/docker-compose.selfhost.yml up`.
 //
-// `infra/scripts/verify-phase3.sh` is what runs them with a database attached,
-// so the skip cannot hide a regression from the phase gate.
+// `.github/workflows/api-ci.yml` runs them with a database attached (roles.sql + the Prisma baseline),
+// so the skip cannot hide a regression from CI.
 export default defineConfig({
   // `packages/api/src/cron/*` and a few of their dependencies carry
   // `import 'server-only'` (a Next-bundler convention). The real

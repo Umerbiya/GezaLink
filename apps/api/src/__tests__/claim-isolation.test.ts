@@ -30,8 +30,8 @@
  *
  * Needs a database. Skips itself without `DATABASE_URL` rather than failing a
  * laptop that has not started the Phase 1 container;
- * `infra/scripts/verify-phase3.sh` runs it with one attached, so the skip cannot
- * hide a regression from the phase gate.
+ * `.github/workflows/api-ci.yml` runs it with one attached, so the skip cannot
+ * hide a regression from CI.
  */
 
 import { randomUUID } from 'node:crypto';

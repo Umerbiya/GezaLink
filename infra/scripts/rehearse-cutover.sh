@@ -109,9 +109,8 @@ step_start "identity import — DRY RUN (migrate-auth-users.ts)"
 step_end "auth-import-dryrun" 600   # §14.2 budgets 00:35→00:50 for this step for real
 
 # ── 4. Structural + data gate (= §14.1's "succeeded end to end") ──────────
-step_start "verify-phase1.sh"
-"$HERE/verify-phase1.sh"
-step_end "verify" 120
+# The structural + data gate this step ran (verify-phase1.sh) was deleted in v2 S2.5, after the v2 migrations made its
+# v1 object counts wrong. The row-count check lives in restore-drill.sh; S2.6 uses verify-v2-migration.sh.
 
 OVERALL_ELAPSED=$(( $(date +%s) - OVERALL_START ))
 

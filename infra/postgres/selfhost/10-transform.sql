@@ -36,7 +36,7 @@ BEGIN;
 --
 -- public.handle_new_user() itself is deliberately KEPT, orphaned. Dropping it
 -- would take the function count to 113 and break the object-for-object parity
--- that verify-phase1.sh asserts against live, in exchange for nothing. It is
+-- that the Phase 1 gate (verify-phase1.sh, deleted in v2 S2.5) asserted against live, in exchange for nothing. It is
 -- on the Phase 12 cleanup list with the rest of the Supabase residue.
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;

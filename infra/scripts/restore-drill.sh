@@ -8,7 +8,7 @@
 # Pulls the newest daily dump out of R2, restores it into a throwaway
 # `postgres:17` container (never the production stack — this script never
 # touches infra/docker-compose.prod.yml), runs the same row-count check
-# migrate-data.sh and verify-phase1.sh §F use, and prints the elapsed time as
+# migrate-data.sh uses, and prints the elapsed time as
 # the measured RTO. The scratch container is removed either way.
 #
 # Run from an operator's machine or the VPS host — NOT from inside the

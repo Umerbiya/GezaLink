@@ -51,7 +51,8 @@ check_count() {
   fi
 }
 
-live_tables=$(wc -l < "$EXTRACTED/table-rowcounts.txt")
+# v2 S2.5: counted from the schema dump, not from table-rowcounts.txt (that file is production's v1 snapshot).
+live_tables=$(grep -c '^CREATE TABLE public\.' "$EXTRACTED/live-schema.sql")
 check_count "table count" "$live_tables" \
   "$(rq "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
         where n.nspname='public' and c.relkind='r'")"

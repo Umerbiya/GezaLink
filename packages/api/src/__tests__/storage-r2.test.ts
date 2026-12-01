@@ -2,10 +2,9 @@
  * The storage layer against a real R2 bucket — Phase 4's §4.5 exit criteria.
  *
  * Skips itself without `R2_ENDPOINT` etc., so a laptop with no credentials still
- * runs the rest of the suite; `infra/scripts/verify-phase4.sh` runs it with them
- * set and asserts the skip count, so the skip cannot hide a regression from the
- * gate. (The same arrangement as Phase 3's claim-isolation suite, for the same
- * reason.)
+ * runs the rest of the suite. Run it with the credentials set
+ * (`set -a && . apps/portal/.env && set +a`) before touching `storage.ts`; CI has no R2 credentials, so
+ * these nine tests skip there.
  *
  * Everything written here lives under a `seed/__phase4-test__/` prefix and is
  * deleted in `afterAll`. `seed/` rather than `listings/` deliberately: the orphan

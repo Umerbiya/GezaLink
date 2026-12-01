@@ -7,7 +7,6 @@
 #
 #   docker compose -f infra/docker-compose.selfhost.yml up -d
 #   infra/scripts/provision-selfhost-db.sh
-#   infra/scripts/verify-phase1.sh
 #
 # Against a real VPS:
 #   SELFHOST_SUPERUSER_URL=postgres://postgres@db.internal/gezalink \
@@ -254,5 +253,4 @@ union all select 'extensions   ' || string_agg(extname, ', ' order by extname) f
 SQL
 
 echo
-echo "→ next: infra/scripts/verify-phase1.sh"
-echo "        structure only — no rows. Load data with infra/scripts/migrate-data.sh."
+echo "→ structure only — no rows. Load data with infra/scripts/migrate-data.sh."

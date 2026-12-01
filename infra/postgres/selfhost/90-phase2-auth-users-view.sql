@@ -94,5 +94,5 @@ COMMIT;
 --     'full_name' then 'name', and 'phone' (not 'phone_number'); the gate asserts
 --     both spellings.
 --
--- Verified by: infra/scripts/verify-phase2.sh sections C and D.
+-- Verified by the Phase 2 gate, verify-phase2.sh sections C and D (deleted in v2 S2.5; `git show 3ddd570:infra/scripts/verify-phase2.sh`).
 -- ---------------------------------------------------------------------------

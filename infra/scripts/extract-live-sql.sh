@@ -19,6 +19,17 @@
 # Requires: psql (a 16 client is fine against a 17 server for queries), and
 # DIRECT_URL pointing at the session-mode pooler.
 #
+# --replica (v2 S2.5): extract the SQL surface of a LOCAL replica instead of production, for the window in
+# which the v2 migrations are rehearsed and not yet deployed. Only the files that describe the SQL surface
+# are rewritten (live-schema.sql, functions*, policies, grants-*, views, triggers, indexes, rls-tables).
+# The records of PRODUCTION (extensions.txt, cron-jobs.txt, storage-*, auth-inventory.txt,
+# table-rowcounts.txt) are left exactly as they were: the replica has no cron, no storage objects, no users
+# and no rows, and the rehearsal seed, the restore drill and the S2.6 pre-flight read them as production's
+# numbers. S2.6 re-runs this script WITHOUT --replica against production after the deploy. The host must be
+# local; the mode refuses anything else.
+#
+#   DIRECT_URL=postgres://gezalink:devpassword@localhost:55432/<db> infra/scripts/extract-live-sql.sh --replica
+#
 # NOTE: this script writes NO personal data and NO secrets. The auth.users
 # export (password hashes + PII) is deliberately a separate, gitignored script
 # — see export-auth-users.sh.
@@ -27,6 +38,22 @@ set -euo pipefail
 
 OUT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../postgres/extracted" && pwd)"
 : "${DIRECT_URL:?DIRECT_URL is not set — source apps/portal/.env first}"
+
+REPLICA=0
+case "${1:-}" in
+  --replica) REPLICA=1 ;;
+  "") ;;
+  *) echo "unknown argument: $1 (the only flag is --replica)" >&2; exit 2 ;;
+esac
+if [[ "$REPLICA" == 1 ]]; then
+  host="$(printf '%s' "$DIRECT_URL" | sed -E 's#^[a-z]+://([^@/]*@)?(\[[^]]+\]|[^:/?]+).*#\2#')"
+  case "$host" in localhost|127.0.0.1) ;; *) echo "error: --replica needs a local host, got '$host'" >&2; exit 2 ;; esac
+fi
+
+# The replica carries only the extensions the self-hosted image installs, not production's (pg_cron, vault, ...):
+# extensions.txt stays what production reported.
+EXT_OUT="$OUT/extensions.txt"
+[[ "$REPLICA" == 1 ]] && EXT_OUT=/dev/null
 
 q() { psql "$DIRECT_URL" -X -A -t --no-psqlrc -c "$1"; }
 
@@ -40,6 +67,10 @@ echo "→ extracting to $OUT"
   echo "server_version   = $(q 'select version();')"
   echo "current_database = $(q 'select current_database();')"
   echo "extracted_by     = ${USER:-unknown}"
+  if [[ "$REPLICA" == 1 ]]; then
+    echo "source           = local replica (v2 migrations applied, no rows). SQL-surface files only."
+    echo "production_measurements = extensions.txt, cron-jobs.txt, storage-*, auth-inventory.txt, table-rowcounts.txt: taken 2026-10-21T06:56:19Z from production, unchanged"
+  fi
 } > "$OUT/EXTRACTION.txt"
 
 # ---------------------------------------------------------------------------
@@ -93,7 +124,7 @@ fi
 # ---------------------------------------------------------------------------
 q "select e.extname||'|'||e.extversion||'|'||n.nspname
    from pg_extension e join pg_namespace n on n.oid = e.extnamespace
-   order by 1;" > "$OUT/extensions.txt"
+   order by 1;" > "$EXT_OUT"
 
 # ---------------------------------------------------------------------------
 # Functions. pg_get_functiondef() round-trips exactly, including SECURITY
@@ -209,6 +240,11 @@ q "select pg_get_triggerdef(t.oid)||';'
 q "select indexdef||';' from pg_indexes
    where schemaname = 'public' order by tablename, indexname;" \
   > "$OUT/indexes.sql"
+
+if [[ "$REPLICA" == 1 ]]; then
+  echo "→ done (replica: production measurements left untouched). Review and commit infra/postgres/extracted/"
+  exit 0
+fi
 
 # ---------------------------------------------------------------------------
 # Scheduled jobs. pg_cron lives in the `cron` schema on the Supabase instance.

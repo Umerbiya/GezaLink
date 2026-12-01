@@ -1,43 +1,27 @@
 -- ---------------------------------------------------------------------------
--- ACCEPTED DRIFT BASELINE — live database vs. prisma/schema.prisma.
+-- ACCEPTED DRIFT BASELINE — the database vs. prisma/schema.prisma.
 --
--- Re-baselined 2026-10-08 after Stage 5 (generated from:
+-- Re-baselined 2026-12-01 (v2 S2.5) on a database built from the new baseline (roles.sql + migrate deploy),
+-- after the 27 stale v1 enums were removed from schema.prisma. Generated from:
 --   cd packages/database && pnpm exec prisma migrate diff \
 --     --from-config-datasource --to-schema prisma/schema.prisma --script
 -- (minus Prisma's "Loaded Prisma config" banner, which it prints on stdout).
 --
--- Every statement below was reviewed in docs/api/phase-0-findings.md §2.2-2.3
--- and ACCEPTED rather than applied.
+-- What is left, and why it is accepted rather than applied:
+--   * listing_reports: its three foreign keys, its created_at index and the `reasons` default are written in SQL
+--     in a form Prisma's datamodel cannot express;
+--   * listings.category: a generated column (`@default(dbgenerated())` in the datamodel);
+--   * workflow_guard_mode, workflow_transition_violations: the transition-guard bookkeeping, SQL-only on purpose
+--     (no Prisma model may write a status or a guard mode);
+--   * two index names Prisma would shorten.
 --
 -- NOTHING HERE SHOULD EVER BE RUN. It is a fingerprint, not a migration.
--- Applying it would rename foreign keys on a live database for no benefit, and
--- would DROP six constraints that exist in production but are not modelled in
--- Prisma — real referential integrity, silently deleted.
 --
 -- Its job is to let verify-schema-drift.sh tell "the drift we already
 -- reviewed" apart from "something changed since". If the gate reports a
--- difference against this file, someone altered the live schema or the
--- datamodel. Review the delta, then either fix it or re-baseline deliberately
--- with infra/scripts/verify-schema-drift.sh --rebaseline.
---
--- The right permanent fix is to align schema.prisma TO production during
--- Phase 1, which empties this file.
+-- difference against this file, someone altered the database or the
+-- datamodel. Review the delta, then either fix it or re-baseline deliberately.
 -- ---------------------------------------------------------------------------
-
--- DropForeignKey
-ALTER TABLE "advisor_profiles" DROP CONSTRAINT "advisor_profiles_assigned_sub_city_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "advisor_profiles" DROP CONSTRAINT "fk_advisor_profile_blocked_by";
-
--- DropForeignKey
-ALTER TABLE "advisor_profiles" DROP CONSTRAINT "fk_advisor_profile_id";
-
--- DropForeignKey
-ALTER TABLE "lister_verification_tasks" DROP CONSTRAINT "fk_lister_verification_offer";
-
--- DropForeignKey
-ALTER TABLE "lister_verification_tasks" DROP CONSTRAINT "fk_lister_verification_resolved_by";
 
 -- DropForeignKey
 ALTER TABLE "listing_reports" DROP CONSTRAINT "listing_reports_listing_id_fkey";
@@ -48,12 +32,6 @@ ALTER TABLE "listing_reports" DROP CONSTRAINT "listing_reports_reporter_id_fkey"
 -- DropForeignKey
 ALTER TABLE "listing_reports" DROP CONSTRAINT "listing_reports_reviewed_by_id_fkey";
 
--- DropForeignKey
-ALTER TABLE "offer_events" DROP CONSTRAINT "offer_events_offer_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "offers" DROP CONSTRAINT "offers_listing_id_fkey";
-
 -- DropIndex
 DROP INDEX "listing_reports_created_at_idx";
 
@@ -61,26 +39,23 @@ DROP INDEX "listing_reports_created_at_idx";
 ALTER TABLE "listing_reports" ALTER COLUMN "reasons" DROP DEFAULT;
 
 -- AlterTable
-ALTER TABLE "listings" ALTER COLUMN "deal_price" SET DATA TYPE DECIMAL(15,2);
+ALTER TABLE "listings" ALTER COLUMN "category" DROP DEFAULT;
 
--- AlterTable
-ALTER TABLE "offers" ALTER COLUMN "updated_at" DROP DEFAULT;
+-- DropTable
+DROP TABLE "workflow_guard_mode";
+
+-- DropTable
+DROP TABLE "workflow_transition_violations";
 
 -- CreateIndex
 CREATE INDEX "listing_reports_created_at_idx" ON "listing_reports"("created_at");
 
 -- AddForeignKey
-ALTER TABLE "advisor_profiles" ADD CONSTRAINT "fk_advisor_profile_id" FOREIGN KEY ("id") REFERENCES "profiles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "advisor_profiles" ADD CONSTRAINT "advisor_profiles_assigned_sub_city_id_fkey" FOREIGN KEY ("assigned_sub_city_id") REFERENCES "sub_cities"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "offers" ADD CONSTRAINT "fk_offer_listing" FOREIGN KEY ("listing_id") REFERENCES "listings"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "offer_events" ADD CONSTRAINT "fk_offer_event_offer" FOREIGN KEY ("offer_id") REFERENCES "offers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "listing_reports" ADD CONSTRAINT "listing_reports_listing_id_fkey" FOREIGN KEY ("listing_id") REFERENCES "listings"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- RenameIndex
+ALTER INDEX "listing_price_history_listing_idx" RENAME TO "listing_price_history_listing_id_changed_at_idx";
+
+-- RenameIndex
+ALTER INDEX "verifications_profile_kind_status_idx" RENAME TO "verifications_profile_id_kind_status_idx";
 

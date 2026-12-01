@@ -12,11 +12,10 @@
 #                               restores and the RPCs pass here, the migration
 #                               has no hidden Supabase dependency left.
 #
-# Running both at once is the point — verify-phase1.sh compares them.
+# Running both at once was the point of the Phase 1 gate (verify-phase1.sh, deleted in v2 S2.5; `git show 3ddd570:infra/scripts/verify-phase1.sh`).
 #
 #   docker compose -f infra/docker-compose.selfhost.yml up -d
 #   infra/scripts/provision-selfhost-db.sh
-#   infra/scripts/verify-phase1.sh
 #   docker compose -f infra/docker-compose.selfhost.yml down -v   # reset
 #
 # Connection strings:

@@ -6,8 +6,8 @@
  * an assertion fails half-way. Fixtures are built inside that transaction.
  *
  * Needs a database: the suites skip themselves without `DATABASE_URL`, exactly
- * like apps/api's integration suites, and `infra/scripts/verify-phase3.sh` runs
- * them with the self-hosted replica attached. The session starts as
+ * like apps/api's integration suites, and `.github/workflows/api-ci.yml` runs
+ * them with a database built from the Prisma baseline attached. The session starts as
  * `service_role` (startup parameter, the same posture as `@Gezalink/database`'s
  * client), because that is the role every Prisma writer runs as.
  *

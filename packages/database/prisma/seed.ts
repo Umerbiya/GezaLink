@@ -1,15 +1,6 @@
 import 'dotenv/config';
-import {
-  UserRole,
-  Prisma,
-} from '@prisma/client';
+import { UserRole, ProfileStatus } from '@prisma/client';
 import prisma from '../src/client';
-
-// Prisma.Decimal is the public-facing Decimal type exposed by @prisma/client.
-// Do NOT import from '@prisma/client/runtime/library' — that path is internal
-// and not part of the public API; it has no type declarations for consumers.
-const Decimal = Prisma.Decimal;
-type Decimal = Prisma.Decimal;
 
 // ============================================================================
 // SEED
@@ -39,31 +30,32 @@ async function main() {
   console.log(`✓ SubCity: ${bole.name} (${bole.id})`);
 
   // --------------------------------------------------------------------------
-  // 2. SUPER ADMIN PROFILE — idempotent via upsert
+  // 2. ADMIN PROFILE — idempotent via upsert
   //
-  // In production: this profile's `id` must match the Supabase Auth user UUID
-  // created separately through Better Auth (see scripts/migrate-auth-users.ts).
-  // The phone_number here is a placeholder — update it before seeding production.
+  // In production: this profile's `id` must match the Better Auth user created separately
+  // (see scripts/migrate-auth-users.ts). The phone_number is a placeholder: update it before
+  // seeding production.
   // --------------------------------------------------------------------------
-  console.log('👤 Seeding Super Admin profile...');
+  console.log('👤 Seeding admin profile...');
 
-  const superAdminId = '00000000-0000-0000-0000-000000000001';
+  const adminId = '00000000-0000-0000-0000-000000000001';
 
   await prisma.profile.upsert({
-    where: { id: superAdminId },
+    where: { id: adminId },
     update: {},
     create: {
-      id: superAdminId,
-      full_name: 'Gezalink Super Admin',
+      id: adminId,
+      full_name: 'Gezalink Admin',
       phone_number: '+251000000001', // ⚠️  Replace with real number before production seed
-      role: UserRole.super_admin,
+      role: UserRole.admin,
+      status: ProfileStatus.active,
     },
   });
 
-  console.log(`✓ Super Admin seeded (id=${superAdminId})`);
+  console.log(`✓ Admin seeded (id=${adminId})`);
 
   // --------------------------------------------------------------------------
-  // 3. SYSTEM CONFIGURATION — singleton upsert (BLOCKER 2 FIXED)
+  // 3. SYSTEM CONFIGURATION — singleton upsert
   //
   // update:{} means re-running seed will NOT reset values an admin has changed.
   // --------------------------------------------------------------------------
@@ -71,95 +63,23 @@ async function main() {
 
   await prisma.systemConfiguration.upsert({
     where: { id: 'GLOBAL_SETTINGS' },
-    // do NOT overwrite — admin may have changed these values via the portal
+    // do NOT overwrite: an admin may have changed these values via the portal
     update: {},
-    create: {
-      id: 'GLOBAL_SETTINGS',
-      anti_leakage_threshold_etb: new Decimal('30000.00'),
-    },
+    create: { id: 'GLOBAL_SETTINGS' },
   });
 
-  // Verify the row persisted with the correct Decimal type
-  const config = await prisma.systemConfiguration.findUniqueOrThrow({
-    where: { id: 'GLOBAL_SETTINGS' },
-  });
-
-  if (typeof (config.anti_leakage_threshold_etb as unknown) === 'number') {
-    throw new Error(
-      'FATAL: anti_leakage_threshold_etb is stored as Float — schema migration for ' +
-      'SystemConfiguration decimal fields was not applied. Run `npx prisma migrate deploy` first.'
-    );
-  }
-
-  console.log(`✓ SystemConfiguration seeded`);
-  console.log(`  anti_leakage_threshold_etb   = ${config.anti_leakage_threshold_etb}`);
+  console.log('✓ SystemConfiguration seeded');
 
   // --------------------------------------------------------------------------
-  // 4. DEV FIXTURES — opt-in (SEED_DEV_FIXTURES=1), never part of a production seed.
-  //
-  // One staff member per workflow role that matters locally, and one customer with a live
-  // requirement owned by the advisor, so the intake inbox and the advisor dashboard are not
-  // empty. Deterministic ids + upserts: re-running changes nothing.
-  // --------------------------------------------------------------------------
-  if (process.env.SEED_DEV_FIXTURES === '1') {
-    console.log('🧪 Seeding dev fixtures...');
-    const intakeId = '00000000-0000-0000-0000-0000000000a1';
-    const advisorId = '00000000-0000-0000-0000-0000000000a2';
-    const customerId = '00000000-0000-0000-0000-0000000000c1';
-    const requirementId = '00000000-0000-0000-0000-0000000000d1';
-
-    await prisma.profile.upsert({
-      where: { id: intakeId },
-      update: {},
-      create: { id: intakeId, full_name: 'Dev Intake Agent', phone_number: '+251000000011', role: UserRole.intake_agent },
-    });
-    await prisma.intakeCityAssignment.upsert({
-      where: { profile_id_city_id: { profile_id: intakeId, city_id: addis.id } },
-      update: {},
-      create: { profile_id: intakeId, city_id: addis.id },
-    });
-
-    await prisma.profile.upsert({
-      where: { id: advisorId },
-      update: {},
-      create: { id: advisorId, full_name: 'Dev Advisor', phone_number: '+251000000012', role: UserRole.advisor },
-    });
-    await prisma.advisorProfile.upsert({
-      where: { id: advisorId },
-      update: {},
-      create: { id: advisorId, assigned_sub_city_id: bole.id },
-    });
-
-    await prisma.customer.upsert({
-      where: { id: customerId },
-      update: {},
-      create: { id: customerId, full_name: 'Dev Customer' },
-    });
-    await prisma.propertyRequirement.upsert({
-      where: { id: requirementId },
-      update: {},
-      create: {
-        id: requirementId,
-        customer_id: customerId,
-        city_id: addis.id,
-        status: 'active',
-        purpose: 'rent',
-        current_advisor_id: advisorId,
-      },
-    });
-    console.log('✓ Dev fixtures: intake agent, advisor, customer + active requirement');
-  }
-
-  // --------------------------------------------------------------------------
-  // 5. SUMMARY
+  // 4. SUMMARY
   // --------------------------------------------------------------------------
   console.log('');
   console.log('✅ Database Seed Completed Successfully!');
   console.log('');
   console.log('Next steps for production:');
-  console.log('  1. Create the Super Admin Better Auth user (UUID must match ' + superAdminId + ')');
-  console.log('  2. Update phone_number on the super_admin profile via portal or SQL');
-  console.log('  3. Create City Admin + SubCity Admin users via the portal invite flow');
+  console.log('  1. Create the admin Better Auth user (UUID must match ' + adminId + ')');
+  console.log('  2. Update phone_number on the admin profile via the portal or SQL');
+  console.log('  3. Invite moderators and finance staff from the portal');
 }
 
 main()

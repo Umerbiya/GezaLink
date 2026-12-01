@@ -1,9 +1,9 @@
 name: API CI
 
-# The suites that need a real database: packages/api (the workflow SQL core, transition guards,
-# deal / agreement / staff-assignment rules) and apps/api (the REST surface, the error contract,
+# The suites that need a real database: packages/api (the v2 SQL core, transition guards, the listing and
+# verification rules) and apps/api (the REST surface, the error contract,
 # the cron routes). Built the same way a new environment is: roles + auth shim, then the Prisma
-# baseline and every migration after it, on Postgres 17 (P2.6). Without a database these suites
+# baseline and every migration after it, on Postgres 17 (P2.6; regenerated for v2 in S2.5). Without a database these suites
 # SKIP themselves, which looks like a pass; this job runs them with one and fails on any skip.
 
 on:
@@ -14,7 +14,6 @@ on:
       - 'apps/scheduler/**'
       - 'packages/**'
       - 'infra/postgres/**'
-      - 'infra/scripts/verify-phase3.sh'
       - 'pnpm-lock.yaml'
       - '.github/workflows/api-ci.yml'
   pull_request:
@@ -23,7 +22,6 @@ on:
       - 'apps/scheduler/**'
       - 'packages/**'
       - 'infra/postgres/**'
-      - 'infra/scripts/verify-phase3.sh'
       - 'pnpm-lock.yaml'
       - '.github/workflows/api-ci.yml'
 

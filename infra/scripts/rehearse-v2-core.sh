@@ -72,11 +72,19 @@ step() { printf '\n\033[1m### %s\033[0m\n' "$*"; }
 apply() {
   if [[ "$USE_PRISMA" == 1 ]]; then
     # DIRECT_URL inline wins over the root .env (dotenv never overrides a variable that is already set).
-    ( cd "$REPO/packages/database" && DIRECT_URL="$URL" DATABASE_URL="$URL" npx prisma migrate deploy )
+    # S2.5: the v2 migrations live in migrations_archive/ (the new baseline already contains their result, so a fresh
+    # database must not run them). Stage them next to the baseline for this one deploy, then take them away again.
+    local m staged=()
+    for m in "${MIGS[@]}"; do
+      cp -r "$REPO/packages/database/prisma/migrations_archive/$m" "$REPO/packages/database/prisma/migrations/$m"
+      staged+=("$REPO/packages/database/prisma/migrations/$m")
+    done
+    ( cd "$REPO/packages/database" && DIRECT_URL="$URL" DATABASE_URL="$URL" npx prisma migrate deploy ) || { rm -rf "${staged[@]}"; return 1; }
+    rm -rf "${staged[@]}"
   else
     local m f sum
     for m in "${MIGS[@]}"; do
-      f="$REPO/packages/database/prisma/migrations/$m/migration.sql"
+      f="$REPO/packages/database/prisma/migrations_archive/$m/migration.sql"
       psql "$URL" -X -q -v ON_ERROR_STOP=1 -1 -f "$f"
       sum="$(sha256sum "$f" | cut -d' ' -f1)"
       psql "$URL" -X -q -v ON_ERROR_STOP=1 -v name="$m" -v sum="$sum" <<'SQL' >/dev/null
@@ -225,7 +233,7 @@ if [[ -n "${V2_REHEARSE_CLEAN_TEMPLATE:-}" ]]; then
   psql "$ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$CLEAN\"" -c "CREATE DATABASE \"$CLEAN\" TEMPLATE \"$V2_REHEARSE_CLEAN_TEMPLATE\"" 2>&1 | grep -v NOTICE || true
   CLEAN_URL="${URL%/*}/$CLEAN"
   for m in "${MIGS[@]}"; do
-    psql "$CLEAN_URL" -X -q -v ON_ERROR_STOP=1 -1 -f "$REPO/packages/database/prisma/migrations/$m/migration.sql"
+    psql "$CLEAN_URL" -X -q -v ON_ERROR_STOP=1 -1 -f "$REPO/packages/database/prisma/migrations_archive/$m/migration.sql"
   done
   echo "applied $(printf '%s ' "${MIGS[@]}")to $CLEAN with every v1 constraint in place"
   psql "$ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -c "DROP DATABASE \"$CLEAN\"" >/dev/null

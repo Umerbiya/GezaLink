@@ -147,9 +147,8 @@ fi
 # --- verify -----------------------------------------------------------------
 # Row by row, not by eyeball, and against LIVE rather than against the Phase 0
 # snapshot in extracted/table-rowcounts.txt: that snapshot was taken on
-# 2026-09-28 and the business has been running since. verify-phase1.sh section F
-# compares against the snapshot, which is the right check for a rehearsal build;
-# this is the right check for a cutover.
+# 2026-09-28 and the business has been running since. The snapshot is the right
+# check for a rehearsal build; this is the right check for a cutover.
 echo
 echo "→ verifying row counts against live"
 diffs=0
@@ -176,7 +175,7 @@ echo "→ sequences needing setval: $seqs"
 echo
 if [[ "$diffs" -eq 0 ]]; then
   echo "→ counts match on every table."
-  echo "  Next: infra/scripts/verify-phase1.sh  (section F now runs)"
+  echo "  Next: restore-drill.sh, then the cutover runbook."
 else
   echo "→ MIGRATION INCOMPLETE — $diffs table(s) differ." >&2
 fi

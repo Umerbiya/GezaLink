@@ -17,7 +17,6 @@
     "db:seed": "pnpm --filter @Gezalink/database db:seed",
     "db:studio": "pnpm --filter @Gezalink/database db:studio",
     "migrate:auth-users": "npx tsx scripts/migrate-auth-users.ts",
-    "backfill:workflow-v2": "npx tsx scripts/backfill-workflow-v2.ts",
     "clean": "turbo run clean && rm -rf node_modules .turbo",
     "dev:api": "turbo run dev --filter=@Gezalink/api-server",
     "start:api": "turbo run start --filter=@Gezalink/api-server",

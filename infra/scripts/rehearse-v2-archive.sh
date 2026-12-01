@@ -8,7 +8,7 @@
 # What it does, in order:
 #   1. pg_dump -Fc of the replica (the "pre-migration dump": the same artefact S2.6 takes of production first);
 #   2. verify-v2-migration.sh snapshot  (source row counts and the discoverable set, before);
-#   3. applies packages/database/prisma/migrations/20261201100000_v2_archive (psql -1 by default; --prisma runs
+#   3. applies packages/database/prisma/migrations_archive/20261201100000_v2_archive (psql -1 by default; --prisma runs
 #      `prisma migrate deploy` with DIRECT_URL set inline to the replica, which is what production will do);
 #   4. verify-v2-migration.sh verify    (manifest = source counts, and the rest);
 #   5. RESTORE DRILL: drops the database and restores it from the dump taken in step 1, then runs
@@ -28,7 +28,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 VERIFY="$HERE/verify-v2-migration.sh"
 MIG_NAME=20261201100000_v2_archive
-MIG="$REPO/packages/database/prisma/migrations/$MIG_NAME/migration.sql"
+MIG="$REPO/packages/database/prisma/migrations_archive/$MIG_NAME/migration.sql"
 CONTAINER="${V2_REHEARSE_CONTAINER:-gezalink-dev-postgres}"
 
 USE_PRISMA=0 KEEP_DUMP=""
@@ -62,7 +62,10 @@ step() { printf '\n\033[1m### %s\033[0m\n' "$*"; }
 apply() {
   if [[ "$USE_PRISMA" == 1 ]]; then
     # DIRECT_URL inline wins over the root .env (dotenv never overrides a variable that is already set).
-    ( cd "$REPO/packages/database" && DIRECT_URL="$URL" DATABASE_URL="$URL" npx prisma migrate deploy )
+    # S2.5: the migration lives in migrations_archive/; stage it next to the baseline for this one deploy.
+    cp -r "$(dirname "$MIG")" "$REPO/packages/database/prisma/migrations/$MIG_NAME"
+    ( cd "$REPO/packages/database" && DIRECT_URL="$URL" DATABASE_URL="$URL" npx prisma migrate deploy ) || { rm -rf "$REPO/packages/database/prisma/migrations/$MIG_NAME"; return 1; }
+    rm -rf "$REPO/packages/database/prisma/migrations/$MIG_NAME"
   else
     psql "$URL" -X -q -v ON_ERROR_STOP=1 -1 -f "$MIG"
     local sum; sum="$(sha256sum "$MIG" | cut -d' ' -f1)"
