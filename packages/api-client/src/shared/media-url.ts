@@ -1,5 +1,5 @@
 /**
- * Stored media reference → display URL, shared by both Expo apps (P1.6). The
+ * Stored media reference → display URL, shared by the Expo apps (P1.6). The
  * portal's twin is `packages/api/src/media-url.ts` (same rules, `NEXT_PUBLIC_*`).
  *
  * `ListingMedia.storage_url` / `.watermarked_url` and the R2 keys the apps mint

@@ -1,7 +1,7 @@
 /**
- * The 30/60-day listing renewal clock, shared by both Expo apps (P1.6). Each app
- * maps the result to its own copy (marketplace-app: i18n keys; partner-app:
- * English strings), so only the arithmetic lives here.
+ * The 30/60-day listing renewal clock, shared by the Expo apps (P1.6). Each app
+ * maps the result to its own copy (marketplace-app: i18n keys), so only the
+ * arithmetic lives here.
  *
  *   - Day 25 — warn ("due").
  *   - Day 30 — the listing is demoted in search unless renewed ("overdue").

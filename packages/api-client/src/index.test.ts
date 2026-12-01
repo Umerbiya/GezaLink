@@ -165,9 +165,9 @@ describe('client / the result shape Phase 8 depends on', () => {
   });
 
   it('puts the bare RAISE code in error.message', async () => {
-    // THE contract. `partner-app` does `MESSAGES[error.message]` and
-    // `marketplace-app` does `ERROR_MESSAGES[err.message]`; both keep working only
-    // if the code lands in `message`, unwrapped.
+    // THE contract. `marketplace-app` does `ERROR_MESSAGES[err.message]`
+    // (as `partner-app` did with `MESSAGES`), so it keeps working only if the code
+    // lands in `message`, unwrapped.
     const { client } = clientWith(() => ({
       status: 409,
       body: { data: null, error: 'slot_taken', message: 'slot_taken' },

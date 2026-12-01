@@ -328,10 +328,10 @@ printf '\n\033[1mE. Coverage\033[0m\n'
 # than from a list, because a hard-coded list is what made Appendix A say 51.
 
 called="$(grep -rhoE "rpc(<[^>]*>)?\(\s*'[a-z0-9_]+'" \
-  "$REPO/marketplace-app/src" "$REPO/partner-app/src" \
+  "$REPO/marketplace-app/src" \
   --include='*.ts' --include='*.tsx' 2>/dev/null |
   grep -oE "'[a-z0-9_]+'" | tr -d "'" | sort -u | wc -l)"
-info "distinct RPCs called from the two mobile apps: $called"
+info "distinct RPCs called from the mobile app: $called"
 
 missing=0
 while read -r fn; do
@@ -339,11 +339,11 @@ while read -r fn; do
   grep -q "^  ${fn}: {" "$REPO/apps/api/src/rpc/signatures.generated.ts" || {
     fail "no route for $fn"; missing=$((missing + 1)); }
 done < <(grep -rhoE "rpc(<[^>]*>)?\(\s*'[a-z0-9_]+'" \
-  "$REPO/marketplace-app/src" "$REPO/partner-app/src" \
+  "$REPO/marketplace-app/src" \
   --include='*.ts' --include='*.tsx' 2>/dev/null |
   grep -oE "'[a-z0-9_]+'" | tr -d "'" | sort -u)
 
-[[ "$missing" -eq 0 ]] && pass "every RPC the mobile apps call has a REST route"
+[[ "$missing" -eq 0 ]] && pass "every RPC the mobile app calls has a REST route"
 
 # The two Appendix A lists as portal-only: exposing "act on behalf of another user"
 # on a surface two consumer apps can reach would be a privilege-escalation route.

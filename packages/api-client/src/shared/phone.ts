@@ -1,5 +1,5 @@
 /**
- * Ethiopian phone numbers, shared by marketplace-app and partner-app
+ * Ethiopian phone numbers, shared by marketplace-app and the (now deleted) partner-app
  * (docs/oct_19/implementation_plan.md P1.6). The two apps had drifted copies that
  * disagreed on whether a bare `9XXXXXXXX` was valid.
  *

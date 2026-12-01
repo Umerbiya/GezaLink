@@ -30,7 +30,16 @@
 
 ## S1.2 Sunset partner-app
 
-**Status: blocked on human steps (`Phase-Blocked: S1.2`).** Everything that can be done without store access or the owner's confirmation is in; the deletion is deliberately not. Runbook, drafts and the order of operations: `docs/nov_30/partner_sunset.md`.
+**Update 2026-12-01:** the owner said the project is in development with test data only, so the store build, the notice and the unpublish are moot. The cleanup below was done on that basis. **One command is outstanding:** `git rm -r partner-app .github/workflows/partner-ci.yml` (the agent's attempt was blocked by the auto-mode classifier and was not retried another way). Until it runs, `partner-app/` is still on disk and CLAUDE.md already describes it as deleted.
+
+| Cleanup done | What |
+|---|---|
+| `apps/api` tests | `error-contract.test.ts` no longer reads `partner-app/.../rpc.ts`: 82 client keys → 45, and the four dead-key exceptions (`ambiguous_accepted_offers`, `blocked_by_admin`, `not_premium`, `slot_not_available`) were all partner-only, so the list is empty. `registry.test.ts` scans only `marketplace-app/src`; the 41 retired RPCs plus `get/update_notification_prefs`, `list_cities`, `list_sub_cities` (kept by inventory §5, no caller now) are listed as routes kept without a caller. |
+| `packages/api-client` | Comments only; no `file:` consumer is left. `generate:api` output is unchanged. |
+| `infra/scripts` | `verify-phase3.sh`, `verify-phase12.sh`, `verify-legacy-sweep.sh` stop scanning `partner-app/`. |
+| Misc | `.dockerignore`, `README.md`, CLAUDE.md repo overview, commands and conventions. |
+
+**Original status: blocked on human steps (`Phase-Blocked: S1.2`).** Everything that can be done without store access or the owner's confirmation is in; the deletion is deliberately not. Runbook, drafts and the order of operations: `docs/nov_30/partner_sunset.md`.
 
 **Shipped**
 

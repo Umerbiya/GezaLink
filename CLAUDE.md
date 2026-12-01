@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Gezalink is an Ethiopian property rental/sales platform. The repo has two distinct halves that do **not** share tooling or a data-access layer:
 
 1. **`pnpm` + Turborepo workspace** (`apps/portal`, `packages/*`) — the web app and its backend, on Prisma/Postgres.
-2. **Two standalone Expo apps** (`marketplace-app/`, `partner-app/`) — mobile clients, each its own `npm` project (own `package-lock.json`, own `CLAUDE.md`/`AGENTS.md`). They are **not** pnpm workspace members (not listed in `pnpm-workspace.yaml`, no `workspace:*` deps) and talk to `apps/api` over REST through `@Gezalink/api-client` (Phase 8). They never import `@Gezalink/api` or Prisma, and `@supabase/supabase-js` is no longer a dependency of either app.
+2. **One standalone Expo app** (`marketplace-app/`) — the mobile client, its own `npm` project (own `package-lock.json`, own `CLAUDE.md`/`AGENTS.md`). `partner-app/` (the broker app) was retired and deleted in v2 (S1.2, decision D3); it is recoverable from git history. The app is **not** a pnpm workspace member (not listed in `pnpm-workspace.yaml`, no `workspace:*` deps); it talks to `apps/api` over REST through `@Gezalink/api-client` (Phase 8). It never imports `@Gezalink/api` or Prisma, and `@supabase/supabase-js` is no longer a dependency of the app.
 
 ```
 apps/
@@ -17,7 +17,7 @@ apps/
                         (/{locale}/admin/*) AND the public tenant-facing marketplace
                         (/{locale}/(public)/*, /{locale}/auth/*) from one deployment.
   api/                — Fastify REST service (@Gezalink/api-server), port 4000. The
-                        surface the two Expo apps will use instead of PostgREST:
+                        surface the Expo app uses instead of PostgREST:
                         89 RPC routes + 11 direct table/view reads under /v1/*,
                         Better Auth at /v1/auth/*, the scheduler at /internal/*.
                         NOT used by the portal, which still calls packages/api
@@ -32,17 +32,16 @@ packages/
   api/                — Server Actions + server-side data fetching; imported by
                         apps/portal AND apps/api
   auth/                — Better Auth factory (the instance is built in packages/api)
-  api-client/          — Typed REST client for the two Expo apps. src/generated.ts is
+  api-client/          — Typed REST client for the Expo app. src/generated.ts is
                         generated from apps/api's registry; src/index.ts is written.
                         Zero dependencies — must type-check under React Native's
                         tsconfig (`pnpm --filter @Gezalink/api-client type-check:rn`).
-                        src/shared/ holds the pure helpers both Expo apps use.
+                        src/shared/ holds the pure helpers the Expo app uses.
   database/            — Prisma client singleton + schema + migrations + seed
     prisma/            — Single source of truth: schema.prisma, migrations/, seed scripts
   core-sdk/            — Shared validators, types, sanitizers (no Next.js dependency)
   ui-web/              — Shared React components, Leaflet map, Tailwind utilities (used by portal)
 marketplace-app/      — Expo Router mobile app: tenant browsing, inquiries, offers, appointments
-partner-app/          — Expo Router mobile app: broker/agent tools (listings, showings, deals)
 infra/                — Self-hosted Postgres 17 (docker-compose.selfhost.yml), the
                         extracted live SQL surface, and the per-phase gate scripts
                         (verify-phase1/2/3.sh)
@@ -101,23 +100,21 @@ Node process — see `apps/portal/Dockerfile` (built from the repo root:
 of `docs/api/migration-to-rest-api.md` removed the Cloudflare Workers deploy
 target (`wrangler`, `@opennextjs/cloudflare`, `cron-entry.ts`).
 
-### marketplace-app / partner-app (npm, run from within each directory — not part of the pnpm workspace)
+### marketplace-app (npm, run from within the directory — not part of the pnpm workspace)
 
 ```bash
-cd marketplace-app   # or partner-app
+cd marketplace-app
 npm install
 npm start             # expo start
 npx tsc --noEmit       # type-check
 npx eslint .            # lint
-npm test                 # marketplace-app: jest (node env, testMatch src/**/*.test.ts)
-                          # partner-app: node --import tsx --test src/**/__tests__/*.test.ts
+npm test                 # jest (node env, testMatch src/**/*.test.ts)
 
 # Single test file
-npx jest src/lib/date.test.ts                    # marketplace-app
-node --import tsx --test src/lib/__tests__/foo.test.ts   # partner-app
+npx jest src/lib/date.test.ts
 ```
 
-CI runs for both apps on push/PR: `.github/workflows/mobile-ci.yml` (path-filtered to `marketplace-app/**`) and `.github/workflows/partner-ci.yml` (`partner-app/**` and `packages/api-client/**`, which it links by `file:`).
+CI runs on push/PR: `.github/workflows/mobile-ci.yml` (path-filtered to `marketplace-app/**`).
 
 ## Architecture
 
@@ -138,7 +135,7 @@ CI runs for both apps on push/PR: `.github/workflows/mobile-ci.yml` (path-filter
 
 Portal staff: `super_admin > city_admin > subcity_admin`, plus lateral `city_finance` (payouts/reconciliation), `intake_agent` (triages inquiries into requirements; scoped to the cities in `intake_city_assignments`) and `advisor` (owns customer requirements; scoped to one sub-city via `AdvisorProfile`). Marketplace side: `local_broker`, `tenant`. There is no `direct_owner` role: ownership is the `Profile.is_owner` boolean capability flag on a `tenant` (see schema `Profile` model).
 
-Authority over a showing, an agreement or a deal comes from **relationship, not role**: the assigned `executor_id` runs a showing, an agreement *capturer* fills and witnesses the paper Agreement, and only the *designated closer* closes the deal. `super_admin` is none of these by default, with one documented exception: `deal.close` carries a "✓ (support)" cell, so a super_admin can close for support (accepted 2026-10-08, Phase 6.2 F2). There is one deal-close implementation, SQL `close_broker_deal_v2`, which partner-app calls through `apps/api` and the portal calls as the signed-in user (`transactions.ts#closeListingDeal` is a thin wrapper; P1.3). Details in `docs/architecture/workflow.md` §5.
+Authority over a showing, an agreement or a deal comes from **relationship, not role**: the assigned `executor_id` runs a showing, an agreement *capturer* fills and witnesses the paper Agreement, and only the *designated closer* closes the deal. `super_admin` is none of these by default, with one documented exception: `deal.close` carries a "✓ (support)" cell, so a super_admin can close for support (accepted 2026-10-08, Phase 6.2 F2). There is one deal-close implementation, SQL `close_broker_deal_v2`, which the portal calls as the signed-in user (`transactions.ts#closeListingDeal` is a thin wrapper; P1.3). Details in `docs/architecture/workflow.md` §5.
 
 ### Brokerage workflow domain (Customer / Requirement / Inquiry / Showing / Offer / Deal)
 
@@ -179,16 +176,16 @@ Exports are split into `domain/*` (the workflow: permissions, customers, inquiri
 - Schema at `packages/database/prisma/schema.prisma` (single source for both migrations and generated client); run `pnpm db:generate` after any schema change.
 - **Every pooled connection starts as `service_role`** (`options: '-c role=service_role'`). Not tuning — the self-hosted `gezalink_app` role is `NOINHERIT` with zero direct grants, so without it a connection cannot read a single table (`42501 permission denied for schema public`). `DATABASE_SESSION_ROLE` overrides it. See `docs/api/phase-3-findings.md` §2.
 
-### `@Gezalink/api-server` — the REST surface for the mobile apps
+### `@Gezalink/api-server` — the REST surface for the mobile app
 
-`apps/api` is the Fastify service the two Expo apps will talk to instead of PostgREST (Phase 3 of `docs/api/migration-to-rest-api.md`). Two rules matter more than anything else in it:
+`apps/api` is the Fastify service the Expo app talks to instead of PostgREST (Phase 3 of `docs/api/migration-to-rest-api.md`). Two rules matter more than anything else in it:
 
 1. **Never call `prisma` directly from a request path.** Use `withUser(identity, tx => …)` from `@Gezalink/api/rpc-core`. It opens one transaction, sets `SET LOCAL ROLE authenticated|anon` and `request.jwt.claims`, and *that* is what makes `auth.uid()` resolve — which is what all 107 `SECURITY DEFINER` functions and the 6 RLS policies authorize from. A bare `prisma.*` call runs as `service_role`, which is `BYPASSRLS`, so it returns **every** user's rows with no error at all. This failure mode is silent by construction: broken authorization here produces empty or over-broad results, never an exception.
 2. **Add an RPC by adding one entry to `src/rpc/http-map.ts`**, then `pnpm generate:api`. Argument names, types, defaults and return kinds are generated from the live catalog (`infra/postgres/extracted/`) — never hand-written, because a mistyped `numeric` or a missing `DEFAULT` fails silently. Routes, `packages/api-client` and `openapi.json` all derive from that one declaration, and a test fails if any committed generated file is stale.
 
 `apps/api`'s `dev`/`start` scripts run `tsx --conditions=react-server`, not plain `tsx`. Don't drop that flag, and don't add a new entry point (a script, a worker) that imports `packages/api/src/cron/*` or `observability.ts`/`storage/r2.ts` without it. Those files carry `import 'server-only'` — a Next-bundler convention with no meaning under plain Node — and `server-only`'s real npm package throws unconditionally except under the `react-server` resolution condition, which only Next sets on its own. Without the flag every one of `apps/api`'s cron routes returns a generic `500` that looks identical to a real failure; this is exactly how Phase 3's twelve routes (of the thirteen jobs today) stayed silently broken until Phase 9's smoke test caught it (`docs/api/phase-9-findings.md` §0.1).
 
-Error codes are API: the bare `RAISE EXCEPTION` text is passed through verbatim in both `error` and `message`, because all six client-side copy maps in the two Expo apps index on it. Never rewrite or prettify one.
+Error codes are API: the bare `RAISE EXCEPTION` text is passed through verbatim in both `error` and `message`, because every client-side copy map in marketplace-app indexes on it. Never rewrite or prettify one.
 
 ### v2 contract-first endpoints and modules (S0.3)
 
@@ -235,15 +232,15 @@ Private-bucket keys (documents) never go through it: use `resolveStorageHref` in
 `docs/r2-migration-runbook.md` is the historical record;
 `docs/api/phase-4-findings.md` is current where they disagree.
 
-### Mobile apps and the database
+### Mobile app and the database
 
-`marketplace-app` and `partner-app` reach Postgres only through `apps/api`'s hand-written SQL views and RPCs (`SECURITY DEFINER` functions, RLS policies) — see the `@Gezalink/api-server` section. Each app's `db/` folder is a **chronological log of SQL run by hand against the shared project** — not Prisma migrations, not auto-applied by any build step. `marketplace-app/db/README.md` documents known drift: these files were later consolidated into a tracked Prisma migration (`packages/database/prisma/migrations/20260702120000_Gezalink_mobile_backend/`). As of 2026-08-09 the live database's migration history has been **baselined** — all 28 migrations in `packages/database/prisma/migrations` are recorded as applied in `_prisma_migrations` (via `prisma migrate resolve --applied`), so `prisma migrate deploy` is unblocked and now only runs *new* migrations. This baseline records history without re-running DDL, so the live schema and the migration files are assumed (not guaranteed) to match; if you author a new Prisma migration, confirm it against the live schema before deploying. When changing anything schema-related, check whether it needs to land in both the Prisma schema *and* a new dated SQL file in the relevant app's `db/` folder, and update that app's `db/README.md` index.
+`marketplace-app` reaches Postgres only through `apps/api`'s hand-written SQL views and RPCs (`SECURITY DEFINER` functions, RLS policies) — see the `@Gezalink/api-server` section. `marketplace-app/db/` is a **chronological log of SQL run by hand against the shared project** — not Prisma migrations, not auto-applied by any build step. `marketplace-app/db/README.md` documents known drift: these files were later consolidated into a tracked Prisma migration (`packages/database/prisma/migrations/20260702120000_Gezalink_mobile_backend/`). As of 2026-08-09 the live database's migration history has been **baselined** — all 28 migrations in `packages/database/prisma/migrations` are recorded as applied in `_prisma_migrations` (via `prisma migrate resolve --applied`), so `prisma migrate deploy` is unblocked and now only runs *new* migrations. This baseline records history without re-running DDL, so the live schema and the migration files are assumed (not guaranteed) to match; if you author a new Prisma migration, confirm it against the live schema before deploying. When changing anything schema-related, check whether it needs to land in both the Prisma schema *and* a new dated SQL file in `marketplace-app/db/`, and update its `db/README.md` index. (`partner-app/db/` went with partner-app; its SQL is in git history and in the Prisma baseline.)
 
 **Migration history is baselined (P2.6, 2026-10-20) and production is migrated (P5.1, 2026-10-20).** `packages/database/prisma/migrations/00000000000000_baseline` is production's schema as of the extraction that existed then, generated by `infra/scripts/generate-baseline.sh`; the 80-odd older migrations moved to `migrations_archive/` (history, not a build path). A fresh database is `infra/postgres/ci/roles.sql` then `prisma migrate deploy` (CI does exactly this on Postgres 17: `portal-ci.yml` and `api-ci.yml`). The baseline was recorded with `prisma migrate resolve --applied`, and all 22 migrations from `20261019120000` to `20261023130000` were then applied with `migrate deploy`; `migrate status` is clean. The old pre-baseline rows stay in `_prisma_migrations` and show as "not found locally"; that is expected. The root `.env` still points at the Supabase database, so Prisma commands run from `packages/database` hit production: that is deliberate for `migrate deploy`, dangerous for anything else. 
 
 **Production state (2026-10-20):** `infra/postgres/extracted/` was re-extracted after the deploy and now reflects the live catalog, including Phases 2–4 (the hand-appended blocks are gone). A pre-deploy dump is at `~/gezalink-prod-pre-phase5.dump` on the operator's machine (not in the repo). `20261023110000` dropped `system_configuration.company_commission_percentage` (value at the time: 20.00). `20261020100000` needed no manual cleanup (no offer had two agreements). Still open under P5.1: set `REDIS_URL`, `EMAIL_FROM`, `RESEND_API_KEY` on the portal host before it restarts, ship both mobile builds, and flip `workflow_guard_mode` to `enforce` per entity after 7 clean days of `infra/scripts/check-transition-violations.sh` (listing, then deal and payout, then agreement and code). Operating constants (offer timing, counter cap, reserve window, lease lead, budget band, variance tolerance) are `system_configuration` columns read via `getSystemSettings()` / SQL `_cfg(key)`, not code constants.
 
-As of `2026-08-06-restrict-broker-owner-listing.sql`, brokers cannot self-list through `marketplace-app` (`broker_not_allowed`); they manage listings exclusively via `partner-app`. Tenants with `is_owner` still self-list in `marketplace-app`.
+As of `2026-08-06-restrict-broker-owner-listing.sql`, brokers cannot self-list through `marketplace-app` (`broker_not_allowed`); the broker listing flow lived in `partner-app`, which is retired (S1.2), so the two brokers who used it sign in to `marketplace-app` with the same account; the SQL restriction itself is revisited with the v2 listing model (Stages 2–3). Tenants with `is_owner` still self-list in `marketplace-app`.
 
 ## Environment Variables
 
@@ -280,7 +277,7 @@ immediately rather than at the next session-cache expiry. Absent in dev, the
 middleware falls back to an authoritative database lookup; absent in production,
 `markRevoked()` throws rather than silently degrading a security control.
 
-`marketplace-app`/`partner-app` use the Expo-prefixed equivalents (`EXPO_PUBLIC_MEDIA_CDN_BASE`, …) in their own `.env` files. There is no Supabase configuration anywhere: the legacy-session bridge and its env vars were deleted 2026-10-19 (P1.5).
+`marketplace-app` uses the Expo-prefixed equivalents (`EXPO_PUBLIC_MEDIA_CDN_BASE`, …) in its own `.env` file. There is no Supabase configuration anywhere: the legacy-session bridge and its env vars were deleted 2026-10-19 (P1.5).
 
 ## Key Conventions
 
@@ -289,4 +286,4 @@ middleware falls back to an authoritative database lookup; absent in production,
 - **"Can a customer see and act on this listing" has one definition** (P5.6): SQL `listing_is_discoverable()` / `listing_accepts_offers()` and TypeScript `packages/api/src/listing-visibility.ts` (`LISTING_DISCOVERABLE`, `isListingDiscoverable`). Don't write `status = 'active' AND is_public …` into a new query or view; a test fails if the TypeScript form reappears, and `listing-visibility.db.test.ts` pins SQL to TypeScript for every `ListingStatus`. `call_center_phone` / `call_center_working_hours` and per-role `is_active` are deliberate and documented (permanent name; availability, never authority).
 - **Image optimization** in portal is locked to the R2 CDN host (`NEXT_PUBLIC_MEDIA_CDN_BASE`); adding other domains requires updating `next.config.ts`.
 - **Workspace packages ship raw TypeScript** (no build step); `apps/portal` uses `transpilePackages` to compile them. Don't add a compile step to packages unless necessary.
-- **Mobile and web don't share code, but the two mobile apps do.** `marketplace-app`/`partner-app` can't import `@Gezalink/core-sdk` or `@Gezalink/api` (Next.js/Node-oriented). Pure helpers both apps need (phone normalization, media URLs, money, video validation, the renewal clock) live once in `packages/api-client/src/shared/`, exported from the package root; each app keeps thin wrappers in `src/lib/`. Phone normalization there is held byte-identical to `core-sdk` and SQL `_normalize_phone` by `packages/core-sdk/src/__fixtures__/msisdn.json`. Check the web side too when changing a business rule that applies to both.
+- **Mobile and web don't share code.** `marketplace-app` can't import `@Gezalink/core-sdk` or `@Gezalink/api` (Next.js/Node-oriented). Pure helpers the app shares with the web side (phone normalization, media URLs, money, video validation, the renewal clock) live once in `packages/api-client/src/shared/`, exported from the package root; each app keeps thin wrappers in `src/lib/`. Phone normalization there is held byte-identical to `core-sdk` and SQL `_normalize_phone` by `packages/core-sdk/src/__fixtures__/msisdn.json`. Check the web side too when changing a business rule that applies to both.

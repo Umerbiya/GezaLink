@@ -2,6 +2,10 @@
 
 Decision D3: GezaLink Partner is retired. Two brokers use it. They keep their Better Auth accounts and manage listings in the main GezaLink app.
 
+## Update 2026-12-01: development stage, no store step
+
+The owner confirmed GezaLink is still in development and all data is test data: there is no real broker, no store listing and nothing to notify. The EAS build, store submission, `MAIN_APP_IOS_APP_ID`, the broker notice and the 30-day unpublish are **not needed**; the sections below stay as the runbook for a production sunset if one is ever required. Source cleanup was done on that basis. Only the `git rm -r partner-app .github/workflows/partner-ci.yml` step is outstanding, because the auto-mode classifier blocked the agent from running it (see `stage_1_status.md`).
+
 ## Status
 
 | Step | State | Who |

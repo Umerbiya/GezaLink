@@ -1,6 +1,5 @@
 /**
- * Video-file validation for listing uploads, shared so broker (partner-app) and
- * owner (marketplace-app) uploads validate identically (P1.6). Pure: callers read
+ * Video-file validation for listing uploads, shared so every Expo app's uploads validate identically (P1.6). Pure: callers read
  * the bytes and size from the picked asset.
  */
 

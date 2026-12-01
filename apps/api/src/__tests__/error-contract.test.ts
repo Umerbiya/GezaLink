@@ -37,11 +37,10 @@ import {
 const repoRoot = resolve(import.meta.dirname, '../../../..');
 
 /**
- * Where each client keeps its code → copy map. Read from source so the test tracks
+ * Where the client keeps its code → copy map. Read from source so the test tracks
  * the apps rather than a snapshot of them.
  */
 const CLIENT_MAPS = [
-  ['partner-app/src/services/rpc.ts', 'MESSAGES'],
   // Phase 8 moved these three from `src/services/supabase/` to `src/services/api/`
   // (the transport swap off Supabase) — same const name, new home.
   ['marketplace-app/src/services/api/offers-repo.ts', 'ERROR_MESSAGES'],
@@ -107,34 +106,19 @@ function raisedCodes(): Set<string> {
  * Asserted as an exact list: if one of them starts being raised, or a *new* dead
  * key appears, this test says so instead of drifting.
  */
-// `ambiguous_accepted_offers` joined the list when production was re-extracted after
-// P5.1: its only raiser, `_resolve_lead_offer`, was dropped by 20261019130000.
-const DEAD_CLIENT_KEYS = ['ambiguous_accepted_offers', 'blocked_by_admin', 'not_premium', 'slot_not_available'];
+// The four keys that used to be here (`ambiguous_accepted_offers`, `blocked_by_admin`, `not_premium`,
+// `slot_not_available`) were all partner-app copy, which went with partner-app (S1.2).
+const DEAD_CLIENT_KEYS: string[] = [];
 
 describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the clients between them map 75 codes', () => {
-    // The plan says "~50" and names only partner-app. Pinned so the real number is
-    // visible and a new map added to either app has to be wired in above.
-    // 56 → 65 in Phase 4.1: marketplace-app gained copy for the workflow-rewrite codes a
-    // customer-side call can now hit (offer_draft_not_found, listing_not_available,
-    // customer_not_registered, not_a_customer, requirement_not_active,
-    // requirement_not_found, customer_name_required, showing_not_cancellable,
-    // sub_city_required). The "every key is producible" test below proves each is raised.
-    // 65 → 73 in Phase 4.2: partner-app gained copy for the codes the executor, agreement and
-    // offer-keyed deal calls now raise (not_executor, already_started, offer_not_accepted,
-    // not_agreement_capturer, agreement_frozen_field, agreement_not_ready, deal_exists,
-    // ambiguous_accepted_offers). `code_not_bound` is raised once the 3-arg photo overload is gone (Stage 5.3).
-    // 73 → 75 in P1.3 (2026-10-19): partner-app gained copy for listing_not_closeable and
-    // commission_split_invalid, raised by the single SQL deal close.
-    // 75 → 76 in P2.2 (2026-10-20): partner-app gained copy for agreement_exists.
-    // 76 → 78 in P3.1/P3.2 (2026-10-21): `deal_not_correctable` (partner-app) and
-    // `listing_has_live_deal` (both apps), raised by the new deal-correction and withdrawal SQL.
-    // 78 → 79 in P4.3 (2026-10-23): partner-app gained copy for `code_not_entered`.
-    // 79 → 82 in P4.7: `dispute_exists`, `payout_on_hold`, `payout_not_disputable`.
-    expect(clientKeys.size).toBe(82);
+  it('the client maps between them hold 45 codes', () => {
+    // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
+    // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
+    // five maps remain.
+    expect(clientKeys.size).toBe(45);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

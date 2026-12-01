@@ -1,5 +1,5 @@
 /**
- * Shared by both Expo apps (docs/oct_19/implementation_plan.md P1.6); was partner-app/src/lib/money.ts.
+ * Shared by the Expo apps (docs/oct_19/implementation_plan.md P1.6).
  *
  * ETB money without floats (audit B1).
  *

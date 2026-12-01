@@ -20,7 +20,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 PATTERN='\blead(s)?\b|LeadStatus|LeadSource|ContactAttempt|contact_attempt|PropertyRequest\b|property_request|call_center_agent|callCenter|call-center|direct_owner|owning_advisor|assigned_advisor|CustomerIdentity|customer_identit|\bcallback(s)?\b|offer_advisor_action|adopt_guest|submit_lead|request_showing|resolve_offer_advisor|status_v2|outcome_v2'
-out=$(git ls-files -co --exclude-standard -- packages apps marketplace-app/src partner-app/src infra/postgres/extracted \
+out=$(git ls-files -co --exclude-standard -- packages apps marketplace-app/src infra/postgres/extracted \
  | grep -vE '/migrations/|node_modules|\.generated\.ts|openapi\.json|\.next/|\.open-next/|\.turbo/|\.md$' \
  | grep -vE '^infra/postgres/extracted/(live-schema|indexes|policies|grants-|rls-tables|accepted-drift|table-rowcounts|triggers)' \
  | xargs grep -nEi "$PATTERN" 2>/dev/null \
@@ -28,8 +28,8 @@ out=$(git ls-files -co --exclude-standard -- packages apps marketplace-app/src p
  | grep -vE '^(apps/portal/components/audit/AuditLogTable|apps/portal/components/users/UserDetail)\.tsx' \
  | grep -vE '^packages/database/prisma/schema\.prisma:(200|201|2[0-9][0-9]):' \
  | grep -vE '^[^:]+:[0-9]+:.*(callbacks?\b|callCenter(Phone|WhatsApp|Telegram)|call_center_(phone|working_hours)|contact_attempt_ttl_hours)' \
- | grep -vE '^(marketplace-app/src|partner-app/src)/.*(status_v2|outcome_v2)|^partner-app/src/lib/(agreement-payload|agreement-draft-store)\.ts' \
- | grep -vE '^(apps/portal/lib/sidebar-nav\.test\.ts|marketplace-app/src/(i18n/messages|services/contact|services/find-me)\.test\.ts|partner-app/src/lib/__tests__/agreement-payload\.test\.ts|apps/api/src/__tests__/registry\.test\.ts|packages/api/src/__tests__/(inquiries\.db|offers|showings\.db|deals\.db|integrity-triggers\.db|partner-offer-keyed\.db)\.test\.ts):' \
+ | grep -vE '^marketplace-app/src/.*(status_v2|outcome_v2)' \
+ | grep -vE '^(apps/portal/lib/sidebar-nav\.test\.ts|marketplace-app/src/(i18n/messages|services/contact|services/find-me)\.test\.ts|apps/api/src/__tests__/registry\.test\.ts|packages/api/src/__tests__/(inquiries\.db|offers|showings\.db|deals\.db|integrity-triggers\.db|partner-offer-keyed\.db)\.test\.ts):' \
  | grep -vE "^infra/postgres/extracted/functions\.sql:.*(source_table = 'leads'|property_request_id|contact_attempt_id|showing_(status|outcome)_v2)" \
  | grep -vE '^infra/postgres/extracted/functions\.sql:[0-9]+:\s+-- `property_request_id`'
 )

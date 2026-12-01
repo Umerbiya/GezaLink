@@ -1,7 +1,7 @@
 {
   // React Native's compiler options, transcribed from `expo/tsconfig.base` (which
-  // both marketplace-app and partner-app extend) rather than extended from it: this
-  // package is a pnpm workspace member and the Expo apps are not, so `expo` is not
+  // marketplace-app extends) rather than extended from it: this
+  // package is a pnpm workspace member and the Expo app is not, so `expo` is not
   // resolvable from here.
   //
   // This is what §3.7's "packages/api-client builds and type-checks under React

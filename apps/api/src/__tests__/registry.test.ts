@@ -21,6 +21,7 @@ import { describe, expect, it } from 'vitest';
 
 import { PUBLIC_RPCS } from '../rpc/http-map.ts';
 import { PG_CASTS, RPCS, RPC_NAMES, assertRegistered, inputSchemaFor, pathSchemaFor } from '../rpc/registry.ts';
+import { PARTNER_RETIRED_RPCS } from '../rpc/retired.ts';
 
 const repoRoot = resolve(import.meta.dirname, '../../../..');
 const EXTRACTED = join(repoRoot, 'infra/postgres/extracted');
@@ -112,7 +113,7 @@ function mobileRpcCalls(): Set<string> {
     /\brpc<[^>]*>\(\s*'([a-z0-9_]+)'/g,
     /(?<![.\w])rpc\(\s*'([a-z0-9_]+)'/g,
   ];
-  for (const app of ['marketplace-app/src', 'partner-app/src']) {
+  for (const app of ['marketplace-app/src']) {
     for (const file of walk(join(repoRoot, app))) {
       const source = readFileSync(file, 'utf8');
       for (const pattern of patterns) {
@@ -120,8 +121,6 @@ function mobileRpcCalls(): Set<string> {
       }
     }
   }
-  // `partner-app/src/services/rpc.ts` is the wrapper itself: `supabase.rpc(fn, …)`
-  // with a variable. Nothing to extract, and nothing to assert about it.
   return found;
 }
 
@@ -136,7 +135,16 @@ describe('registry / live catalog parity', () => {
     expect(RPCS.submit_offer_on_behalf).toBeUndefined();
     expect(RPCS.respond_offer_on_behalf).toBeUndefined();
 
-    const AHEAD_OF_APPS: string[] = [];
+    // Routes kept with no current caller. partner-app was deleted (S1.2), so its RPCs have none:
+    // the retired ones answer 410 until S1.5 removes their `http-map.ts` entries, and the other four
+    // are kept by removal-inventory §5 (notification prefs, geography lookups).
+    const AHEAD_OF_APPS: string[] = [
+      ...PARTNER_RETIRED_RPCS,
+      'get_notification_prefs',
+      'update_notification_prefs',
+      'list_cities',
+      'list_sub_cities',
+    ];
     // Stage 5.3 dropped the routes only pre-Stage-4 builds called (the forced-update floor is up), so
     // every route is called by a current app.
 

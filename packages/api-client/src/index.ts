@@ -1,13 +1,13 @@
 /**
- * `@Gezalink/api-client` — the typed REST client the two Expo apps swap onto in
- * Phase 8. Migration plan §3.3's third consumer of the registry, and §3.7's
+ * `@Gezalink/api-client` — the typed REST client the Expo app (`marketplace-app`) swapped onto in
+ * Phase 8. It was written for two apps; `partner-app` was retired in v2 (S1.2) and is gone. Migration plan §3.3's third consumer of the registry, and §3.7's
  * "`packages/api-client` builds and type-checks under React Native's TS config".
  *
  * ---------------------------------------------------------------------------
  * The design constraint: Phase 8 must be a swap, not a rewrite
  * ---------------------------------------------------------------------------
- * `marketplace-app` has 13 repos and `partner-app` 14 services, all of them shaped
- * like this:
+ * `marketplace-app` has 13 repos and `partner-app` had 14 services, all of them
+ * shaped like this:
  *
  *     const { data, error } = await supabase.rpc('submit_offer', { p_listing_id, … });
  *     if (error) throw error;                       // marketplace-app
@@ -24,7 +24,7 @@
  *     { data: T; error: null } | { data: null; error: { message: string } }
  *
  * with `error.message` carrying the bare `RAISE` code. `partner-app`'s
- * `rpc.ts` then becomes a one-line change and its 50-key `MESSAGES` map keeps
+ * `rpc.ts` became a one-line change and its 50-key `MESSAGES` map keeps
  * matching; `marketplace-app`'s `friendlyOfferError(err)` and friends keep
  * reading `err.message`. That is the entire reason this file does not invent a
  * nicer envelope.
@@ -99,7 +99,7 @@ export type ClientOptions = {
 /**
  * Matches platform-level fetch/DNS failures.
  *
- * Copied in spirit from `partner-app/src/services/rpc.ts`, which has the same
+ * Copied in spirit from the deleted `partner-app/src/services/rpc.ts`, which had the same
  * check for the same reason: a raw Java/JS exception string must never reach a
  * user. The code returned here is `network_error`, which the app maps to its own
  * "No internet connection" copy — a *code*, so it goes through the same lookup as

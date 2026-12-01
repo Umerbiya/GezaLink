@@ -29,7 +29,7 @@ done
 
 printf '\n\033[1mB. No Supabase dependency\033[0m\n'
 deps="$(grep -n '"@supabase/' packages/api/package.json apps/portal/package.json apps/api/package.json \
-  apps/scheduler/package.json marketplace-app/package.json partner-app/package.json 2>/dev/null || true)"
+  apps/scheduler/package.json marketplace-app/package.json 2>/dev/null || true)"
 if [[ -z "$deps" ]]; then pass "no @supabase/* in any package.json"; else fail "@supabase dependency remains:"; echo "$deps" | sed 's/^/        /'; fi
 if grep -nE "^[^/*]*['\"]mirror-to-r2['\"]" apps/scheduler/src/schedule.ts apps/api/src/routes/internal/index.ts >/dev/null 2>&1; then
   fail "mirror-to-r2 is still scheduled or registered"
@@ -40,7 +40,7 @@ fi
 printf '\n\033[1mC. The §15.1 grep gate (code only, comments excluded)\033[0m\n'
 # The legacy-session bridge was deleted 2026-10-19 (P1.5), so it is no longer allowed.
 hits="$(grep -rniE "supabase" --include='*.ts' --include='*.tsx' \
-    apps packages marketplace-app/src partner-app/src 2>/dev/null |
+    apps packages marketplace-app/src 2>/dev/null |
   grep -vE "node_modules|/\.next/|\.open-next|__tests__|\.test\.ts" |
   grep -vE "^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*|#)" |
   grep -vE "legal\.tsx|listings-provider\.tsx|listings-repo\.ts|listing/\[id\]\.tsx|errors\.test|api-client/src/index\.test" || true)"
