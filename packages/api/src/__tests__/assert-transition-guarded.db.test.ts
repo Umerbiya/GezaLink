@@ -1,9 +1,9 @@
 /**
  * v2 S0.4: `assertTransitionGuarded(tx, table, from, to, rowIn)` (db-harness.ts).
  *
- * Two halves. First, the helper agrees with the real guards on tables that have them (customers,
- * listings: listing is in `log` mode in production, and the helper must still prove the guard CAN
- * refuse). Second, the helper must be able to fail: each bad fixture below is a table built inside
+ * Two halves. First, the helper agrees with the real guard on a table that has one (listings: the
+ * listing guard is in `log` mode until S2.3, and the helper must still prove the guard CAN refuse; the v1
+ * customers guard went with its table in S2.2). Second, the helper must be able to fail: each bad fixture below is a table built inside
  * the rolled-back transaction, and the helper has to throw on it. No fixture survives the test.
  *
  * Needs a database (see db-harness.ts) and `SET LOCAL ROLE postgres`, like the other guard suites.
@@ -27,11 +27,6 @@ describeDb('assertTransitionGuarded (needs DATABASE_URL)', () => {
     await closeRolledBackTx(tx);
   });
 
-  const customerIn = (status: string) =>
-    id(tx, `INSERT INTO customers (full_name, status, blocked_reason) VALUES ('T', $1::"CustomerStatus", $2) RETURNING id`, [
-      status,
-      status === 'blocked' ? 'test' : null,
-    ]);
   const listingIn = (status: string) =>
     id(
       tx,
@@ -44,13 +39,6 @@ describeDb('assertTransitionGuarded (needs DATABASE_URL)', () => {
     const isEdge = async (entity: string, from: string, to: string) =>
       (await tx.query(`SELECT 1 FROM workflow_transitions WHERE entity = $1 AND from_status = $2 AND to_status = $3`, [entity, from, to])).rowCount === 1;
 
-    it('customers: two edges (the sanctioned write must succeed on each)', async () => {
-      expect(await isEdge('customer', 'active', 'inactive')).toBe(true);
-      expect(await isEdge('customer', 'blocked', 'active')).toBe(true);
-      await assertTransitionGuarded(tx, 'customers', 'active', 'inactive', customerIn);
-      await assertTransitionGuarded(tx, 'customers', 'blocked', 'active', customerIn);
-    });
-
     it('listings (log mode in production): an edge, and a non-edge the sanctioned write must refuse', async () => {
       expect(await isEdge('listing', 'active', 'closed')).toBe(true);
       expect(await isEdge('listing', 'draft', 'rented')).toBe(false);
@@ -58,14 +46,14 @@ describeDb('assertTransitionGuarded (needs DATABASE_URL)', () => {
       await assertTransitionGuarded(tx, 'listings', 'draft', 'rented', listingIn);
     });
 
-    it('throws when the real customers guard is switched off (the proof on a real table)', async () => {
+    it('throws when the real listings guard is switched off (the proof on a real table)', async () => {
       let thrown: unknown = null;
       await attempt(tx, async () => {
         await tx.query('SET LOCAL ROLE postgres');
-        await tx.query('ALTER TABLE customers DISABLE TRIGGER trg_customer_transition_guard');
+        await tx.query('ALTER TABLE listings DISABLE TRIGGER trg_listing_transition_guard');
         await tx.query('SET LOCAL ROLE service_role');
         try {
-          await assertTransitionGuarded(tx, 'customers', 'active', 'inactive', customerIn);
+          await assertTransitionGuarded(tx, 'listings', 'active', 'closed', listingIn);
         } catch (e) {
           thrown = e;
         }
@@ -74,7 +62,7 @@ describeDb('assertTransitionGuarded (needs DATABASE_URL)', () => {
     });
 
     it('leaves the caller transaction as it found it (guard mode, rows)', async () => {
-      const { rows } = await tx.query(`SELECT count(*)::int AS n FROM customers WHERE full_name = 'T' AND blocked_reason IS NULL AND status = 'inactive'`);
+      const { rows } = await tx.query(`SELECT count(*)::int AS n FROM listings WHERE title = 'T Listing' AND status = 'closed'`);
       expect(rows[0].n).toBe(0);
     });
   });
@@ -101,10 +89,10 @@ describeDb('assertTransitionGuarded (needs DATABASE_URL)', () => {
         'zz_disabled',
         `${BASE}
          CREATE TRIGGER trg_zz BEFORE UPDATE OF status ON public.$T FOR EACH ROW
-           EXECUTE FUNCTION public.fn_guard_status_transition('customer', 'status');
+           EXECUTE FUNCTION public.fn_guard_status_transition('listing', 'status');
          ALTER TABLE public.$T DISABLE TRIGGER trg_zz;`,
       );
-      await expect(assertTransitionGuarded(tx, 'zz_disabled', 'active', 'inactive', rowInFor('zz_disabled'))).rejects.toThrow(/DISABLED/);
+      await expect(assertTransitionGuarded(tx, 'zz_disabled', 'active', 'closed', rowInFor('zz_disabled'))).rejects.toThrow(/DISABLED/);
     });
 
     it('throws for a look-alike trigger that lets every write through', async () => {
@@ -123,14 +111,14 @@ describeDb('assertTransitionGuarded (needs DATABASE_URL)', () => {
         'zz_wrongrow',
         `${BASE}
          CREATE TRIGGER trg_zz BEFORE UPDATE OF status ON public.$T FOR EACH ROW
-           EXECUTE FUNCTION public.fn_guard_status_transition('customer', 'status');`,
+           EXECUTE FUNCTION public.fn_guard_status_transition('listing', 'status');`,
       );
       const lying = async () => id(tx, `INSERT INTO public.zz_wrongrow (status) VALUES ('active') RETURNING id`);
-      await expect(assertTransitionGuarded(tx, 'zz_wrongrow', 'inactive', 'active', lying)).rejects.toThrow(/returned a row in status 'active'/);
+      await expect(assertTransitionGuarded(tx, 'zz_wrongrow', 'closed', 'active', lying)).rejects.toThrow(/returned a row in status 'active'/);
     });
 
     it('throws when from and to are the same', async () => {
-      await expect(assertTransitionGuarded(tx, 'customers', 'active', 'active', customerIn)).rejects.toThrow(/same status/);
+      await expect(assertTransitionGuarded(tx, 'listings', 'active', 'active', listingIn)).rejects.toThrow(/same status/);
     });
 
     it('passes a correctly guarded look-alike table (the fixtures fail for the stated reason, not by accident)', async () => {
@@ -138,10 +126,10 @@ describeDb('assertTransitionGuarded (needs DATABASE_URL)', () => {
         'zz_good',
         `${BASE}
          CREATE TRIGGER trg_zz BEFORE UPDATE OF status ON public.$T FOR EACH ROW WHEN (old.status IS DISTINCT FROM new.status)
-           EXECUTE FUNCTION public.fn_guard_status_transition('customer', 'status');`,
+           EXECUTE FUNCTION public.fn_guard_status_transition('listing', 'status');`,
       );
-      await assertTransitionGuarded(tx, 'zz_good', 'active', 'inactive', rowInFor('zz_good'));
-      await assertTransitionGuarded(tx, 'zz_good', 'inactive', 'active', rowInFor('zz_good'));
+      await assertTransitionGuarded(tx, 'zz_good', 'active', 'closed', rowInFor('zz_good'));
+      await assertTransitionGuarded(tx, 'zz_good', 'closed', 'active', rowInFor('zz_good'));
     });
   });
 });

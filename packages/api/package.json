@@ -53,11 +53,8 @@
     "./public/saved-searches": "./src/public/saved-searches.ts",
     "./public/recently-viewed": "./src/public/recently-viewed.ts",
     "./cron/listing-lifecycle": "./src/cron/listing-lifecycle.ts",
-    "./cron/boost-expiry": "./src/cron/boost-expiry.ts",
     "./cron/notify-saved-searches": "./src/cron/notify-saved-searches.ts",
     "./cron/media-reconcile": "./src/cron/media-reconcile.ts",
-    "./cron/showing-reminder": "./src/cron/showing-reminder.ts",
-    "./cron/offer-expiry": "./src/cron/offer-expiry.ts",
     "./cron/notification-retry": "./src/cron/notification-retry.ts"
   },
   "scripts": {

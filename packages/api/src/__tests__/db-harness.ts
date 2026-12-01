@@ -33,9 +33,10 @@ export async function connectServiceRole(): Promise<Tx> {
 }
 
 /** The Phase 1.7 suites refuse a database without the SQL core, for the same reason. */
-export const PHASE_1_7 = { fn: 'public._transition_requirement', migration: '20261002190000_workflow_sql_core' };
+/** The SQL the db suites need: the listing transition door (the v1 workflow core went to archive_v1 in S2.2). */
+export const LISTING_GUARD_SQL = { fn: 'public._transition_listing', migration: '20261020110000_listing_transition_guard' };
 
-export async function openRolledBackTx(opts: { requires?: typeof PHASE_1_7 } = {}): Promise<Tx> {
+export async function openRolledBackTx(opts: { requires?: typeof LISTING_GUARD_SQL } = {}): Promise<Tx> {
   const client = await connectServiceRole();
   const { rows } = await client.query<{ ok: boolean; fn: boolean }>(
     `SELECT to_regclass('public.workflow_transitions') IS NOT NULL AS ok,
@@ -130,9 +131,8 @@ export async function id(tx: Tx, sql: string, params: unknown[] = []): Promise<s
 }
 
 /**
- * The minimum world every suite needs: two profiles, a city/sub-city, two listings
- * (each deal gets its own listing here for simplicity; listing_id stopped being unique in 2.8), one deal
- * per listing, and an active customer.
+ * The minimum world every suite needs: two profiles, a city/sub-city and two listings. (It also made one deal per
+ * listing and a customer until S2.2 archived those tables.)
  */
 export async function baseFixture(tx: Tx) {
   const advisor = await id(tx, `INSERT INTO profiles (id, full_name, role) VALUES (gen_random_uuid(), 'T Advisor', 'advisor') RETURNING id`);
@@ -148,19 +148,7 @@ export async function baseFixture(tx: Tx) {
     );
   const listingA = await listing('T Listing A');
   const listingB = await listing('T Listing B');
-  // A legacy-dated deal: ck_deal_offer_required lets a deal with no offer exist only
-  // if it closed before the deploy timestamp, and `now()` outgrows that literal.
-  const deal = async (l: string) =>
-    id(
-      tx,
-      `INSERT INTO listing_transactions (listing_id, closing_price, closed_at, executed_by_id, listing_source)
-       VALUES ($1, 10000, '2026-09-01T00:00:00Z', $2, 'owner_self_listed') RETURNING id`,
-      [l, advisor],
-    );
-  const dealA = await deal(listingA);
-  const dealB = await deal(listingB);
-  const customer = await id(tx, `INSERT INTO customers (full_name) VALUES ('T Customer') RETURNING id`);
-  return { advisor, other, city, subCity, listingA, listingB, dealA, dealB, customer };
+  return { advisor, other, city, subCity, listingA, listingB };
 }
 
 /** A profile with `role`; `status` is the profiles.assignment_status mirror. */

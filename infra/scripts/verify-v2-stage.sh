@@ -300,7 +300,7 @@ boot_smoke() {
       grep -E '"level":(50|60)' "$LOGDIR/boot.log" | tail -3 | cut -c1-700 | sed 's/^/        /'
     fi
   done
-  code="$(curl -s -o /dev/null -w '%{http_code}' -m 10 -X POST "http://127.0.0.1:$port/internal/cron/offer-expiry")"
+  code="$(curl -s -o /dev/null -w '%{http_code}' -m 10 -X POST "http://127.0.0.1:$port/internal/cron/listing-lifecycle")"
   if [[ "$code" == 401 ]]; then pass "POST /internal/cron/* without the secret is 401"; else fail "cron route without a secret is $code, expected 401"; fi
   stop_api
 }

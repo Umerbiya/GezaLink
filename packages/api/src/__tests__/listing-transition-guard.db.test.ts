@@ -8,8 +8,7 @@
  *                 (_transition_listing) still works for every edge, and a non-edge
  *                 through it is refused too
  *   _transition_listing   no-op on same status / unmet `from`; listing_not_found
- *   sanctioned writers    owner_submit_listing, close_broker_deal_v2's listing move,
- *                         upsert_broker_listing leaving a rented listing alone
+ *   sanctioned writers    owner_submit_listing (the broker doors went to archive_v1 in S2.2),
  *
  * Needs a database (see db-harness.ts) as a superuser session (it flips the guard mode
  * inside the rolled-back transaction). Every write is rolled back.
@@ -17,7 +16,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  PHASE_1_7,
+  LISTING_GUARD_SQL,
   actAs,
   attempt,
   closeRolledBackTx,
@@ -36,7 +35,7 @@ const describeDb = hasDatabase ? describe : describe.skip;
 
 describeDb('P2.1 listing transition guard (needs DATABASE_URL)', () => {
   let tx: Tx;
-  const w = {} as { city: string; sub: string; owner: string; broker: string };
+  const w = {} as { city: string; sub: string; owner: string };
 
   const setMode = async (mode: 'off' | 'log' | 'enforce') => {
     // The session starts as service_role, which cannot touch the mode table (by design).
@@ -59,15 +58,13 @@ describeDb('P2.1 listing transition guard (needs DATABASE_URL)', () => {
     (await one<{ m: boolean }>(tx, `SELECT _transition_listing($1, $2::"ListingStatus", $3::"ListingStatus") AS m`, [row, to, from])).m;
 
   beforeAll(async () => {
-    tx = await openRolledBackTx({ requires: PHASE_1_7 });
+    tx = await openRolledBackTx({ requires: LISTING_GUARD_SQL });
     const has = await one<{ ok: boolean }>(tx, `SELECT to_regproc('public._transition_listing') IS NOT NULL AS ok`);
     if (!has.ok) throw new Error('apply migration 20261020110000_listing_transition_guard to the replica first');
     await keep(tx, async () => {
       w.city = await id(tx, `INSERT INTO cities (name) VALUES ('T City ' || gen_random_uuid()) RETURNING id`);
       w.sub = await id(tx, `INSERT INTO sub_cities (city_id, name) VALUES ($1, 'T Sub') RETURNING id`, [w.city]);
       w.owner = await profile(tx, 'tenant', 'T Owner');
-      const subAdmin = await staff.subcityAdmin(tx, w.sub);
-      w.broker = await staff.broker(tx, w.sub, subAdmin, 'premium');
     });
   });
 
@@ -206,41 +203,6 @@ describeDb('P2.1 listing transition guard (needs DATABASE_URL)', () => {
       const out = await one<{ s: string }>(tx, `SELECT owner_submit_listing($1) AS s`, [l]);
       expect(out.s).toBe('pending_verification');
       expect((await one<{ status: string }>(tx, `SELECT status FROM listings WHERE id = $1`, [l])).status).toBe('pending_verification');
-    });
-    expect(r).toEqual({ ok: true });
-  });
-
-  it('upsert_broker_listing leaves a rented / reserved / closed listing\'s status and visibility alone', async () => {
-    for (const status of ['rented', 'reserved', 'under_offer', 'closed']) {
-      const r = await attempt(tx, async () => {
-        await setMode('enforce');
-        const l = await listing(tx, w.sub, w.owner, { status, broker: w.broker });
-        await actAs(tx, w.broker);
-        await tx.query(`SELECT upsert_broker_listing($1, $2::jsonb)`, [
-          l,
-          JSON.stringify({
-            title: 'Edited title long enough', price: '9000', property_type: 'apartment', purpose: 'rent',
-            subcity_id: w.sub, images: [], amenities: [],
-          }),
-        ]);
-        const row = await one<{ status: string; title: string }>(tx, `SELECT status, title FROM listings WHERE id = $1`, [l]);
-        expect(row.status, status).toBe(status);
-        expect(row.title).toBe('Edited title long enough');
-      });
-      expect(r, status).toEqual({ ok: true });
-    }
-  });
-
-  it('upsert_broker_listing still re-activates a draft for a premium broker', async () => {
-    const r = await attempt(tx, async () => {
-      await setMode('enforce');
-      const l = await listing(tx, w.sub, w.owner, { status: 'draft', broker: w.broker });
-      await actAs(tx, w.broker);
-      await tx.query(`SELECT upsert_broker_listing($1, $2::jsonb)`, [
-        l,
-        JSON.stringify({ title: 'Edited title long enough', price: '9000', property_type: 'apartment', purpose: 'rent', subcity_id: w.sub, images: [], amenities: [] }),
-      ]);
-      expect((await one<{ status: string }>(tx, `SELECT status FROM listings WHERE id = $1`, [l])).status).toBe('active');
     });
     expect(r).toEqual({ ok: true });
   });

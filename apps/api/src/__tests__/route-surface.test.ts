@@ -132,7 +132,7 @@ describe('route surface / auth gating', () => {
 
 describe('route surface / internal routes', () => {
   it('refuses a cron call with no secret', async () => {
-    const res = await app.inject({ method: 'POST', url: '/internal/cron/offer-expiry' });
+    const res = await app.inject({ method: 'POST', url: '/internal/cron/listing-lifecycle' });
     expect(res.statusCode).toBe(401);
     expect(res.json().error).toBe('unauthorized');
   });
@@ -140,19 +140,19 @@ describe('route surface / internal routes', () => {
   it('refuses a wrong secret', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/internal/cron/offer-expiry',
+      url: '/internal/cron/listing-lifecycle',
       headers: { 'x-cron-secret': 'wrong' },
     });
     expect(res.statusCode).toBe(401);
   });
 
   it('rejects GET on a cron route', async () => {
-    // These mutate — they expire offers and create payout rows. The portal's routes
+    // These mutate — they expire listings and write to the database. The portal's routes
     // are GET only because Cloudflare's scheduled handler cannot set a method; a
     // Node scheduler can, and a mutating GET is one prefetch away from firing.
     const res = await app.inject({
       method: 'GET',
-      url: '/internal/cron/offer-expiry',
+      url: '/internal/cron/listing-lifecycle',
       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
     });
     expect(res.statusCode).toBe(404);
@@ -167,9 +167,9 @@ describe('route surface / internal routes', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('registers all seven cron jobs, including notifications (Phase 9, six removed in v2 S1.4)', async () => {
+  it('registers all four cron jobs, including notifications (Phase 9; six removed in v2 S1.4, three more in S2.2)', async () => {
     const { CRON_JOB_NAMES } = await import('../routes/internal/index.ts');
-    expect(CRON_JOB_NAMES).toHaveLength(7);
+    expect(CRON_JOB_NAMES).toHaveLength(4);
     // `processNotificationRetries` was extracted into
     // `packages/api/src/cron/notification-retry.ts` (no `'use server'`, no
     // `next/*` import) so it can run here and from `apps/scheduler`. See that
@@ -185,8 +185,8 @@ describe('route surface / internal routes', () => {
       fs.readFileSync(new URL('../routes/internal/index.ts', import.meta.url), 'utf8'),
     );
     const ids = [...source.matchAll(/lockId: (\d+)/g)].map((m) => m[1]);
-    expect(ids).toHaveLength(7);
-    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(7);
+    expect(ids).toHaveLength(4);
+    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(4);
   });
 
   it('refuses a job_outbox drain with no secret', async () => {
@@ -212,19 +212,19 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
   });
 
   it('passes a RAISE code through verbatim with a mapped status', async () => {
-    // The end-to-end error contract: `create_inquiry` raises
-    // `listing_not_found` for a listing that is not publicly visible, and the client
-    // indexes its message map with that exact string.
+    // The end-to-end error contract: a database function raises a bare code, the client
+    // indexes its message map with that exact string, and the status is mapped. `create_inquiry`
+    // is a v2 S2.2 compatibility stub that raises `gone_upgrade_required`, which maps to 410.
     const res = await app.inject({
       method: 'POST',
       url: '/v1/listings/00000000-0000-0000-0000-0000000000ff/inquiries',
       payload: { p_device_id: 'route-surface-test' },
     });
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode).toBe(410);
     expect(res.json()).toEqual({
       data: null,
-      error: 'listing_not_found',
-      message: 'listing_not_found',
+      error: 'gone_upgrade_required',
+      message: 'gone_upgrade_required',
     });
   });
 
@@ -258,7 +258,7 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     expect(res.statusCode).toBe(422);
   });
 
-  // `showing-reminder` is one of the cheaper jobs (one SELECT for showings starting soon) — picked here because these two
+  // `listing-lifecycle` is a cheap job (a few UPDATEs on listings) — picked here because these two
   // tests actually run the job's real import chain, not just the auth/routing
   // shape around it. Before docs/api/phase-9-findings.md §0.1, this 500'd for
   // every job registered in CRON_JOBS: `import 'server-only'` cannot resolve
@@ -267,14 +267,14 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
   it('actually runs a cron job end to end, not just past the auth check', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/internal/cron/showing-reminder',
+      url: '/internal/cron/listing-lifecycle',
       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.error).toBeNull();
-    expect(body.data.job).toBe('showing-reminder');
-    expect(typeof body.data.reminded).toBe('number');
+    expect(body.data.job).toBe('listing-lifecycle');
+    expect(typeof body.data.expired).toBe('number');
   });
 
   it('is locked out while another session holds the job\'s advisory lock', async () => {
@@ -291,7 +291,7 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     // than no assertion, so this holds the lock directly instead of racing
     // for it.
     //
-    // 2010 is `showing-reminder`'s advisory lock id — transcribed from the portal
+    // 2001 is `listing-lifecycle`'s advisory lock id — transcribed from the portal
     // route and asserted distinct-and-stable by the test above; not
     // re-derived here to keep this test's setup to one raw query.
     //
@@ -310,27 +310,27 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     const { prisma } = await import('@Gezalink/database');
     await prisma.$transaction(async (tx) => {
       const [{ locked: heldByTest }] = await tx.$queryRaw<[{ locked: boolean }]>`
-        SELECT pg_try_advisory_lock(2010) as locked
+        SELECT pg_try_advisory_lock(2001) as locked
       `;
       expect(heldByTest).toBe(true);
 
       try {
         const res = await app.inject({
           method: 'POST',
-          url: '/internal/cron/showing-reminder',
+          url: '/internal/cron/listing-lifecycle',
           headers: { 'x-cron-secret': process.env.CRON_SECRET! },
         });
         expect(res.statusCode).toBe(429);
         expect(res.json().error).toBe('already_running');
       } finally {
-        await tx.$executeRaw`SELECT pg_advisory_unlock(2010)`;
+        await tx.$executeRaw`SELECT pg_advisory_unlock(2001)`;
       }
     });
 
     // Lock released — the same call now succeeds.
     const res2 = await app.inject({
       method: 'POST',
-      url: '/internal/cron/showing-reminder',
+      url: '/internal/cron/listing-lifecycle',
       headers: { 'x-cron-secret': process.env.CRON_SECRET! },
     });
     expect(res2.statusCode).toBe(200);

@@ -119,7 +119,7 @@ describe('packages/api/src/cron', () => {
   const files = readdirSync(CRON_DIR).filter((f) => f.endsWith('.ts') && f !== 'index.ts').sort();
 
   it('finds the cron modules', () => {
-    expect(files.length).toBeGreaterThanOrEqual(7);
+    expect(files.length).toBeGreaterThanOrEqual(4);
   });
 
   const routes = readFileSync(INTERNAL_ROUTES, 'utf8');

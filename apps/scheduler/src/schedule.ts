@@ -28,9 +28,7 @@ const drain: ScheduleTarget = { kind: 'drain', path: '/jobs/drain' };
 
 export const SCHEDULE: ScheduleEntry[] = [
   { cron: '*/5 * * * *', targets: [drain] },
-  { cron: '*/15 * * * *', targets: [job('showing-reminder'), job('notifications')] },
-  // Offer SLA ghost ladder runs hourly so 12h/48h/5d transitions fire promptly.
-  { cron: '0 * * * *', targets: [job('boost-expiry'), job('offer-expiry')] },
+  { cron: '*/15 * * * *', targets: [job('notifications')] },
   { cron: '30 * * * *', targets: [job('notify-saved-searches')] },
   { cron: '0 2 * * *', targets: [job('listing-lifecycle')] },
   { cron: '0 5 * * *', targets: [job('media-reconcile')] },

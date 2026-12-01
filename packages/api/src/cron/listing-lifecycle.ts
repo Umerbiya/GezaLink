@@ -54,7 +54,6 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
       },
       include: {
         owner: { select: { id: true } },
-        local_broker: { select: { id: true } },
       }
     }),
     prisma.listing.findMany({
@@ -68,16 +67,16 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
       },
       include: {
         owner: { select: { id: true } },
-        local_broker: { select: { id: true } },
       }
     })
   ]);
 
-  // Renewal (day 27) and final-warning (day 57) notices → the owner/broker's
-  // mobile notification center + Expo push. Broker profile takes precedence.
+  // Renewal (day 27) and final-warning (day 57) notices → the owner's mobile notification center + Expo push.
+  // (v2 S2.2: the broker no longer takes precedence; local_broker_profiles is archived and the S2.3 data move
+  // makes a former broker the owner of their listings.)
   // notifyInApp is best-effort per recipient so one bad row can't abort the cron.
   for (const listing of day27Listings) {
-    const recipientId = listing.local_broker?.id ?? listing.owner?.id;
+    const recipientId = listing.owner?.id;
     if (recipientId) {
       await notifyInApp({
         recipientId,
@@ -93,7 +92,7 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
   }
 
   for (const listing of day57Listings) {
-    const recipientId = listing.local_broker?.id ?? listing.owner?.id;
+    const recipientId = listing.owner?.id;
     if (recipientId) {
       await notifyInApp({
         recipientId,

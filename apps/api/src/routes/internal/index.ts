@@ -65,10 +65,6 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2001,
     load: async () => (await import('@Gezalink/api/cron/listing-lifecycle')).processListingLifecycleCron,
   },
-  'boost-expiry': {
-    lockId: 2002,
-    load: async () => (await import('@Gezalink/api/cron/boost-expiry')).processBoostExpiryCron,
-  },
   // 2005 was `sla-breach`, deleted in Phase 2.9 (the intake SLA is derived at read
   // time, so nothing writes a breach flag). The id is retired, not reused: the
   // portal's legacy route and any in-flight scheduler build still know it.
@@ -82,23 +78,17 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2008,
     load: async () => (await import('@Gezalink/api/cron/media-reconcile')).runMediaReconcileCron,
   },
-  'showing-reminder': {
-    lockId: 2010,
-    load: async () => (await import('@Gezalink/api/cron/showing-reminder')).runShowingReminderCron,
-  },
   /**
-   * Lock registry — ids in use: 1001 notifications; 2001-2002 listing-lifecycle,
-   * boost-expiry; 2006 notify-saved-searches; 2008 media-reconcile;
-   * 2010 showing-reminder; 2011 offer-expiry.
-   * Retired, do not reuse: 2003 (lease-renewal), 2004 (fomo-closeout),
-   * 2005 (sla-breach), 2007 (mirror-to-r2), 2009 (inquiry-expiry),
-   * 2012 (reserve-expiry), 2013 (requirement-expiry), 2014 (advisor-backfill;
-   * the last six removed in v2 S1.4). Next free: 2015.
+   * Lock registry — ids in use: 1001 notifications; 2001 listing-lifecycle;
+   * 2006 notify-saved-searches; 2008 media-reconcile.
+   * Retired, do not reuse: 2002 (boost-expiry), 2003 (lease-renewal),
+   * 2004 (fomo-closeout), 2005 (sla-breach), 2007 (mirror-to-r2),
+   * 2009 (inquiry-expiry), 2010 (showing-reminder), 2011 (offer-expiry),
+   * 2012 (reserve-expiry), 2013 (requirement-expiry), 2014 (advisor-backfill).
+   * 2002, 2010 and 2011 were removed in v2 S2.2: they ran only against tables
+   * that moved to archive_v1 (boost-expiry returns in S4.5, offer-expiry in
+   * S5.2, showing-reminder as viewing-reminder in S5.3). Next free: 2015.
    */
-  'offer-expiry': {
-    lockId: 2011,
-    load: async () => (await import('@Gezalink/api/cron/offer-expiry')).runOfferSlaCron,
-  },
   /**
    * `notifications` — the notification-retry pass, portal lock 1001 — was
    * deliberately absent through Phase 3 because `processNotificationRetries()`

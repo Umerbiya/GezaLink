@@ -154,15 +154,16 @@ export async function runMediaReconcileCron(): Promise<MediaReconcileResult> {
   }
 
   // ── Gather every DB-referenced object key ─────────────────────────────────
-  const [media, ownershipDocs, identityDocs, legalDocs] = await Promise.all([
+  // v2 S2.2: `ownership_verifications` and `legal_documents` moved to archive_v1, so their documents are no longer
+  // referenced from `public` (the private bucket is never auto-cleaned, so nothing is deleted on their account).
+  // `identity_verifications` goes the same way in S2.3, and `verifications` (S3.4) brings the new references in.
+  const [media, identityDocs] = await Promise.all([
     // All media types now: both images and videos live in R2, so restricting to
     // images would mean a broken video row is never reported.
     prisma.listingMedia.findMany({
       select: { id: true, storage_url: true, media_type: true, status: true, created_at: true },
     }),
-    prisma.ownershipVerification.findMany({ select: { id: true, document_url: true } }),
     prisma.identityVerification.findMany({ select: { id: true, document_url: true } }),
-    prisma.legalDocument.findMany({ select: { id: true, storage_url: true } }),
   ]);
 
   const refs: StorageRef[] = [
@@ -174,9 +175,7 @@ export async function runMediaReconcileCron(): Promise<MediaReconcileResult> {
       kind: 'media' as const,
       id: m.id,
     })),
-    ...ownershipDocs.map((d) => ({ path: d.document_url, kind: 'ownership_doc' as const, id: d.id })),
     ...identityDocs.map((d) => ({ path: d.document_url, kind: 'identity_doc' as const, id: d.id })),
-    ...legalDocs.map((d) => ({ path: d.storage_url, kind: 'legal_doc' as const, id: d.id })),
   ].filter((r) => !!r.path);
 
   result.scannedRefs = refs.length;
