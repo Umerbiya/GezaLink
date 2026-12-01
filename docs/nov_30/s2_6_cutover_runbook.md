@@ -98,6 +98,8 @@ Any profile or listing no rule maps, or a count that looks wrong against the dum
 
 ### Step 5: apply the three migrations — **STOP, go-ahead 5 (the irreversible one without a restore)**
 
+> **S3.1 added a fourth migration after this runbook was written.** `packages/database/prisma/migrations/20261201160000_v2_listing_lifecycle` (listing grants and row security, `_move_listing`, `listing_revisions`, the price-history trigger, `current_actor()`) is in `migrations/` and sorts after the three below, so this `migrate deploy` applies it too, in the same window, unless you move it out first. It is additive (new table, new functions, grants, one trigger, one nullable column) and was rehearsed from a fresh baseline (`roles.sql` + `migrate deploy`: 2 migrations, status clean), but **it has not been rehearsed on a database restored from production data**. Decide before go-ahead 5: apply it now (then Step 6 also checks it: `to_regclass('public.listing_revisions')`, `to_regproc('public._move_listing')`) or hold it back for the first S3 release.
+
 Takes `ACCESS EXCLUSIVE` locks on 55 tables. The method is `migrations_archive/README.md`'s: stage the three directories next to the baseline, `migrate deploy`, remove the copies.
 
 ```bash

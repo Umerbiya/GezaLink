@@ -43,9 +43,13 @@ describeDb('v2 core schema (needs DATABASE_URL)', () => {
   });
   afterAll(() => closeRolledBackTx(tx));
 
-  it('guards: listing and verification are enforce, and no other entity is configured', async () => {
+  it('guards: listing, listing_revision (S3.1) and verification are enforce, and no other entity is configured', async () => {
     const { rows } = await tx.query<{ entity: string; mode: string }>(`SELECT entity, mode FROM workflow_guard_mode ORDER BY entity`);
-    expect(rows).toEqual([{ entity: 'listing', mode: 'enforce' }, { entity: 'verification', mode: 'enforce' }]);
+    expect(rows).toEqual([
+      { entity: 'listing', mode: 'enforce' },
+      { entity: 'listing_revision', mode: 'enforce' },
+      { entity: 'verification', mode: 'enforce' },
+    ]);
   });
 
   it('the seeded listing graph is the spec, edge for edge', async () => {

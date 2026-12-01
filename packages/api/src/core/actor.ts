@@ -12,6 +12,7 @@ import { prisma } from '@Gezalink/database';
 import { appError, type ServerActionResult } from '../errors';
 import { getServerSession } from '../auth';
 import { actorFromProfile, type Actor } from './permissions';
+import type { Tx } from './tx';
 
 /** The subset of the Prisma client `loadActor` needs, so a transaction works too. */
 type ActorReader = Pick<typeof prisma, 'profile'>;
@@ -53,4 +54,18 @@ export async function resolveActor(): Promise<ServerActionResult<Actor>> {
     return { data: null, error: appError('UNAUTHORIZED', 'Profile not found.') };
   }
   return { data: actor, error: null };
+}
+
+/**
+ * The actor of the request, read INSIDE `withUser` (S3.1). `authenticated` holds no grant on `profiles`, so
+ * `loadActor` cannot run there (`42501`); `current_actor()` is the SECURITY DEFINER reader that returns only the caller's own
+ * row (`auth.uid()`, set by `withUser` from the session). `null` when the profile does not exist, same as `loadActor`; a
+ * soft-deleted one comes back as a `deleted` actor, which the matrix refuses for every key.
+ */
+export async function loadSessionActor(tx: Tx): Promise<Actor | null> {
+  const rows = await tx.$queryRaw<
+    { id: string; role: string; status: string; deleted_at: Date | null }[]
+  >`SELECT id, role, status, deleted_at FROM public.current_actor()`;
+  const row = rows[0];
+  return row ? actorFromProfile(row) : null;
 }

@@ -39,9 +39,10 @@
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { isDomainError, isPermissionDenied, loadActor, type Actor, type Tx } from '@Gezalink/api/core';
+import { DomainError, isDomainError, isPermissionDenied, loadSessionActor, type Actor, type Tx } from '@Gezalink/api/core';
 import { extractPgMessage, withUser } from '@Gezalink/api/rpc-core';
 import * as admin from '@Gezalink/api/modules/admin';
+import * as listings from '@Gezalink/api/modules/listings';
 import {
   contracts,
   type ContractName,
@@ -64,17 +65,46 @@ export type HandlerContext<N extends ContractName> = {
 export type ContractHandler<N extends ContractName> = (ctx: HandlerContext<N>) => Promise<OutputOf<Contracts[N]>>;
 
 /**
+ * A `required` endpoint always has an actor. A session whose profile is gone has none, and is refused as signed out.
+ */
+function need(actor: Actor | null): Actor {
+  if (!actor) throw new DomainError('unauthenticated');
+  return actor;
+}
+
+/**
  * One entry per contract, and the type makes a missing one a compile error.
  * Each is a one-liner into a module service.
  */
 export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
+  'listings.addMedia': ({ tx, actor, input }) => listings.addMedia(tx, need(actor), { listing_id: input.id, storage_url: input.storage_url, is_primary: input.is_primary, sort_order: input.sort_order }),
+  'listings.archive': ({ tx, actor, input }) => listings.archiveListing(tx, need(actor), input),
+  'listings.cancelSubmission': ({ tx, actor, input }) => listings.cancelSubmission(tx, need(actor), input),
+  'listings.close': ({ tx, actor, input }) => listings.markClosed(tx, need(actor), input),
+  'listings.create': ({ tx, actor, input }) => listings.createListing(tx, need(actor), input),
+  'listings.deleteMedia': ({ tx, actor, input }) => listings.deleteMedia(tx, need(actor), { listing_id: input.id, media_id: input.media_id }),
+  'listings.getMine': ({ tx, actor, input }) => listings.getListing(tx, need(actor), input),
+  'listings.listMedia': ({ tx, actor, input }) => listings.listMedia(tx, need(actor), { listing_id: input.id }),
+  'listings.listMine': ({ tx, actor, input }) => listings.listMyListings(tx, need(actor), input),
+  'listings.pause': ({ tx, actor, input }) => listings.pauseListing(tx, need(actor), input),
+  'listings.reopen': ({ tx, actor, input }) => listings.reopenListing(tx, need(actor), input),
+  'listings.renew': ({ tx, actor, input }) => listings.renewListing(tx, need(actor), input),
+  'listings.requestVideo': ({ tx, actor, input }) => listings.requestVideoSlot(tx, need(actor), { listing_id: input.id, content_type: input.content_type, size_bytes: input.size_bytes }),
+  'listings.resume': ({ tx, actor, input }) => listings.resumeListing(tx, need(actor), input),
+  'listings.setMediaOrder': ({ tx, actor, input }) => listings.setMediaOrder(tx, need(actor), { listing_id: input.id, ids: input.ids }),
+  'listings.setPrimaryMedia': ({ tx, actor, input }) => listings.setPrimaryMedia(tx, need(actor), { listing_id: input.id, media_id: input.media_id }),
+  'listings.submit': ({ tx, actor, input }) => listings.submitListing(tx, need(actor), input),
+  'listings.update': ({ tx, actor, input }) => listings.updateListing(tx, need(actor), input),
   'locations.listCities': ({ tx, actor, input }) => admin.listCities(tx, actor, input),
   'locations.listSubCities': ({ tx, actor, input }) => admin.listSubCities(tx, actor, input),
 };
 
 /** Map anything a service can throw onto the HTTP envelope. */
 export function errorFor(error: unknown, log: (msg: string) => void): HttpError {
-  if (isDomainError(error)) return raiseError(error.code);
+  if (isDomainError(error)) {
+    const mapped = raiseError(error.code);
+    return error.data ? { status: mapped.status, body: { ...mapped.body, details: error.data } } : mapped;
+  }
   // `account_suspended` when a suspension is the only thing in the way, `forbidden` otherwise (S1.6).
   if (isPermissionDenied(error)) return raiseError(error.reason);
   // A SQL `RAISE EXCEPTION 'code'` reaches us as a Prisma raw-query error. Only those are
@@ -113,7 +143,8 @@ function makeHandler(name: ContractName) {
 
     try {
       const data = await withUser(toRpcIdentity(identity), async (tx) => {
-        const actor = identity && contract.auth === 'required' ? await loadActor(identity.id, tx) : null;
+        // Inside `withUser` the actor is read through `current_actor()`: `authenticated` has no grant on `profiles` (S3.1).
+        const actor = identity && contract.auth === 'required' ? await loadSessionActor(tx) : null;
         return handle({ tx, actor, input: parsed.data });
       });
       const out = contract.output.safeParse(data);

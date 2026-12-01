@@ -80,6 +80,9 @@ const CODE_STATUS: Record<string, AppErrorCode> = {
   offer_not_found: 'NOT_FOUND',
   agreement_not_found: 'NOT_FOUND',
   not_found: 'NOT_FOUND',
+  // v2 S3.1
+  revision_not_found: 'NOT_FOUND',
+  media_not_found: 'NOT_FOUND',
   guest_token_invalid: 'NOT_FOUND',
   otp_rate_limited: 'RATE_LIMITED',
   link_rate_limited: 'RATE_LIMITED',
@@ -103,11 +106,18 @@ const CODE_STATUS: Record<string, AppErrorCode> = {
   // Phase 2.3: a listing-less requirement needs a sub-city once more than one
   // city is active, because property_requirements.city_id is NOT NULL.
   sub_city_required: 'VALIDATION_ERROR',
+  // v2 S3.1: the submit gate, the closing outcome, the media key and the review reason are input, not state.
+  incomplete_listing: 'VALIDATION_ERROR',
+  invalid_outcome: 'VALIDATION_ERROR',
+  invalid_reason: 'VALIDATION_ERROR',
+  invalid_media_key: 'VALIDATION_ERROR',
+  too_many_photos: 'VALIDATION_ERROR',
 
   // Authorization raised in SQL rather than by the matrix.
   unauthenticated: 'UNAUTHENTICATED',
   not_a_customer: 'FORBIDDEN',
   forbidden: 'FORBIDDEN',
+  phone_not_verified: 'FORBIDDEN',
   not_executor: 'FORBIDDEN',
   not_agreement_capturer: 'FORBIDDEN',
   advisor_cannot_act_for_property_side: 'FORBIDDEN',

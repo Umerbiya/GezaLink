@@ -11,7 +11,7 @@ Each section marks what exists in the repository today:
 - **Built** means it is in the code and the schema now.
 - **Planned (S3.x)** means a phase of the plan builds it, and the section describes the contract that phase must meet.
 
-As of the end of S2.5 the database and the roles are v2, the listing lifecycle's state machine and its guard are in `enforce` mode, and the `modules/*` services are empty scaffolds (Stage 3 onward fills them).
+As of the end of S3.1 the database and the roles are v2, the listing lifecycle's state machine and its guard are in `enforce` mode, and the `listings` module is built (the lifecycle doors, edits with review, media, the lister's contracts). The other `modules/*` services are still empty scaffolds (S3.2 onward fills them).
 
 ## 1. Roles and accounts (built)
 
@@ -38,7 +38,7 @@ Eight modules, each owning its tables, service, permission keys, REST contract a
 | Module | Owns | State today |
 |---|---|---|
 | `identity` | `profiles`, `agency_profiles`, `verifications`, `ba_*`, `device_push_tokens` | Tables built. Service scaffold. Profile and verification code is still in the root files (`profile.ts`, `verifications.ts`, `role-assignment.ts`). **Planned S3.4**: verification flow and `badges.ts`. |
-| `listings` | `listings`, `property_metadata`, `listing_media`, `listing_price_history`, `listing_reports` | Tables built. Read side and `approveListing` / `rejectListing` / `removeListing` in `listings.ts`. **Planned S3.1**: the lifecycle service. S3.2: `listing_moderation_checks`. |
+| `listings` | `listings`, `property_metadata`, `listing_media`, `listing_price_history`, `listing_revisions`, `listing_reports` | **Built (S3.1)**: `modules/listings` (every door of the transition table, edits with review, media, `GET /v1/me/listings`) and the 18 contracts under `/v1/listings`. The portal's admin approve / reject / remove still run through the root `listings.ts` until S3.3 moves them onto the module's doors. **Planned S3.2**: `listing_moderation_checks`. |
 | `discovery` | `saved_searches`, `user_favorites`, `recently_viewed`, search read models | Built in `public/*` (search, map, favorites, saved searches), ordered by `ranked_at`. No boost ranking yet (Stage 4). |
 | `billing` | catalog, orders, payments, entitlements, boosts, subscriptions, invoices | **Planned, Stage 4.** No tables yet. |
 | `engagement` | conversations, messages, offers, viewings, contact reveals | **Planned, Stage 5.** No tables yet. |
@@ -56,7 +56,8 @@ Eight modules, each owning its tables, service, permission keys, REST contract a
 
 | Entity | SQL door | TypeScript door | Guard mode | Built |
 |---|---|---|---|---|
-| listing | `_transition_listing`, `_transition_listings` (bulk) | `transitionListing`, `transitionListings` in `listing-transition.ts` | `enforce` | yes |
+| listing | `_transition_listing`, `_transition_listings` (bulk, service role: the expiry cron) and `_move_listing` (the one `authenticated` may run, with the side-effect columns) | `transitionListing`, `transitionListings` in `listing-transition.ts`; every lister and moderator door in `modules/listings/transitions.ts` | `enforce` | yes |
+| listing_revision | `_move_revision` | `modules/listings/revisions.ts` | `enforce` | yes (S3.1) |
 | verification | `_transition_verification` | `verifications.ts` today, the `identity` module from S3.4 | `enforce` | yes (the flow and its UI are S3.4) |
 | order, offer, viewing, subscription, boost | `_transition_<entity>` | `modules/<m>/transitions.ts` | `enforce` from day one (no legacy writers) | planned: S4.2 order, S4.5 boost, S4.6 subscription, S5.2 offer, S5.3 viewing |
 
@@ -74,11 +75,13 @@ active ⇄ under_offer ─► rented | sold            active|paused|under_offer
 any non-terminal ─► removed (moderator) | archived (lister)
 ```
 
-21 edges plus `removed` and `archived` from any non-terminal state. `rented`, `sold`, `removed` and `archived` are terminal. Relisting makes a new listing from a copy. The graph is the `workflow_transitions` rows for entity `listing`; the table in the spec lists who may take each edge and what the side effects are, and the lifecycle service of S3.1 implements them.
+21 edges plus `removed` and `archived` from any non-terminal state. `rented`, `sold`, `removed` and `archived` are terminal. Relisting makes a new listing from a copy. The graph is the `workflow_transitions` rows for entity `listing`; the table in the spec lists who may take each edge and what the side effects are, and `modules/listings/transitions.ts` implements them (one function per door; its header lists each door with its matrix key).
 
-- `listing_price_history` gets a row on every price change. The `price_reduced` badge (14 days after a drop of 5% or more) replaces the v1 deal price and countdown (R4).
+- `listing_price_history` gets a row on every price change of a listing that has been published, written by a trigger (`trg_listing_price_history`) so every writer is covered: a price the market never saw (a draft, a listing in review, a rejected one never published) leaves none. The `price_reduced` badge (14 days after a drop of 5% or more) replaces the v1 deal price and countdown (R4).
 - `ranked_at` is set at publish, renew and Refresh. `published_at` never changes. The default sort is `ranked_at`.
-- Until S3.1, editing a live listing does not send it back to review.
+- **Editing a live listing (`active`, `under_offer`) never hides it.** Minor fields (wording, amenities, a price change within 30%) apply at once. Material ones (price change over 30%, purpose, type, location) become one pending `listing_revisions` row while the old version stays visible; a later edit is merged into it, and a moderator applies or rejects it. Editing a paused, expired or unpublished listing applies everything at once. Open: more than half the photos replaced is also material in the spec, and `assessMaterialChange` implements it, but the media endpoints do not feed it yet (S3.5, where replacement is first expressible).
+- **Renewing an expired listing** goes straight back to `active` when the reviewable content (text, type, purpose, location; not price, not photos) is what a moderator last approved (`listings.reviewed_hash`), and to `pending_review` otherwise.
+- **What `authenticated` may write** (the migration `20261201160000_v2_listing_lifecycle`): row security gives a lister their own rows and admin and moderator read all (finance reads only listings awaiting payment); column grants allow only the content columns; `status`, `published_at`, `ranked_at`, `expires_at`, `activated_at`, `last_renewed_at`, `rejection_reason`, `archived_at`, `deleted_at`, `show_map` and `reviewed_hash` are written only by `_move_listing` / `_stamp_listing_review`, in the same statement as the status.
 
 ### 3.3 Verification (built: table and door; spec §3)
 
@@ -139,7 +142,7 @@ Everything a seeker does to reach a lister (chat, offer, viewing request, phone 
 
 ## 9. Platform invariants (built; they apply to every module)
 
-- **Never call `prisma` directly in a request path.** Use `withUser(identity, tx => …)` from `@Gezalink/api/rpc-core`. It opens one transaction, sets `SET LOCAL ROLE authenticated|anon` and `request.jwt.claims`, and that makes `auth.uid()` resolve for the `SECURITY DEFINER` functions and the RLS policies. A bare `prisma.*` runs as `service_role` (`BYPASSRLS`) and returns every user's rows with no error. Known gap: `loadActor` cannot run under `withUser` (`authenticated` has no grant on `profiles`).
+- **Never call `prisma` directly in a request path.** Use `withUser(identity, tx => …)` from `@Gezalink/api/rpc-core`. It opens one transaction, sets `SET LOCAL ROLE authenticated|anon` and `request.jwt.claims`, and that makes `auth.uid()` resolve for the `SECURITY DEFINER` functions and the RLS policies. A bare `prisma.*` runs as `service_role` (`BYPASSRLS`) and returns every user's rows with no error. `authenticated` has no grant on `profiles`, so the actor of a request is read with `loadSessionActor(tx)` (the SECURITY DEFINER `current_actor()`), which is what `apps/api`'s contract routes use; `loadActor` is for code that runs as `service_role`.
 - **State-changing logic lives in TypeScript services** (R6), run inside `withUser`, with authorization in `assertCan` against `PERMISSION_MATRIX`. Postgres keeps the invariants: CHECK and UNIQUE constraints, the status guard, and a `SECURITY DEFINER` function only where one statement must be atomic.
 - **Contract-first endpoints** (R7): `defineEndpoint` in `packages/core-sdk/src/contracts/<module>.ts` → handler in `apps/api/src/routes/v1/contracts.ts` → `pnpm generate:api` emits the typed client and OpenAPI. The older `rpc/http-map.ts` generator survives only for the RPCs the mobile app still calls.
 - **Error codes are API.** Stable snake_case, passed through verbatim, never reworded; both clients' copy maps index on them. The RPCs the S2.2 migration stubbed raise `gone_upgrade_required` (HTTP 410).

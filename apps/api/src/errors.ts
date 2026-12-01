@@ -66,6 +66,11 @@ export type ErrorBody = {
   error: string;
   /** The same string, so existing `MESSAGES[error.message]` lookups keep working. */
   message: string;
+  /**
+   * What the caller may act on, for the few refusals that carry it (`incomplete_listing` lists the `missing` fields). Absent
+   * on every other error, so a client that does not know the field never sees it (v2 S3.1, from a `DomainError`'s `data`).
+   */
+  details?: Record<string, unknown>;
 };
 
 export type HttpError = { status: number; body: ErrorBody };
@@ -91,6 +96,8 @@ const FORBIDDEN = new Set([
   'not_high_value',
   'consent_required',
   'tc_required',
+  // v2 S3.1: a lister must have a verified phone before they submit or renew (spec listing-lifecycle §1).
+  'phone_not_verified',
   // Stage 2 (workflow rewrite): role/ownership gates of the requirement model.
   'not_a_customer',
   'not_executor',
@@ -104,6 +111,9 @@ const FORBIDDEN = new Set([
 const NOT_FOUND = new Set([
   'not_found',
   'listing_not_found',
+  // v2 S3.1
+  'revision_not_found',
+  'media_not_found',
   'showing_not_found',
   'offer_not_found',
   'lead_not_found',
@@ -149,6 +159,8 @@ const CONFLICT = new Set([
   'listing_has_active_deal',
   'lead_closed',
   'video_already_exists',
+  // v2 S3.1: the pending edit was already reviewed or withdrawn.
+  'revision_not_pending',
   'boosting_disabled',
   'subcity_boost_cap_reached',
   'password_already_set',

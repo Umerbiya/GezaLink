@@ -1,0 +1,381 @@
+/**
+ * Listings contracts — the lister's side of the lifecycle (S3.1, spec `listing-lifecycle.md` §1).
+ *
+ * Owned by the `listings` module (master plan §4, M2). Every endpoint needs a signed-in caller; who may do what is decided by
+ * `PERMISSION_MATRIX` in the service, not here (`docs/architecture/permission-matrix.md`). Moderator doors (approve, reject,
+ * remove, apply a revision) have no REST endpoint: the admin console calls the service from the portal (S3.3).
+ *
+ * The `owner_*` RPCs these supersede (`/v1/owner/listings/*`, `/v1/owner/media/*`) stay registered for shipped mobile builds
+ * until the compatibility window ends (master plan §8); both paths reach the same tables.
+ *
+ * Money is a decimal string (`"25000.00"`), times are ISO 8601, ids are UUIDs.
+ */
+
+import { defineEndpoint, z } from './define';
+
+// ---------------------------------------------------------------------------------------------
+// Vocabulary
+// ---------------------------------------------------------------------------------------------
+
+export const listingStatus = z.enum([
+  'draft', 'pending_payment', 'pending_review', 'active', 'paused', 'under_offer',
+  'rented', 'sold', 'expired', 'rejected', 'removed', 'archived',
+]);
+const propertyType = z.enum(['house', 'apartment', 'condo', 'commercial', 'land']);
+const purpose = z.enum(['sale', 'rent']);
+const constructionStatus = z.enum(['off_plan', 'under_construction', 'ready_to_move']);
+
+/** `z.guid()`, not `z.uuid()`: see `locations.ts`. */
+const id = z.guid();
+
+/** Which fields a create or edit may carry, besides the ones a create requires. Every optional field can be left out. */
+const content = {
+  description: z.string().max(5000).nullable().optional(),
+  neighborhood: z.string().max(120).nullable().optional(),
+  lat: z.number().nullable().optional(),
+  lng: z.number().nullable().optional(),
+  is_negotiable: z.boolean().optional(),
+  construction_status: constructionStatus.optional(),
+  agent_display_name: z.string().max(120).nullable().optional(),
+};
+
+const metadata = {
+  bedrooms: z.number().int().min(0).max(50).optional(),
+  bathrooms: z.number().int().min(0).max(50).optional(),
+  kitchens: z.number().int().min(0).max(50).nullable().optional(),
+  area_sqm: z.number().min(0).max(1_000_000).nullable().optional(),
+  floor_count: z.number().int().min(0).max(200).optional(),
+  is_furnished: z.boolean().optional(),
+  woreda: z.string().max(120).nullable().optional(),
+  has_parking: z.boolean().optional(),
+  has_generator: z.boolean().optional(),
+  has_water_tank: z.boolean().optional(),
+  has_elevator: z.boolean().optional(),
+  has_security_guard: z.boolean().optional(),
+  has_balcony_terrace: z.boolean().optional(),
+  nearby_schools: z.array(z.string().max(120)).max(20).nullable().optional(),
+  nearby_hospitals: z.array(z.string().max(120)).max(20).nullable().optional(),
+  nearby_markets: z.array(z.string().max(120)).max(20).nullable().optional(),
+};
+
+// ---------------------------------------------------------------------------------------------
+// Output shapes
+// ---------------------------------------------------------------------------------------------
+
+const metadataRow = z.object({
+  bedrooms: z.number(),
+  bathrooms: z.number(),
+  kitchens: z.number().nullable(),
+  area_sqm: z.string().nullable(),
+  floor_count: z.number(),
+  is_furnished: z.boolean(),
+  woreda: z.string().nullable(),
+  has_parking: z.boolean(),
+  has_generator: z.boolean(),
+  has_water_tank: z.boolean(),
+  has_elevator: z.boolean(),
+  has_security_guard: z.boolean(),
+  has_balcony_terrace: z.boolean(),
+  nearby_schools: z.array(z.string()),
+  nearby_hospitals: z.array(z.string()),
+  nearby_markets: z.array(z.string()),
+});
+
+const pendingRevision = z.object({
+  id,
+  reasons: z.array(z.string()),
+  /** The waiting fields, by column name: `{ listing: { price: 90000, purpose: 'sale' } }`. */
+  changes: z.object({ listing: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional() }),
+  created_at: z.string(),
+});
+
+/** One listing, as its lister sees it. `pending_revision` is a material edit still waiting for a moderator. */
+export const listingDetail = z.object({
+  id,
+  owner_id: id,
+  status: listingStatus,
+  title: z.string(),
+  description: z.string().nullable(),
+  price: z.string(),
+  property_type: propertyType,
+  purpose,
+  sub_city_id: id,
+  neighborhood: z.string().nullable(),
+  lat: z.string().nullable(),
+  lng: z.string().nullable(),
+  is_negotiable: z.boolean(),
+  construction_status: constructionStatus,
+  agent_display_name: z.string().nullable(),
+  rejection_reason: z.string().nullable(),
+  published_at: z.string().nullable(),
+  ranked_at: z.string().nullable(),
+  expires_at: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  metadata: metadataRow.nullable(),
+  pending_revision: pendingRevision.nullable(),
+});
+
+export const myListingRow = z.object({
+  id,
+  title: z.string(),
+  price: z.string(),
+  purpose,
+  property_type: propertyType,
+  status: listingStatus,
+  sub_city_id: id,
+  subcity_name: z.string().nullable(),
+  city_name: z.string().nullable(),
+  rejection_reason: z.string().nullable(),
+  published_at: z.string().nullable(),
+  expires_at: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  cover_url: z.string().nullable(),
+  photo_count: z.number(),
+  pending_revision_id: id.nullable(),
+});
+
+/** Where a listing is after a door: the new status and the dates the door set. */
+export const doorResult = z.object({
+  id,
+  status: listingStatus,
+  published_at: z.string().nullable(),
+  expires_at: z.string().nullable(),
+});
+
+export const mediaItem = z.object({
+  id,
+  storage_url: z.string(),
+  is_primary: z.boolean(),
+  sort_order: z.number(),
+  media_type: z.enum(['image', 'video']),
+  status: z.enum(['pending', 'ready', 'failed']),
+  created_at: z.string(),
+});
+
+// Codes the create and edit endpoints raise. They are the codes the SQL RPCs already raised, so both apps' copy maps know them.
+const WRITE_ERRORS = ['forbidden', 'account_suspended', 'invalid_title', 'invalid_price', 'invalid_sub_city', 'invalid_coordinates'] as const;
+
+// ---------------------------------------------------------------------------------------------
+// Create, edit, read
+// ---------------------------------------------------------------------------------------------
+
+export const create = defineEndpoint({
+  method: 'POST',
+  path: '/listings',
+  auth: 'required',
+  input: z.object({
+    title: z.string().max(200),
+    price: z.number(),
+    property_type: propertyType,
+    purpose,
+    sub_city_id: id,
+    ...content,
+    ...metadata,
+  }),
+  output: listingDetail,
+  errors: WRITE_ERRORS,
+  summary: 'Create a draft listing.',
+});
+
+export const update = defineEndpoint({
+  method: 'PATCH',
+  path: '/listings/:id',
+  auth: 'required',
+  input: z.object({
+    id,
+    title: z.string().max(200).optional(),
+    price: z.number().optional(),
+    property_type: propertyType.optional(),
+    purpose: purpose.optional(),
+    sub_city_id: id.optional(),
+    ...content,
+    ...metadata,
+  }),
+  output: listingDetail,
+  errors: [...WRITE_ERRORS, 'not_found', 'invalid_status'],
+  summary: 'Edit a listing. On a live listing a material change waits for a moderator and the old version stays visible.',
+});
+
+export const listMine = defineEndpoint({
+  method: 'GET',
+  path: '/me/listings',
+  auth: 'required',
+  input: z.object({
+    status: listingStatus.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+    offset: z.coerce.number().int().min(0).default(0),
+  }),
+  output: z.object({ items: z.array(myListingRow), has_more: z.boolean() }),
+  errors: [],
+  summary: "The caller's own listings, newest first.",
+});
+
+export const getMine = defineEndpoint({
+  method: 'GET',
+  path: '/me/listings/:id',
+  auth: 'required',
+  input: z.object({ id }),
+  output: listingDetail,
+  errors: ['not_found'],
+  summary: "One of the caller's listings, with its pending revision.",
+});
+
+// ---------------------------------------------------------------------------------------------
+// Status doors
+// ---------------------------------------------------------------------------------------------
+
+const DOOR_ERRORS = ['forbidden', 'account_suspended', 'not_found', 'invalid_status'] as const;
+const idOnly = z.object({ id });
+
+export const submit = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/submit',
+  auth: 'required',
+  input: idOnly,
+  output: doorResult,
+  errors: [...DOOR_ERRORS, 'phone_not_verified', 'incomplete_listing'],
+  summary: 'Submit a draft or rejected listing for review (resubmit is the same call).',
+});
+
+export const cancelSubmission = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/cancel-submission',
+  auth: 'required',
+  input: idOnly,
+  output: doorResult,
+  errors: DOOR_ERRORS,
+  summary: 'Take a listing awaiting payment back to draft.',
+});
+
+export const pause = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/pause',
+  auth: 'required',
+  input: idOnly,
+  output: doorResult,
+  errors: DOOR_ERRORS,
+  summary: 'Hide an active listing from search. The slot clock keeps running.',
+});
+
+export const resume = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/resume',
+  auth: 'required',
+  input: idOnly,
+  output: doorResult,
+  errors: DOOR_ERRORS,
+  summary: 'Put a paused listing back in search.',
+});
+
+export const close = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/close',
+  auth: 'required',
+  input: z.object({ id, outcome: z.enum(['rented', 'sold']) }),
+  output: doorResult,
+  errors: [...DOOR_ERRORS, 'invalid_outcome'],
+  summary: 'Close a listing as rented (rent) or sold (sale).',
+});
+
+export const reopen = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/reopen',
+  auth: 'required',
+  input: idOnly,
+  output: doorResult,
+  errors: DOOR_ERRORS,
+  summary: 'Put a listing that is under offer back to active.',
+});
+
+export const renew = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/renew',
+  auth: 'required',
+  input: idOnly,
+  output: doorResult,
+  errors: [...DOOR_ERRORS, 'phone_not_verified'],
+  summary: 'Renew an expired listing. Unchanged content goes straight back to active.',
+});
+
+export const archive = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/archive',
+  auth: 'required',
+  input: idOnly,
+  output: doorResult,
+  errors: DOOR_ERRORS,
+  summary: 'Delete a listing. It cannot come back.',
+});
+
+// ---------------------------------------------------------------------------------------------
+// Media
+// ---------------------------------------------------------------------------------------------
+
+const MEDIA_ERRORS = ['forbidden', 'account_suspended', 'not_found', 'invalid_status', 'media_not_found'] as const;
+
+export const listMedia = defineEndpoint({
+  method: 'GET',
+  path: '/listings/:id/media',
+  auth: 'required',
+  input: idOnly,
+  output: z.array(mediaItem),
+  errors: ['not_found'],
+  summary: "A listing's photos and video, cover first.",
+});
+
+export const addMedia = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/media',
+  auth: 'required',
+  input: z.object({
+    id,
+    storage_url: z.string().min(1).max(512),
+    is_primary: z.boolean().optional(),
+    sort_order: z.number().int().min(0).max(1000).optional(),
+  }),
+  output: mediaItem,
+  errors: [...MEDIA_ERRORS, 'invalid_media_key', 'too_many_photos'],
+  summary: 'Attach an uploaded photo (an object key under listings/<id>/).',
+});
+
+export const setMediaOrder = defineEndpoint({
+  method: 'PUT',
+  path: '/listings/:id/media/order',
+  auth: 'required',
+  input: z.object({ id, ids: z.array(id).min(1).max(40) }),
+  output: z.array(mediaItem),
+  errors: MEDIA_ERRORS,
+  summary: 'Set the display order of the photos.',
+});
+
+export const setPrimaryMedia = defineEndpoint({
+  method: 'PUT',
+  path: '/listings/:id/media/:media_id/primary',
+  auth: 'required',
+  input: z.object({ id, media_id: id }),
+  output: z.array(mediaItem),
+  errors: MEDIA_ERRORS,
+  summary: 'Make one photo the cover.',
+});
+
+export const deleteMedia = defineEndpoint({
+  method: 'DELETE',
+  path: '/listings/:id/media/:media_id',
+  auth: 'required',
+  input: z.object({ id, media_id: id }),
+  output: z.object({ id }),
+  errors: MEDIA_ERRORS,
+  summary: 'Delete a photo or the video.',
+});
+
+export const requestVideo = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/video',
+  auth: 'required',
+  input: z.object({ id, content_type: z.string().max(60), size_bytes: z.number().int() }),
+  output: z.object({ media_id: id, object_key: z.string(), content_type: z.string() }),
+  errors: [...MEDIA_ERRORS, 'unsupported_format', 'file_too_large', 'video_already_exists'],
+  summary: "Reserve the listing's one video slot; upload through /v1/media/video/presign.",
+});

@@ -85,7 +85,28 @@ function pendingMigrationSql(): string {
     .join('\n');
 }
 
-/** Every bare `RAISE EXCEPTION '<code>'` in the live function bodies, plus pending migrations. */
+/**
+ * Every `new DomainError('<code>')` in the v2 module services (`packages/api/src/modules/**`, S3.1): contract-first endpoints
+ * raise their refusals from TypeScript, and `errorFor` passes the code through bare, exactly as it does a `RAISE EXCEPTION`.
+ */
+function tsRaisedCodes(): Set<string> {
+  const root = join(repoRoot, 'packages/api/src/modules');
+  const codes = new Set<string>();
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== '__tests__') walk(path);
+      } else if (entry.name.endsWith('.ts')) {
+        for (const m of readFileSync(path, 'utf8').matchAll(/new DomainError\('([a-z][a-z0-9_]*)'/g)) codes.add(m[1]);
+      }
+    }
+  };
+  walk(root);
+  return codes;
+}
+
+/** Every bare `RAISE EXCEPTION '<code>'` in the live function bodies, plus pending migrations, plus the codes the module services raise. */
 function raisedCodes(): Set<string> {
   const sql =
     readFileSync(join(repoRoot, 'infra/postgres/extracted/functions.sql'), 'utf8') + '\n' + pendingMigrationSql();
@@ -95,6 +116,9 @@ function raisedCodes(): Set<string> {
     // client contract and `isRaiseCode` deliberately suppresses them.
     if (isRaiseCode(m[1])) codes.add(m[1]);
   }
+  for (const code of tsRaisedCodes()) codes.add(code);
+  // `assertCan` refuses a suspended user with this wire code (`PermissionDeniedError.reason`).
+  codes.add('account_suspended');
   return codes;
 }
 
@@ -128,11 +152,14 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 44 codes', () => {
+  it('the client maps between them hold 53 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
-    expect(clientKeys.size).toBe(44);
+    // 44 → 53 in S3.1: the nine codes the listing lifecycle service raises (account_suspended, phone_not_verified,
+    // incomplete_listing, invalid_outcome, revision_not_found, revision_not_pending, media_not_found, invalid_media_key,
+    // too_many_photos), added to `owner-listings-repo`.
+    expect(clientKeys.size).toBe(53);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

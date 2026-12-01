@@ -7,6 +7,7 @@
  * OpenAPI `operationId`.
  */
 
+import * as listings from './listings';
 import * as locations from './locations';
 
 export { defineEndpoint, UNIVERSAL_ERRORS, z } from './define';
@@ -21,6 +22,24 @@ export type {
 } from './define';
 
 export const contracts = {
+  'listings.addMedia': listings.addMedia,
+  'listings.archive': listings.archive,
+  'listings.cancelSubmission': listings.cancelSubmission,
+  'listings.close': listings.close,
+  'listings.create': listings.create,
+  'listings.deleteMedia': listings.deleteMedia,
+  'listings.getMine': listings.getMine,
+  'listings.listMedia': listings.listMedia,
+  'listings.listMine': listings.listMine,
+  'listings.pause': listings.pause,
+  'listings.reopen': listings.reopen,
+  'listings.renew': listings.renew,
+  'listings.requestVideo': listings.requestVideo,
+  'listings.resume': listings.resume,
+  'listings.setMediaOrder': listings.setMediaOrder,
+  'listings.setPrimaryMedia': listings.setPrimaryMedia,
+  'listings.submit': listings.submit,
+  'listings.update': listings.update,
   'locations.listCities': locations.listCities,
   'locations.listSubCities': locations.listSubCities,
 } as const;

@@ -44,7 +44,7 @@ export type {
   Rule,
   RuleKind,
 } from './permissions';
-export { loadActor, resolveActor } from './actor';
+export { loadActor, loadSessionActor, resolveActor } from './actor';
 export {
   DomainError,
   isDomainError,
