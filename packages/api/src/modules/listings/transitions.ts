@@ -36,6 +36,7 @@ import { DomainError } from '../../core/errors';
 import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import * as billing from '../billing';
+import { reviewInPending, type CheckSummary, type ReviewOutcome } from './checks';
 import {
   contentUnchangedSinceReview,
   countPhotos,
@@ -60,6 +61,9 @@ export interface DoorResult {
   status: ListingStatus;
   published_at: string | null;
   expires_at: string | null;
+  /** Set by the doors that put a listing into review (submit, resubmit, renew): the automated checks (S3.2). */
+  auto_published?: boolean;
+  checks?: CheckSummary;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -101,6 +105,27 @@ async function move(
   };
 }
 
+/**
+ * The automated checks and the auto-publish decision of a listing that has just entered `pending_review` (S3.2). The listing may
+ * be `active` when this returns, so the result is read again.
+ */
+async function review(
+  tx: Tx,
+  entered: DoorResult,
+  opts: { trigger: 'submit' | 'resubmit' | 'renew'; slotDays: number },
+): Promise<DoorResult> {
+  const outcome: ReviewOutcome = await reviewInPending(tx, entered.id, opts);
+  const after = outcome.auto_published ? await findListing(tx, entered.id) : null;
+  return {
+    id: entered.id,
+    status: (after?.status as ListingStatus | undefined) ?? entered.status,
+    published_at: after?.published_at?.toISOString() ?? entered.published_at,
+    expires_at: after?.expires_at?.toISOString() ?? entered.expires_at,
+    auto_published: outcome.auto_published,
+    checks: outcome.run.summary,
+  };
+}
+
 /** A pending edit cannot outlive the listing it edits, or the state it was proposed against. */
 async function withdrawPendingRevision(tx: Tx, listingId: string, why: string): Promise<void> {
   const pending = await findPendingRevision(tx, listingId);
@@ -132,7 +157,9 @@ const NON_TERMINAL: readonly ListingStatus[] = [
  * draft | rejected -> pending_review. Requires a verified phone and the submit content rules (spec §2 `required-fields`).
  * Takes a listing slot from billing: today a stub that always grants one (free launch window).
  *
- * SEAM (S3.2): the automated checks run here and may publish straight to `active` for an eligible lister.
+ * Once the listing is in review the six automated checks run and are recorded, and a lister who clears the auto-publish rule
+ * (`checks/eligibility.ts`) goes straight to `active` (S3.2). A resubmission after a rejection is checked again.
+ *
  * SEAM (S4.4): when billing enforces and there is no slot, the door opens an order and moves to `pending_payment` instead.
  */
 export async function submitListing(tx: Tx, actor: Actor, input: { id: string }): Promise<DoorResult> {
@@ -149,8 +176,9 @@ export async function submitListing(tx: Tx, actor: Actor, input: { id: string })
   });
   if (missing.length > 0) throw new DomainError('incomplete_listing', { data: { missing } });
 
-  await billing.consumeListingSlot(tx, slotListing(rec));
-  return move(tx, rec, 'pending_review');
+  const slot = await billing.consumeListingSlot(tx, slotListing(rec));
+  const entered = await move(tx, rec, 'pending_review');
+  return review(tx, entered, { trigger: rec.status === 'rejected' ? 'resubmit' : 'submit', slotDays: slot.durationDays });
 }
 
 /** pending_payment -> draft. The open order is cancelled by billing (S4.2) when it exists. */
@@ -228,7 +256,8 @@ export async function renewListing(tx: Tx, actor: Actor, input: { id: string }):
   if (await contentUnchangedSinceReview(tx, rec.id)) {
     return move(tx, rec, 'active', { expiresAt: expiryFrom(new Date(), slot.durationDays) });
   }
-  return move(tx, rec, 'pending_review');
+  const entered = await move(tx, rec, 'pending_review');
+  return review(tx, entered, { trigger: 'renew', slotDays: slot.durationDays });
 }
 
 /** Any non-terminal -> archived: the lister deletes it. The listing disappears from the lister's own list too. */
@@ -248,7 +277,9 @@ export async function archiveListing(tx: Tx, actor: Actor, input: { id: string }
  * pending_review -> active. `published_at` (first publish only), `ranked_at` and `expires_at = now + slot duration` are set by
  * the door statement. The audit row `listing_approved` is written by it too.
  *
- * SEAM (S3.2): auto-publish calls this path for an eligible lister, with the system as the approver.
+ * Auto-publish (S3.2) is not this door: it is `_auto_publish_listing`, called from `checks/review.ts`, so a moderator's
+ * approval and the system's stay distinguishable in the audit log (`listing_approved` / `listing_auto_published`).
+ *
  * SEAM (S3.3): the lister is notified (`listing.approved`).
  */
 export async function approveListing(tx: Tx, actor: Actor, input: { id: string }): Promise<DoorResult> {
@@ -307,7 +338,14 @@ export async function removeListing(
 // no actor of their own: the SQL door still requires a signed-in caller and the row's lister or staff.
 // ---------------------------------------------------------------------------------------------
 
-/** pending_payment -> pending_review, once Finance confirms the order. S4.2's `fulfilOrder` calls it. */
+/**
+ * pending_payment -> pending_review, once Finance confirms the order. S4.2's `fulfilOrder` calls it.
+ *
+ * SEAM (S4.4): decision D14 puts the fee first and the automated checks after it, so for a listing that went through
+ * `pending_payment` the checks and the auto-publish decision (`reviewInPending`) belong here, not at submit. They are not
+ * called yet because `submitListing` cannot reach `pending_payment` today. `_record_listing_check_run` admits the lister
+ * and staff only, so S4.4 decides who runs them (finance is not one of them).
+ */
 export async function onOrderConfirmed(tx: Tx, input: { id: string }): Promise<DoorResult> {
   // permissions: n/a — system door; billing authorizes payment.confirm before it gets here.
   const rec = await load(tx, input.id);

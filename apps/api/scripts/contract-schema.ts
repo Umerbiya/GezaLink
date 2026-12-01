@@ -45,6 +45,8 @@ const quote = (s: string): string => `'${s.replace(/\\/g, '\\\\').replace(/'/g, 
 const isIdent = (s: string): boolean => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(s);
 
 export function toTs(schema: JsonSchema, where = 'schema'): string {
+  // `z.unknown()` is the empty schema: any JSON value (the details of a check result, S3.2).
+  if (Object.keys(schema).length === 0) return 'unknown';
   if (schema.const !== undefined) return JSON.stringify(schema.const);
   if (schema.enum) return schema.enum.map((v) => JSON.stringify(v)).join(' | ');
 

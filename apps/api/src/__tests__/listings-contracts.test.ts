@@ -48,17 +48,19 @@ const urlOf = (path: string) => `/v1${path.replace(/:[a-z_]+/g, ZERO)}`;
 
 describe('listings contracts (no database)', () => {
   it('declares the endpoints the plan names', () => {
-    expect(LISTINGS).toHaveLength(18);
+    expect(LISTINGS).toHaveLength(20); // 18 from S3.1, plus the two check endpoints of S3.2
     const route = (n: (typeof LISTINGS)[number]) => `${contracts[n].method} ${contracts[n].path}`;
     expect(LISTINGS.map(route).sort()).toEqual([
       'DELETE /listings/:id/media/:media_id',
       'GET /listings/:id/media',
       'GET /me/listings',
       'GET /me/listings/:id',
+      'GET /me/listings/:id/checks',
       'PATCH /listings/:id',
       'POST /listings',
       'POST /listings/:id/archive',
       'POST /listings/:id/cancel-submission',
+      'POST /listings/:id/checks',
       'POST /listings/:id/close',
       'POST /listings/:id/media',
       'POST /listings/:id/pause',
@@ -130,6 +132,8 @@ describe.skipIf(!hasDatabase)('listings contracts: a lister over HTTP (database)
   afterAll(async () => {
     const listingIds = (await prisma.listing.findMany({ where: { owner_id: { in: made.profiles } }, select: { id: true } })).map((l) => l.id);
     await prisma.auditLog.deleteMany({ where: { entity_id: { in: listingIds } } });
+    // the analysis jobs the photo trigger queued (S3.2)
+    await prisma.$executeRaw`DELETE FROM public.job_outbox WHERE payload ->> 'listing_id' = ANY(${listingIds}::text[])`;
     await prisma.listingMedia.deleteMany({ where: { listing_id: { in: listingIds } } });
     await prisma.listingPriceHistory.deleteMany({ where: { listing_id: { in: listingIds } } });
     await prisma.listingRevision.deleteMany({ where: { listing_id: { in: listingIds } } });
@@ -166,9 +170,23 @@ describe.skipIf(!hasDatabase)('listings contracts: a lister over HTTP (database)
     const media = await call(lister, 'GET', `/listings/${id}/media`);
     expect(media.body.data.map((m: { is_primary: boolean }) => m.is_primary)).toEqual([true, false, false]);
 
+    // S3.2: nothing checked yet, so there is no recorded run; the dry run answers without storing
+    expect((await call(lister, 'GET', `/me/listings/${id}/checks`)).body.data).toMatchObject({ run_id: null, results: [] });
+    const dry = await call(lister, 'POST', `/listings/${id}/checks`);
+    expect(dry.body.data).toMatchObject({ run_id: null, summary: { pass: 4, warn: 2, fail: 0 } }); // photos not analysed yet: two warnings
+    expect((await call(lister, 'GET', `/me/listings/${id}/checks`)).body.data.run_id).toBeNull();
+
+    // a lister with no trust badge waits for a moderator; the six checks are recorded
     const submitted = await call(lister, 'POST', `/listings/${id}/submit`);
-    expect(submitted.body.data).toMatchObject({ id, status: 'pending_review' });
+    expect(submitted.body.data).toMatchObject({ id, status: 'pending_review', auto_published: false, checks: { pass: 4, warn: 2, fail: 0 } });
     expect((await call(lister, 'POST', `/listings/${id}/submit`)).body.error).toBe('invalid_status');
+    const recorded = await call(lister, 'GET', `/me/listings/${id}/checks`);
+    expect(recorded.body.data).toMatchObject({ trigger: 'submit', summary: { pass: 4, warn: 2, fail: 0 } });
+    expect(recorded.body.data.results.map((r: { check: string }) => r.check)).toEqual([
+      'required_fields', 'text_policy', 'duplicate_photos', 'duplicate_listing', 'price_sanity', 'image_quality',
+    ]);
+    expect((await call(stranger, 'GET', `/me/listings/${id}/checks`)).status).toBe(404);
+    expect((await call(stranger, 'POST', `/listings/${id}/checks`)).status).toBe(404);
 
     // approval is a moderator door with no REST endpoint (S3.3: the admin console calls the service). Move it to active as the service role would
     await prisma.$queryRaw`SELECT public._transition_listing(${id}::uuid, 'active'::"ListingStatus", 'pending_review'::"ListingStatus")`;

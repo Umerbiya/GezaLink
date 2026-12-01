@@ -50,3 +50,19 @@ export {
   REJECTION_REASONS,
 } from './rules';
 export type { ListingStatus } from './rules';
+
+// S3.2: the automated checks and auto-publish.
+export {
+  autoPublishEligibility,
+  CHECK_NAMES,
+  evaluateChecks,
+  getLatestChecks,
+  previewChecks,
+  recheckListing,
+  reviewInPending,
+  runChecks,
+  shouldSpotCheck,
+} from './checks';
+export type { CheckReport, CheckResult, CheckSummary, Eligibility, IneligibleReason } from './checks';
+export { analyzeThumbnail, hammingDistance, isBlankImage, perceptualHash, PHASH_MATCH_DISTANCE, PHASH_SIZE } from './media-analysis';
+export type { MediaAnalysis } from './media-analysis';

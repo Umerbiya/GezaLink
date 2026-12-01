@@ -3,7 +3,7 @@
   "info": {
     "title": "Gezalink REST API",
     "version": "1.0.0",
-    "description": "The REST surface the two Expo apps use, replacing PostgREST.\n\n**50 RPC routes**, the five direct table/view reads, and **20 contract-first endpoints**\n(v2: schemas in `packages/core-sdk/src/contracts/`, fully typed request and response).\n\nGenerated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live\nPostgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not\nedit this file — run `pnpm --filter @Gezalink/api-server generate:openapi`.\n\n### Envelope\n\n```\n200 → { \"data\": <T>,  \"error\": null }\n4xx → { \"data\": null, \"error\": \"<code>\", \"message\": \"<code>\" }\n```\n\n`error` carries the bare `RAISE EXCEPTION` code from the SQL function, verbatim. Both\nmobile apps use that string as a key into their own copy maps, so it is stable API.\n\n### Response payloads are not schematised\n\nEvery function builds its own JSON with `jsonb_build_object` in its body, and the API\npasses it through untouched so payloads stay byte-identical to what PostgREST returned.\nEach operation names its Postgres return type; the inner shape is not derivable from the\ncatalog and is deliberately not guessed at here."
+    "description": "The REST surface the two Expo apps use, replacing PostgREST.\n\n**50 RPC routes**, the five direct table/view reads, and **22 contract-first endpoints**\n(v2: schemas in `packages/core-sdk/src/contracts/`, fully typed request and response).\n\nGenerated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live\nPostgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not\nedit this file — run `pnpm --filter @Gezalink/api-server generate:openapi`.\n\n### Envelope\n\n```\n200 → { \"data\": <T>,  \"error\": null }\n4xx → { \"data\": null, \"error\": \"<code>\", \"message\": \"<code>\" }\n```\n\n`error` carries the bare `RAISE EXCEPTION` code from the SQL function, verbatim. Both\nmobile apps use that string as a key into their own copy maps, so it is stable API.\n\n### Response payloads are not schematised\n\nEvery function builds its own JSON with `jsonb_build_object` in its body, and the API\npasses it through untouched so payloads stay byte-identical to what PostgREST returned.\nEach operation names its Postgres return type; the inner shape is not derivable from the\ncatalog and is deliberately not guessed at here."
   },
   "servers": [
     {
@@ -13624,6 +13624,29 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "auto_published": {
+                          "type": "boolean"
+                        },
+                        "checks": {
+                          "type": "object",
+                          "properties": {
+                            "pass": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "fail": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pass",
+                            "warn",
+                            "fail"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -13854,6 +13877,29 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "auto_published": {
+                          "type": "boolean"
+                        },
+                        "checks": {
+                          "type": "object",
+                          "properties": {
+                            "pass": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "fail": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pass",
+                            "warn",
+                            "fail"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -14084,6 +14130,29 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "auto_published": {
+                          "type": "boolean"
+                        },
+                        "checks": {
+                          "type": "object",
+                          "properties": {
+                            "pass": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "fail": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pass",
+                            "warn",
+                            "fail"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -15213,6 +15282,274 @@
         }
       }
     },
+    "/v1/me/listings/{id}/checks": {
+      "get": {
+        "operationId": "listings.getChecks",
+        "summary": "The newest recorded run of the automated checks on the caller's listing (empty when it has none).",
+        "description": "Contract-first endpoint `listings.getChecks`, served by a TypeScript module service. Endpoint errors: `not_found`.",
+        "tags": [
+          "me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "run_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "trigger": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "check": {
+                                "type": "string",
+                                "enum": [
+                                  "required_fields",
+                                  "text_policy",
+                                  "duplicate_photos",
+                                  "duplicate_listing",
+                                  "price_sanity",
+                                  "image_quality"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pass",
+                                  "warn",
+                                  "fail"
+                                ]
+                              },
+                              "details": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "check",
+                              "status",
+                              "details"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "summary": {
+                          "type": "object",
+                          "properties": {
+                            "pass": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "fail": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pass",
+                            "warn",
+                            "fail"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "run_id",
+                        "trigger",
+                        "created_at",
+                        "results",
+                        "summary"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/listings/{id}": {
       "get": {
         "operationId": "listings.getMine",
@@ -16192,6 +16529,29 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "auto_published": {
+                          "type": "boolean"
+                        },
+                        "checks": {
+                          "type": "object",
+                          "properties": {
+                            "pass": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "fail": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pass",
+                            "warn",
+                            "fail"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -16199,6 +16559,287 @@
                         "status",
                         "published_at",
                         "expires_at"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/checks": {
+      "post": {
+        "operationId": "listings.previewChecks",
+        "summary": "Run the automated checks on the listing as it stands, without recording them (the wizard review step).",
+        "description": "Contract-first endpoint `listings.previewChecks`, served by a TypeScript module service. Endpoint errors: `not_found`.",
+        "tags": [
+          "listings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "run_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "trigger": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "check": {
+                                "type": "string",
+                                "enum": [
+                                  "required_fields",
+                                  "text_policy",
+                                  "duplicate_photos",
+                                  "duplicate_listing",
+                                  "price_sanity",
+                                  "image_quality"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pass",
+                                  "warn",
+                                  "fail"
+                                ]
+                              },
+                              "details": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "check",
+                              "status",
+                              "details"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "summary": {
+                          "type": "object",
+                          "properties": {
+                            "pass": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "fail": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pass",
+                            "warn",
+                            "fail"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "run_id",
+                        "trigger",
+                        "created_at",
+                        "results",
+                        "summary"
                       ],
                       "additionalProperties": false
                     },
@@ -16422,6 +17063,29 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "auto_published": {
+                          "type": "boolean"
+                        },
+                        "checks": {
+                          "type": "object",
+                          "properties": {
+                            "pass": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "fail": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pass",
+                            "warn",
+                            "fail"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -16652,6 +17316,29 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "auto_published": {
+                          "type": "boolean"
+                        },
+                        "checks": {
+                          "type": "object",
+                          "properties": {
+                            "pass": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "fail": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pass",
+                            "warn",
+                            "fail"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -17093,6 +17780,29 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "auto_published": {
+                          "type": "boolean"
+                        },
+                        "checks": {
+                          "type": "object",
+                          "properties": {
+                            "pass": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "fail": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pass",
+                            "warn",
+                            "fail"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -17798,6 +18508,29 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "auto_published": {
+                          "type": "boolean"
+                        },
+                        "checks": {
+                          "type": "object",
+                          "properties": {
+                            "pass": {
+                              "type": "number"
+                            },
+                            "warn": {
+                              "type": "number"
+                            },
+                            "fail": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pass",
+                            "warn",
+                            "fail"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [

@@ -218,6 +218,7 @@ model Profile {
   price_changes          ListingPriceHistory[]
   listing_revisions      ListingRevision[]     @relation("RevisionRequester")
   revisions_reviewed     ListingRevision[]     @relation("RevisionReviewer")
+  spot_checks_reviewed   ListingSpotCheck[]
 
   user_favorites  UserFavorite[]
   recently_viewed RecentlyViewed[]
@@ -461,6 +462,8 @@ model Listing {
   property_metadata PropertyMetadata?
   price_history     ListingPriceHistory[]
   revisions         ListingRevision[]
+  moderation_checks ListingModerationCheck[]
+  spot_checks       ListingSpotCheck[]
 
   media ListingMedia[]
 
@@ -564,6 +567,14 @@ model ListingMedia {
   uploaded_by_id String @db.Uuid
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  // S3.2: written by the `listing_media.analyze` job (apps/api), never by a lister. `phash` is a 64-bit perceptual hash as
+  // 16 hex characters; `analyzed_at` NULL means the job has not run yet.
+  phash       String?
+  width       Int?
+  height      Int?
+  is_blank    Boolean?
+  analyzed_at DateTime? @db.Timestamptz(6)
 
   @@index([listing_id])
   @@index([listing_id, sort_order])
@@ -750,6 +761,7 @@ model ListingRevision {
   note         String?
   created_at   DateTime              @default(now()) @db.Timestamptz(6)
   updated_at   DateTime              @default(now()) @updatedAt @db.Timestamptz(6)
+  checks       ListingModerationCheck[]
 
   @@index([status, created_at])
   @@map("listing_revisions")
@@ -770,6 +782,65 @@ model ListingPriceHistory {
 
   @@index([listing_id, changed_at(sort: Desc)])
   @@map("listing_price_history")
+  @@schema("public")
+}
+
+// S3.2: the automated checks of spec listing-lifecycle §2. A run is the six checks of one evaluation (`run_id`); the newest run of
+// a listing is its current one. Rows are written only by `_record_listing_check_run`.
+enum ListingCheckName {
+  required_fields
+  text_policy
+  duplicate_photos
+  duplicate_listing
+  price_sanity
+  image_quality
+
+  @@schema("public")
+}
+
+enum ListingCheckStatus {
+  pass
+  warn
+  fail
+
+  @@schema("public")
+}
+
+model ListingModerationCheck {
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id  String             @db.Uuid
+  listing     Listing            @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  revision_id String?            @db.Uuid
+  revision    ListingRevision?   @relation(fields: [revision_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  run_id      String             @db.Uuid
+  trigger     String
+  check_name  ListingCheckName
+  status      ListingCheckStatus
+  details     Json               @default("{}")
+  created_at  DateTime           @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@unique([run_id, check_name])
+  @@index([listing_id, created_at(sort: Desc)], map: "listing_moderation_checks_listing_idx")
+  @@map("listing_moderation_checks")
+  @@schema("public")
+}
+
+// S3.2: auto-published listings sampled for a moderator's afterthought review. Pending is `reviewed_at IS NULL` (no status
+// column on purpose).
+model ListingSpotCheck {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id  String    @db.Uuid
+  listing     Listing   @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  run_id      String    @db.Uuid
+  sampled_at  DateTime  @default(now()) @db.Timestamptz(6)
+  reviewed_by String?   @db.Uuid
+  reviewer    Profile?  @relation(fields: [reviewed_by], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewed_at DateTime? @db.Timestamptz(6)
+  outcome     String?
+  note        String?
+
+  @@unique([listing_id, run_id])
+  @@map("listing_spot_checks")
   @@schema("public")
 }
 
@@ -904,6 +975,17 @@ model SystemConfiguration {
   /// { timezone: string, start: "HH:MM", end: "HH:MM", days: number[] (0=Sun..6=Sat) }.
   /// Display-only: nothing reads this to gate anything. Permanent column name, same reason as call_center_phone.
   call_center_working_hours Json?
+
+  /// S3.2 (spec listing-lifecycle §2): the share of auto-published listings sampled into the spot-check queue, 0..1.
+  /// Read through `_cfg('spot_check_rate')` in SQL and `getSystemSettings()` in TypeScript.
+  spot_check_rate Decimal @default(0.200) @db.Decimal(4, 3)
+
+  /// S3.2: the text-policy lists. A hit on a banned word FAILS the check, a flagged word WARNS. English matches on word
+  /// boundaries, Amharic anywhere in the word. Carried into every new version by `updateSystemConfig`.
+  banned_words_en  String[] @default(["western union", "moneygram", "wire transfer", "advance payment", "pay before viewing", "deposit before viewing", "send me money", "send money", "gift card", "bitcoin", "crypto", "guaranteed returns", "investment opportunity"])
+  banned_words_am  String[] @default(["ዌስተርን ዩኒየን", "ቅድሚያ ክፍያ", "ገንዘብ ላኩ", "ቢትኮይን"])
+  flagged_words_en String[] @default(["commission", "broker fee", "agent fee", "brokerage"])
+  flagged_words_am String[] @default(["ኮሚሽን", "ደላላ"])
 
   // Who created this version (an admin). Soft FK to profiles.id.
   created_by_id String?  @db.Uuid

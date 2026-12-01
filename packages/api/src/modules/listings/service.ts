@@ -20,6 +20,7 @@ import {
   listOwned,
   type ListingRecord,
 } from './queries';
+import { runChecks } from './checks';
 import { withdrawRevisionRow, proposeRevision } from './revisions';
 import { assessMaterialChange, EDITABLE_STATUSES, MIN_TITLE_CHARS, type ListingContent, type ListingStatus } from './rules';
 import { toDetail, toMyListing, type ListingDetail, type MyListing } from './shape';
@@ -164,9 +165,11 @@ export async function updateListing(tx: Tx, actor: Actor, input: UpdateListingIn
   await validateContent(tx, content);
 
   let immediate: ListingContent = content;
+  let revised = false;
   if (rec.status === 'active' || rec.status === 'under_offer') {
     const split = await splitMaterial(tx, rec, content);
     immediate = split.immediate;
+    revised = split.revised;
   }
 
   if (Object.keys(immediate).length > 0) {
@@ -179,7 +182,20 @@ export async function updateListing(tx: Tx, actor: Actor, input: UpdateListingIn
       create: { ...(metadataData(metadata) as Prisma.PropertyMetadataUncheckedCreateInput), id: rec.id },
     });
   }
+  if (revised) await checkPendingRevision(tx, rec.id);
   return detailOf(tx, rec.id);
+}
+
+/**
+ * A material edit waits for a moderator, so it is checked like a submission (spec §2: "on submit, resubmit and material edit"):
+ * the six checks run on the listing as it will read once the edit is applied, and the run is recorded against the revision.
+ * Run after the minor fields of the same edit have been written, so the checks read the whole of what the edit says. The
+ * revision is never auto-applied: the spec's auto-publish rule is about listings entering review, not about edits.
+ */
+async function checkPendingRevision(tx: Tx, listingId: string): Promise<void> {
+  const [fresh, revision] = await Promise.all([findListing(tx, listingId), findPendingRevision(tx, listingId)]);
+  if (!fresh || !revision) return;
+  await runChecks(tx, fresh, { trigger: 'material_edit', revision, record: true });
 }
 
 /**
@@ -190,7 +206,7 @@ async function splitMaterial(
   tx: Tx,
   rec: ListingRecord,
   edit: ListingContent,
-): Promise<{ immediate: ListingContent }> {
+): Promise<{ immediate: ListingContent; revised: boolean }> {
   const live: ListingContent & Required<Pick<ListingContent, 'price' | 'property_type' | 'purpose' | 'sub_city_id'>> = {
     title: rec.title,
     description: rec.description,
@@ -224,12 +240,14 @@ async function splitMaterial(
   }
 
   const reasons = assessMaterialChange(live, proposed as ListingContent).reasons;
+  let revised = false;
   if (Object.keys(proposed).length === 0 || reasons.length === 0) {
     if (pending) await withdrawRevisionRow(tx, pending.id, 'superseded');
   } else {
     await proposeRevision(tx, rec, { listing: proposed }, reasons, pending);
+    revised = true;
   }
-  return { immediate };
+  return { immediate, revised };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -11,7 +11,7 @@ Each section marks what exists in the repository today:
 - **Built** means it is in the code and the schema now.
 - **Planned (S3.x)** means a phase of the plan builds it, and the section describes the contract that phase must meet.
 
-As of the end of S3.1 the database and the roles are v2, the listing lifecycle's state machine and its guard are in `enforce` mode, and the `listings` module is built (the lifecycle doors, edits with review, media, the lister's contracts). The other `modules/*` services are still empty scaffolds (S3.2 onward fills them).
+As of the end of S3.2 the database and the roles are v2, the listing lifecycle's state machine and its guard are in `enforce` mode, and the `listings` module is built (the lifecycle doors, edits with review, media, the lister's contracts, the automated checks and auto-publish). The other `modules/*` services are still empty scaffolds (S3.3 onward fills them).
 
 ## 1. Roles and accounts (built)
 
@@ -38,7 +38,7 @@ Eight modules, each owning its tables, service, permission keys, REST contract a
 | Module | Owns | State today |
 |---|---|---|
 | `identity` | `profiles`, `agency_profiles`, `verifications`, `ba_*`, `device_push_tokens` | Tables built. Service scaffold. Profile and verification code is still in the root files (`profile.ts`, `verifications.ts`, `role-assignment.ts`). **Planned S3.4**: verification flow and `badges.ts`. |
-| `listings` | `listings`, `property_metadata`, `listing_media`, `listing_price_history`, `listing_revisions`, `listing_reports` | **Built (S3.1)**: `modules/listings` (every door of the transition table, edits with review, media, `GET /v1/me/listings`) and the 18 contracts under `/v1/listings`. The portal's admin approve / reject / remove still run through the root `listings.ts` until S3.3 moves them onto the module's doors. **Planned S3.2**: `listing_moderation_checks`. |
+| `listings` | `listings`, `property_metadata`, `listing_media`, `listing_price_history`, `listing_revisions`, `listing_moderation_checks`, `listing_spot_checks`, `listing_reports` | **Built (S3.1, S3.2)**: `modules/listings` (every door of the transition table, edits with review, media, `GET /v1/me/listings`), the 20 contracts under `/v1/listings`, the six automated checks and auto-publish (`modules/listings/checks/`), and the pHash job. The portal's admin approve / reject / remove still run through the root `listings.ts` until S3.3 moves them onto the module's doors. |
 | `discovery` | `saved_searches`, `user_favorites`, `recently_viewed`, search read models | Built in `public/*` (search, map, favorites, saved searches), ordered by `ranked_at`. No boost ranking yet (Stage 4). |
 | `billing` | catalog, orders, payments, entitlements, boosts, subscriptions, invoices | **Planned, Stage 4.** No tables yet. |
 | `engagement` | conversations, messages, offers, viewings, contact reveals | **Planned, Stage 5.** No tables yet. |
@@ -130,9 +130,9 @@ Rules, all enforced by tests or by construction:
 4. Activity thresholds are `system_configuration` values, not constants.
 5. Built today: `mobile_listings.trust_badges` is derived inline from `verifications`. **Planned S3.4**: `modules/identity/badges.ts` (`getProfileBadges`, `getListingBadges`) and the `profile_badges` view become the one definition, and the inline form goes.
 
-## 7. Verification, moderation and auto-publish (planned, S3.2 to S3.4; spec `listing-lifecycle.md` §2 to §3)
+## 7. Verification, moderation and auto-publish (checks built in S3.2; the moderator queue and verification are S3.3 and S3.4; spec `listing-lifecycle.md` §2 to §3)
 
-A submitted listing gets automated checks (required fields, banned words and contact details in text, duplicate photos, duplicate listing, price sanity, image quality), each a `pass | warn | fail` row. A moderator reviews it. It **auto-publishes** only if there is no `fail`, at most one `warn`, the owner is a subscriber or holds a trust badge, and the owner has had no take-down in 90 days; auto-published listings are spot-checked at `spot_check_rate`. A rejection carries a reason code (`incomplete_info`, `poor_photos`, `duplicate`, `misleading_price`, `prohibited_content`, `wrong_category`, `suspected_fraud`, `other`), and the slot comes back as a credit.
+A submitted listing gets automated checks (required fields, banned words and contact details in text, duplicate photos, duplicate listing, price sanity, image quality), each a `pass | warn | fail` row (**built, S3.2**: `listing_moderation_checks`, one run of six rows per submit, resubmit, renewal or material edit). A moderator reviews it. It **auto-publishes** only if there is no `fail`, at most one `warn`, the owner is a subscriber or holds a trust badge (Verified Owner / Verified Agency, derived from an approved, unexpired `verifications` row; the subscription half is a stub until S4.6), and the owner has had no take-down in 90 days; auto-published listings are spot-checked at `system_configuration.spot_check_rate` (`listing_spot_checks`). The only door for `pending_review -> active` besides a moderator's is `_auto_publish_listing`, which re-reads the recorded run in SQL. A rejection carries a reason code (`incomplete_info`, `poor_photos`, `duplicate`, `misleading_price`, `prohibited_content`, `wrong_category`, `suspected_fraud`, `other`), and the slot comes back as a credit.
 
 Built today: `listing_reports` (report a listing, kept as is, R9) and `approveListing`, `rejectListing`, `removeListing` on the matrix.
 

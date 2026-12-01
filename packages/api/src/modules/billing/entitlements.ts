@@ -56,3 +56,13 @@ export async function returnListingSlot(_tx: Tx, _listing: SlotListing): Promise
   // permissions: n/a — internal seam, called by modules/listings after its own assertCan.
   return { credited: false };
 }
+
+/**
+ * Does `profileId` hold an active subscription (Pro or Agency, decision D9)? Read by the auto-publish rule (spec
+ * `listing-lifecycle.md` §2). STUB: there is no `subscriptions` table before S4.6, so nobody does, and auto-publish today
+ * rests on the trust badges alone.
+ */
+export async function hasActiveSubscription(_tx: Tx, _profileId: string): Promise<boolean> {
+  // permissions: n/a — internal seam, called by modules/listings after its own assertCan.
+  return false;
+}

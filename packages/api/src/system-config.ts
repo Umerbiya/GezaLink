@@ -13,10 +13,11 @@ import { can } from './domain/permissions';
 export async function getSystemConfig() {
   try {
     const config = await getCurrentSystemConfig();
-    // serialize decimal to string
+    // `spot_check_rate` is a Decimal, which cannot cross into a client component: serialize it to a number.
     return {
       data: {
         ...config,
+        spot_check_rate: Number(config.spot_check_rate.toString()),
       },
       error: null
     };
@@ -131,6 +132,11 @@ export async function updateSystemConfig(input: {
           call_center_working_hours: (current.call_center_working_hours ?? Prisma.JsonNull) as Prisma.InputJsonValue,
           // P4.5: carried forward like every other column (append-only table).
           ...Object.fromEntries(SYSTEM_SETTING_KEYS.map((k) => [k, current[k]])),
+          // S3.2: the text-policy word lists ride along too, or every unrelated edit would reset them to the defaults.
+          banned_words_en: current.banned_words_en,
+          banned_words_am: current.banned_words_am,
+          flagged_words_en: current.flagged_words_en,
+          flagged_words_am: current.flagged_words_am,
           ...data,
           created_by_id: actor.id,
         },

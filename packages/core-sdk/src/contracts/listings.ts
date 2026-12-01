@@ -136,12 +136,36 @@ export const myListingRow = z.object({
   pending_revision_id: id.nullable(),
 });
 
-/** Where a listing is after a door: the new status and the dates the door set. */
+/** How many of the six automated checks passed, warned and failed (spec §2). */
+export const checkSummary = z.object({ pass: z.number(), warn: z.number(), fail: z.number() });
+
+/**
+ * Where a listing is after a door: the new status and the dates the door set. The doors that put a listing into review
+ * (submit, resubmit, renew) also say how the automated checks came out and whether the listing went straight to `active`.
+ */
 export const doorResult = z.object({
   id,
   status: listingStatus,
   published_at: z.string().nullable(),
   expires_at: z.string().nullable(),
+  auto_published: z.boolean().optional(),
+  checks: checkSummary.optional(),
+});
+
+export const checkName = z.enum([
+  'required_fields', 'text_policy', 'duplicate_photos', 'duplicate_listing', 'price_sanity', 'image_quality',
+]);
+
+/**
+ * One run of the six checks. `details` is what the lister may see (which fields are missing, the text to strip, how many
+ * photos are duplicates); it never names another owner's listing. `run_id` is null for a dry run.
+ */
+export const checkReport = z.object({
+  run_id: id.nullable(),
+  trigger: z.string().nullable(),
+  created_at: z.string().nullable(),
+  results: z.array(z.object({ check: checkName, status: z.enum(['pass', 'warn', 'fail']), details: z.record(z.string(), z.unknown()) })),
+  summary: checkSummary,
 });
 
 export const mediaItem = z.object({
@@ -220,6 +244,26 @@ export const getMine = defineEndpoint({
   output: listingDetail,
   errors: ['not_found'],
   summary: "One of the caller's listings, with its pending revision.",
+});
+
+export const getChecks = defineEndpoint({
+  method: 'GET',
+  path: '/me/listings/:id/checks',
+  auth: 'required',
+  input: z.object({ id }),
+  output: checkReport,
+  errors: ['not_found'],
+  summary: "The newest recorded run of the automated checks on the caller's listing (empty when it has none).",
+});
+
+export const previewChecks = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/checks',
+  auth: 'required',
+  input: z.object({ id }),
+  output: checkReport,
+  errors: ['not_found'],
+  summary: 'Run the automated checks on the listing as it stands, without recording them (the wizard review step).',
 });
 
 // ---------------------------------------------------------------------------------------------
