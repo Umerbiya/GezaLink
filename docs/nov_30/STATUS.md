@@ -8,7 +8,7 @@
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
 | 0 | [foundations](implementation_plan/stage-0-foundations.md) | `██████████` 100% | 6/6 | ✅ 2026-11-30 |
-| 1 | [decommission operations, the brokerage workflow and partner-app](implementation_plan/stage-1-decommission.md) | `██████████` 100% | 6/6 | 🟡 phases done, gate pending |
+| 1 | [decommission operations, the brokerage workflow and partner-app](implementation_plan/stage-1-decommission.md) | `██████████` 100% | 6/6 | ✅ 2026-12-01 |
 | 2 | [data model reset and migration](implementation_plan/stage-2-data-model.md) | `███░░░░░░░` 33% | 2/6 | ⬜ |
 | 3 | [listings core (lifecycle, moderation, verification, badges, dashboard)](implementation_plan/stage-3-listings-core.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 4 | [monetization (catalog, orders, payments, entitlements, boosts, subscriptions)](implementation_plan/stage-4-monetization.md) | `░░░░░░░░░░` 0% | 0/7 | ⬜ |
@@ -38,7 +38,7 @@
 | S1.4 | Delete packages/api workflow code | ✅ Done | 2026-12-01 | `4d06260` `eb8699d` |
 | S1.5 | Reduce apps/api | ✅ Done | 2026-12-01 | `895d8fa` `ab87ea5` |
 | S1.6 | Roles in code | ✅ Done | 2026-12-01 | `eaff7ce` `fa42043` |
-| Gate | Stage 1 exit gate | ⬜ Not passed |  | |
+| Gate | Stage 1 exit gate | ✅ Passed | 2026-12-01 | |
 
 ## Stage 2: data model reset and migration
 
@@ -46,7 +46,7 @@
 |---|---|---|---|---|
 | S2.1 | Dependency analysis of the SQL surface | ✅ Done | 2026-12-01 | `3e57398` `b653b82` `3c7dc33` |
 | S2.2 | Archive migration (rehearsed on the replica) | ✅ Done | 2026-12-01 | `427edaf` `b273e36` |
-| S2.3 | Core schema and data transform | ⬜ Not started |  |  |
+| S2.3 | Core schema and data transform | 🟡 In progress | 2026-12-01 | `240576c` |
 | S2.4 | Rewrite the kept SQL and reads | ⬜ Not started |  |  |
 | S2.5 | New baseline and sweeps | ⬜ Not started |  |  |
 | S2.6 | Production cut-over and docs | ⬜ Not started |  |  |
