@@ -38,7 +38,6 @@ export const searchFiltersSchema = z
     has_security_guard: z.literal(true).optional(),
     has_balcony_terrace: z.literal(true).optional(),
     is_furnished: z.literal(true).optional(),
-    tier: z.enum(['all', 'free', 'premium']).optional(),
     sort: z.enum(['newest', 'price_asc', 'price_desc', 'relevance']).optional(),
   })
   .strict();
@@ -62,7 +61,15 @@ export const listingIdsSchema = z.array(z.string().max(64)).max(200);
 export type Bounds = z.infer<typeof boundsSchema>;
 
 export function parseFilters(input: unknown): SearchFilters | null {
-  const res = searchFiltersSchema.safeParse(input ?? {});
+  // `tier` was a v1 filter (S2.4 removed it). A tab opened before the deploy can still send it; drop it
+  // rather than let the strict schema reject the whole search.
+  let raw = input;
+  if (raw && typeof raw === 'object' && 'tier' in raw) {
+    const { tier: _legacy, ...rest } = raw as Record<string, unknown>;
+    void _legacy;
+    raw = rest;
+  }
+  const res = searchFiltersSchema.safeParse(raw ?? {});
   return res.success ? res.data : null;
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# v2 S2.2 + S2.3 — rehearse the archive migration AND the core identity/listings migration together on a LOCAL replica, end to
+# v2 S2.2 + S2.3 + S2.4 — rehearse the archive migration, the core identity/listings migration AND the visibility/mobile-views migration together on a LOCAL replica, end to
 # end, including the rollback drill. They ship in one production deploy (sql_drop_list.md A.4), so they are rehearsed in one.
 #
 #   V2_REHEARSE_DATABASE_URL=postgres://gezalink:devpassword@localhost:55432/gezalink_s23 \
@@ -14,7 +14,7 @@
 # What it does, in order:
 #   1. pg_dump -Fc of the replica (the pre-migration dump: what S2.6 takes of production first);
 #   2. verify-v2-migration.sh snapshot and snapshot-core (the before counts);
-#   3. applies 20261201100000_v2_archive then 20261201120000_v2_core_identity_listings (psql -1 each by default; --prisma runs
+#   3. applies 20261201100000_v2_archive, 20261201120000_v2_core_identity_listings, then 20261201140000_v2_visibility_and_mobile_views (psql -1 each by default; --prisma runs
 #      `prisma migrate deploy` with DIRECT_URL set inline to the replica, which is what production will do);
 #   4. verify (S2.2) and verify-core (S2.3);
 #   5. the guard test: with the database writable, a bare `UPDATE listings SET status` and a bare `UPDATE verifications SET status`
@@ -37,7 +37,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 VERIFY="$HERE/verify-v2-migration.sh"
-MIGS=(20261201100000_v2_archive 20261201120000_v2_core_identity_listings)
+MIGS=(20261201100000_v2_archive 20261201120000_v2_core_identity_listings 20261201140000_v2_visibility_and_mobile_views)
 CONTAINER="${V2_REHEARSE_CONTAINER:-gezalink-dev-postgres}"
 
 USE_PRISMA=0 KEEP_DUMP=""
@@ -212,14 +212,14 @@ echo; grep -v '^$' "$WORK/restore.err" | head -5 | sed 's/^/    /' || true
 V2_VERIFY_DATABASE_URL="$URL" "$VERIFY" restored "$SNAP"
 V2_VERIFY_DATABASE_URL="$URL" "$VERIFY" restored-core "$CORE_SNAP"
 
-step "7. apply both again on the restored database, and verify again"
+step "7. apply all of them again on the restored database, and verify again"
 apply
 V2_VERIFY_DATABASE_URL="$URL" "$VERIFY" verify "$SNAP"
 V2_VERIFY_DATABASE_URL="$URL" "$VERIFY" verify-core "$CORE_SNAP"
 guard_test
 
 if [[ -n "${V2_REHEARSE_CLEAN_TEMPLATE:-}" ]]; then
-  step "8. both migrations on an unseeded schema-only copy of $V2_REHEARSE_CLEAN_TEMPLATE (constraints intact)"
+  step "8. every migration on an unseeded schema-only copy of $V2_REHEARSE_CLEAN_TEMPLATE (constraints intact)"
   CLEAN="${DB}_clean"
   case "$CLEAN" in *_clean) ;; *) exit 2 ;; esac
   psql "$ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$CLEAN\"" -c "CREATE DATABASE \"$CLEAN\" TEMPLATE \"$V2_REHEARSE_CLEAN_TEMPLATE\"" 2>&1 | grep -v NOTICE || true

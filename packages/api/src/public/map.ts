@@ -14,8 +14,6 @@ export type MapPin = {
   price: string;
   purpose: string;
   property_type: string;
-  listing_tier: string;
-  is_boosted: boolean;
   title: string;
   primary_image_url: string | null;
   // When false, `lat`/`lng` are deterministically jittered (never the true pin)
@@ -61,6 +59,8 @@ export async function getListingsInBounds(
         take: 1,
       },
     },
+    // The cap keeps the best-ranked 200 of the viewport, the same order the feed uses.
+    orderBy: buildOrderBy(filters.sort ?? 'newest'),
     take: 200,
   });
 
@@ -81,8 +81,6 @@ export async function getListingsInBounds(
       price: row.price.toString(),
       purpose: row.purpose,
       property_type: row.property_type,
-      listing_tier: 'tier_1_free', // inert until S2.4 removes the field from the pin
-      is_boosted: false,
       title: row.title,
       primary_image_url: row.media[0]?.watermarked_url ?? null,
       show_map: row.show_map,
@@ -144,8 +142,6 @@ export async function getMapViewListings(
       price: row.price.toString(),
       purpose: row.purpose,
       property_type: row.property_type,
-      listing_tier: 'tier_1_free', // inert until S2.4 removes the field from the pin
-      is_boosted: false,
       title: row.title,
       primary_image_url: row.media[0]?.watermarked_url ?? null,
       show_map: row.show_map,

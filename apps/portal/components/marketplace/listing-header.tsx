@@ -1,6 +1,5 @@
 import { getTranslations } from 'next-intl/server';
 import { MapPin, ShieldCheck, CalendarClock, Hash, Tag } from 'lucide-react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { ListingActions } from '@/components/marketplace/listing-actions';
 import { formatEtb, type PriceUnit } from '@/lib/utils';
@@ -13,46 +12,34 @@ const MAX_BADGES = 3;
  * location, and the price. The price is part of the page's own flow at every width (audit A-03),
  * not only in the rail or the mobile bar, so it is on screen with the title.
  *
- * Badge priority: state (sold / rented, else for sale / for rent), a live price drop, verified,
- * premium. "Open to offers" is deliberately not a badge: it is a quiet line under the location.
+ * Badge priority: state (under offer / sold / rented, else for sale / for rent), verified. "Open to offers" is deliberately not a badge: it is a quiet line under the location.
  */
 export async function ListingHeader({
   id,
   title,
   purpose,
   status,
-  tier,
   verified,
-  dealPct,
   price,
-  dealPrice,
-  dealActive,
   unit,
   pricePerSqm,
   where,
   posted,
   shortId,
   negotiable,
-  demoted,
 }: {
   id: string;
   title: string;
   purpose: string;
   status: string;
-  tier: string;
   verified: boolean;
-  dealPct: number | null;
   price: string;
-  dealPrice: string | null;
-  dealExpiresAt: string | null;
-  dealActive: boolean;
   unit: PriceUnit;
   pricePerSqm: number | null;
   where: string;
   posted: string | null;
   shortId: string;
   negotiable: boolean;
-  demoted: boolean;
 }) {
   const t = await getTranslations('listingDetail');
   const reserved = status === 'rented' || status === 'sold';
@@ -61,9 +48,8 @@ export async function ListingHeader({
     reserved
       ? { key: 'state', variant: 'muted' as const, label: status === 'sold' ? t('sold') : t('rented') }
       : { key: 'state', variant: 'secondary' as const, label: purpose === 'sale' ? t('forSale') : t('forRent') },
-    dealActive && dealPct != null ? { key: 'deal', variant: 'deal' as const, label: `-${dealPct}%` } : null,
+    status === 'under_offer' ? { key: 'underOffer', variant: 'warning' as const, label: t('underOffer') } : null,
     verified ? { key: 'verified', variant: 'success' as const, label: t('verified'), icon: true } : null,
-    tier === 'premium' ? { key: 'premium', variant: 'warning' as const, label: t('premium') } : null,
   ]
     .filter((b): b is NonNullable<typeof b> => b !== null)
     .slice(0, MAX_BADGES);
@@ -88,18 +74,9 @@ export async function ListingHeader({
         {where}
       </p>
 
-      {/* Price: the number people came for, with its unit; a live drop leads with the new price. */}
+      {/* Price: the number people came for, with its unit. */}
       <div className="mt-4">
-        {dealActive && dealPrice ? (
-          <>
-            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-3xl font-bold tabular-nums text-danger-text sm:text-4xl">{formatEtb(dealPrice, unit)}</span>
-              <span className="text-base font-medium tabular-nums text-muted-foreground line-through">{formatEtb(price, unit)}</span>
-            </p>
-          </>
-        ) : (
-          <p className="text-3xl font-bold tabular-nums sm:text-4xl">{formatEtb(price, unit)}</p>
-        )}
+        <p className="text-3xl font-bold tabular-nums sm:text-4xl">{formatEtb(price, unit)}</p>
         {pricePerSqm != null && (
           <p className="mt-1 text-sm tabular-nums text-muted-foreground">{t('pricePerSqm', { price: formatEtb(pricePerSqm) })}</p>
         )}
@@ -120,13 +97,6 @@ export async function ListingHeader({
           </span>
         )}
       </div>
-
-      {/* Demotion notice (§5.3) — still available, just less prominent. */}
-      {demoted && (
-        <Alert role="note" className="mt-4 border-0 bg-brand-light">
-          <AlertDescription>{t('demotionNotice')}</AlertDescription>
-        </Alert>
-      )}
     </header>
   );
 }

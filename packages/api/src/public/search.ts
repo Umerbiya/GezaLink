@@ -16,7 +16,6 @@ import { getErrorName, getErrorStack } from '../errors';
 export type SearchPropertyType = 'house' | 'apartment' | 'condo' | 'commercial' | 'land';
 export type SearchPurpose = 'sale' | 'rent';
 export type SearchSort = 'newest' | 'price_asc' | 'price_desc' | 'relevance';
-export type SearchTier = 'all' | 'free' | 'premium';
 
 export interface SearchFilters {
   q?: string;
@@ -38,7 +37,6 @@ export interface SearchFilters {
   has_balcony_terrace?: boolean;
   // Other
   is_furnished?: boolean;
-  tier?: SearchTier;
   sort?: SearchSort;
 }
 
@@ -48,16 +46,8 @@ export interface SearchListingResult {
   price: string;
   property_type: string;
   purpose: string;
-  listing_tier: string;
-  is_boosted: boolean;
-  is_demoted: boolean;
   // Owner-flagged "open to offers" (card "Open to offers" affordance / parity).
   is_negotiable: boolean;
-  // Owner-set, time-limited price drop (G9). Decimal string / ISO; both null unless
-  // a deal is active. The card evaluates (deal_price, deal_expires_at) vs now at
-  // read time — no cron flips them — for the struck-price + countdown treatment.
-  deal_price: string | null;
-  deal_expires_at: string | null;
   // Renewal clock — drives the card freshness label, never activation/creation age (G7).
   last_renewed_at: string | null;
   // Karta / ownership verification state — powers the card "Verified" badge (L1).
@@ -82,7 +72,6 @@ export interface SearchResult {
   items: SearchListingResult[];
   nextCursor: string | null;
   total: number;
-  hadDemoted: boolean;
 }
 
 // ============================================================================
@@ -132,13 +121,7 @@ export function serialize(raw: RawSearchListing): SearchListingResult {
     price: raw.price.toString(),
     property_type: raw.property_type,
     purpose: raw.purpose,
-    // Inert until S2.4 removes them from the result and the cards: v2 has no tier, boost flag or owner price drop on a listing.
-    listing_tier: 'tier_1_free',
-    is_boosted: false,
-    is_demoted: false,
     is_negotiable: raw.is_negotiable,
-    deal_price: null,
-    deal_expires_at: null,
     last_renewed_at: raw.last_renewed_at?.toISOString() ?? null,
     ownership_verification_status: raw.owner.verifications.length > 0 ? 'verified' : 'unverified',
     sub_city: { id: raw.sub_city.id, name: raw.sub_city.name },
@@ -160,11 +143,7 @@ export function serialize(raw: RawSearchListing): SearchListingResult {
 // BUILD WHERE CLAUSE
 // ============================================================================
 
-export function buildWhere(
-  filters: SearchFilters,
-  _includeDemoted?: boolean, // kept for the callers until S2.4: v2 has no demoted listings
-): Prisma.ListingWhereInput {
-  void _includeDemoted;
+export function buildWhere(filters: SearchFilters): Prisma.ListingWhereInput {
   const where: Prisma.ListingWhereInput = {
     ...LISTING_DISCOVERABLE,
   };
@@ -187,8 +166,6 @@ export function buildWhere(
       ...(filters.max_price !== undefined && { lte: filters.max_price }),
     };
   }
-
-  // `filters.tier` is accepted and ignored: there are no tiers in v2 (S2.4 removes the filter from the UI).
 
   // Free-text search. Mirrors mobile `services/listings.ts:30-33`, which matches
   // title + subcity + city + type — web previously only matched title+description
@@ -264,7 +241,7 @@ export function buildOrderBy(
     case 'newest':
     default:
       // Recommended / newest: the rank clock (set at publish, renew and Refresh), then newest activation.
-      // Boost placement returns with S4.5.
+      // No tier or boost term: boosted placement returns as its own slots with S4.5, not as a sort key.
       return [{ ranked_at: { sort: 'desc', nulls: 'last' } }, { activated_at: 'desc' }];
   }
 }
@@ -288,7 +265,7 @@ export async function searchListings(
       await checkRateLimit(getSearchApiLimit());
     } catch {
       logger.warn({ action: 'searchListings', error_type: 'RATE_LIMIT' }, 'Search API rate limited');
-      return { items: [], nextCursor: null, total: 0, hadDemoted: false };
+      return { items: [], nextCursor: null, total: 0 };
     }
 
     // Sanitize the free-text search query
@@ -321,7 +298,6 @@ export async function searchListings(
         prisma.listing.count({ where: whereNormal }),
       ]);
 
-      const hadDemoted = false;
       const rows = normalRows;
       const total = normalTotal;
 
@@ -340,7 +316,6 @@ export async function searchListings(
         items,
         nextCursor: hasMore ? pageItems[pageItems.length - 1].id : null,
         total,
-        hadDemoted,
       };
     } catch (err: unknown) {
       logger.error({

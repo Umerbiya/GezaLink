@@ -14,9 +14,7 @@ export interface PublicListingDetail {
   price: string;
   property_type: string;
   purpose: string;
-  listing_tier: string;
   status: string;
-  is_boosted: boolean;
   // Owner-flagged "open to offers". Gates the "N people negotiating" signal (O8)
   // — the Send Offer CTA itself is driven by managed-marketplace (high-value)
   // status, mirroring mobile `listing/[id].tsx`.
@@ -24,18 +22,11 @@ export interface PublicListingDetail {
   // Readiness state (off_plan | under_construction | ready_to_move) — shown as a
   // detail row (W53), mirroring mobile `listing/[id].tsx:343-352`.
   construction_status: string;
-  // Owner-set, time-limited price drop (G9). Both null unless a deal is active;
-  // `deal_price` is a decimal string (never a float). The detail price block
-  // renders struck original + discounted + countdown while `deal_expires_at` > now.
-  deal_price: string | null;
-  deal_expires_at: string | null;
   // Renewal clock — the tenant-facing "Posted N days ago" freshness label is
   // driven by this, NOT activation/creation age (G7, mobile `listing/[id].tsx:304-312`).
   last_renewed_at: string | null;
   // Karta / ownership verification state — powers the "Verified" badge (W53).
   ownership_verification_status: string;
-  // §5.3 demotion: show a soft "still available, less prominent" notice (W53).
-  is_demoted: boolean;
   sub_city: { id: string; name: string };
   city_name: string;
   lat: number | null;
@@ -94,8 +85,6 @@ export interface SimilarListing {
   price: string;
   property_type: string;
   purpose: string;
-  listing_tier: string;
-  is_boosted: boolean;
   sub_city: { id: string; name: string };
   primary_image_url: string | null;
   bedrooms: number;
@@ -222,14 +211,14 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         telegram_link = `https://t.me/${cleanPhone}`;
       }
 
-      // The Karta ID is always masked: it was shown only to premium-tier listings and there are no tiers in v2.
+      // The Karta ID is always masked: there are no listing tiers in v2.
       const maskedKartaId = listing.property_metadata?.karta_id ? `K${'•'.repeat(5)}` : null;
 
       // ANTI-LEAKAGE geolocation gate. The exact pin only leaves the server when
       // `show_map = true` (an explicit City/Super admin decision). Otherwise emit a
       // deterministically-jittered center — the detail map draws a generalized-area
       // circle — so a free/protected listing never exposes its true coordinate.
-      // (Gated on `show_map`, never on `listing_tier`.)
+      // (Gated on `show_map` alone.)
       let lat: number | null = null;
       let lng: number | null = null;
       if (listing.lat != null && listing.lng != null) {
@@ -259,17 +248,11 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         price: listing.price.toString(),
         property_type: listing.property_type,
         purpose: listing.purpose,
-        // Inert until S2.4 removes them from the detail payload and the page.
-        listing_tier: 'tier_1_free',
         status: listing.status,
-        is_boosted: false,
         is_negotiable: listing.is_negotiable,
         construction_status: listing.construction_status,
-        deal_price: null,
-        deal_expires_at: null,
         last_renewed_at: listing.last_renewed_at?.toISOString() ?? null,
         ownership_verification_status: listing.owner?.verifications.length ? 'verified' : 'unverified',
-        is_demoted: false,
         sub_city: { id: listing.sub_city.id, name: listing.sub_city.name },
         city_name: listing.sub_city.city.name,
         lat,
@@ -365,8 +348,6 @@ export async function getSimilarListings(listingId: string): Promise<SimilarList
     price: row.price.toString(),
     property_type: row.property_type,
     purpose: row.purpose,
-    listing_tier: 'tier_1_free', // inert until S2.4
-    is_boosted: false,
     sub_city: row.sub_city,
     primary_image_url: resolveMediaUrl(row.media[0]?.watermarked_url),
     bedrooms: row.property_metadata?.bedrooms ?? 0,
@@ -420,8 +401,6 @@ export async function getListingCardsByIds(ids: string[]): Promise<SimilarListin
       price: row.price.toString(),
       property_type: row.property_type,
       purpose: row.purpose,
-      listing_tier: 'tier_1_free', // inert until S2.4
-      is_boosted: false,
       sub_city: row.sub_city,
       primary_image_url: resolveMediaUrl(row.media[0]?.watermarked_url),
       bedrooms: row.property_metadata?.bedrooms ?? 0,

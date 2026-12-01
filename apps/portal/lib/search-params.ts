@@ -3,7 +3,6 @@ import type {
   SearchPropertyType,
   SearchPurpose,
   SearchSort,
-  SearchTier,
 } from '@/lib/marketplace-types';
 
 /**
@@ -70,9 +69,6 @@ export function parseSearchFilters(sp: RawParams): SearchFilters {
     if (read(sp, key) === '1') filters[key] = true;
   }
 
-  const tier = read(sp, 'tier');
-  if (tier === 'all' || tier === 'free' || tier === 'premium') filters.tier = tier as SearchTier;
-
   const sort = read(sp, 'sort');
   if (sort === 'newest' || sort === 'price_asc' || sort === 'price_desc' || sort === 'relevance') {
     filters.sort = sort as SearchSort;
@@ -95,7 +91,6 @@ export function filtersToQuery(f: SearchFilters): Record<string, string> {
   if (f.min_area != null) q.min_area = String(f.min_area);
   if (f.max_area != null) q.max_area = String(f.max_area);
   for (const key of BOOL_KEYS) if (f[key]) q[key] = '1';
-  if (f.tier && f.tier !== 'all') q.tier = f.tier;
   if (f.sort && f.sort !== 'newest') q.sort = f.sort;
   return q;
 }

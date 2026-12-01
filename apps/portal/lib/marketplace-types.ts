@@ -9,7 +9,6 @@
 export type SearchPropertyType = 'house' | 'apartment' | 'condo' | 'commercial' | 'land';
 export type SearchPurpose = 'sale' | 'rent';
 export type SearchSort = 'newest' | 'price_asc' | 'price_desc' | 'relevance';
-export type SearchTier = 'all' | 'free' | 'premium';
 
 export interface SearchFilters {
   q?: string;
@@ -29,16 +28,15 @@ export interface SearchFilters {
   has_security_guard?: boolean;
   has_balcony_terrace?: boolean;
   is_furnished?: boolean;
-  tier?: SearchTier;
   sort?: SearchSort;
 }
 
 /**
  * Card projection — the common denominator of SearchListingResult + SimilarListing.
- * The mobile-parity card fields (city, kitchens, discount, verified, status …) are
+ * The mobile-parity card fields (city, kitchens, verified, status …) are
  * OPTIONAL: `searchListings` supplies them, while the leaner SimilarListing /
  * getListingCardsByIds projections omit them and the card degrades gracefully
- * (no discount treatment, no verified/status badge) when they're absent.
+ * (no verified/status badge) when they're absent.
  */
 export interface PropertyCardData {
   id: string;
@@ -46,8 +44,6 @@ export interface PropertyCardData {
   price: string;
   property_type: string;
   purpose: string;
-  listing_tier: string;
-  is_boosted: boolean;
   sub_city: { id: string; name: string };
   /** City name for the "subcity, city" location line (L2). */
   city_name?: string | null;
@@ -65,12 +61,9 @@ export interface PropertyCardData {
   is_furnished: boolean;
   /** Owner-flagged "open to offers" (L1/G6 card affordance). */
   is_negotiable?: boolean;
-  /** Owner-set, time-limited price drop (G9); decimal string / ISO, both null-able. */
-  deal_price?: string | null;
-  deal_expires_at?: string | null;
   /** Ownership/Karta verification state — powers the card "Verified" badge (L1). */
   ownership_verification_status?: string;
-  /** Listing lifecycle status; a Sold/Rented card badge shows for non-active rows (L10). */
+  /** Listing lifecycle status; an Under offer / Sold / Rented card badge shows for non-active rows (L10, S2.4). */
   status?: string;
   /** ISO activation time; drives the card's "New" badge. */
   activated_at?: string | null;

@@ -19,3 +19,5 @@ Priority areas: badge names and tooltips (they must not imply that a paid badge 
 | S2.3 | `owner.statusPaused` | Paused | ለጊዜው ቆሟል | "Hidden by you, can be resumed"; check it does not read as "stopped for good" |
 | S2.3 | `owner.statusRemoved` | Removed | ተወግዷል | A moderator take-down: must read as final |
 | S2.3 | `owner.statusArchived` | Archived | በማህደር ተቀምጧል | The lister deleted it |
+| S2.4 | `card.underOffer` | Under offer | ቅድመ ስምምነት ላይ | Card pill on a listing with an accepted offer. The existing `owner.statusUnderOffer` says "በቅናሽ ላይ", but "ቅናሽ" usually means "discount": decide one wording for both |
+| S2.4 | `listingDetail.underOffer` | Under offer | ቅድመ ስምምነት ላይ | Badge on the listing page, same text as `card.underOffer` |

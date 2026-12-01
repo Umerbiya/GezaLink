@@ -31,8 +31,8 @@
  *
  * The ordering, column lists and filters below are transcribed from the call
  * sites (`marketplace-app/src/services/supabase/{listings,favorites,saved-searches,
- * geography}-repo.ts`), not invented — including `is_demoted ASC` first, which is
- * §5.3's rule that demoted listings sort last.
+ * geography}-repo.ts`), not invented — except the feed order, which v2 (S2.4) changed to
+ * the rank clock: there is no tier, boost flag or demotion to sort by any more.
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -59,8 +59,8 @@ export async function registerDirectReads(app: FastifyInstance): Promise<void> {
   // ── mobile_listings ───────────────────────────────────────────────────────
   //
   // Guest-callable: this is the marketplace feed, and the whole point of the
-  // view's WHERE clause (`is_public AND status='active' AND deleted_at IS NULL`)
-  // is that an anonymous reader sees only published listings. Runs as `anon` for
+  // view's WHERE clause (`listing_is_discoverable(status, deleted_at)`: active or
+  // under offer, not soft-deleted) is that an anonymous reader sees only published listings. Runs as `anon` for
   // a guest, which is what PostgREST did with the anon key.
   app.get('/listings', async (req, reply) => {
     const query = z
@@ -79,10 +79,10 @@ export async function registerDirectReads(app: FastifyInstance): Promise<void> {
     try {
       const rows = await withUser(toRpcIdentity(req.identity), (tx) =>
         tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
-          // Ordering transcribed from fetchSupabaseListings(): demoted last
-          // (§5.3), then boosted first, then newest.
+          // The rank clock (set at publish, renew and Refresh), then newest. Boost placement
+          // returns with S4.5 as its own slots, not as a sort key. `id` makes the page order total.
           `SELECT * FROM public.mobile_listings
-             ORDER BY is_demoted ASC, is_boosted DESC, created_at DESC
+             ORDER BY ranked_at DESC NULLS LAST, created_at DESC, id
              LIMIT $1 OFFSET $2`,
           query.data.limit,
           query.data.offset,

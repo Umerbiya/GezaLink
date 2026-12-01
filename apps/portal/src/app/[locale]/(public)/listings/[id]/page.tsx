@@ -15,7 +15,6 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { formatEtb, formatFloor, priceUnitForPurpose } from '@/lib/utils';
-import { isDiscountActive, discountPercent } from '@/lib/discount';
 import { humanize, propertyTypeLabel } from '@/lib/property-type';
 import { JsonLd } from '@/components/marketplace/json-ld';
 import { ListingGallery } from '@/components/marketplace/listing-gallery';
@@ -115,11 +114,6 @@ export default async function ListingDetailPage({
   const shortId = listing.id.slice(0, 8).toUpperCase();
   const areaNum = meta?.area_sqm ? Number(meta.area_sqm) : 0;
   const pricePerSqm = areaNum > 0 ? Number(listing.price) / areaNum : null;
-
-  // Active price drop (G9): a pure function of (deal_price, deal_expires_at) vs now.
-  const deal = { price: listing.price, dealPrice: listing.deal_price, dealExpiresAt: listing.deal_expires_at };
-  const dealActive = isDiscountActive(deal);
-  const dealPct = discountPercent(deal);
 
   const unit = priceUnitForPurpose(listing.purpose);
   const isLand = listing.property_type === 'land';
@@ -271,20 +265,14 @@ export default async function ListingDetailPage({
               title={listing.title}
               purpose={listing.purpose}
               status={listing.status}
-              tier={listing.listing_tier}
               verified={verified}
-              dealPct={dealPct}
               price={listing.price}
-              dealPrice={listing.deal_price}
-              dealExpiresAt={listing.deal_expires_at}
-              dealActive={dealActive}
               unit={unit}
               pricePerSqm={pricePerSqm}
               where={whereWithWoreda}
               posted={posted}
               shortId={shortId}
               negotiable={listing.is_negotiable}
-              demoted={listing.is_demoted}
             />
             <ListingFacts
               propertyType={listing.property_type}
@@ -384,8 +372,6 @@ export default async function ListingDetailPage({
               listingId={listing.id}
               title={listing.title}
               price={listing.price}
-              dealPrice={listing.deal_price}
-              dealExpiresAt={listing.deal_expires_at}
               purpose={listing.purpose}
               showDirectContact={listing.show_direct_contact}
               whatsappLink={listing.whatsapp_link}

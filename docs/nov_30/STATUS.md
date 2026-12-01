@@ -47,7 +47,7 @@
 | S2.1 | Dependency analysis of the SQL surface | ✅ Done | 2026-12-01 | `3e57398` `b653b82` `3c7dc33` |
 | S2.2 | Archive migration (rehearsed on the replica) | ✅ Done | 2026-12-01 | `427edaf` `b273e36` |
 | S2.3 | Core schema and data transform | ✅ Done | 2026-12-01 | `240576c` `312d111` |
-| S2.4 | Rewrite the kept SQL and reads | ⬜ Not started |  |  |
+| S2.4 | Rewrite the kept SQL and reads | 🟡 In progress | 2026-12-01 | `316f1c5` |
 | S2.5 | New baseline and sweeps | ⬜ Not started |  |  |
 | S2.6 | Production cut-over and docs | ⬜ Not started |  |  |
 | Gate | Stage 2 exit gate | ⬜ Not passed |  | |

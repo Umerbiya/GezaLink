@@ -18,7 +18,9 @@ interface ListingRow {
   price: string | number;
   property_type: string;
   purpose: string;
-  is_boosted: boolean;
+  // The feed view dropped is_boosted / is_demoted / listing_tier in v2 (S2.4); they are read as false until the
+  // screens that use them are removed in Stage 6.
+  is_boosted?: boolean;
   ownership_verification_status: string;
   subcity_name: string;
   city_name: string;
@@ -40,7 +42,7 @@ interface ListingRow {
   is_furnished: boolean | null;
   owner_name: string | null;
   owner_phone: string | null;
-  is_demoted: boolean | null;
+  is_demoted?: boolean | null;
   property_status: string | null;
   construction_status: string | null;
   is_negotiable: boolean | null;

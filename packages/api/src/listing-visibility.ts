@@ -5,24 +5,26 @@ import type { Prisma } from '@Gezalink/database';
  * definition (P5.6, audit A3). Before this, the predicate was copied into every query that
  * asked, so a new status (`temporarily_closed`, `under_offer`) had to be remembered in each copy.
  *
- *  - **discoverable**: shown in browse, search, the map, saved-search alerts and the mobile views,
- *    and open to an inquiry. `status = 'active'` AND not soft-deleted (`is_public` went with S2.3: visibility is the status).
- *  - **accepts offers**: discoverable, plus `under_offer`. A tier-1 reserve keeps taking rival
- *    offers; only `reserved` (tier 2) and the terminal and unavailable statuses block them.
+ *  - **discoverable**: shown in browse, search, the map, saved-search alerts and the mobile views.
+ *    `status` in (`active`, `under_offer`) AND not soft-deleted (`is_public` went with S2.3: visibility is the status).
+ *    An `under_offer` listing stays visible with its "Under offer" badge (spec listing-lifecycle §1).
+ *  - **accepts offers**: `status = 'active'` AND not soft-deleted. Once an offer is accepted
+ *    (`under_offer`) no rival offer is taken: the lister reopens the listing to take offers again.
+ *    Every offerable status is also discoverable, never the other way round.
  *
  * SQL mirrors: `listing_is_discoverable(status, deleted_at)` and
- * `listing_accepts_offers(status, deleted_at)` (migration 20261201120000), used by `mobile_listings`,
- * `mobile_listing_media`, `create_inquiry`, `draft_offer*`, `submit_offer` and
- * `notify_saved_search_matches`. `listing-visibility.db.test.ts` pins the two together for every
+ * `listing_accepts_offers(status, deleted_at)` (migrations 20261201120000, semantics from 20261201140000), used by
+ * `mobile_listings`, `mobile_listing_media` and `notify_saved_search_matches`; the offer service of S5.2 is the caller of
+ * the second one. `listing-visibility.db.test.ts` pins the two together for every
  * `ListingStatus`, and `listing-visibility.test.ts` fails if a raw copy of the predicate appears
  * in a query elsewhere. Add a new status here and in the SQL functions, nowhere else.
  */
-export const DISCOVERABLE_STATUSES = ['active'] as const;
-export const OFFERABLE_STATUSES = ['active', 'under_offer'] as const;
+export const DISCOVERABLE_STATUSES = ['active', 'under_offer'] as const;
+export const OFFERABLE_STATUSES = ['active'] as const;
 
 /** Spread into a Prisma `where` that lists listings customers may see. */
 export const LISTING_DISCOVERABLE = {
-  status: 'active',
+  status: { in: [...DISCOVERABLE_STATUSES] },
   deleted_at: null,
 } as const satisfies Prisma.ListingWhereInput;
 

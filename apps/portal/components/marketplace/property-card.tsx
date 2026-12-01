@@ -22,7 +22,6 @@ import { Badge } from '@/components/ui/badge';
 import { FavoriteButton } from '@/components/marketplace/favorite-button';
 import { CardImageCarousel } from '@/components/marketplace/card-image-carousel';
 import { SafeImage } from '@/components/marketplace/safe-image';
-import { isDiscountActive, discountPercent } from '@/lib/discount';
 import { isNewListing } from '@/lib/listing-age';
 import type { PropertyCardData } from '@/lib/marketplace-types';
 
@@ -55,8 +54,8 @@ const MAX_IMAGE_BADGES = 2;
  * the property type leading the specs row (a plot of land has no bedrooms to lead with). Price is
  * the dominant element. The image is a swipeable carousel when a listing has several photos.
  *
- * Image pills, in priority order and capped at two: sold/rented or a live discount, then
- * featured/premium, then "New" (first seven days). Verification is a compact mark beside the
+ * Image pills, in priority order and capped at two: under offer / sold / rented, then
+ * "New" (first seven days). Verification is a compact mark beside the
  * price. Spec icons carry screen-reader labels, since "3 · 2" is meaningless when read aloud.
  */
 export function PropertyCard({
@@ -88,14 +87,13 @@ export function PropertyCard({
   const imageSizes = CARD_SIZES[sizes];
   const type = TYPE_META[data.property_type];
 
-  // Read-time deal evaluation (G9): a pure function of (deal_price, deal_expires_at).
-  const deal = { price: data.price, dealPrice: data.deal_price ?? null, dealExpiresAt: data.deal_expires_at ?? null };
-  const dealActive = isDiscountActive(deal);
-  const dealPct = discountPercent(deal);
-
   const unit = priceUnitForPurpose(data.purpose);
   const verified = data.ownership_verification_status === 'verified';
-  const statusLabel = data.status === 'sold' ? t('sold') : data.status === 'rented' ? t('rented') : undefined;
+  const statusLabel =
+    data.status === 'under_offer' ? t('underOffer')
+    : data.status === 'sold' ? t('sold')
+    : data.status === 'rented' ? t('rented')
+    : undefined;
   const location = data.city_name ? `${data.sub_city?.name}, ${data.city_name}` : data.sub_city?.name;
   const area = data.area_sqm ? Number(data.area_sqm) : 0;
   const compact = density === 'compact';
@@ -112,17 +110,6 @@ export function PropertyCard({
   const pills: React.ReactNode[] = [];
   if (statusLabel) {
     pills.push(<Badge key="status" variant="muted" size="lg">{statusLabel}</Badge>);
-  } else if (dealActive && dealPct != null) {
-    pills.push(
-      <Badge key="deal" variant="deal" size="lg">
-        <Percent aria-hidden /> {t('percentOff', { pct: dealPct })}
-      </Badge>,
-    );
-  }
-  if (data.is_boosted) {
-    pills.push(<Badge key="tier" variant="warning" size="lg">{t('featured')}</Badge>);
-  } else if (data.listing_tier === 'premium') {
-    pills.push(<Badge key="tier" variant="warning" size="lg">{t('premium')}</Badge>);
   }
   if (!statusLabel && isNewListing(data.activated_at)) {
     pills.push(<Badge key="new" variant="success" size="lg">{t('new')}</Badge>);
@@ -169,20 +156,9 @@ export function PropertyCard({
       <Link href={href} className="flex flex-1 flex-col outline-none">
         <div className={cn('flex flex-1 flex-col', compact ? 'p-3.5' : 'p-4')}>
           <div className="flex items-start justify-between gap-2">
-            {dealActive && data.deal_price ? (
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <p className={cn('font-bold tracking-tight text-danger-text', compact ? 'text-lg' : 'text-xl')}>
-                  {formatEtbCompact(data.deal_price, unit)}
-                </p>
-                <p className="text-sm font-medium text-muted-foreground line-through">
-                  {formatEtbCompact(data.price, unit)}
-                </p>
-              </div>
-            ) : (
-              <p className={cn('font-bold tracking-tight text-foreground', compact ? 'text-lg' : 'text-xl')}>
-                {formatEtbCompact(data.price, unit)}
-              </p>
-            )}
+            <p className={cn('font-bold tracking-tight text-foreground', compact ? 'text-lg' : 'text-xl')}>
+              {formatEtbCompact(data.price, unit)}
+            </p>
             {verified && (
               <Badge variant="success" className="mt-0.5" title={t('verified')}>
                 <BadgeCheck aria-hidden />

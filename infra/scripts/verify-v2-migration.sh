@@ -30,6 +30,9 @@
 # Run snapshot (S2.2) and snapshot-core before the first migration and verify, then verify-core, after the second; in the
 # production cut-over the two ship in one deploy.
 #
+# S2.4 (migration 20261201140000_v2_visibility_and_mobile_views) ships in the same deploy; `verify-core` also checks its end state
+# (the two visibility predicates, the mobile_listings columns), so it must run after all three.
+#
 # `restored` is the rollback check after the restore drill: every source table is back with the snapshot's count,
 # archive_v1 does not exist, and the discoverable set is unchanged.
 #
@@ -254,6 +257,17 @@ core_verify() {
   [[ "$disc" == "$(awk -F'|' '$1=="disc2"{print $2"|"$3}' "$FILE")" ]] \
     && ok "mobile_listings = the v1 discoverable set + the under_offer/reserved listings that became active ($disc)" \
     || bad "mobile_listings is $disc, expected $(awk -F'|' '$1=="disc2"{print $2"|"$3}' "$FILE")"
+
+  head_ "S2.4: the visibility predicates and the mobile_listings columns"
+  local s24
+  s24="$(q "select listing_is_discoverable('under_offer', null) and listing_is_discoverable('active', null) and not listing_is_discoverable('paused', null)
+              and not listing_is_discoverable('active', now()) and listing_accepts_offers('active', null) and not listing_accepts_offers('under_offer', null)")"
+  [[ "$s24" == "t" ]] && ok "listing_is_discoverable = active or under_offer; listing_accepts_offers = active" || bad "the visibility predicates are not the v2 ones"
+  s24="$(q "select string_agg(c, ', ') from unnest(array['ranked_at','trust_badges','listing_badges','agency_slug','agency_name','deal_price','deal_expires_at','ownership_verification_status']) c
+              where not exists (select 1 from information_schema.columns where table_schema='public' and table_name='mobile_listings' and column_name=c)")"
+  [[ -z "$s24" ]] && ok "mobile_listings has the v2 columns and keeps the compatibility ones" || bad "mobile_listings is missing: $s24"
+  s24="$(q "select string_agg(column_name, ', ') from information_schema.columns where table_schema='public' and table_name='mobile_listings' and column_name in ('is_boosted','is_demoted','listing_tier')")"
+  [[ -z "$s24" ]] && ok "mobile_listings no longer carries a tier or boost column" || bad "mobile_listings still has: $s24"
 
   head_ "the v1 shapes are gone and the v2 ones are in place"
   local left

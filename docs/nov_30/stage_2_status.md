@@ -181,3 +181,40 @@ Profiles 23 → 23, listings 54 → 54, every one mapped by exactly one rule and
 - S2.5: re-extract `infra/postgres/extracted/` (so `generate:api` and the drift check see the new catalog), the new baseline, delete `check-transition-violations.sh`.
 - The deploy replaces the session columns in one step: old code and the new schema must not run together (`ba_session."assignmentStatus"` is renamed). S2.2 + S2.3 already ship together; the app deploy is part of the same window.
 - `packages/database/prisma/schema.prisma`: `listings.category` is declared with `@default(dbgenerated())` (Prisma has no generated-column support); the partial unique indexes on `verifications` exist only in SQL.
+
+## S2.4 Rewrite the kept SQL and reads (rehearsed on the replica, never run against production)
+
+**Shipped**
+
+| Layer | What |
+|---|---|
+| DB migration | `packages/database/prisma/migrations/20261201140000_v2_visibility_and_mobile_views/migration.sql`. `listing_is_discoverable` = status in (`active`, `under_offer`) and not soft-deleted; `listing_accepts_offers` = `active` only (it was the other way round after S2.3). `mobile_listings` is recreated: adds `ranked_at`, `trust_badges text[]`, `listing_badges text[]`, `agency_slug`, `agency_name`; drops `is_boosted`, `is_demoted`, `listing_tier`; **keeps** `deal_price` / `deal_expires_at` (typed NULLs) and `ownership_verification_status`. Post-conditions abort the commit if the view or the predicates are wrong. No data is touched; no down migration. |
+| Badges | `trust_badges`: `verified_owner` (approved, unexpired `identity`) and `verified_agency` (approved, unexpired `business_license`); a revoked, pending or expired verification gives none, and there is no `is_verified` column. `listing_badges`: `under_offer` from the status, `price_reduced` for 14 days after a cut of 5% or more while the price is still below the pre-cut price (from `listing_price_history`). `premium` / `featured` arrive with S4.5. |
+| `packages/api` | `listing-visibility.ts` (statuses, Prisma fragments, comments) and both tests. `search.ts`, `map.ts`, `listing-detail.ts` lose `tier`, `SearchTier`, `_includeDemoted`, `hadDemoted` and the inert `listing_tier` / `is_boosted` / `is_demoted` / `deal_*` fields. The map's first query had no order at all and took 200 rows: it now uses the same `ranked_at` order as the feed. |
+| `apps/api` | `GET /v1/listings` orders by `ranked_at DESC NULLS LAST, created_at DESC, id` (was `is_demoted`, `is_boosted`, `created_at`). `pnpm generate:api` leaves every generated file unchanged. |
+| Portal and `ui-web` | The card, the listing header and the contact rail lose the deal price, Featured and Premium pills, and the demotion notice; the map pin loses its boosted colour and badges; the `tier` URL param and filter are gone (`parseFilters` drops a stale `tier` instead of rejecting the search). An **Under offer** pill appears on the card and the listing page, because those listings are now public. `lib/discount.ts` and its test are deleted. |
+| `marketplace-app` | Types only: `is_boosted` / `is_demoted` on the feed row are optional. The app already coerced them with `!!`, so it behaves as before. |
+| i18n | `card.underOffer`, `listingDetail.underOffer` (en + am, appended to `amharic_review.md`). Five dead keys removed. |
+| Scripts | `rehearse-v2-core.sh` applies all three migrations; `verify-v2-migration.sh verify-core` has an S2.4 section (predicates, view columns). |
+
+**Verification**
+
+- Full rehearsal on a fresh seeded replica (`gezalink_s24r`, `--prisma`, so `prisma migrate deploy` applied all three): verify, verify-core (with the S2.4 section), the 12-assertion guard test, restore drill, re-apply, re-verify and step 8 (unseeded copy) all PASS. Output: `s2_4_rehearsal.out`.
+- Seekers' set: the `mobile_listings` id set before and after S2.4 is identical on the seeded copy (37 = 37, none added, none removed). It has no `under_offer` rows because S2.3 mapped those to `active`.
+- `pnpm type-check`, `pnpm lint` (0 errors), `pnpm test` pass. Database suites against a CI-style schema-only database with all three migrations: `packages/api` 942 passed (9 skipped), `apps/api` 291 of 291. The new `listing-visibility.db.test.ts` cases fail against the S2.3 schema (9 failures) and pass after. `marketplace-app`: `tsc` clean, `eslint` 0 errors, 140 tests pass.
+
+### Deviations from the plan and the prompt
+
+- **`is_boosted`, `is_demoted` and `listing_tier` are dropped from `mobile_listings` now**, not kept. They were constants since S2.3 and the app reads them with `!!`. The prompt only asked to keep `deal_*`; `ownership_verification_status` is kept as well, because installed builds still draw their "Verified" badge from it.
+- **`ranked_at` is added to the view.** The plan did not list it, but the feed cannot order by it otherwise.
+- **`price_reduced` is stricter than the spec text**: the price must still be below the pre-cut price, so a cut that was later reversed shows no badge.
+- **The 14-day and 5% constants are SQL literals**, as in the spec, not `system_configuration` columns.
+- **Portal cards show an Under offer pill** (not asked for): `under_offer` listings are public from this phase, and a card with no sign of it would mislead.
+- **The `owner` page and the RPC-backed owner screens still read `is_boosted` / `is_demoted`** from `get_my_listings` (a compatibility RPC that returns constants). They go with the owner dashboard rewrite in Stage 3.
+
+### Open
+
+- Amharic: decide one wording for "Under offer" (`owner.statusUnderOffer` says "በቅናሽ ላይ", the new keys say "ቅድመ ስምምነት ላይ").
+- `trust_badges` is inlined in the view. The spec's `profile_badges` view and `modules/identity/badges.ts` (S3) should take over that definition, so it ends up in one place.
+- S2.5 re-extracts `infra/postgres/extracted/` (it still holds the old `mobile_listings`); S2.6 runs all three migrations on production.
+- The mobile screens that show "Featured" and "Boosted" now never light up; removing them is Stage 6.

@@ -20,13 +20,18 @@ describe('search-filters-schema', () => {
       max_area: '200',
       has_parking: '1',
       is_furnished: '1',
-      tier: 'premium',
       sort: 'price_asc',
     });
     const filters = parseSearchFilters(sp);
     expect(parseFilters(filters)).toEqual(filters);
     expect(parseFilters({})).toEqual({});
     expect(parseFilters(undefined)).toEqual({});
+  });
+
+  it('drops the removed v1 `tier` filter instead of rejecting the search (S2.4)', () => {
+    expect(parseFilters({ purpose: 'rent', tier: 'premium' })).toEqual({ purpose: 'rent' });
+    // and the URL parser no longer emits it
+    expect(parseSearchFilters(new URLSearchParams({ tier: 'premium' }))).toEqual({});
   });
 
   it('rejects Prisma operator objects smuggled into a filter field', () => {

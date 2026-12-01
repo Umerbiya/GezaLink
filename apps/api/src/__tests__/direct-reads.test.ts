@@ -223,7 +223,7 @@ describeDb('direct reads / the public views (needs DATABASE_URL)', () => {
       ),
     )) as Array<{ definition: string }>;
     expect(fn[0].definition).not.toContain('is_public');
-    expect(fn[0].definition).toContain("p_status = 'active'");
+    expect(fn[0].definition).toContain("p_status IN ('active', 'under_offer')");
     expect(fn[0].definition).toContain('p_deleted_at IS NULL');
   });
 
@@ -250,9 +250,83 @@ describeDb('direct reads / the public views (needs DATABASE_URL)', () => {
     const viaTable = (await asServiceRole((tx) =>
       tx.$queryRawUnsafe(
         `SELECT count(*) AS n FROM public.listings
-           WHERE status = 'active' AND deleted_at IS NULL`,
+           WHERE status IN ('active', 'under_offer') AND deleted_at IS NULL`,
       ),
     )) as Array<{ n: bigint }>;
     expect(Number(viaView.n)).toBe(Number(viaTable[0].n));
   });
 });
+
+describeDb('GET /v1/listings, the feed (S2.4, needs DATABASE_URL)', () => {
+  const owner = randomUUID();
+  const city = randomUUID();
+  const sub = randomUUID();
+  const older = randomUUID();
+  const newer = randomUUID();
+  const underOffer = randomUUID();
+  const paused = randomUUID();
+  const fixtureIds = [older, newer, underOffer, paused];
+  let app: import('fastify').FastifyInstance;
+
+  beforeAll(async () => {
+    process.env.CRON_SECRET ??= 'test-cron-secret';
+    process.env.BETTER_AUTH_SECRET ??= 'test-better-auth-secret-at-least-32-chars';
+    const { build } = await import('../server.ts');
+    app = build();
+    await app.ready();
+    const { prisma } = await import('@Gezalink/database');
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SET LOCAL ROLE service_role`);
+      await tx.$executeRawUnsafe(`INSERT INTO public.profiles (id, full_name) VALUES ($1::uuid, 's24-fixture')`, owner);
+      await tx.$executeRawUnsafe(`INSERT INTO public.cities (id, name) VALUES ($1::uuid, 's24-city-' || $1)`, city);
+      await tx.$executeRawUnsafe(`INSERT INTO public.sub_cities (id, city_id, name) VALUES ($1::uuid, $2::uuid, 's24-sub')`, sub, city);
+      // [id, status, ranked_at, created_at]. `older` was created first but refreshed last, so ranking it first
+      // (older, underOffer, newer) is not the created_at order (newer, underOffer, older).
+      const rows: Array<[string, string, string, string]> = [
+        [older, 'active', '2026-03-01T00:00:00Z', '2026-01-01T00:00:00Z'],
+        [newer, 'active', '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z'],
+        [underOffer, 'under_offer', '2026-01-02T00:00:00Z', '2026-01-15T00:00:00Z'],
+        [paused, 'paused', '2026-03-02T00:00:00Z', '2026-03-01T00:00:00Z'],
+      ];
+      for (const [id, status, ranked, created] of rows) {
+        await tx.$executeRawUnsafe(
+          `INSERT INTO public.listings (id, title, price, property_type, purpose, sub_city_id, owner_id, status, ranked_at, created_at, updated_at)
+             VALUES ($1::uuid, 's24 ' || $2, 1000, 'apartment', 'rent', $3::uuid, $4::uuid, $2::"ListingStatus", $5::timestamptz, $6::timestamptz, now())`,
+          id, status, sub, owner, ranked, created,
+        );
+      }
+    });
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    const { prisma } = await import('@Gezalink/database');
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SET LOCAL ROLE service_role`);
+      await tx.$executeRawUnsafe(`DELETE FROM public.listings WHERE id = ANY($1::uuid[])`, fixtureIds);
+      await tx.$executeRawUnsafe(`DELETE FROM public.sub_cities WHERE id = $1::uuid`, sub);
+      await tx.$executeRawUnsafe(`DELETE FROM public.cities WHERE id = $1::uuid`, city);
+      await tx.$executeRawUnsafe(`DELETE FROM public.profiles WHERE id = $1::uuid`, owner);
+    });
+  });
+
+  it('a guest sees active and under_offer listings, ranked by ranked_at, and not a paused one', async () => {
+    const res = await app.inject({ method: 'GET', url: '/v1/listings' });
+    expect(res.statusCode).toBe(200);
+    const data = (res.json() as { data: Array<{ id: string; listing_badges: string[] }> }).data;
+    const mine = data.filter((r) => fixtureIds.includes(r.id));
+    // ranked_at DESC: older (March), underOffer (Jan 2), newer (Jan 1); paused is not discoverable.
+    expect(mine.map((r) => r.id)).toEqual([older, underOffer, newer]);
+    expect(mine.find((r) => r.id === underOffer)?.listing_badges).toEqual(['under_offer']);
+  });
+
+  it('the feed no longer carries the v1 tier and boost columns, and keeps the deal columns for installed builds', async () => {
+    const res = await app.inject({ method: 'GET', url: '/v1/listings?limit=1' });
+    const [row] = (res.json() as { data: Array<Record<string, unknown>> }).data;
+    for (const gone of ['is_boosted', 'is_demoted', 'listing_tier']) expect(row, gone).not.toHaveProperty(gone);
+    for (const kept of ['deal_price', 'deal_expires_at', 'ownership_verification_status', 'ranked_at', 'trust_badges', 'listing_badges', 'agency_slug', 'agency_name']) {
+      expect(row, kept).toHaveProperty(kept);
+    }
+  });
+});
+

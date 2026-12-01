@@ -11,7 +11,6 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { cn, formatEtb, priceUnitForPurpose } from '@/lib/utils';
 import { tgLink, waLink } from '@/lib/contact-links';
 import { useGatedAction } from '@/hooks/use-gated-action';
-import { isDiscountActive } from '@/lib/discount';
 
 /**
  * Listing contact surface (managed marketplace, pr.md Stage 1–2): a sticky desktop rail card and a
@@ -39,8 +38,6 @@ type ContactProps = {
   listingId: string;
   title: string;
   price: string;
-  dealPrice: string | null;
-  dealExpiresAt: string | null;
   purpose: string;
   showDirectContact: boolean;
   whatsappLink: string | null;
@@ -52,8 +49,6 @@ export function ListingContact({
   listingId,
   title,
   price,
-  dealPrice,
-  dealExpiresAt,
   purpose,
   showDirectContact,
   whatsappLink,
@@ -68,8 +63,6 @@ export function ListingContact({
   const [connectFailed, setConnectFailed] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  // Active price drop (G9): struck asking + discounted headline + ticking countdown.
-  const dealActive = isDiscountActive({ price, dealPrice, dealExpiresAt });
   const unit = priceUnitForPurpose(purpose);
   const purposeLabel = purpose === 'sale' ? t('forSale') : t('forRent');
 
@@ -115,7 +108,7 @@ export function ListingContact({
       {/* Desktop rail */}
       <Card className="hidden gap-4 rounded-2xl py-5 shadow-sm lg:flex">
         <CardContent className="space-y-4 px-5">
-          <Price price={price} dealPrice={dealPrice} dealActive={dealActive} unit={unit} label={purposeLabel} variant="rail" />
+          <Price price={price} unit={unit} label={purposeLabel} variant="rail" />
           {contactPanel}
         </CardContent>
       </Card>
@@ -123,7 +116,7 @@ export function ListingContact({
       {/* Mobile bar: price + one primary action. */}
       <MobileBar>
         <div className="min-w-0 flex-1">
-          <Price price={price} dealPrice={dealPrice} dealActive={dealActive} unit={unit} label={purposeLabel} variant="bar" />
+          <Price price={price} unit={unit} label={purposeLabel} variant="bar" />
         </div>
         <Button size="touch" shape="pill" onClick={() => setSheetOpen(true)}>
           <Phone aria-hidden /> {t('contactCta')}
@@ -177,36 +170,20 @@ function MobileBar({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Asking price with its unit; during a price drop, the discounted price leads and the old one is struck. */
+/** Asking price with its unit. */
 function Price({
   price,
-  dealPrice,
-  dealActive,
   unit,
   label,
   variant,
 }: {
   price: string;
-  dealPrice: string | null;
-  dealActive: boolean;
   unit: ReturnType<typeof priceUnitForPurpose>;
   label: string;
   variant: 'rail' | 'bar';
 }) {
   const rail = variant === 'rail';
   const headline = cn('font-bold tabular-nums leading-tight', rail ? 'text-2xl' : 'truncate text-lg');
-  const struck = 'text-sm font-medium text-muted-foreground line-through';
-
-  if (dealActive && dealPrice) {
-    return (
-      <div className="min-w-0">
-        <p className={cn(headline, 'text-danger-text')}>{formatEtb(dealPrice, unit)}</p>
-        <p className={cn('flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground', !rail && 'flex-nowrap truncate')}>
-          <span className={cn(struck, 'text-xs')}>{formatEtb(price, unit)}</span>
-        </p>
-      </div>
-    );
-  }
   return (
     <div className="min-w-0">
       <p className={headline}>{formatEtb(price, unit)}</p>

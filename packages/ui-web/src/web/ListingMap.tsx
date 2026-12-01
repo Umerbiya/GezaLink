@@ -16,11 +16,10 @@ import { circlePolygon } from './geo';
 // keeps the brand pins, price info and area circles readable on top.
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
-// Brand palette (`#0E7A57` primary, `#12936A` accent for boosted). Kept as hex
+// Brand palette (`#0E7A57` primary). Kept as hex
 // literals because marker HTML is injected raw and can't rely on the consuming
 // app's Tailwind token scan.
 const BRAND = '#0E7A57';
-const BRAND_ACCENT = '#12936A';
 // Generalized-area radius for anti-leakage (show_map = false) listings, matching
 // the mobile discovery map's ~400 m circle.
 const AREA_RADIUS_M = 400;
@@ -102,21 +101,6 @@ function PinPopup({ pin, locale, approximate }: { pin: MapPin; locale: 'en' | 'a
             <Building2 size={24} />
           </div>
         )}
-        <div className="absolute top-2 left-2 flex flex-col gap-1.5">
-          {pin.is_boosted && (
-            <span
-              className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-white shadow-sm"
-              style={{ backgroundColor: BRAND_ACCENT }}
-            >
-              Featured
-            </span>
-          )}
-          {pin.listing_tier === 'tier_2_premium' && (
-            <span className="rounded bg-slate-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-white shadow-sm">
-              Premium
-            </span>
-          )}
-        </div>
       </div>
 
       <div className="p-3">
@@ -170,7 +154,7 @@ export interface MapLabels {
 
 const DEFAULT_LABELS: MapLabels = { searching: 'Searching…', nearMe: 'Near me' };
 
-type ClusterProps = { pinId: string; isBoosted: boolean };
+type ClusterProps = { pinId: string };
 type PopupState = { pin: MapPin; approximate: boolean };
 
 export default function ListingMap({ pins, onBoundsChange, isLoading, locale = 'en', labels }: ListingMapProps) {
@@ -249,7 +233,7 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
         const key = `pin-${pinId}`;
         keep.add(key);
         if (!markersRef.current.has(key)) {
-          const el = createPinElement((props as ClusterProps).isBoosted ? BRAND_ACCENT : BRAND);
+          const el = createPinElement(BRAND);
           el.addEventListener('click', (ev) => {
             ev.stopPropagation();
             const pin = pinsRef.current.find((p) => p.id === pinId);
@@ -454,7 +438,7 @@ function buildClusterIndex(pins: MapPin[]): Supercluster<ClusterProps> {
       .filter((p) => p.show_map)
       .map((p) => ({
         type: 'Feature' as const,
-        properties: { pinId: p.id, isBoosted: !!p.is_boosted },
+        properties: { pinId: p.id },
         geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] as [number, number] },
       })),
   );

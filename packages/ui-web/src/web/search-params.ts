@@ -8,7 +8,6 @@ import type {
   SearchPropertyType,
   SearchPurpose,
   SearchSort,
-  SearchTier,
 } from '@Gezalink/api/public/search';
 
 // ============================================================================
@@ -33,7 +32,6 @@ export const PARAM = {
   has_security_guard: 'security',
   has_balcony_terrace: 'balcony',
   is_furnished: 'furnished',
-  tier: 'tier',
   sort: 'sort',
   cursor: 'cursor',
 } as const;
@@ -88,11 +86,6 @@ export function parseSearchParams(sp: URLSearchParams): SearchFilters {
   if (sp.get(PARAM.has_balcony_terrace) === '1') filters.has_balcony_terrace = true;
   if (sp.get(PARAM.is_furnished) === '1') filters.is_furnished = true;
 
-  const tier = sp.get(PARAM.tier);
-  if (tier === 'free' || tier === 'premium' || tier === 'all') {
-    filters.tier = tier as SearchTier;
-  }
-
   const sort = sp.get(PARAM.sort);
   if (['newest', 'price_asc', 'price_desc', 'relevance'].includes(sort ?? '')) {
     filters.sort = sort as SearchSort;
@@ -127,7 +120,6 @@ export function filtersToParams(filters: SearchFilters, cursor?: string): URLSea
   if (filters.has_security_guard) p.set(PARAM.has_security_guard, '1');
   if (filters.has_balcony_terrace) p.set(PARAM.has_balcony_terrace, '1');
   if (filters.is_furnished) p.set(PARAM.is_furnished, '1');
-  if (filters.tier && filters.tier !== 'all') p.set(PARAM.tier, filters.tier);
   if (filters.sort && filters.sort !== 'newest') p.set(PARAM.sort, filters.sort);
   if (cursor) p.set(PARAM.cursor, cursor);
 
@@ -154,6 +146,5 @@ export function countActiveFilters(f: SearchFilters): number {
   ].filter(Boolean).length;
   count += amenities;
   if (f.is_furnished) count++;
-  if (f.tier && f.tier !== 'all') count++;
   return count;
 }
