@@ -12,7 +12,7 @@ export default async function BankAccountsPage() {
   // `bank_account.manage` is Admin only: the action refuses anyone else, this only decides whether the controls are shown (Finance reads).
   const canEdit = me.data?.role === 'admin';
   return (
-    <BillingPage title="Bank accounts" lead="Where buyers send a transfer. Shown at checkout with the payment reference.">
+    <BillingPage title="Bank accounts" subtitle="Where buyers send a transfer. Shown at checkout with the payment reference.">
       <BankAccountsView accounts={accounts.data} canEdit={canEdit} />
     </BillingPage>
   );

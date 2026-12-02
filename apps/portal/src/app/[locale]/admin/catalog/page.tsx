@@ -12,7 +12,7 @@ export default async function CatalogPage() {
   // `catalog.manage` is Admin only: the action refuses anyone else, this only decides whether the controls are shown (Finance reads).
   const canEdit = me.data?.role === 'admin';
   return (
-    <BillingPage title="Catalog" lead="What can be sold and what it costs: posting fees, boosts and subscriptions.">
+    <BillingPage title="Catalog" subtitle="What can be sold and what it costs: posting fees, boosts and subscriptions.">
       <CatalogView catalog={catalog.data} canEdit={canEdit} />
     </BillingPage>
   );

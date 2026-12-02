@@ -12,7 +12,7 @@ export default async function PlansPage() {
   // `plan.manage` is Admin only: the action refuses anyone else, this only decides whether the controls are shown (Finance reads).
   const canEdit = me.data?.role === 'admin';
   return (
-    <BillingPage title="Plans" lead="The subscription plans: quota, boost credits and the badge each one gives.">
+    <BillingPage title="Plans" subtitle="The subscription plans: quota, boost credits and the badge each one gives.">
       <PlansView plans={plans.data} canEdit={canEdit} />
     </BillingPage>
   );

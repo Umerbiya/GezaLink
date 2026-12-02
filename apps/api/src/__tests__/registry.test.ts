@@ -148,6 +148,29 @@ describe('registry / live catalog parity', () => {
       'create_find_me_request',
       'get_my_appointments',
       'get_my_requirements',
+      // S3.6 deleted the owner/* screens and the boost screen, so no current app calls these. Stage 3's plan
+      // keeps the owner_* RPCs as aliases (and the boost ones are 410 stubs) for installed builds until the
+      // compatibility window ends; S7.3 removes the routes and these names with them.
+      'become_owner',
+      'get_boost_options',
+      'get_my_boost_requests',
+      'get_my_listings',
+      'owner_add_listing_media',
+      'owner_clear_deal',
+      'owner_create_listing',
+      'owner_delete_listing',
+      'owner_delete_listing_media',
+      'owner_delete_listing_video',
+      'owner_get_listing',
+      'owner_get_listing_video',
+      'owner_list_listing_media',
+      'owner_renew_listing',
+      'owner_request_video_upload',
+      'owner_set_media_order',
+      'owner_set_primary_media',
+      'owner_submit_listing',
+      'owner_update_listing',
+      'request_boost',
     ];
     // Stage 5.3 dropped the routes only pre-Stage-4 builds called (the forced-update floor is up), so
     // every route is called by a current app.

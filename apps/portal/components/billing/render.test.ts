@@ -153,7 +153,7 @@ describe('BankAccountsView', () => {
 
 describe('BillingPage and BillingUnavailable', () => {
   it('render a title and a refusal in plain words', () => {
-    expect(html(createElement(BillingPage, { title: 'Catalog', lead: 'What can be sold.' }, 'body'))).toContain('Catalog');
+    expect(html(createElement(BillingPage, { title: 'Catalog', subtitle: 'What can be sold.' }, 'body'))).toContain('Catalog');
     expect(html(createElement(BillingUnavailable, { what: 'The catalog', code: 'FORBIDDEN' }))).toContain('Your account cannot read this right now.');
     expect(html(createElement(BillingUnavailable, { what: 'The catalog', code: 'INTERNAL' }))).toContain('Try again in a moment.');
   });
