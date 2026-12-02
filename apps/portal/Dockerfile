@@ -50,8 +50,13 @@ COPY . .
 # Next's own incremental build cache, same reasoning — Turbopack/webpack can
 # reuse unchanged modules' compiled output across builds instead of
 # recompiling the whole app from nothing every time.
+# `next build` imports the auth module while collecting page data, and in production that module refuses to
+# load without a 32-character BETTER_AUTH_SECRET. The real secret is runtime-only (infra/env/portal.env); this
+# placeholder is scoped to this one command (not an ENV, so it is not in the image's environment) and is the
+# same pattern .github/workflows/lighthouse.yml uses. Nothing server-side is inlined into the bundle from it.
 RUN --mount=type=cache,target=/app/apps/portal/.next/cache \
-    pnpm db:generate && pnpm --filter @Gezalink/portal build
+    pnpm db:generate && \
+    BETTER_AUTH_SECRET=build-time-placeholder-not-the-runtime-secret pnpm --filter @Gezalink/portal build
 
 FROM node:22-alpine AS run
 WORKDIR /app

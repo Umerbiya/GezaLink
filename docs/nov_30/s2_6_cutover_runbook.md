@@ -222,3 +222,17 @@ Only then does the closing commit carry `Phase-Done: S2.6`.
 - **Min-version gate: waived** (owner: development stage, production holds test data only). Consequence accepted: any installed v1 `marketplace-app` build gets `410 gone_upgrade_required` from the 22 stubs with no update prompt.
 - **Step 1** done 2026-12-02 (read-only). **Step 2** done 2026-12-02: `gezalink-prod-scheduler-1`, `-portal-1` and `-api-1` stopped (clean exits), no open transaction, only 8 idle pgbouncer sessions; `gezalink.et` and `api.gezalink.et` answer 404 from the proxy while they are down. Rollback of step 2: `docker start gezalink-prod-api-1 gezalink-prod-portal-1 gezalink-prod-scheduler-1`.
 - **Next: step 3 (the dump), waiting for its own go-ahead.**
+
+## 7. Execution log (2026-12-02)
+
+| Step | Result |
+|---|---|
+| 3 dump | `/opt/gezalink-backups/pre-v2-20261202T062114Z.dump` (934 KB, 77 tables, sha256 `10a8ac1c…`), copied to `~/gezalink-backups/`, `pg_restore --list` (v17) reads it. |
+| 4 snapshots | 55 tables, 30 mapping rules, 23 profiles, 54 listings; 12 `active` listings are soft-deleted, so the discoverable set is empty before and after. A first attempt produced a near-empty snapshot because the ssh shim swallowed the verifier's stdin (`while read` loops ended after one iteration); redone with `ssh -n`, the bad files kept as `BAD-*`. |
+| 5 apply | Dry run in one rolled-back transaction, then the real run in one transaction: `archive_reader` pre-created as `postgres`, the three migrations as `SET ROLE gezalink_owner` (so new objects match the existing owner), three `_prisma_migrations` rows. 63 archive tables, 29 public tables. |
+| 6 verify | `verify` PASS (21 checks), `verify-core` PASS (49 checks), 0 failures. |
+| 7 deploy | Server tree backed up (`deploy-tree-pre-v2-*.tgz`), old images tagged `:pre-v2`, `apps/` and `packages/` replaced from `afb9ab7` with `--delete`, env files untouched. **The portal Dockerfile needed a build-time `BETTER_AUTH_SECRET` placeholder** (`next build` imports the auth module; fixed in `apps/portal/Dockerfile`, same pattern as `lighthouse.yml`). api, portal, scheduler up and healthy; gezalink.et and api.gezalink.et answer 200. |
+
+**Correction to step 1.** I read "108 migrations, newest `20261025100000`" as "matches the replica" and missed that `20261130100000` / `20261130110000` (S0.2, feature flags) were never applied to production, because the S2.x rehearsals ran on a replica that had them. The three v2 migrations do not depend on them, so the apply and `verify-core` passed, but the v2 baseline contains `feature_flags`, `list_feature_flags()` and `current_profile_role()`, which production lacked: the API logged `function public.list_feature_flags() does not exist` and `/v1/config` returned empty flags. **Fixed 2026-12-02**: `20261130110000_feature_flags` applied (dry run, then real; part 1 skipped: `AuditAction` is text since S2.3), 12 flags seeded, all off. A schema diff of production against the extracted v2 schema now shows only `job_outbox` (production has it, the baseline does not; S3.2 creates it `IF NOT EXISTS`).
+
+**Lesson for the runbook:** step 1 must compare the *set* of archive migrations against `_prisma_migrations`, not just the newest name. `comm -13 <(select migration_name from _prisma_migrations | sort) <(ls migrations_archive | sort)` would have shown the two missing.
